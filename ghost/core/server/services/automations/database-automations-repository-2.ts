@@ -228,6 +228,8 @@ export const createDatabaseAutomationsRepository2 = ({
           member_id: memberId,
           track_clicks: true,
         })
+        .orderByRaw('clicked_at IS NULL ASC')
+        .orderBy('id', 'asc')
         .forUpdate()
         .first();
       return row === undefined ? undefined : emailRecipientClickRowSchema.parse(row);
