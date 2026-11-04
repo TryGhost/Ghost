@@ -60,10 +60,7 @@ const REFUSED_FOR_APPS = [
  * Routes that end in no controller: each authenticates the requests to a router mounted after
  * it, whose routes run nothing before their controller
  */
-const AUTHENTICATING_MOUNTS = [
-  'ALL /apps,/apps/*',
-  'ALL /members/metafields,/members/metafields/*',
-];
+const AUTHENTICATING_MOUNTS = ['ALL /apps,/apps/*'];
 
 /** Middleware the routers run on every request, which acts for no one */
 const ROUTER_MIDDLEWARE = ['corsCaching', 'corsMiddleware', 'expressNoop', 'labsEnabledMw'];
