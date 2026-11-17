@@ -8,7 +8,6 @@ import {
 } from '../../../../lib/member-signup-contexts';
 import type { MemberBindings, MetafieldPlan } from '../../../members-metafields';
 import type { PendingCheckoutRepository } from '../../pending-checkouts/repository';
-import { COLLECTION_FLAG } from '../../../stripe-checkout-config/models';
 import type { StripeCustomer } from '../../stripe-api-responses';
 import type {
   CheckoutCompletionAttempt,
@@ -72,7 +71,6 @@ export interface SubscriptionCheckoutDeps {
   sendSignupEmail(email: string): Promise<unknown>;
   /** Whether the site's welcome email for new paid members is on. */
   isPaidWelcomeEmailActive(): Promise<boolean>;
-  labs: { isSet(flag: string): boolean };
   metafieldBindings: Pick<MemberBindings, 'planThrough'>;
   memberBREADService: {
     updateWithMetafields(
@@ -338,18 +336,12 @@ async function linkSubscriptions(
  * Never throws: a failed webhook makes Stripe retry it, which could repeat the payment work.
  */
 async function saveCollected(
-  deps: Pick<
-    SubscriptionCheckoutDeps,
-    'labs' | 'metafieldBindings' | 'memberBREADService' | 'tracking'
-  >,
+  deps: Pick<SubscriptionCheckoutDeps, 'metafieldBindings' | 'memberBREADService' | 'tracking'>,
   memberId: string,
   { collected, sessionId }: SubscriptionCheckout,
   { wallet, attempt }: { wallet: CheckoutWallet; attempt: CheckoutCompletionAttempt },
 ) {
   try {
-    if (!deps.labs.isSet(COLLECTION_FLAG)) {
-      return;
-    }
     const { answers, phone } = collectedOf(collected);
     if (answers.length === 0) {
       return;
