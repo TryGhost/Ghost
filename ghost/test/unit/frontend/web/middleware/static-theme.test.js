@@ -102,6 +102,18 @@ describe('staticTheme', function () {
     assert('maxAge' in options);
   });
 
+  it('lets other origins use theme files, all with the same answer', async function () {
+    req.path = '/assets/fonts/inter.woff2';
+
+    await callStaticTheme();
+
+    const { setHeaders } = expressStaticStub.firstCall.args[1];
+    const response = { setHeader: sinon.stub(), removeHeader: sinon.stub() };
+    setHeaders(response, 'my/fake/path/assets/fonts/inter.woff2');
+    sinon.assert.calledOnceWithExactly(response.setHeader, 'Access-Control-Allow-Origin', '*');
+    sinon.assert.calledOnceWithExactly(response.removeHeader, 'Access-Control-Allow-Credentials');
+  });
+
   it('should call express.static for .js file', async function () {
     req.path = 'myvalidfile.js';
 
@@ -369,8 +381,10 @@ describe('staticTheme', function () {
       assertExists(options.setHeaders);
 
       const setHeaderStub = sinon.stub();
-      options.setHeaders({ setHeader: setHeaderStub });
+      options.setHeaders({ setHeader: setHeaderStub, removeHeader: sinon.stub() });
       sinon.assert.calledWith(setHeaderStub, 'Content-Type', 'application/json');
+      // Its own headers come on top of the CORS one, not instead of it
+      sinon.assert.calledWith(setHeaderStub, 'Access-Control-Allow-Origin', '*');
     });
 
     it('should fall through when request differs from exact path', async function () {
