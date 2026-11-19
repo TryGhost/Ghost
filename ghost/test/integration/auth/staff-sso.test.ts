@@ -44,7 +44,6 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
   const idp = new OAuth2Server();
   let claims: Record<string, unknown> = {};
   let required = false;
-  let enabled = true;
   let revokedTokens = 0;
 
   beforeAll(async function () {
@@ -65,7 +64,6 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
     nock.enableNetConnect(/localhost/);
     claims = {};
     required = false;
-    enabled = true;
     revokedTokens = 0;
     await knex('user_sessions').del();
     await knex('user_accounts').whereNot({ provider_id: 'credential' }).del();
@@ -108,16 +106,20 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
     });
   }
 
-  function build({
-    fromConfig = false,
-    deviceVerification = true,
-    urlUtils: urls = urlUtils,
-  }: {
+  type BuildOptions = {
     fromConfig?: boolean;
     deviceVerification?: boolean;
     urlUtils?: Parameters<typeof createAuth>[0]['urlUtils'];
-  } = {}) {
-    return createAuth({
+  };
+
+  const build = (options: BuildOptions = {}) => createAuth(buildDeps(options));
+
+  function buildDeps({
+    fromConfig = false,
+    deviceVerification = true,
+    urlUtils: urls = urlUtils,
+  }: BuildOptions = {}): Parameters<typeof createAuth>[0] {
+    return {
       db: knex,
       secret: 'a'.repeat(64),
       sessionMaxAgeMs: config.get('admin:sessionMaxAgeMs'),
@@ -133,7 +135,6 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
       staffSso: {
-        isEnabled: () => enabled,
         configProvider: fromConfig ? providerConfig() : null,
         acceptInvite: acceptInviteForSso,
         privateIssuerOrigins: [new URL(idp.issuer.url!).origin],
@@ -146,7 +147,7 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
           required = value;
         },
       },
-    });
+    };
   }
 
   const cookiesOf = (response: Response) =>
@@ -210,10 +211,12 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       );
     });
 
-    it('is off without the staffSso flag', async function () {
-      await storeProvider();
-      enabled = false;
-      const response = await build().handler(
+    it('is not served where sso_providers does not exist', async function () {
+      const off = createAuth({
+        ...buildDeps(),
+        staffSso: undefined,
+      });
+      const response = await off.handler(
         new Request(url('/sign-in/sso'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', origin },

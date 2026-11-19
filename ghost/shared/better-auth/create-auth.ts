@@ -80,7 +80,7 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
-  /** Team SSO, behind the `staffSso` labs flag and the `sso_providers` table; off when omitted */
+  /** Team SSO; omitted where the `sso_providers` table doesn't exist, which turns it off */
   staffSso?: StaffSsoOptions &
     SsoEnforcementOptions & {
       /** Origins of an identity provider on a private network, which Better Auth otherwise refuses to fetch */
@@ -91,7 +91,6 @@ export type CreateAuthDeps = {
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
 
 const STAFF_SSO_OFF: NonNullable<CreateAuthDeps['staffSso']> = {
-  isEnabled: () => false,
   configProvider: null,
   acceptInvite: async () => null,
   isSsoRequired: async () => false,
@@ -329,9 +328,9 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostStaleCookies(staleCookies),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
       ghostSso({ staffStatuses }),
-      // Always registered, so `auth.api` keeps its type; off unless `staffSso` is on
+      // Always registered, so `auth.api` keeps its type; dormant when staffSso is omitted
       ghostStaffSso(staffSso),
-      ghostSsoEnforcement(staffSso),
+      ghostSsoEnforcement({ ...staffSso, available: !!deps.staffSso }),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,

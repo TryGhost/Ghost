@@ -30,8 +30,6 @@ const PASSWORD_PATHS: string[] = [
 ];
 
 export type SsoEnforcementOptions = {
-  /** The `staffSso` labs flag, read per request: labs can change without a restart */
-  isEnabled(): boolean;
   /** `auth:sso:required` from config, else the `sso_providers` row */
   isSsoRequired(): Promise<boolean>;
   /** Owner is the only role recovery codes work for */
@@ -93,21 +91,26 @@ export async function consumeRecoveryCode(ctx: Ctx, userId: string, code: string
  * required, and serves the Owner's recovery sign-in (password plus a
  * single-use code). Server-only `requireSso` switches it on.
  */
-export const ghostSsoEnforcement = (options: SsoEnforcementOptions) =>
+export const ghostSsoEnforcement = (
+  options: SsoEnforcementOptions & {
+    /** False where `sso_providers` doesn't exist yet, so nothing reads it */
+    available: boolean;
+  },
+) =>
   ({
     id: 'ghost-sso-enforcement',
     $ERROR_CODES: SSO_ENFORCEMENT_ERROR_CODES,
     hooks: {
       before: [
         {
-          // The plugins are always registered; the flag decides whether they answer
+          // Always registered, so auth.api keeps its type; dormant without the table
           matcher: (ctx) =>
             !!ctx.path &&
             (ctx.path === '/sign-in/sso' ||
               ctx.path.startsWith(SSO_PREFIX) ||
               ctx.path === SSO_RECOVERY_SIGN_IN),
           handler: createAuthMiddleware(async () => {
-            if (!options.isEnabled()) {
+            if (!options.available) {
               throw APIError.from('NOT_FOUND', BASE_ERROR_CODES.USER_NOT_FOUND);
             }
           }),
