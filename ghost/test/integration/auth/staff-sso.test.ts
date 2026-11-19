@@ -10,6 +10,8 @@ import { acceptInviteForSso } from '../../../core/server/auth/better-auth/sso-in
 import { applyConfigRequiredTransition } from '../../../core/server/auth/better-auth/sso-required-transition';
 import {
   isStaffSsoAvailable,
+  loadSsoPlugin,
+  type SsoPluginFactory,
   SSO_SESSION_MAX_AGE_MS,
   STAFF_SSO_PROVIDER_ID,
   type StaffSsoProvider,
@@ -45,9 +47,11 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
   const idp = new OAuth2Server();
   let claims: Record<string, unknown> = {};
   let required = false;
+  let ssoPlugin: SsoPluginFactory;
   let revokedTokens = 0;
 
   beforeAll(async function () {
+    ssoPlugin = await loadSsoPlugin();
     await idp.issuer.keys.generate('RS256');
     await idp.start(0, 'localhost');
     // Applies to the access token too, which Better Auth doesn't read
@@ -136,6 +140,7 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
       staffSso: {
+        sso: ssoPlugin,
         configProvider: fromConfig ? providerConfig() : null,
         acceptInvite: acceptInviteForSso,
         privateIssuerOrigins: [new URL(idp.issuer.url!).origin],

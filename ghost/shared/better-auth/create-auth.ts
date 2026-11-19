@@ -90,7 +90,7 @@ export type CreateAuthDeps = {
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
 
-const STAFF_SSO_OFF: NonNullable<CreateAuthDeps['staffSso']> = {
+const STAFF_SSO_OFF: Omit<NonNullable<CreateAuthDeps['staffSso']>, 'sso'> = {
   configProvider: null,
   acceptInvite: async () => null,
   isSsoRequired: async () => false,
@@ -328,8 +328,9 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostStaleCookies(staleCookies),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
       ghostSso({ staffStatuses }),
-      // Always registered, so `auth.api` keeps its type; dormant when staffSso is omitted
-      ghostStaffSso(staffSso),
+      // Only where staff SSO is available, so @better-auth/sso is never loaded otherwise
+      ...(deps.staffSso ? [ghostStaffSso(deps.staffSso)] : []),
+      // Ghost's own and cheap: always registered, so `auth.api` keeps its type
       ghostSsoEnforcement({ ...staffSso, available: !!deps.staffSso }),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,

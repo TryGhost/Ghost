@@ -1,9 +1,6 @@
-import {
-  sso,
-  type OIDCConfig,
-  type SSOUserResolution,
-  type SSOUserResolutionInput,
-} from '@better-auth/sso';
+// Types only: the package (and the SAML/XML libraries it imports) loads in
+// loadSsoPlugin, which boot calls only where staff SSO is available
+import type { sso, OIDCConfig, SSOUserResolution, SSOUserResolutionInput } from '@better-auth/sso';
 import type { Knex } from 'knex';
 import { shouldCreateInDevelopmentTables } from '../../../data/schema/in-development';
 import { ghostSsoSchema } from '../ghost-models';
@@ -36,7 +33,17 @@ export type StaffSsoProvider = {
   };
 };
 
+/** `@better-auth/sso`'s plugin factory */
+export type SsoPluginFactory = typeof sso;
+
+/** Imports `@better-auth/sso`; call only when isStaffSsoAvailable. */
+export async function loadSsoPlugin(): Promise<SsoPluginFactory> {
+  return (await import('@better-auth/sso')).sso;
+}
+
 export type StaffSsoOptions = {
+  /** From loadSsoPlugin */
+  sso: SsoPluginFactory;
   /** `auth:sso` from config, which wins over the `sso_providers` row */
   configProvider?: StaffSsoProvider | null;
   /**
@@ -161,7 +168,7 @@ export async function resolveStaffUser(
  * disabled in `create-auth.ts`; only sign-in and the callback are served.
  */
 export const ghostStaffSso = (options: StaffSsoOptions) =>
-  sso({
+  options.sso({
     schema: ghostSsoSchema,
     defaultSSO: options.configProvider
       ? [
