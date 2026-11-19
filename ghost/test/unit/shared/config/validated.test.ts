@@ -313,6 +313,39 @@ describe('Config Schema', function () {
       assert.equal(parsed.auth.engine, 'better-auth');
     });
 
+    it('keeps staff SSO off by default under better-auth', function () {
+      const parsed = configSchema.parse({
+        ...configSources(),
+        database: mysql,
+        auth: { engine: 'better-auth' },
+      });
+
+      assert.equal(parsed.auth.engine === 'better-auth' && parsed.auth.sso.enabled, false);
+    });
+
+    it('accepts an SSO provider under better-auth', function () {
+      const parsed = configSchema.parse({
+        ...configSources(),
+        database: mysql,
+        auth: {
+          engine: 'better-auth',
+          sso: {
+            enabled: true,
+            provider: {
+              issuer: 'https://accounts.example.com',
+              clientId: 'id',
+              clientSecret: 'secret',
+              domain: 'example.com',
+            },
+          },
+        },
+      });
+
+      assert.ok(parsed.auth.engine === 'better-auth');
+      assert.equal(parsed.auth.sso.provider?.required, false);
+      assert.equal(parsed.auth.sso.provider?.emailVerifiedClaim, 'email_verified');
+    });
+
     for (const client of ['sqlite3', 'better-sqlite3']) {
       it(`falls back to legacy on ${client}, with a warning`, function () {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

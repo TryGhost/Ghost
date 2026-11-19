@@ -223,7 +223,7 @@ Each option is a `knownKeys()` object, so a Better Auth key under
 `engine: 'legacy'` is reported and stripped like any other unknown key.
 
 `config.get()` types a path through a union per option: a key that one option
-lacks resolves to `undefined` for it, so `config.get('auth:sso')` would be
+lacks resolves to `undefined` for it, so `config.get('auth:sso')` is
 `... | undefined` until the caller narrows on `auth:engine`.
 
 ## Don't mutate what `get()` returns

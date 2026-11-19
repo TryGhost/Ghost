@@ -10,10 +10,7 @@
     "sessionMaxAgeMs": 15552000000
   },
   "auth": {
-    "engine": "legacy",
-    "sso": {
-      "enabled": false
-    }
+    "engine": "legacy"
   },
   "externalRequest": {
     "keepAlive": true,

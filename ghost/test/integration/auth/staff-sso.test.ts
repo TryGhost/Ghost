@@ -218,8 +218,10 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
     });
 
     it('is off by default in config until GA', async function () {
-      assert.equal(config.get('auth:sso:enabled'), false);
-      assert.equal(isStaffSsoAvailable({ enabled: config.get('auth:sso:enabled') }), false);
+      // Undefined under legacy, false by default under better-auth
+      const enabled = config.get('auth:sso:enabled') === true;
+      assert.equal(enabled, false);
+      assert.equal(isStaffSsoAvailable({ enabled }), false);
       assert.equal(isStaffSsoAvailable({ enabled: true }), true);
     });
 
