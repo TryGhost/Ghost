@@ -6,6 +6,7 @@ import { Badge, Select, SelectContent, SelectItem, SelectValue } from '@tryghost
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { PageHeader } from '@tryghost/shade/patterns';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { canManageAutomations } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
@@ -86,7 +87,8 @@ const Automations: React.FC = () => {
                       type="button"
                       onClick={() => navigate('/automations/new')}
                     >
-                      New automation
+                      <LucideIcon.Plus />
+                      <span className="hidden sm:inline">New automation</span>
                     </PageHeader.Action>
                   </PageHeader.ActionGroup.Primary>
                 </PageHeader.ActionGroup>

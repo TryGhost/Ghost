@@ -202,7 +202,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             <TableRow
               key={automation.id}
               className={cn(
-                'grid w-full cursor-pointer items-center gap-x-4 gap-y-3 px-0 py-6 hover:bg-table-row-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-focus-ring lg:table-row lg:gap-0 lg:p-0',
+                'grid w-full cursor-pointer items-center gap-x-4 gap-y-3 px-0 py-6 hover:bg-table-row-hover lg:table-row lg:gap-0 lg:p-0',
                 canManage
                   ? 'grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]'
                   : 'grid-cols-[repeat(3,minmax(0,1fr))_auto]',
