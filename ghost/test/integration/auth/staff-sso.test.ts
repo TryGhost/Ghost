@@ -214,14 +214,11 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
 
     it('is off by default in config until GA', async function () {
       assert.equal(config.get('auth:sso:enabled'), false);
-      assert.equal(
-        await isStaffSsoAvailable({ enabled: config.get('auth:sso:enabled'), db: knex }),
-        false,
-      );
-      assert.equal(await isStaffSsoAvailable({ enabled: true, db: knex }), true);
+      assert.equal(isStaffSsoAvailable({ enabled: config.get('auth:sso:enabled') }), false);
+      assert.equal(isStaffSsoAvailable({ enabled: true }), true);
     });
 
-    it('is not served without staffSso deps (off, or no sso_providers)', async function () {
+    it('is not served without staffSso deps (off, or no in-development tables)', async function () {
       const off = createAuth({
         ...buildDeps(),
         staffSso: undefined,

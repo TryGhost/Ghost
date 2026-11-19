@@ -5,6 +5,7 @@ import {
   type SSOUserResolutionInput,
 } from '@better-auth/sso';
 import type { Knex } from 'knex';
+import { shouldCreateInDevelopmentTables } from '../../../data/schema/in-development';
 import { ghostSsoSchema } from '../ghost-models';
 import { getKnexTransaction } from '../knex-adapter';
 
@@ -180,14 +181,9 @@ export const ghostStaffSso = (options: StaffSsoOptions) =>
 /**
  * Whether boot passes `staffSso` to `createAuth`. Off unless `auth:sso:enabled`
  * (false by default until GA, so a provider row can't turn it on in Ghost(Pro)
- * early), and only where `sso_providers` exists.
+ * early), and only where in-development tables exist until `sso_providers`
+ * graduates.
  */
-export async function isStaffSsoAvailable({
-  enabled,
-  db,
-}: {
-  enabled: boolean;
-  db: Knex;
-}): Promise<boolean> {
-  return enabled === true && (await db.schema.hasTable('sso_providers'));
+export function isStaffSsoAvailable({ enabled }: { enabled: boolean }): boolean {
+  return enabled === true && shouldCreateInDevelopmentTables();
 }
