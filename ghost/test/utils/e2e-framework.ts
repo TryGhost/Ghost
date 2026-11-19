@@ -13,7 +13,6 @@
 //
 // The output state checker is responsible for checking the response from the app after performing a request.
 import debugFactory from '@tryghost/debug';
-// @ts-expect-error This module lacks type definitions.
 import * as expressTest from '@tryghost/express-test';
 import * as fs from 'fs-extra';
 import * as path from 'node:path';
@@ -45,7 +44,6 @@ import supertest from 'supertest';
 // @ts-expect-error This module lacks type definitions.
 import { stopGhost } from './e2e-utils';
 import adapterManager from '../../core/server/services/adapter-manager';
-// @ts-expect-error This module lacks type definitions.
 import DomainEvents from '@tryghost/domain-events';
 import * as hostLimits from './host-limits-utils';
 // @ts-expect-error This module lacks type definitions.
@@ -384,11 +382,12 @@ const getGhostAPIAgent = async () => {
 
 /**
  *
- * @returns {Promise<{adminAgent: InstanceType<AdminAPITestAgent>, membersAgent: InstanceType<MembersAPITestAgent>}>} agents
+ * @returns {Promise<{adminAgent: InstanceType<AdminAPITestAgent>, membersAgent: InstanceType<MembersAPITestAgent>, contentAPIAgent: InstanceType<ContentAPITestAgent>}>} agents
  */
 const getAgentsForMembers = async () => {
   let membersAgent;
   let adminAgent;
+  let contentAPIAgent;
 
   const bootOptions = {
     frontend: true,
@@ -406,6 +405,10 @@ const getAgentsForMembers = async () => {
       apiURL: '/ghost/api/admin/',
       originURL,
     });
+    contentAPIAgent = new ContentAPITestAgent(app, {
+      apiURL: '/ghost/api/content/',
+      originURL,
+    });
   } catch (error) {
     if (error instanceof Error) {
       error.message = `Unable to create test agent. ${error.message}`;
@@ -416,6 +419,7 @@ const getAgentsForMembers = async () => {
   return {
     adminAgent,
     membersAgent,
+    contentAPIAgent,
   };
 };
 

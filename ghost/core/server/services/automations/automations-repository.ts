@@ -77,17 +77,6 @@ export type AutomationBrowseResult = AutomationSummary & {
   };
 };
 
-// This is deprecated and will be removed soon. See NY-1746.
-export type AutomationTriggerTierData =
-  | {
-      trigger_tier_scope: null | 'free' | 'all_paid';
-      trigger_tier_ids: null;
-    }
-  | {
-      trigger_tier_scope: 'selected_paid';
-      trigger_tier_ids: string[];
-    };
-
 export type Automation = AutomationSummary & {
   actions: AutomationAction[];
   edges: AutomationEdge[];
@@ -99,24 +88,6 @@ export type AutomatedEmailRecipientWithMailgunId = {
   mailgun_message_id: string;
   automation_action_revision_id: string;
 };
-
-export type AutomatedEmailEvents = {
-  deliveredAt?: Date;
-  openedAt?: Date;
-  automationActionRevisionId: string;
-};
-
-export type RecordEmailSentOptions = Readonly<{
-  automationActionRevisionId: string;
-  automationRunStepId: string;
-  mailgunMessageId?: string;
-  memberEmail: string;
-  memberId: string;
-  memberName: string | null;
-  memberUuid: string;
-  trackClicks: boolean;
-  trackOpens: boolean;
-}>;
 
 type AutomationStepBase = {
   id: string;
@@ -258,19 +229,9 @@ export type AutomationsRepository = {
     retryAt: Readonly<Date>,
   ): Promise<boolean>;
   /**
-   * Record a sent email and increment its action revision's sent count.
-   */
-  recordEmailSent(options: RecordEmailSentOptions): Promise<void>;
-  /**
    * Fetch sent emails by their Mailgun IDs.
    */
   getAutomatedEmailRecipientsByMailgunIds(
     mailgunMessageIds: ReadonlyArray<string>,
   ): Promise<AutomatedEmailRecipientWithMailgunId[]>;
-  /**
-   * Track delivery and open events.
-   */
-  trackEmailDeliveredAndOpened(
-    eventsByAutomatedEmailRecipientId: ReadonlyDeep<Map<string, AutomatedEmailEvents>>,
-  ): Promise<void>;
 };
