@@ -9,6 +9,7 @@ import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
 import { acceptInviteForSso } from '../../../core/server/auth/better-auth/sso-invites';
 import { applyConfigRequiredTransition } from '../../../core/server/auth/better-auth/sso-required-transition';
 import {
+  isStaffSsoAvailable,
   SSO_SESSION_MAX_AGE_MS,
   STAFF_SSO_PROVIDER_ID,
   type StaffSsoProvider,
@@ -211,7 +212,16 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       );
     });
 
-    it('is not served where sso_providers does not exist', async function () {
+    it('is off by default in config until GA', async function () {
+      assert.equal(config.get('auth:sso:enabled'), false);
+      assert.equal(
+        await isStaffSsoAvailable({ enabled: config.get('auth:sso:enabled'), db: knex }),
+        false,
+      );
+      assert.equal(await isStaffSsoAvailable({ enabled: true, db: knex }), true);
+    });
+
+    it('is not served without staffSso deps (off, or no sso_providers)', async function () {
       const off = createAuth({
         ...buildDeps(),
         staffSso: undefined,

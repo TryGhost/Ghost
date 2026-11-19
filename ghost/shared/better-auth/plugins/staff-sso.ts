@@ -176,3 +176,18 @@ export const ghostStaffSso = (options: StaffSsoOptions) =>
     providersLimit: 0,
     resolveUser: (input, { database }) => resolveStaffUser(input, database, options),
   });
+
+/**
+ * Whether boot passes `staffSso` to `createAuth`. Off unless `auth:sso:enabled`
+ * (false by default until GA, so a provider row can't turn it on in Ghost(Pro)
+ * early), and only where `sso_providers` exists.
+ */
+export async function isStaffSsoAvailable({
+  enabled,
+  db,
+}: {
+  enabled: boolean;
+  db: Knex;
+}): Promise<boolean> {
+  return enabled === true && (await db.schema.hasTable('sso_providers'));
+}
