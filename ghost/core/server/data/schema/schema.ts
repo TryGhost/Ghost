@@ -581,6 +581,8 @@ const schema = {
     user_agent: { type: 'text', maxlength: 65535, nullable: true },
     origin: { type: 'string', maxlength: 2000, nullable: true },
     verified: { type: 'boolean', nullable: false, defaultTo: false },
+    // How the session signed in; SSO sessions survive Require SSO (spike: needs a 6.x migration)
+    method: { type: 'string', maxlength: 50, nullable: true },
     created_at: { type: 'dateTime', precision: 3, nullable: false },
     updated_at: { type: 'dateTime', precision: 3, nullable: false },
   },
@@ -817,6 +819,21 @@ const schema = {
     expires_at: { type: 'dateTime', precision: 3, nullable: true },
     alg: { type: 'string', maxlength: 50, nullable: true },
     crv: { type: 'string', maxlength: 50, nullable: true },
+  },
+  // @better-auth/sso's ssoProvider model (in development). One OIDC provider
+  // per site, configured by the Owner; oidc_config holds the client secret.
+  sso_providers: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    provider_id: { type: 'string', maxlength: 191, nullable: false, unique: true },
+    issuer: { type: 'string', maxlength: 2000, nullable: false },
+    domain: { type: 'string', maxlength: 191, nullable: false },
+    oidc_config: { type: 'text', maxlength: 65535, nullable: true },
+    saml_config: { type: 'text', maxlength: 65535, nullable: true },
+    user_id: { type: 'string', maxlength: 24, nullable: true },
+    organization_id: { type: 'string', maxlength: 24, nullable: true },
+    required: { type: 'boolean', nullable: false, defaultTo: false },
+    created_at: { type: 'dateTime', precision: 3, nullable: false },
+    updated_at: { type: 'dateTime', precision: 3, nullable: false },
   },
   integrations: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },

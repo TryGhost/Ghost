@@ -239,3 +239,17 @@ export const ghostJwtSchema = {
     },
   },
 } satisfies SchemaMapping<ReturnType<typeof jwt>['schema']>;
+
+/** Pass as `sso({ schema: ghostSsoSchema })`, mapping the plugin's model onto `sso_providers`. */
+export const ghostSsoSchema = {
+  ssoProvider: {
+    modelName: 'sso_providers',
+    fields: {
+      providerId: 'provider_id',
+      oidcConfig: 'oidc_config',
+      samlConfig: 'saml_config',
+      userId: 'user_id',
+      organizationId: 'organization_id',
+    },
+  },
+};

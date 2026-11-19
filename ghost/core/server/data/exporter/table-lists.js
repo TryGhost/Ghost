@@ -37,6 +37,7 @@ const BACKUP_TABLES = [
   'oauth_consents',
   'oauth_client_assertions',
   'oauth_jwks',
+  'sso_providers',
   'subscriptions',
   'mobiledoc_revisions',
   'post_revisions',

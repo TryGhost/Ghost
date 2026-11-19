@@ -57,6 +57,7 @@ allowBuilds:
 catalog:
   '@better-auth/core': 1.7.30
   '@better-auth/oauth-provider': 1.7.30
+  '@better-auth/sso': 1.7.30
   '@better-auth/test-utils': 1.7.30
   '@codemirror/autocomplete': 6.20.4
   '@codemirror/commands': 6.11.2
@@ -207,6 +208,7 @@ catalog:
   nock: 14.0.17
   node-html-markdown: 2.0.0
   nx: 24.1.1
+  oauth2-mock-server: 9.3.0
   oxfmt: 0.82.0
   '@oxlint/plugins': 1.97.0
   oxlint: 1.97.0

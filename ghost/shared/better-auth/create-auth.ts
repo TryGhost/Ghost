@@ -8,6 +8,12 @@ import { rateLimitStorage, type Limiters } from './rate-limit';
 import { ghostSso } from './plugins/sso';
 import { appOAuthDisabledPaths, appOAuthPlugins, ghostApps } from './plugins/apps';
 import { deleteAppTokens } from './plugins/app-clients';
+import { ghostStaffSso, SSO_SESSION_MAX_AGE_MS, type StaffSsoOptions } from './plugins/staff-sso';
+import {
+  ghostSsoEnforcement,
+  isSsoPath,
+  type SsoEnforcementOptions,
+} from './plugins/sso-enforcement';
 import {
   DEVICE_TRUST_COOKIE,
   ghostDeviceVerification,
@@ -74,9 +80,25 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
+  /** Team SSO, behind the `staffSso` labs flag and the `sso_providers` table; off when omitted */
+  staffSso?: StaffSsoOptions &
+    SsoEnforcementOptions & {
+      /** Origins of an identity provider on a private network, which Better Auth otherwise refuses to fetch */
+      privateIssuerOrigins?: string[];
+    };
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
+
+const STAFF_SSO_OFF: NonNullable<CreateAuthDeps['staffSso']> = {
+  isEnabled: () => false,
+  configProvider: null,
+  acceptInvite: async () => null,
+  isSsoRequired: async () => false,
+  isOwner: async () => false,
+  revokeStaffTokens: async () => {},
+  setRequired: async () => {},
+};
 
 const CLEARS_FAILED_SIGN_INS: string[] = [ROUTES.signInEmail, ROUTES.resetPassword];
 
@@ -129,6 +151,7 @@ function canUseHostCookies(urlUtils: CreateAuthDeps['urlUtils']): boolean {
 /** Builds the Better Auth instance with Ghost's options (plan §3.1). */
 export function createAuth(deps: CreateAuthDeps) {
   const { urlUtils, cookieNames, clientIpHeader, staffStatuses } = deps;
+  const staffSso = deps.staffSso ?? STAFF_SSO_OFF;
   // Origin only: Better Auth ignores basePath when baseURL has a path, so the
   // subdirectory goes in basePath, matching where Ghost mounts the request
   const adminOrigin = urlUtils.getAdminOrigin();
@@ -154,6 +177,8 @@ export function createAuth(deps: CreateAuthDeps) {
     // Also Better Auth's only trusted origin, matching the legacy login-CSRF check
     baseURL: adminOrigin,
     basePath: `${urlUtils.getSubdir()}${BASE_PATH}`,
+    // Better Auth trusts baseURL itself; a private identity provider is trusted for server-side fetches
+    trustedOrigins: deps.staffSso?.privateIssuerOrigins ?? [],
     // `secrets` stops Better Auth reading BETTER_AUTH_SECRETS from the environment,
     // and `secret` keeps its legacy fallback off BETTER_AUTH_SECRET and AUTH_SECRET
     secret: deps.secret,
@@ -183,6 +208,8 @@ export function createAuth(deps: CreateAuthDeps) {
       additionalFields: {
         verified: { type: 'boolean', defaultValue: false, input: false },
         origin: { type: 'string', required: false, input: false },
+        // How the session signed in; Require SSO keeps only `sso` sessions
+        method: { type: 'string', required: false, input: false },
       },
     },
     emailAndPassword: {
@@ -204,6 +231,14 @@ export function createAuth(deps: CreateAuthDeps) {
       ROUTES.deleteUser,
       ROUTES.signInSocial,
       ...appOAuthDisabledPaths(appPlugins),
+      // Ghost writes the provider row itself; only sign-in and the callback are served
+      '/sso/register',
+      '/sso/providers',
+      '/sso/get-provider',
+      '/sso/update-provider',
+      '/sso/delete-provider',
+      '/sso/request-domain-verification',
+      '/sso/verify-domain',
     ],
     hooks: {
       // A password change ends every other session, as PUT /users/password does
@@ -248,7 +283,20 @@ export function createAuth(deps: CreateAuthDeps) {
       session: {
         create: {
           async before(session, ctx) {
-            const data: { verified?: boolean; origin?: string } = {};
+            const data: {
+              verified?: boolean;
+              origin?: string;
+              method?: string;
+              expiresAt?: Date;
+            } = {};
+            // SSO sessions go back through the identity provider after at most 7 days
+            if (isSsoPath(ctx?.path)) {
+              data.method = 'sso';
+              const cap = new Date(Date.now() + SSO_SESSION_MAX_AGE_MS);
+              if (session.expiresAt > cap) {
+                data.expiresAt = cap;
+              }
+            }
             // A rotation (`/change-password` revoking others) replaces the current session
             const replaced = ctx?.context.session?.session as SessionPins | undefined;
             const rotated = replaced?.userId === session.userId ? replaced : undefined;
@@ -281,6 +329,9 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostStaleCookies(staleCookies),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
       ghostSso({ staffStatuses }),
+      // Always registered, so `auth.api` keeps its type; off unless `staffSso` is on
+      ghostStaffSso(staffSso),
+      ghostSsoEnforcement(staffSso),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,
