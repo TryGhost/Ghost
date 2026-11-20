@@ -26,6 +26,10 @@ export const authSsoProvider = z
       description:
         'Require SSO for every staff user, the Owner included. Turning it on signs out non-SSO sessions and revokes staff API tokens at the next boot.',
     }),
+    allowPrivateIssuer: z.boolean().default(false).meta({
+      description:
+        'Let Ghost fetch from an identity provider on a private network (such as Keycloak on 10.x or localhost)',
+    }),
     emailVerifiedClaim: z.string().default('email_verified').meta({
       description:
         'Claim that asserts the email is verified, e.g. `xms_edov` on Microsoft Entra ID',

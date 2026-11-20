@@ -82,7 +82,24 @@ function betterAuthDependencies(): CreateAuthDeps {
       isActive: staffStatus.isActiveStaffStatus,
       warn: staffStatus.WARN_STAFF_STATUSES,
     },
+    // Spike (P-PLA-407): served where the in-development tables exist, behind the labs flag
+    staffTwoFactor: require('../core/server/data/schema/in-development').shouldCreateInDevelopmentTables()
+      ? {
+          isEnabled: () => labs.isSet('staffAuthenticatorApp'),
+          getIssuer: () => settingsCache.get('title') || 'Ghost',
+        }
+      : undefined,
   };
+}
+
+/** Staff SSO's deps, async because config providers are discovered at boot (spike) */
+async function staffSsoDependencies(): Promise<CreateAuthDeps['staffSso']> {
+  const config = require('../core/shared/config');
+  const { knex } = require('../core/server/data/db');
+  const {
+    buildStaffSso,
+  }: typeof import('../core/server/auth/better-auth/staff-sso-boot') = require('../core/server/auth/better-auth/staff-sso-boot');
+  return buildStaffSso({ sso: config.get('auth:sso'), db: knex, logger: provideLogger() });
 }
 
 /**
@@ -95,9 +112,9 @@ function betterAuthDependencies(): CreateAuthDeps {
  * Ghost boots more than once in one test process, and a later boot reuses it.
  * A failed setup fails boot.
  */
-export function startBetterAuth(): Promise<GhostAuth> {
+export async function startBetterAuth(): Promise<GhostAuth> {
   // Required here, not imported, so that under legacy nothing loads Better Auth
   const module = ((globalThis as ModuleSlot)[moduleKey] ??= require('../shared/better-auth')
     .betterAuth as BetterAuthModule);
-  return module.start(betterAuthDependencies());
+  return module.start({ ...betterAuthDependencies(), staffSso: await staffSsoDependencies() });
 }

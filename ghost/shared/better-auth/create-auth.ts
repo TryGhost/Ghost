@@ -355,6 +355,9 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostApps(appProvider?.options ?? null),
       ...appPlugins,
     ],
+    // Errors Better Auth redirects with (an SSO callback with a lost state cookie) land on
+    // Admin's sign-in screen, which reads `?error=`, not Better Auth's own /error page
+    onAPIError: { errorURL: `${adminOrigin}${urlUtils.getSubdir()}/ghost/#/signin` },
     telemetry: { enabled: false },
     logger: {
       log: (level, message, ...args) => deps.logger[level](message, ...args),
