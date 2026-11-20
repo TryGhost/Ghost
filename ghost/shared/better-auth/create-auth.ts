@@ -23,6 +23,7 @@ import {
 import { ghostSessionGate } from './plugins/session-gate';
 import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
 import { ghostStaffLifecycle, type StaffStatuses } from './plugins/staff-lifecycle';
+import { ghostStaffTwoFactor, type StaffTwoFactorOptions } from './plugins/staff-two-factor';
 import { ROUTES } from './routes';
 import {
   generateGhostId,
@@ -32,6 +33,8 @@ import {
 } from './ghost-models';
 
 export const BASE_PATH = '/ghost/api/admin/auth';
+export const TWO_FACTOR_COOKIE_NAME = 'ghost-admin-two-factor';
+export const TOTP_TRUST_COOKIE_NAME = 'ghost-admin-totp-trust';
 
 type Logger = Record<'debug' | 'info' | 'warn' | 'error', (...args: unknown[]) => void>;
 
@@ -80,6 +83,8 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
+  /** Authenticator apps; omitted where `user_two_factors` doesn't exist, which turns them off */
+  staffTwoFactor?: Omit<StaffTwoFactorOptions, 'trustDeviceMaxAgeSeconds'>;
   /** Team SSO; omitted where the `sso_providers` table doesn't exist, which turns it off */
   staffSso?: StaffSsoOptions &
     SsoEnforcementOptions & {
@@ -332,6 +337,15 @@ export function createAuth(deps: CreateAuthDeps) {
       ...(deps.staffSso ? [ghostStaffSso(deps.staffSso)] : []),
       // Ghost's own and cheap: always registered, so `auth.api` keeps its type
       ghostSsoEnforcement({ ...staffSso, available: !!deps.staffSso }),
+      // Ahead of ghostDeviceVerification: a user with an authenticator app gets its step, not an email code
+      ...(deps.staffTwoFactor
+        ? [
+            ghostStaffTwoFactor({
+              ...deps.staffTwoFactor,
+              trustDeviceMaxAgeSeconds: deps.sessionMaxAgeMs / 1000,
+            }),
+          ]
+        : []),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,
@@ -373,6 +387,25 @@ export function createAuth(deps: CreateAuthDeps) {
         // Signed and bound to the user; ghostDeviceVerification sets its lifetime
         [DEVICE_TRUST_COOKIE]: {
           name: `${cookiePrefix}${cookieNames.device}`,
+          attributes: {
+            path: cookiePath,
+            sameSite: ssl ? 'none' : 'lax',
+            secure: ssl,
+            httpOnly: true,
+          },
+        },
+        // twoFactor's pending sign-in and trusted device, kept off the frontend like the others
+        two_factor: {
+          name: `${cookiePrefix}${TWO_FACTOR_COOKIE_NAME}`,
+          attributes: {
+            path: cookiePath,
+            sameSite: ssl ? 'none' : 'lax',
+            secure: ssl,
+            httpOnly: true,
+          },
+        },
+        trust_device: {
+          name: `${cookiePrefix}${TOTP_TRUST_COOKIE_NAME}`,
           attributes: {
             path: cookiePath,
             sameSite: ssl ? 'none' : 'lax',

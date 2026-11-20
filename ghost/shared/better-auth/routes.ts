@@ -21,6 +21,9 @@ export const ROUTES = {
   magicLinkVerify: '/magic-link/verify',
   // passkey plugin
   passkeyVerifyAuthentication: '/passkey/verify-authentication',
+  // twoFactor plugin (authenticator apps)
+  twoFactorVerifyTotp: '/two-factor/verify-totp',
+  twoFactorVerifyBackupCode: '/two-factor/verify-backup-code',
   // ghostDeviceVerification plugin
   deviceVerificationSend: '/device-verification/send',
   deviceVerificationVerify: '/device-verification/verify',
@@ -31,3 +34,6 @@ export const DEVICE_VERIFICATION_PREFIX = '/device-verification/';
 
 /** `@better-auth/sso` callback paths, which carry a provider id */
 export const SSO_PREFIX = '/sso/';
+
+/** twoFactor plugin paths, served only while authenticator apps are on */
+export const TWO_FACTOR_PREFIX = '/two-factor/';

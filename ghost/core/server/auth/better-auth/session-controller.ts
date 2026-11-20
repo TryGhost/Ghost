@@ -38,6 +38,8 @@ const messages = {
     'A 6-digit sign-in verification code has been sent to your email to keep your account safe.',
   noSessionUser: 'Could not fetch user from the session.',
   tooManyAttempts: 'Too many attempts.',
+  authenticatorAppRequired:
+    'Your account signs in with an authenticator app. Refresh Ghost Admin to sign in.',
 };
 
 const NEEDS_2FA: string[] = [
@@ -174,10 +176,11 @@ export function createSessionController(deps: SessionControllerDeps) {
       assertAdminOrigin(deps, req);
 
       let headers: Headers;
+      let response: unknown;
       try {
         // `headers` without `request`, so Better Auth returns headers rather than a Response
         // The device verification plugin reads an inline `token` before validation strips it
-        ({ headers } = await deps.getAuth().signInEmail({
+        ({ headers, response } = await deps.getAuth().signInEmail({
           body: { email, password, ...(token ? { token } : {}) },
           headers: fromNodeHeaders(req.headers),
           returnHeaders: true,
@@ -190,6 +193,12 @@ export function createSessionController(deps: SessionControllerDeps) {
           await deps.resetUserLogin(req);
         }
         throw toGhostError(err);
+      }
+
+      // An authenticator-app user has no session yet, and this route has no step for the code:
+      // an Admin from before the Better Auth client must not report success (spike)
+      if ((response as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppRequired });
       }
 
       await deps.resetUserLogin(req);

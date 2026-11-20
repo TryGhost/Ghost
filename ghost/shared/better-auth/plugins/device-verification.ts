@@ -53,8 +53,14 @@ const ERRORS = DEVICE_VERIFICATION_ERROR_CODES;
 export const allowsUnverifiedSession = (path: string | undefined) =>
   !!path && (path.startsWith(DEVICE_VERIFICATION_PREFIX) || path === ROUTES.signOut);
 
-// Sign-in methods that are a stronger factor than an email code
-const PASSWORDLESS_SIGN_IN: string[] = [ROUTES.magicLinkVerify, ROUTES.passkeyVerifyAuthentication];
+// Sign-in methods that are a stronger factor than an email code, and a password
+// sign-in's authenticator-app step, which is a second factor already
+const PASSWORDLESS_SIGN_IN: string[] = [
+  ROUTES.magicLinkVerify,
+  ROUTES.passkeyVerifyAuthentication,
+  ROUTES.twoFactorVerifyTotp,
+  ROUTES.twoFactorVerifyBackupCode,
+];
 const isPasswordlessSignIn = (path: string | undefined) =>
   !!path && (PASSWORDLESS_SIGN_IN.includes(path) || path.startsWith(SSO_PREFIX));
 

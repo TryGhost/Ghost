@@ -46,6 +46,9 @@ const ROUTE_LIMITERS: Record<string, { route: string; limiters: LimiterName[] }>
   // POST and PUT /session/verify
   [ROUTES.deviceVerificationSend]: { route: SESSION_VERIFY, limiters: ['sendVerificationCode'] },
   [ROUTES.deviceVerificationVerify]: { route: SESSION_VERIFY, limiters: ['userVerification'] },
+  // The second step of a password sign-in, like PUT /session/verify; twoFactor also locks the user out
+  [ROUTES.twoFactorVerifyTotp]: { route: SESSION_VERIFY, limiters: ['userVerification'] },
+  [ROUTES.twoFactorVerifyBackupCode]: { route: SESSION_VERIFY, limiters: ['userVerification'] },
 };
 
 // Their Express middleware keys these on `req.path`, as Admin calls it
