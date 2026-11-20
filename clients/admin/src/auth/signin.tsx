@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import {
+  Button,
   Field,
   FieldLabel,
   Input,
@@ -14,24 +15,35 @@ import {
 import { Stack } from '@tryghost/shade/primitives';
 import { toast } from 'sonner';
 import validator from 'validator';
-import { describeUnexpectedError, useAuthClient } from './client/auth-client';
+import { describeUnexpectedError, useAuthClient, useSiteAuth } from './client/auth-client';
 import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
 import { reloadAdmin } from './reload';
 import { takeSigninRedirect } from './signin-redirect';
+import { RecoveryForm, SsoButton } from './signin-sso';
+import { takeSsoError } from './sso-errors';
 
 export default function Signin() {
   const authClient = useAuthClient();
   const navigate = useNavigate();
   const { data: siteData } = useBrowseSite({ defaultErrorHandler: false });
+  const { auth } = useSiteAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [invalid, setInvalid] = useState<{ email?: boolean; password?: boolean }>({});
-  const [flowError, setFlowError] = useState('');
+  // An SSO round trip that failed comes back here with `?error=`
+  const [flowError, setFlowError] = useState(takeSsoError);
   const [flowNotice, setFlowNotice] = useState('');
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [resetRequired, setResetRequired] = useState(false);
+  // Set when sign-in is refused because SSO became required after /site/ was read
+  const [ssoRequiredByServer, setSsoRequiredByServer] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
+
+  // SSO needs the Better Auth client; an older server sends no `auth` at all
+  const ssoEnabled = Boolean(auth?.methods.sso.enabled && authClient.signIn.sso);
+  const ssoRequired = ssoEnabled && (auth?.methods.sso.required || ssoRequiredByServer);
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
@@ -51,11 +63,22 @@ export default function Signin() {
     try {
       const { data, error } = await authClient.signIn.email({ email, password });
       if (data && 'twoFactorRedirect' in data) {
-        navigate('/signin/verify', { state: { twoFactorReason: data.twoFactorReason } });
+        navigate('/signin/verify', {
+          state: {
+            twoFactorReason: data.twoFactorReason,
+            twoFactorMethods: data.twoFactorMethods,
+          },
+        });
       } else if (data) {
         reloadAdmin(takeSigninRedirect());
+      } else if (error.code === 'SSO_REQUIRED') {
+        setSsoRequiredByServer(true);
+        setFlowError(error.message ?? '');
+        setSubmitState('idle');
       } else {
-        setInvalid({ password: error.code === 'INVALID_PASSWORD' });
+        // The Better Auth client can't tell which field is wrong, so it marks both
+        const both = error.code === 'INVALID_EMAIL_OR_PASSWORD';
+        setInvalid({ email: both, password: both || error.code === 'INVALID_PASSWORD' });
         setFlowError(error.message ?? '');
         setResetRequired(error.code === 'PASSWORD_RESET_REQUIRED');
         setSubmitState('failed');
@@ -108,6 +131,41 @@ export default function Signin() {
             instructions.
           </p>
         </AuthHeader>
+      </AuthLayout>
+    );
+  }
+
+  if (ssoRequired) {
+    return (
+      <AuthLayout>
+        <Stack gap="lg">
+          <AuthHeader title={siteData?.site.title}>
+            {!showRecovery && (
+              <p className="text-lg text-muted-foreground">
+                This site signs in with your organization’s single sign-on.
+              </p>
+            )}
+          </AuthHeader>
+          {showRecovery ? (
+            <RecoveryForm onCancel={() => setShowRecovery(false)} />
+          ) : (
+            <>
+              <SsoButton primary onError={setFlowError} />
+              <Button
+                data-test-button="use-recovery-code"
+                type="button"
+                variant="link"
+                onClick={() => {
+                  setFlowError('');
+                  setShowRecovery(true);
+                }}
+              >
+                Use a recovery code
+              </Button>
+            </>
+          )}
+        </Stack>
+        {!showRecovery && <FlowMessage error={Boolean(flowError)}>{flowError}</FlowMessage>}
       </AuthLayout>
     );
   }
@@ -165,6 +223,7 @@ export default function Signin() {
             </InputGroup>
           </Field>
           <SubmitButton label="Sign in →" state={submitState} accent />
+          {ssoEnabled && <SsoButton primary={false} onError={setFlowError} />}
         </Stack>
       </form>
       <FlowMessage error={Boolean(flowError)}>{flowError || flowNotice}</FlowMessage>

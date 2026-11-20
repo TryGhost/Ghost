@@ -13,11 +13,21 @@ import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } f
 import { reloadAdmin } from './reload';
 import { ResendCodeButton } from './resend-code-button';
 import { takeSigninRedirect } from './signin-redirect';
+import SigninVerifyTotp from './signin-verify-totp';
+
+type VerifyState = { twoFactorReason?: string; twoFactorMethods?: string[] } | null;
 
 export default function SigninVerify() {
+  const { state } = useLocation() as { state: VerifyState };
+  // An authenticator app replaces the email code; the server sent no email
+  if (state?.twoFactorMethods?.includes('totp')) {
+    return <SigninVerifyTotp />;
+  }
+  return <SigninVerifyEmailCode twoFactorRequired={state?.twoFactorReason === 'required'} />;
+}
+
+function SigninVerifyEmailCode({ twoFactorRequired }: { twoFactorRequired: boolean }) {
   const authClient = useAuthClient();
-  const { state } = useLocation() as { state: { twoFactorReason?: string } | null };
-  const twoFactorRequired = state?.twoFactorReason === 'required';
 
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');

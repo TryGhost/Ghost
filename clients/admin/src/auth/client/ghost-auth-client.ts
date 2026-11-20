@@ -131,6 +131,7 @@ export function useGhostAuthClient(): AuthClient {
 
   return useMemo<AuthClient>(
     () => ({
+      kind: 'ghost',
       signIn: {
         async email({ email, password }) {
           try {

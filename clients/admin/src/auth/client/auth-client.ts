@@ -6,7 +6,8 @@
  * Ghost extensions with no BetterAuth equivalent. `describeUnexpectedError`
  * turns a thrown failure into the text to show.
  *
- * The implementation is chosen here; screens import only from this module.
+ * The implementation is chosen in `use-auth-client.ts` from the site's
+ * `auth.client`; screens import only from this module.
  */
 
 export type AuthErrorCode =
@@ -14,8 +15,17 @@ export type AuthErrorCode =
   | 'INVALID_PASSWORD'
   /** Sign in: the account is locked and a reset email has already been sent. */
   | 'PASSWORD_RESET_REQUIRED'
-  /** Verification: the emailed code is wrong or has expired. */
-  | 'INVALID_CODE';
+  /** Verification: the emailed code, app code or backup code is wrong or has expired. */
+  | 'INVALID_CODE'
+  /**
+   * Sign in (Better Auth client): the email or the password is wrong. Better
+   * Auth doesn't say which, so staff aren't enumerated; both fields are marked.
+   */
+  | 'INVALID_EMAIL_OR_PASSWORD'
+  /** Sign in (Better Auth client): Require SSO is on, so passwords are refused. */
+  | 'SSO_REQUIRED'
+  /** Authenticator-app step: the pending sign-in expired (10 minutes); sign in again. */
+  | 'TWO_FACTOR_EXPIRED';
 
 export interface AuthError {
   status: number;
@@ -27,11 +37,14 @@ export interface AuthError {
 
 export type AuthResult<T> = { data: T; error: null } | { data: null; error: AuthError };
 
+/** `otp` is Ghost's emailed code; `totp` an authenticator app (with backup codes). */
+export type TwoFactorMethod = 'otp' | 'totp';
+
 export type SignInData =
   | { redirect: false }
   | {
       twoFactorRedirect: true;
-      twoFactorMethods: ['otp'];
+      twoFactorMethods: TwoFactorMethod[];
       /**
        * Ghost extension: why the code was asked for, which changes the copy
        * on the verification screen. The code has already been emailed.
@@ -40,13 +53,45 @@ export type SignInData =
     };
 
 export interface AuthClient {
+  /** Which implementation this is; screens branch on the methods below, not this. */
+  readonly kind: 'ghost' | 'better-auth';
   signIn: {
     email(body: { email: string; password: string }): Promise<AuthResult<SignInData>>;
+    /**
+     * Starts SSO: resolves to the identity provider's URL, which the screen
+     * opens. The provider sends the browser back to `callbackURL`, or to
+     * `errorCallbackURL` with `?error=<code>`. Better Auth client only.
+     */
+    sso?: (body: {
+      callbackURL: string;
+      errorCallbackURL: string;
+    }) => Promise<AuthResult<{ url: string; redirect: true }>>;
   };
   twoFactor: {
     /** Emails a new code, replacing the one sent at sign-in. */
     sendOtp(): Promise<AuthResult<{ status: true }>>;
     verifyOtp(body: { code: string }): Promise<AuthResult<{ redirect: false }>>;
+    /** Better Auth client only: an authenticator app's code. */
+    verifyTotp?: (body: {
+      code: string;
+      trustDevice?: boolean;
+    }) => Promise<AuthResult<{ redirect: false }>>;
+    /** Better Auth client only: one of the app's single-use backup codes. */
+    verifyBackupCode?: (body: {
+      code: string;
+      trustDevice?: boolean;
+    }) => Promise<AuthResult<{ redirect: false }>>;
+  };
+  /**
+   * Ghost extension, Better Auth client only: the Owner's way in while Require
+   * SSO is on and the identity provider is down (password plus recovery code).
+   */
+  ssoRecovery?: {
+    signIn(body: {
+      email: string;
+      password: string;
+      code: string;
+    }): Promise<AuthResult<{ redirect: false }>>;
   };
   requestPasswordReset(body: { email: string }): Promise<AuthResult<{ status: true }>>;
   /** On Ghost the reset also signs the user in; screens reload either way. */
@@ -102,7 +147,7 @@ export interface Invitation {
 
 export {
   describeUnexpectedError,
-  useGhostAuthClient as useAuthClient,
   useGhostInvitation as useInvitation,
   useGhostSetupStatus as useSetupStatus,
 } from './ghost-auth-client';
+export { useAuthClient, useSiteAuth } from './use-auth-client';
