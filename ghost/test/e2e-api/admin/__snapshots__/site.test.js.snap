@@ -5,6 +5,17 @@ Object {
   "site": Object {
     "accent_color": "#FF1A75",
     "allow_external_signup": true,
+    "auth": Object {
+      "client": "ghost",
+      "engine": "legacy",
+      "methods": Object {
+        "sso": Object {
+          "enabled": false,
+          "required": false,
+        },
+        "totp": false,
+      },
+    },
     "cover_image": "https://static.ghost.org/v5.0.0/images/publication-cover.jpg",
     "description": "Thoughts, stories and ideas",
     "icon": null,

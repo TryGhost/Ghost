@@ -108,6 +108,18 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Better Auth sign-in client',
+    description:
+      'Sign in to Admin through Better Auth’s own endpoints. Needs the better-auth engine.',
+    flag: 'betterAuthAdminClient',
+  },
+  {
+    title: 'Authenticator apps',
+    description:
+      'Let staff sign in with a code from an authenticator app. Needs the better-auth engine.',
+    flag: 'staffAuthenticatorApp',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {
