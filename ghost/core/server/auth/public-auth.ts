@@ -17,7 +17,12 @@ export type PublicAuth = {
    */
   client: 'better-auth' | 'ghost';
   methods: {
-    sso: { enabled: boolean; required: boolean };
+    sso: {
+      enabled: boolean;
+      required: boolean;
+      /** The Owner can sign in with a recovery code; config-managed providers have none */
+      recovery: boolean;
+    };
     /** Authenticator apps can be used to sign in (some users may have one) */
     totp: boolean;
   };
@@ -31,7 +36,7 @@ export type PublicAuthDeps = {
 };
 
 const OFF: PublicAuth['methods'] = {
-  sso: { enabled: false, required: false },
+  sso: { enabled: false, required: false, recovery: false },
   totp: false,
 };
 
@@ -42,13 +47,14 @@ async function resolveSso(deps: PublicAuthDeps): Promise<PublicAuth['methods']['
   // Config wins over the row, as in the sso plugin
   const configProvider = deps.getConfig('auth:sso:provider') as { required?: boolean } | undefined;
   if (configProvider) {
-    return { enabled: true, required: configProvider.required === true };
+    return { enabled: true, required: configProvider.required === true, recovery: false };
   }
   const row = await deps
     .db('sso_providers')
     .where({ provider_id: STAFF_SSO_PROVIDER_ID })
     .first('required');
-  return row ? { enabled: true, required: Boolean(row.required) } : OFF.sso;
+  const required = Boolean(row?.required);
+  return row ? { enabled: true, required, recovery: required } : OFF.sso;
 }
 
 export async function getPublicAuth(deps: PublicAuthDeps): Promise<PublicAuth> {

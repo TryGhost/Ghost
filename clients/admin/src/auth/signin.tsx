@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import {
@@ -20,7 +20,7 @@ import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } f
 import { reloadAdmin } from './reload';
 import { takeSigninRedirect } from './signin-redirect';
 import { RecoveryForm, SsoButton } from './signin-sso';
-import { takeSsoError } from './sso-errors';
+import { clearSsoError, readSsoError } from './sso-errors';
 
 export default function Signin() {
   const authClient = useAuthClient();
@@ -32,7 +32,7 @@ export default function Signin() {
   const [password, setPassword] = useState('');
   const [invalid, setInvalid] = useState<{ email?: boolean; password?: boolean }>({});
   // An SSO round trip that failed comes back here with `?error=`
-  const [flowError, setFlowError] = useState(takeSsoError);
+  const [flowError, setFlowError] = useState(readSsoError);
   const [flowNotice, setFlowNotice] = useState('');
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -44,6 +44,9 @@ export default function Signin() {
   // SSO needs the Better Auth client; an older server sends no `auth` at all
   const ssoEnabled = Boolean(auth?.methods.sso.enabled && authClient.signIn.sso);
   const ssoRequired = ssoEnabled && (auth?.methods.sso.required || ssoRequiredByServer);
+
+  // Read in the initializer, which StrictMode may run twice, then cleared once shown
+  useEffect(clearSsoError, []);
 
   const signIn = async (event: FormEvent) => {
     event.preventDefault();
@@ -151,17 +154,20 @@ export default function Signin() {
           ) : (
             <>
               <SsoButton primary onError={setFlowError} />
-              <Button
-                data-test-button="use-recovery-code"
-                type="button"
-                variant="link"
-                onClick={() => {
-                  setFlowError('');
-                  setShowRecovery(true);
-                }}
-              >
-                Use a recovery code
-              </Button>
+              {/* Config-managed providers have no recovery codes */}
+              {auth?.methods.sso.recovery && (
+                <Button
+                  data-test-button="use-recovery-code"
+                  type="button"
+                  variant="link"
+                  onClick={() => {
+                    setFlowError('');
+                    setShowRecovery(true);
+                  }}
+                >
+                  Use a recovery code
+                </Button>
+              )}
             </>
           )}
         </Stack>

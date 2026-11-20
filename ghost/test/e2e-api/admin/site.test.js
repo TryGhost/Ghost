@@ -43,7 +43,7 @@ describe('Site API', function () {
       assert.deepEqual(await authOf(), {
         engine: 'legacy',
         client: 'ghost',
-        methods: { sso: { enabled: false, required: false }, totp: false },
+        methods: { sso: { enabled: false, required: false, recovery: false }, totp: false },
       });
     });
 
@@ -64,7 +64,7 @@ describe('Site API', function () {
       assert.deepEqual(await authOf(), {
         engine: 'better-auth',
         client: 'better-auth',
-        methods: { sso: { enabled: false, required: false }, totp: true },
+        methods: { sso: { enabled: false, required: false, recovery: false }, totp: true },
       });
     });
 
@@ -84,7 +84,8 @@ describe('Site API', function () {
       });
 
       const auth = await authOf();
-      assert.deepEqual(auth.methods.sso, { enabled: true, required: true });
+      // Config-managed: no recovery codes, operators change config instead
+      assert.deepEqual(auth.methods.sso, { enabled: true, required: true, recovery: false });
       assert.equal(auth.client, 'better-auth');
       const body = JSON.stringify(auth);
       assert.ok(!body.includes('shhh') && !body.includes('idp.example.com'));
@@ -104,7 +105,11 @@ describe('Site API', function () {
         },
       });
 
-      assert.deepEqual((await authOf()).methods.sso, { enabled: false, required: false });
+      assert.deepEqual((await authOf()).methods.sso, {
+        enabled: false,
+        required: false,
+        recovery: false,
+      });
     });
 
     it('is left off the frontend’s site endpoint', async function () {

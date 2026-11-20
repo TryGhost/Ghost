@@ -11,7 +11,7 @@ export type SiteAuth = {
   engine: 'legacy' | 'better-auth';
   client: 'better-auth' | 'ghost';
   methods: {
-    sso: { enabled: boolean; required: boolean };
+    sso: { enabled: boolean; required: boolean; recovery: boolean };
     totp: boolean;
   };
 };

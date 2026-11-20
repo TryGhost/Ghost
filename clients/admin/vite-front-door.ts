@@ -184,9 +184,10 @@ export function ghostFrontDoorPlugin(
       // Registered here, before Vite's own middleware and proxy
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
-        // Bare `/ghost` goes to Ghost, which redirects it to `/ghost/`
-        if (url === '/ghost/') {
-          req.url = `${devBase}/`;
+        // Bare `/ghost` goes to Ghost, which redirects it to `/ghost/`. A query
+        // (`?error=` from an SSO round trip) keeps it, as Ghost's admin route does
+        if (url === '/ghost/' || url.startsWith('/ghost/?')) {
+          req.url = `${devBase}/${url.slice('/ghost/'.length)}`;
           return next();
         }
         const asset = /^\/ghost\/assets\/([^/]+)(\/.*)$/.exec(url);

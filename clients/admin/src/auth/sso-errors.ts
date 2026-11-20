@@ -16,15 +16,20 @@ const SSO_ERRORS: Record<string, string> = {
 };
 export const SSO_ERROR_DEFAULT = 'Single sign-on didn’t work. Please try again.';
 
-/**
- * Reads, once, the error an SSO round trip came back with, and takes it off the
- * address so a reload doesn't show it again.
- */
-export function takeSsoError(): string {
-  const params = new URLSearchParams(window.location.search);
-  const code = params.get('error');
+/** The text for the error an SSO round trip came back with, or '' when there was none. */
+export function readSsoError(): string {
+  const code = new URLSearchParams(window.location.search).get('error');
   if (!code) {
     return '';
+  }
+  return Object.hasOwn(SSO_ERRORS, code) ? SSO_ERRORS[code] : SSO_ERROR_DEFAULT;
+}
+
+/** Takes the error off the address, so a reload doesn't show it again. */
+export function clearSsoError(): void {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('error')) {
+    return;
   }
   params.delete('error');
   params.delete('error_description');
@@ -34,5 +39,4 @@ export function takeSsoError(): string {
     '',
     `${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`,
   );
-  return Object.hasOwn(SSO_ERRORS, code) ? SSO_ERRORS[code] : SSO_ERROR_DEFAULT;
 }

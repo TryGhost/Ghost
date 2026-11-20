@@ -33,7 +33,7 @@ const auth = (
   engine: 'better-auth',
   client: overrides.client ?? 'better-auth',
   methods: {
-    sso: overrides.sso ?? { enabled: false, required: false },
+    sso: overrides.sso ?? { enabled: false, required: false, recovery: false },
     totp: overrides.methods?.totp ?? false,
   },
 });
@@ -208,7 +208,9 @@ describe('an older server, which sends no auth', () => {
 });
 
 describe('authenticator apps (Better Auth client)', () => {
-  const totpSite = auth({ methods: { sso: { enabled: false, required: false }, totp: true } });
+  const totpSite = auth({
+    methods: { sso: { enabled: false, required: false, recovery: false }, totp: true },
+  });
 
   async function reachTotpStep() {
     fakeAdminEndpoint('POST', '/auth/sign-in/email', {
@@ -281,7 +283,8 @@ describe('authenticator apps (Better Auth client)', () => {
 });
 
 describe('SSO (Better Auth client)', () => {
-  const ssoSite = (required = false) => auth({ sso: { enabled: true, required } });
+  const ssoSite = (required = false, recovery = required) =>
+    auth({ sso: { enabled: true, required, recovery } });
 
   it('offers SSO beside the password, and returns to the remembered route', async () => {
     window.sessionStorage.setItem(SIGNIN_REDIRECT_KEY, '/tags');
@@ -346,6 +349,13 @@ describe('SSO (Better Auth client)', () => {
       password: 'correct horse battery',
       code: 'abcd-efgh-jkmn-pqrs',
     });
+  });
+
+  it('offers no recovery code where the provider is managed in config', async () => {
+    await renderAdminApp('/signin', signedOutWith(ssoSite(true, false)));
+
+    await expect.element(page.getByRole('button', { name: 'Sign in with SSO' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Use a recovery code' })).toHaveCount(0);
   });
 
   it('shows a refused recovery code', async () => {

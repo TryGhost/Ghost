@@ -11,6 +11,7 @@ Object {
       "methods": Object {
         "sso": Object {
           "enabled": false,
+          "recovery": false,
           "required": false,
         },
         "totp": false,
