@@ -17,7 +17,7 @@ too; `core/boot.js` exits at its first phase when called without it.
 `composition` in [`index.ts`](index.ts) holds one named function per thing
 bootstrap builds, such as `provideLogger` and `provideAdapterManager`. Core
 declares its type, `BootComposition`, in
-[`core/site-dependencies.ts`](../core/site-dependencies.ts), and `composition`
+[`core/boot-composition.ts`](../core/boot-composition.ts), and `composition`
 `satisfies` it. They are functions rather than built instances because each
 becomes valid at a different point: the logger only once config has loaded.
 `core/boot.js` calls each at its phase and builds `site`, a
@@ -161,6 +161,25 @@ in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/cor
 rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
 as boot does. The one exception is a module's own unit tests, which may import
 its implementation directly, as `limits.test.ts` imports `load-host-limits.ts`.
+
+### Better Auth
+
+[Better Auth](../core/server/auth/better-auth/README.md) is a shared module
+that still lives in Core, in `core/server/auth/better-auth/`, until its
+directory moves to `ghost/shared/`. `define-module-in-shared-roots` names its
+`index.ts` as the one exception. [`better-auth.ts`](better-auth.ts) gathers its
+dependencies from settings, config and the database and starts it with
+`startBetterAuth()`, a separate member of `composition` because it runs at a
+different phase: `core/boot.js` calls it in `initCore` after settings, which
+hold the session secret, and only under `auth:engine: better-auth`, then
+registers the instance in the bridge. Its readers call `getBetterAuth()` from
+`core/composition/better-auth.ts`, which throws under legacy, where nothing is
+registered.
+
+Every call in a thread returns the instance the first call built, kept on
+`globalThis` like the shared modules. A failed setup fails boot, and the next
+start in that thread fails the same way, because `defineModule` keeps the
+instance it created and Better Auth's setup cannot be retried on it.
 
 ## What belongs here
 

@@ -95,10 +95,12 @@ async function initDatabase({ config }) {
  * @param {object} options.config
  * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
  *   The shared phase adds the shared modules' interfaces to it.
- * @param {import('./site-dependencies').BootComposition['startShared']} options.startShared
+ * @param {import('./boot-composition').BootComposition['startShared']} options.startShared
  *   Bootstrap's shared phase.
+ * @param {import('./boot-composition').BootComposition['startBetterAuth']} options.startBetterAuth
+ *   Starts Better Auth, under its engine.
  */
-async function initCore({ ghostServer, config, site, startShared }) {
+async function initCore({ ghostServer, config, site, startShared, startBetterAuth }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
@@ -152,10 +154,10 @@ async function initCore({ ghostServer, config, site, startShared }) {
   debug('End: i18n');
 
   // Reads admin_session_secret, so it follows settings. Under legacy nothing loads
-  // Better Auth itself.
+  // Better Auth itself, and nothing is registered for its readers.
   if (require('./server/auth').isBetterAuth) {
     debug('Begin: Better Auth');
-    await require('./server/auth').betterAuth.init();
+    require('./composition').registerBetterAuth(await startBetterAuth());
     debug('End: Better Auth');
   }
 
@@ -680,7 +682,7 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.backend]
  * @param {boolean} [options.frontend]
  * @param {boolean} [options.server]
- * @param {import('./site-dependencies').BootComposition} [options.composition] What bootstrap
+ * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
  *   builds, as one function per instance. Boot calls each in step 0, once config has loaded,
  *   and builds `site` from the results. The object goes no further than this function.
  * @returns {Promise<object>} ghostServer
@@ -802,7 +804,13 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config, site, startShared: composition.startShared });
+    await initCore({
+      ghostServer,
+      config,
+      site,
+      startShared: composition.startShared,
+      startBetterAuth: composition.startBetterAuth,
+    });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners

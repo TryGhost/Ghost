@@ -196,8 +196,8 @@ the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. 
 
 ### 3.1 The Better Auth instance
 
-Built once at boot by `auth/better-auth/create-auth.ts` as a boot-owned service
-with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
+Built once at boot by `auth/better-auth/create-auth.ts`, as the `create` of a
+shared module that bootstrap starts, with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
 built only when `auth:engine` is `better-auth`. Under `legacy` boot does not
 build or validate it. From Phase 2 the legacy engine keeps passwords in
 `user_accounts` where the table exists and in `users.password` where it does
@@ -410,7 +410,7 @@ before Better Auth's limiter reads it:
 
 ```js
 if (config.get('auth:engine') === 'better-auth') {
-  apiApp.use(betterAuthRouter(auth.betterAuth.service));
+  apiApp.use(betterAuthRouter(getBetterAuth()));
 }
 ```
 
