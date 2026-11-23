@@ -17,7 +17,7 @@ too; `core/boot.js` exits at its first phase when called without it.
 `composition` in [`index.ts`](index.ts) holds one named function per thing
 bootstrap builds, such as `provideLogger` and `provideAdapterManager`. Core
 declares its type, `BootComposition`, in
-[`core/site-dependencies.ts`](../core/site-dependencies.ts), and `composition`
+[`core/boot-composition.ts`](../core/boot-composition.ts), and `composition`
 `satisfies` it. They are functions rather than built instances because each
 becomes valid at a different point: the logger only once config has loaded.
 `core/boot.js` calls each at its phase and builds `site`, a
@@ -50,10 +50,12 @@ registered instances, and there is one accessor file per instance, such as
     models without booting Ghost: `knex-migrator init` loads them through its
     fixtures, and some models capture adapters when they load.
 
-  Boot, the test setup and `gx repl` register every instance.
-  `MigratorConfig.mts` registers only the adapter manager: the limit service
-  is read only when a model checks a limit, and nothing `knex-migrator` runs
-  checks one. See the [limits README](../shared/limits/README.md#construction).
+  Boot registers every instance, Better Auth's only under
+  `auth:engine: better-auth`. The test setup and `gx repl` register the adapter
+  manager and the limit service, not Better Auth. `MigratorConfig.mts`
+  registers only the adapter manager: the limit service is read only when a
+  model checks a limit, and nothing `knex-migrator` runs checks one. See the
+  [limits README](../shared/limits/README.md#construction).
 
   Registering the same instance again does nothing, because tests boot Ghost
   more than once per process and a boot can follow a migration in one process;
@@ -161,6 +163,36 @@ in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/cor
 rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
 as boot does. The one exception is a module's own unit tests, which may import
 its implementation directly, as `limits.test.ts` imports `load-host-limits.ts`.
+
+### Better Auth
+
+[Better Auth](../core/server/auth/better-auth/README.md) is a shared module
+that still lives in Core, in `core/server/auth/better-auth/`, until PLA-704
+moves its directory to `ghost/shared/`. [`better-auth.ts`](better-auth.ts) gathers its
+dependencies from settings, config and the database and starts it with
+`startBetterAuth()`, a separate member of `composition` because it runs at a
+different phase: `core/boot.js` calls it in `initCore` after settings, which
+hold the session secret, and only under `auth:engine: better-auth`, then
+registers the instance in the bridge. Its readers call `getBetterAuth()` from
+`core/composition/better-auth.ts`, which throws under legacy, where nothing is
+registered.
+
+Every call in a thread returns the instance the first call built, kept on
+`globalThis` like the shared modules. A failed setup fails boot, and the next
+start in that thread fails the same way, because `defineModule` keeps the
+instance it created and Better Auth's setup cannot be retried on it.
+
+Until PLA-704, the shared-module rules in `pnpm lint:boundaries` check Better
+Auth only in part, because they match `ghost/shared/`:
+
+- `define-module-in-shared-roots` names its `index.ts` as its one exception,
+  so that file may call `defineModule`.
+- `shared-modules-started-by-bootstrap` also protects its `index.ts`: only
+  bootstrap imports it at runtime, and other code imports its types.
+- `shared-modules-through-index` does not check it. Core still imports its
+  other files directly, such as `credential-password` and `app-tokens`.
+- `shared-modules-receive-dependencies` does not check it. Its files still
+  import Core code, such as `shared/staff-status` and `app-token-prefix`.
 
 ## What belongs here
 

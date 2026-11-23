@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { boot, composition } from '../../../bootstrap';
 import { provideAdapterManager } from '../../../bootstrap/adapters';
+import { startBetterAuth } from '../../../bootstrap/better-auth';
 import { provideLogger } from '../../../bootstrap/logging';
 import { startShared } from '../../../bootstrap/shared';
 
@@ -39,7 +40,12 @@ describe('bootstrap boot()', function () {
     assert.equal(await boot(options), rootApp);
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0], [{ ...options, composition }]);
-    assert.deepEqual(composition, { provideLogger, provideAdapterManager, startShared });
+    assert.deepEqual(composition, {
+      provideLogger,
+      provideAdapterManager,
+      startShared,
+      startBetterAuth,
+    });
     // Bootstrap leaves its caller's options alone.
     assert.deepEqual(options, { backend: false, frontend: true, server: false });
   });
