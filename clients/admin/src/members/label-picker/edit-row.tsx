@@ -1,49 +1,69 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Stack } from '@tryghost/shade/primitives';
+import { Inline, Stack } from '@tryghost/shade/primitives';
 import { Button, Input } from '@tryghost/shade/components';
+import { LabelDeletionWarning } from './label-deletion-warning';
 import { type Label } from '@tryghost/admin-x-framework/api/labels';
 import { getErrorMessage } from '@tryghost/admin-x-framework/errors';
+import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useLabelAutomations } from '@/automations/api';
 
 interface EditRowProps {
   label: Pick<Label, 'id' | 'name'>;
   onSave: (id: string, name: string) => Promise<void>;
   onCancel: () => void;
   onDelete: (id: string) => Promise<void>;
+  onDeletionWarningOpenChange?: (open: boolean) => void;
 }
 
-export const EditRow: React.FC<EditRowProps> = ({ label, onSave, onCancel, onDelete }) => {
+export const EditRow: React.FC<EditRowProps> = ({
+  label,
+  onSave,
+  onCancel,
+  onDelete,
+  onDeletionWarningOpenChange,
+}) => {
   const [name, setName] = useState(label.name);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteRequested, setDeleteRequested] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const isBusy = isSaving || isDeleting;
+  const [isChecking, setChecking] = useState(false);
+  const handleError = useHandleError();
+  const lookup = useLabelAutomations({ labels: [label], enabled: deleteRequested });
+  const automations = lookup.matches.flatMap((match) => match.automations);
+  const blocked = deleteRequested && automations.length > 0;
+  const isBusy = isSaving || isDeleting || isChecking || (deleteRequested && lookup.isLoading);
+
+  // Keep the label picker open while its deletion warning is open.
+  useEffect(() => {
+    onDeletionWarningOpenChange?.(blocked);
+    return () => onDeletionWarningOpenChange?.(false);
+  }, [blocked, onDeletionWarningOpenChange]);
 
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
   }, []);
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!name.trim()) {
       setError('Name is required');
       return;
     }
     setIsSaving(true);
-    try {
-      await onSave(label.id, name.trim());
-      onCancel();
-    } catch (saveError) {
-      setError(getErrorMessage(saveError, 'Failed to save label, please try again.'));
-      setIsSaving(false);
-    }
+    onSave(label.id, name.trim())
+      .then(onCancel)
+      .catch((saveError: unknown) => {
+        setError(getErrorMessage(saveError, 'Failed to save label, please try again.'));
+        setIsSaving(false);
+      });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      void handleSave();
+      handleSave();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (!isBusy) {
@@ -52,20 +72,100 @@ export const EditRow: React.FC<EditRowProps> = ({ label, onSave, onCancel, onDel
     }
   };
 
-  const handleDelete = async () => {
-    setIsDeleting(true);
-    try {
-      await onDelete(label.id);
-    } catch {
-      setIsDeleting(false);
-      setShowDeleteConfirm(false);
+  const handleDelete = () => {
+    if (isBusy || lookup.isError || automations.length > 0) {
+      return;
     }
+    setIsDeleting(true);
+    onDelete(label.id).catch(() => {
+      setIsDeleting(false);
+      setDeleteRequested(false);
+    });
   };
+
+  const requestDelete = () => {
+    if (isBusy) {
+      return;
+    }
+    setChecking(true);
+    setDeleteRequested(true);
+    lookup
+      .check()
+      .catch((checkError: unknown) => {
+        setDeleteRequested(false);
+        handleError(checkError);
+      })
+      .finally(() => setChecking(false));
+  };
+
+  let deleteControls: React.ReactNode;
+  if (deleteRequested && !blocked && !isChecking) {
+    deleteControls = (
+      <Inline className="text-sm" gap="xs">
+        <span className="flex-1 font-semibold">Delete label?</span>
+        <Button
+          className="h-6 px-2 text-xs"
+          disabled={isBusy}
+          size="sm"
+          variant="outline"
+          onClick={() => setDeleteRequested(false)}
+        >
+          Cancel
+        </Button>
+        <Button
+          className="h-6 px-2 text-xs"
+          disabled={isBusy}
+          loading={isDeleting || lookup.isLoading}
+          size="sm"
+          variant="destructive"
+          onClick={handleDelete}
+        >
+          Delete
+        </Button>
+      </Inline>
+    );
+  } else {
+    deleteControls = (
+      <Inline justify="between">
+        <Button
+          className="h-6 gap-1 px-1.5 text-xs text-destructive hover:bg-destructive/5 hover:text-destructive"
+          disabled={isBusy}
+          loading={isChecking}
+          size="sm"
+          variant="ghost"
+          onClick={requestDelete}
+        >
+          Delete
+        </Button>
+        <Inline gap="xs">
+          <Button
+            className="h-6 px-2 text-xs"
+            disabled={isBusy}
+            size="sm"
+            variant="outline"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="h-6 px-2 text-xs"
+            disabled={isBusy}
+            loading={isSaving}
+            size="sm"
+            onClick={handleSave}
+          >
+            Save
+          </Button>
+        </Inline>
+      </Inline>
+    );
+  }
 
   return (
     <Stack className="pt-1 pb-2" gap="sm" data-edit-row>
       <Input
         ref={inputRef}
+        aria-label="Label name"
         className="h-7 rounded-control-sm! px-2 text-sm"
         disabled={isBusy}
         type="text"
@@ -77,60 +177,21 @@ export const EditRow: React.FC<EditRowProps> = ({ label, onSave, onCancel, onDel
         onKeyDown={handleKeyDown}
       />
       {error && <span className="text-xs text-destructive">{error}</span>}
-      {showDeleteConfirm ? (
-        <div className="flex items-center gap-1 text-sm">
-          <span className="flex-1 font-semibold">Delete label?</span>
-          <Button
-            className="h-6 px-2 text-xs"
-            disabled={isBusy}
-            size="sm"
-            variant="outline"
-            onClick={() => setShowDeleteConfirm(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="h-6 px-2 text-xs"
-            disabled={isBusy}
-            size="sm"
-            variant="destructive"
-            onClick={() => void handleDelete()}
-          >
-            {isDeleting ? 'Deleting...' : 'Delete'}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-center">
-          <Button
-            className="h-6 gap-1 px-1.5 text-xs text-red hover:bg-red/5 hover:text-red"
-            disabled={isBusy}
-            size="sm"
-            variant="ghost"
-            onClick={() => setShowDeleteConfirm(true)}
-          >
-            Delete
-          </Button>
-          <div className="ml-auto flex gap-1">
-            <Button
-              className="h-6 px-2 text-xs"
-              disabled={isBusy}
-              size="sm"
-              variant="outline"
-              onClick={onCancel}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="h-6 px-2 text-xs"
-              disabled={isBusy}
-              size="sm"
-              onClick={() => void handleSave()}
-            >
-              {isSaving ? 'Saving...' : 'Save'}
-            </Button>
-          </div>
-        </div>
-      )}
+      {deleteControls}
+      <LabelDeletionWarning
+        automations={automations}
+        label={label}
+        open={blocked}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus();
+        }}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteRequested(false);
+          }
+        }}
+      />
     </Stack>
   );
 };
