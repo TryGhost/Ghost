@@ -110,7 +110,6 @@ export class CustomFieldsImporter {
       transacting,
     );
     const keys = new Set<string>(stored.map(({ key }) => key));
-    const context = { actor: null };
     /**
      * Whether a field has `name`, compared as the custom fields service compares names, and so
      * by the database's collation, which can count names as the same that differ by an accent.
@@ -133,7 +132,7 @@ export class CustomFieldsImporter {
       let added: Definition;
       try {
         [added] = await definitions.add(
-          context,
+          metafields.GHOST,
           CUSTOM_NAMESPACE,
           [
             {
@@ -163,7 +162,7 @@ export class CustomFieldsImporter {
         field.status === FIELD_STATUS.archived
           ? (
               await definitions.edit(
-                context,
+                metafields.GHOST,
                 CUSTOM_NAMESPACE,
                 added.key,
                 { status: FIELD_STATUS.archived },
