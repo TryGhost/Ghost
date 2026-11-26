@@ -165,6 +165,15 @@ pnpm nx run @tryghost/admin:test:acceptance:shard-1   # through shard-4
 
 Running without `--shard` still runs the full suite.
 
+The suite runs in Chromium. Where behaviour differs between engines, such as how
+preview frames are isolated, run the tests in Firefox and WebKit too. Install
+those browsers once, then name them:
+
+```bash
+pnpm exec playwright install firefox webkit
+ACCEPTANCE_BROWSERS=chromium,firefox,webkit pnpm test:acceptance src/shared/preview-frame/
+```
+
 ## Debugging
 
 - Runs print a final summary and failure details, including console output from failing tests, locally and in CI. To see all console output and individual test results, run `pnpm test:acceptance --silent=false --reporter=verbose` (optionally add a test file path). The same flags work with `test:acceptance:watch`.
