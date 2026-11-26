@@ -39,8 +39,20 @@ url=https://your-forwarding-domain.example/ pnpm dev
 ```
 
 `pnpm dev` sets `url` itself, so a `url` in `ghost/config.local.json` has no
-effect. Open the site and Admin through the forwarding URL while the override is
-set, and restart without it when the test is finished.
+effect. It sets `security.embedPreviewUrl` the same way, so to point development
+at another embed renderer, set `security__embedPreviewUrl` in the environment,
+which takes priority over `ghost/config.local.json`. With an HTTPS `url`, or one
+off this machine, it leaves `security.embedPreviewUrl` blank, as the HTTPS
+environment below does: the development embed renderer is on
+`http://embed.localhost`, which an HTTPS page can't frame and which lets only
+pages on this machine frame it over HTTP. The editor then previews embed cards
+in place, and Admin's sandboxed previews show an error. `pnpm dev:docker`
+points `security.embedPreviewUrl` at its gateway's renderer whatever the `url`,
+so with an HTTPS `url` in `ghost/config.local.json`, set
+`security__embedPreviewUrl` in the environment, as the HTTPS environment below
+does.
+Open the site and Admin through the forwarding URL while the override is set,
+and restart without it when the test is finished.
 
 Treat a public tunnel URL as temporary public access to the local site. Do not
 use production data or credentials, and stop the tunnel after testing.

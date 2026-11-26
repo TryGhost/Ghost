@@ -2,3 +2,6 @@ services:
   ghost-dev:
     ports:
       - '2369:2368'
+    environment:
+      # The gateway's embed renderer is http, which these https URLs can't frame
+      security__embedPreviewUrl: ''
