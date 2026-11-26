@@ -27,3 +27,11 @@ server checks for itself.
 The checks parse the query as a URL parser does, so an unusual spelling such as
 `include[]` gets past them. They mark what the server must check, and the issue
 each names makes it safe.
+
+Apps need Ghost's new auth engine. `useAppsAvailability` reads whether the site
+runs it from its config, as `supported`, `unsupported` or, until the config
+has loaded, `loading`. What can be done with an installation is one answer,
+`installationActions` (`lib/installation-actions.ts`): ask it, wherever an
+installation is listed or shown, rather than combining status, availability
+and pins again. Where apps aren't supported, offer nothing that installs,
+approves or opens an app, and keep listing and uninstalling working.
