@@ -415,3 +415,16 @@ describe('The action a method’s standard check asks for', function () {
     );
   });
 });
+
+describe('The permission key a method’s standard check asks for', function () {
+  it('names the object type in the singular, and the method', function () {
+    for (const [docName, method, key] of [
+      ['posts', 'browse', 'post:browse'],
+      ['identities', 'read', 'identity:read'],
+      ['email_previews', 'sendTestEmail', 'email_preview:send_test_email'],
+      ['db', 'exportContent', 'db:export_content'],
+    ]) {
+      assert.equal(permissions.permissionKey({ docName, method }), key);
+    }
+  });
+});

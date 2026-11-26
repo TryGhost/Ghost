@@ -30,6 +30,16 @@ const singularOf = (docName) =>
 const actionOf = (method) => _.snakeCase(method);
 
 /**
+ * The permission key the standard check asks for, such as `post:browse`.
+ *
+ * @param {{docName: string, method: string}} apiConfig - Docname & method of API ctrl, or the
+ * ones its `permissions` names in their place
+ * @return {string}
+ */
+const permissionKey = (apiConfig) =>
+  capabilityKey(singularOf(apiConfig.docName), actionOf(apiConfig.method));
+
+/**
  * @description Handle requests, which need authentication.
  *
  * @param {Object} apiConfig - Docname & method of API ctrl
@@ -178,13 +188,11 @@ module.exports = {
       );
     }
     const config = Object.assign({ docName, method }, typeof own === 'object' ? own : {});
-    const action = actionOf(config.method);
-    const key = capabilityKey(singularOf(config.docName), action);
-    const needed = scopesNeeded(key, config.finerScope);
-    if (missingScope(capabilities(principal).scopes, needed)) {
+    const key = permissionKey(config);
+    if (missingScope(capabilities(principal).scopes, scopesNeeded(key, config.finerScope))) {
       const err = noPermission();
       err.message = tpl(messages.noPermissionToCall, {
-        method: action,
+        method: actionOf(config.method),
         docName: config.docName,
       });
       throw err;
@@ -193,4 +201,5 @@ module.exports = {
 
   APP_UNCHECKED_ALLOWLIST,
   actionOf,
+  permissionKey,
 };
