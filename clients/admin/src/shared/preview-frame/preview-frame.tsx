@@ -1,0 +1,354 @@
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
+import { Button } from '@tryghost/shade/components';
+import { Stack, Text } from '@tryghost/shade/primitives';
+import {
+  RENDERER_READY_MESSAGE,
+  RENDERER_RENDER_MESSAGE,
+  RENDERER_SANDBOX,
+  RENDERER_TIMEOUT,
+  RENDERER_VERSION,
+  STILL_RENDERER_SANDBOX,
+  getRendererUrl,
+} from './renderer';
+import {
+  type PreviewCommand,
+  preparePreviewDocument,
+  readPreviewMessage,
+  toPreviewCommand,
+} from './preview-document';
+
+// A page that reloads itself is rendered again, up to this many times in all: the page can send
+// ready messages of its own, as often as it likes
+const MAX_RENDERS = 5;
+
+/**
+ * Admin's host document around the renderer's frame. Its policy lets frames load the renderer and
+ * nothing else, so the preview stays on the renderer's origin. It's part of the document from the
+ * start, so it applies before the renderer's frame exists.
+ */
+function hostDocument(rendererOrigin: string): string {
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="frame-src ${rendererOrigin}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style></head><body></body></html>`;
+}
+
+/**
+ * In place of a preview that can't render: without a renderer it can use, retrying won't help, so
+ * it says what's missing. Where retrying could help, it offers that instead.
+ */
+function PreviewError({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <Stack align="center" className="size-full px-4 text-center" gap="md" justify="center">
+      <Text tone="secondary">
+        {onRetry
+          ? "The preview didn't load. Check your connection and try again."
+          : "Previews need a renderer. Check security.embedPreviewUrl in Ghost's config."}
+      </Text>
+      {onRetry && (
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+export type PreviewDocument = {
+  /** The page's html, as the site served it. */
+  html: string;
+  /** The page's own address. */
+  pageUrl: string;
+};
+
+export type PreviewFrameHandle = {
+  /** Sends the preview a command, once it has loaded. */
+  send: (command: PreviewCommand) => void;
+};
+
+type PreviewFrameProps = {
+  document: PreviewDocument;
+  /** The site's address: links the preview asks to follow must stay under it. */
+  siteUrl: string;
+  /**
+   * Follows links and opens popups, and the page takes the pointer. Off, Admin follows none of the
+   * page's links and its frame opens nothing; ignoring the pointer is the page's own, best effort.
+   * Whether the frame may open popups is set when it's made.
+   */
+  interactive?: boolean;
+  /** Where the page starts scrolled to. */
+  scrollY?: number;
+  onLoad?: () => void;
+  onScroll?: (y: number) => void;
+  onNavigate?: (url: string) => void;
+  /** The page can't render, and an error shows in its place. */
+  onFail?: () => void;
+  className?: string;
+  title?: string;
+  visible?: boolean;
+};
+
+/**
+ * Shows a site page in a sandboxed frame on the renderer's origin, separate from Admin: the page
+ * talks to Admin only by message. Each document renders once; a new one needs a new frame, so
+ * give the component a new `key` with it. Without a renderer, or when it doesn't answer or can't
+ * load the site's files, an error shows instead, with a retry where one could help.
+ *
+ * The renderer's frame sits in a host document of Admin's own, whose CSP lets frames load the
+ * renderer and nothing else, so the page stays on the renderer.
+ */
+const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function PreviewFrame(
+  {
+    document: previewDocument,
+    siteUrl,
+    interactive = false,
+    scrollY = 0,
+    onLoad,
+    onScroll,
+    onNavigate,
+    onFail,
+    className,
+    title = 'Preview',
+    visible,
+  },
+  ref,
+) {
+  // The config Admin has already loaded, as each new frame would otherwise ask again. A failure
+  // shows in the frame's place, with a retry, rather than as a toast as well.
+  const {
+    data: configData,
+    isError: configFailed,
+    refetch: refetchConfig,
+  } = useBrowseConfig({ refetchOnMount: false, defaultErrorHandler: false });
+  const embedPreviewUrl = configData?.config.security?.embedPreviewUrl;
+  // Which renderer to use isn't known until the config has loaded
+  const configSettled = Boolean(configData) || configFailed;
+  const renderer = useMemo(
+    () => getRendererUrl(embedPreviewUrl, window.location.origin),
+    [embedPreviewUrl],
+  );
+  // Each retry renders the page again in a new host document
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const hostKey = renderer ? `${renderer.href}#${attempt}` : null;
+  const hostRef = useRef<HTMLIFrameElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const loadedRef = useRef(false);
+  // The host document that has loaded, and each time it has, so the renderer's frame can go in it
+  const [loadedHost, setLoadedHost] = useState<{ key: string; loads: number } | null>(null);
+
+  // Callbacks change every render, but mustn't restart the handshake. Synced before the effects
+  // below run.
+  const handlers = useRef({ onLoad, onScroll, onNavigate, onFail });
+  const options = useRef({ interactive, scrollY, siteUrl });
+  useLayoutEffect(() => {
+    handlers.current = { onLoad, onScroll, onNavigate, onFail };
+    options.current = { interactive, scrollY, siteUrl };
+  });
+
+  const fail = () => {
+    setFailed(true);
+    handlers.current.onFail?.();
+  };
+  const retry = () => {
+    setFailed(false);
+    setAttempt((current) => current + 1);
+  };
+
+  // Without a renderer it can use, the preview fails as soon as that's known
+  const unavailable = configSettled && !renderer;
+  useEffect(() => {
+    if (unavailable) {
+      handlers.current.onFail?.();
+    }
+  }, [unavailable]);
+
+  // Listens before the frame can run, so a cached renderer's ready message isn't missed
+  useLayoutEffect(() => {
+    loadedRef.current = false;
+    const host = hostRef.current;
+    const hostWindow = host?.contentWindow;
+    const hostDoc = host?.contentDocument;
+    if (!renderer || failed || loadedHost?.key !== hostKey || !hostWindow || !hostDoc) {
+      return;
+    }
+    const rendererOrigin = renderer.origin;
+    let rendered = false;
+    let renders = 0;
+    let html: string | null = null;
+
+    const handleMessage = (event: MessageEvent) => {
+      const iframe = iframeRef.current;
+      if (!iframe?.contentWindow || event.source !== iframe.contentWindow) {
+        return;
+      }
+
+      // Each time the renderer loads, including when the page reloads itself, it's sent the page
+      const data = event.data as { type?: unknown; version?: unknown; token?: unknown } | null;
+      if (
+        event.origin === rendererOrigin &&
+        data?.type === RENDERER_READY_MESSAGE &&
+        data.version === RENDERER_VERSION &&
+        typeof data.token === 'string'
+      ) {
+        if (renders >= MAX_RENDERS) {
+          return;
+        }
+        renders += 1;
+        const { token } = data;
+        rendered = true;
+        window.clearTimeout(timeout);
+        html ??= preparePreviewDocument(previewDocument.html, {
+          pageUrl: previewDocument.pageUrl,
+          adminOrigin: window.location.origin,
+          interactive: options.current.interactive,
+          scrollY: options.current.scrollY,
+        });
+        iframe.contentWindow.postMessage(
+          { type: RENDERER_RENDER_MESSAGE, version: RENDERER_VERSION, token, sizing: false, html },
+          rendererOrigin,
+        );
+        return;
+      }
+
+      const message = readPreviewMessage(event, {
+        source: iframe.contentWindow,
+        origin: rendererOrigin,
+        siteUrl: options.current.siteUrl,
+      });
+      if (!message) {
+        return;
+      }
+
+      switch (message.type) {
+        case 'loaded': {
+          // The helper reports loading once; the page could send more
+          if (loadedRef.current) {
+            return;
+          }
+          // Every stylesheet and script failing means the renderer can't load the site, eg,
+          // Ghost on a private network, which browsers don't let a public page load from
+          const resources = message.stylesheets + message.scripts;
+          if (resources > 0 && message.failedStylesheets + message.failedScripts >= resources) {
+            fail();
+            return;
+          }
+          loadedRef.current = true;
+          handlers.current.onLoad?.();
+          break;
+        }
+        case 'scroll':
+          handlers.current.onScroll?.(message.y);
+          break;
+        case 'navigate':
+          // The page could ask whatever the helper's pointer handling says
+          if (options.current.interactive) {
+            handlers.current.onNavigate?.(message.url);
+          }
+          break;
+      }
+    };
+
+    // The renderer and the page's helper talk to their parent: the host
+    hostWindow.addEventListener('message', handleMessage);
+    const iframe = hostDoc.createElement('iframe');
+    iframe.setAttribute(
+      'sandbox',
+      options.current.interactive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX,
+    );
+    iframe.referrerPolicy = 'no-referrer';
+    iframe.title = title;
+    iframe.src = renderer.href;
+    hostDoc.body.append(iframe);
+    iframeRef.current = iframe;
+
+    // The renderer can be blocked, offline, or not serve this version yet
+    const timeout = window.setTimeout(() => {
+      if (!rendered) {
+        fail();
+      }
+    }, RENDERER_TIMEOUT);
+
+    return () => {
+      hostWindow.removeEventListener('message', handleMessage);
+      window.clearTimeout(timeout);
+      iframe.remove();
+      iframeRef.current = null;
+    };
+    // The document and renderer are fixed for the frame's life; a new document gets a new key
+  }, [renderer, hostKey, failed, loadedHost]);
+
+  // The renderer's frame is made once, with the title at the time
+  useLayoutEffect(() => {
+    if (iframeRef.current) {
+      iframeRef.current.title = title;
+    }
+  }, [title]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      send(command) {
+        const iframe = iframeRef.current;
+        if (!renderer || !loadedRef.current || !iframe?.contentWindow) {
+          return;
+        }
+        iframe.contentWindow.postMessage(toPreviewCommand(command), renderer.origin);
+      },
+    }),
+    [renderer],
+  );
+
+  if (!configSettled) {
+    return <iframe className={className} data-visible={visible} title={title} />;
+  }
+
+  let onRetry: (() => void) | undefined;
+  if (renderer) {
+    onRetry = retry;
+  } else if (!configData) {
+    // Which renderer to use isn't known without the config, which may load another time
+    onRetry = () => void refetchConfig();
+  }
+
+  if (!renderer || !hostKey || failed) {
+    return (
+      <div
+        className={className}
+        data-page-url={previewDocument.pageUrl}
+        data-visible={visible}
+        role="alert"
+      >
+        <PreviewError onRetry={onRetry} />
+      </div>
+    );
+  }
+
+  return (
+    <iframe
+      key={hostKey}
+      ref={hostRef}
+      className={className}
+      data-page-url={previewDocument.pageUrl}
+      data-renderer={renderer.origin}
+      data-visible={visible}
+      frameBorder="0"
+      srcDoc={hostDocument(renderer.origin)}
+      title={title}
+      onLoad={() =>
+        setLoadedHost((current) => ({
+          key: hostKey,
+          loads: current?.key === hostKey ? current.loads + 1 : 1,
+        }))
+      }
+    />
+  );
+});
+
+export default PreviewFrame;

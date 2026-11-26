@@ -200,7 +200,10 @@
         "cache": true,
         "inputs": [
           "reactTests",
-          "^default"
+          "^default",
+          {
+            "env": "ACCEPTANCE_BROWSERS"
+          }
         ],
         "outputs": [
           "{projectRoot}/test-results/acceptance.json"
