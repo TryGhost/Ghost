@@ -204,6 +204,46 @@ describe('Editable email cards', () => {
     await expect.poll(unsavedChangesGuarded).toBe(false);
   });
 
+  it("previews the email in the existing frame, sized to the email's height, with no preview flags", async () => {
+    serve();
+    const email = `<!doctype html><html><body>${'<p>A paragraph of the email.</p>'.repeat(60)}</body></html>`;
+    fakeAdminEndpoint('POST', '/automations/first/email_preview', {
+      automation_email_previews: [{ html: email, plaintext: 'A paragraph.', subject: 'Welcome' }],
+    });
+    // Automations need their own flag; no preview flag is set
+    await renderAdminApp('/automations/first', flags);
+    await emailCards().first().getByRole('button', { name: 'Edit email content' }).click();
+    await page.getByTestId('email-mode-preview').click();
+
+    const previewFrame = page.getByTestId('email-preview-iframe');
+    await expect.element(previewFrame).toBeVisible();
+    // Admin reads the email's document in the existing frame
+    const iframe = previewFrame.element() as HTMLIFrameElement;
+    expect(iframe.contentDocument?.body.textContent).toContain('A paragraph of the email.');
+    await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
+  });
+
+  it("previews the email in a frame that runs no script, sized to the email's height", async () => {
+    serve();
+    const email = `<!doctype html><html><body>${'<p>A paragraph of the email.</p>'.repeat(60)}</body></html>`;
+    fakeAdminEndpoint('POST', '/automations/first/email_preview', {
+      automation_email_previews: [{ html: email, plaintext: 'A paragraph.', subject: 'Welcome' }],
+    });
+    await renderAdminApp('/automations/first', {
+      ...flags,
+      labs: { ...flags.labs, isolatedPreviews: true },
+    });
+    await emailCards().first().getByRole('button', { name: 'Edit email content' }).click();
+    await page.getByTestId('email-mode-preview').click();
+
+    const previewFrame = page.getByTestId('email-preview-iframe');
+    await expect.element(previewFrame).toBeVisible();
+    // Admin can't read into it
+    const iframe = previewFrame.element() as HTMLIFrameElement;
+    expect(iframe.contentDocument).toBeNull();
+    await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
+  });
+
   it('keeps email cards editable when run analytics is absent', async () => {
     serve();
     await renderAdminApp('/automations/first', { labs: { automations: true } });
