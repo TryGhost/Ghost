@@ -432,7 +432,11 @@ export interface SitePreviewCapture {
  * iframes; specs should assert the captured preview parameters rather than
  * reaching through the implementation-detail iframe.
  */
-export function fakeSitePreview(url: string, html: string): SitePreviewCapture {
+export function fakeSitePreview(
+  url: string,
+  html: string,
+  { fails = false }: { fails?: boolean } = {},
+): SitePreviewCapture {
   const requests: SitePreviewRequest[] = [];
 
   trackedSitePreviewUrls.add(previewUrlKey(url));
@@ -445,6 +449,10 @@ export function fakeSitePreview(url: string, html: string): SitePreviewCapture {
         accept: request.headers.get('accept'),
       });
 
+      // As a site the browser can't connect to answers
+      if (fails) {
+        return HttpResponse.error();
+      }
       return HttpResponse.text(html, {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });

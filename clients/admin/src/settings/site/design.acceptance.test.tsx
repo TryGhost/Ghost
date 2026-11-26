@@ -12,6 +12,7 @@ import {
   fakeSitePreview,
   post,
   renderAdminApp,
+  servePreviewRenderer,
   settingsResponse,
   siteResponse,
   type SitePreviewCapture,
@@ -157,7 +158,7 @@ describe('Design settings', () => {
     await expect.element(settingsScreen.designModal().getByTestId('theme-preview')).toBeVisible();
   });
 
-  it('requests homepage and post previews and switches device size', async () => {
+  it('requests homepage and post previews and switches device size with no flags', async () => {
     const { homepagePreview, postPreview } = fakeDesignWorld([], { withPost: true });
     await renderAdminApp('/settings/design/edit');
 
@@ -167,6 +168,34 @@ describe('Design settings', () => {
     await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
     await expect(postPreview!).toHaveRequestedPreview({ custom: '{}' });
     await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
+    // The existing frames, not the renderer's
+    expect(document.querySelector('[data-testid="theme-preview"] iframe')).not.toBeNull();
+    expect(document.querySelector('iframe[data-renderer]')).toBeNull();
+
+    await modal.getByRole('radio', { name: 'Mobile' }).click();
+    await expect.element(settingsScreen.previewMobile()).toBeVisible();
+    await modal.getByRole('radio', { name: 'Desktop' }).click();
+    await expect(settingsScreen.previewMobile()).toHaveCount(0);
+  });
+
+  // With the `isolatedPreviews` flag, the preview renders through the preview renderer
+  it('requests homepage and post previews and switches device size with isolated previews', async () => {
+    const { homepagePreview, postPreview } = fakeDesignWorld([], { withPost: true });
+    await renderAdminApp('/settings/design/edit', {
+      labs: { isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+    });
+
+    const modal = settingsScreen.designModal();
+    await expect.element(modal).toBeVisible();
+    // Both previews are fetched up front, before either tab is selected.
+    await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
+    await expect(postPreview!).toHaveRequestedPreview({ custom: '{}' });
+    await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
+    // A preview rendered, in the renderer's frame
+    await expect
+      .poll(() => document.querySelector('iframe[data-renderer][data-visible="true"]'))
+      .toBeTruthy();
 
     await modal.getByRole('radio', { name: 'Mobile' }).click();
     await expect.element(settingsScreen.previewMobile()).toBeVisible();

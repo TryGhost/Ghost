@@ -26,6 +26,11 @@ export interface RenderAdminAppOptions {
    */
   boot?: BootOverrides;
   /**
+   * Extra `/config/` fields, e.g. `security` from `servePreviewRenderer()`.
+   * Merges into any `browseConfig` override; fields named here win.
+   */
+  config?: Record<string, unknown>;
+  /**
    * The editor's autosave debounce in milliseconds, for a spec that must keep
    * autosave out of the way or run it fast; defaults to the editor's 3s.
    */
@@ -52,9 +57,12 @@ export function currentRoute(): string {
  */
 export async function renderAdminApp(
   route: string = '/',
-  { labs, boot, autosaveDebounceMs, locationState }: RenderAdminAppOptions = {},
+  { labs, boot, config, autosaveDebounceMs, locationState }: RenderAdminAppOptions = {},
 ): Promise<Awaited<ReturnType<typeof render>> & { queryClient: QueryClient }> {
   let overrides: BootOverrides = labs ? composeLabsBootOverrides(labs, boot) : { ...boot };
+  if (config) {
+    overrides = composeConfigBootOverrides(config, overrides);
+  }
   if (autosaveDebounceMs !== undefined) {
     overrides = composeConfigBootOverrides(
       { editorAutosaveDebounceMs: autosaveDebounceMs },
