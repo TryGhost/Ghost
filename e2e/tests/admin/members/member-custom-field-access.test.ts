@@ -26,8 +26,13 @@ async function asMember(
   return { context, page };
 }
 
+// A member who can read no field in the namespace gets the same 404 as for a namespace that
+// doesn't exist, so the namespace is hidden from them and offers them nothing.
 async function fieldsOfferedTo(page: Page): Promise<OfferedField[]> {
   const response = await page.request.get('/members/api/member/metafields/custom/');
+  if (response.status() === 404) {
+    return [];
+  }
   expect(response.status()).toBe(200);
   const { members_metafields: fields } = await response.json();
   return fields;
