@@ -94,6 +94,7 @@ type PreviewFrameProps = {
   onFail?: () => void;
   className?: string;
   title?: string;
+  visible?: boolean;
 };
 
 /**
@@ -114,6 +115,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     onFail,
     className,
     title = 'Preview',
+    visible,
   },
   ref,
 ) {
@@ -292,7 +294,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   );
 
   if (!configSettled) {
-    return <iframe className={className} title={title} />;
+    return <iframe className={className} data-visible={visible} title={title} />;
   }
 
   let onRetry: (() => void) | undefined;
@@ -313,7 +315,12 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
 
   if (!renderer || failed) {
     return (
-      <div className={className} role="alert">
+      <div
+        className={className}
+        data-page-url={previewDocument.pageUrl}
+        data-visible={visible}
+        role="alert"
+      >
         <PreviewError onRetry={onRetry} />
       </div>
     );
@@ -324,7 +331,9 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
       key={attempt}
       ref={iframeRef}
       className={className}
+      data-page-url={previewDocument.pageUrl}
       data-renderer={renderer.origin}
+      data-visible={visible}
       frameBorder="0"
       referrerPolicy="no-referrer"
       sandbox={fixedInteractive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX}

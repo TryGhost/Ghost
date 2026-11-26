@@ -68,6 +68,7 @@ const PRIVATE_FEATURES = [
   'editorLeaseV2',
   'oauthBridge',
   'settingsGroupedNav',
+  'isolatedPreviews',
 ];
 
 // Never served, whatever sets them, and never registered again. Admin builds older than

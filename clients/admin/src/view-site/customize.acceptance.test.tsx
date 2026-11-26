@@ -11,6 +11,7 @@ import {
   fakeSettingsScreens,
   fakeSitePreview,
   renderAdminApp,
+  servePreviewRenderer,
   siteResponse,
   staffRole,
   type RenderAdminAppOptions,
@@ -149,5 +150,85 @@ describe('Customize from View site', () => {
     await expect.element(customizeLink()).not.toBeInTheDocument();
     await expect.element(designPanel()).not.toBeInTheDocument();
     expect(themeSettings.requests).toHaveLength(0);
+  });
+
+  describe('with isolated previews', () => {
+    const flags = async (): Promise<RenderAdminAppOptions> => {
+      const options = customizeFlags({ customize: true });
+      return {
+        ...options,
+        labs: { ...options.labs, isolatedPreviews: true },
+        config: await servePreviewRenderer(),
+      };
+    };
+    const previewFrames = () =>
+      Array.from(
+        document.querySelectorAll<HTMLIFrameElement>('[data-testid="theme-preview"] iframe'),
+      );
+    const shownFrame = () => previewFrames().find((frame) => frame.dataset.visible === 'true');
+    const shownPage = () => shownFrame()?.dataset.pageUrl;
+    // The preview's page follows one of its own links as soon as it has loaded. The theme's own
+    // script cancels the link's click, as one that handles a link itself would.
+    const following = (href: string) =>
+      `<!doctype html><html><body><a id="link" href="${href}">Link</a><script>
+        document.getElementById('link').addEventListener('click', function (event) { event.preventDefault(); });
+        addEventListener('load', function () { document.getElementById('link').click(); });
+      </script></body></html>`;
+
+    it("follows the site's links in the preview, even one whose click the theme cancels", async () => {
+      await fakeSiteWorld();
+      fakeSitePreview(SITE_URL, following('/about/'));
+      const about = fakeSitePreview(`${SITE_URL}about/`, '<!doctype html><p>About</p>');
+      await renderAdminApp('/site?customize', await flags());
+
+      await expect.poll(() => about.requests.length).toBe(1);
+      await expect.poll(shownPage).toBe(`${SITE_URL}about/`);
+    });
+
+    it('stays on the page it shows when a link fails to load, without loading it again', async () => {
+      await fakeSiteWorld();
+      const home = fakeSitePreview(SITE_URL, following('/broken/'));
+      const broken = fakeSitePreview(`${SITE_URL}broken/`, '', { fails: true });
+      await renderAdminApp('/site?customize', await flags());
+
+      await expect.poll(() => broken.requests.length).toBe(1);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+      expect(home.requests).toHaveLength(1);
+      expect(shownPage()).toBe(SITE_URL);
+    });
+
+    it('ends on the page it showed when a link fails while another page is still loading', async () => {
+      await fakeSiteWorld();
+      // Holds up loading the page it's in
+      await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+      const home = fakeSitePreview(
+        SITE_URL,
+        `<!doctype html><html><body><a id="next" href="/next/">Next</a><a id="broken" href="/broken/">Broken</a>
+        <script>addEventListener('load', function () {
+          document.getElementById('next').click();
+          setTimeout(function () { document.getElementById('broken').click(); }, 300);
+        });</script></body></html>`,
+      );
+      fakeSitePreview(
+        `${SITE_URL}next/`,
+        '<!doctype html><p>Next</p><iframe src="https://slow.example/"></iframe>',
+      );
+      const broken = fakeSitePreview(`${SITE_URL}broken/`, '', { fails: true });
+      await renderAdminApp('/site?customize', await flags());
+      await expect.poll(() => home.requests.length).toBe(1);
+      // Home again, without its links
+      const homeAgain = fakeSitePreview(SITE_URL, '<!doctype html><p>Home</p>');
+      await expect.poll(shownPage).toBe(SITE_URL);
+      const firstHome = shownFrame();
+
+      await expect.poll(() => broken.requests.length).toBe(1);
+      // Next was still loading, so home is fetched again, and shows after it in a new frame
+      await expect.poll(() => homeAgain.requests.length).toBe(1);
+      await expect
+        .poll(() => (shownFrame() === firstHome ? null : shownPage()), { timeout: 8000 })
+        .toBe(SITE_URL);
+    });
   });
 });
