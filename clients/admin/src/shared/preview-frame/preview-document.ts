@@ -1,0 +1,534 @@
+// What Admin adds to a site page before handing it to the renderer, and how it reads the
+// messages the page sends back. The page runs in the same document as the helper below, so it
+// can send any message the helper can, and each one is checked as it arrives.
+
+export const PREVIEW_MESSAGE_KEY = 'ghostPreview';
+
+// Ghost's own paths on the site, which aren't pages: Admin and its API, the members API, uploaded
+// files, and routes that act on a POST. A preview's links to them aren't followed.
+const NON_PAGE_SEGMENTS = new Set([
+  'ghost',
+  'members',
+  'content',
+  'unsubscribe',
+  'webmentions',
+  '.well-known',
+  '.ghost',
+]);
+
+// Scroll positions beyond this are clamped
+const MAX_SCROLL = 10_000_000;
+
+export type PreviewOptions = {
+  /** The page's own address: the preview's base URL and the origin its links must stay on. */
+  pageUrl: string;
+  /** Admin's origin, the only one the helper talks to. */
+  adminOrigin: string;
+  /** Follows links and takes the pointer. Off, the page ignores the pointer. */
+  interactive?: boolean;
+  /** Where the page starts scrolled to. */
+  scrollY?: number;
+};
+
+// Runs inside the preview, ahead of the page's own scripts. Written as source rather than a
+// function, so no bundler helper can end up referenced from it.
+const HELPER_SOURCE = `(function (adminOrigin, options) {
+    var KEY = '${PREVIEW_MESSAGE_KEY}';
+
+    // Where the browser blocks a frame's storage or cookies (eg, third-party data turned off),
+    // reading them throws, which stops scripts such as Portal's. Give them storage that lasts as
+    // long as the preview.
+    ['localStorage', 'sessionStorage'].forEach(function (name) {
+        try {
+            window[name].getItem('');
+            return;
+        } catch (e) {}
+        var items = {};
+        var storage = {
+            getItem: function (key) {
+                return Object.prototype.hasOwnProperty.call(items, String(key)) ? items[String(key)] : null;
+            },
+            setItem: function (key, value) {
+                items[String(key)] = String(value);
+            },
+            removeItem: function (key) {
+                delete items[String(key)];
+            },
+            clear: function () {
+                items = {};
+            },
+            key: function (index) {
+                return Object.keys(items)[index] || null;
+            },
+            get length() {
+                return Object.keys(items).length;
+            }
+        };
+        try {
+            Object.defineProperty(window, name, {configurable: true, enumerable: true, get: function () {
+                return storage;
+            }});
+        } catch (e) {}
+    });
+    try {
+        void document.cookie;
+    } catch (e) {
+        try {
+            Object.defineProperty(document, 'cookie', {configurable: true, get: function () {
+                return '';
+            }, set: function () {}});
+        } catch (e2) {}
+    }
+
+    function isAncestor(source) {
+        for (var ancestor = window.parent; ; ancestor = ancestor.parent) {
+            if (source === ancestor) {
+                return true;
+            }
+            if (ancestor === ancestor.parent) {
+                return false;
+            }
+        }
+    }
+
+    function post(type, data) {
+        var message = data || {};
+        message[KEY] = 1;
+        message.type = type;
+        window.parent.postMessage(message, adminOrigin);
+    }
+
+    var page = new URL(options.pageUrl);
+    function onSite(address) {
+        try {
+            return new URL(address, document.baseURI).origin === page.origin;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // A renderer that can't connect to the site (eg, Ghost on a private network) loads none of its
+    // stylesheets or scripts. Only the site's own count: files from elsewhere, such as the public
+    // apps from a CDN, may still load.
+    // What the browser fetches: not a disabled stylesheet, a script of a type it doesn't run (eg,
+    // one held back until consent), or a classic script marked nomodule
+    function isStylesheet(element) {
+        return element.matches('link[rel~="stylesheet"][href]:not([disabled])') && onSite(element.getAttribute('href'));
+    }
+    function isScript(element) {
+        if (!element.matches('script[src]') || !onSite(element.getAttribute('src'))) {
+            return false;
+        }
+        var type = (element.getAttribute('type') || '').trim().toLowerCase();
+        if (type === 'module') {
+            return true;
+        }
+        return !element.hasAttribute('nomodule') && (type === '' || /^(?:(?:text|application)\\/(?:x-)?(?:java|ecma)script|text\\/javascript1\\.[0-5]|text\\/(?:jscript|livescript))$/.test(type));
+    }
+    var failed = {stylesheets: 0, scripts: 0};
+    window.addEventListener('error', function (event) {
+        var target = event.target;
+        if (!(target instanceof Element)) {
+            return;
+        }
+        if (isStylesheet(target)) {
+            failed.stylesheets += 1;
+        }
+        if (isScript(target)) {
+            failed.scripts += 1;
+        }
+    }, true);
+    function count(selector, test) {
+        return Array.prototype.filter.call(document.querySelectorAll(selector), test).length;
+    }
+
+    // Firefox can fire load before the frame has its size, when there's nothing to scroll yet.
+    // No resize follows, so try again each frame until it has one.
+    function restoreScroll(framesLeft) {
+        window.scrollTo(0, options.scrollY);
+        if (window.innerHeight === 0 && framesLeft > 0) {
+            window.requestAnimationFrame(function () {
+                restoreScroll(framesLeft - 1);
+            });
+        }
+    }
+
+    window.addEventListener('load', function () {
+        if (options.scrollY) {
+            restoreScroll(60);
+        }
+        post('loaded', {
+            stylesheets: count('link', isStylesheet),
+            failedStylesheets: failed.stylesheets,
+            scripts: count('script', isScript),
+            failedScripts: failed.scripts
+        });
+    });
+
+    var scrollTimer = null;
+    window.addEventListener('scroll', function () {
+        window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(function () {
+            post('scroll', {y: window.scrollY});
+        }, 150);
+    }, {passive: true});
+
+    window.addEventListener('message', function (event) {
+        var data = event.data;
+        // Admin is an ancestor, above its host document
+        if (event.origin !== adminOrigin || !isAncestor(event.source) || !data || data[KEY] !== 1) {
+            return;
+        }
+        if (data.type === 'scroll-to' && typeof data.y === 'number') {
+            window.scrollTo(0, data.y);
+        }
+    });
+
+    // A preview submits no forms, as they would act on the live site. Ahead of the page's own
+    // handlers, so none of them sees a submission either.
+    window.addEventListener('submit', function (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+
+    function withoutHash(url) {
+        return url.href.replace(/#.*$/, '');
+    }
+    // Against the document's base, as the browser resolves it
+    function linkUrl(link) {
+        try {
+            return new URL(link.getAttribute('href'), document.baseURI);
+        } catch (e) {
+            return null;
+        }
+    }
+    // A link that would open in this frame or above it, by its own target or else the page's
+    // base. The sandbox stops the frame navigating anything above it, so those count as this
+    // frame. An SVG link's own target isn't a string.
+    function opensHere(link) {
+        var target = link.getAttribute('target');
+        if (target === null) {
+            var base = document.querySelector('base[target]');
+            target = base ? base.getAttribute('target') : '';
+        }
+        target = target.toLowerCase();
+        return !target || target === '_self' || target === '_top' || target === '_parent';
+    }
+    // Portal's triggers: an element marked for Portal, or a link to one of its routes on the page
+    function isPortalTrigger(target, link) {
+        if (target.closest('[data-portal]')) {
+            return true;
+        }
+        if (!link || link.localName !== 'a') {
+            return false;
+        }
+        var url = linkUrl(link);
+        return Boolean(url && url.origin === page.origin && url.hash.indexOf('#/portal') === 0);
+    }
+
+    // Ahead of the page's own handlers, so a link is followed even when the theme's own script
+    // cancels its click
+    window.addEventListener('click', function (event) {
+        var target = event.target instanceof Element ? event.target : null;
+        if (!target) {
+            return;
+        }
+        var link = target.closest('a[href], area[href]');
+        var portal = isPortalTrigger(target, link);
+        if (!link && !portal) {
+            return;
+        }
+        // A preview that doesn't take the pointer follows nothing, even from the keyboard or a
+        // script. Portal's triggers would open its popup on the live site.
+        if (!options.interactive || portal) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (event.button !== 0 || !opensHere(link)) {
+            return;
+        }
+        var url = linkUrl(link);
+        if (!url || !/^https?:$/.test(url.protocol)) {
+            return;
+        }
+        event.preventDefault();
+
+        // A click with a modifier key asks for a tab of its own. Which key does depends on the
+        // platform, and one the browser doesn't act on would take this frame to the link instead.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || url.origin !== page.origin) {
+            window.open(url.href, '_blank', 'noopener');
+            return;
+        }
+        if (withoutHash(url) === withoutHash(page)) {
+            var id = url.hash.slice(1);
+            try {
+                id = decodeURIComponent(id);
+            } catch (e) {}
+            var element = document.getElementById(id);
+            if (element) {
+                element.scrollIntoView({behavior: 'smooth'});
+            }
+            return;
+        }
+        post('navigate', {url: withoutHash(url)});
+    }, true);
+
+    // A middle click asks for a tab of its own too. Some browsers would take this frame to the
+    // link instead, which the frame can't do, so the helper opens the tab itself.
+    window.addEventListener('auxclick', function (event) {
+        var link = event.target instanceof Element ? event.target.closest('a[href], area[href]') : null;
+        if (!options.interactive || event.button !== 1 || !link || !opensHere(link)) {
+            return;
+        }
+        var url = linkUrl(link);
+        if (!url || !/^https?:$/.test(url.protocol)) {
+            return;
+        }
+        event.preventDefault();
+        window.open(url.href, '_blank', 'noopener');
+    }, true);
+})`;
+
+/** A site page's html, ready for the renderer: its base URL, the helper, and pointer handling. */
+export function preparePreviewDocument(html: string, options: PreviewOptions): string {
+  // The page runs at the renderer's address, so its links and files resolve against a base. A
+  // base of the page's own, wherever it sits, is resolved against the page's address, as it would
+  // be on the site.
+  const pageBase = new DOMParser()
+    .parseFromString(html, 'text/html')
+    .querySelector('base[href]')
+    ?.getAttribute('href');
+  let baseUrl = options.pageUrl;
+  if (pageBase) {
+    try {
+      const resolved = new URL(pageBase, options.pageUrl);
+      // The browser ignores a base such as `data:` too, and falls back to the page's address
+      if (/^https?:$/.test(resolved.protocol)) {
+        baseUrl = resolved.href;
+      }
+    } catch {
+      // A base the browser couldn't use either
+    }
+  }
+
+  const helperOptions = {
+    pageUrl: options.pageUrl,
+    interactive: Boolean(options.interactive),
+    scrollY: clampScroll(options.scrollY ?? 0),
+  };
+  const added =
+    `<base href="${escapeAttribute(baseUrl)}">` +
+    `<script>${HELPER_SOURCE}(${toScriptValue(options.adminOrigin)}, ${toScriptValue(helperOptions)});</script>` +
+    (options.interactive
+      ? ''
+      : '<style>*, *::before, *::after { pointer-events: none !important; }</style>');
+
+  // First in the head, so the first base with an href is Admin's and the helper runs before the
+  // page's own scripts. Spliced into the page as it is, rather than parsed and written out again,
+  // which would change what `<noscript>` holds and drop a page out of quirks mode. A leading byte
+  // order mark goes, as decoding the page's bytes would have dropped it.
+  const page = html.charCodeAt(0) === 0xfeff ? html.slice(1) : html;
+  const at = insertionPoint(page);
+  return page.slice(0, at) + added + page.slice(at);
+}
+
+const DOCTYPE = /<!doctype[^>]*>/iy;
+// A start tag, with its attributes, quoted or not
+const tag = (name: string) =>
+  new RegExp(
+    `<${name}(?:\\s+[^\\s"'>/=]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`]+))?)*\\s*/?>`,
+    'iy',
+  );
+const HTML_TAG = tag('html');
+const HEAD_TAG = tag('head');
+
+/**
+ * Where Admin's elements go: after the page's doctype and its own `<html>` and `<head>` tags,
+ * where it has them, so their attributes stay theirs, past any comments or `<?xml …?>` between
+ * them. Scanned piece by piece: one pattern for all of it could take exponential time over a page
+ * of many comments.
+ */
+function insertionPoint(html: string): number {
+  let index = 0;
+  const skipComments = () => {
+    for (;;) {
+      while (index < html.length && /\s/.test(html[index])) {
+        index += 1;
+      }
+      let end = -1;
+      if (html.startsWith('<!--', index)) {
+        end = html.indexOf('-->', index + 2);
+        end = end === -1 ? end : end + 3;
+      } else if (/^<(?:\?|!(?!doctype))/i.test(html.slice(index, index + 9))) {
+        // `<?xml …?>` or another `<!…>`, which the parser reads as comments
+        end = html.indexOf('>', index + 2);
+        end = end === -1 ? end : end + 1;
+      } else {
+        return true;
+      }
+      if (end === -1) {
+        return false;
+      }
+      index = end;
+    }
+  };
+  const take = (pattern: RegExp) => {
+    pattern.lastIndex = index;
+    if (pattern.exec(html)) {
+      index = pattern.lastIndex;
+      return true;
+    }
+    return false;
+  };
+
+  let at = 0;
+  for (const pattern of [DOCTYPE, HTML_TAG, HEAD_TAG]) {
+    if (!skipComments()) {
+      break;
+    }
+    if (take(pattern)) {
+      at = index;
+    }
+  }
+  return at;
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+/** JSON that can't close the script element it's written into. */
+function toScriptValue(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
+function clampScroll(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return 0;
+  }
+  return Math.min(Math.round(value), MAX_SCROLL);
+}
+
+function toCount(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/**
+ * A site page Admin may preview next: on the site's origin and under the site, and not one of
+ * Ghost's own paths.
+ */
+export function getPreviewableUrl(value: unknown, siteUrl: string): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  let url: URL;
+  let site: URL;
+  try {
+    url = new URL(value);
+    site = new URL(siteUrl);
+  } catch {
+    return null;
+  }
+
+  if (
+    !/^https?:$/.test(url.protocol) ||
+    url.origin !== site.origin ||
+    url.username ||
+    url.password
+  ) {
+    return null;
+  }
+
+  const sitePath = site.pathname.endsWith('/') ? site.pathname : `${site.pathname}/`;
+  const path =
+    url.pathname.endsWith('/') || url.pathname.includes('.') ? url.pathname : `${url.pathname}/`;
+  if (!path.startsWith(sitePath)) {
+    return null;
+  }
+
+  // An empty segment, or one that decodes to a slash, could resolve to Ghost's own paths where a
+  // server merges slashes (eg, `//ghost/api/`). Only the last segment may be empty, after the
+  // trailing slash. The first segment is checked even when it's the last, eg, `/.ghost`.
+  const segments = path.slice(sitePath.length).split('/').map(decodeSegment);
+  if (
+    segments.some(
+      (segment, index) => (segment === '' && index < segments.length - 1) || /[/\\]/.test(segment),
+    )
+  ) {
+    return null;
+  }
+  if (NON_PAGE_SEGMENTS.has(segments[0].toLowerCase())) {
+    return null;
+  }
+
+  url.hash = '';
+  return url.href;
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+export type PreviewMessage =
+  | {
+      type: 'loaded';
+      stylesheets: number;
+      failedStylesheets: number;
+      scripts: number;
+      failedScripts: number;
+    }
+  | { type: 'scroll'; y: number }
+  | { type: 'navigate'; url: string };
+
+/**
+ * The preview's message, or null when it isn't one: from another window or origin, or not
+ * shaped as the helper sends it. `navigate` URLs are checked against the site.
+ */
+export function readPreviewMessage(
+  event: MessageEvent,
+  expected: { source: Window | null | undefined; origin: string; siteUrl: string },
+): PreviewMessage | null {
+  if (!expected.source || event.source !== expected.source || event.origin !== expected.origin) {
+    return null;
+  }
+
+  const data: unknown = event.data;
+  if (!data || typeof data !== 'object') {
+    return null;
+  }
+  if ((data as Record<string, unknown>)[PREVIEW_MESSAGE_KEY] !== 1) {
+    return null;
+  }
+
+  const message = data as Record<string, unknown>;
+  switch (message.type) {
+    case 'loaded':
+      return {
+        type: 'loaded',
+        stylesheets: toCount(message.stylesheets),
+        failedStylesheets: toCount(message.failedStylesheets),
+        scripts: toCount(message.scripts),
+        failedScripts: toCount(message.failedScripts),
+      };
+    case 'scroll':
+      return { type: 'scroll', y: clampScroll(message.y) };
+    case 'navigate': {
+      const url = getPreviewableUrl(message.url, expected.siteUrl);
+      return url ? { type: 'navigate', url } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+export type PreviewCommand = { type: 'scroll-to'; y: number };
+
+export function toPreviewCommand(command: PreviewCommand): Record<string, unknown> {
+  return { ...command, [PREVIEW_MESSAGE_KEY]: 1 };
+}
