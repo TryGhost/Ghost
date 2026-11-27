@@ -35,8 +35,8 @@ describe('hashtags', function () {
       expect(getHashtagFromLink(link)).toBe('foo');
     });
 
-    it('detects Misskey hashtag links by their text', function () {
-      const link = renderLink('<a href="https://misskey.example/tags/foo">#foo</a>');
+    it('detects Misskey hashtag links', function () {
+      const link = renderLink('<a href="https://misskey.example/tags/foo" rel="tag">#foo</a>');
 
       expect(getHashtagFromLink(link)).toBe('foo');
     });
@@ -54,21 +54,21 @@ describe('hashtags', function () {
     });
 
     it('keeps the casing of the link text', function () {
-      const link = renderLink('<a href="https://example.com/tags/GhostCMS">#GhostCMS</a>');
+      const link = renderLink('<a href="https://example.com/tags/GhostCMS" rel="tag">#GhostCMS</a>');
 
       expect(getHashtagFromLink(link)).toBe('GhostCMS');
     });
 
     it('supports letters, marks and numbers from any script', function () {
-      expect(getHashtagFromLink(renderLink('<a href="https://x.example/t/café">#café</a>'))).toBe(
-        'café',
-      );
       expect(
-        getHashtagFromLink(renderLink('<a href="https://x.example/t/日本語">#日本語</a>')),
+        getHashtagFromLink(renderLink('<a href="https://x.example/t/café" rel="tag">#café</a>')),
+      ).toBe('café');
+      expect(
+        getHashtagFromLink(renderLink('<a href="https://x.example/t/日本語" rel="tag">#日本語</a>')),
       ).toBe('日本語');
-      expect(getHashtagFromLink(renderLink('<a href="https://x.example/t/a_1">#a_1</a>'))).toBe(
-        'a_1',
-      );
+      expect(
+        getHashtagFromLink(renderLink('<a href="https://x.example/t/a_1" rel="tag">#a_1</a>')),
+      ).toBe('a_1');
     });
 
     it('ignores regular links', function () {
@@ -80,6 +80,28 @@ describe('hashtags', function () {
           renderLink(
             '<a href="https://example.com/@foo" class="u-url mention" data-profile="@foo@example.com">@<span>foo</span></a>',
           ),
+        ),
+      ).toBeNull();
+    });
+
+    it('ignores links that only read like a hashtag', function () {
+      expect(
+        getHashtagFromLink(
+          renderLink('<a href="https://github.com/TryGhost/Ghost/pull/33149">#33149</a>'),
+        ),
+      ).toBeNull();
+      expect(
+        getHashtagFromLink(renderLink('<a href="https://chat.example/channels/general">#general</a>')),
+      ).toBeNull();
+    });
+
+    it('ignores hashtag links the server would reject', function () {
+      expect(
+        getHashtagFromLink(renderLink('<a href="https://example.com/tags/2026" rel="tag">#2026</a>')),
+      ).toBeNull();
+      expect(
+        getHashtagFromLink(
+          renderLink(`<a href="https://example.com/tags/long" rel="tag">#${'a'.repeat(256)}</a>`),
         ),
       ).toBeNull();
     });
@@ -110,6 +132,11 @@ describe('hashtags', function () {
       expect(parseHashtagQuery('#foo bar')).toBeNull();
       expect(parseHashtagQuery('##foo')).toBeNull();
       expect(parseHashtagQuery('@foo@example.com')).toBeNull();
+    });
+
+    it('returns null for names without a letter, which the server rejects', function () {
+      expect(parseHashtagQuery('#2026')).toBeNull();
+      expect(parseHashtagQuery('#2026news')).toBe('2026news');
     });
   });
 

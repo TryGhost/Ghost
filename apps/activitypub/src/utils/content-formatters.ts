@@ -246,6 +246,7 @@ export const openLinksInNewTab = (
 // the start or follows a character that can't be part of a word, URL path or
 // HTML entity, and the name has at least one letter
 const HASHTAG_IN_TEXT_PATTERN = /(^|[^\p{L}\p{M}\p{N}_&/#])#([\p{L}\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)/gu;
+const CONTINUES_HASHTAG_PATTERN = /[\p{L}\p{M}\p{N}_&/#]$/u;
 
 // Links hashtags written as plain text, e.g. in notes from a site without a
 // tag page for them, so they open the hashtag feed like linked ones. Text in
@@ -267,9 +268,18 @@ export const linkHashtagsInText = (content: string, getHashtagHref: (name: strin
     const text = node.data;
     const parts: (string | HTMLAnchorElement)[] = [];
     let lastIndex = 0;
+    // Text right after a link continues the link's text, as on the service,
+    // so "#tea" in "<a>#Coffee</a>#tea" isn't a hashtag
+    const previous = node.previousSibling;
+    const textBefore = previous?.nodeName === 'A' ? (previous.textContent ?? '') : '';
 
     for (const match of text.matchAll(HASHTAG_IN_TEXT_PATTERN)) {
       const [, prefix, name] = match;
+
+      if (match.index === 0 && CONTINUES_HASHTAG_PATTERN.test(textBefore)) {
+        continue;
+      }
+
       const start = match.index + prefix.length;
       const link = document.createElement('a');
 

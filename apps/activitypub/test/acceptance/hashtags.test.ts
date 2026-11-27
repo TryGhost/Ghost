@@ -156,6 +156,48 @@ test.describe('Hashtags', async () => {
     expect(lastApiRequests.getHashtagFeed).toBeTruthy();
   });
 
+  test('A link that only reads like a hashtag opens its own destination', async ({ page }) => {
+    await mockApi({
+      page,
+      requests: {
+        ...appShellRequests,
+        getFeed: {
+          method: 'GET',
+          path: '/v1/feed/notes',
+          response: {
+            ...singlePageFeed,
+            posts: feedFixture.posts.map((post, index) =>
+              index === 0
+                ? {
+                    ...post,
+                    content:
+                      '<p>See <a href="https://code.example/pull/33149">#33149</a> and <a href="https://chat.example/general">#general</a></p>',
+                  }
+                : post,
+            ),
+          },
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    await page.route('https://chat.example/**', (route) => route.fulfill({ body: 'Chat' }));
+    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    await page.goto('#/notes');
+
+    const feedItems = page.getByTestId('feed-item');
+    await expect(feedItems).toHaveCount(10);
+    await hashtagSupport;
+
+    await expect(feedItems.first().getByRole('link', { name: '#33149' })).toHaveAttribute(
+      'href',
+      'https://code.example/pull/33149',
+    );
+    await feedItems.first().getByRole('link', { name: '#general' }).click();
+
+    await expect(page).toHaveURL('https://chat.example/general');
+  });
+
   test('I can open a hashtag from search by typing it', async ({ page }) => {
     await mockApi({
       page,
@@ -238,6 +280,41 @@ test.describe('Hashtags', async () => {
 
     await expect(page).toHaveURL(/#\/hashtags\/ghosts$/);
     await expect(page.getByRole('heading', { name: '#ghosts' })).toBeVisible();
+  });
+
+  test('Search offers hashtags starting with a number but not the number alone', async ({
+    page,
+  }) => {
+    const { lastApiRequests } = await mockApi({
+      page,
+      requests: {
+        ...appShellRequests,
+        getFeed: {
+          method: 'GET',
+          path: '/v1/feed/notes',
+          response: singlePageFeed,
+        },
+        search: {
+          method: 'GET',
+          path: /\/v1\/actions\/search\?query=%232026$/,
+          response: { accounts: [], hashtags: [{ name: '2026news' }] },
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    await page.goto('#/notes');
+
+    // Wait for the feed to settle so the layout isn't re-rendered while the dialog opens
+    await expect(page.getByTestId('feed-item')).toHaveCount(10);
+
+    await page.getByText('Search the social web').click();
+    await page.getByPlaceholder('Search by name, handle, or URL...').fill('#2026');
+    await expect.poll(() => lastApiRequests.search).toBeTruthy();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('#2026news', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('#2026', { exact: true })).toHaveCount(0);
   });
 
   test('I see an empty state for a hashtag without posts', async ({ page }) => {

@@ -182,6 +182,15 @@ describe('Content Formatters', function () {
 
       expect(linkHashtagsInText(content, getHashtagHref)).toBe(content);
     });
+
+    it('reads text right after a link as part of the link text, like the service', function () {
+      const content =
+        '<p><a href="https://example.com/tag/coffee/" class="mention hashtag" rel="tag">#<span>Coffee</span></a>#tea and <strong>bold</strong>#cake</p>';
+
+      expect(linkHashtagsInText(content, getHashtagHref)).toBe(
+        '<p><a href="https://example.com/tag/coffee/" class="mention hashtag" rel="tag">#<span>Coffee</span></a>#tea and <strong>bold</strong><a href="#/hashtags/cake" class="hashtag" rel="tag">#cake</a></p>',
+      );
+    });
   });
 
   describe('formatArticle', function () {
