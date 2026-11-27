@@ -85,7 +85,7 @@ const RelaySharing: React.FC = () => {
         <div className="mt-3 flex flex-col gap-5">
           <p className="text-base">
             {account.relaySharingEnabled
-              ? `Your public posts, but not your replies, are sent to ${relayHosts}. Turning this off stops sending posts and changes to them. Posts already sent stay there.`
+              ? `Your public posts, but not your replies, are sent to ${relayHosts}. Turning this off stops sending new posts and edits. If you later delete a post that was already sent, Ghost still asks the relays to remove it.`
               : `Turning this on sends your public posts, but not your replies, to ${relayHosts}. People on other servers who follow hashtags or topics there can then find them.`}
           </p>
           {!account.relaySharingEnabled && (
