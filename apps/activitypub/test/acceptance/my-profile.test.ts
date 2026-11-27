@@ -180,9 +180,9 @@ test.describe('My Profile', async () => {
             path: '/v1/posts/me',
             response: myPosts,
           },
-          getMyProfilePostsWithReplies: {
+          getMyProfileReplies: {
             method: 'GET',
-            path: '/v1/posts/me/with-replies',
+            path: '/v1/posts/me/replies',
             response: { posts: [namedReply, continuingReply, genericReply], next: null },
           },
           getMyAccount: {
@@ -203,7 +203,7 @@ test.describe('My Profile', async () => {
         options: { useActivityPub: true },
       });
 
-      await page.goto('#/profile/with-replies');
+      await page.goto('#/profile/replies');
 
       const profileItems = page.getByTestId('profile-post-item');
       await expect(profileItems).toHaveCount(3);
