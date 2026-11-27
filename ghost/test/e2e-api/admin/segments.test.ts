@@ -25,6 +25,8 @@ const {
 } = matchers;
 const { cacheInvalidateHeaderNotSet } = assertions;
 
+type StaffUser = { id: string; name: string | null };
+
 type Segment = {
   id: string;
   name: string;
@@ -32,6 +34,7 @@ type Segment = {
   filter: string;
   created_at: string;
   updated_at: string;
+  history?: { id: string; event: string; actor: StaffUser; created_at: string }[];
 };
 
 type ApiResponse = {
@@ -39,7 +42,7 @@ type ApiResponse = {
   body: {
     segments: Segment[];
     settings: { key: string; value: string | null }[];
-    users: { id: string }[];
+    users: { id: string; name: string }[];
     actions: {
       event: string;
       actor_type: string;
@@ -71,6 +74,7 @@ type AdminAgent = {
   post(url: string): ApiRequest;
   put(url: string): ApiRequest;
   delete(url: string): ApiRequest;
+  loginAs(email: string, password: string): Promise<void>;
   loginAsOwner(): Promise<void>;
   loginAsAdmin(): Promise<void>;
   loginAsEditor(): Promise<void>;
@@ -724,10 +728,85 @@ describe('Segments Admin API', function () {
 
     it('returns a 404 for an id no segment has', async function () {
       await agent
-        .get(`segments/${UNKNOWN_ID}/`)
+        .get(`segments/${UNKNOWN_ID}/?include=history`)
         .expectStatus(404)
         .matchHeaderSnapshot(writeHeaders)
         .matchBodySnapshot(errorBody);
+    });
+  });
+
+  describe('GET /segments/:id/?include=history', function () {
+    async function signedIn(): Promise<StaffUser> {
+      const { body } = await agent.get('users/me/').expectStatus(200);
+      const [{ id, name }] = body.users;
+      return { id, name };
+    }
+
+    /** Each entry of the segment's history as its event and the staff user who made it. */
+    async function history(id: string) {
+      const { body } = await agent.get(`segments/${id}/?include=history`).expectStatus(200);
+      const [{ history: entries }] = body.segments;
+      assert.ok(entries);
+      return entries;
+    }
+
+    const whoDidWhat = (entries: NonNullable<Segment['history']>) =>
+      entries.map(({ event, actor }) => [event, actor]);
+
+    // Each sign-in counts towards the login attempt limit, so clear it before signing the
+    // owner back in.
+    afterEach(async function () {
+      await dbUtils.truncate('rate_limits');
+      await agent.loginAsOwner();
+    });
+
+    it('returns who added the segment and each edit of it by whom, newest first', async function () {
+      const owner = await signedIn();
+      const segment = await add('VIP', 'label:vip');
+      await agent.loginAsAdmin();
+      const admin = await signedIn();
+      await rename(segment.id, 'Gold');
+      await agent.loginAsOwner();
+      await edit(segment.id, { filter: 'label:gold' });
+      // A reorder is not an edit, so the owner stays the last to edit the segment.
+      await agent.loginAsAdmin();
+      await reorder([segment.id]).expectStatus(200);
+
+      const entries = await history(segment.id);
+
+      assert.deepEqual(whoDidWhat(entries), [
+        ['edited', owner],
+        ['edited', admin],
+        ['added', owner],
+      ]);
+      assert.deepEqual(Object.keys(entries[0]).sort(), ['actor', 'created_at', 'event', 'id']);
+      assert.match(entries[0].created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/);
+    });
+
+    it('returns who edited a segment that History has no record of adding', async function () {
+      const owner = await signedIn();
+      const stored = await storeSegment({ name: 'Free', slug: 'free', filter: 'status:free' });
+      assert.deepEqual(await history(stored.id), []);
+
+      await rename(stored.id, 'Free members');
+
+      assert.deepEqual(whoDidWhat(await history(stored.id)), [['edited', owner]]);
+    });
+
+    it('returns the id of a staff user who has since been deleted, without a name', async function () {
+      const email = 'segment-author@example.com';
+      const password = 'Lantern-Orbit-52';
+      const author = await models.User.add(
+        { name: 'Segment author', email, password, roles: ['Administrator'] },
+        { context: { internal: true } },
+      );
+      await agent.loginAs(email, password);
+      const { id } = await add('VIP', 'label:vip');
+      await agent.loginAsOwner();
+
+      await agent.delete(`users/${author.id}/`).expectStatus(204);
+
+      assert.deepEqual(whoDidWhat(await history(id)), [['added', { id: author.id, name: null }]]);
     });
   });
 
@@ -1368,26 +1447,35 @@ describe('Segments Admin API', function () {
       // Integration API keys can read settings but not change them, so the same holds for
       // segments.
       ['an Admin integration', (a: AdminAgent) => a.useZapierAdminAPIKey()],
-    ])('lets %s list segments but not change them', async function (_role, signIn) {
-      const { id } = await add('VIP', 'label:vip');
-      await signIn(agent);
+    ])(
+      'lets %s list segments and who changed them but not change them',
+      async function (_role, signIn) {
+        const { id } = await add('VIP', 'label:vip');
+        await signIn(agent);
 
-      assert.deepEqual(
-        (await browse()).map((segment) => segment.name),
-        ['VIP'],
-      );
-      await agent.get(`segments/${id}/`).expectStatus(200);
-      await agent
-        .post('segments/')
-        .body({ segments: [{ name: 'Gold', filter: 'label:gold' }] })
-        .expectStatus(403);
-      await agent
-        .put(`segments/${id}/`)
-        .body({ segments: [{ name: 'Gold' }] })
-        .expectStatus(403);
-      await reorder([id]).expectStatus(403);
-      await agent.delete(`segments/${id}/`).expectStatus(403);
-    });
+        assert.deepEqual(
+          (await browse()).map((segment) => segment.name),
+          ['VIP'],
+        );
+        // A segment's history is for everyone who can read the segment, not only for those who
+        // can read History.
+        const { body } = await agent.get(`segments/${id}/?include=history`).expectStatus(200);
+        assert.deepEqual(
+          body.segments[0].history?.map(({ event, actor }) => [event, actor.name]),
+          [['added', 'Joe Bloggs']],
+        );
+        await agent
+          .post('segments/')
+          .body({ segments: [{ name: 'Gold', filter: 'label:gold' }] })
+          .expectStatus(403);
+        await agent
+          .put(`segments/${id}/`)
+          .body({ segments: [{ name: 'Gold' }] })
+          .expectStatus(403);
+        await reorder([id]).expectStatus(403);
+        await agent.delete(`segments/${id}/`).expectStatus(403);
+      },
+    );
 
     // The framework validates a request's body before it checks permissions, so a caller who
     // can't change segments learns that an invalid body is invalid before being refused.

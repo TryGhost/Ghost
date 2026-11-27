@@ -1,10 +1,12 @@
+import DatabaseInfo from '@tryghost/database-info';
 import errors from '@tryghost/errors';
 import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { RequestContext } from '../../lib/actor';
 import { uniqueViolationColumn } from '../../lib/db-errors';
-import { databaseNow, toDatabaseDate } from '../../lib/db-types/date';
+import { databaseNow, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
+import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
@@ -24,10 +26,14 @@ import {
   isParseableFilter,
   readsBackInFilter,
   Segment,
-  SegmentId,
+  SEGMENT_HISTORY_EVENTS,
   type SegmentFilter,
+  SegmentHistoryEntry,
+  SegmentId,
+  type SegmentInclusion,
   type SegmentName,
   type SegmentSlug,
+  type SegmentWithHistory,
 } from './models';
 import { slugsForName } from './slugs';
 import type { SegmentChangeAttempt, SegmentsTracking } from './tracking';
@@ -73,7 +79,59 @@ const TABLE = 'segments';
 const COLUMNS = Segment.keyof().options;
 
 const StoredSegment = Segment.optional();
-const StoredSegments = z.array(Segment);
+
+/**
+ * Newest first. Times go down to the second, so ties are broken by id: ObjectIds increase over
+ * time, so a higher id is newer.
+ */
+const newestFirst = (a: SegmentHistoryEntry, b: SegmentHistoryEntry) =>
+  b.created_at.getTime() - a.created_at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+/**
+ * A segment's history, as a read includes it: one column of JSON holding each action History
+ * holds for the segment that a history lists, with the name of the staff user who made it.
+ */
+const history = {
+  select(query: Knex.QueryBuilder, db: Knex) {
+    const entry = `JSON_OBJECT('id', actions.id, 'event', actions.event, 'actor', JSON_OBJECT('id', actions.actor_id, 'name', users.name), 'created_at', actions.created_at)`;
+    // MySQL's driver hands over a JSON result already parsed, so it is cast to the text that
+    // SQLite hands over. MySQL gives NULL for a segment with no entries, and SQLite `[]`.
+    const entries = DatabaseInfo.isMySQL(db)
+      ? `CAST(JSON_ARRAYAGG(${entry}) AS CHAR)`
+      : `JSON_GROUP_ARRAY(${entry})`;
+    query.select(
+      db('actions')
+        // Left join, so actions by deleted users still show, just without a name.
+        .leftJoin('users', 'users.id', 'actions.actor_id')
+        .where('actions.resource_type', 'segment')
+        .whereIn('actions.event', SEGMENT_HISTORY_EVENTS)
+        .where('actions.resource_id', db.ref(`${TABLE}.id`))
+        .select(db.raw(entries))
+        .as('history'),
+    );
+  },
+  /**
+   * The column as the segment's history, newest first, which the schema sorts because MySQL can't
+   * order the entries of an aggregate.
+   */
+  field: DbJson(z.array(SegmentHistoryEntry.extend({ created_at: DbDateText })), {
+    message: "A segment's history is not JSON.",
+  })
+    .nullable()
+    .transform((entries) => (entries ?? []).sort(newestFirst)),
+};
+
+/**
+ * What a read of a segment can include, by the name a request gives. Each adds itself to the
+ * read's query, so the read stays one query whatever it includes.
+ */
+const INCLUSIONS = { history } satisfies Record<
+  SegmentInclusion,
+  { select(query: Knex.QueryBuilder, db: Knex): void }
+>;
+
+/** Segments as a query returns them, each with its history when the query selected it. */
+const StoredSegments = z.array(Segment.extend({ history: history.field.optional() }));
 
 const notFoundError = () => new errors.NotFoundError({ message: 'Segment not found.' });
 
@@ -145,12 +203,22 @@ export class SegmentsService {
     return StoredSegments.parse(await query.select(...COLUMNS));
   }
 
-  /** The segment with `id`. Fails with a NotFoundError when there's no such segment. */
-  async read(id: string, executor: Knex = this.knex): Promise<Segment> {
-    const row: unknown = await executor(TABLE)
-      .where('id', id)
-      .first(...COLUMNS);
-    const segment = StoredSegment.parse(row);
+  /**
+   * The segment with `id`, read in one query with what `include` names joined to it. Fails with a
+   * NotFoundError when there's no such segment.
+   */
+  async read(
+    id: string,
+    { include = [] }: { include?: readonly SegmentInclusion[] } = {},
+    executor: Knex = this.knex,
+  ): Promise<SegmentWithHistory> {
+    const query = executor(TABLE)
+      .where(`${TABLE}.id`, id)
+      .select(COLUMNS.map((column) => `${TABLE}.${column}`));
+    for (const name of include) {
+      INCLUSIONS[name].select(query, executor);
+    }
+    const [segment] = StoredSegments.parse(await query);
     if (!segment) {
       throw notFoundError();
     }

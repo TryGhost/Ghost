@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ActionVerb } from '../../lib/action-log/kinds';
 import { DbDate } from '../../lib/db-types/date';
 import { maxBytes } from '../../lib/db-types/text';
 import { parseFilter } from '../../lib/filters';
@@ -118,3 +119,40 @@ export const Segment = z.object({
   updated_at: DbDate,
 });
 export type Segment = z.infer<typeof Segment>;
+
+/**
+ * The staff user who made a change in a segment's history. The name is null once the user has
+ * been deleted.
+ */
+const HistoryActor = z.object({ id: z.string(), name: z.string().nullable() });
+
+/** The actions History records for a segment that a segment's history lists. */
+export const SEGMENT_HISTORY_EVENTS = [
+  'added',
+  'edited',
+] as const satisfies readonly ActionVerb<'segment'>[];
+
+/**
+ * An action History records for a segment: its addition, or an edit of its name or of its filter,
+ * which are one entry each even when one edit changes both.
+ */
+export const SegmentHistoryEntry = z.object({
+  id: z.string(),
+  event: z.enum(SEGMENT_HISTORY_EVENTS),
+  actor: HistoryActor,
+  created_at: DbDate,
+});
+export type SegmentHistoryEntry = z.infer<typeof SegmentHistoryEntry>;
+
+/**
+ * A segment, with its history when it is read with it, newest first. A segment an import added,
+ * or one added before History recorded segments, has no `added` entry.
+ */
+export const SegmentWithHistory = Segment.extend({
+  history: z.array(SegmentHistoryEntry).optional(),
+});
+export type SegmentWithHistory = z.infer<typeof SegmentWithHistory>;
+
+/** What a read of a segment can include with it, by the name a request's `include` gives. */
+export const SEGMENT_INCLUSIONS = ['history'] as const;
+export type SegmentInclusion = (typeof SEGMENT_INCLUSIONS)[number];

@@ -5,6 +5,17 @@ import { createMutation, createQuery } from '../utils/api/hooks';
 
 // Types
 
+/**
+ * An addition of a segment, or an edit of its name or its filter, that History records, by the
+ * staff user who made it. `actor.name` is null once the user has been deleted.
+ */
+const SegmentHistoryEntrySchema = z.object({
+  id: z.string(),
+  event: z.enum(['added', 'edited']),
+  actor: z.object({ id: z.string(), name: z.string().nullable() }),
+  created_at: z.string(),
+});
+
 /** A saved member view: a named member filter. `filter` is NQL; `id` is opaque. */
 const SegmentSchema = z.object({
   id: z.string(),
@@ -16,6 +27,11 @@ const SegmentSchema = z.object({
   // had times leaves both out. The segment has been edited when `updated_at` is later.
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
+  // Newest first. Only a read with `include=history` returns it, and a server from before then
+  // leaves it out. Who added the segment is the actor of the `added` entry, which a segment from
+  // an import or from before History recorded segments doesn't have, and who last edited it the
+  // actor of the newest `edited` entry.
+  history: z.array(SegmentHistoryEntrySchema).optional(),
 });
 
 const SegmentsResponseSchema = z.object({
