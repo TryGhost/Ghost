@@ -3,6 +3,7 @@ import { utils as errorUtils } from '@tryghost/errors';
 import createKnex, { type Knex } from 'knex';
 import * as commands from '../../../../../core/server/data/schema/commands';
 import type { TableDefinition } from '../../../../../core/server/data/schema/types';
+import { toDatabaseDate } from '../../../../../core/server/lib/db-types/date';
 
 // Hand-built stand-ins for the knex calls a command makes.
 const asKnex = (fake: object) => fake as unknown as Knex;
@@ -199,6 +200,35 @@ describe('schema commands', function () {
           /must read the same in MySQL as in JavaScript[\s\S]*"slug"/,
           pattern,
         );
+      }
+    });
+  });
+
+  describe('a column default expression', function () {
+    // The database suites run on MySQL only, so this is what covers SQLite.
+    it('fills in the time a row is added, in UTC, on SQLite', async function () {
+      const knex = createKnex({
+        client: 'better-sqlite3',
+        connection: { filename: ':memory:' },
+        useNullAsDefault: true,
+      });
+      try {
+        await commands.createTable('items', knex, {
+          id: { type: 'integer', nullable: false },
+          created_at: { type: 'dateTime', nullable: false, defaultExpression: 'utc_timestamp' },
+        });
+
+        const before = toDatabaseDate(new Date());
+        await knex('items').insert({ id: 1 });
+        const after = toDatabaseDate(new Date());
+
+        const row: { created_at: string } = await knex('items').first('created_at');
+        assert.ok(
+          before <= row.created_at && row.created_at <= after,
+          `${row.created_at} is between ${before} and ${after}`,
+        );
+      } finally {
+        await knex.destroy();
       }
     });
   });
