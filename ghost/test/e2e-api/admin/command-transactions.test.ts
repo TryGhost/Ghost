@@ -672,7 +672,7 @@ describe('Commands and transactions', function () {
             id = (await segments.default.service.add(context, newSegment(), trx)).id;
           },
           read: (executor) =>
-            segments.default.service.read(id, executor).then(
+            segments.default.service.read(id, {}, executor).then(
               (segment) => segment.name,
               () => 'not found',
             ),

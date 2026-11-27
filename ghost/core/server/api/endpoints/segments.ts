@@ -11,6 +11,7 @@ import {
   NewSegmentBody,
   SegmentEditBody,
   SegmentOrderBody,
+  SegmentReadOptions,
   SegmentRoute,
 } from '../../services/segments/serializers';
 
@@ -29,10 +30,11 @@ const browse = defineMethod({
 
 const read = defineMethod({
   headers: noCacheInvalidation,
-  schema: { options: SegmentRoute },
+  schema: { options: SegmentReadOptions },
   permissions: true,
   query(frame) {
-    return segments.service.read(frame.validated.options.id);
+    const { id, include } = frame.validated.options;
+    return segments.service.read(id, { include });
   },
 });
 
