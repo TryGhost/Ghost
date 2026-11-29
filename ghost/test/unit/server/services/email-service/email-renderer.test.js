@@ -2062,6 +2062,21 @@ describe('Email renderer', function () {
         assert(cheerio.load(previewHtml)('body').text().includes('Hello Jamie!'));
         assert(previewPlaintext.includes('Hello Jamie!'));
 
+        const unnamedPreviewHtml = EmailService.prototype.replaceDefinitions(
+          response.html,
+          response.replacements,
+          unnamedMember,
+          'html',
+        );
+        const unnamedPreviewPlaintext = EmailService.prototype.replaceDefinitions(
+          response.plaintext,
+          response.replacements,
+          unnamedMember,
+          'plaintext',
+        );
+        assert(cheerio.load(unnamedPreviewHtml)('body').text().includes(`Hello ${expectedText}!`));
+        assert(unnamedPreviewPlaintext.includes(`Hello ${expectedText}!`));
+
         // Stored-email mapper path rebuilds definitions from the final rendered HTML
         const rebuiltReplacements = emailRenderer.buildReplacementDefinitions({
           html: response.html,
@@ -2138,11 +2153,23 @@ describe('Email renderer', function () {
       );
       assert(plaintext.includes('First: &lt;friend&gt; | Second: <friend>'));
 
+      const previewHtml = EmailService.prototype.replaceDefinitions(
+        response.html,
+        response.replacements,
+        unnamedMember,
+        'html',
+      );
       const previewPlaintext = EmailService.prototype.replaceDefinitions(
         response.plaintext,
         response.replacements,
         unnamedMember,
         'plaintext',
+      );
+      assert(
+        cheerio
+          .load(previewHtml)('body')
+          .text()
+          .includes('First: &lt;friend&gt; | Second: <friend>'),
       );
       assert(previewPlaintext.includes('First: &lt;friend&gt; | Second: <friend>'));
     });

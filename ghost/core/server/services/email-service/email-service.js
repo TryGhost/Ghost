@@ -22,6 +22,7 @@ const EmailSegmenter = require('./email-segmenter');
 const SendingService = require('./sending-service');
 const { isSendablePostStatus } = require('./send-eligibility');
 const logging = require('@tryghost/logging');
+const { escapeExpression } = require('handlebars');
 
 const messages = {
   archivedNewsletterError: 'Cannot send email to archived newsletters',
@@ -556,10 +557,16 @@ class EmailService {
     const getToken = (def) =>
       (format === 'html' ? def.htmlToken : format === 'plaintext' ? def.plaintextToken : null) ??
       def.token;
-    const values = replacements.map((def) => ({
-      token: getToken(def),
-      value: def.getValue(member),
-    }));
+    const values = replacements.map((def) => {
+      const value = def.getValue(member);
+      return {
+        token: getToken(def),
+        value:
+          format === 'html' && !def.trusted && typeof value === 'string'
+            ? escapeExpression(value)
+            : value,
+      };
+    });
     const tokens = new RegExp(values.map(({ token }) => `(?:${token.source})`).join('|'), 'g');
 
     // Only match the original body, never placeholders inside inserted member data.
