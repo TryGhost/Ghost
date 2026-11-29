@@ -392,6 +392,82 @@ describe('Email renderer', function () {
       assert.equal(replacements[2].getValue({ name: '' }), '');
     });
 
+    it('decodes HTML entities in fallback values and matches both encoded and decoded tokens', function () {
+      const cases = [
+        {
+          encoded: '%%{first_name, &quot;Zo&#xeb;&quot;}%%',
+          decoded: '%%{first_name, "Zoë"}%%',
+          fallback: 'Zoë',
+        },
+        {
+          encoded: '%%{first_name, &quot;De&#x11f;erli okur&quot;}%%',
+          decoded: '%%{first_name, "Değerli okur"}%%',
+          fallback: 'Değerli okur',
+        },
+        {
+          encoded: '%%{first_name, &quot;&lt;friend&gt; &amp; co&quot;}%%',
+          decoded: '%%{first_name, "<friend> & co"}%%',
+          fallback: '<friend> & co',
+        },
+        {
+          encoded: '%%{first_name, &quot;it&apos;s &#x24;100&quot;}%%',
+          decoded: '%%{first_name, "it\'s $100"}%%',
+          fallback: "it's $100",
+          outlookEncoded: '%%{first_name, &quot;it&#39;s &#x24;100&quot;}%%',
+        },
+        {
+          encoded: '%%{first_name, &quot;say &quot;hi&quot;&quot;}%%',
+          decoded: '%%{first_name, "say "hi""}%%',
+          fallback: 'say "hi"',
+        },
+        {
+          encoded: '%%{first_name, &quot;reader&#x2019;s &#xa0; &#x1f44d;&quot;}%%',
+          decoded: '%%{first_name, "reader’s \u00a0 👍"}%%',
+          fallback: 'reader’s \u00a0 👍',
+        },
+      ];
+
+      for (const testCase of cases) {
+        const replacements = emailRenderer.buildReplacementDefinitions({
+          html: `<p>Hello ${testCase.encoded}!</p>`,
+          newsletterUuid: newsletter.get('uuid'),
+        });
+
+        assert.equal(replacements.length, 2);
+        const [firstNameReplacement] = replacements;
+        assert.equal(firstNameReplacement.id, 'first_name_2');
+        assert.equal(firstNameReplacement.getValue(member), 'Test');
+        assert.equal(firstNameReplacement.getValue({ name: '' }), testCase.fallback);
+        assert.equal(
+          `Hello ${testCase.encoded}!`.replace(firstNameReplacement.token, 'REPLACED'),
+          'Hello REPLACED!',
+        );
+        assert.equal(
+          `Hello ${testCase.decoded}!`.replace(firstNameReplacement.token, 'REPLACED'),
+          'Hello REPLACED!',
+        );
+        if (testCase.outlookEncoded) {
+          assert.equal(
+            `Hello ${testCase.outlookEncoded}!`.replace(firstNameReplacement.token, 'REPLACED'),
+            'Hello REPLACED!',
+          );
+        }
+      }
+    });
+
+    it('deduplicates differently-encoded occurrences of the same fallback placeholder', function () {
+      const html = '<p>%%{first_name, &quot;Zo&#xeb;&quot;}%% and %%{first_name, "Zoë"}%%</p>';
+      const replacements = emailRenderer.buildReplacementDefinitions({
+        html,
+        newsletterUuid: newsletter.get('uuid'),
+      });
+
+      assert.equal(replacements.length, 2);
+      assert.equal(replacements[0].id, 'first_name_2');
+      assert.equal(replacements[0].getValue({ name: '' }), 'Zoë');
+      assert.equal(html.replace(replacements[0].token, 'REPLACED'), '<p>REPLACED and REPLACED</p>');
+    });
+
     it('handles members uuid and key', function () {
       const html = '%%{uuid}%% %%{key}%%';
       const replacements = emailRenderer.buildReplacementDefinitions({
@@ -1890,6 +1966,113 @@ describe('Email renderer', function () {
           assert(!details.text().includes('Name:'));
           assert(!plaintext.includes('Name:'));
         }
+      });
+    }
+
+    for (const { htmlInput, expectedText } of [
+      { htmlInput: '%%{first_name, "Zoë"}%%', expectedText: 'Zoë' },
+      { htmlInput: '%%{first_name, "Değerli okur"}%%', expectedText: 'Değerli okur' },
+      { htmlInput: '%%{first_name, "&lt;friend&gt; &amp; co"}%%', expectedText: '<friend> & co' },
+      { htmlInput: '%%{first_name, "it\'s $100"}%%', expectedText: "it's $100" },
+      { htmlInput: '%%{first_name, "say "hi""}%%', expectedText: 'say "hi"' },
+      {
+        htmlInput: '%%{first_name, "reader’s &nbsp; 👍"}%%',
+        expectedText: 'reader’s \u00a0 👍',
+      },
+    ]) {
+      it(`personalizes body fallback ${JSON.stringify(expectedText)} in HTML, plaintext, and previews`, async function () {
+        renderedPost = `<p>Hello ${htmlInput}!</p>`;
+        const response = await emailRenderer.renderBody(
+          createModel(basePost),
+          createModel(baseNewsletter),
+          null,
+          {},
+        );
+
+        const MailgunEmailProvider = require('../../../../../core/server/services/email-service/mailgun-email-provider');
+        const EmailService = require('../../../../../core/server/services/email-service/email-service');
+        const namedMember = {
+          name: 'Jamie Larson',
+          email: 'named@example.com',
+          uuid: 'named-uuid',
+          status: 'free',
+        };
+        const unnamedMember = {
+          name: '',
+          email: 'unnamed@example.com',
+          uuid: 'unnamed-uuid',
+          status: 'free',
+        };
+
+        const send = sinon.stub().resolves({ id: 'test-message' });
+        const provider = new MailgunEmailProvider({
+          mailgunClient: { send },
+          config: { get: () => undefined },
+        });
+        await provider.send(
+          {
+            html: response.html,
+            plaintext: response.plaintext,
+            replacementDefinitions: response.replacements,
+            recipients: [namedMember, unnamedMember].map((member) => ({
+              email: member.email,
+              replacements: response.replacements.map((def) => ({
+                id: def.id,
+                token: def.token,
+                value: def.getValue(member) || '',
+              })),
+            })),
+          },
+          {},
+        );
+
+        const [message, recipients] = send.firstCall.args;
+        const personalize = (body, email) =>
+          body.replace(/%recipient\.(\w+)%/g, (match, id) => recipients[email][id]);
+
+        const namedHtml = personalize(message.html, namedMember.email);
+        const namedPlaintext = personalize(message.plaintext, namedMember.email);
+        assert(cheerio.load(namedHtml)('body').text().includes('Hello Jamie!'));
+        assert(namedPlaintext.includes('Hello Jamie!'));
+        assert(!namedPlaintext.includes('%%{'));
+
+        const unnamedHtml = personalize(message.html, unnamedMember.email);
+        const unnamedPlaintext = personalize(message.plaintext, unnamedMember.email);
+        assert(cheerio.load(unnamedHtml)('body').text().includes(`Hello ${expectedText}!`));
+        assert(unnamedPlaintext.includes(`Hello ${expectedText}!`));
+        assert(!unnamedHtml.includes('%%{'));
+        assert(!unnamedPlaintext.includes('%%{'));
+
+        const previewHtml = EmailService.prototype.replaceDefinitions(
+          response.html,
+          response.replacements,
+          namedMember,
+        );
+        const previewPlaintext = EmailService.prototype.replaceDefinitions(
+          response.plaintext,
+          response.replacements,
+          namedMember,
+        );
+        assert(cheerio.load(previewHtml)('body').text().includes('Hello Jamie!'));
+        assert(previewPlaintext.includes('Hello Jamie!'));
+
+        // Stored-email mapper path rebuilds definitions from the final rendered HTML
+        const rebuiltReplacements = emailRenderer.buildReplacementDefinitions({
+          html: response.html,
+          newsletterUuid: 'preview',
+        });
+        const mapperHtml = EmailService.prototype.replaceDefinitions(
+          response.html,
+          rebuiltReplacements,
+          namedMember,
+        );
+        const mapperPlaintext = EmailService.prototype.replaceDefinitions(
+          response.plaintext,
+          rebuiltReplacements,
+          namedMember,
+        );
+        assert(cheerio.load(mapperHtml)('body').text().includes('Hello Jamie!'));
+        assert(mapperPlaintext.includes('Hello Jamie!'));
       });
     }
 

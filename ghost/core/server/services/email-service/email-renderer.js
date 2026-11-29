@@ -31,6 +31,7 @@ function restoreReplacementStrings(url) {
   });
 }
 const { DateTime } = require('luxon');
+const { decodeHTML } = require('entities');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
 const { getEmailDesign } = require('../../lib/email-rendering/email-design');
@@ -794,6 +795,10 @@ class EmailRenderer {
       html = html.replace(nameHtml, '%%{subscription_name_html}%%');
     }
 
+    // Fix any unsupported chars in Outlook before scanning replacement tokens so
+    // the token regexes match the final HTML (e.g. &apos; -> &#39;).
+    html = fixOutlookChars(html);
+
     // Replacement strings
     const replacementDefinitions = this.buildReplacementDefinitions({
       html,
@@ -825,9 +830,6 @@ class EmailRenderer {
 
     // Convert HTML to plaintext
     const plaintext = htmlToPlaintext.email(plaintextHtml);
-
-    // Fix any unsupported chars in Outlook
-    html = fixOutlookChars(html);
 
     return {
       html,
@@ -1074,36 +1076,39 @@ class EmailRenderer {
       },
     ];
 
-    // Now loop through all the definenitions to see which ones are actually used + to add fallbacks if needed
+    // Now loop through all the definitions to see which ones are actually used + to add fallbacks if needed
     const EMAIL_REPLACEMENT_REGEX = /%%\{(.*?)\}%%/g;
-    const REPLACEMENT_STRING_REGEX =
-      /^(?<recipientProperty>\w+?)(?:,? *(?:"|&quot;)(?<fallback>.*?)(?:"|&quot;))?$/;
+    const REPLACEMENT_STRING_REGEX = /^(?<recipientProperty>\w+?)(?:,? *"(?<fallback>.*?)")?$/;
+    const toTokenPattern = (rawMatch) =>
+      escapeRegExp(rawMatch).replace(/(?:"|&quot;)/g, '(?:"|&quot;)');
 
-    // Stores the definitions that we are actually going to use
-    const replacements = [];
+    // Key by decoded placeholder so differently entity-encoded occurrences share one definition.
+    const replacementsByDecodedId = new Map();
 
     let result;
     while ((result = EMAIL_REPLACEMENT_REGEX.exec(html)) !== null) {
       const [replacementMatch, replacementStr] = result;
+      const decodedReplacementStr = decodeHTML(replacementStr);
 
-      // Did we already found this match and added it to the replacements array?
-      if (replacements.find((r) => r.id === replacementStr)) {
+      const existing = replacementsByDecodedId.get(decodedReplacementStr);
+      if (existing) {
+        existing.rawMatches.add(replacementMatch);
+        existing.rawMatches.add(fixOutlookChars(replacementMatch));
         continue;
       }
-      const match = replacementStr.match(REPLACEMENT_STRING_REGEX);
+
+      const match = decodedReplacementStr.match(REPLACEMENT_STRING_REGEX);
 
       if (match) {
         const { recipientProperty, fallback } = match.groups;
         const definition = baseDefinitions.find((d) => d.id === recipientProperty);
 
         if (definition) {
-          replacements.push({
-            id: replacementStr,
+          const decodedMatch = `%%{${decodedReplacementStr}}%%`;
+          replacementsByDecodedId.set(decodedReplacementStr, {
+            id: decodedReplacementStr,
             originalId: recipientProperty,
-            token: new RegExp(
-              escapeRegExp(replacementMatch).replace(/(?:"|&quot;)/g, '(?:"|&quot;)'),
-              'g',
-            ),
+            rawMatches: new Set([replacementMatch, fixOutlookChars(replacementMatch), decodedMatch]),
             getValue: fallback
               ? (member) => definition.getValue(member) || fallback
               : definition.getValue,
@@ -1112,6 +1117,16 @@ class EmailRenderer {
         }
       }
     }
+
+    const replacements = Array.from(replacementsByDecodedId.values()).map(
+      ({ rawMatches, ...replacement }) => {
+        const patterns = Array.from(new Set(Array.from(rawMatches, toTokenPattern)));
+        return {
+          ...replacement,
+          token: new RegExp(patterns.join('|'), 'g'),
+        };
+      },
+    );
 
     // Add all required replacements
     for (const definition of baseDefinitions) {
