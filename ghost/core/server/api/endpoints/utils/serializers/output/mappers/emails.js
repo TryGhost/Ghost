@@ -18,6 +18,7 @@ module.exports = (model, frame) => {
       jsonModel.html,
       replacements,
       exampleMember,
+      'html',
     );
 
     if (jsonModel.plaintext) {
@@ -25,6 +26,7 @@ module.exports = (model, frame) => {
         jsonModel.plaintext,
         replacements,
         exampleMember,
+        'plaintext',
       );
     }
   }

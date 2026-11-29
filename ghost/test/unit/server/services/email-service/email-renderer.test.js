@@ -1979,6 +1979,10 @@ describe('Email renderer', function () {
         htmlInput: '%%{first_name, "reader’s &nbsp; 👍"}%%',
         expectedText: 'reader’s \u00a0 👍',
       },
+      {
+        htmlInput: '%%{first_name, "reader’s   👍"}%%',
+        expectedText: 'reader’s   👍',
+      },
     ]) {
       it(`personalizes body fallback ${JSON.stringify(expectedText)} in HTML, plaintext, and previews`, async function () {
         renderedPost = `<p>Hello ${htmlInput}!</p>`;
@@ -2047,11 +2051,13 @@ describe('Email renderer', function () {
           response.html,
           response.replacements,
           namedMember,
+          'html',
         );
         const previewPlaintext = EmailService.prototype.replaceDefinitions(
           response.plaintext,
           response.replacements,
           namedMember,
+          'plaintext',
         );
         assert(cheerio.load(previewHtml)('body').text().includes('Hello Jamie!'));
         assert(previewPlaintext.includes('Hello Jamie!'));
@@ -2065,16 +2071,81 @@ describe('Email renderer', function () {
           response.html,
           rebuiltReplacements,
           namedMember,
+          'html',
         );
         const mapperPlaintext = EmailService.prototype.replaceDefinitions(
           response.plaintext,
           rebuiltReplacements,
           namedMember,
+          'plaintext',
         );
         assert(cheerio.load(mapperHtml)('body').text().includes('Hello Jamie!'));
         assert(mapperPlaintext.includes('Hello Jamie!'));
       });
     }
+
+    it('keeps distinct fallbacks that differ only by entity encoding', async function () {
+      renderedPost =
+        '<p>First: %%{first_name, "&amp;lt;friend&amp;gt;"}%% | Second: %%{first_name, "&lt;friend&gt;"}%%</p>';
+      const response = await emailRenderer.renderBody(
+        createModel(basePost),
+        createModel(baseNewsletter),
+        null,
+        {},
+      );
+
+      const MailgunEmailProvider = require('../../../../../core/server/services/email-service/mailgun-email-provider');
+      const EmailService = require('../../../../../core/server/services/email-service/email-service');
+      const unnamedMember = {
+        name: '',
+        email: 'unnamed@example.com',
+        uuid: 'unnamed-uuid',
+        status: 'free',
+      };
+
+      const send = sinon.stub().resolves({ id: 'test-message' });
+      const provider = new MailgunEmailProvider({
+        mailgunClient: { send },
+        config: { get: () => undefined },
+      });
+      await provider.send(
+        {
+          html: response.html,
+          plaintext: response.plaintext,
+          replacementDefinitions: response.replacements,
+          recipients: [
+            {
+              email: unnamedMember.email,
+              replacements: response.replacements.map((def) => ({
+                id: def.id,
+                token: def.token,
+                value: def.getValue(unnamedMember) || '',
+              })),
+            },
+          ],
+        },
+        {},
+      );
+
+      const [message, recipients] = send.firstCall.args;
+      const personalize = (body) =>
+        body.replace(/%recipient\.(\w+)%/g, (match, id) => recipients[unnamedMember.email][id]);
+
+      const html = personalize(message.html);
+      const plaintext = personalize(message.plaintext);
+      assert(
+        cheerio.load(html)('body').text().includes('First: &lt;friend&gt; | Second: <friend>'),
+      );
+      assert(plaintext.includes('First: &lt;friend&gt; | Second: <friend>'));
+
+      const previewPlaintext = EmailService.prototype.replaceDefinitions(
+        response.plaintext,
+        response.replacements,
+        unnamedMember,
+        'plaintext',
+      );
+      assert(previewPlaintext.includes('First: &lt;friend&gt; | Second: <friend>'));
+    });
 
     it('returns feedback buttons and unsubscribe links', async function () {
       const post = createModel(basePost);

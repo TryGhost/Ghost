@@ -262,6 +262,8 @@ function cheerioLoad(html) {
  * @typedef {object} ReplacementDefinition
  * @prop {string} id
  * @prop {RegExp} token
+ * @prop {RegExp} [htmlToken] - Matches placeholder spellings in the rendered HTML body
+ * @prop {RegExp} [plaintextToken] - Matches placeholder spellings in the plaintext body
  * @prop {(member: MemberLike) => string} getValue
  * @prop {boolean} [trusted] - Value is server-generated, so it is inserted into the
  *   html body as-is instead of being HTML-escaped. Defaults to false (escaped).
@@ -1083,6 +1085,8 @@ class EmailRenderer {
       escapeRegExp(rawMatch).replace(/(?:"|&quot;)/g, '(?:"|&quot;)');
 
     // Key by decoded placeholder so differently entity-encoded occurrences share one definition.
+    // Keep HTML spellings separate from decoded plaintext spellings so fallbacks that differ only
+    // by entity encoding (e.g. "&amp;lt;friend&amp;gt;" vs "&lt;friend&gt;") don't collide.
     const replacementsByDecodedId = new Map();
 
     let result;
@@ -1092,8 +1096,8 @@ class EmailRenderer {
 
       const existing = replacementsByDecodedId.get(decodedReplacementStr);
       if (existing) {
-        existing.rawMatches.add(replacementMatch);
-        existing.rawMatches.add(fixOutlookChars(replacementMatch));
+        existing.htmlMatches.add(replacementMatch);
+        existing.htmlMatches.add(fixOutlookChars(replacementMatch));
         continue;
       }
 
@@ -1105,10 +1109,16 @@ class EmailRenderer {
 
         if (definition) {
           const decodedMatch = `%%{${decodedReplacementStr}}%%`;
+          // html-to-plaintext collapses horizontal whitespace runs and trims spaces around newlines.
+          const collapsedDecodedMatch = decodedMatch
+            .replace(/[ \t]+/g, ' ')
+            .replace(/ *\n */g, '\n');
+
           replacementsByDecodedId.set(decodedReplacementStr, {
             id: decodedReplacementStr,
             originalId: recipientProperty,
-            rawMatches: new Set([replacementMatch, fixOutlookChars(replacementMatch), decodedMatch]),
+            htmlMatches: new Set([replacementMatch, fixOutlookChars(replacementMatch)]),
+            plaintextMatches: new Set([decodedMatch, collapsedDecodedMatch]),
             getValue: fallback
               ? (member) => definition.getValue(member) || fallback
               : definition.getValue,
@@ -1118,14 +1128,18 @@ class EmailRenderer {
       }
     }
 
+    const buildToken = (matches) => {
+      const patterns = Array.from(new Set(Array.from(matches, toTokenPattern)));
+      return new RegExp(patterns.join('|'), 'g');
+    };
+
     const replacements = Array.from(replacementsByDecodedId.values()).map(
-      ({ rawMatches, ...replacement }) => {
-        const patterns = Array.from(new Set(Array.from(rawMatches, toTokenPattern)));
-        return {
-          ...replacement,
-          token: new RegExp(patterns.join('|'), 'g'),
-        };
-      },
+      ({ htmlMatches, plaintextMatches, ...replacement }) => ({
+        ...replacement,
+        token: buildToken([...htmlMatches, ...plaintextMatches]),
+        htmlToken: buildToken(htmlMatches),
+        plaintextToken: buildToken(plaintextMatches),
+      }),
     );
 
     // Add all required replacements

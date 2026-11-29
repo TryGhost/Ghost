@@ -55,6 +55,40 @@ describe('Mailgun recipient variables', function () {
         );
       });
     }
+
+    it('uses htmlToken for html and plaintextToken for plaintext/subject when provided', function () {
+      const splitDefinitions = [
+        {
+          id: 'first_name_2',
+          token: /%%\{first_name, &amp;lt;friend&amp;gt;\}%%|%%\{first_name, &lt;friend&gt;\}%%/g,
+          htmlToken: /%%\{first_name, &amp;lt;friend&amp;gt;\}%%/g,
+          plaintextToken: /%%\{first_name, &lt;friend&gt;\}%%/g,
+        },
+        {
+          id: 'first_name_3',
+          token: /%%\{first_name, &lt;friend&gt;\}%%|%%\{first_name, <friend>\}%%/g,
+          htmlToken: /%%\{first_name, &lt;friend&gt;\}%%/g,
+          plaintextToken: /%%\{first_name, <friend>\}%%/g,
+        },
+      ];
+
+      assert.equal(
+        replaceTokensWithRecipientVariables(
+          '%%{first_name, &amp;lt;friend&amp;gt;}%% | %%{first_name, &lt;friend&gt;}%%',
+          splitDefinitions,
+          'html',
+        ),
+        '%recipient.first_name_2_html% | %recipient.first_name_3_html%',
+      );
+      assert.equal(
+        replaceTokensWithRecipientVariables(
+          '%%{first_name, &lt;friend&gt;}%% | %%{first_name, <friend>}%%',
+          splitDefinitions,
+          'plaintext',
+        ),
+        '%recipient.first_name_2% | %recipient.first_name_3%',
+      );
+    });
   });
 
   describe('createRecipientVariables', function () {

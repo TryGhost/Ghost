@@ -546,17 +546,21 @@ class EmailService {
    * @param {string} htmlOrPlaintext
    * @param {import('./email-renderer').ReplacementDefinition[]} replacements
    * @param {import('./email-renderer').MemberLike} member
+   * @param {'html'|'plaintext'} [format]
    * @return {string}
    */
-  replaceDefinitions(htmlOrPlaintext, replacements, member) {
+  replaceDefinitions(htmlOrPlaintext, replacements, member, format) {
     if (!replacements.length) {
       return htmlOrPlaintext;
     }
-    const values = replacements.map(({ token, getValue }) => ({ token, value: getValue(member) }));
-    const tokens = new RegExp(
-      replacements.map(({ token }) => `(?:${token.source})`).join('|'),
-      'g',
-    );
+    const getToken = (def) =>
+      (format === 'html' ? def.htmlToken : format === 'plaintext' ? def.plaintextToken : null) ??
+      def.token;
+    const values = replacements.map((def) => ({
+      token: getToken(def),
+      value: def.getValue(member),
+    }));
+    const tokens = new RegExp(values.map(({ token }) => `(?:${token.source})`).join('|'), 'g');
 
     // Only match the original body, never placeholders inside inserted member data.
     return htmlOrPlaintext.replace(tokens, (match) => {
@@ -592,8 +596,8 @@ class EmailService {
 
     return {
       subject,
-      html: this.replaceDefinitions(html, replacements, exampleMember),
-      plaintext: this.replaceDefinitions(plaintext, replacements, exampleMember),
+      html: this.replaceDefinitions(html, replacements, exampleMember, 'html'),
+      plaintext: this.replaceDefinitions(plaintext, replacements, exampleMember, 'plaintext'),
     };
   }
 
