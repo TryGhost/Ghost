@@ -148,6 +148,51 @@ describe('Unit: frontend/services/llms/markdown', function () {
       assert.match(result, /Hello world/);
     });
 
+    it('leaves internal tags off the Tags line', function () {
+      const entry = {
+        title: 'My Post',
+        type: 'post',
+        html: '<p>Hello world</p>',
+        tags: [
+          { name: 'Community', visibility: 'public' },
+          { name: '#updated-2026-11-15', visibility: 'internal' },
+          { name: 'Sponsored' },
+        ],
+      };
+
+      const result = renderEntryMarkdown(entry, { llmsIndexUrl: 'https://example.com/llms.txt' });
+
+      assert.match(result, /^- Tags: Community, Sponsored$/m);
+      assert.doesNotMatch(result, /#updated-2026-11-15/);
+    });
+
+    it('omits the Tags line when every tag is internal', function () {
+      const entry = {
+        title: 'My Post',
+        type: 'post',
+        html: '<p>Hello world</p>',
+        tags: [{ name: '#internal-record-id', visibility: 'internal' }],
+        primary_tag: { name: '#internal-record-id', visibility: 'internal' },
+      };
+
+      const result = renderEntryMarkdown(entry, { llmsIndexUrl: 'https://example.com/llms.txt' });
+
+      assert.doesNotMatch(result, /- Tags:/);
+    });
+
+    it('leaves an internal primary tag off the Tags line', function () {
+      const entry = {
+        title: 'My Post',
+        type: 'post',
+        html: '<p>Hello world</p>',
+        primary_tag: { name: '#internal-record-id', visibility: 'internal' },
+      };
+
+      const result = renderEntryMarkdown(entry, { llmsIndexUrl: 'https://example.com/llms.txt' });
+
+      assert.doesNotMatch(result, /- Tags:/);
+    });
+
     it('renders page type correctly', function () {
       const entry = {
         title: 'About',
