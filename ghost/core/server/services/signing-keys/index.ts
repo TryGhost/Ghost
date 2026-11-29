@@ -1,5 +1,5 @@
 import logging from '@tryghost/logging';
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '../../../support/define-service';
 import type { JobsService } from '../jobs-service/jobs-service';
 import CheckSigningKeysJob from './check-signing-keys-job';
 import { SigningKeyService } from './signing-key-service';
@@ -44,7 +44,7 @@ async function scheduleCheckJob(jobsService: JobsService): Promise<void> {
 
 // Before background services start there's no jobs service yet; scheduleCheckJob covers boot
 async function schedule(): Promise<void> {
-  if (scheduled || !jobs || process.env.NODE_ENV?.startsWith('test')) {
+  if (scheduled || !jobs) {
     return;
   }
 

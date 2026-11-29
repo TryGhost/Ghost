@@ -47,6 +47,13 @@ const sharedSsrConfig = {
   resolve: { conditions: ['source', 'node'] },
 };
 
+// See test/utils/domain-events-bridge.ts for why this one is aliased.
+const sharedResolveConfig = {
+  alias: {
+    '@tryghost/domain-events': path.resolve(__dirname, 'test/utils/domain-events-bridge.ts'),
+  },
+};
+
 /*
  * Vitest defaults maxWorkers to availableParallelism() - 1, which is 1 on a
  * 2-core runner — the whole DB suite then runs serially. Floor it at 2: a
@@ -85,46 +92,13 @@ const sharedDbConfig = {
   hookTimeout: 60000,
 };
 
-// Outbox off, as in production
-const bullmqEnv = {
-  ...sharedDbConfig.env,
-  adapters__jobs__active: 'BullMQJobsBackend',
-  adapters__jobs__BullMQJobsBackend__attempts: '3',
-  adapters__jobs__BullMQJobsBackend__backoff__delay: '100',
-  services__jobs__outbox__enabled: 'false',
-};
-
-// These pause Redis and kill its clients, so never run them alongside another
-// BullMQ project
-const bullmqScenarios = (name: string, outbox: boolean, include: string[]) => ({
-  ...sharedDbConfig,
-  name,
-  isolate: true,
-  fileParallelism: false,
-  include,
-  exclude: ['**/node_modules/**'],
-  globalSetup: ['./test/utils/vitest-globalsetup-services.ts'],
-  setupFiles: [...sharedDbConfig.setupFiles, './test/utils/vitest-setup-bullmq.ts'],
-  env: {
-    ...bullmqEnv,
-    services__jobs__outbox__enabled: String(outbox),
-    adapters__jobs__BullMQJobsBackend__lockDuration: '3000',
-    adapters__jobs__BullMQJobsBackend__stalledInterval: '1000',
-    adapters__jobs__BullMQJobsBackend__enqueueTimeoutMs: '500',
-    services__jobs__outbox__pollIntervalMs: '100',
-    services__jobs__outbox__submissionTimeoutMs: '1000',
-    services__jobs__outbox__retryDelayMs: '200',
-  },
-  testTimeout: 30000,
-});
-
 // Coverage gates per acceptance lane, selected by COVERAGE_LANE (set in the
 // test:ci:* scripts). Baselines measured against MySQL 8.0 + Redis + VersityGW,
 // minus ~2pt of headroom. Unset means no gate — ad-hoc local --coverage runs
 // report without failing.
 type CoverageLane = {
   reportsDirectory: string;
-  thresholds: {
+  thresholds?: {
     statements: number;
     branches: number;
     functions: number;
@@ -140,6 +114,12 @@ const COVERAGE_LANES: Record<string, CoverageLane> = {
   integration: {
     reportsDirectory: 'coverage-integration',
     thresholds: { statements: 47, branches: 32, functions: 47, lines: 47 },
+  },
+  // Ungated: it runs a subset of the e2e suites under the other engine, so its
+  // totals say nothing on their own. It reports the code only that engine
+  // reaches, such as apps.
+  'e2e-better-auth': {
+    reportsDirectory: 'coverage-e2e-better-auth',
   },
 };
 
@@ -181,7 +161,7 @@ export default defineConfig({
         'core/frontend/public/**',
         'core/frontend/helpers/**',
         'core/server/data/migrations/**',
-        'core/server/data/schema/schema.js',
+        'core/server/data/schema/schema.ts',
         'core/server/services/koenig/**',
         // Type-only declarations: no runtime code, and the remapper's parser
         // rejects them ('Expected `from` but found `{`' on `import type`).
@@ -193,6 +173,7 @@ export default defineConfig({
     projects: [
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e',
@@ -213,6 +194,7 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'integration',
@@ -233,6 +215,7 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'integration-migrations',
@@ -247,6 +230,7 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'legacy',
@@ -275,6 +259,7 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e-api',
@@ -289,6 +274,7 @@ export default defineConfig({
       },
       {
         ssr: sharedSsrConfig,
+        resolve: sharedResolveConfig,
         test: {
           ...sharedDbConfig,
           name: 'e2e-isolated',
@@ -298,44 +284,6 @@ export default defineConfig({
           // Matches the mocha `--timeout=15000` for the e2e suites.
           testTimeout: 15000,
         },
-      },
-      {
-        ssr: sharedSsrConfig,
-        test: {
-          ...sharedDbConfig,
-          name: 'bullmq-newsletters',
-          isolate: true,
-          include: [
-            'test/integration/services/email-service/batch-sending.test.js',
-            'test/integration/services/email-service/resume-interrupted-sends.test.js',
-            'test/integration/services/email-service/recipient-accounting.test.ts',
-            'test/integration/services/email-service/domain-warming.test.js',
-            'test/integration/services/email-service/cards.test.js',
-            'test/e2e-api/admin/email-retry.test.ts',
-            'test/e2e-api/admin/emails.test.js',
-            'test/e2e-server/click-tracking.isolated.test.js',
-            'test/e2e-bullmq/jobs-backend-cleanup.test.ts',
-          ],
-          exclude: ['**/node_modules/**'],
-          // Sets GHOST_TEST_REDIS_AVAILABLE, which vitest-setup-bullmq.ts requires
-          globalSetup: ['./test/utils/vitest-globalsetup-services.ts'],
-          setupFiles: [...sharedDbConfig.setupFiles, './test/utils/vitest-setup-bullmq.ts'],
-          env: bullmqEnv,
-          testTimeout: 15000,
-        },
-      },
-      {
-        ssr: sharedSsrConfig,
-        test: bullmqScenarios('bullmq-scenarios', true, [
-          'test/e2e-bullmq/newsletter-failures.test.ts',
-        ]),
-      },
-      {
-        ssr: sharedSsrConfig,
-        test: bullmqScenarios('bullmq-scenarios-outbox-off', false, [
-          'test/e2e-bullmq/newsletter-failures.test.ts',
-          'test/e2e-bullmq/boot-without-redis.test.ts',
-        ]),
       },
     ],
   },

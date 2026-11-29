@@ -13,7 +13,7 @@ import type {
 } from './gift-bookshelf-repository';
 import type { GiftDeliveryDispatchResult, GiftDeliveryService } from './gift-delivery-service';
 import type { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
-import { GiftCadenceSchema, type GiftCadence } from './gift-schema';
+import type { GiftCadence } from './gift-schema';
 import tpl from '@tryghost/tpl';
 import {
   GIFT_MAX_SCHEDULE_DAYS,
@@ -137,22 +137,12 @@ interface StaffServiceEmails {
   }): Promise<void>;
 }
 
-const GiftPurchaseDataSchema = z.object({
-  token: z.string().min(1),
-  buyerEmail: z.string().min(1),
-  stripeCustomerId: z.string().min(1).nullable(),
-  tierId: z.string().min(1),
-  cadence: GiftCadenceSchema,
-  duration: z.number().int().positive(),
-  currency: z.string().min(1),
-  amount: z.number().int().nonnegative(),
-  stripeCheckoutSessionId: z.string().min(1),
-  stripePaymentIntentId: z.string().min(1),
-});
-
-export type GiftPurchaseData = z.input<typeof GiftPurchaseDataSchema>;
-
-const StripeBuyerEmailSchema = z.unknown().transform((value): string | null => {
+/**
+ * The email Stripe has for a gift's buyer, as the gift service stores it: trimmed, or null when
+ * it isn't a string, is empty or is longer than Ghost stores. Stripe checked it when the buyer
+ * typed it, so its format isn't checked again.
+ */
+export const StripeBuyerEmail = z.unknown().transform((value): string | null => {
   if (typeof value !== 'string') {
     return null;
   }
@@ -161,15 +151,18 @@ const StripeBuyerEmailSchema = z.unknown().transform((value): string | null => {
   return email && email.length <= GIFT_EMAIL_MAX_LENGTH ? email : null;
 });
 
-const GiftPaymentCompletionSchema = z.object({
-  giftId: z.string().min(1),
-  buyerEmail: StripeBuyerEmailSchema,
-  stripeCustomerId: z.string().min(1).nullable(),
-  stripeCheckoutSessionId: z.string().min(1),
-  stripePaymentIntentId: z.string().min(1),
-});
-
-export type GiftPaymentCompletionData = z.input<typeof GiftPaymentCompletionSchema>;
+/**
+ * A paid gift checkout, as the Stripe webhook reads it: the gift Ghost recorded when the buyer
+ * started the checkout, the Checkout session and payment intent that paid for it, and the buyer's
+ * Stripe customer and email when Stripe has them (see `StripeBuyerEmail`). Every id is non-empty.
+ */
+export interface GiftPaymentCompletion {
+  giftId: string;
+  buyerEmail: string | null;
+  stripeCustomerId: string | null;
+  stripeCheckoutSessionId: string;
+  stripePaymentIntentId: string;
+}
 
 interface GiftServiceDeps {
   giftRepository: GiftRepository;
@@ -390,7 +383,6 @@ export class GiftService {
 
     const plan = validateGiftCheckoutOffer({
       tier,
-      portalPlans: this.deps.settingsCache.get('portal_plans'),
       offer: resolvedDuration,
     });
     const cadence = plan.cadence;
@@ -508,14 +500,6 @@ export class GiftService {
     return token;
   }
 
-  async completePurchase(input: GiftPurchaseData | GiftPaymentCompletionData): Promise<boolean> {
-    if ('giftId' in input) {
-      return this.completePendingPurchase(input);
-    }
-
-    return this.completeLegacyPurchase(input);
-  }
-
   // The publication timezone setting, falling back to UTC when unset or
   // when the bundled tz data doesn't know the zone — an unknown name would
   // otherwise resolve to the host's zone and date gift lifecycle values
@@ -568,17 +552,13 @@ export class GiftService {
     };
   }
 
-  private async completePendingPurchase(input: GiftPaymentCompletionData): Promise<boolean> {
-    const parsed = GiftPaymentCompletionSchema.safeParse(input);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new errors.ValidationError({
-        message: 'Invalid gift purchase data.',
-        property: issue.path.join('.'),
-        context: issue.message,
-      });
-    }
-    const data = parsed.data;
+  /**
+   * Completes the purchase of the gift Ghost recorded when the buyer started its checkout, once
+   * Stripe has received the payment, and sends the purchase emails. Returns false when there's no
+   * such gift, or it's no longer waiting for its payment, such as when Stripe sends the payment
+   * again. The payment is taken as the Stripe webhook read it (see `GiftPaymentCompletion`).
+   */
+  async completePurchase(data: GiftPaymentCompletion): Promise<boolean> {
     const purchasedAt = new Date();
     const member = data.stripeCustomerId
       ? await this.deps.memberRepository.get({ customer_id: data.stripeCustomerId })
@@ -654,47 +634,6 @@ export class GiftService {
       );
     }
     await this.sendPurchaseNotifications(completed, member, delivery);
-    return true;
-  }
-
-  private async completeLegacyPurchase(input: GiftPurchaseData): Promise<boolean> {
-    const parsed = GiftPurchaseDataSchema.safeParse(input);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new errors.ValidationError({
-        message: 'Invalid gift purchase data.',
-        property: issue.path.join('.'),
-        context: issue.message,
-      });
-    }
-    const data = parsed.data;
-    const purchasedAt = new Date();
-
-    if (await this.deps.giftRepository.existsByCheckoutSessionId(data.stripeCheckoutSessionId)) {
-      return false;
-    }
-
-    const member = data.stripeCustomerId
-      ? await this.deps.memberRepository.get({ customer_id: data.stripeCustomerId })
-      : null;
-
-    const gift = Gift.fromPurchase({
-      token: data.token,
-      buyerEmail: data.buyerEmail,
-      buyerMemberId: member?.id ?? null,
-      tierId: data.tierId,
-      cadence: data.cadence,
-      duration: data.duration,
-      currency: data.currency,
-      amount: data.amount,
-      stripeCheckoutSessionId: data.stripeCheckoutSessionId,
-      stripePaymentIntentId: data.stripePaymentIntentId,
-      purchasedAt,
-      expiryTimeZone: this.siteZone(),
-    });
-
-    await this.deps.giftRepository.create(gift);
-    await this.sendPurchaseNotifications(gift, member, null);
     return true;
   }
 
@@ -897,20 +836,21 @@ export class GiftService {
     options: { transacting: Knex.Transaction; newMember?: boolean },
   ): Promise<{ redeemed: Gift; member: MemberModel }> {
     const { transacting } = options;
-    const member = await this.deps.memberRepository.get(
-      { id: memberId },
-      { transacting, forUpdate: true },
-    );
-    if (!member) {
-      throw new errors.NotFoundError({ message: `Member not found: ${memberId}` });
-    }
-
+    // Gift before member, the lock order every gift flow uses
     const gift = await this.deps.giftRepository.getByToken(token, { transacting, forUpdate: true });
     if (!gift) {
       throw new errors.NotFoundError({
         message: tpl(errorMessages.giftNotFound),
         code: 'GIFT_NOT_FOUND',
       });
+    }
+
+    const member = await this.deps.memberRepository.get(
+      { id: memberId },
+      { transacting, forUpdate: true },
+    );
+    if (!member) {
+      throw new errors.NotFoundError({ message: `Member not found: ${memberId}` });
     }
 
     if (options.newMember) {
@@ -1153,31 +1093,36 @@ export class GiftService {
       return false;
     }
 
-    const refunded = gift.refund();
-
-    if (!refunded) {
-      return true;
-    }
-
     await this.deps.giftRepository.transaction(async (transacting) => {
+      const locked = await this.deps.giftRepository.getByToken(gift.token, {
+        transacting,
+        forUpdate: true,
+      });
+      const refunded = locked?.refund();
+
+      if (!refunded) {
+        return;
+      }
+
+      const { redeemerMemberId } = refunded;
+      const member = redeemerMemberId
+        ? await this.deps.memberRepository.get(
+            { id: redeemerMemberId },
+            { transacting, forUpdate: true },
+          )
+        : null;
+
       await this.deps.giftRepository.update(refunded, { transacting });
       await this.deps.giftDeliveryService.cancelPendingForGift(refunded.token, { transacting });
 
-      if (gift.redeemerMemberId) {
-        const member = await this.deps.memberRepository.get(
-          { id: gift.redeemerMemberId },
-          { transacting },
+      if (redeemerMemberId && member?.get('status') === 'gift') {
+        await this.deps.memberRepository.update(
+          {
+            products: [],
+            status: 'free',
+          },
+          { id: redeemerMemberId, transacting },
         );
-
-        if (member?.get('status') === 'gift') {
-          await this.deps.memberRepository.update(
-            {
-              products: [],
-              status: 'free',
-            },
-            { id: gift.redeemerMemberId, transacting },
-          );
-        }
       }
     });
 

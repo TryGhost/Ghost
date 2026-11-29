@@ -1,9 +1,11 @@
+import type { AppFailureCode, ManifestChange } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import { DbDate, toDatabaseDate } from '../../lib/db-types/date';
+import { DbJson } from '../../lib/db-types/json';
 import {
   ApprovedManifestFields,
   InstallationFields,
@@ -15,6 +17,7 @@ import type { LoadedManifest } from './load-manifest';
 import {
   DbAppInstallation,
   DbAppInstallationManifest,
+  StoredChanges,
   type AppInstallationManifestSource,
 } from './schema';
 
@@ -25,6 +28,7 @@ const HistoryManifestRow = DbAppInstallationManifest.pick({
   id: true,
   source: true,
   requires_approval: true,
+  changes: true,
   created_at: true,
 });
 
@@ -59,11 +63,43 @@ const INSTALLATION_COLUMNS = [
 
 const LockedRow = DbAppInstallation.pick({ status: true, revision: true });
 
+const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true });
+
+// Only the scopes are read from the approved manifest, so nothing else in it is decoded
+const AccessRow = AccessStatusRow.extend({
+  manifest: DbJson(z.object({ scopes: z.array(z.string()) }), {
+    message: 'The stored manifest is not JSON.',
+  }),
+}).transform(({ id, status, manifest }) => ({ id, status, scopes: manifest.scopes }));
+
+/** What an app's calls are checked against: whether it's active, and its approved scopes. */
+export type InstallationAccess = z.output<typeof AccessRow>;
+
 /** What came of `whileUnchanged`: the write's result, or why it didn't write. */
 export type WriteOutcome<T> =
   | { status: 'written'; value: T }
   | { status: 'uninstalled' }
   | { status: 'changed' };
+
+/**
+ * Runs `run` again when the database picks it as a deadlock's victim, up to three times in
+ * all. MySQL rolls back the victim's whole transaction, so `run` must open the transaction
+ * itself, to redo all of it.
+ */
+export async function retryOnDeadlock<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (err) {
+      const deadlocked =
+        typeof err === 'object' && err !== null && 'code' in err && err.code === 'ER_LOCK_DEADLOCK';
+      if (deadlocked && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
+  }
+}
 
 function isUniqueViolation(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
@@ -77,6 +113,8 @@ export interface AddedRow {
   loaded: LoadedManifest;
   source: z.infer<typeof AppInstallationManifestSource>;
   requiresApproval: boolean;
+  /** What differs from the manifest approved when the row is added. */
+  changes: ManifestChange[];
   iconDataUrl: string | null;
 }
 
@@ -99,7 +137,13 @@ class LockedInstallation {
   }
 
   /** Adds a manifest row for the installation, and returns its ID. */
-  async addManifest({ loaded, source, requiresApproval, iconDataUrl }: AddedRow): Promise<string> {
+  async addManifest({
+    loaded,
+    source,
+    requiresApproval,
+    changes,
+    iconDataUrl,
+  }: AddedRow): Promise<string> {
     const id = new ObjectId().toHexString();
     await this.trx(MANIFESTS).insert({
       id,
@@ -111,6 +155,7 @@ class LockedInstallation {
       icon_data_url: iconDataUrl,
       source,
       requires_approval: requiresApproval,
+      changes: z.encode(StoredChanges, changes),
       created_at: toDatabaseDate(new Date()),
     });
     return id;
@@ -150,7 +195,7 @@ class LockedInstallation {
 export function alreadyInstalled(appId: string) {
   return new errors.ConflictError({
     message: `The app ${appId} is already installed.`,
-    code: 'APP_ALREADY_INSTALLED',
+    code: 'APP_ALREADY_INSTALLED' satisfies AppFailureCode,
   });
 }
 
@@ -172,11 +217,33 @@ export class AppInstallationsRepository {
   }
 
   /** An installation by ID, uninstalled or not. */
-  async find(id: string): Promise<Installation | undefined> {
-    const row = await this.withApprovedManifest()
+  async find(id: string, executor: Knex = this.knex): Promise<Installation | undefined> {
+    const row = await this.withApprovedManifest(executor)
       .where('installation.id', id)
       .first<z.input<typeof InstallationRow> | undefined>(INSTALLATION_COLUMNS);
     return row ? z.decode(InstallationRow, row) : undefined;
+  }
+
+  /**
+   * An installation's status and approved scopes, uninstalled or not. Only an active
+   * installation's manifest is decoded, so one stored under an older contract refuses an
+   * inactive installation rather than failing the call; an inactive one has no scopes.
+   */
+  async findAccess(id: string): Promise<InstallationAccess | undefined> {
+    const row = await this.withApprovedManifest()
+      .where('installation.id', id)
+      .first<z.input<typeof AccessRow> | undefined>(
+        'installation.id',
+        'installation.status',
+        'approved.manifest',
+      );
+    if (!row) {
+      return undefined;
+    }
+    if (row.status !== 'active') {
+      return { ...z.decode(AccessStatusRow, { id: row.id, status: row.status }), scopes: [] };
+    }
+    return z.decode(AccessRow, row);
   }
 
   /** The app's current installation, if it has one. */
@@ -239,7 +306,11 @@ export class AppInstallationsRepository {
     return new Set(retired.map((row) => z.decode(BackendKeyRow, row).backend_key_thumbprint));
   }
 
-  /** An installation's manifest rows and staff actions, oldest first. */
+  /**
+   * An installation's manifest rows and staff actions, oldest first. A manifest row whose
+   * changes no longer decode keeps its entry without them, and one that doesn't decode at all
+   * is left out.
+   */
   async historyRows(
     id: string,
   ): Promise<{ manifests: HistoryManifest[]; actions: HistoryAction[] }> {
@@ -251,6 +322,7 @@ export class AppInstallationsRepository {
         'id',
         'source',
         'requires_approval',
+        'changes',
         'created_at',
       );
     const actionRows = this.knex('actions as action')
@@ -269,7 +341,17 @@ export class AppInstallationsRepository {
       );
     const [manifestData, actionData] = await Promise.all([manifestRows, actionRows]);
     return {
-      manifests: manifestData.map((row) => z.decode(HistoryManifestRow, row)),
+      manifests: manifestData.flatMap((row) => {
+        const decoded = HistoryManifestRow.safeDecode(row);
+        if (decoded.success) {
+          return [decoded.data];
+        }
+        const withoutChanges = HistoryManifestRow.safeDecode({
+          ...row,
+          changes: z.encode(StoredChanges, []),
+        });
+        return withoutChanges.success ? [withoutChanges.data] : [];
+      }),
       actions: actionData.map((row) => z.decode(HistoryActionRow, row)),
     };
   }
@@ -299,9 +381,15 @@ export class AppInstallationsRepository {
    * Every install creates a new installation with a new ID, reinstalls included; an
    * uninstalled installation is never reused. The unique `current_app_id` column blocks a
    * second installation of the same app, so when two installs race, one succeeds and the
-   * other gets `APP_ALREADY_INSTALLED`.
+   * other gets `APP_ALREADY_INSTALLED`. Concurrent inserts can deadlock over that column, so
+   * the caller runs the transaction with `retryOnDeadlock`.
    */
-  async insert(loaded: LoadedManifest, iconDataUrl: string | null): Promise<Installation> {
+  async insert(
+    loaded: LoadedManifest,
+    iconDataUrl: string | null,
+    changes: ManifestChange[],
+    { transacting }: { transacting: Knex.Transaction },
+  ): Promise<Installation> {
     const { manifest } = loaded;
     const id = new ObjectId().toHexString();
     const manifestId = new ObjectId().toHexString();
@@ -322,93 +410,87 @@ export class AppInstallationsRepository {
       created_at: now,
       updated_at: now,
     };
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        await this.knex.transaction(async (trx) => {
-          await trx(INSTALLATIONS).insert({
-            id,
-            app_id: written.app_id,
-            current_app_id: written.app_id,
-            identity_key_thumbprint: written.identity_key_thumbprint,
-            status: written.status,
-            manifest_id: written.manifest_id,
-            created_at: now,
-            updated_at: now,
-          });
-          await trx(MANIFESTS).insert({
-            id: manifestId,
-            installation_id: id,
-            manifest_url: written.manifest_url,
-            manifest: loaded.serialised,
-            digest: loaded.digest,
-            backend_key_thumbprint: loaded.backendKeyThumbprint,
-            icon_data_url: iconDataUrl,
-            source: 'install',
-            requires_approval: false,
-            created_at: now,
-          });
-        });
-        break;
-      } catch (err) {
-        // Duplicate inserts can deadlock when several confirmations compete for
-        // the unique current_app_id. MySQL rolls back the victim's transaction;
-        // retry the whole write so it either commits or sees the winning install.
-        if ((err as { code?: unknown } | null)?.code === 'ER_LOCK_DEADLOCK' && attempt < 2) {
-          continue;
-        }
-        if (isUniqueViolation(err)) {
-          throw alreadyInstalled(manifest.id);
-        }
-        throw err;
-      }
+    try {
+      await transacting(INSTALLATIONS).insert({
+        id,
+        app_id: written.app_id,
+        current_app_id: written.app_id,
+        identity_key_thumbprint: written.identity_key_thumbprint,
+        status: written.status,
+        manifest_id: written.manifest_id,
+        created_at: now,
+        updated_at: now,
+      });
+    } catch (err) {
+      throw isUniqueViolation(err) ? alreadyInstalled(manifest.id) : err;
     }
+    await transacting(MANIFESTS).insert({
+      id: manifestId,
+      installation_id: id,
+      manifest_url: written.manifest_url,
+      manifest: loaded.serialised,
+      digest: loaded.digest,
+      backend_key_thumbprint: loaded.backendKeyThumbprint,
+      icon_data_url: iconDataUrl,
+      source: 'install',
+      requires_approval: false,
+      changes: z.encode(StoredChanges, changes),
+      created_at: now,
+    });
     return z.decode(InstallationRow, written);
   }
 
   /**
    * Locks the installation and runs `write` on it, unless it has been uninstalled or changed
    * since `installation` was read. Every write moves the revision on, so a different revision
-   * means it changed.
+   * means it changed. The lock is held until the caller's transaction ends.
    */
-  whileUnchanged<T>(
+  async whileUnchanged<T>(
     installation: Installation,
     write: (locked: LockedInstallation) => Promise<T>,
+    { transacting }: { transacting: Knex.Transaction },
   ): Promise<WriteOutcome<T>> {
-    return this.knex.transaction(async (trx): Promise<WriteOutcome<T>> => {
-      const row = await trx(INSTALLATIONS)
-        .where({ id: installation.id })
-        .forUpdate()
-        .first<z.input<typeof LockedRow> | undefined>('status', 'revision');
-      const locked = row ? z.decode(LockedRow, row) : undefined;
-      if (!locked || locked.status === 'uninstalled') {
-        return { status: 'uninstalled' };
-      }
-      if (locked.revision !== installation.revision) {
-        return { status: 'changed' };
-      }
-      return {
-        status: 'written',
-        value: await write(new LockedInstallation(trx, installation.id)),
-      };
-    });
+    const row = await transacting(INSTALLATIONS)
+      .where({ id: installation.id })
+      .forUpdate()
+      .first<z.input<typeof LockedRow> | undefined>('status', 'revision');
+    const locked = row ? z.decode(LockedRow, row) : undefined;
+    if (!locked || locked.status === 'uninstalled') {
+      return { status: 'uninstalled' };
+    }
+    if (locked.revision !== installation.revision) {
+      return { status: 'changed' };
+    }
+    return {
+      status: 'written',
+      value: await write(new LockedInstallation(transacting, installation.id)),
+    };
+  }
+
+  /** Locks the installation's row until the transaction ends. */
+  async lock(id: string, { transacting }: { transacting: Knex.Transaction }): Promise<void> {
+    await transacting(INSTALLATIONS).where({ id }).forUpdate().first('id');
   }
 
   /** Returns false if it was already uninstalled. */
-  async uninstall(id: string): Promise<boolean> {
-    const ended = await this.knex(INSTALLATIONS)
+  async uninstall(
+    id: string,
+    { transacting }: { transacting: Knex.Transaction },
+  ): Promise<boolean> {
+    const ended = await transacting(INSTALLATIONS)
       .where({ id })
       .whereNot('status', 'uninstalled')
       .update({
         // In the same update as `status`, so the two always agree.
         current_app_id: null,
         status: 'uninstalled',
-        ...nextRevision(this.knex),
+        ...nextRevision(transacting),
       });
     return ended > 0;
   }
 
-  private withApprovedManifest() {
-    return this.knex(`${INSTALLATIONS} as installation`).join(
+  private withApprovedManifest(executor: Knex = this.knex) {
+    return executor(`${INSTALLATIONS} as installation`).join(
       `${MANIFESTS} as approved`,
       'approved.id',
       'installation.manifest_id',

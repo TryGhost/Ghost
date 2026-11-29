@@ -25,7 +25,7 @@ Put tests as close as possible to the code and behavior under test:
 
 - **Unit tests** cover a function, component, or package in isolation. Most
   workspaces use Vitest and expose a `test` or `test:unit` target. App tests
-  under `apps/` assert with Vitest's `expect`; Ghost Core, the packages and
+  under `clients/` assert with Vitest's `expect`; Ghost Core, the packages and
   Koenig assert with `node:assert/strict`.
 - **Ghost Core integration tests** cover interactions between server modules
   and live against a test database. They live in `ghost/test/integration/`.
@@ -148,6 +148,34 @@ Compiling Core with `build:tsc` is unnecessary for source tests and leaves
 adjacent JavaScript files that can shadow later TypeScript edits in CommonJS
 imports.
 
+### Unit test order
+
+Ghost Core's unit files share one module registry per worker, so state a file
+leaves behind, such as a stub, a config override, a registered Handlebars helper
+or an initialized service root, is still there for whichever file runs next. A
+test must also not rely on another test in its file having run first. CI runs
+the unit suite in a shuffled order, files and the tests inside them, to catch
+both.
+
+The shuffle uses one seed per CI run, which Vitest prints near the top of the
+unit test output:
+
+```text
+Running tests with seed "19283746501"
+```
+
+To rerun that order locally, pass the same seed. The seed isn't part of Nx's
+cache key, so skip the cache or Nx replays an earlier result:
+
+```bash
+GHOST_UNIT_TEST_SEED=19283746501 pnpm nx run ghost:test:unit --skip-nx-cache
+```
+
+Re-running the CI job keeps the seed, so it fails the same way until the order
+dependency is fixed. Fix it in the test that leaks or relies on state: restore
+what it changes in `afterEach` or `afterAll`, and set up what it needs in its
+own `beforeEach`.
+
 From `ghost/`, `pnpm test:all` runs Ghost Core's unit, integration, server E2E,
 type and lint commands after its prerequisites have been prepared.
 
@@ -255,9 +283,9 @@ changes before committing.
 ## Run Editor Acceptance Tests
 
 The editor's acceptance specs live in
-`apps/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
+`clients/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
 through `pnpm nx test:acceptance @tryghost/admin`. See
-[the editor's README](../../apps/admin/src/editor/README.md) for the harness
+[the editor's README](../../clients/admin/src/editor/README.md) for the harness
 helpers and conventions they use.
 
 ## Before Opening a Pull Request

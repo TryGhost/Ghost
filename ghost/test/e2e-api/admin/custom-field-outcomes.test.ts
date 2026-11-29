@@ -67,7 +67,6 @@ describe('Custom field outcomes', function () {
   });
 
   beforeEach(function () {
-    mockManager.mockLabsEnabled('membersCustomFields');
     metrics = mockManager.mockMetrics();
   });
 
@@ -358,18 +357,18 @@ describe('Custom field outcomes', function () {
       const id = await memberId('member1@test.com');
       const { values } = metafields;
       assert(values);
-      const planned = await values.planWrite(
-        values.unwrapWire({ custom: { [nickname]: 'Bex' } }),
-        metafields.ADMIN,
-      );
+      const planned = await values.planWrite(values.unwrapWire({ custom: { [nickname]: 'Bex' } }), {
+        kind: 'staff',
+      });
 
       await assert.rejects(
         models.Base.knex.transaction(async (transacting: Knex.Transaction) => {
-          await values.applyWrite(id, planned, {
-            writtenBy: { type: 'user', id: '1' },
-            source: 'admin',
-            executor: transacting,
-          });
+          await values.applyWrite(
+            id,
+            planned,
+            { writtenBy: { type: 'user', id: '1' }, source: 'admin' },
+            transacting,
+          );
           throw new Error('The member save failed');
         }),
         /The member save failed/,

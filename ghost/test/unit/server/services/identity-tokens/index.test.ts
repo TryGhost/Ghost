@@ -11,7 +11,9 @@ type IdentityTokensRoot = {
   instance: IdentityTokenService | undefined;
 };
 type IdentitiesController = {
-  read: { query(frame: { user: unknown }): Promise<{ token: string }> };
+  read: {
+    query(frame: { user: unknown; options: { audience?: string } }): Promise<{ token: string }>;
+  };
 };
 
 // Use the CommonJS copy that the signing-keys root requires, so prototype stubs reach it.
@@ -52,7 +54,9 @@ describe('Identity tokens root', function () {
   beforeEach(function () {
     originalModules = new Map(rootPaths.map((path) => [path, require.cache[path]]));
     rootPaths.forEach((path) => delete require.cache[path]);
-    getSigningKey = sandbox.stub().resolves({ privateKey: keys[0].privateKey, kid: 'first' });
+    getSigningKey = sandbox
+      .stub()
+      .resolves({ privateKey: keys[0].privateKey, kid: 'first', legacy: false });
     forPurpose = sandbox.stub(SigningKeyService.prototype, 'forPurpose').returns({
       getSigningKey,
       async getVerificationKey() {
@@ -104,7 +108,7 @@ describe('Identity tokens root', function () {
       relations: { roles: { toJSON: () => [{ name: 'Editor' }] } },
     };
 
-    const { token } = await identities.read.query({ user });
+    const { token } = await identities.read.query({ user, options: {} });
     const claims = claimsOf(token, keys[0], { issuer: 'https://example.com/blog/ghost/' });
 
     assert.equal(claims.sub, 'staff@example.com');
@@ -124,7 +128,7 @@ describe('Identity tokens root', function () {
     assert.equal(kidOf(firstToken), 'first');
     urlUtils.urlFor.withArgs('admin', true).returns('https://changed.example/ghost/');
     assert.equal(urlUtils.urlFor('admin', true), 'https://changed.example/ghost/');
-    getSigningKey.resolves({ privateKey: keys[1].privateKey, kid: 'rotated' });
+    getSigningKey.resolves({ privateKey: keys[1].privateKey, kid: 'rotated', legacy: false });
     await root.init();
 
     const token = await retained.getTokenForUser('staff@example.com');

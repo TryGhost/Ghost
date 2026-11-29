@@ -13,8 +13,15 @@
 # @tryghost/parse-email-address
 /packages/parse-email-address/ @EvanHahn
 
-# Kernel
-/ghost/core/kernel/ @ErisDS
+# Support
+/ghost/core/support/ @ErisDS
+
+# Service policy: dependency rules, legacy services and their reviewed violations
+/.dependency-cruiser.cjs @ErisDS
+/.dependency-cruiser-known-violations.json @ErisDS
+/tools/scripts/lib/dependency-boundaries.ts @ErisDS
+/tools/configs/oxlint/legacy-services.ts @ErisDS
+/tools/scripts/ci/legacy-services-base.ts @ErisDS
 
 # Inbox Links
 ghost/core/server/lib/get-inbox-links.ts @EvanHahn
