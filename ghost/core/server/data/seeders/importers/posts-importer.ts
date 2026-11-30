@@ -1,10 +1,34 @@
-const { faker } = require('@faker-js/faker');
-const { slugify } = require('@tryghost/string');
-const { luck } = require('../utils/random');
-const { TableImporter } = require('./table-importer');
-const { toDatabaseDate } = require('../../../lib/db-types/date');
+import { faker } from '@faker-js/faker';
+import { slugify } from '@tryghost/string';
+import { luck } from '../utils/random';
+import { TableImporter } from './table-importer';
+import { toDatabaseDate } from '../../../lib/db-types/date';
+import type { Knex } from 'knex';
 
-class PostsImporter extends TableImporter {
+type Newsletter = {
+  id: string;
+};
+
+type Post = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  uuid: string;
+  comment_id: string | null;
+  title: string;
+  type: string;
+  slug: string;
+  status: string;
+  visibility: string;
+  lexical: string;
+  html: string;
+  plaintext: string;
+  email_recipient_filter: string;
+  newsletter_id: string | null;
+};
+
+class PostsImporter extends TableImporter<Post> {
   static table = 'posts';
   static dependencies = ['newsletters'];
   defaultQuantity = faker.number.int({
@@ -14,11 +38,13 @@ class PostsImporter extends TableImporter {
 
   type = 'post';
 
-  constructor(knex, transaction) {
+  declare newsletters: Newsletter[];
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(PostsImporter.table, knex, transaction);
   }
 
-  async import(quantity = this.defaultQuantity) {
+  async import(quantity = this.defaultQuantity): Promise<void> {
     this.newsletters = await this.transaction
       .select('id')
       .from('newsletters')
@@ -27,7 +53,7 @@ class PostsImporter extends TableImporter {
     await super.import(quantity);
   }
 
-  generate() {
+  generate(): Post {
     const title = faker.lorem.sentence();
     const content = faker.lorem
       .paragraphs(

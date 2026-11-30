@@ -1,10 +1,54 @@
-const { faker } = require('@faker-js/faker');
-const errors = require('@tryghost/errors');
-const { TableImporter } = require('./table-importer');
-const { randomDateBetween } = require('../utils/random');
-const { fromDatabaseDate, toDatabaseDate } = require('../../../lib/db-types/date');
+import { faker } from '@faker-js/faker';
+import errors from '@tryghost/errors';
+import { TableImporter } from './table-importer';
+import { randomDateBetween } from '../utils/random';
+import { fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '../../../lib/db-types/date';
+import type { Knex } from 'knex';
 
-class OfferRedemptionsImporter extends TableImporter {
+type Offer = {
+  id: string;
+  product_id: string | null;
+  interval: string;
+  created_at: DatabaseDate;
+};
+
+type StripeProduct = {
+  product_id: string | null;
+  stripe_product_id: string;
+};
+
+type MembersStripeCustomer = {
+  customer_id: string;
+  member_id: string;
+};
+
+type Subscription = {
+  id: string;
+  customer_id: string;
+  plan_id: string;
+  plan_interval: string;
+  created_at: DatabaseDate;
+  current_period_end: DatabaseDate;
+};
+
+type SubscriptionState = {
+  memberId: string;
+  subscriptionId: string;
+  subscriptionCreatedAt: Date;
+  redemptionEndAt: Date;
+  availableOffers: Offer[];
+  lastRedeemedAt: Date | null;
+};
+
+type OfferRedemption = {
+  id: string;
+  offer_id: string;
+  member_id: string;
+  subscription_id: string;
+  created_at: string;
+};
+
+class OfferRedemptionsImporter extends TableImporter<OfferRedemption> {
   static table = 'offer_redemptions';
   static dependencies = [
     'offers',
@@ -14,16 +58,23 @@ class OfferRedemptionsImporter extends TableImporter {
   ];
   defaultQuantity = 0;
 
-  constructor(knex, transaction) {
+  declare subscriptionPool: SubscriptionState[];
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(OfferRedemptionsImporter.table, knex, transaction);
   }
 
-  async import(quantity = this.defaultQuantity) {
+  async import(quantity = this.defaultQuantity): Promise<void> {
     if (!quantity) {
       return;
     }
 
-    const [offers, stripeProducts, membersStripeCustomers, subscriptions] = await Promise.all([
+    const [offers, stripeProducts, membersStripeCustomers, subscriptions]: [
+      Offer[],
+      StripeProduct[],
+      MembersStripeCustomer[],
+      Subscription[],
+    ] = await Promise.all([
       this.transaction.select('id', 'product_id', 'interval', 'created_at').from('offers'),
       this.transaction.select('product_id', 'stripe_product_id').from('stripe_products'),
       this.transaction.select('customer_id', 'member_id').from('members_stripe_customers'),
@@ -41,7 +92,7 @@ class OfferRedemptionsImporter extends TableImporter {
     const memberIdByCustomerId = new Map(
       membersStripeCustomers.map((customer) => [customer.customer_id, customer.member_id]),
     );
-    const offersByProductAndInterval = new Map();
+    const offersByProductAndInterval = new Map<string, Offer[]>();
 
     for (const offer of offers) {
       const key = `${offer.product_id || 'all'}:${offer.interval}`;
@@ -91,14 +142,14 @@ class OfferRedemptionsImporter extends TableImporter {
     await super.import(quantity);
   }
 
-  getRedemptionEndDate(currentPeriodEnd) {
+  getRedemptionEndDate(currentPeriodEnd: DatabaseDate | null): Date {
     const now = new Date();
     const endDate = currentPeriodEnd ? fromDatabaseDate(currentPeriodEnd) : now;
 
     return endDate > now ? now : endDate;
   }
 
-  getCreatedAt(subscriptionState, offer) {
+  getCreatedAt(subscriptionState: SubscriptionState, offer: Offer): string {
     const candidateEarliest = new Date(
       Math.max(
         subscriptionState.subscriptionCreatedAt.valueOf(),
@@ -116,7 +167,7 @@ class OfferRedemptionsImporter extends TableImporter {
     return toDatabaseDate(createdAt);
   }
 
-  generate() {
+  generate(): OfferRedemption {
     const subscriptionIndex = faker.number.int({
       min: 0,
       max: this.subscriptionPool.length - 1,

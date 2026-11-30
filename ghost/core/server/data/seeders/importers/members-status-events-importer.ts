@@ -1,21 +1,38 @@
-const { TableImporter } = require('./table-importer');
-const { randomDateBetween } = require('../utils/random');
-const { toDatabaseDate } = require('../../../lib/db-types/date');
+import { TableImporter } from './table-importer';
+import { randomDateBetween } from '../utils/random';
+import { toDatabaseDate, type DatabaseDate } from '../../../lib/db-types/date';
+import type { Knex } from 'knex';
 
-class MembersStatusEventsImporter extends TableImporter {
+type Member = {
+  id: string;
+  created_at: DatabaseDate;
+  status: string;
+};
+
+type MemberStatusEvent = {
+  id: string;
+  member_id: string;
+  from_status: string | null;
+  to_status: string;
+  created_at: string;
+};
+
+class MembersStatusEventsImporter extends TableImporter<MemberStatusEvent, Member> {
   static table = 'members_status_events';
   static dependencies = ['members'];
 
-  constructor(knex, transaction) {
+  declare events: MemberStatusEvent[];
+
+  constructor(knex: Knex, transaction: Knex.Transaction) {
     super(MembersStatusEventsImporter.table, knex, transaction);
   }
 
-  async import(quantity) {
+  async import(quantity?: number): Promise<void> {
     let offset = 0;
     const limit = 100000;
 
     while (true) {
-      const members = await this.transaction
+      const members: Member[] = await this.transaction
         .select('id', 'created_at', 'status')
         .from('members')
         .limit(limit)
@@ -30,7 +47,7 @@ class MembersStatusEventsImporter extends TableImporter {
     }
   }
 
-  setReferencedModel(model) {
+  setReferencedModel(model: Member): void {
     this.events = [
       {
         id: this.fastFakeObjectId(),
@@ -51,7 +68,7 @@ class MembersStatusEventsImporter extends TableImporter {
     }
   }
 
-  generate() {
+  generate(): MemberStatusEvent | null {
     const event = this.events.pop();
     if (!event) {
       return null;
