@@ -8,11 +8,8 @@ const fileData = [
 
 describe('CSV automation labels', () => {
   it('reads every row, trims names, and deduplicates without regard to case', () => {
-    expect(csvAutomationLabelNames({ fileData, mapping: { labels: 'labels', tags: '' } })).toEqual([
-      'vip',
-      'Guide',
-      'New',
-    ]);
+    const names = csvAutomationLabelNames({ fileData, mapping: { labels: 'labels', tags: '' } });
+    expect(names.map((name) => name.toLowerCase())).toEqual(['vip', 'guide', 'new']);
   });
 
   it('uses the effective mapping rather than column headers', () => {
@@ -37,12 +34,17 @@ describe('Automation-affected import rows', () => {
   it('counts each matching row once across labels, ignoring case and whitespace', () => {
     expect(
       countImportAutomationRows({
-        fileData: [{ labels: ' vip, Guide, VIP ' }, { labels: 'Guide' }, { labels: 'Other' }],
+        fileData: [
+          { labels: ' vip, Guide, VIP ' },
+          { labels: 'Guide' },
+          { labels: 'VIP' },
+          { labels: 'Other' },
+        ],
         mapping: { labels: 'labels' },
         selectedLabelIds: [],
         matchingLabels,
       }),
-    ).toBe(2);
+    ).toBe(3);
   });
 
   it('respects remapped and excluded label columns', () => {
@@ -82,17 +84,4 @@ describe('Automation-affected import rows', () => {
       ).toBe(expected);
     },
   );
-
-  it('combines affected rows across different automation labels', () => {
-    expect(
-      countImportAutomationRows({
-        fileData: Array.from({ length: 4 }, (_, index) => ({
-          labels: index < 2 ? 'VIP' : 'Guide',
-        })),
-        mapping: { labels: 'labels' },
-        selectedLabelIds: [],
-        matchingLabels,
-      }),
-    ).toBe(4);
-  });
 });

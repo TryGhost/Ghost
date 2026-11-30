@@ -467,17 +467,7 @@ export function MappingStep({
       matchingLabels: lookup.matches.map(({ label }) => label),
     });
   }
-  const handleImport = async () => {
-    if (isBusy) {
-      return;
-    }
-    if (refusal) {
-      setIncomplete(refusal);
-      return;
-    }
-    if (mappingError || unresolvedLabels || !beginSubmission()) {
-      return;
-    }
+  const submitImport = async () => {
     try {
       const matches = await lookup.check();
       if (!mounted.current) {
@@ -488,15 +478,29 @@ export function MappingStep({
         return;
       }
       await onUpload(importMapping);
-    } catch (error) {
+    } finally {
+      endSubmission();
+    }
+  };
+
+  const handleImport = () => {
+    if (isBusy) {
+      return;
+    }
+    if (refusal) {
+      setIncomplete(refusal);
+      return;
+    }
+    if (mappingError || unresolvedLabels || !beginSubmission()) {
+      return;
+    }
+    submitImport().catch((error: unknown) => {
       if (mounted.current) {
         handleError(error, {
           displayedMessage: 'An unexpected error occurred, please try again.',
         });
       }
-    } finally {
-      endSubmission();
-    }
+    });
   };
 
   let importButtonContent: ReactNode = 'Import members';
@@ -742,7 +746,7 @@ export function MappingStep({
         <Button
           disabled={isBusy || membersCount === 0 || (!refusal && unresolvedLabels)}
           loading={isBusy || (!refusal && lookup.isLoading)}
-          onClick={() => void handleImport()}
+          onClick={handleImport}
         >
           {importButtonContent}
         </Button>
