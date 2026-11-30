@@ -281,7 +281,8 @@ async function waitForChecks(branch: string, initialSha: string): Promise<string
 
     if (requiredCheck) {
       if (requiredCheck.status === 'completed') {
-        if (requiredCheck.conclusion === 'success') {
+        // The gate only runs to fail, so a green CI run leaves it skipped.
+        if (requiredCheck.conclusion === 'success' || requiredCheck.conclusion === 'skipped') {
           log(`Required check "${REQUIRED_CHECK_NAME}" passed on ${commit.slice(0, 8)}`);
           return commit;
         }
