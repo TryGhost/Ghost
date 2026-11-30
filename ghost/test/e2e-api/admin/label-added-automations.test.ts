@@ -59,7 +59,6 @@ describe('Label-added automation enrollment', function () {
     }
   });
 
-  // TODO(NY-1783): Use the API, not direct database calls, once they exist.
   async function createAutomation(name: string): Promise<AutomationFixture> {
     const label = (await models.Label.findOne({ name })) || (await models.Label.add({ name }));
     const fixture: AutomationFixture = {
