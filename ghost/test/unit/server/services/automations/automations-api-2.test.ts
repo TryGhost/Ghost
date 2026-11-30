@@ -52,7 +52,7 @@ describe('automations API', function () {
   });
 
   alphabeticalDescribe('getMemberEnrollments', function () {
-    it('returned automation IDs without requiring Labs flags', async function () {
+    it('returns automation IDs from the repository', async function () {
       const memberId = ObjectId().toHexString();
       const automationIds = [ObjectId().toHexString(), ObjectId().toHexString()];
       const repository = createTestAutomationsRepository2({

@@ -799,7 +799,7 @@ describe('database automations repository', function () {
   });
 
   alphabeticalDescribe('getMemberEnrollments', function () {
-    it('returned distinct enrollments for only the requested member, including archived automations and runs without steps', async function () {
+    it('returns automation enrollments for the requested member', async function () {
       const repository = createDatabaseAutomationsRepository2({ knex });
       const automations = [createAutomation(), createAutomation(), createAutomation()];
       automations[1].status = 'archived';

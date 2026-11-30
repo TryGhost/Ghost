@@ -273,13 +273,11 @@ export const createDatabaseAutomationsRepository2 = ({
     },
 
     async getMemberEnrollments(connection, memberId) {
-      const rows = await connection('automation_runs')
-        .distinct('automation_id')
-        .where('member_id', memberId);
-      return z
-        .array(z.object({ automation_id: z.string() }))
-        .parse(rows)
-        .map(({ automation_id: automationId }) => automationId);
+      const ids = await connection('automation_runs')
+        .distinct()
+        .where('member_id', memberId)
+        .pluck('automation_id');
+      return z.array(z.string()).parse(ids);
     },
 
     async getNumberOfAutomations(connection) {

@@ -45,7 +45,7 @@ describe('Member automation enrollments API', function () {
     await db('members').where('id', memberId).del();
   });
 
-  it('returned enrollment IDs in the HTTP response format', async function () {
+  it("returns a member's automation enrollments", async function () {
     await db('automation_runs').insert({
       id: newId(),
       member_id: memberId,
