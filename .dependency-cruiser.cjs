@@ -71,7 +71,8 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/changes\\.ts$', // Base classes a service extends to declare the changes it reports; they hold data only, no application instances.
   '^ghost/core/server/lib/first-error\\.ts$', // Reads a thrown array of errors, as model validation throws, as its first error.
   '^ghost/core/server/lib/db-types/count\\.ts$', // Database count codec.
-  '^ghost/core/server/lib/db-types/text\\.ts$', // Byte-length check for text columns.
+  '^ghost/core/server/lib/db-types/text\\.ts$', // Byte-length check and fitted-string codec for text columns.
+  '^ghost/core/server/lib/db-types/attribution\\.ts$', // The attribution columns' shape, each value fitted to its column.
   '^ghost/core/server/lib/db-types/affected-rows\\.ts$', // Database affected-rows codec.
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.

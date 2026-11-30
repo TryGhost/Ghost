@@ -562,6 +562,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
+    "to": "ghost/core/server/services/stripe/jobs/clean-pending-checkouts-job.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
     "to": "ghost/core/server/services/tinybird-sync/jobs/tinybird-sync-job.ts"
   },
   {

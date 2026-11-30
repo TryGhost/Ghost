@@ -27,7 +27,8 @@ import type { IgnoreReason, WebhookEventKind } from './webhook/webhook-event';
 // touches its span. Each is handed an attempt object and reports to it what happened, in terms of
 // the checkout, and the functions below decide how each report is recorded on the span. The
 // checkout webhook also counts each phone number a completed checkout collects, as
-// `stripe_checkout.collected_phones`.
+// `stripe_checkout.collected_phones`, and the daily clean-up of pending checkouts records a
+// `pending_checkouts.clean_up` span for each run.
 
 type CheckoutType = 'subscription' | 'donation' | 'gift';
 
@@ -374,6 +375,16 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         phone_country: phone.country,
         phone_outcome: outcome,
       });
+    },
+
+    /**
+     * Records a `pending_checkouts.clean_up` span for each daily clean-up, with how many expired
+     * records it `deleted`. A site whose clean-up has stopped has days without one.
+     */
+    pendingCheckoutsCleanUp(run: (attempt: { deleted(count: number): void }) => Promise<void>) {
+      return tracer.track('pending_checkouts.clean_up', (span) =>
+        run({ deleted: (count) => span.setAttribute('deleted', count) }),
+      );
     },
   };
 }
