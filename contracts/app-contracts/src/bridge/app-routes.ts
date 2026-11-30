@@ -33,6 +33,7 @@ export const APP_ROUTES = {
   'post:add': ['POST /posts', 'POST /pages', 'POST /posts/:id/copy', 'POST /pages/:id/copy'],
   'post:edit': ['PUT /posts/:id', 'PUT /pages/:id', 'PUT /posts/bulk', 'PUT /pages/bulk'],
   'post:destroy': ['DELETE /posts/:id', 'DELETE /pages/:id'],
+  // A finer scope over `post:browse`: Ghost opens these only to an app approved for both
   'post:read_stats': [
     'GET /stats/posts/:id/stats',
     'GET /feedback/:id',
