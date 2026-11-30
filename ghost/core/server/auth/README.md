@@ -58,7 +58,7 @@ its `permissions`, so reading the route gives both keys:
 | Route                           | Permission                 | Finer scope         |
 | ------------------------------- | -------------------------- | ------------------- |
 | One post's stats or feedback    | `post:read`, for that post | `post:read_stats`   |
-| The counts for a batch of posts | `post:browse`              | `post:read_stats`   |
+| The counts for a batch of posts | `post:read`                | `post:read_stats`   |
 | The posts CSV export            | `post:browse`              | `post:export`       |
 | Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
 
@@ -66,9 +66,10 @@ Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
 needs the permission and the finer scope in its scopes. A finer scope held
 without the route's permission allows nothing, and a `type:*` scope covers the
-type's finer scopes too. The batch count routes answer only for the posts the
+type's finer scopes too. The batch count routes name posts, so they check
+`post:read` rather than `post:browse`, and answer only for the posts the
 caller's posts list includes, so they tell no caller about a post it can't
-list. The site-wide stats are not a finer scope but a permission of their own,
+see. The site-wide stats are not a finer scope but a permission of their own,
 `stat:browse`, as they are about the site rather than its posts.
 
 The [previous inventory audit](https://github.com/TryGhost/Ghost/tree/2700a443fe1ff989630efbdb5e8355f066959bbf/ghost/core/server/services/legacy-service-inventory.yaml#L5789)

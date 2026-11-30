@@ -253,7 +253,7 @@ describe('Authorization policy', function () {
         await authorize(owner(['post:browse', 'post:read_stats']), 'browse', 'post', stats),
         {},
       );
-      // The permission another route pairs the finer scope with doesn't count
+      // A permission the route doesn't check doesn't count
       await assert.rejects(
         authorize(owner(['post:browse', 'post:read_stats']), 'read', 'post', stats),
         noPermission,

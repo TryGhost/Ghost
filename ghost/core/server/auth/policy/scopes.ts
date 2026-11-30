@@ -11,8 +11,7 @@ import type { Capabilities, Capability } from './capabilities';
  * finer scope side by side, in `permissions.finerScope`.
  */
 export const FINER_SCOPES = Object.freeze([
-  // How each post performed, and its feedback. Used with `post:read` for one post and with
-  // `post:browse` for a batch of posts.
+  // How each post performed, and its feedback. Used with `post:read`, for one post or a batch.
   'post:read_stats',
   // The posts CSV export. Used with `post:browse`.
   'post:export',

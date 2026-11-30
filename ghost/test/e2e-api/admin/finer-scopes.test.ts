@@ -29,13 +29,10 @@ const ROUTES = {
     { method: 'get', path: 'search-index/pages/' },
   ],
   'post:read': [{ method: 'get', path: 'posts/:id/' }],
-  // One post's stats and feedback
+  // One post's stats and feedback, and the counts for a batch of posts
   'post:read + post:read_stats': [
     { method: 'get', path: 'stats/posts/:id/stats/' },
     { method: 'get', path: 'feedback/:id/' },
-  ],
-  // The counts for a batch of posts
-  'post:browse + post:read_stats': [
     { method: 'post', path: 'stats/posts-visitor-counts/', body: { postUuids: [] } },
     { method: 'post', path: 'stats/posts-member-counts/', body: { postIds: [] } },
   ],
@@ -135,18 +132,15 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     await reach(['post:browse'], await appToken(['post:browse']));
   });
 
-  it('lets an app approved for post:read and post:read_stats reach one post’s stats, without listing posts', async function () {
+  it('lets an app approved for post:read and post:read_stats reach how posts performed, without listing posts', async function () {
     await reach(
       ['post:read', 'post:read + post:read_stats'],
       await appToken(['post:read', 'post:read_stats']),
     );
   });
 
-  it('lets an app approved for post:browse and post:read_stats reach the counts for a batch of posts', async function () {
-    await reach(
-      ['post:browse', 'post:browse + post:read_stats'],
-      await appToken(['post:browse', 'post:read_stats']),
-    );
+  it('refuses an app approved for post:browse and post:read_stats how posts performed', async function () {
+    await reach(['post:browse'], await appToken(['post:browse', 'post:read_stats']));
   });
 
   it('refuses an app approved for post:read_stats alone everything', async function () {
@@ -161,8 +155,8 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     }
   });
 
-  it('counts a batch only for the posts the app can list', async function () {
-    const header = await appToken(['post:browse', 'post:read_stats']);
+  it('counts a batch only for the posts the app can see', async function () {
+    const header = await appToken(['post:read', 'post:read_stats']);
     const post = await knex()('posts').where({ id: postId }).first('id', 'uuid');
     const memberCounts = sinon.spy(statsService.service.api, 'getPostsMemberCounts');
     const visitorCounts = sinon.spy(statsService.service.api, 'getPostsVisitorCounts');

@@ -2,9 +2,10 @@ const omit = require('lodash/omit');
 const nql = require('@tryghost/nql');
 const { getUsedKeys } = require('@tryghost/mongo-utils');
 const statsService = require('../../services/stats').default;
-const { listedPosts } = require('./utils/listed-posts');
+const { visiblePosts } = require('./utils/visible-posts');
 
-// Every staff user sees the same stats, and permissions run before the cache
+// The caller is left out of the cache key: permissions run before the cache, and these routes
+// answer the same for every caller they let through
 const cacheOptions = (frame) => omit(frame.options, 'context');
 
 // The API pipeline keeps each method's cache by reference when it builds the
@@ -506,11 +507,11 @@ const controller = {
     // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
       finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const postUuids = await listedPosts(frame, 'uuid', frame.data.postUuids);
+      const postUuids = await visiblePosts(frame, 'uuid', frame.data.postUuids);
       return cachedForPosts({ method: 'getPostsVisitorCounts', data: { postUuids } }, async () => {
         const visitorCounts = await statsService.service.api.getPostsVisitorCounts(postUuids);
 
@@ -537,11 +538,11 @@ const controller = {
     // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
       finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const postIds = await listedPosts(frame, 'id', frame.data.postIds);
+      const postIds = await visiblePosts(frame, 'id', frame.data.postIds);
       return cachedForPosts({ method: 'getPostsMemberCounts', data: { postIds } }, async () => {
         const memberCounts = await statsService.service.api.getPostsMemberCounts(postIds);
 

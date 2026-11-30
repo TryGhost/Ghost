@@ -59,8 +59,8 @@ export const APP_SCOPES = {
       'Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
   },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
-  // A finer scope: Ghost allows it only together with the permission of the route it is used
-  // on, `post:read` for one post's stats and feedback, `post:browse` for a batch of posts' counts
+  // A finer scope: Ghost allows it only together with the permission of the routes it is used
+  // on, `post:read`
   'post:read_stats': {
     resource: 'post',
     wording: 'See how each post performed, in web visits, by email, in signups and in feedback.',
