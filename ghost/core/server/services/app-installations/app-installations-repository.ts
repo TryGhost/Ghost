@@ -5,6 +5,7 @@ import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import { DbDate, toDatabaseDate } from '../../lib/db-types/date';
+import { DbJson } from '../../lib/db-types/json';
 import {
   ApprovedManifestFields,
   InstallationFields,
@@ -35,6 +36,13 @@ const ManifestContentRow = DbAppInstallationManifest.pick({ id: true, manifest: 
 
 const DigestAndIconRow = DbAppInstallationManifest.pick({ digest: true, icon_data_url: true });
 
+const PendingManifestRow = DbAppInstallationManifest.pick({
+  manifest_url: true,
+  manifest: true,
+  digest: true,
+  icon_data_url: true,
+});
+
 const BackendKeyRow = DbAppInstallationManifest.pick({ backend_key_thumbprint: true });
 
 const HistoryActionRow = z
@@ -61,6 +69,18 @@ const INSTALLATION_COLUMNS = [
 ];
 
 const LockedRow = DbAppInstallation.pick({ status: true, revision: true });
+
+const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true });
+
+// Only the scopes are read from the approved manifest, so nothing else in it is decoded
+const AccessRow = AccessStatusRow.extend({
+  manifest: DbJson(z.object({ scopes: z.array(z.string()) }), {
+    message: 'The stored manifest is not JSON.',
+  }),
+}).transform(({ id, status, manifest }) => ({ id, status, scopes: manifest.scopes }));
+
+/** What an app's calls are checked against: whether it's active, and its approved scopes. */
+export type InstallationAccess = z.output<typeof AccessRow>;
 
 /** What came of `whileUnchanged`: the write's result, or why it didn't write. */
 export type WriteOutcome<T> =
@@ -211,6 +231,28 @@ export class AppInstallationsRepository {
     return row ? z.decode(InstallationRow, row) : undefined;
   }
 
+  /**
+   * An installation's status and approved scopes, uninstalled or not. Only an active
+   * installation's manifest is decoded, so one stored under an older contract refuses an
+   * inactive installation rather than failing the call; an inactive one has no scopes.
+   */
+  async findAccess(id: string): Promise<InstallationAccess | undefined> {
+    const row = await this.withApprovedManifest()
+      .where('installation.id', id)
+      .first<z.input<typeof AccessRow> | undefined>(
+        'installation.id',
+        'installation.status',
+        'approved.manifest',
+      );
+    if (!row) {
+      return undefined;
+    }
+    if (row.status !== 'active') {
+      return { ...z.decode(AccessStatusRow, { id: row.id, status: row.status }), scopes: [] };
+    }
+    return z.decode(AccessRow, row);
+  }
+
   /** The app's current installation, if it has one. */
   async currentInstallationOf(appId: string): Promise<Installation | undefined> {
     const row = await this.withApprovedManifest()
@@ -233,6 +275,23 @@ export class AppInstallationsRepository {
       .where({ id })
       .first<z.input<typeof DigestAndIconRow> | undefined>('digest', 'icon_data_url');
     return row ? z.decode(DigestAndIconRow, row) : undefined;
+  }
+
+  /**
+   * A pending manifest as the publisher reviews it. Undefined if there's no such row, or it no
+   * longer decodes.
+   */
+  async findPendingManifest(id: string): Promise<z.output<typeof PendingManifestRow> | undefined> {
+    const row = await this.knex(MANIFESTS)
+      .where({ id })
+      .first<z.input<typeof PendingManifestRow> | undefined>(
+        'manifest_url',
+        'manifest',
+        'digest',
+        'icon_data_url',
+      );
+    const decoded = row ? PendingManifestRow.safeDecode(row) : undefined;
+    return decoded?.success ? decoded.data : undefined;
   }
 
   /**
@@ -271,7 +330,11 @@ export class AppInstallationsRepository {
     return new Set(retired.map((row) => z.decode(BackendKeyRow, row).backend_key_thumbprint));
   }
 
-  /** An installation's manifest rows and staff actions, oldest first. */
+  /**
+   * An installation's manifest rows and staff actions, oldest first. A manifest row whose
+   * changes no longer decode keeps its entry without them, and one that doesn't decode at all
+   * is left out.
+   */
   async historyRows(
     id: string,
   ): Promise<{ manifests: HistoryManifest[]; actions: HistoryAction[] }> {
@@ -302,7 +365,17 @@ export class AppInstallationsRepository {
       );
     const [manifestData, actionData] = await Promise.all([manifestRows, actionRows]);
     return {
-      manifests: manifestData.map((row) => z.decode(HistoryManifestRow, row)),
+      manifests: manifestData.flatMap((row) => {
+        const decoded = HistoryManifestRow.safeDecode(row);
+        if (decoded.success) {
+          return [decoded.data];
+        }
+        const withoutChanges = HistoryManifestRow.safeDecode({
+          ...row,
+          changes: z.encode(StoredChanges, []),
+        });
+        return withoutChanges.success ? [withoutChanges.data] : [];
+      }),
       actions: actionData.map((row) => z.decode(HistoryActionRow, row)),
     };
   }
@@ -338,6 +411,7 @@ export class AppInstallationsRepository {
   async insert(
     loaded: LoadedManifest,
     iconDataUrl: string | null,
+    changes: ManifestChange[],
     { transacting }: { transacting: Knex.Transaction },
   ): Promise<Installation> {
     const { manifest } = loaded;
@@ -384,8 +458,7 @@ export class AppInstallationsRepository {
       icon_data_url: iconDataUrl,
       source: 'install',
       requires_approval: false,
-      // An install has no approved manifest to differ from.
-      changes: z.encode(StoredChanges, []),
+      changes: z.encode(StoredChanges, changes),
       created_at: now,
     });
     return z.decode(InstallationRow, written);
@@ -416,6 +489,11 @@ export class AppInstallationsRepository {
       status: 'written',
       value: await write(new LockedInstallation(transacting, installation.id)),
     };
+  }
+
+  /** Locks the installation's row until the transaction ends. */
+  async lock(id: string, { transacting }: { transacting: Knex.Transaction }): Promise<void> {
+    await transacting(INSTALLATIONS).where({ id }).forUpdate().first('id');
   }
 
   /** Returns false if it was already uninstalled. */

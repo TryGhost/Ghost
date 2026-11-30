@@ -1,10 +1,12 @@
-import { runWithTransaction } from '@better-auth/core/context';
-import { APIError, BASE_ERROR_CODES, defineErrorCodes, getCurrentAdapter } from 'better-auth';
+import { getCurrentAdapter, runWithTransaction } from '@better-auth/core/context';
+import { APIError, BASE_ERROR_CODES } from '@better-auth/core/error';
+import { defineErrorCodes } from '@better-auth/core/utils/error-codes';
 import type { AuthContext, BetterAuthPlugin, User } from 'better-auth';
 import { createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { ROUTES, SSO_PREFIX } from '../routes';
+import { deleteAppTokens } from './app-clients';
 
 // Legacy user model statuses; `warn-*` users can still sign in
 const WARN_STATUSES = ['warn-1', 'warn-2', 'warn-3', 'warn-4'];
@@ -244,10 +246,16 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
         },
       ),
 
+      /**
+       * Every security event that signs a user out comes through here or `revokeAllSessions`
+       * (native `/change-password` through the instance's own hook). Both also delete the app
+       * tokens, which don't rely on cascading with the session: either may be stored apart.
+       */
       revokeUserSessions: createAuthEndpoint.serverOnly(
         { method: 'POST', body: z.object({ userId: z.string() }) },
         async (ctx) => {
           await ctx.context.internalAdapter.deleteUserSessions(ctx.body.userId);
+          await deleteAppTokens(ctx.context, { userId: ctx.body.userId });
           return ctx.json({ status: true });
         },
       ),
@@ -255,6 +263,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
       revokeAllSessions: createAuthEndpoint.serverOnly({ method: 'POST' }, async (ctx) => {
         const adapter = await getCurrentAdapter(ctx.context.adapter);
         const count = await adapter.deleteMany({ model: 'session', where: [] });
+        await deleteAppTokens(ctx.context, { all: true });
         return ctx.json({ count });
       }),
     },
