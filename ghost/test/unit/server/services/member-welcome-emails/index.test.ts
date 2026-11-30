@@ -488,6 +488,17 @@ describe('Member welcome emails root', function () {
       assert.equal(message.headers, undefined);
     });
 
+    it('logs the member uuid rather than their name or address when sending', async function () {
+      await api.send({ member, memberStatus: 'free' });
+
+      const logged = (logging.info as sinon.SinonStub).args
+        .map((args) => String(args[1]))
+        .join('\n');
+      assert.match(logged, new RegExp(member.uuid));
+      assert.doesNotMatch(logged, new RegExp(member.email));
+      assert.doesNotMatch(logged, new RegExp(member.name));
+    });
+
     it('sends general automation emails through the bulk mailer with a design lookup per send', async function () {
       const response = { id: '<bulk-id>' };
       const sendBulk = sinon.stub(MailgunClient.prototype, 'send').resolves(response);

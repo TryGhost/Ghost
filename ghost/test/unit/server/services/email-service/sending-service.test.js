@@ -463,6 +463,24 @@ describe('Sending service', function () {
       sinon.assert.calledOnce(emailRenderer.renderBody);
     });
 
+    it('logs the member id rather than the address of an invalid recipient', function () {
+      const warn = sinon.stub(logging, 'warn');
+      const sendingService = new SendingService({
+        emailRenderer,
+        emailProvider,
+        emailAddressService,
+      });
+
+      sendingService.buildRecipients(
+        [{ id: 'member-id', email: 'member+invalid@example.com\uFFFD' }],
+        [],
+      );
+
+      sinon.assert.calledOnce(warn);
+      assert.match(warn.firstCall.args[0], /member-id/);
+      assert.doesNotMatch(warn.firstCall.args[0], /example\.com/);
+    });
+
     it('removes invalid recipients before sending', async function () {
       const sendingService = new SendingService({
         emailRenderer,

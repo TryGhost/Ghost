@@ -266,7 +266,7 @@ class SendingService {
             this.#sentry?.captureException(error);
           } else {
             logging.warn(
-              `Removed recipient ${recipient.email} from list because it is not a valid email address`,
+              `Removed member ${members[index].id} from list because their email address is not valid`,
             );
           }
         }

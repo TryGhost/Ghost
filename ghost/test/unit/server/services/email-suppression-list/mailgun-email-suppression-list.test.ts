@@ -526,7 +526,11 @@ describe('MailgunEmailSuppressionList', function () {
 
         sinon.assert.calledOnce(dispatch);
         sinon.assert.calledOnce(loggedInfo);
-        assert.match(loggedInfo.firstCall.args[0], /Re-dispatching .* \(bounce\): a@example\.com/);
+        assert.match(
+          loggedInfo.firstCall.args[0],
+          /Re-dispatching .* \(bounce\) for member member-id/,
+        );
+        assert.doesNotMatch(loggedInfo.firstCall.args[0], /a@example\.com/);
         sinon.assert.notCalled(loggedError);
       });
     }

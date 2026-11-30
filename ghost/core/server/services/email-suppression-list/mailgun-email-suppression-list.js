@@ -163,7 +163,7 @@ class MailgunEmailSuppressionList {
         // Suppression already exists — still dispatch so any drifted
         // member state (e.g. email_disabled=false) gets corrected.
         logging.info(
-          `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
+          `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}) for member ${event.memberId}`,
         );
       }
       DomainEvents.dispatch(
