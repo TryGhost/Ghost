@@ -562,12 +562,9 @@ export class DragDropHandler {
             if (position === 'top') {
                 topElement = utils.getPreviousSibling(droppable, constants.DROPPABLE_SELECTOR);
                 bottomElement = droppable;
-            } else if (position === 'bottom') {
+            } else {
                 topElement = droppable;
                 bottomElement = utils.getNextSibling(droppable, constants.DROPPABLE_SELECTOR);
-            } else {
-                topElement = null;
-                bottomElement = null;
             }
 
             // marginTop of the first element affects the offset of the
@@ -594,12 +591,10 @@ export class DragDropHandler {
             } else if (topElement) {
                 // at the bottom of the container
                 newTop = (topElement as HTMLElement).offsetTop + (topElement as HTMLElement).offsetHeight + firstTopMargin;
-            } else if (bottomElement) {
+            } else {
                 // at the top of the container, place the indicator 0px from the top
                 newTop = -26; // account for later adjustments and indicator height
                 transformSize = 30; // halve normal adjustment because there's no gap needed between top element
-            } else {
-                newTop = 0;
             }
 
             // account for indicator height
