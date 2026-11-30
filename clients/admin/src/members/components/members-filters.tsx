@@ -41,6 +41,8 @@ interface MembersFiltersProps {
   onFiltersChange: (filters: Filter[]) => void;
   savedViews?: Segment[];
   activeView?: Segment | null;
+  /** Inside another control: no keyboard shortcut, and no page actions. */
+  embedded?: boolean;
 }
 
 const EMPTY_OFFERS: typeof buildOfferOptions extends (offers: infer T) => unknown ? T : never = [];
@@ -92,6 +94,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   onFiltersChange,
   savedViews = [],
   activeView,
+  embedded = false,
 }) => {
   const { data: offersData } = useBrowseOffers({});
   const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
@@ -212,7 +215,9 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
       addButton={<Filters.Trigger />}
       barContainer={mobileBarContainer}
       className={
-        mobile ? undefined : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
+        mobile || embedded
+          ? undefined
+          : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
       }
 
       clearButton={clearAndSaveButtons}
@@ -228,10 +233,10 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
           />
         ) : undefined
       }
-      keyboardShortcut="f"
+      keyboardShortcut={embedded ? undefined : 'f'}
       popoverAlign="start"
       popoverContentClassName="z-[80] w-[280px] [&_[data-slot=command-list]]:max-h-[450px]"
-      showClearButton={hasFilters}
+      showClearButton={hasFilters && !embedded}
       allowMultiple
       showSearchInput
       onChange={handleFiltersChange}
