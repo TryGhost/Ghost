@@ -256,7 +256,7 @@ const MembersListItem = forwardRef<
       {...props}
       ref={ref}
       className={cn(
-        'group cursor-pointer in-data-[admin7-mobile=true]:max-lg:border-b-border in-data-[admin7-mobile=true]:max-lg:[--table-row-hover:transparent] in-data-[admin7-mobile=true]:max-lg:[&>td]:py-4',
+        'group cursor-pointer in-data-[admin7-mobile=true]:max-[1440px]:border-b-border in-data-[admin7-mobile=true]:max-[1440px]:[--table-row-hover:transparent] in-data-[admin7-mobile=true]:max-[1440px]:[&>td]:py-4',
         props.className,
       )}
       data-testid="members-list-item"
@@ -265,7 +265,7 @@ const MembersListItem = forwardRef<
     >
       <TableCell
         className={cn(
-          'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover in-data-[admin7-mobile=true]:max-lg:ps-0 in-data-[admin7-mobile=true]:max-lg:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 in-data-[admin7-mobile=true]:max-sm:pe-0 lg:sticky lg:left-0 lg:z-20',
+          'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover in-data-[admin7-mobile=true]:max-[1440px]:ps-0 in-data-[admin7-mobile=true]:max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 in-data-[admin7-mobile=true]:max-sm:pe-0 in-data-[admin7-mobile=false]:lg:sticky in-data-[admin7-mobile=false]:lg:left-0 in-data-[admin7-mobile=false]:lg:z-20 in-data-[admin7-mobile=true]:min-[1440px]:sticky in-data-[admin7-mobile=true]:min-[1440px]:left-0 in-data-[admin7-mobile=true]:min-[1440px]:z-20',
         )}
         data-row-pinned
       >
@@ -274,7 +274,7 @@ const MembersListItem = forwardRef<
           <>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-px hidden w-[24px] group-hover:opacity-0 lg:block"
+              className="pointer-events-none absolute inset-y-px hidden w-[24px] group-hover:opacity-0 in-data-[admin7-mobile=false]:lg:block in-data-[admin7-mobile=true]:min-[1440px]:block"
               data-row-pinned-fade="normal"
               style={{
                 ...PINNED_EDGE_FADE_POSITION_STYLE,
@@ -284,7 +284,7 @@ const MembersListItem = forwardRef<
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-px hidden w-[24px] opacity-0 group-hover:opacity-100 lg:block"
+              className="pointer-events-none absolute inset-y-px hidden w-[24px] opacity-0 group-hover:opacity-100 in-data-[admin7-mobile=false]:lg:block in-data-[admin7-mobile=true]:min-[1440px]:block"
               data-row-pinned-fade="highlight"
               style={{
                 ...PINNED_EDGE_FADE_POSITION_STYLE,
@@ -296,26 +296,35 @@ const MembersListItem = forwardRef<
         )}
       </TableCell>
       <TableCell
-        className="hidden px-4 py-3 in-data-[admin7-mobile=true]:max-lg:pe-0 sm:table-cell sm:max-lg:shade-row-end"
+        className="hidden px-4 py-3 in-data-[admin7-mobile=true]:max-[1440px]:pe-0 sm:table-cell in-data-[admin7-mobile=true]:sm:max-[1440px]:shade-row-end in-data-[admin7-mobile=false]:sm:max-lg:shade-row-end in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[120px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
         style={columnStyles.status}
       >
         <MembersListItemStatus status={item.status} tiers={item.tiers} />
       </TableCell>
       {showEmailOpenRate && (
-        <TableCell className="hidden px-4 py-3 lg:table-cell" style={columnStyles.openRate}>
+        <TableCell
+          className="hidden px-4 py-3 in-data-[admin7-mobile=false]:lg:table-cell in-data-[admin7-mobile=true]:min-[1024px]:table-cell in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[100px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+          style={columnStyles.openRate}
+        >
           <MembersListItemOpenRate emailOpenRate={item.email_open_rate} />
         </TableCell>
       )}
-      <TableCell className="hidden px-4 py-3 lg:table-cell" style={columnStyles.location}>
+      <TableCell
+        className="hidden px-4 py-3 in-data-[admin7-mobile=false]:lg:table-cell in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[140px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0 in-data-[admin7-mobile=true]:min-[1200px]:table-cell"
+        style={columnStyles.location}
+      >
         <MembersListItemLocation geolocation={item.geolocation} />
       </TableCell>
-      <TableCell className="hidden px-4 py-3 lg:table-cell" style={columnStyles.created}>
+      <TableCell
+        className="hidden px-4 py-3 in-data-[admin7-mobile=false]:lg:table-cell in-data-[admin7-mobile=true]:min-[1440px]:table-cell"
+        style={columnStyles.created}
+      >
         <MembersListItemCreated createdAt={item.created_at} />
       </TableCell>
       {activeColumns.map((col) => (
         <TableCell
           key={col.key}
-          className="hidden px-4 py-3 lg:table-cell"
+          className="hidden px-4 py-3 in-data-[admin7-mobile=false]:lg:table-cell in-data-[admin7-mobile=true]:min-[1440px]:table-cell"
           style={columnStyles.dynamic}
         >
           <MembersListItemDynamicColumn column={col} member={item} timezone={timezone} />
