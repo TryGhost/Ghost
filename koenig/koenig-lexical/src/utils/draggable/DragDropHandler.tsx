@@ -22,6 +22,13 @@ interface EventHandlerEntry {
     options?: ListenerOptions;
 }
 
+export interface DragDropContainerHandle {
+    enableDrag(): void;
+    disableDrag(): void;
+    refresh(): void;
+    destroy(): void;
+}
+
 export class DragDropHandler {
     EE: EventEmitter | null = null;
     editorContainerElement: HTMLElement | null = null;
@@ -81,7 +88,7 @@ export class DragDropHandler {
 
     // interface ---------------------------------------------------------------
 
-    registerContainer(element: HTMLElement, options: DragDropContainerOptions) {
+    registerContainer(element: HTMLElement, options: DragDropContainerOptions): DragDropContainerHandle {
         const container = new DragDropContainer(element, options);
         this.containers.push(container);
 

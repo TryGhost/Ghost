@@ -1,5 +1,6 @@
 import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
+import type {DragDropContainerHandle} from '../utils/draggable/DragDropHandler';
 import type {DraggableInfo, DraggableInfoSeed} from '../utils/draggable/ScrollHandler';
 import type {IndicatorPosition} from '../utils/draggable/DragDropContainer';
 
@@ -12,13 +13,6 @@ interface UseCardDragAndDropOptions {
     getIndicatorPosition?: (draggableInfo: DraggableInfo) => IndicatorPosition | false;
     draggableSelector: string;
     droppableSelector: string;
-}
-
-interface DragDropContainerRef {
-    enableDrag: () => void;
-    disableDrag: () => void;
-    refresh: () => void;
-    destroy: () => void;
 }
 
 export default function useCardDragAndDrop({
@@ -35,7 +29,7 @@ export default function useCardDragAndDrop({
 
     const [containerRef, setContainerRef] = React.useState<HTMLElement | null>(null);
     const [isDraggedOver, setIsDraggedOver] = React.useState(false);
-    const dragDropContainer = React.useRef<DragDropContainerRef | null>(null);
+    const dragDropContainer = React.useRef<DragDropContainerHandle | null>(null);
 
     const onDragStart = React.useCallback((draggableInfo: DraggableInfo) => {
         if (canDrop(draggableInfo)) {
