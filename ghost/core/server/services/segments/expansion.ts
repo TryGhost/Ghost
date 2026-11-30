@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import { type ParsedFilter, parseFilter } from '../../lib/filters';
+import { SegmentFilterInvalidError } from './errors';
 import { SEGMENT_KEY, type Segment, SegmentSlug } from './models';
 
 // A members filter names a segment with the `segment` key, whose value is the segment's slug, as
@@ -114,24 +115,23 @@ function statementOf(value: unknown) {
   return { ...parsed.data, slugs: parsed.data.slugs.map((slug) => slug.toLowerCase()) };
 }
 
-/** A segment's own filter, parsed. Fails for a filter that isn't valid or names a segment. */
-function definitionOf(segment: Segment): ParsedFilter {
+/**
+ * A segment's own filter, parsed. Fails with a SegmentFilterInvalidError for a filter that isn't
+ * valid or names a segment, which every members query that uses the segment checks.
+ */
+export function definitionOf(segment: Segment): ParsedFilter {
   let parsed: ParsedFilter;
   try {
     parsed = parseFilter(segment.filter);
   } catch {
-    throw new errors.BadRequestError({
-      message: 'Segment filter is invalid.',
+    throw new SegmentFilterInvalidError({
       context: `Segment ${segment.slug} has an invalid filter.`,
-      property: 'filter',
     });
   }
   // A segment's filter can't name a segment, so a filter is expanded once and never recurses
   if (namesSegment(parsed)) {
-    throw new errors.BadRequestError({
-      message: 'Segment filter is invalid.',
+    throw new SegmentFilterInvalidError({
       context: `Segment ${segment.slug} has a filter that names another segment.`,
-      property: 'filter',
     });
   }
   return parsed;
@@ -201,8 +201,8 @@ function expandStatement(
  * statement replaced by the segment's own filter. Throws a ValidationError when a text value is no
  * stored segment's slug, as a segment's id in quotes isn't, so a filter never runs without a
  * segment it names. Throws a BadRequestError for a value that isn't text, such as an unquoted
- * value the filter parser reads as a number, or an operator `segment` doesn't support, or for a
- * segment whose own filter is invalid or names another segment.
+ * value the filter parser reads as a number, or an operator `segment` doesn't support, and a
+ * SegmentFilterInvalidError for a segment whose own filter is invalid or names another segment.
  */
 export async function expandSegments(
   filter: ParsedFilter,
