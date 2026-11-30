@@ -36,7 +36,9 @@ const controller = {
         },
       },
     },
-    permissions: true,
+    permissions: {
+      method: 'send_test_email',
+    },
     async query(frame) {
       return await emailService.controller.sendTestEmail(frame);
     },

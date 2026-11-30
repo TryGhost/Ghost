@@ -15,7 +15,7 @@ const controller = {
     },
     permissions: {
       docName: 'gifts',
-      method: 'flushReminders',
+      method: 'flush_reminders',
     },
     query() {
       domainEvents.dispatch(StartGiftReminderFlushEvent.create());
@@ -29,7 +29,7 @@ const controller = {
     },
     permissions: {
       docName: 'gifts',
-      method: 'flushDeliveries',
+      method: 'flush_deliveries',
     },
     query() {
       domainEvents.dispatch(StartGiftDeliveryFlushEvent.create());

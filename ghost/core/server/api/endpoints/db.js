@@ -17,7 +17,9 @@ const controller = {
     headers: {
       cacheInvalidate: false,
     },
-    permissions: true,
+    permissions: {
+      method: 'backup_content',
+    },
     options: ['include', 'filename'],
     validation: {
       options: {
@@ -57,7 +59,9 @@ const controller = {
       },
       cacheInvalidate: false,
     },
-    permissions: true,
+    permissions: {
+      method: 'export_content',
+    },
     // oxlint-disable-next-line ghost/ghost-custom/max-api-complexity
     async query(frame) {
       if (frame.options.filename) {
@@ -89,7 +93,9 @@ const controller = {
     headers: {
       cacheInvalidate: true,
     },
-    permissions: true,
+    permissions: {
+      method: 'import_content',
+    },
     async query(frame) {
       const siteTimezone = settingsCache.get('timezone');
       const importTag = `#Import ${moment().tz(siteTimezone).format('YYYY-MM-DD HH:mm')}`;
@@ -115,7 +121,7 @@ const controller = {
       cacheInvalidate: false,
     },
     permissions: {
-      method: 'importContent',
+      method: 'import_content',
     },
     validation: {
       options: {
@@ -138,7 +144,9 @@ const controller = {
       cacheInvalidate: true,
     },
     statusCode: 204,
-    permissions: true,
+    permissions: {
+      method: 'delete_all_content',
+    },
     async query() {
       await dbBackup.backup();
 

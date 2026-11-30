@@ -24,7 +24,9 @@ const controller = {
     headers: {
       cacheInvalidate: false,
     },
-    permissions: true,
+    permissions: {
+      method: 'read_active',
+    },
     async query() {
       const themeName = settingsCache.get('active_theme');
       const themeErrors = await themeService.api.getThemeErrors(themeName);
