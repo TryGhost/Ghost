@@ -49,8 +49,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
 
-  // This could be inlined into `retryStep`, but in a followup change (NY-1645), we'll call it from another place.
-  const rescheduleStep = async (step: LockedRunStep, readyAt: Readonly<Date>): Promise<boolean> =>
+  const rescheduleStep = async (
+    step: LockedRunStep,
+    readyAt: Readonly<Date>,
+    attempts?: number,
+  ): Promise<boolean> =>
     await repository.withTransaction(async (trx) => {
       const active = await repository.isAutomationActiveForRunStep(trx, step.id);
       const now = new Date();
@@ -64,6 +67,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
               finished_at: null,
               ready_at: readyAt,
               updated_at: now,
+              step_attempts: attempts,
             }
           : { status: 'automation disabled', finished_at: now, updated_at: now },
       );
@@ -71,6 +75,9 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    deferStep: (step: LockedRunStep & { step_attempts: number }, readyAt: Readonly<Date>) =>
+      rescheduleStep(step, readyAt, step.step_attempts - 1),
+
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
         async (connection) => await repository.getMemberEnrollments(connection, memberId),

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
+import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
@@ -14,11 +15,14 @@ import { createAutomationsApi2 } from '../../../core/server/services/automations
 import { poll } from '../../../core/server/services/automations/poll';
 import { MAX_ATTEMPTS } from '../../../core/server/services/automations/constants';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
-import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
+import membersService from '../../../core/server/services/members';
+import { agentProvider, configUtils, fixtureManager, mockManager } from '../../utils/e2e-framework';
 import {
   setupAutomationsFixture,
   cleanupAutomationsFixture,
 } from '../../utils/automations-fixtures';
+// `require`, not `import`, so it can read the same instance `configUtils` mutates.
+const limits: typeof import('../../../core/server/services/limits') = require('../../../core/server/services/limits');
 
 const db: Knex = models.Base.knex;
 
@@ -48,6 +52,7 @@ describe('Automation run history from the execution', function () {
       getBatchSize: sinon.SinonStub;
       sendAutomationEmailBatch: sinon.SinonStub;
     };
+    isEmailVerificationRequired: () => Promise<boolean>;
   };
 
   beforeAll(async function () {
@@ -97,6 +102,7 @@ describe('Automation run history from the execution', function () {
               ),
           ),
       },
+      isEmailVerificationRequired: sinon.stub().resolves(false),
     };
     const automation = await db('automations')
       .where('slug', MEMBER_WELCOME_EMAIL_SLUGS.free)
@@ -144,6 +150,50 @@ describe('Automation run history from the execution', function () {
     clock.setSystemTime(new Date(date));
     await poll(pollOptions);
   }
+
+  it('pauses an automation email until verification clears', async function () {
+    await enrollFreeMember();
+    await pollAt('2026-09-16T12:00:00Z');
+    pollOptions.isEmailVerificationRequired = sinon
+      .stub()
+      .resolves(false)
+      .onFirstCall()
+      .resolves(true);
+    await pollAt('2026-09-16T12:00:01Z');
+    const held = await readHistory();
+    assert.equal(held.steps.length, 2);
+    assert.equal(held.steps[1].status, 'pending');
+    assert.equal(held.steps[1].email_sent_at, null);
+    await pollAt('2026-09-17T12:00:00Z');
+    const resumed = await readHistory();
+    assert.equal(resumed.steps[1].id, held.steps[1].id);
+    assert.equal(resumed.steps[2].ready_at, '2026-09-20T12:00:00.000Z');
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
+  });
+
+  it("doesn't care about the member limit when sending emails", async function ({
+    onTestFinished,
+  }) {
+    onTestFinished(async () => {
+      await configUtils.restore();
+      limits.init();
+    });
+
+    configUtils.set('hostSettings:limits', { members: { max: 0 } });
+    limits.init();
+
+    // The check newsletters run before sending, which held automation emails before
+    await assert.rejects(limits.limitService.errorIfIsOverLimit('members'), errors.HostLimitError);
+    pollOptions.isEmailVerificationRequired = () =>
+      membersService.verificationTrigger.checkVerificationRequired();
+    await enrollFreeMember();
+    await pollAt('2026-09-16T12:00:00Z');
+    await pollAt('2026-09-16T12:00:01Z');
+    const sent = await readHistory();
+    assert.equal(sent.steps[1].status, 'finished');
+    assert.equal(sent.steps[1].email_sent_at, '2026-09-16T12:00:01.000Z');
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
+  });
 
   it('exposes queued waits, successful sends and later delivery as a run progresses to completion', async function () {
     await enrollFreeMember();

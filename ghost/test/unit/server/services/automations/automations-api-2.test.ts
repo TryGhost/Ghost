@@ -40,10 +40,7 @@ describe('automations API', function () {
       ...overrides,
     });
 
-  // This could be inlined into the `retryStep`, but in a followup change (NY-1645), we'll call it with another method.
-  const testRescheduling = () => {
-    const method = 'retryStep' as const;
-
+  const testRescheduling = (method: 'deferStep' | 'retryStep', expectedAttempts?: number) => {
     const step = { id: 'step-id', locked_by: 'lock-id', step_attempts: 3 };
     const readyAt = new Date('2026-01-02T03:04:05Z');
 
@@ -62,6 +59,7 @@ describe('automations API', function () {
         started_at: null,
         finished_at: null,
         ready_at: readyAt,
+        step_attempts: expectedAttempts,
         updated_at: expect.any(Date),
       });
     });
@@ -93,6 +91,8 @@ describe('automations API', function () {
       expect(actual).toEqual(expected);
     });
   });
+
+  alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
@@ -837,7 +837,7 @@ describe('automations API', function () {
     });
   });
 
-  alphabeticalDescribe('retryStep', () => testRescheduling());
+  alphabeticalDescribe('retryStep', () => testRescheduling('retryStep'));
 
   alphabeticalDescribe('trackEmailClicked', function () {
     const click = {
