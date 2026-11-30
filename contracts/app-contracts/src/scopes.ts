@@ -49,14 +49,14 @@ export const APP_SCOPES = {
   'post:add': {
     resource: 'post',
     wording:
-      'Create posts and pages, including published ones, choose who can read them and their authors, and create tags for them.',
+      'Create posts and pages, including published ones, with HTML and scripts that run on your site, choose who can read them and their authors, and create tags for them.',
   },
   // Editing also publishes, sends newsletters and changes who can read a post, until finer
   // scopes split those out.
   'post:edit': {
     resource: 'post',
     wording:
-      'Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
+      'Edit, publish and email posts and pages, add HTML and scripts that run on your site to them, change who can read them and their authors, and create tags for them.',
   },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
   'post:read_stats': {

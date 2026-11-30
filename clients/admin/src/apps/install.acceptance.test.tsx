@@ -148,7 +148,7 @@ describe('Installing an app', () => {
     await expect
       .element(appsScreen.accessItems().first())
       .toHaveTextContent(
-        'Posts and pagesList, search and read every post and page, drafts included.Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
+        'Posts and pagesList, search and read every post and page, drafts included.Edit, publish and email posts and pages, add HTML and scripts that run on your site to them, change who can read them and their authors, and create tags for them.',
       );
     await expect
       .element(appsScreen.accessItems().nth(1))

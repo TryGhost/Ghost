@@ -33,9 +33,15 @@ describe('describeScopes', () => {
     ]);
   });
 
-  it('says that creating a post can publish it, choose who reads it and create tags', () => {
+  it('says that creating a post can publish it, include script, choose who reads it and create tags', () => {
     expect(describeScopes(['post:add'])[0]?.actions).toEqual([
-      'Create posts and pages, including published ones, choose who can read them and their authors, and create tags for them.',
+      'Create posts and pages, including published ones, with HTML and scripts that run on your site, choose who can read them and their authors, and create tags for them.',
+    ]);
+  });
+
+  it('says that editing a post can add script to it', () => {
+    expect(describeScopes(['post:edit'])[0]?.actions).toEqual([
+      'Edit, publish and email posts and pages, add HTML and scripts that run on your site to them, change who can read them and their authors, and create tags for them.',
     ]);
   });
 
