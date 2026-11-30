@@ -18,7 +18,7 @@ import {
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
 // Exploration 4: a copy of Exploration 1's Top posts (exploration-1/
-// posts-table.tsx) in member detail's text styles: a 19px section-heading
+// posts-table.tsx) in member detail's text styles: a 21px section-heading
 // title (its main column's size), stat-label column labels, 14px semibold
 // post titles and 13px muted bylines.
 //
@@ -72,7 +72,7 @@ const PostsTable: React.FC<PostsTableProps> = ({ topPostsData, isLoading, classN
       {/* The title row carries the column labels, over their numbers */}
       <div className="flex min-h-(--control-height) items-center gap-4 pb-[9px]">
         {/* Member detail's main-column section heading: section-heading at
-            its large size (19px) */}
+            its large size (21px) */}
         <h3 className="section-heading flex-1 text-base font-semibold [--text-section-heading:var(--text-section-heading-lg)]">
           Top posts
         </h3>

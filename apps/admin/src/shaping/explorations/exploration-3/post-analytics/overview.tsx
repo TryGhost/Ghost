@@ -69,10 +69,12 @@ const PostAnalyticsOverview: React.FC = () => {
   });
   const [isGiftLinkOpen, setIsGiftLinkOpen] = useState(false);
 
+  // The date read out first, so the memo depends on it alone (the React
+  // Compiler lint)
+  const publishedAt = post?.published_at;
   const chartRange = useMemo(
-    () =>
-      post?.published_at ? getRangeForStartDate(post.published_at) : STATS_RANGES.allTime.value,
-    [post?.published_at],
+    () => (publishedAt ? getRangeForStartDate(publishedAt) : STATS_RANGES.allTime.value),
+    [publishedAt],
   );
 
   const {
@@ -166,7 +168,7 @@ const PostAnalyticsOverview: React.FC = () => {
             from a 320px column on the right (stacked below lg). The right
             column always shows, with at least the post's details. */}
         <div className="flex flex-1 flex-col gap-8 lg:flex-row lg:items-start lg:gap-20">
-          {/* 72px between sections; section titles 19px, as in member
+          {/* 72px between sections; section titles 21px, as in member
               detail's main column */}
           <div className="flex min-w-0 flex-1 flex-col gap-18 [--text-section-heading:var(--text-section-heading-lg)]">
             {!showWebSection && !showNewsletterSection && (

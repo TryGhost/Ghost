@@ -91,16 +91,17 @@ html[data-shaping-view='exploration-4'] [data-stats-content] {
     line-height: 1;
   }
 
-  /* The help banner's title: member detail's main-column section heading,
-     19px at the title weight (section-heading at its large size) */
+  /* The help banner's title: member detail's main-column section heading
+     (section-heading at its large size, shade/styles.css), copied here
+     because the banner is Exploration 1's */
   & .group\/banner h3 {
     font-size: var(--text-section-heading-lg);
-    font-weight: var(--font-weight-title);
-    letter-spacing: 0;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-section-heading);
     line-height: 1.35;
     font-variation-settings:
-      'opsz' 22,
-      'wght' var(--font-weight-title);
+      'opsz' 28,
+      'wght' var(--font-weight-medium);
     font-feature-settings: 'dlig', 'zero', 'ss01', 'ss02', 'cv10', 'cv06';
   }
 }

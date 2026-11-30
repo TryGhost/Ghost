@@ -243,6 +243,7 @@ const PatternsPage: React.FC = () => {
         >
           <Variant label="Bars: new and cancelled paid subscriptions">
             <PaidMembersChangeChart
+              dateFrom={paidSubscriptionChanges[0]?.date ?? ''}
               isLoading={false}
               memberData={paidSubscriptionChanges}
               range={RANGE}
