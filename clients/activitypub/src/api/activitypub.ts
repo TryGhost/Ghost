@@ -115,9 +115,27 @@ export interface GetRecommendationsResponse {
   accounts: ExploreAccount[];
 }
 
-export type HashtagSearchResult = {
-  name: string;
-};
+const hashtagSearchResultSchema = z.object({
+  name: z.string(),
+});
+
+export type HashtagSearchResult = z.infer<typeof hashtagSearchResultSchema>;
+
+/**
+ * Parse the hashtags in search results. Older ActivityPub services leave them
+ * out, and entries this version doesn't understand are dropped
+ */
+function parseHashtagSearchResults(value: unknown): HashtagSearchResult[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item) => {
+    const result = hashtagSearchResultSchema.safeParse(item);
+
+    return result.success ? [result.data] : [];
+  });
+}
 
 export interface SearchResults {
   accounts: AccountSearchResult[];
@@ -625,10 +643,10 @@ export class ActivityPubAPI {
     const json = await this.fetchJSON(url, 'GET');
 
     if (json && 'accounts' in json) {
-      // Servers without hashtag search omit the field
-      const hashtags = 'hashtags' in json && Array.isArray(json.hashtags) ? json.hashtags : [];
-
-      return { ...(json as SearchResults), hashtags };
+      return {
+        accounts: (json as Pick<SearchResults, 'accounts'>).accounts,
+        hashtags: parseHashtagSearchResults('hashtags' in json ? json.hashtags : undefined),
+      };
     }
 
     return {

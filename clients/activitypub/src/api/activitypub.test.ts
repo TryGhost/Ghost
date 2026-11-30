@@ -696,6 +696,35 @@ describe('ActivityPubAPI', function () {
         hashtags: [],
       });
     });
+
+    test('It drops hashtags it does not understand', async function () {
+      const fakeFetch = Fetch({
+        'https://auth.api/': {
+          response: JSONResponse({
+            identities: [
+              {
+                token: 'fake-token',
+              },
+            ],
+          }),
+        },
+        'https://activitypub.api/.ghost/activitypub/v1/actions/search?query=foo': {
+          response: JSONResponse({
+            accounts: [],
+            hashtags: [{ name: 'foo' }, { name: 42 }, 'bar', null, { name: 'foobar', extra: true }],
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      expect((await api.search('foo')).hashtags).toEqual([{ name: 'foo' }, { name: 'foobar' }]);
+    });
   });
 
   describe('getThread', function () {
