@@ -1364,6 +1364,29 @@ describe('Managing apps', () => {
       });
     }
 
+    it('stays where the publisher went while a multi-page app’s new page is still connecting', async () => {
+      fakeInstallations([installation()]);
+      await fakeAppPage(installation(), { flags: { multiPage: true, connectDelayMs: 1000 } });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      /** Whether the frame holds a document at `address` that hasn't connected yet. */
+      const loadingAt = async (address: string) => {
+        const { path } = await appState();
+        return path === undefined && (await frameAddress()) === address;
+      };
+      answer(await callAppFrame(APP_ORIGIN, 'followLink', '/episodes'));
+      await expect.poll(() => loadingAt('/episodes')).toBe(true);
+      expect(currentRoute()).toBe(`${APP_ROUTE}/episodes`);
+
+      // Not Back, which in Chromium moves the frame along with Admin's history entry by itself.
+      await appsScreen.sidebarApp('Podcast').click();
+      expect(await loadingAt('/episodes')).toBe(true);
+
+      await expect.poll(currentRoute).toBe(APP_ROUTE);
+      await expect.poll(startedFrameAddress).toBe('/admin');
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
     it('moves the app when Admin moves itself, and back undoes it', async () => {
       fakeInstallations([installation()]);
       await fakeAppPage(installation());
