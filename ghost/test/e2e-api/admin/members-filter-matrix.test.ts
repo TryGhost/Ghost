@@ -166,6 +166,36 @@ describe('Members filtering, every operator admin can emit', function () {
     });
   });
 
+  // The email recipient filter names a tier by its slug.
+  describe('derived — a tier whose slug reads as a number', function () {
+    const YEAR = 'year-tier@example.com';
+    const RECAP = 'recap-tier@example.com';
+
+    beforeAll(async function () {
+      for (const [email, name] of [
+        [YEAR, '2024'],
+        [RECAP, '2024 recap'],
+      ]) {
+        const { body } = await agent
+          .post('tiers/')
+          .body({ tiers: [{ name, monthly_price: 100, currency: 'usd' }] })
+          .expectStatus(201);
+        await agent
+          .post('members/')
+          .body({ members: [{ email, tiers: [{ id: body.tiers[0].id }] }] })
+          .expectStatus(201);
+      }
+    });
+
+    afterAll(async function () {
+      await models.Base.knex('members').whereIn('email', [YEAR, RECAP]).del();
+    });
+
+    it('tier is', async function () {
+      assert.deepEqual(await browse("tier:'2024'"), [YEAR]);
+    });
+  });
+
   // SQL's `IN` never matches NULL, so negating an empty value can't be folded into one list with
   // the other negations of the same key. Each filter below selects what both of its conditions
   // select on their own.

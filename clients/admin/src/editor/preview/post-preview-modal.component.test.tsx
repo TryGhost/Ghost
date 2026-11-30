@@ -726,7 +726,7 @@ describe('Post preview modal', () => {
     });
     fakeTiers([]);
     fakeNewsletters(({ filter }) =>
-      filter?.includes('slug:retired-letter')
+      filter?.includes("slug:'retired-letter'")
         ? [archived]
         : [newsletter({ name: 'Weekly digest', slug: 'weekly-digest' })],
     );
@@ -758,7 +758,7 @@ describe('Post preview modal', () => {
     let releaseLookup = () => {};
     const lookupApi = fakeAdminEndpoint(
       'GET',
-      /^\/newsletters\/\?.*filter=slug(?:%3A|:)retired-letter/,
+      /^\/newsletters\/\?.*filter=slug(?:%3A|:)(?:%27|')retired-letter/,
       () =>
         new Promise((resolve) => {
           releaseLookup = () =>
@@ -819,7 +819,7 @@ describe('Post preview modal', () => {
     fakePreviewWorld();
     const lookupApi = fakeAdminEndpoint(
       'GET',
-      /^\/newsletters\/\?.*filter=slug(?:%3A|:)retired-letter/,
+      /^\/newsletters\/\?.*filter=slug(?:%3A|:)(?:%27|')retired-letter/,
       { errors: [{ message: 'Could not load newsletter' }] },
       { status: 500 },
     );
