@@ -2806,7 +2806,8 @@ jobs:
         job_e2e_tests,
         publish_continuous,
       ]
-    if: always()
+    # Runs only to fail: a skipped job satisfies a required check, so green runs need no runner.
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-slim
     steps:
       - name: Output needs
@@ -2814,8 +2815,7 @@ jobs:
           NEEDS_JSON: ${{ toJson(needs) }}
         run: printf '%s\n' "$NEEDS_JSON"
 
-      - name: Check if any required jobs failed or been cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail because a required job failed or was cancelled
         run: |
           echo "One of the dependent jobs have failed or been cancelled. You may need to re-run it." && exit 1
 
