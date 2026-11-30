@@ -10,10 +10,22 @@ import { AttributionMetadata } from './attribution-metadata';
 import { ExpandableId, StripeName, StripeTimestamp } from './codecs';
 
 /**
- * The code on the error `readResponse` throws, which the webhook classifies as Ghost's failure
+ * The code on the error `readResponse` throws, which `classifyFailure` counts as Ghost's failure
  * (see `failures.ts`).
  */
 export const UNREADABLE_RESPONSE = 'STRIPE_RESPONSE_UNREADABLE';
+
+/**
+ * The error Stripe's client throws when Stripe refuses a request as invalid. Stripe sets a `code`
+ * on some refusals, such as `email_invalid` for an email address it doesn't accept, and names the
+ * parameter it refused, in `param`, on others.
+ */
+export const StripeRefusal = z.object({
+  type: z.literal('StripeInvalidRequestError'),
+  code: z.string().nullish(),
+  param: z.string().nullish(),
+  message: z.string().nullish(),
+});
 
 /**
  * Reads Stripe's response about `object`, such as `subscription sub_123`, with `schema`. A

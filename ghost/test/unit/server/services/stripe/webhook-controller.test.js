@@ -162,6 +162,19 @@ describe('WebhookController', function () {
         ),
     },
     {
+      name: 'live_charges_disabled, as Stripe refused the publisher’s account',
+      reason: 'live_charges_disabled',
+      status: 400,
+      reported: false,
+      fail: () =>
+        failingWith(
+          new Stripe.errors.StripeInvalidRequestError({
+            message: 'Your account cannot currently make live charges.',
+            statusCode: 400,
+          }),
+        ),
+    },
+    {
       name: 'stripe_access_revoked, as the key expired',
       reason: 'stripe_access_revoked',
       status: 401,

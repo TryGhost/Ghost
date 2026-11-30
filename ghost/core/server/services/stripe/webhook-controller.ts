@@ -68,6 +68,13 @@ const REPORTED = {
   // It's the site's Stripe data, and Ghost can't fix it, so the failure is counted by its reason
   // and owner on the webhook's span rather than reported.
   unusable_customer: false,
+  // Stripe refusing a request because of the publisher's Stripe account, or a buyer's email
+  // address. These are refusals of a buyer's Checkout session, and no webhook is known to meet
+  // one, but if one did, only the publisher or the buyer could fix it, as with revoked access.
+  customer_currency_mismatch: false,
+  payment_methods_unavailable: false,
+  live_charges_disabled: false,
+  buyer_email_invalid: false,
   unreadable_stripe_response: true,
   unreadable_stripe_event: true,
   unclassified: true,

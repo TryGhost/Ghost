@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import Stripe from 'stripe';
 import type * as Framework from '../../utils/e2e-framework';
+import type { FailureReason, Owner } from '../../../core/server/services/stripe/failures';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -139,7 +140,7 @@ function checkoutSpan(labels: Span, error?: string): Span {
 }
 
 /** What a failed span records about its failure: why it failed, and who can fix it. */
-function failedBecause(reason: string, owner: 'ghost' | 'dependency' | 'site'): Span {
+function failedBecause(reason: FailureReason, owner: Owner): Span {
   return { result: 'failed', reason, owner };
 }
 
