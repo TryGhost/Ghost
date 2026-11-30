@@ -55,8 +55,8 @@ interface MemberModel {
 type ReadRows = (path: string, mapping?: Record<string, string>) => Promise<MemberImportRow[]>;
 
 // The members aggregate: the one thing the import writes. Its methods are the
-// member operations a row performs, plus the import label lookup, which is a
-// member-tagging concern rather than a store of its own. Hides the Member and
+// member operations a row performs, plus finding or creating the import label, which
+// is a member-tagging concern rather than a store of its own. Hides the Member and
 // Label models behind the shape the import needs.
 export interface MembersRepository {
   get(data: { email: string } | { id: string }, options: object): Promise<MemberModel | null>;
@@ -67,7 +67,10 @@ export interface MembersRepository {
     data: { customer_id: string; member_id: string },
     options: object,
   ): Promise<void>;
-  getImportLabel(name: string): Promise<{ toJSON(): ImportLabel } | null>;
+  // The label with this name, created if no label has it yet. Another import that started in the
+  // same minute can create it between the lookup and the insert, and then that label is the one
+  // returned.
+  findOrCreateLabel(name: string, options: object): Promise<ImportLabel>;
 }
 
 // Tiers: the tier catalog, an aggregate of its own, consulted to resolve the
@@ -153,7 +156,10 @@ interface MemberImportValues {
   newsletters?: unknown;
 }
 
-// The label is absent when nothing imported: it is only persisted once a member carries it.
+// The label is absent when nothing imported, so the publisher isn't sent to a list of members
+// that is empty. The label itself is still there: the import created it before its first row.
+// It isn't deleted afterwards, as another import that started in the same minute may have found
+// it and not attached it yet, and deleting it would fail that import's next row.
 interface ImportResult {
   imported: number;
   errors: ImportErrorRow[];
@@ -163,7 +169,8 @@ interface ImportResult {
 interface PreparedRun {
   defaultTier: Tier;
   activeMetafields: CsvField[];
-  globalLabels: Label[];
+  importLabel: ImportLabel;
+  extraLabels: Label[];
 }
 
 interface WrittenRows {
@@ -425,16 +432,16 @@ class MembersCSVImporter<Plan> {
     attempt.readsFields(prepared.activeMetafields, rows);
     const written = await this.writeRows(rows, prepared);
     attempt.wrote({ imported: written.imported, rejected: written.errors.length });
-    const result: ImportResult = { imported: written.imported, errors: written.errors };
+    const result: ImportResult = {
+      imported: written.imported,
+      errors: written.errors,
+      importLabel: written.imported > 0 ? prepared.importLabel : undefined,
+    };
 
     // Bookkeeping, and the publisher's result is already in hand. Nothing below is
     // load-bearing for what they are told, so it is left to throw into one report
-    // rather than each step defending itself. The label is read first because only
-    // it reaches the publisher, as the link their email arrives with.
+    // rather than each step defending itself.
     await this.settle(async () => {
-      if (written.imported > 0) {
-        result.importLabel = (await this._members.getImportLabel(labelName))?.toJSON();
-      }
       await metrics.metric('members-import', {
         imported: written.imported,
         errors: written.errors.length,
@@ -452,21 +459,33 @@ class MembersCSVImporter<Plan> {
       defaultTier: await this._tiers.getDefault(),
       // Empty when the feature is off, so a carried-through column is dropped.
       activeMetafields: await this._metafields.activeFields(),
-      globalLabels: [{ name: labelName }, ...extraLabels],
+      // Created before any row, so every row's member save finds it and none inserts it. Every
+      // import in the same minute names the same label, and if a row created it the way a member
+      // save creates a label it hasn't found, the rows of two such imports could both insert it,
+      // and one row would fail on the label's unique name. Last, so a run that fails to set up
+      // creates no label.
+      importLabel: await this._members.findOrCreateLabel(labelName, { context: IMPORT_CONTEXT }),
+      extraLabels,
     };
   }
 
   // Must not throw: once a row has committed, an import that failed halfway is not one
   // that never ran.
   private async writeRows(rows: MemberImportRow[], prepared: PreparedRun): Promise<WrittenRows> {
-    const { defaultTier, activeMetafields } = prepared;
+    const { defaultTier, activeMetafields, importLabel } = prepared;
     const tierIdCache = new Map();
     const archivableStripePriceIds: string[] = [];
     // Copied per row: the member model stamps ids and trims names onto these in
     // place, and each row runs in its own transaction that can roll back. A
     // caller can hand in a nameless label, which the model would drop anyway.
-    const cloneGlobalLabels = (): Label[] =>
-      prepared.globalLabels.map((label) => ({ ...label })).filter((label) => label.name);
+    //
+    // The import label goes by name alone. A member save finds a label by its name, and given an
+    // id as well, it would also write that name back onto the label with that id, undoing a rename
+    // made while the import runs.
+    const cloneGlobalLabels = (): Label[] => [
+      { name: importLabel.name },
+      ...prepared.extraLabels.map((label) => ({ ...label })).filter((label) => label.name),
+    ];
 
     let imported = 0;
     let rollbackFailures = 0;
