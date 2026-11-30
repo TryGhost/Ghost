@@ -44,11 +44,11 @@ const EmailPreviewModalContent = React.forwardRef<HTMLDivElement, EmailPreviewMo
     <div
       ref={ref}
       className={cn(
-        'relative mx-auto flex size-full min-h-0 max-w-[664px] flex-col gap-0 rounded-xl border border-border-default p-0 shadow-sm',
+        'relative mx-auto flex size-full min-h-0 flex-col gap-0 border-border-default p-0 min-[768px]:max-w-[664px] min-[768px]:rounded-xl min-[768px]:border min-[768px]:shadow-sm',
         isEditMode ? 'bg-surface-elevated' : 'bg-muted',
       )}
     >
-      <div className="sticky top-0 grid shrink-0 grid-cols-[1fr_auto] items-center rounded-t-xl bg-surface-elevated p-8">
+      <div className="sticky top-0 grid shrink-0 grid-cols-[1fr_auto] items-center bg-surface-elevated px-[max(32px,50%-300px)] py-8 min-[768px]:rounded-t-xl">
         <h3 className="min-w-0 pr-4 text-md font-medium in-data-[admin7-design=true]:font-title">
           {title}
         </h3>
@@ -295,7 +295,7 @@ const EmailContentModal: React.FC<EmailContentModalProps> = ({
       <DialogContent
         ref={setDialogContentNode}
         aria-describedby={undefined}
-        className="top-14 left-0 h-[calc(100dvh-3.5rem)] w-full max-w-full translate-0 grid-rows-[1fr] gap-0 rounded-none border-0 bg-transparent p-4 shadow-none outline-hidden data-[state=open]:animate-none sm:rounded-none sm:p-6"
+        className="top-14 left-0 h-[calc(100dvh-56px)] w-full max-w-full translate-0 grid-rows-[1fr] gap-0 rounded-none border-0 bg-transparent p-0 shadow-none outline-hidden data-[state=open]:animate-none sm:rounded-none min-[768px]:p-6"
         data-sentry-mask="true"
         onClick={(event) => {
           // A click on the canvas around the panel minimizes the editor.
@@ -477,7 +477,7 @@ const EmailContentModal: React.FC<EmailContentModalProps> = ({
                 ref={editorColumnRef}
                 className={cn(
                   // Keep the add-card button in the panel's gutter until there is room outside.
-                  'mx-auto w-full max-w-[600px] [&_[data-kg-plus-button]]:right-[calc(100%+8px)]! [&_[data-kg-plus-button]]:left-auto! lg:[&_[data-kg-plus-button]]:right-[calc(100%+56px)]! [&_[data-kg-plus-button]>button]:bg-surface-elevated',
+                  'mx-auto w-full max-w-[600px] [&_[data-kg-plus-button]]:right-[calc(100%+4px)]! [&_[data-kg-plus-button]]:left-auto! min-[768px]:[&_[data-kg-plus-button]]:right-[calc(100%+min(25vw-151px,56px))]! [&_[data-kg-plus-button]>button]:bg-surface-elevated',
                   mode === 'preview' && 'hidden',
                 )}
                 data-testid="email-editor"
