@@ -180,8 +180,8 @@ const unsafeResizeFromBuffer = async (
   // Always run the pipeline, so files sharp can't decode are still rejected
   const resizedBuffer = await s.toBuffer();
 
-  // CASE: keep animated PNGs as they are, unless a format conversion was requested
-  if (!options.format && (await isAnimatedPng(originalBuffer))) {
+  // CASE: keep animated PNGs as they are, unless a format conversion or a still image was requested
+  if (!options.format && animated && (await isAnimatedPng(originalBuffer))) {
     return originalBuffer;
   }
 

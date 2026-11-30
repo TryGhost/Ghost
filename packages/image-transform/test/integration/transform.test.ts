@@ -120,6 +120,17 @@ describe('Image compression', function () {
       assert.ok(outputBuffer.equals(fixtureBuffer));
     });
 
+    it('resizes animated PNGs when a still image is requested', async function () {
+      const outputBuffer = await imageTransform.resizeFromBuffer(fixtureBuffer, {
+        width: 200,
+        animated: false,
+      });
+
+      const metadata = await sharp(outputBuffer).metadata();
+      assert.equal(metadata.width, 200);
+      assert.ok(!outputBuffer.includes('acTL'));
+    });
+
     it('rejects animated PNGs that cannot be decoded', async function () {
       // Cut the file off partway through its first frame's image data
       const truncated = fixtureBuffer.subarray(0, 200);
