@@ -302,7 +302,10 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
             // a long author-and-tag line runs to three lines on
             // a narrow window and drives the row's height,
             // which reads as the metrics squashing it.
-            <Text className="relative z-10 truncate" size="sm" title={dateTooltip} tone="secondary">
+            //
+            // Stays under the row's link overlay, so a click here
+            // opens the post like the rest of the row.
+            <Text className="truncate" size="sm" title={dateTooltip} tone="secondary">
               {metaParts.join(' - ')}
             </Text>
           )}

@@ -447,7 +447,7 @@ test.describe('Ghost Admin - Publishing', () => {
       const row = postsPage.getPostByTitle(title);
       await expect(row).toContainText('Scheduled');
       await postsPage.hoverPost(title);
-      await expect(row).toContainText(/to be published and sent at .*2050/);
+      await expect(row).toContainText(/to be published and sent to 1 member of .* on .*2050/);
 
       await row.click();
       await expect(editor.postStatus).toContainText('Scheduled');
