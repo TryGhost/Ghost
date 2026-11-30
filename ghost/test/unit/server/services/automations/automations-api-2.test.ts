@@ -23,21 +23,9 @@ describe('automations API', function () {
       throw new Error('domainEvents.dispatch should not be called');
     },
   });
-  const createFakeLabs = (
-    isAutomationsEnabled: boolean,
-    isLeadMagnetsEnabled = true,
-    isSegmentsEnabled = true,
-  ) => ({
-    isSet: (flag: 'automations' | 'automationsLeadMagnets' | 'automationsSegments') => {
-      switch (flag) {
-        case 'automations':
-          return isAutomationsEnabled;
-        case 'automationsLeadMagnets':
-          return isLeadMagnetsEnabled;
-        case 'automationsSegments':
-          return isSegmentsEnabled;
-      }
-    },
+  type Flag = 'automations' | 'automationsLeadMagnets' | 'automationsSegments';
+  const createFakeLabs = (...disabled: Flag[]) => ({
+    isSet: (flag: Flag) => !disabled.includes(flag),
   });
   const createApi = (
     overrides: Partial<
@@ -47,7 +35,7 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
-      labs: createFakeLabs(true),
+      labs: createFakeLabs(),
       repository: createTestAutomationsRepository2(),
       ...overrides,
     });
@@ -112,8 +100,8 @@ describe('automations API', function () {
     };
 
     it.each([
-      ['automations', createFakeLabs(false)],
-      ['automationsSegments', createFakeLabs(true, true, false)],
+      ['automations', createFakeLabs('automations')],
+      ['automationsSegments', createFakeLabs('automationsSegments')],
     ])('does nothing if the %s flag is disabled', async function (_flag, labs) {
       const getMemberIdsInSegment = vi.fn();
       const api = createApi({ labs });
@@ -194,7 +182,7 @@ describe('automations API', function () {
           return automationIds;
         },
       });
-      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+      const api = createApi({ repository, labs: createFakeLabs('automations', 'automationsLeadMagnets') });
 
       assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });
@@ -323,7 +311,7 @@ describe('automations API', function () {
     it('does nothing if the labs flag is disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(false),
+        labs: createFakeLabs('automations'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -349,7 +337,7 @@ describe('automations API', function () {
     it('ignores label additions before opening a transaction when lead magnets are disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -368,7 +356,7 @@ describe('automations API', function () {
     it('ignores segment entries before opening a transaction when segments are disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(true, true, false),
+        labs: createFakeLabs('automationsSegments'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -429,7 +417,7 @@ describe('automations API', function () {
     it('still processes membership events when only lead magnets are disabled', async function () {
       const withTransaction = vi.fn().mockResolvedValue(false);
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
       });
 
