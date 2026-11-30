@@ -600,6 +600,11 @@ class StripeMocker {
       };
     }
 
+    // Stripe makes a product active unless it's told otherwise.
+    if (resource === 'products' && !id) {
+      decoded = { object: 'product', active: true, ...decoded };
+    }
+
     // Stripe sends every field of a coupon, with those the coupon doesn't use as null.
     if (resource === 'coupons' && !id) {
       decoded = {
@@ -679,6 +684,13 @@ class StripeMocker {
       // `canceled_at` to the time of that update, and one that sets it to continue clears it.
       if (id && typeof decoded.cancel_at_period_end === 'boolean' && !('canceled_at' in decoded)) {
         decoded.canceled_at = decoded.cancel_at_period_end ? Math.floor(Date.now() / 1000) : null;
+      }
+
+      // As Stripe does, an update that ends a subscription's trial `now` ends it at the time of
+      // that update, and the subscription becomes active.
+      if (id && decoded.trial_end === 'now') {
+        decoded.trial_end = Math.floor(Date.now() / 1000);
+        decoded.status = 'active';
       }
 
       if (typeof decoded.customer === 'string') {
