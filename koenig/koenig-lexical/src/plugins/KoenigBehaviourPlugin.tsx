@@ -46,6 +46,7 @@ import {
 } from 'lexical';
 import {$insertAndSelectNode} from '../utils/$insertAndSelectNode';
 import {$insertNodesAtHeadingStart} from '../utils/$insertNodesAtHeadingStart';
+import {$insertParagraphIntoEmptyHeading} from '../utils/$insertParagraphIntoEmptyHeading';
 import {
     $isAtStartOfDocument,
     $isAtTopOfNode,
@@ -1599,7 +1600,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return false;
                     }
 
-                    return $insertNodesAtHeadingStart(selection, nodes);
+                    return $insertNodesAtHeadingStart(selection, nodes) || $insertParagraphIntoEmptyHeading(selection, nodes);
                 },
                 COMMAND_PRIORITY_LOW
             ),
