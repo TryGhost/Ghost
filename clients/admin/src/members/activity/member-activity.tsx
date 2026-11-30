@@ -8,6 +8,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
+  Checkbox,
+  Separator,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -23,7 +29,7 @@ import {
 } from '@tryghost/shade/components';
 import { Box, Container, H1, Inline, Stack } from '@tryghost/shade/primitives';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
-import { PageHeader } from '@tryghost/shade/patterns';
+import { PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
 import { LucideIcon, cn, formatNumber, getScrollParent } from '@tryghost/shade/utils';
 import { Link, useSearchParams } from '@tryghost/admin-x-framework';
 import { APIError } from '@tryghost/admin-x-framework/errors';
@@ -54,6 +60,9 @@ const MEMBER_HEADER_TOP = 'calc(24px - var(--large-title-space))';
 function ActivityPage() {
   const [params, setParams] = useSearchParams();
   const memberId = params.get('member') || undefined;
+  const mobileControls = useMobileFilters();
+  const [showSearch, setShowSearch] = useState(false);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
   const excluded = params.get('excludedEvents');
   const [previewEmail, setPreviewEmail] = useState<unknown>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -141,6 +150,7 @@ function ActivityPage() {
           <ListPage.Header
             className={cn(
               'in-data-[admin7-mobile=true]:max-sm:pt-5!',
+              mobileControls && !memberHeader && 'gap-4! py-4 sidebar:gap-6! sidebar:py-5',
               memberHeader &&
                 'top-(--list-page-header-top) z-40 gap-1 bg-background bg-none! pt-(--large-title-space)! pb-8 backdrop-blur-none!',
             )}
@@ -168,48 +178,123 @@ function ActivityPage() {
                 )}
               </PageHeader.Left>
               <PageHeader.Actions className="max-w-full min-w-0">
-                <Inline className="max-w-full min-w-0" gap="md" wrap>
-                  {!memberId && (
+                <Inline className="max-w-full min-w-0" gap={mobileControls ? 'sm' : 'md'} wrap>
+                  {!memberId && !mobileControls && (
                     <ActivityMemberSearch onSelect={(id) => updateParam('member', id)} />
                   )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button aria-label="Filter events" variant="outline">
-                        <LucideIcon.ListFilter className="size-4" />
-                        {eventFilterLabel}
-                        <LucideIcon.ChevronDown className="size-4 opacity-50" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="end"
-                      className="max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                  {!memberId && mobileControls && (
+                    <PageHeader.Action
+                      ref={searchTrigger}
+                      aria-expanded={showSearch}
+                      label={showSearch ? 'Hide member search' : 'Show member search'}
+                      iconOnly
+                      onClick={() => setShowSearch(!showSearch)}
                     >
-                      {eventTypes.map((type, index) => (
-                        <Fragment key={type.event}>
-                          {index > 0 && type.group !== eventTypes[index - 1].group && (
-                            <DropdownMenuSeparator />
+                      <LucideIcon.Search />
+                    </PageHeader.Action>
+                  )}
+                  {mobileControls ? (
+                    <Sheet>
+                      <SheetTrigger asChild>
+                        <PageHeader.Action
+                          aria-label={`Filter events: ${eventFilterLabel}`}
+                          className="relative"
+                          label="Filter events"
+                          iconOnly
+                        >
+                          <LucideIcon.ListFilter />
+                          {excludedTypes.length > 0 && (
+                            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground" />
                           )}
-                          <DropdownMenuCheckboxItem
-                            checked={!excludedTypes.includes(type.event)}
-                            className="gap-2 pr-8 pl-2 [&>span:first-child]:right-2 [&>span:first-child]:left-auto"
-                            onCheckedChange={() =>
-                              updateParam(
-                                'excludedEvents',
-                                toggleActivityType(type.event, excluded),
-                              )
-                            }
-                            onSelect={(event) => event.preventDefault()}
-                          >
-                            <EventIcon iconName={type.icon} />
-                            {type.name}
-                          </DropdownMenuCheckboxItem>
-                        </Fragment>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        </PageHeader.Action>
+                      </SheetTrigger>
+                      <SheetContent
+                        aria-describedby={undefined}
+                        className="flex max-h-[85dvh] flex-col"
+                        side="bottom"
+                      >
+                        <SheetTitle className="shrink-0 pr-6">Filter events</SheetTitle>
+                        <Stack
+                          className="no-scrollbar -m-1 min-h-0 overflow-y-auto overscroll-contain p-1"
+                          gap="none"
+                        >
+                          {eventTypes.map((type, index) => (
+                            <Fragment key={type.event}>
+                              {index > 0 && type.group !== eventTypes[index - 1].group && (
+                                <Separator className="my-2" />
+                              )}
+                              <Inline as="label" className="cursor-pointer py-3 text-sm" gap="md">
+                                <EventIcon iconName={type.icon} />
+                                <span className="min-w-0 flex-1">{type.name}</span>
+                                <Checkbox
+                                  checked={!excludedTypes.includes(type.event)}
+                                  onCheckedChange={() =>
+                                    updateParam(
+                                      'excludedEvents',
+                                      toggleActivityType(type.event, excluded),
+                                    )
+                                  }
+                                />
+                              </Inline>
+                            </Fragment>
+                          ))}
+                        </Stack>
+                      </SheetContent>
+                    </Sheet>
+                  ) : (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button aria-label="Filter events" variant="outline">
+                          <LucideIcon.ListFilter className="size-4" />
+                          {eventFilterLabel}
+                          <LucideIcon.ChevronDown className="size-4 opacity-50" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto"
+                      >
+                        {eventTypes.map((type, index) => (
+                          <Fragment key={type.event}>
+                            {index > 0 && type.group !== eventTypes[index - 1].group && (
+                              <DropdownMenuSeparator />
+                            )}
+                            <DropdownMenuCheckboxItem
+                              checked={!excludedTypes.includes(type.event)}
+                              className="gap-2 pr-8 pl-2 [&>span:first-child]:right-2 [&>span:first-child]:left-auto"
+                              onCheckedChange={() =>
+                                updateParam(
+                                  'excludedEvents',
+                                  toggleActivityType(type.event, excluded),
+                                )
+                              }
+                              onSelect={(event) => event.preventDefault()}
+                            >
+                              <EventIcon iconName={type.icon} />
+                              {type.name}
+                            </DropdownMenuCheckboxItem>
+                          </Fragment>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </Inline>
               </PageHeader.Actions>
             </PageHeader>
+            {mobileControls && showSearch && !memberId && (
+              <ActivityMemberSearch
+                className="w-full"
+                autoFocus
+                onEscape={() => {
+                  setShowSearch(false);
+                  searchTrigger.current?.focus();
+                }}
+                onSelect={(id) => {
+                  setShowSearch(false);
+                  updateParam('member', id);
+                }}
+              />
+            )}
             {/* The name wraps rather than truncates, and stops short of the
                 actions above it on wide screens */}
             {memberHeader && member && (
