@@ -111,6 +111,16 @@ function hasFrameBeside(outer: Element | null | undefined): boolean {
 }
 
 /**
+ * Whether a modal layer covers the sidebar, which mustn't open beneath it: a dialog takes the
+ * page's pointer events, and an app's overlay makes the page inert.
+ */
+function isBeneathModal(element: HTMLElement | null): boolean {
+  return Boolean(
+    element && (element.closest('[inert]') || getComputedStyle(element).pointerEvents === 'none'),
+  );
+}
+
+/**
  * Whether a point is in the hot zone: the strip beneath the closed circle, as
  * wide as its footprint, from the screen's left edge down to the bottom. With
  * the circle, it's what opens the panel; nothing beside the circle does.
@@ -311,7 +321,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
     }, []);
     const show = React.useCallback(() => {
       cancel();
-      if (!disabled) {
+      if (!disabled && !isBeneathModal(wrapperRef.current)) {
         setOpen(true);
       }
     }, [cancel, disabled]);
