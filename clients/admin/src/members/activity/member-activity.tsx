@@ -309,8 +309,11 @@ function ActivityPage() {
                       largeTitles ? 'overflow-x-clip' : 'overflow-x-auto',
                     )}
                   >
-                    <Table aria-label="Member activity" className="text-[13px]">
-                      <TableHeader>
+                    <Table
+                      aria-label="Member activity"
+                      className="text-[13px] in-data-[admin7-mobile=true]:max-sm:table-fixed"
+                    >
+                      <TableHeader className="in-data-[admin7-mobile=true]:max-sm:hidden">
                         <TableRow>
                           {!memberId && (
                             <TableHead className="text-[13px]" scope="col">
