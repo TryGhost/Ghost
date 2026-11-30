@@ -269,6 +269,9 @@ jobs:
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost'
+        # Only groups runs in the Nx Cloud dashboard; an Nx Cloud outage shouldn't fail CI.
+        continue-on-error: true
+        timeout-minutes: 1
         run: pnpm nx start-ci-run
 
       - name: Determine Affected Projects
