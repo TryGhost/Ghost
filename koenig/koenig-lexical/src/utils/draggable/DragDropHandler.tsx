@@ -178,21 +178,23 @@ export class DragDropHandler {
     }
 
     _onMouseUp(): void {
-        if (this.draggableInfo) {
+        const draggableInfo = this.draggableInfo;
+
+        if (draggableInfo) {
             let success = false;
 
             // TODO: accept object rather than positioned args? OR, should the
             // droppable data be stored on draggableInfo?
             if (this._currentOverContainer) {
                 success = this._currentOverContainer.onDrop(
-                    this.draggableInfo,
+                    draggableInfo,
                     this._currentOverDroppableElem,
                     this._currentOverDroppablePosition
                 );
             }
 
             this.containers.forEach((container) => {
-                container.onDropEnd(this.draggableInfo!, success);
+                container.onDropEnd(draggableInfo, success);
             });
         }
 
