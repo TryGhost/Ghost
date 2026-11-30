@@ -1,23 +1,22 @@
-const assert = require('node:assert/strict');
-const cheerio = require('cheerio');
-const sinon = require('sinon');
-const errors = require('@tryghost/errors');
-const lexicalLib = require('../../../../../core/server/lib/lexical');
-const config = require('../../../../../core/shared/config');
-const emailDesign = require('../../../../../core/server/lib/email-rendering/email-design');
-const labs = require('../../../../../core/shared/labs');
-const urlUtils = require('../../../../../core/shared/url-utils').default;
-const {
-  registerHelpers,
-} = require('../../../../../core/server/services/email-service/helpers/register-helpers');
-const {
-  MemberWelcomeEmailRenderer,
-} = require('../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
-const { readTemplate } = require('../../../../utils/member-welcome-email-templates');
-const { malformedCssCases } = require('../../../../utils/fixtures/email-service/malformed-css');
+import assert from 'node:assert/strict';
+import * as cheerio from 'cheerio';
+import sinon from 'sinon';
+import errors from '@tryghost/errors';
+// @ts-expect-error This module currently lacks type definitions.
+import lexicalLib from '../../../../../core/server/lib/lexical';
+import config from '../../../../../core/shared/config';
+import * as emailDesign from '../../../../../core/server/lib/email-rendering/email-design';
+// @ts-expect-error This module currently lacks type definitions.
+import labs from '../../../../../core/shared/labs';
+import urlUtils from '../../../../../core/shared/url-utils';
+// @ts-expect-error This module currently lacks type definitions.
+import { registerHelpers } from '../../../../../core/server/services/email-service/helpers/register-helpers';
+import { MemberWelcomeEmailRenderer } from '../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer';
+import { readTemplate } from '../../../../utils/member-welcome-email-templates';
+import { malformedCssCases } from '../../../../utils/fixtures/email-service/malformed-css';
 
 describe('MemberWelcomeEmailRenderer', function () {
-  let lexicalRenderStub;
+  let lexicalRenderStub: sinon.SinonStub;
 
   const defaultSiteSettings = {
     title: 'Test Site',
@@ -42,7 +41,9 @@ describe('MemberWelcomeEmailRenderer', function () {
     sinon.restore();
   });
 
-  function createRenderer(options = {}) {
+  function createRenderer(
+    options: Partial<ConstructorParameters<typeof MemberWelcomeEmailRenderer>[0]> = {},
+  ) {
     return new MemberWelcomeEmailRenderer({
       t: (key) => key,
       labs,
@@ -58,7 +59,12 @@ describe('MemberWelcomeEmailRenderer', function () {
   }
 
   // Renders the template and personalizes it for one recipient, as every send does.
-  async function renderFor(renderer, { member, automationRunStepId, ...options }) {
+  type Recipient = Parameters<MemberWelcomeEmailRenderer['personalize']>[1];
+  type RenderOptions = Parameters<MemberWelcomeEmailRenderer['render']>[0];
+  async function renderFor(
+    renderer: MemberWelcomeEmailRenderer,
+    { member, automationRunStepId, ...options }: RenderOptions & Recipient,
+  ) {
     const rendered = await renderer.render(options);
     return renderer.personalize(rendered, { member, automationRunStepId });
   }
@@ -173,7 +179,7 @@ describe('MemberWelcomeEmailRenderer', function () {
 
       const $ = cheerio.load(result.html);
       const $link = $('a[href="https://example.com"]');
-      assert($link.attr('style').includes('color: #ff0000'));
+      assert($link.attr('style')?.includes('color: #ff0000'));
     });
 
     it.each(malformedCssCases)('renders content with $name', async function ({ name, html }) {
@@ -353,7 +359,7 @@ describe('MemberWelcomeEmailRenderer', function () {
     it('shows an unsubscribe link in the footer when getUnsubscribeUrl is provided', async function () {
       lexicalRenderStub.resolves('<p>Content</p>');
       const renderer = createRenderer();
-      const getUnsubscribeUrl = (uuid) =>
+      const getUnsubscribeUrl = (uuid: string | undefined) =>
         `https://example.com/unsubscribe/?uuid=${uuid}&key=def&updatesandannouncements=1`;
 
       const template = await renderer.render({
@@ -560,7 +566,8 @@ describe('MemberWelcomeEmailRenderer', function () {
       assert.equal(trusted.name, false);
       assert.equal(trusted.uuid, true);
 
-      const personalize = (member) => renderer.personalize(template, { member });
+      const personalize = (member: Recipient['member']) =>
+        renderer.personalize(template, { member });
       const ann = personalize({ name: '  Ann  Marie ', uuid: 'member-uuid' });
       assert(ann.html.includes('Hi Ann,   Ann  Marie  at Test Site.'));
       assert(ann.html.includes('href="https://partner.example/?u=member-uuid"'));
@@ -864,7 +871,7 @@ describe('MemberWelcomeEmailRenderer', function () {
 
     describe('automation click tracking', function () {
       const memberUuid = '00000000-0000-4000-8000-000000000001';
-      let addAutomationTrackingToUrl;
+      let addAutomationTrackingToUrl: sinon.SinonStub;
 
       beforeEach(function () {
         // Mirrors LinkClickTrackingService.addAutomationTrackingToUrl.
@@ -879,7 +886,10 @@ describe('MemberWelcomeEmailRenderer', function () {
           });
       });
 
-      const renderTracked = async (html, options = {}) => {
+      const renderTracked = async (
+        html: string,
+        options: Partial<RenderOptions & Recipient> = {},
+      ) => {
         lexicalRenderStub.resolves(html);
         return await renderFor(createRenderer({ linkTracking: { addAutomationTrackingToUrl } }), {
           lexical: '{}',
@@ -1125,7 +1135,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         // tracking is added to it.
         const html =
           '<p><a href="{email}">Email</a> <a href="{uuid}">Uuid</a> <a href="{name}">Name</a></p>';
-        const hrefs = (result) =>
+        const hrefs = (result: { html: string }) =>
           [...result.html.matchAll(/<a href="([^"]*)"[^>]*>(?:Email|Uuid|Name)<\/a>/g)].map(
             ([, href]) => href,
           );
@@ -1309,7 +1319,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         assert(
           $('.post-content-sans-serif')
             .attr('style')
-            .includes(
+            ?.includes(
               'font-family: -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif',
             ),
         );
@@ -1332,7 +1342,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         const $ = cheerio.load(result.html);
         assert($('tr.post-content-row').length);
         assert($('.post-content').length);
-        assert($('.post-content').attr('style').includes('font-family: Georgia, serif'));
+        assert($('.post-content').attr('style')?.includes('font-family: Georgia, serif'));
       });
 
       it('applies custom link colors when design customization is enabled', async function () {
@@ -1350,7 +1360,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('a:contains("Custom link")').attr('style').includes('color: #000000'));
+        assert($('a:contains("Custom link")').attr('style')?.includes('color: #000000'));
       });
 
       it('applies header image styles and preserves header background color', async function () {
@@ -1371,7 +1381,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('.header').attr('style').includes('background-color: #123456'));
+        assert($('.header').attr('style')?.includes('background-color: #123456'));
         assert($('.header-image').length);
         assert($('img[src="https://example.com/header.png"]').length);
       });
@@ -1410,7 +1420,7 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('.kg-callout-card').attr('style').includes('padding: 24px'));
+        assert($('.kg-callout-card').attr('style')?.includes('padding: 24px'));
         assert($('table.btn [style*="background-color: #ff0000"]').length);
       });
 
@@ -1439,15 +1449,15 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('.kg-card.kg-transistor-card').attr('style').includes('border-radius: 10px'));
+        assert($('.kg-card.kg-transistor-card').attr('style')?.includes('border-radius: 10px'));
         assert(
           $('.kg-card.kg-transistor-card')
             .attr('style')
-            .includes('border: 1px solid rgba(0, 0, 0, 0.12)'),
+            ?.includes('border: 1px solid rgba(0, 0, 0, 0.12)'),
         );
-        assert($('.kg-transistor-title').attr('style').includes('display: block'));
-        assert($('.kg-transistor-title').attr('style').includes('text-decoration: none'));
-        assert($('.kg-transistor-description').attr('style').includes('max-width: 400px'));
+        assert($('.kg-transistor-title').attr('style')?.includes('display: block'));
+        assert($('.kg-transistor-title').attr('style')?.includes('text-decoration: none'));
+        assert($('.kg-transistor-description').attr('style')?.includes('max-width: 400px'));
         assert($('a[href="https://partner.transistor.fm/ghost/abc-123-def"]').length);
         assert(!result.html.includes('%%abc-123-def%%'));
       });
@@ -1491,8 +1501,8 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('.kg-bookmark-container').attr('style').includes('display: flex'));
-        assert($('.kg-video-preview').attr('style').includes('background-color: #1d1f21'));
+        assert($('.kg-bookmark-container').attr('style')?.includes('display: flex'));
+        assert($('.kg-video-preview').attr('style')?.includes('background-color: #1d1f21'));
         assert($.text().includes('Embed note'));
       });
 
@@ -1553,17 +1563,17 @@ describe('MemberWelcomeEmailRenderer', function () {
         });
 
         const $ = cheerio.load(result.html);
-        assert($('.kg-cta-card').attr('style').includes('border-bottom: 1px solid #e0e7eb'));
+        assert($('.kg-cta-card').attr('style')?.includes('border-bottom: 1px solid #e0e7eb'));
         assert(
-          $('.kg-cta-sponsor-label').attr('style').includes('border-bottom: 1px solid #e0e7eb'),
+          $('.kg-cta-sponsor-label').attr('style')?.includes('border-bottom: 1px solid #e0e7eb'),
         );
         assert(
           $('.kg-product-card')
             .attr('style')
-            .includes('background-color: rgba(255, 255, 255, 0.25)'),
+            ?.includes('background-color: rgba(255, 255, 255, 0.25)'),
         );
         assert(
-          $('.kg-product-button-wrapper table.btn').attr('style').includes('width: 100%'),
+          $('.kg-product-button-wrapper table.btn').attr('style')?.includes('width: 100%'),
           'product button table should have width: 100%',
         );
       });
@@ -1630,10 +1640,16 @@ describe('MemberWelcomeEmailRenderer', function () {
 
         const $caption = $('.kg-image-card .kg-card-figcaption');
         assert.equal($caption.text(), 'A caption');
-        assert($caption.attr('style').includes('text-align: center'), 'caption should be centered');
-        assert($caption.attr('style').includes('font-size: 13px'), 'caption should have 13px font');
         assert(
-          $caption.attr('style').includes('font-family: -apple-system'),
+          $caption.attr('style')?.includes('text-align: center'),
+          'caption should be centered',
+        );
+        assert(
+          $caption.attr('style')?.includes('font-size: 13px'),
+          'caption should have 13px font',
+        );
+        assert(
+          $caption.attr('style')?.includes('font-family: -apple-system'),
           'caption should keep caption font family',
         );
       });
@@ -1656,11 +1672,11 @@ describe('MemberWelcomeEmailRenderer', function () {
         const $ = cheerio.load(result.html);
         const $figure = $('.kg-image-card');
         assert(
-          $figure.attr('style').includes('margin: 0 0 1.5em'),
+          $figure.attr('style')?.includes('margin: 0 0 1.5em'),
           'figure should have bottom margin',
         );
         assert(
-          $figure.find('img').attr('style').includes('max-width: 100%'),
+          $figure.find('img').attr('style')?.includes('max-width: 100%'),
           'img should have max-width: 100%',
         );
       });
@@ -1696,7 +1712,7 @@ describe('MemberWelcomeEmailRenderer', function () {
 
         const $ = cheerio.load(result.html);
         assert(
-          $('table.kg-card.kg-button-card').attr('style').includes('width: 100%'),
+          $('table.kg-card.kg-button-card').attr('style')?.includes('width: 100%'),
           'button card table should have width: 100%',
         );
       });

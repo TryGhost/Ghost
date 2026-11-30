@@ -3469,7 +3469,7 @@ services:
           - test/e2e-api/admin/links.test.js
           - test/integration/services/email-service/batch-sending.test.js
           - test/unit/server/services/email-service/email-renderer.test.js
-          - test/unit/server/services/member-welcome-emails/member-welcome-email-renderer.test.js
+          - test/unit/server/services/member-welcome-emails/member-welcome-email-renderer.test.ts
           - test/unit/server/services/members-events/last-seen-at-updater.test.js
       startup:
         summary: >-
@@ -3532,7 +3532,7 @@ services:
         tests:
           - test/unit/server/services/link-tracking/link-click-repository.test.js
           - test/unit/server/services/link-tracking/link-click-tracking-service.test.js
-          - test/unit/server/services/member-welcome-emails/member-welcome-email-renderer.test.js
+          - test/unit/server/services/member-welcome-emails/member-welcome-email-renderer.test.ts
           - test/integration/services/email-service/batch-sending.test.js
           - test/unit/server/services/automations/database-automations-repository.test.ts
       resources:
