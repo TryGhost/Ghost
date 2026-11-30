@@ -2245,6 +2245,38 @@ describe('Stripe webhook outcomes', function () {
         checkout: null,
       },
       {
+        name: 'responds with 200 and leaves the gift purchased when its payment is refunded in part',
+        event: async () => {
+          const { sessionId, giftId } = await startGiftCheckout();
+          const bought = paymentCheckout({
+            id: sessionId,
+            metadata: { ghost_gift_id: giftId },
+            amount: 500,
+          });
+          assert.equal(await send('checkout.session.completed', bought), 200);
+          return {
+            type: 'charge.refunded',
+            object: {
+              id: stripeId('ch'),
+              object: 'charge',
+              payment_intent: bought.payment_intent,
+              invoice: null,
+              amount: 500,
+              amount_refunded: 100,
+              refunded: false,
+            },
+          };
+        },
+        status: 200,
+        webhook: span({
+          type: 'charge.refunded',
+          kind: 'ignored',
+          result: 'ignored',
+          reason: 'partial_refund',
+        }),
+        checkout: null,
+      },
+      {
         name: 'responds with 200 to a refund of a charge made without a payment intent',
         event: () => ({
           type: 'charge.refunded',

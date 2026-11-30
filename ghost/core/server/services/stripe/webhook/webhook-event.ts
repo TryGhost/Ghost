@@ -39,6 +39,9 @@ export type SubscriptionEventType =
  *   update whose setup intent Ghost didn't create, such as another app's on the same Stripe
  *   account, as its metadata names no Stripe customer.
  * - `conflicting_checkout_markers`: a Checkout session marked as both a gift and a donation.
+ * - `partial_refund`: a charge was refunded in part. Stripe sends `charge.refunded` for each
+ *   refund, but only marks the charge refunded once its whole amount is, so Ghost refunds a gift
+ *   only then.
  */
 export type IgnoreReason =
   | 'unhandled_type'
@@ -48,7 +51,8 @@ export type IgnoreReason =
   | 'gift_not_paid'
   | 'not_a_gift'
   | 'not_a_ghost_checkout'
-  | 'conflicting_checkout_markers';
+  | 'conflicting_checkout_markers'
+  | 'partial_refund';
 
 /**
  * An event Ghost doesn't act on, with the reason. An event ignored for its customer being on the
@@ -183,6 +187,22 @@ const RefundPayload = z
   .transform(({ payment_intent: paymentIntentId }) => ({ paymentIntentId }));
 
 export type Refund = z.output<typeof RefundPayload>;
+
+/** Whether a charge's whole amount has been refunded, which Stripe marks as `refunded`. */
+const ChargeRefundedPayload = z.object({ refunded: z.boolean() }).loose();
+
+/**
+ * The webhook event for a `charge.refunded` event. Stripe sends one for each refund of a charge,
+ * partial or full, so a charge that is only partly refunded is ignored: Ghost acts on a refund
+ * once the charge's whole amount is refunded.
+ */
+function refundEvent(charge: StripeObject): WebhookEvent {
+  const { refunded } = readPayload(ChargeRefundedPayload, charge, 'charge.refunded');
+  if (!refunded) {
+    return ignored('partial_refund');
+  }
+  return { kind: 'refund', ...readPayload(RefundPayload, charge, 'charge.refunded') };
+}
 
 /**
  * The webhook event for a subscription event of `type`. An update to the subscription of a
@@ -516,10 +536,7 @@ const KINDS = new Map<string, (object: StripeObject, site: WebhookSite) => Webho
       ...readPayload(InvoicePayload, invoice, 'invoice.payment_succeeded'),
     }),
   ],
-  [
-    'charge.refunded',
-    (charge) => ({ kind: 'refund', ...readPayload(RefundPayload, charge, 'charge.refunded') }),
-  ],
+  ['charge.refunded', refundEvent],
 ]);
 
 /** Reads the envelope of a Stripe event whose signature Ghost has verified. */

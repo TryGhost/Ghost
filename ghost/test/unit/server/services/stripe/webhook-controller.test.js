@@ -82,7 +82,7 @@ describe('WebhookController', function () {
     deps.webhookManager.parseWebhook.resolves({
       type: 'charge.refunded',
       api_version: '2025-08-27.basil',
-      data: { object: { id: 'ch_1', payment_intent: 'pi_1' } },
+      data: { object: { id: 'ch_1', payment_intent: 'pi_1', refunded: true } },
     });
 
     await controller.handle(req, res);
@@ -101,7 +101,7 @@ describe('WebhookController', function () {
     deps.webhookManager.parseWebhook.resolves({
       type: 'charge.refunded',
       api_version: '2020-08-27',
-      data: { object: { id: 'ch_1', payment_intent: 'pi_1' } },
+      data: { object: { id: 'ch_1', payment_intent: 'pi_1', refunded: true } },
     });
 
     await controller.handle(req, res);
