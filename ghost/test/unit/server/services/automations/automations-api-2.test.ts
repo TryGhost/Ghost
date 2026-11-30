@@ -140,6 +140,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
@@ -154,7 +155,12 @@ describe('automations API', function () {
         domainEvents,
       });
 
-      await api.notify({ eventName: 'label_added', labelId: 'label', memberIds: ['member'] });
+      await api.notify({
+        eventName: 'label_added',
+        labelId: 'label',
+        memberIds: ['member'],
+        isBulk: false,
+      });
 
       expect(withTransaction).not.toHaveBeenCalled();
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
@@ -321,6 +327,7 @@ describe('automations API', function () {
           automation_action_revision_id: wait.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: new Date('2026-01-02T05:04:05Z'),
         },
         {
@@ -329,6 +336,7 @@ describe('automations API', function () {
           automation_action_revision_id: email.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: now,
         },
       ]);
@@ -353,9 +361,12 @@ describe('automations API', function () {
       },
     );
 
-    it.each(['member', 'admin', 'api', 'import', 'system'] as const)(
-      'enrolls labeled members from %s events',
-      async function (source) {
+    it.each([
+      { expectedPriority: 10, isBulk: false },
+      { expectedPriority: 20, isBulk: true },
+    ])(
+      'enrolls labeled members with priority $expectedPriority when isBulk=$isBulk',
+      async function ({ expectedPriority, isBulk }) {
         const members = [
           { id: 'member-1', email: 'first@example.com' },
           { id: 'member-2', email: 'second@example.com' },
@@ -379,6 +390,7 @@ describe('automations API', function () {
           eventName: 'label_added',
           labelId: 'label',
           memberIds: members.map(({ id }) => id),
+          isBulk,
         });
 
         expect(findAutomationMemberEnrollments).toHaveBeenCalledExactlyOnceWith(
@@ -412,6 +424,7 @@ describe('automations API', function () {
                 : email.automation_action_revision_id,
             created_at: now,
             updated_at: now,
+            priority: expectedPriority,
             ready_at:
               run.automation_id === wait.automation_id ? new Date('2026-01-02T05:04:05Z') : now,
           })),
@@ -434,6 +447,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: [],
+        isBulk: false,
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
@@ -453,6 +467,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);
@@ -469,6 +484,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);

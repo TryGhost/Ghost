@@ -2177,7 +2177,10 @@ describe('automations repository', function () {
       const action = await getActionByIndex(automation.id, 0);
       const run = await insertRun(automation.id);
       const readyAt = new Date('2024-01-01T00:00:00.000Z');
-      const stepRow = await insertStep(run.id, action.revision_id, { ready_at: readyAt });
+      const stepRow = await insertStep(run.id, action.revision_id, {
+        ready_at: readyAt,
+        priority: 20,
+      });
       const ruleRow = await knex('automation_trigger_rules')
         .where('automation_id', automation.id)
         .first();
@@ -2207,6 +2210,7 @@ describe('automations repository', function () {
           action_id: action.action_id,
           automation_action_revision_id: action.revision_id,
           ready_at: new Date(toRepositoryDateISOString(readyAt)),
+          priority: 20,
           step_attempts: 1,
           type: 'wait',
           wait_hours: 48,
@@ -2474,6 +2478,7 @@ describe('automations repository', function () {
       const run = await insertRun(automation.id);
       const stepRow = await insertStep(run.id, action.revision_id, {
         ready_at: new Date(Date.now() - 1000).toISOString(),
+        priority: 20,
       });
       const step = await getLockedStep(stepRow.id);
       const lockedStep = await getStepById(step.id);
@@ -2503,6 +2508,7 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_run_id, run.id);
       assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
       assert.equal(nextStep.status, 'pending');
+      assert.equal(nextStep.priority, 20);
       assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
 
