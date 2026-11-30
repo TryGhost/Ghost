@@ -6,7 +6,7 @@ const shared = require('../shared');
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 
-const bodyParser = require('body-parser');
+const { json } = require('express');
 const membersService = require('../../../server/services/members');
 const privateSiteAccess = require('../../../shared/private-site-access');
 
@@ -51,7 +51,8 @@ function checkCanReadComments(req, res, next) {
  */
 module.exports = function apiRoutes() {
   const router = express.Router('comment api');
-  router.use(bodyParser.json({ limit: '50mb' }));
+  // Comment HTML has no length limit of its own
+  router.use(json({ limit: '1mb' }));
   router.use(privateSiteAccess.loadSession);
 
   const publicCountsCache = shared.middleware.cacheControl('public', {

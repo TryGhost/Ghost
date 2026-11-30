@@ -464,9 +464,11 @@ module.exports = function apiRoutes() {
   router.get('/featurebase/token', mw.authAdminApi, http(api.featurebase.token));
 
   // ## Sessions
+  // Anonymous routes parse before their rate limiters, which key on the body
   // We don't need auth when creating a new session (logging in)
   router.post(
     '/session',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalBlock,
     shared.middleware.rateLimiting.userLogin,
     http(api.session.add),
@@ -474,11 +476,13 @@ module.exports = function apiRoutes() {
   router.delete('/session', mw.authAdminApi, http(api.session.delete));
   router.post(
     '/session/verify',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.sendVerificationCode,
     http(api.session.sendVerification),
   );
   router.put(
     '/session/verify',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.userVerification,
     http(api.session.verify),
   );
@@ -489,21 +493,27 @@ module.exports = function apiRoutes() {
   // ## Authentication
   router.post(
     '/authentication/password_reset',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalReset,
     shared.middleware.rateLimiting.userReset,
     http(api.authentication.generateResetToken),
   );
   router.put(
     '/authentication/password_reset',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalBlock,
     // Better Auth sets its own session cookie in the controller, which can't
     // check the origin as the legacy session does
     ...(isBetterAuth ? [betterAuthAdminOrigin()] : [auth.session.initSession]),
     http(api.authentication.resetPassword),
   );
-  router.post('/authentication/invitation', http(api.authentication.acceptInvitation));
+  router.post(
+    '/authentication/invitation',
+    mw.parseAnonymousBody,
+    http(api.authentication.acceptInvitation),
+  );
   router.get('/authentication/invitation', http(api.authentication.isInvitation));
-  router.post('/authentication/setup', http(api.authentication.setup));
+  router.post('/authentication/setup', mw.parseAnonymousBody, http(api.authentication.setup));
   router.put('/authentication/setup', mw.authAdminApi, http(api.authentication.updateSetup));
   router.get('/authentication/setup', http(api.authentication.isSetup));
   router.post('/authentication/reset', mw.authAdminApi, http(api.authentication.reset));

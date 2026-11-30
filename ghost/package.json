@@ -146,7 +146,6 @@
     "@x402/hono": "catalog:",
     "archiver": "8.0.0",
     "better-auth": "catalog:",
-    "body-parser": "catalog:",
     "bookshelf": "1.2.0",
     "bookshelf-relations": "3.0.0",
     "bson-objectid": "catalog:",
