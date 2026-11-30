@@ -417,7 +417,7 @@ export class DragDropHandler {
 
         const isLeavingContainer = this._currentOverContainerElem && overContainerElem !== this._currentOverContainerElem;
         const isLeavingDroppable = this._currentOverDroppableElem && overDroppableElem !== this._currentOverDroppableElem;
-        const isOverContainer = overContainerElem && overContainerElem !== this._currentOverContainer?.element;
+        const isOverContainer = Boolean(overContainerElem);
 
         if (isLeavingContainer) {
             this._currentOverContainer?.onDragLeaveContainer(draggableInfo);
