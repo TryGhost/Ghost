@@ -12,6 +12,7 @@ import {useKoenigSelectedCardContext} from '../context/KoenigSelectedCardContext
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 import type {DraggableInfo} from '../utils/draggable/ScrollHandler';
+import type {DroppablePosition, IndicatorPosition} from '../utils/draggable/DragDropContainer';
 import type {LexicalEditor} from 'lexical';
 
 interface DragDropContainer {
@@ -65,6 +66,10 @@ function useDragDropReorder(editor: LexicalEditor) {
 
 
     const createCardDragElement = React.useRef((draggableInfo: DraggableInfo) => {
+        if (draggableInfo.type !== 'card') {
+            return;
+        }
+
         const {cardName, Icon} = draggableInfo;
 
         if (!cardName || cardName === 'image' || !Icon) {
@@ -101,7 +106,7 @@ function useDragDropReorder(editor: LexicalEditor) {
         return ghost;
     });
 
-    const getDropIndicatorPosition = React.useRef((draggableInfo: DraggableInfo, droppableElem: Element, position: string) => {
+    const getDropIndicatorPosition = React.useRef((draggableInfo: DraggableInfo, droppableElem: Element, position: DroppablePosition): IndicatorPosition | false => {
         const droppables = Array.from(editor.getRootElement()?.querySelectorAll<HTMLElement>(':scope > *') ?? []);
         const droppableIndex = droppables.indexOf(droppableElem as HTMLElement);
         const draggableIndex = draggableInfo.element ? droppables.indexOf(draggableInfo.element) : -1;
@@ -127,7 +132,7 @@ function useDragDropReorder(editor: LexicalEditor) {
             }
 
             return {
-                direction: 'vertical' as const,
+                direction: 'vertical',
                 position: position.match(/top/) ? 'top' : 'bottom',
                 beforeElems,
                 afterElems,
@@ -147,12 +152,12 @@ function useDragDropReorder(editor: LexicalEditor) {
         const draggableIndex = draggableInfo.element ? droppables.indexOf(draggableInfo.element) : -1;
 
         if (isCardDropAllowed(draggableIndex, draggableInfo.insertIndex ?? 0)) {
-            let returnValue;
+            let returnValue = false;
 
             editor.update(() => {
                 // change card order on card drops
                 if (draggableInfo.type === 'card') {
-                    const draggedNode = $getNodeByKey(draggableInfo.nodeKey as string);
+                    const draggedNode = $getNodeByKey(draggableInfo.nodeKey);
                     if (!draggedNode) {
                         return;
                     }
@@ -180,7 +185,7 @@ function useDragDropReorder(editor: LexicalEditor) {
                 // insert new image node on image drops
                 if (draggableInfo.type === 'image') {
                     const targetNode = $getNearestNodeFromDOMNode(droppables[draggableInfo.insertIndex ?? 0] as Node);
-                    const imageNode = $createImageNode((draggableInfo.dataset as Record<string, unknown>) ?? {});
+                    const imageNode = $createImageNode(draggableInfo.dataset);
                     targetNode?.insertBefore(imageNode);
 
                     // select the newly inserted image card
@@ -195,6 +200,8 @@ function useDragDropReorder(editor: LexicalEditor) {
 
             return returnValue;
         }
+
+        return false;
     });
 
     // a card can be dropped into another card which means we need to remove the original
