@@ -15,17 +15,7 @@ export const permissions = {
   content_import: ['import_content'],
   mail: ['send'],
   notification: ['browse', 'add', 'destroy'],
-  post: [
-    'browse',
-    'read',
-    'edit',
-    'add',
-    'destroy',
-    'publish',
-    'read_stats',
-    'export',
-    'bulk_destroy',
-  ],
+  post: ['browse', 'read', 'edit', 'add', 'destroy', 'publish'],
   setting: ['browse', 'read', 'edit'],
   segment: ['browse', 'read', 'add', 'edit', 'destroy'],
   slug: ['generate'],
@@ -124,7 +114,7 @@ export const rolePermissions = {
   'DB Backup Integration': {
     db: 'all',
     member: ['browse'],
-    post: ['browse', 'export'],
+    post: ['browse'],
   },
   'Scheduler Integration': {
     post: ['publish'],
@@ -223,7 +213,7 @@ export const rolePermissions = {
     identity: ['read'],
   },
   Author: {
-    post: ['browse', 'read', 'edit', 'add', 'destroy', 'read_stats', 'export'],
+    post: ['browse', 'read', 'edit', 'add', 'destroy'],
     setting: ['browse', 'read'],
     segment: ['browse', 'read'],
     slug: 'all',
@@ -243,7 +233,7 @@ export const rolePermissions = {
     identity: ['read'],
   },
   Contributor: {
-    post: ['browse', 'read', 'edit', 'add', 'destroy', 'read_stats', 'export'],
+    post: ['browse', 'read', 'edit', 'add', 'destroy'],
     setting: ['browse', 'read'],
     segment: ['browse', 'read'],
     slug: 'all',

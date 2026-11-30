@@ -883,11 +883,11 @@ describe('User API: permission includes', function () {
   // Pinned separately from the role map so that a change to the map, or to
   // where the API reads permissions from, has to update this too.
   const PERMISSION_COUNTS = {
-    Administrator: 155,
-    Editor: 61,
-    Author: 37,
-    Contributor: 28,
-    'Super Editor': 81,
+    Administrator: 152,
+    Editor: 58,
+    Author: 35,
+    Contributor: 26,
+    'Super Editor': 78,
   };
 
   const PERMISSION_KEYS = ['action_type', 'object_id', 'object_type'];
