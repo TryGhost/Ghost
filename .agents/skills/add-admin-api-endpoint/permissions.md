@@ -672,7 +672,7 @@ Common roles you can assign permissions to:
 
 ### Permission Naming Conventions
 
-- **action**: The API method in snake_case - `browse`, `read`, `edit`, `export_content`
+- **action**: The API method in snake_case - `browse`, `read`, `edit`, `export_content`. A `method` set in the endpoint's `permissions` replaces it, as `importCSV` checks `import_content`
 - **object**: Singular form of `docName` - `automated_email` (not `automated_emails`)
 
 ### Restricting to Administrators Only
