@@ -141,6 +141,11 @@ const sameTheme = (a: Theme | undefined, b: Theme) =>
  * Path, theme and layout changes are passed between Admin and the app once each. The session never
  * sends the app a value it already has, whether the app sent it to Admin or Admin sent it to the
  * app, even while Admin is still catching up with routes the app has since left.
+ *
+ * A multi-page app's page loads a new document for each route, so Admin can send its path to a
+ * document that has gone, or have no document to send it to. The next document then loads the
+ * route Admin has since left, and reports it as it starts. While a path Admin sent has no answer,
+ * the session sends the next document Admin's path instead of following it there.
  */
 export function createAppFrameSession(options: AppFrameSessionOptions): AppFrameSession {
   let state: AppFrameState = { status: 'loading', attempt: 0, startedAt: new Date() };
@@ -164,6 +169,10 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
   // left. A location created for one of these entries means Admin is catching up, not navigating by
   // itself.
   let following: { path: string; move: number }[] = [];
+  // The latest path Admin sent the app, until a page answers it, and whether the document now
+  // starting connected before one did.
+  let unanswered: object | undefined;
+  let behind = false;
 
   const update = (next: Partial<AppFrameState>) => {
     state = { ...state, ...next };
@@ -183,6 +192,8 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
 
   const restart = () => {
     detach();
+    // The new frame loads Admin's current path.
+    unanswered = undefined;
     update({
       ...WITHOUT_PAGE,
       status: 'loading',
@@ -194,6 +205,7 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
   const started = () => {
     window.clearTimeout(timer);
     documentStartedAt = Date.now();
+    behind = false;
     update({ status: 'ready' });
   };
 
@@ -219,6 +231,18 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
     return true;
   };
 
+  /** Sends the app Admin's path, which the app is not on. */
+  const sendPath = (path: string) => {
+    appPath = path;
+    const send = {};
+    unanswered = send;
+    void host?.pathChanged(path).then((answered) => {
+      if (answered && unanswered === send) {
+        unanswered = undefined;
+      }
+    });
+  };
+
   /** Reloads the page because of something the page did, unless it keeps doing it. */
   const restartOnItsOwn = () => {
     if (documentEnded(true)) {
@@ -240,12 +264,22 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
         // A new page starts at Admin's current path. It doesn't know about routes Admin is still
         // navigating to.
         following = [];
+        behind = unanswered !== undefined;
+        unanswered = undefined;
         return context;
       },
       fetchAdminApi: options.fetchAdminApi,
       handlers: {
         titleChanged: (title) => update({ title }),
         pathChanged: (next, move) => {
+          if (behind) {
+            behind = false;
+            // The SDK reports the route its document loaded as it starts, which Admin has left.
+            if (move === 'replace' && adminPath !== undefined && next !== adminPath) {
+              sendPath(adminPath);
+              return adminPath;
+            }
+          }
           // Where Admin is going if it's still following the app, or where Admin is otherwise.
           if (next === (following.at(-1)?.path ?? adminPath)) {
             appPath = next;
@@ -257,8 +291,7 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
             appPath = next;
           } else if (adminPath !== undefined) {
             // Admin stays where it is for now, and the app is sent Admin's path.
-            appPath = adminPath;
-            host?.pathChanged(adminPath);
+            sendPath(adminPath);
           }
           // The app's path as Admin now has it, which the page stores as its current path.
           return appPath ?? next;
@@ -353,9 +386,9 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
         return;
       }
       following = [];
-      if (host?.connected && appPath !== path) {
-        appPath = path;
-        host.pathChanged(path);
+      // The frame's first document is given Admin's path in its context.
+      if (appPath !== undefined && appPath !== path) {
+        sendPath(path);
       }
     },
     themeChanged: (theme) => {

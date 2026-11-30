@@ -728,6 +728,191 @@ describe('createAppFrameSession', () => {
     );
   });
 
+  describe('a multi-page app, whose page loads a new document for each route', () => {
+    /**
+     * Replaces the frame's document with one at `address`, which reports that address as it
+     * starts if Admin's path differs, as the SDK does. The replaced document answers nothing.
+     */
+    function loadDocument(frame: FakeFrame, address: string) {
+      const previous = frame.navigate();
+      previous.app.pathChanged.mockImplementation(() => new Promise(() => {}));
+      frame.app.start.mockImplementation(async ({ path }) => {
+        if (path !== address) {
+          await frame.host.pathChanged(address, 'replace');
+        }
+      });
+    }
+
+    it('keeps Admin where the publisher went back to while the page loads the previous route', async () => {
+      admin.context = context({ path: '/episodes/12' });
+      const frame = await started();
+
+      // The publisher goes back, and the page loads that route.
+      admin.context = context({ path: '/episodes' });
+      session.pathChanged('/episodes');
+      await vi.waitFor(() =>
+        expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/episodes'),
+      );
+      loadDocument(frame, '/episodes');
+      // The publisher goes back again before the new document connects.
+      admin.context = context({ path: '/' });
+      session.pathChanged('/');
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+      await settle();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/');
+    });
+
+    it('keeps Admin where the publisher went back to when the page answers only the first of two moves', async () => {
+      admin.context = context({ path: '/episodes/12' });
+      const frame = await started();
+      let answerFirst!: () => void;
+      frame.app.pathChanged.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            answerFirst = resolve;
+          }),
+      );
+      frame.app.pathChanged.mockImplementationOnce(() => new Promise(() => {}));
+
+      admin.context = context({ path: '/episodes' });
+      session.pathChanged('/episodes');
+      admin.context = context({ path: '/' });
+      session.pathChanged('/');
+      await vi.waitFor(() => expect(frame.app.pathChanged).toHaveBeenCalledTimes(2));
+      answerFirst();
+      await settle();
+      loadDocument(frame, '/episodes');
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+      await settle();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/');
+    });
+
+    it('keeps Admin where the publisher went back to while the page loads a link', async () => {
+      const frame = await started();
+      // The page reports a link's route before it loads it.
+      await frame.host.pathChanged('/episodes', 'push');
+      admin.context = context({ path: '/episodes' });
+      session.pathChanged('/episodes', moveOf(0));
+      loadDocument(frame, '/episodes');
+
+      // The publisher goes back before the new document connects.
+      admin.context = context({ path: '/' });
+      session.pathChanged('/');
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+      await settle();
+
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/');
+    });
+
+    it('follows a form’s result after the page answered where the publisher went back to', async () => {
+      admin.context = context({ path: '/episodes/12' });
+      const frame = await started();
+      admin.context = context({ path: '/episodes' });
+      session.pathChanged('/episodes');
+      await vi.waitFor(() =>
+        expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/episodes'),
+      );
+      await settle();
+
+      loadDocument(frame, '/episodes/saved');
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/episodes/saved', {
+        replace: true,
+        move: moveOf(0),
+      });
+      expect(frame.app.pathChanged).not.toHaveBeenCalled();
+    });
+
+    /** The publisher goes back to `path` while the frame has no document to tell. */
+    function goBackUnheard(frame: FakeFrame, path: string) {
+      frame.navigate();
+      admin.context = context({ path });
+      session.pathChanged(path);
+    }
+
+    it('follows a redirect the page makes once it has started where the publisher went back to', async () => {
+      admin.context = context({ path: '/episodes' });
+      const frame = await started();
+      goBackUnheard(frame, '/');
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+
+      await frame.host.pathChanged('/welcome', 'replace');
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/welcome', {
+        replace: true,
+        move: moveOf(0),
+      });
+      expect(frame.app.pathChanged).not.toHaveBeenCalled();
+    });
+
+    it('follows a link the publisher presses as the new document starts', async () => {
+      admin.context = context({ path: '/episodes' });
+      const frame = await started();
+      goBackUnheard(frame, '/');
+      frame.app.start.mockImplementation(async () => {
+        await frame.host.pathChanged('/episodes/12', 'push');
+      });
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/episodes/12', {
+        replace: false,
+        move: moveOf(0),
+      });
+      expect(frame.app.pathChanged).not.toHaveBeenCalled();
+    });
+
+    it('sends the page’s own route once when the publisher moves there as the document starts', async () => {
+      admin.context = context({ path: '/episodes/12' });
+      const frame = await started();
+      goBackUnheard(frame, '/');
+      frame.app.start.mockImplementation(async () => {
+        admin.context = context({ path: '/episodes' });
+        session.pathChanged('/episodes');
+        await frame.host.pathChanged('/episodes', 'replace');
+      });
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+      await settle();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(frame.app.pathChanged).toHaveBeenCalledExactlyOnceWith('/episodes');
+    });
+
+    it('follows where the page’s first document ends up once the page is reloaded', async () => {
+      admin.context = context({ path: '/episodes' });
+      const old = await started();
+      goBackUnheard(old, '/');
+      session.attach(null);
+      session.restart();
+
+      const frame = fakeFrame();
+      frame.app.start.mockImplementation(async () => {
+        await frame.host.pathChanged('/welcome', 'replace');
+      });
+      session.attach(frame.element);
+      frame.hello();
+      await vi.waitFor(() => expect(session.getState().status).toBe('ready'));
+
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/welcome', {
+        replace: true,
+        move: moveOf(0),
+      });
+      expect(frame.app.pathChanged).not.toHaveBeenCalled();
+    });
+  });
+
   it('sends the app Admin’s path when Admin doesn’t follow it', async () => {
     const frame = await started();
     // The publisher is leaving the app.
