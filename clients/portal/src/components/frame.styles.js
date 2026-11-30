@@ -688,7 +688,6 @@ html[dir="rtl"] .gh-portal-logout-container {
     display: flex;
     justify-content: center;
     flex: 44px 0 0;
-    padding-top: 6px;
 }
 
 .gh-portal-lock-icon {
@@ -814,7 +813,6 @@ html[dir="rtl"] .gh-portal-list-detail p {
 }
 
 .gh-portal-list-toggle-wrapper {
-    align-items: flex-start !important;
     justify-content: space-between;
 }
 
