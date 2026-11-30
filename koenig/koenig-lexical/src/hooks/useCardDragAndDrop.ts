@@ -4,6 +4,11 @@ import type {DragDropContainerHandle} from '../utils/draggable/DragDropHandler';
 import type {DraggableInfo, DraggableInfoSeed} from '../utils/draggable/ScrollHandler';
 import type {IndicatorPosition} from '../utils/draggable/DragDropContainer';
 
+export interface DragAndDropHandle {
+    setRef: (element: HTMLElement | null) => void;
+    isDraggedOver: boolean;
+}
+
 interface UseCardDragAndDropOptions {
     enabled?: boolean;
     canDrop: (draggableInfo: DraggableInfo) => boolean;
@@ -24,7 +29,7 @@ export default function useCardDragAndDrop({
     getIndicatorPosition,
     draggableSelector,
     droppableSelector
-}: UseCardDragAndDropOptions) {
+}: UseCardDragAndDropOptions): DragAndDropHandle {
     const koenig = React.useContext(KoenigComposerContext);
 
     const [containerRef, setContainerRef] = React.useState<HTMLElement | null>(null);
