@@ -13,7 +13,7 @@ const requireRoot = createRequire(path.join(root, 'package.json'));
 const binary = path.join(path.dirname(requireRoot.resolve('oxlint/package.json')), 'bin/oxlint');
 const config = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'));
 const ruleName = 'ghost/service-root-shape';
-const helperImport = '../../../kernel/define-service';
+const helperImport = '../../../support/define-service';
 const prefix = `import { defineService } from '${helperImport}';\n`;
 const factory = `defineService('Example', () => ({}))`;
 
@@ -88,6 +88,14 @@ const valid = [
     `const extras = { isAvailable, actingContext }; const root = defineService('Example', create, extras); export default root;`,
   ],
   ['inline extras', `export default defineService('Example', create, { scheduleCheckJob });`],
+  [
+    'lifecycle hooks',
+    `export default defineService('Example', { create: () => new Service(), start: (service) => service.listen(), stop: (service) => service.close() });`,
+  ],
+  [
+    'lifecycle hooks with extras',
+    `export default defineService('Example', { create, start, stop }, { scheduleCheckJob });`,
+  ],
   ['initializer alias', `const first = ${factory}; const second = first; export default second;`],
   [
     'shadowed root',
@@ -114,7 +122,7 @@ for (const [name, code] of valid) {
   });
 }
 
-test('accepts an aliased kernel import', () => {
+test('accepts an aliased support import', () => {
   const result = lint(
     `import { defineService as managed } from '${helperImport}'; export default managed('Example', create);`,
   );
@@ -329,7 +337,7 @@ test('does not enforce the root shape on legacy roots or implementation files', 
     'ghost/core/server/services/app-installations/implementation.ts',
     'ghost/core/server/services/app-installations/nested/index.ts',
     'ghost/test/example.ts',
-    'apps/admin/example.ts',
+    'clients/admin/example.ts',
   ]) {
     assert.equal(lint('export const ordinary = true;', filename).status, 0, filename);
   }
@@ -369,7 +377,7 @@ test('fails instead of skipping roots when the legacy service inventory cannot b
   }
 });
 
-test('configures the rule for every service root with the kernel helper', () => {
+test('configures the rule for every service root with the support helper', () => {
   const overrides = config.overrides.filter(
     (override: { rules: Record<string, unknown> }) => override.rules[ruleName],
   );
@@ -383,7 +391,7 @@ test('configures the rule for every service root with the kernel helper', () => 
   assert.equal(
     settings[1].helperImport,
     path
-      .relative('ghost/core/server/services/example', 'ghost/core/kernel/define-service')
+      .relative('ghost/core/server/services/example', 'ghost/core/support/define-service')
       .split(path.sep)
       .join('/'),
   );

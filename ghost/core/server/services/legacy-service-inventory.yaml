@@ -2,6 +2,7 @@
 # Every service check applies to every service that is not listed under `services`.
 # That list only shrinks: migrating a service deletes its entry.
 # `followUps` records what is still open for services that already use defineService.
+# `knownBugs` records bugs found while auditing or migrating a service, until they are fixed.
 # Entry points are relative to this directory; evidence paths are relative to ghost.
 # An unverified facet is an open audit question, not an empty/no-op contract.
 services:
@@ -210,7 +211,7 @@ services:
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/adapter-manager/index.ts
-        - core/kernel/adapter-manager/adapter-manager.ts
+        - core/support/adapter-manager/adapter-manager.ts
         - core/server/lib/image/index.js
         - core/server/services/post-scheduling/index.ts
         - core/boot.js
@@ -228,11 +229,11 @@ services:
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/adapter-manager/index.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/services/adapter-manager/adapter-paths.ts
           - core/server/services/adapter-manager/base-classes.ts
-          - core/kernel/adapter-manager/loader.ts
-          - core/kernel/adapter-manager/options.ts
+          - core/support/adapter-manager/loader.ts
+          - core/support/adapter-manager/options.ts
           - core/server/services/adapter-manager/config.ts
           - bin/validate-adapters.ts
           - core/server/lib/image/index.js
@@ -241,7 +242,7 @@ services:
       - adapter-manager/index.ts
     notes: >-
       Split in progress. The reusable loading, validation and instance-management machinery
-      now lives in core/kernel/adapter-manager and takes its configuration through an
+      now lives in core/support/adapter-manager and takes its configuration through an
       explicit getConfig callback, so it imports nothing from the application. This
       directory holds only Ghost's composition: the base-class registry, search paths, the
       legacy scheduling/storage normalization, import-storage isolation and content-path
@@ -264,8 +265,8 @@ services:
           CLI. There is no manager shutdown or disposal API.
         sources:
           - core/server/services/adapter-manager/index.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/kernel/adapter-manager/types.ts
+          - core/support/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/types.ts
           - bin/validate-adapters.ts
         tests:
           - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
@@ -282,14 +283,14 @@ services:
           or configured adapters.
         sources:
           - core/server/services/adapter-manager/index.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/services/adapter-manager/adapter-paths.ts
           - core/server/services/adapter-manager/base-classes.ts
-          - core/kernel/adapter-manager/loader.ts
+          - core/support/adapter-manager/loader.ts
           - core/server/services/adapter-manager/config.ts
           - bin/validate-adapters.ts
         tests:
-          - test/unit/kernel/adapter-manager/adapter-manager.test.ts
+          - test/unit/support/adapter-manager/adapter-manager.test.ts
           - test/unit/server/services/adapter-manager/base-classes.test.ts
           - test/unit/server/services/adapter-manager/adapter-paths.test.ts
       consumers:
@@ -307,8 +308,8 @@ services:
           - core/boot.js
           - core/server/lib/image/index.js
           - core/server/lib/lexical.js
-          - core/server/lib/mobiledoc.js
-          - core/server/api/endpoints/authentication.js
+          - core/server/lib/mobiledoc.ts
+          - core/server/api/endpoints/authentication.ts
           - core/server/api/endpoints/images.js
           - core/server/api/endpoints/media.js
           - core/server/api/endpoints/files.js
@@ -321,11 +322,11 @@ services:
           - core/server/services/tags-public/index.ts
           - core/server/services/link-redirection/index.ts
           - core/server/services/post-scheduling/index.ts
-          - core/server/auth/session/index.js
+          - core/server/auth/session/index.ts
           - core/server/services/route-settings/index.js
           - core/server/services/custom-redirects/index.js
           - core/server/services/media-inliner/index.ts
-          - core/server/services/oembed/service.js
+          - core/server/services/oembed/index.ts
           - core/server/services/jobs-service/index.ts
           - core/server/services/members/import-export/index.ts
           - core/server/services/content-import/index.ts
@@ -347,13 +348,13 @@ services:
           guard and import-time consumers can construct adapters independently of validation.
         sources:
           - core/boot.js
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/kernel/adapter-manager/options.ts
+          - core/support/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/options.ts
           - core/server/services/post-scheduling/index.ts
-          - core/server/api/endpoints/authentication.js
+          - core/server/api/endpoints/authentication.ts
           - core/server/lib/image/index.js
         tests:
-          - test/unit/kernel/adapter-manager/adapter-manager.test.ts
+          - test/unit/support/adapter-manager/adapter-manager.test.ts
           - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
       lifetime:
         summary: >-
@@ -365,13 +366,13 @@ services:
           Conditional S3 route-store integration tests clear the cache before rereading settings;
           they do not establish replacement of retained consumers or cleanup.
         sources:
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/lib/image/index.js
           - core/server/services/jobs-service/index.ts
-          - core/server/adapters/lib/redis/redis-store-factory.js
+          - core/server/adapters/lib/redis/redis-store-factory.ts
           - core/server/ghost-server.ts
         tests:
-          - test/unit/kernel/adapter-manager/adapter-manager.test.ts
+          - test/unit/support/adapter-manager/adapter-manager.test.ts
           - test/integration/adapters/route-settings/adapter-manager-wiring.test.ts
           - test/unit/server/adapters/lib/redis/redis-store-factory.test.ts
       configuration:
@@ -385,14 +386,14 @@ services:
           config mutation; they establish neither production hot reload nor changed options
           reaching an already retained adapter.
         sources:
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/services/adapter-manager/adapter-paths.ts
-          - core/kernel/adapter-manager/options.ts
+          - core/support/adapter-manager/options.ts
           - core/server/services/adapter-manager/config.ts
           - core/shared/config/defaults.json
         tests:
-          - test/unit/kernel/adapter-manager/adapter-manager.test.ts
-          - test/unit/kernel/adapter-manager/options.test.ts
+          - test/unit/support/adapter-manager/adapter-manager.test.ts
+          - test/unit/support/adapter-manager/options.test.ts
           - test/unit/server/services/adapter-manager/config.test.ts
           - test/unit/server/services/adapter-manager/adapter-paths.test.ts
           - test/integration/adapters/storage/imports-storage-config.test.ts
@@ -406,12 +407,12 @@ services:
           owns backend shutdown through GhostServer cleanup. clearCache invokes none of these
           owners and cannot drain active consumers or release custom-adapter resources.
         sources:
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/kernel/adapter-manager/types.ts
+          - core/support/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/types.ts
           - core/server/adapters/cache/MemoryCache.js
           - core/server/adapters/cache/AdapterCacheMemoryTTL.js
-          - core/server/adapters/lib/redis/AdapterCacheRedis.js
-          - core/server/adapters/lib/redis/redis-store-factory.js
+          - core/server/adapters/lib/redis/AdapterCacheRedis.ts
+          - core/server/adapters/lib/redis/redis-store-factory.ts
           - core/server/adapters/storage/LocalStorageBase.ts
           - core/server/adapters/storage/S3Storage.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
@@ -434,12 +435,12 @@ services:
           Static validation is synchronous and not awaited. No failed-init guard, rollback or
           manager retry exists; later calls retry uncached work using current config.
         sources:
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/kernel/adapter-manager/loader.ts
+          - core/support/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/loader.ts
           - core/server/services/adapter-manager/config.ts
-          - core/kernel/adapter-manager/types.ts
+          - core/support/adapter-manager/types.ts
         tests:
-          - test/unit/kernel/adapter-manager/adapter-manager.test.ts
+          - test/unit/support/adapter-manager/adapter-manager.test.ts
           - test/unit/server/services/adapter-manager/adapter-paths.test.ts
           - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
     unverified: []
@@ -507,7 +508,7 @@ services:
             configuration-read timing.
           - >-
             Wire scheduler helpers, logging and timer utilities at the root and use the existing
-            kernel clock for legacy Moment operations.
+            Support clock for legacy Moment operations.
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/automations/index.ts
@@ -1120,7 +1121,7 @@ services:
           - core/server/services/custom-redirects/index.js
           - core/server/services/custom-redirects/redirects-service.ts
           - core/server/services/adapter-manager/index.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/boot.js
         tests: []
       consumers:
@@ -1199,7 +1200,7 @@ services:
           - core/server/web/shared/dynamic-redirect-manager.js
           - core/shared/url-utils.ts
           - core/shared/config/validated.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/adapters/redirects/FileStore.ts
           - core/server/adapters/redirects/S3RedirectsStore.ts
         tests:
@@ -1330,7 +1331,7 @@ services:
     notes: >-
       Planned split and relocation out of services: the configured Ghost sender-policy
       service belongs in shared; construction and live settings wiring belong in boot.
-      Mailbox parsing and formatting belong in an ordinary library, not kernel, while
+      Mailbox parsing and formatting belong in an ordinary library, not Support, while
       delivery compatibility rules belong with sending. Mailbox mechanics now live in
       @tryghost/parse-email-address/mailbox; core/server/lib/mail/format-address-for-delivery.ts
       preserves delivery formatting for existing string-valued callers. The removed private
@@ -1619,9 +1620,9 @@ services:
       consumers:
         summary: >-
           Boot passes the three wrappers to jobs handlers that retain them and return startFetch
-          in separate two-slot queues. Background boot schedules all three; newsletter sends,
-          automation sends and accepted gift deliveries request their own schedule with the
-          recent-send lookup bypass. The Admin emails endpoint reads current newsletter service
+          in separate two-slot queues. Background boot schedules all three with one scheduler
+          call; newsletter sends, automation sends and accepted gift deliveries request their
+          own schedule with the recent-send lookup bypass. The Admin emails endpoint reads current newsletter service
           status and requests backfill/cancel via root getters. Booted-backend integration tests
           dispatch each job with Mailgun fetching stubbed, assert recipient/outcome and selected
           aggregate writes, its cursor progress and unchanged sibling cursor rows. Automation
@@ -1647,13 +1648,15 @@ services:
         summary: >-
           Boot initializes analytics synchronously after constructing gifts and invoking
           members.init earlier in the service group, then registers handlers and starts jobs. Analytics init
-          itself is not feature-gated. Background scheduling starts after server readiness,
-          skips test environments and uses allSettled so individual scheduling failures are
-          logged without suppressing later background services. Scheduler registration requires
+          itself is not feature-gated. Background boot makes one scheduler call after server
+          readiness and skips test environments. The scheduler settles all three registrations
+          and logs each failure; boot isolates the call, so an unexpected failure is logged
+          without suppressing later background services. Scheduler registration requires
           both enable flags and recent eligible sends, unless its caller bypasses that lookup.
           Boot VM tests use mocked collaborators: they assert initializer invocation ordering
-          and continuation after two scheduling failures; separate held-promise cases prove
-          waits for Stripe, async peer initializers and jobs startup. Separate VM cases cover
+          and continuation after the scheduling call rejects or throws; scheduler units assert
+          two failed registrations are logged while the third still schedules. Held-promise
+          cases prove waits for Stripe, async peer initializers and jobs startup. Separate VM cases cover
           selected environment/recovery barriers without asserting analytics schedule calls;
           scheduler units establish those gates. Real-boot HTTP remains ready while controlled
           newsletter recovery is held, with analytics scheduling disabled in that test. These
@@ -2324,7 +2327,7 @@ services:
           - core/server/services/email-suppression-list/service.js
           - core/server/services/email-suppression-list/mailgun-email-suppression-list.js
           - core/server/models/suppression.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/integration/services/mailgun-email-suppression-list.test.js
           - test/unit/server/services/email-suppression-list/mailgun-email-suppression-list.test.ts
@@ -2533,8 +2536,9 @@ services:
           - core/server/services/members/import-export/import/importer.ts
           - core/server/services/stripe/service.js
           - core/server/services/stripe/stripe-service.js
-          - core/server/services/stripe/services/webhook/checkout-session-event-service.js
-          - core/server/services/stripe/services/webhook/charge-refunded-event-service.js
+          - core/server/services/stripe/webhook/webhook-event.ts
+          - core/server/services/stripe/services/webhook/gift-checkout.ts
+          - core/server/services/stripe/services/webhook/refund.ts
           - core/server/api/endpoints/gifts-members.js
           - core/server/api/endpoints/gifts.js
           - core/server/web/gift-preview/controller.js
@@ -2661,7 +2665,7 @@ services:
           - core/server/services/gifts/gift-bookshelf-repository.ts
           - core/server/services/gifts/gift-email-service.ts
           - core/server/services/gifts/index.ts
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/unit/server/services/gifts/gift-service-interface.test.ts
           - test/unit/server/services/gifts/gift-service.test.ts
@@ -2942,9 +2946,9 @@ services:
       - jobs-service/register-job-handlers.ts
     notes: >-
       Planned split and relocation out of services: generic scheduling, dispatch, execution
-      and outbox machinery belong in kernel; application configuration, registration and
+      and outbox machinery belong in Support; application configuration, registration and
       activation belong in boot; job definitions and handlers belong with their owning
-      services. The kernel boundary must exclude Ghost's config/schema imports and concrete
+      services. The Support boundary must exclude Ghost's config/schema imports and concrete
       database wiring, including outbox availability checks and the jobs_outbox mapping. No
       source has moved. Reassess initialization after separating ownership rather than
       migrating this root in place. Preserve the retained process instance, per-boot handler
@@ -3198,8 +3202,8 @@ services:
           - core/server/models/invite.js
           - core/server/models/integration.js
           - core/server/data/importer/importers/data/users-importer.js
-          - core/server/auth/api-key/admin.js
-          - core/server/auth/api-key/content.js
+          - core/server/auth/api-key/admin.ts
+          - core/server/auth/api-key/content.ts
           - core/server/services/webhooks/index.js
           - core/server/services/webhooks/webhook-trigger.js
           - core/server/services/newsletters/index.ts
@@ -3215,7 +3219,7 @@ services:
           - core/server/api/endpoints/utils/validators/input/files.ts
           - core/server/api/endpoints/utils/validators/input/media.ts
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/custom-fields.ts
+          - core/server/services/members-metafields/custom-fields/namespace.ts
         tests:
           - test/e2e-api/admin/host-limits.test.ts
           - test/e2e-api/admin/member-custom-fields.test.ts
@@ -3314,7 +3318,7 @@ services:
         sources:
           - core/server/services/limits.ts
           - core/server/services/webhooks/webhook-trigger.js
-          - core/server/auth/api-key/content.js
+          - core/server/auth/api-key/content.ts
           - core/server/api/endpoints/newsletters.js
           - core/server/api/endpoints/settings.js
         tests:
@@ -3577,7 +3581,7 @@ services:
           - core/server/services/link-tracking/link-click-repository.js
           - core/server/services/link-tracking/post-link-repository.js
           - core/server/services/link-redirection/link-redirects-service.js
-          - core/server/lib/link-replacer.js
+          - core/server/lib/link-replacer.ts
           - core/server/models/base/plugins/bulk-operations.js
           - package.json
         tests:
@@ -3827,7 +3831,7 @@ services:
           - core/server/services/machine-payments/stripe/payment-recorder.ts
           - core/server/services/machine-payments/events/machine-payment-event-repository.ts
           - core/server/models/machine-payment-event.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
           - core/server/data/exporter/table-lists.js
           - core/boot.js
         tests:
@@ -4025,7 +4029,7 @@ services:
           - core/server/web/members/app.js
           - core/server/web/members/account/routes.ts
           - core/server/web/comments/routes.js
-          - core/server/auth/members/index.js
+          - core/server/auth/members/index.ts
           - core/server/services/stripe/stripe-service.js
           - core/server/services/gifts/index.ts
           - core/server/services/members-events/index.js
@@ -4160,7 +4164,6 @@ services:
           - core/server/services/members/single-use-token-provider.js
           - core/server/services/members/members-api/repositories/member-repository.js
           - core/server/lib/after-commit.ts
-          - core/server/services/members/members-api/services/geolocation-service.js
           - core/server/services/members/import-export/import/importer.ts
           - core/server/services/members/import-export/import/spool.ts
           - core/server/services/members/import-export/csv/parse.ts
@@ -4265,7 +4268,7 @@ services:
         wraps callbacks without exposing a disposer. Establish a removable subscription
         boundary before promising cleanup and retry after partial registration. Preserve the
         live members-API getter, optional click listener and existing cache identity; this
-        is dependency ownership work rather than a need for kernel cleanup hooks.
+        is dependency ownership work rather than a need for Support cleanup hooks.
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/members-events/index.js
@@ -4293,7 +4296,7 @@ services:
           - core/server/services/members-events/index.js
           - core/server/services/members-events/last-seen-at-updater.js
           - core/server/services/members-events/last-seen-at-cache.js
-          - core/kernel/clock.ts
+          - core/support/clock.ts
     entryPoints:
       - members-events/index.js
     notes: >-
@@ -4487,8 +4490,8 @@ services:
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/members-metafields/index.ts
-        - core/server/services/members-metafields/definitions-service.ts
-        - core/server/services/members-metafields/bindings-service.ts
+        - core/server/services/members-metafields/metafields/definitions-service.ts
+        - core/server/services/members-metafields/metafields/bindings-service.ts
         - core/server/services/members/service.js
         - core/boot.js
       dependencies:
@@ -4502,9 +4505,9 @@ services:
           composition is simple.
         preparation:
           - >-
-            Review exact @tryghost/metafield-types and /identity contract allowances, plus
-            case-keys, independently of migration; without them introduce explicit helper factories
-            rather than hidden global dependency initialization.
+            Review the case-keys allowance independently of migration; @tryghost/metafield-types
+            is a contract and may be imported anywhere. Without case-keys introduce explicit helper
+            factories rather than hidden global dependency initialization.
           - >-
             Supply logging, database column metadata, key/query helpers, configured/default limit
             resolution and the host limit service from index.ts, preserving the live limit getter
@@ -4516,30 +4519,31 @@ services:
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/access.ts
-          - core/server/services/members-metafields/schema.ts
+          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/metafields/schema.ts
           - core/server/services/members-metafields/config.ts
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/queries.ts
-          - core/server/services/members-metafields/key.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/queries.ts
+          - core/server/services/members-metafields/metafields/key.ts
           - core/server/models/member.js
           - core/server/services/stripe-checkout-config/service.ts
     entryPoints:
       - members-metafields/index.ts
     notes: >-
       Preserve the three boot-wired services, retained consumer identities, explicit write
-      audiences and shared transactions. Characterize initialization and failure boundaries
+      callers and shared transactions. Characterize initialization and failure boundaries
       before changing composition; recorded contracts are not all regression-tested.
     contracts:
       exports:
         summary: >-
           Named runtime exports are synchronous init, mutable namespaces/fields/definitions/values/bindings,
-          audience/access constants, canWrite, actingContext and adminWriteOrigin. fields is the
+          member access constants and adminWriteOrigin. fields is the
           field source every read of a field goes through, reading a field in an unavailable
           namespace as archived. Service
           bindings are undefined before init; class methods depend on their receiver. Namespaces
-          resolves a namespace's policy (owner and limits) and refuses what it doesn't allow. Definitions
+          resolves a namespace's registration (owner, limits and access policy), refuses what it doesn't
+          allow and says what each caller may read and write in each namespace. Definitions
           exposes asynchronous CRUD/reorder; values
           exposes synchronous unwrapWire plus asynchronous read/plan/apply/feed methods; bindings exposes asynchronous
           bind/remove/planning, which of a set of ports are bound and the field each names, and
@@ -4547,34 +4551,35 @@ services:
           rules and provenance; they do not pin the root export shape or init return timing.
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/access.ts
-          - core/server/services/members-metafields/actions.ts
-          - core/server/services/members-metafields/namespaces.ts
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/bindings-service.ts
+          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/write-origin.ts
+          - core/server/services/members-metafields/metafields/namespaces.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/bindings-service.ts
         tests:
           - test/e2e-api/admin/member-custom-fields.test.ts
           - test/e2e-api/members/custom-fields.test.ts
       construction:
         summary: >-
-          Init obtains the shared Knex getter, models and config, then publishes namespaces,
+          Init obtains the shared Knex getter and config, then publishes namespaces,
           fields, definitions, values and bindings sequentially; bindings retains that values instance.
-          Namespaces is built from custom fields' policy, which holds the host limit service and a
-          ceiling callback, both asked on each use.
-          Definitions receives an action-recording closure over models.Action and the namespaces;
-          values receives the ceiling callback; all three receive the field source. Constructors
+          Namespaces is built from custom fields' registration, which holds the host limit service, and
+          Members' definition limit, which holds the ceiling callback, both asked on each use.
+          Definitions receives the function it reports changes to and the namespaces;
+          values receives the namespaces and the ceiling callback; all three receive the field source. Constructors
           store dependencies without querying or starting work.
           The shared DB getter can create the module-cached Knex client if not already loaded.
           No other production construction of these classes was found. HTTP covers the
           bindings only through the published root.
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/namespaces.ts
-          - core/server/services/members-metafields/custom-fields.ts
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/bindings-service.ts
+          - core/server/services/members-metafields/metafields/namespaces.ts
+          - core/server/services/members-metafields/custom-fields/namespace.ts
+          - core/server/services/members-metafields/definition-limit.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/bindings-service.ts
           - core/server/data/db/index.js
           - core/server/data/db/connection.ts
         tests:
@@ -4608,7 +4613,7 @@ services:
           - core/server/services/members/import-export/index.ts
           - core/server/services/webhooks/index.js
           - core/server/models/member.js
-          - core/server/services/members-metafields/filter.ts
+          - core/server/services/members-metafields/metafields/filter.ts
           - core/server/services/members-metafields/index.ts
           - core/server/services/stripe-checkout-config/index.ts
           - core/server/services/stripe/stripe-service.js
@@ -4651,16 +4656,16 @@ services:
           HTTP asserts selected archive/delete/readback outcomes, not identity, restart or retry.
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/bindings-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/bindings-service.ts
           - core/server/services/members/service.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/e2e-api/admin/member-custom-fields.test.ts
           - test/e2e-api/members/custom-fields.test.ts
       configuration:
         summary: >-
-          Limit callbacks read members:metafields:maxDefinitions when adding custom fields or
+          Limit callbacks read members:metafields:maxDefinitions when adding fields in any namespace or
           planning value writes; the shipped fallback is captured and validated at import.
           The parser accepts nonnegative safe integers/numeric strings, including zero, and
           falls back to the shipped 100 for invalid input. Adding counts the namespace's active and
@@ -4670,10 +4675,10 @@ services:
         sources:
           - core/server/services/members-metafields/index.ts
           - core/server/services/members-metafields/config.ts
-          - core/server/services/members-metafields/custom-fields.ts
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/schema.ts
+          - core/server/services/members-metafields/definition-limit.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/schema.ts
           - core/shared/config/defaults.json
           - core/shared/config/SCHEMA.md
         tests:
@@ -4685,18 +4690,20 @@ services:
           opening one.
           Value changes and their history rows share a transaction; the members service
           composes larger writes around it, and CSV import uses per-row transactions. Definition actions
-          are written inside the command's transaction. Real HTTP proves batch rollback on a later name conflict,
+          are written inside the command's transaction through the shared action log. Real HTTP proves batch rollback on a later name conflict,
           successful value/history writes and cascades; validation refusals do not prove rollback
           after a value/history write fails. Import failure units use fake commit/rollback.
         sources:
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/bindings-service.ts
-          - core/server/services/members-metafields/actions.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/bindings-service.ts
+          - core/server/services/members-metafields/metafields/changes.ts
+          - core/server/lib/action-log/custom-fields.ts
+          - core/server/lib/action-log/action-log.ts
           - core/server/services/members/members-api/services/member-bread-service.js
           - core/server/services/members/import-export/import/importer.ts
           - core/server/data/db/connection.ts
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/e2e-api/admin/member-custom-fields.test.ts
           - test/e2e-api/members/custom-fields.test.ts
@@ -4707,16 +4714,18 @@ services:
           Invalid plans reject before writes; malformed value leaves are logged/omitted and
           malformed history field lists become empty, while invalid definition decoding rejects
           the read. Bindings skip unresolved/invalid rows, and return the plans for the values
-          accepted, one per writer, beside every refusal named by port; a failed lookup rejects. Definition action failures are logged and fail the command, rolling its writes back. Multi-property definition edits are atomic; limit
+          accepted, one per writer, beside every refusal named by port; a failed lookup rejects. A failed definition action write fails the command, rolling its writes back. Multi-property definition edits are atomic; limit
           counting deliberately permits concurrent overshoot, and applying a plan does not
           revalidate its captured definition. HTTP asserts selected refusals/corrupt reads and
           successful actions; webhook HTTP and fake import tests assert continuation/reporting.
           Action failure, stale plans and concurrency guarantees remain untested.
         sources:
-          - core/server/services/members-metafields/definitions-service.ts
-          - core/server/services/members-metafields/values-service.ts
-          - core/server/services/members-metafields/bindings-service.ts
-          - core/server/services/members-metafields/actions.ts
+          - core/server/services/members-metafields/metafields/definitions-service.ts
+          - core/server/services/members-metafields/metafields/values-service.ts
+          - core/server/services/members-metafields/metafields/bindings-service.ts
+          - core/server/services/members-metafields/metafields/changes.ts
+          - core/server/lib/action-log/custom-fields.ts
+          - core/server/lib/action-log/action-log.ts
           - core/server/services/members/import-export/import/importer.ts
         tests:
           - test/e2e-api/admin/member-custom-fields.test.ts
@@ -5012,7 +5021,7 @@ services:
         preparation:
           - >-
             Inject version/comparison, utility and sanitizing operations, and use the existing
-            kernel clock for Moment.
+            Support clock for Moment.
           - >-
             Give the caller-constructed email helper an explicit sanitizer dependency or a shared
             library home; update Update Check without making it depend on notification-service
@@ -5079,7 +5088,7 @@ services:
         sources:
           - core/server/api/endpoints/notifications.js
           - core/server/web/api/endpoints/admin/routes.js
-          - core/server/api/endpoints/utils/serializers/output/notifications.js
+          - core/server/api/endpoints/utils/serializers/output/notifications.ts
           - core/server/api/endpoints/mail.js
           - core/server/services/update-check/index.js
           - core/server/services/update-check/update-check-service.js
@@ -5231,279 +5240,6 @@ services:
         make an old custom notification eligible for global deletion. Legacy listener tests
         check counts after success, including a fixed delay; they do not cover races, drain
         or the unavailable errors.logError rejection handler.
-  oembed:
-    kind: directory
-    disposition: migrate
-    status: audited
-    auditedAt: bf6a3ea2e32b7b551980c02c745e3c9b74e3ea0e
-    migration:
-      complexity: straightforward
-      modelImpact: fits
-      reason: >-
-        The root composes one shared implementation, image adapter and two ordered providers
-        without starting background work. Construct them after adapter setup and before
-        Mentions/Recommendations use the service, then update direct instance consumers.
-        Preserve NFT-before-Twitter registration, captured credentials and image-adapter
-        identity.
-      reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
-      sources:
-        - core/server/services/oembed/service.js
-        - core/server/services/oembed/oembed-service.js
-        - core/server/services/mentions/webmention-metadata.js
-        - core/server/services/recommendations/index.ts
-        - core/boot.js
-      dependencies:
-        complexity: complex
-        reason: >-
-          Transport, config and image storage are injected, but provider discovery, image processing
-          and standalone metadata extractors still load their own runtime libraries. Under the
-          current small allowlist, establishing DI spans the metadata/provider helper graph as well
-          as moving import-time adapter acquisition. That is substantial local composition work,
-          without evidence that the initializer model itself must change.
-        preparation:
-          - >-
-            Introduce explicit local metadata/provider helper factories so parser, extraction,
-            encoding and image operations are wired at the root; retain SSRF-protected transport on
-            every fetching path.
-          - >-
-            Preserve deferred loading of heavy provider/metadata helpers and distinguish startup
-            provider credentials from live config reads.
-          - >-
-            Move image-adapter acquisition to boot-owned construction before Mentions and
-            Recommendations consume oEmbed; review any proposed pure-library allowance individually.
-        reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
-        sources:
-          - core/server/services/oembed/service.js
-          - core/server/services/oembed/oembed-service.js
-          - core/server/services/oembed/extract-metadata.ts
-          - core/server/services/oembed/extract-oembed.ts
-          - core/server/services/oembed/twitter-oembed-provider.js
-          - core/server/services/mentions/webmention-metadata.js
-    entryPoints:
-      - oembed/index.js
-    notes: >-
-      Preserve the shared instance, custom-provider precedence, metadata consumers and image
-      side effects. Credentials and the image adapter are captured at import; request-time
-      configuration and caller options have different scopes.
-    contracts:
-      exports:
-        summary: >-
-          CommonJS index forwards an eager OEmbedService instance; deep modules export its
-          constructor and provider constructors. Fetch/scrape/image operations return promises
-          and use receiver dependencies. Config, request client, imageStore and customProviders are mutable
-          properties; synchronous registerProvider appends without validation or deduplication.
-          Custom providers run before card-type dispatch and the first result other than null
-          wins. Mention results skip thumbnail storage. Class tests pin selected metadata,
-          provider lookup, YouTube rewriting, image behavior and custom-provider mention handling.
-          Root units pin the exported OEmbedService instance, operations that reject without it
-          as their receiver, and each registered provider's result returned unchanged for every
-          card type.
-        sources:
-          - core/server/services/oembed/index.js
-          - core/server/services/oembed/service.js
-          - core/server/services/oembed/oembed-service.js
-          - core/server/services/oembed/nft-oembed-provider.js
-          - core/server/services/oembed/twitter-oembed-provider.js
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/unit/server/services/oembed/index.test.ts
-      construction:
-        summary: >-
-          The service module is the only production constructor site found. Import obtains
-          storage:images from the shared adapter manager, constructs OEmbedService, then registers
-          NFT followed by Twitter with copied credentials. Construction stores dependencies;
-          provider HTTP and image writes happen on calls. Dependency imports create shared request
-          agents, and adapter lookup may construct a configured storage client. Deep-class tests
-          inject dependencies. Root units pin adapter acquisition during require, the shared
-          config, request client and images adapter, NFT-then-Twitter registration, a missing
-          provider config subtree or adapter error rejecting the import with nothing cached, and
-          a later import composing afresh.
-        sources:
-          - core/server/services/oembed/service.js
-          - core/server/services/oembed/oembed-service.js
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/server/adapters/storage/LocalImagesStorage.ts
-          - core/server/adapters/storage/S3Storage.ts
-          - core/server/lib/request-external.js
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/unit/server/services/oembed/index.test.ts
-          - test/e2e-api/admin/oembed.test.js
-      consumers:
-        summary: >-
-          The authenticated Admin oembed endpoint retains the instance and serializes image URLs.
-          WebmentionMetadata retains it for mention metadata/body and optional original-page
-          verification; recommendations injects it into a retained metadata service that calls it
-          as fallback after its separate Ghost-site probe. Only composition registers providers
-          in production searches.
-          Admin HTTP assertions pin response/error shapes, URL mapping, charset handling and
-          blocked destinations with mocked HTTP/DNS; most successful image processing is stubbed.
-          Webmention tests stub root fetching to assert transient-error tagging. Recommendation
-          tests inject a fake oembed service and pin fallback mapping, not the real root's mention
-          payload or timeout propagation. Custom-provider results need not contain their expected
-          metadata/body; WebmentionMetadata dereferences metadata without a guard. Root units call
-          the Admin endpoint, real WebmentionMetadata and real recommendation fallback against
-          the shared instance as receiver. For a custom provider result WebmentionMetadata throws
-          a TypeError, pinned as current behaviour, while recommendations falls back to null
-          fields; a JSON mention page yields null metadata with its body and content type.
-        sources:
-          - core/server/api/endpoints/oembed.js
-          - core/server/api/endpoints/utils/validators/input/oembed.ts
-          - core/server/api/endpoints/utils/serializers/output/oembed.js
-          - core/server/api/endpoints/utils/serializers/output/mappers/oembed.js
-          - core/server/web/api/endpoints/admin/routes.js
-          - core/server/services/mentions/webmention-metadata.js
-          - core/server/services/recommendations/index.ts
-          - core/server/services/recommendations/service/recommendation-metadata-service.ts
-        tests:
-          - test/e2e-api/admin/oembed.test.js
-          - test/unit/server/services/mentions/webmention-metadata.test.js
-          - test/unit/server/services/recommendations/service/recommendation-metadata-service.test.ts
-          - test/unit/server/services/oembed/index.test.ts
-      startup:
-        summary: >-
-          There is no init or readiness gate: importing consumers performs composition, and calls
-          can immediately fetch or write. Mentions requires WebmentionMetadata and the oEmbed
-          service inside its defineService factory; recommendations requires oembed during init. Boot validates adapters in initCore before
-          initServices but has no explicit oembed startup/drain registration. Missing provider
-          config subtrees or adapter construction errors can reject the importing boot path.
-          The Admin suite boots Ghost and exercises requests. Root units pin composition while
-          the module is required, import failure leaving no cached root, and repeated imports
-          returning one instance without composing again.
-        sources:
-          - core/boot.js
-          - core/server/services/oembed/service.js
-          - core/server/services/mentions/index.ts
-          - core/server/services/mentions/webmention-metadata.js
-          - core/server/services/recommendations/index.ts
-        tests:
-          - test/unit/server/services/oembed/index.test.ts
-          - test/e2e-api/admin/oembed.test.js
-      lifetime:
-        summary: >-
-          Module caching retains the same instance/provider array and captured adapter/client.
-          There is no root result cache, in-flight deduplication, reset or shutdown. Adapter-cache
-          clearing does not replace this retained imageStore. Each scrape parses the page afresh;
-          concurrent calls share providers/dependencies. Bookmark page fetch and optional
-          enrichment run together and allSettled waits for both; enrichment has its own abort
-          deadline. Image writes get fresh UUID names rather than reuse existing files. Units
-          assert distinct keys for repeated identical bytes and fallback after slow enrichment.
-          Root units pin repeated imports returning one instance and image writes using the
-          import-time adapter after the adapter manager returns another; concurrent registration
-          and retained callers after replacement remain untested.
-        sources:
-          - core/server/services/oembed/oembed-service.js
-          - core/server/services/oembed/service.js
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/server/services/mentions/webmention-metadata.js
-          - core/server/services/recommendations/service/recommendation-metadata-service.ts
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/unit/server/services/oembed/index.test.ts
-      configuration:
-        summary: >-
-          Provider credentials are copied at import, while image allowlists are read per
-          operation. Request-external captures agent sizing but reads env/site URL for
-          destination checks; development and same-site exemptions apply. Test config replacement
-          is not production hot reload. Page calls accept fetch options; custom/ordinary known
-          providers, image downloads, favicon probes/HEAD and discovered oembed JSON do not inherit
-          that whole option object. Recommendations does not pass its timeout to oembed fallback.
-          Test-mode request hooks force zero retries and a 5s request timeout; production keeps
-          dependency defaults unless overridden. Units pin selected timeout arguments, enrichment
-          abort/fallback and configurable image extensions; they do not prove an overall deadline
-          or production retry policy. Root units pin credentials copied at import: a later
-          config value is not sent. Provider units pin the NFT asset request with its optional
-          key header, and the Twitter API request, query fields, bearer header, tweet_data and
-          x.com rewrite, with the provider endpoint fetched through the injected client.
-        sources:
-          - core/server/services/oembed/service.js
-          - core/server/services/oembed/oembed-service.js
-          - core/server/services/oembed/extract-oembed.ts
-          - core/server/services/oembed/twitter-oembed-provider.js
-          - core/server/services/oembed/nft-oembed-provider.js
-          - core/server/services/recommendations/service/recommendation-metadata-service.ts
-          - core/server/lib/request-external.js
-          - core/shared/config/validated.ts
-          - package.json
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/unit/server/services/oembed/twitter-embed.test.js
-          - test/unit/server/services/oembed/nft-oembed.test.ts
-          - test/unit/server/services/oembed/index.test.ts
-      resources:
-        summary: >-
-          This root owns no subscription or recurring timer. Calls borrow shared HTTP/HTTPS agents,
-          allocate response/image buffers and favicon streams, and create enrichment abort timers.
-          Favicon probing requests a byte range and destroys the stream on first data; other image
-          downloads buffer the whole response before SVG limits/content checks. SVG conversion
-          invokes native image processing with a 10s processing timeout; storage saveRaw writes a
-          UUID path through the captured adapter, including filesystem writes or an S3 PutObject.
-          No root cancellation, operation drain or saved-file compensation exists. Units exercise
-          real conversion with fake storage and selected real local HTTP probes; the four-byte
-          probe fixture does not prove early cancellation of a large/chunked response. HTTP tests
-          restore real image fetching for private-address and nonimage cases, not successful
-          persistence through real storage. Nested client/native cleanup remains uncharacterized.
-        sources:
-          - core/server/services/oembed/oembed-service.js
-          - core/server/lib/request-external.js
-          - core/server/adapters/storage/LocalStorageBase.ts
-          - core/server/adapters/storage/S3Storage.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
-          - core/boot.js
-          - package.json
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/e2e-api/admin/oembed.test.js
-      failures:
-        summary: >-
-          Private dispatch catches awaited failures, consults shouldRethrowFetchError, preserves
-          ValidationErrors, otherwise logs and substitutes unknown-provider validation. Returned
-          knownProvider/explicit-bookmark promises can reject outside that catch; knownProvider
-          maps extractor errors itself. Enrichment failure is optional; scraper failure becomes
-          unknown-provider and absent title is insufficient-metadata. Icon/image failures log and
-          retain documented fallback URLs; optional Twitter enrichment failure logs but preserves
-          its base embed. No rollback removes earlier saved files. Units pin selected rethrows,
-          invalid schema/images and fallback behavior; several known-provider rejection tests use
-          catch-only assertions. HTTP assertions strongly pin selected 422/error and private-address
-          failures. Root units pin a mention page without a content type becoming an
-          unknown-provider rejection with the TypeError logged, and a plain-text mention page
-          failing for insufficient metadata. NFT units pin API failure propagation; its parsed
-          response assumption remains a source risk without a reproduction.
-        sources:
-          - core/server/services/oembed/oembed-service.js
-          - core/server/services/oembed/extract-oembed.ts
-          - core/server/services/oembed/oembed-schema.ts
-          - core/server/services/oembed/nft-oembed-provider.js
-          - core/server/services/oembed/twitter-oembed-provider.js
-          - core/server/services/mentions/webmention-metadata.js
-        tests:
-          - test/unit/server/services/oembed/oembed-service.test.js
-          - test/unit/server/services/oembed/twitter-embed.test.js
-          - test/unit/server/services/oembed/index.test.ts
-          - test/unit/server/services/oembed/nft-oembed.test.ts
-          - test/e2e-api/admin/oembed.test.js
-    unverified: []
-    blockers:
-      - >-
-        Custom providers bypass mention and bookmark dispatch, so WebmentionMetadata throws on
-        their results while recommendation fallback reads null fields. Root units pin this as
-        current behaviour; whether mention requests should skip custom providers is undecided.
-      - >-
-        NFT calls Got json() then reads result.body, although the installed client's shortcut
-        returns the parsed body. Units pin its request and failure propagation, not a
-        successful payload.
-      - >-
-        Pin branch-specific option forwarding, rethrow classification, retries and cancellation
-        across page/enrichment, known/custom providers, discovery, probes, images and storage.
-        Include returned-promise catch boundaries, caller timeout loss in recommendation fallback,
-        production request hooks and large/chunked probe cancellation; test mode changes transport
-        defaults. Strengthen catch-only rejection assertions before treating those cases as guards.
-      - >-
-        Characterize successful root-to-adapter writes, adapter changes with retained callers,
-        partial persistence and shutdown with active streams/native work/shared clients. Existing
-        fake saveRaw assertions prove names and calls, not filesystem/S3 completion or cleanup.
-        Preserve content-based image validation, SVG conversion and private-destination guards
-        without assuming the HTTP fixtures cover every dependency resource or DNS failure.
   offers:
     kind: directory
     disposition: migrate
@@ -5668,7 +5404,7 @@ services:
           - core/server/services/offers/application/offers-api.js
           - core/server/services/offers/offer-bookshelf-repository.js
           - core/server/services/offers/domain/models/offer.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
           - core/frontend/web/site.js
           - core/server/services/members/api.js
         tests:
@@ -5785,236 +5521,6 @@ services:
         count-query/reporting errors and consumer fallbacks.
         Keep supplied-transaction reuse separate from operations that always open a transaction,
         and preserve the distinction between durable offer creation and later coupon provisioning.
-  permissions:
-    kind: directory
-    disposition: migrate
-    futureHome: core/server/auth/permissions
-    status: audited
-    auditedAt: bf6a3ea2e32b7b551980c02c745e3c9b74e3ea0e
-    migration:
-      complexity: straightforward
-      modelImpact: fits
-      reason: >-
-        Boot already awaits one action-map load and runtime callers then use
-        canThis/parseContext. A facade can own the loaded map while each authorization check
-        keeps its existing request-specific permission snapshot. Preserve the User model's
-        deferred import, empty-map behavior and any explicit test reload path instead of
-        treating repeated init as ordinary operation.
-      reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
-      sources:
-        - core/server/services/permissions/index.js
-        - core/server/services/permissions/actions-map-cache.js
-        - core/server/services/permissions/can-this.js
-        - core/server/models/user.js
-        - core/boot.js
-      dependencies:
-        complexity: complex
-        reason: >-
-          canThis and its providers load the model registry directly while User.permissible calls
-          back into permissions through a deliberately deferred import. The action map is a
-          module global. Dependency injection needs an explicit shared
-          authorization graph without turning the existing model/permissions cycle into eager
-          construction.
-        preparation:
-          - >-
-            Create providers and canThis from injected models and model-rule helpers, sharing one
-            owned action map.
-          - >-
-            Keep the User model callback deferred until authorization runs; cover both model-first
-            and permission-first loading before switching consumers to a guarded service getter.
-        reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
-        sources:
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/providers.js
-          - core/server/services/permissions/actions-map-cache.js
-          - core/server/models/user.js
-          - core/server/api/endpoints/utils/permissions.js
-    entryPoints:
-      - permissions/index.js
-    notes: >-
-      Suggested future home after this migration: server/auth/permissions; action maps, actor context and staff/API-key
-      roles belong with the existing authorization owner. This remains configured application
-      policy, not Kernel machinery. Boot still owns readiness; no source has moved. Preserve
-      boot-loaded action definitions, per-check permission loading and model overrides. Returned
-      maps and retained checks have different lifetimes; reload, early calls and failures still
-      need focused contracts before changing initialization.
-    contracts:
-      exports:
-        summary: >-
-          CommonJS exports receiver-independent init, canThis and parseContext. Init returns a
-          promise for the actual mutable action map. canThis synchronously builds a fresh chained
-          result with nonenumerable, nonwritable action properties and object-type functions;
-          invoking a handler returns a promise and may return a model override's result, including
-          excludedAttrs. parseContext returns a new normalized object, retaining supplied user,
-          key and member references, and integration only when api_key is supplied. Units pin chain methods and selected result/error
-          shapes, not descriptors, detached exports or returned-map mutation.
-        sources:
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/parse-context.js
-          - core/server/services/permissions/actions-map-cache.js
-          - core/server/models/post.js
-        tests:
-          - test/unit/server/services/permissions/index.test.js
-          - test/unit/server/services/permissions/can-this.test.js
-          - test/unit/server/services/permissions/parse-context.test.ts
-      construction:
-        summary: >-
-          Import loads shared models, providers and one module-level empty actions cache without
-          querying permissions or constructing a service class. Every init rebuilds the map from
-          the permissions defined in code (role-permissions all()); it does no I/O.
-          Action/object pairs are deduplicated. canThis starts
-          user/key loads and builds handlers against a cloned action map and model references at
-          check creation. Units assert the map built from the static data; import purity and
-          provider-query timing are source-only.
-        sources:
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/actions-map-cache.js
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/providers.js
-          - core/server/services/permissions/role-permissions.ts
-        tests:
-          - test/unit/server/services/permissions/index.test.js
-          - test/unit/server/services/permissions/can-this.test.js
-      consumers:
-        summary: >-
-          Boot initializes the root. The API permission stage normalizes context, bypasses public
-          requests, invokes dynamically selected checks and removes returned excludedAttrs.
-          Schedules, ownership transfer, member-field definitions, gift links and audience feedback
-          call checks directly. Role serialization retains canThis and suppresses failed assignment
-          checks; User.permissible requires the root lazily to avoid a model import cycle and checks
-          role changes. Real HTTP tests pin selected token/session role outcomes, persisted user-role
-          changes, assignable-role snapshots and gift browse denials. They do not establish every
-          model/endpoint override, early caller, serializer failure or retained check after reload.
-        sources:
-          - core/boot.js
-          - core/server/api/endpoints/utils/permissions.js
-          - core/server/api/endpoints/schedules.js
-          - core/server/api/endpoints/users.js
-          - core/server/api/endpoints/member-metafields.ts
-          - core/server/api/endpoints/gift-links.ts
-          - core/server/services/audience-feedback/audience-feedback-controller.js
-          - core/server/api/endpoints/utils/serializers/output/roles.js
-          - core/server/models/user.js
-        tests:
-          - test/e2e-api/admin/api-tokens.test.js
-          - test/e2e-api/admin/users.test.js
-          - test/e2e-api/admin/roles.test.js
-          - test/e2e-api/admin/gift-links.test.ts
-      startup:
-        summary: >-
-          Boot awaits init in its main service Promise.all after database setup, before readiness;
-          imports and parseContext need no populated map. canThis throws synchronously when the
-          map is empty, including internal requests. Init builds the map from static data, so a
-          successful init populates it; it is also empty before init, after a rebuild that throws
-          (see failures), or if a caller empties the mutable map init returns (see lifetime). No
-          explicit ready flag is set. The pre-init unit
-          stubs empty() rather than loading a fresh root. Booted HTTP suites establish successful
-          composition, not empty data, init rejection, frontend-disabled ordering or the absence
-          of authorization calls from other concurrently initializing services.
-        sources:
-          - core/boot.js
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/actions-map-cache.js
-        tests:
-          - test/unit/server/services/permissions/index.test.js
-          - test/e2e-api/admin/api-tokens.test.js
-      lifetime:
-        summary: >-
-          There is no init guard, in-flight sharing, invalidation subscription or stop/reset hook.
-          Each init replaces the cache synchronously.
-          getAll clones it, but init returns its mutable object directly. Existing checks retain
-          their handler set and one user/key permissions promise; calling a handler again does not
-          reload authorization. New checks load fresh user/key data, while action definitions stay
-          unchanged until init. These retention, mutation, concurrent reload and repeated-boot
-          contracts are source-only; current units recreate checks against fixture maps.
-        sources:
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/actions-map-cache.js
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/providers.js
-        tests: []
-      configuration:
-        summary: >-
-          No config/settings/URL values are read by the root; permissions-data.ts defines available
-          chains. User providers require active status and take the deduplicated union of their
-          roles' permissions from code; API-key providers use their single role, and content keys
-          (no role) get none. Authorization matches
-          action/object, with model-specific rules responsible for resource restrictions. Owner
-          user roles bypass the generic user-permission check. When both user and key exist, user
-          permissions win and model overrides receive apiKey:null, although both providers load.
-          parseContext assigns public from key type after user/internal handling and copies member
-          without making it nonpublic. Units pin ordinary normalization, inactive users, dedup and
-          staff-key precedence; mixed internal/content-key contexts and every model rule are untested.
-        sources:
-          - core/server/services/permissions/parse-context.js
-          - core/server/services/permissions/providers.js
-          - core/server/services/permissions/can-this.js
-          - core/server/models/role-utils.ts
-          - core/server/models/role.js
-          - core/server/models/relations/authors.js
-          - core/server/models/post.js
-        tests:
-          - test/unit/server/services/permissions/parse-context.test.ts
-          - test/unit/server/services/permissions/providers.test.ts
-          - test/unit/server/services/permissions/can-this.test.js
-          - test/e2e-api/admin/api-tokens.test.js
-      resources:
-        summary: >-
-          Owns the action map and per-check handlers/promises; models borrow the shared database
-          pool. No client, timer, worker, listener, transaction, drain or cleanup registration is
-          created here. User and key reads begin independently and have no shared transaction or
-          cancellation; a model override can perform further reads. Internal handlers immediately
-          resolve without awaiting those already-started provider promises when an internal context
-          also contains a user/key. Pending-query shutdown, unused checks and rejection handling in
-          that mixed internal path have no focused coverage.
-        sources:
-          - core/server/services/permissions/can-this.js
-          - core/server/services/permissions/providers.js
-          - core/server/data/db/connection.ts
-          - core/server/ghost-server.ts
-          - core/server/models/relations/authors.js
-          - core/server/models/user.js
-        tests: []
-      failures:
-        summary: >-
-          Init reads no data, so it cannot fail on I/O; a throwing rebuild can leave an
-          empty/partial replacement. Missing users/keys and inactive
-          users reject, as do denied checks; model override errors/results propagate. API support
-          rewrites NoPermission messages, preserves Ghost errors and wraps other failures; role
-          serialization instead omits roles on any check failure. Provider and canThis units pin
-          selected missing/inactive/denied and override errors with fake queries, not DB failures,
-          partial rebuild, return-map corruption or recovery after a failed boot/reload.
-        sources:
-          - core/server/services/permissions/index.js
-          - core/server/services/permissions/actions-map-cache.js
-          - core/server/services/permissions/providers.js
-          - core/server/services/permissions/can-this.js
-          - core/server/api/endpoints/utils/permissions.js
-          - core/server/api/endpoints/utils/serializers/output/roles.js
-        tests:
-          - test/unit/server/services/permissions/providers.test.ts
-          - test/unit/server/services/permissions/can-this.test.js
-    unverified: []
-    blockers:
-      - >-
-        Pin real uninitialized-root behavior, boot
-        failure/recovery and authorization ordering against other boot tasks. The current pre-init
-        test stubs cache.empty and does not establish a fresh module's state or readiness gate.
-      - >-
-        Characterize repeated/overlapping init, retained chains, per-check permission snapshots,
-        returned-map mutation and partial rebuild errors. Preserve module import-cycle behavior;
-        User.permissible deliberately loads permissions only when needed.
-      - >-
-        Extend real consumer contracts for excludedAttrs, model overrides, direct endpoint calls
-        and role serializer failure policy. Existing token/role HTTP tests cover selected routes,
-        not all authorization paths or changing roles/keys during a retained check.
-      - >-
-        Cover failed and unused provider promises, internal contexts also containing user/key,
-        malformed/mixed context and pending database shutdown. Internal handlers bypass awaiting
-        provider loads already started by canThis; no cancellation or root drain is present.
   post-scheduling:
     kind: directory
     disposition: migrate
@@ -6092,9 +5598,9 @@ services:
         sources:
           - core/server/services/post-scheduling/index.ts
           - core/server/services/post-scheduling/post-scheduling.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/adapters/scheduling/error-capture.ts
-          - core/server/api/endpoints/authentication.js
+          - core/server/api/endpoints/authentication.ts
           - core/boot.js
         tests:
           - test/unit/server/services/post-scheduling/post-scheduling.test.js
@@ -6116,7 +5622,7 @@ services:
           - core/server/models/base/plugins/events.js
           - core/server/services/post-scheduling/post-scheduling.ts
           - core/server/auth/reset-authentication.ts
-          - core/server/api/endpoints/authentication.js
+          - core/server/api/endpoints/authentication.ts
           - core/server/web/api/endpoints/admin/routes.js
           - core/server/api/endpoints/schedules.js
           - core/server/services/posts/post-scheduling.js
@@ -6157,7 +5663,7 @@ services:
           - core/server/services/post-scheduling/post-scheduling.ts
           - core/server/adapters/scheduling/scheduling-default.ts
           - core/server/adapters/scheduling/error-capture.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
         tests:
           - test/unit/server/services/post-scheduling/post-scheduling.test.js
       configuration:
@@ -6200,12 +5706,12 @@ services:
           - core/server/services/post-scheduling/post-scheduling.ts
           - core/server/adapters/scheduling/error-capture.ts
           - core/server/adapters/scheduling/scheduling-default.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/lib/common/events.js
           - core/boot.js
           - core/server/ghost-server.ts
         tests:
-          - test/unit/server/adapters/scheduling/scheduling-default.test.js
+          - test/unit/server/adapters/scheduling/scheduling-default.test.ts
       failures:
         summary: >-
           Adapter resolution/registration can fail import, and registration occurs after
@@ -6228,7 +5734,7 @@ services:
           - core/server/auth/reset-authentication.ts
         tests:
           - test/unit/server/adapters/scheduling/error-capture.test.ts
-          - test/unit/server/adapters/scheduling/scheduling-default.test.js
+          - test/unit/server/adapters/scheduling/scheduling-default.test.ts
     unverified: []
     blockers:
       - >-
@@ -6380,7 +5886,7 @@ services:
           - core/server/lib/lexical.js
           - core/server/api/endpoints/schedules.js
         tests:
-          - test/unit/api/endpoints/search-index.test.js
+          - test/unit/api/endpoints/search-index.test.ts
           - test/unit/api/endpoints/search-index-public.test.js
           - test/e2e-api/admin/search-index.test.js
           - test/e2e-api/content/search-index.test.js
@@ -6593,7 +6099,7 @@ services:
       Suggested future home after this migration: alongside core/shared/labs and its flag-override store; remote rollout
       policy is part of the same Ghost-wide feature-flag capability. Boot injects runtime
       dependencies and owns poller startup/shutdown; generic timers do not make the flag policy
-      Kernel code. No source has moved. Preserve config-gated background polling, stable rollout
+      Support code. No source has moved. Preserve config-gated background polling, stable rollout
       buckets and labs precedence. Late startup, timer bounds and writes from stopped instances
       remain explicit blockers.
     contracts:
@@ -6839,7 +6345,7 @@ services:
         sources:
           - core/server/services/route-settings/index.js
           - core/server/services/route-settings/dynamic-routing-service.js
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/services/adapter-manager/base-classes.ts
           - core/server/adapters/route-settings/FileStore.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
@@ -6947,7 +6453,7 @@ services:
           - core/server/services/route-settings/index.js
           - core/server/services/route-settings/route-settings-parser.ts
           - core/server/services/adapter-manager/config.ts
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/adapters/route-settings/FileStore.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
           - core/shared/config/defaults.json
@@ -6975,7 +6481,7 @@ services:
           They do not prove transport release, collision safety or drain on shutdown.
         sources:
           - core/server/services/route-settings/dynamic-routing-service.js
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/adapters/route-settings/FileStore.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
           - core/server/adapters/route-settings/utils.ts
@@ -7089,11 +6595,11 @@ services:
         sources:
           - core/server/services/settings/settings-service.js
           - core/server/services/settings/settings-bread-service.js
-          - core/server/services/settings/settings-utils.js
+          - core/server/services/settings/settings-utils.ts
           - core/server/services/settings-helpers/index.js
           - core/server/models/settings.js
           - >-
-            core/server/data/migrations/versions/5.124/2025-06-06-23-12-11-create-site-uuid-setting.js
+            core/server/data/migrations/versions/5.124/2025-06-06-23-12-11-create-site-uuid-setting.ts
           - core/server/api/endpoints/settings.js
           - core/boot.js
     entryPoints:
@@ -7123,7 +6629,7 @@ services:
           - core/server/services/settings/index.js
           - core/server/services/settings/settings-service.js
           - core/server/services/settings/settings-bread-service.js
-          - core/server/services/settings/settings-utils.js
+          - core/server/services/settings/settings-utils.ts
         tests:
           - test/unit/server/services/settings/settings-bread-service.test.js
           - test/unit/server/services/settings/settings-service.test.js
@@ -7139,13 +6645,13 @@ services:
         sources:
           - core/server/services/settings/settings-service.js
           - core/server/services/settings/settings-bread-service.js
-          - core/server/services/settings/settings-utils.js
+          - core/server/services/settings/settings-utils.ts
           - core/server/api/endpoints/settings.js
           - core/server/api/endpoints/notifications.js
           - core/server/api/endpoints/index.js
           - core/server/services/recommendations/index.ts
           - core/server/models/settings.js
-          - core/server/data/migrations/versions/5.124/2025-06-06-23-12-11-create-site-uuid-setting.js
+          - core/server/data/migrations/versions/5.124/2025-06-06-23-12-11-create-site-uuid-setting.ts
         tests:
           - test/unit/server/services/settings/settings-bread-service.test.js
           - test/e2e-api/admin/settings.test.js
@@ -7571,7 +7077,7 @@ services:
         shutdown operations. Preserve per-boot configuration, tolerated configuration
         failures, ephemeral-webhook cleanup and deferred Members/Gifts/Staff access outside
         one-time construction. This requires careful ordering and failure-policy work, but
-        reconfiguration of a stable owner does not itself require a kernel change.
+        reconfiguration of a stable owner does not itself require a Support change.
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/stripe/service.js
@@ -7602,7 +7108,7 @@ services:
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/stripe-api.js
           - core/server/services/stripe/config.js
-          - core/server/services/stripe/services/webhook/checkout-session-event-service.js
+          - core/server/services/stripe/services/webhook/subscription-checkout.ts
           - core/server/services/members/api.js
           - core/boot.js
     entryPoints:
@@ -7628,14 +7134,15 @@ services:
           - core/server/services/stripe/service.js
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/stripe-api.js
-          - core/server/services/stripe/webhook-controller.js
+          - core/server/services/stripe/webhook-controller.ts
         tests:
           - test/unit/server/services/stripe/stripe-api.test.js
           - test/unit/server/services/stripe/webhook-controller.test.js
       construction:
         summary: >-
           Import eagerly constructs the service, API, migrations, webhook and billing managers,
-          four event services and controller. Picked models and the API object are retained.
+          and the webhook controller with its table of commands. Picked models and the API object
+          are retained.
           Getter dependencies defer members repositories, donation repository, gifts service,
           staff emails until handler work; the welcome-email check reads the ready root per call.
           The API holds no checkout config: whatever opens each Checkout session passes the
@@ -7650,13 +7157,15 @@ services:
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/stripe-api.js
           - core/server/services/stripe/webhook-manager.js
-          - core/server/services/stripe/services/webhook/checkout-session-event-service.js
-          - core/server/services/stripe/services/webhook/invoice-event-service.js
+          - core/server/services/stripe/webhook/commands.ts
+          - core/server/services/stripe/services/webhook/subscription-checkout.ts
+          - core/server/services/stripe/services/webhook/card-update-checkout.ts
+          - core/server/services/stripe/services/webhook/gift-checkout.ts
+          - core/server/services/stripe/services/webhook/donation-checkout.ts
+          - core/server/services/stripe/services/webhook/invoice.ts
           - core/server/services/stripe/checkout-session-params.ts
         tests:
-          - >-
-            test/unit/server/services/stripe/services/webhooks/checkout-session-event-service.test.js
-          - test/unit/server/services/stripe/services/webhooks/invoice-event-service.test.js
+          - test/e2e-api/members/stripe-webhook-outcomes.test.ts
       consumers:
         summary: >-
           The members app retains a bound webhook-controller method when constructed before
@@ -7668,10 +7177,10 @@ services:
           are source-checked. Signed webhook HTTP tests exercise the real
           parser/controller/model graph and assert invalid-signature refusal, unknown-event
           success and selected subscription/member persistence with provider calls intercepted.
-          Donation/gift checkout HTTP suites then use StripeMocker.sendWebhook, which directly
-          invokes the real controller's handleEvent, bypassing HTTP signature parsing. They
-          prove selected persistence/mail outcomes, not all retained bindings, replacement
-          behavior or remote provider delivery.
+          Donation/gift checkout HTTP suites then use StripeMocker.sendWebhook, which signs the
+          event and calls the real controller's handle, so they cover signature verification and
+          event parsing but not the Express route. They prove selected persistence/mail outcomes,
+          not all retained bindings, replacement behavior or remote provider delivery.
         sources:
           - core/server/web/members/app.js
           - core/server/services/members/api.js
@@ -7783,13 +7292,12 @@ services:
           - core/server/services/stripe/stripe-api.js
           - core/server/services/stripe/webhook-manager.js
           - core/server/services/stripe/billing-portal-manager.js
-          - core/server/services/stripe/services/webhook/checkout-session-event-service.js
+          - core/server/services/stripe/services/webhook/subscription-checkout.ts
           - core/server/ghost-server.ts
           - package.json
         tests:
           - test/unit/server/services/stripe/billing-portal-manager.test.js
-          - >-
-            test/unit/server/services/stripe/services/webhooks/checkout-session-event-service.test.js
+          - test/e2e-api/members/stripe-webhook-outcomes.test.ts
       failures:
         summary: >-
           Callers pass each session's checkout; the checkout-config's checkout service logs a
@@ -7820,15 +7328,14 @@ services:
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/webhook-manager.js
           - core/server/services/stripe/billing-portal-manager.js
-          - core/server/services/stripe/webhook-controller.js
+          - core/server/services/stripe/webhook-controller.ts
           - core/server/services/members/service.js
-          - core/server/services/stripe/services/webhook/subscription-event-service.js
+          - core/server/services/stripe/services/webhook/subscription.ts
           - core/server/services/stripe/stripe-api.js
         tests:
           - test/unit/server/services/stripe/webhook-controller.test.js
           - test/unit/server/services/stripe/billing-portal-manager.test.js
-          - >-
-            test/unit/server/services/stripe/services/webhooks/subscription-event-service.test.js
+          - test/unit/server/services/stripe/services/webhooks/link-subscription.test.ts
           - test/e2e-api/members/webhooks.test.js
           - test/unit/server/services/stripe/stripe-api.test.js
     unverified: []
@@ -7882,7 +7389,7 @@ services:
       dependencies:
         complexity: complex
         reason: >-
-          The catalogue, lazy ThemeStorage instance and validation-cache adapter live in different
+          The catalogue, per-operation ThemeStorage and validation-cache adapter live in different
           modules. Activation reaches bridge and Custom Theme Settings, while validation loads gscan
           lazily and reads live labs/config. Shared upload-reporting is also imported by HTTP
           middleware. These are multiple composition and ownership boundaries, not just logger
@@ -7947,8 +7454,8 @@ services:
           constructors read the card manifest and create/copy Admin authentication
           files; the shared rendering engine and both translation objects also exist
           before themes.init. Every init acquires cache:gscan through adapter-manager
-          and loads/checks/activates the current theme. File operations separately create
-          one lazy ThemeStorage with a captured content path. Each successful frontend
+          and loads/checks/activates the current theme. Each file operation constructs its
+          own ThemeStorage, which reads the content path. Each successful frontend
           activation constructs a new ActiveTheme. Loader units use real temporary
           directories and assert parsed/missing-package results; storage and validation
           units replace their collaborators and do not characterize root acquisition.
@@ -7967,7 +7474,7 @@ services:
           - core/frontend/services/theme-engine/engine.js
           - core/frontend/services/theme-engine/i18n/index.js
           - core/frontend/services/theme-engine/i18next/index.js
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
         tests:
           - test/unit/server/services/themes/loader.test.js
           - test/unit/server/services/themes/storage.test.ts
@@ -8039,7 +7546,8 @@ services:
         summary: >-
           Source-checked: there is no root init guard, reset or shutdown. Reinitializing
           reacquires the validation adapter and attempts to replace the active frontend object;
-          the list, lazy storage and captured API functions have independent lifetimes.
+          the list and captured API functions have independent lifetimes, and no
+          ThemeStorage outlives its file operation.
           List.set deep-clones its input but get/getAll return live references, and
           list.init replaces the backing object; old references can survive replacement.
           Validation results are keyed only by theme name and destroy does not clear
@@ -8052,7 +7560,7 @@ services:
           - core/server/services/themes/list.js
           - core/server/services/themes/validate.js
           - core/server/services/themes/storage.js
-          - core/kernel/adapter-manager/adapter-manager.ts
+          - core/support/adapter-manager/adapter-manager.ts
           - core/server/adapters/cache/MemoryCache.js
           - core/frontend/services/theme-engine/active.js
         tests:
@@ -8061,9 +7569,9 @@ services:
       configuration:
         summary: >-
           Source-checked: init reads active_theme and skipBootChecks each call. Loaders
-          read the content path each call; ThemeStorage captures it on first file use
-          and translation singletons capture it at import. Validation reads labs,
-          upload limits and environment per check and suppresses warnings in production;
+          and file operations read the content path each call; translation singletons
+          capture it at import. Validation reads labs, upload limits and environment
+          per check and suppresses warnings in production;
           cached results bypass those reads. The HTTP uploader captures its compressed
           size limit at import. Activation reads the locale, derives package config and
           invalidates shared assets; bridge settings events refresh translations.
@@ -8071,11 +7579,14 @@ services:
           Validation units assert size options passed to fake gscan. Frontend HTTP
           asserts English/German output, interpolation, missing-key and English fallback
           while changing settings, after explicitly resetting both translation paths.
+          A storage unit and a two-boot HTTP case assert that file operations follow a
+          changed content path; nothing asserts the same of the translation singletons.
           These assertions do not prove production content-path/config replacement.
         sources:
           - core/server/services/themes/index.js
           - core/server/services/themes/loader.js
           - core/server/services/themes/validate.js
+          - core/server/services/themes/storage.js
           - core/server/services/themes/theme-storage.js
           - core/server/web/api/middleware/upload.js
           - core/bridge.js
@@ -8087,6 +7598,8 @@ services:
           - core/shared/url-utils.ts
         tests:
           - test/unit/server/services/themes/validate.test.js
+          - test/unit/server/services/themes/storage.test.ts
+          - test/e2e-api/admin/themes-second-boot.test.ts
           - test/e2e-frontend/theme-i18n.test.js
       resources:
         summary: >-
@@ -8238,7 +7751,7 @@ services:
     notes: >-
       Review ownership and client lifetime before migration. Allowed pipes and site scoping are
       application policy across traffic, gifts and automation analytics. Reusable provider/JWT
-      mechanics could become library support; they are not Kernel
+      mechanics could become library support; they are not core/support
       machinery. An optional token service is published through static methods. Preserve the
       different lifetimes of request-time initialization, retained stats clients and automation
       lookups.
@@ -8259,7 +7772,7 @@ services:
           - core/server/services/tinybird/tinybird-service-wrapper.js
           - core/server/services/tinybird/tinybird-service.js
           - core/server/api/endpoints/tinybird.js
-          - core/server/api/endpoints/utils/serializers/output/tinybird.js
+          - core/server/api/endpoints/utils/serializers/output/tinybird.ts
         tests:
           - test/unit/server/services/tinybird/tinybird-service.test.js
           - test/e2e-api/admin/tinybird.test.js
@@ -8298,7 +7811,7 @@ services:
         sources:
           - core/server/api/endpoints/tinybird.js
           - core/server/web/api/endpoints/admin/routes.js
-          - core/server/api/endpoints/utils/serializers/output/tinybird.js
+          - core/server/api/endpoints/utils/serializers/output/tinybird.ts
           - core/server/services/stats/index.ts
           - core/server/services/stats/utils/tinybird.ts
           - core/server/services/stats/posts-stats-service.js
@@ -8545,8 +8058,8 @@ services:
           tinybird-sync queue with concurrency one. No runtime direct factory/helper consumer
           or HTTP/CLI entry was found. Handler units assert one exact injected sync call and
           the queue declaration, not a real queued upload or deferred completion. The background
-          boot harness asserts scheduling is reached after sibling email-analytics registration
-          failures, using a stub root. Persisted cursor data also appears in the exporter backup
+          boot harness asserts scheduling is reached after the earlier email-analytics
+          scheduling step fails, using a stub root. Persisted cursor data also appears in the exporter backup
           table list; the exporter test asserts its output key, not a populated cursor round-trip.
         sources:
           - core/boot.js
@@ -8593,7 +8106,7 @@ services:
           - core/server/services/jobs-service/index.ts
           - core/server/services/jobs-service/jobs-service.ts
           - core/server/adapters/jobs/InMemoryJobsBackend.ts
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/unit/server/services/tinybird-sync/index.test.ts
           - test/unit/server/services/tinybird-sync/sync-table-to-tinybird.test.ts
@@ -9346,10 +8859,9 @@ services:
       resources:
         summary: >-
           Each send awaits shared HTTP infrastructure with a 30-second request timeout and
-          retry.limit zero in test environments or five elsewhere. The installed request/got
-          defaults exclude POST from normal retries, so that option alone does not establish
-          retry delivery. The request module owns a shared DNS cache/resolver and unref'd
-          housekeeping timers; this root owns no dedicated transport, timer or listener.
+          sets no retries; got never retries a POST. The request module owns a shared DNS
+          cache/resolver and unref'd housekeeping timers; this root owns no dedicated
+          transport, timer or listener.
           It exposes no abort, outstanding-request tracking or shutdown drain. Trigger event
           subscriptions and database work belong to its consumer. Existing tests intercept
           successful HTTP or inject a rejection; they do not exercise timeout/retry/drain.
@@ -9803,9 +9315,8 @@ services:
           members API are read during serialization. Every delivery reads stored target/secret,
           sends current Ghost Content-Version rather than stored api_version, and optionally
           signs JSON body plus timestamp with HMAC-SHA256. Request options ask for two seconds
-          and retry limit five outside tests, zero in tests; installed Got excludes POST from
-          retry methods, so the limit alone does not enable retries. Units assert transport,
-          exact request options and retry limits, body/headers and exact signature; root units
+          and set no retries; got never retries a POST. Units assert transport,
+          exact request options, body/headers and exact signature; root units
           assert each transport's user agent and the safe-version Content-Version on the wire;
           the integration suite shows @tryghost/request abandoning a target slower than two
           seconds and not retrying a POST outside tests. request-external's test-only init hook
@@ -9842,7 +9353,7 @@ services:
           - core/server/lib/common/events.js
           - core/server/lib/request-external.js
           - core/server/models/base/plugins/events.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
         tests:
           - test/integration/services/webhook-request.test.ts
       failures:
@@ -9868,7 +9379,7 @@ services:
           - core/server/services/webhooks/webhooks-service.js
           - core/server/models/webhook.js
           - core/server/lib/request-external.js
-          - core/server/data/schema/schema.js
+          - core/server/data/schema/schema.ts
           - core/server/api/endpoints/webhooks.js
         tests:
           - test/unit/server/services/webhooks/trigger.test.js
@@ -9895,16 +9406,6 @@ services:
         Cover synchronous/post-preparation exceptions and concurrent duplicate creation. Define delivery/replay and disposal ownership
         before adding a lifecycle; existing code has no durable queue or drain.
 followUps:
-  app-installations:
-    extras:
-      actingContext:
-        purpose: Convert API authentication context into the staff actor recorded in installation history.
-        callers:
-          - core/server/api/endpoints/app-installations.ts
-        timing: Pure conversion when an API command runs; it does not require initialization.
-        dependencies: []
-        failurePolicy: A missing staff user or an integration yields a null actor; permission checks remain with the API.
-        destination: A normalized request actor supplied by the API framework Frame, with actor policy owned by the application.
   comments:
     lifecycle:
       - >-
@@ -9927,9 +9428,10 @@ followUps:
     lifecycle:
       - >-
         Establish pending-delivery and shared transport ownership before adding disposal.
-        Retry limit zero is asserted, but actual timeout, redirect and shutdown behavior is
-        not. The installed transport follows redirects; zero retries alone is not proof of
-        one outbound request or safe cancellation after a lost response.
+        A unit sends through the real request client and shows a failed delivery is not
+        retried; actual timeout, redirect and shutdown behavior is not asserted. The client
+        follows redirects, and one attempt is no proof of safe cancellation after a lost
+        response.
   gift-links:
     lifecycle:
       - >-
@@ -9940,9 +9442,12 @@ followUps:
   indexnow-ping:
     lifecycle:
       - >-
-        Decide listener disposal, restart after external listener removal and pending-request
-        drain ownership. Partial-startup cleanup and repeated init are covered; normal shutdown
-        has no cleanup hook. Backend-only startup and failed required boot still need coverage.
+        Decide restart after external listener removal and pending-request drain ownership.
+        Stop removes the listeners and the next init restores them on the same instance; root
+        units cover that, partial-startup cleanup and repeated init. Stop does not wait for
+        pings in flight. Boot registers stop only when a server exists; boot units cover
+        both cases and that boot waits for init and fails with its error. An isolated
+        server test covers a stop followed by boots without a server.
   integrations:
     lifecycle:
       - >-
@@ -10021,6 +9526,12 @@ followUps:
         ordering. Still protect the exact public surface and retained Admin/member consumers
         through stop/reboot and dependency failure, and define ownership/drain of the mail
         transport.
+  oembed:
+    lifecycle:
+      - >-
+        Decide what shutdown does with in-flight work. oEmbed registers no stop hook, so
+        page and provider fetches, favicon probes, SVG conversion and image writes through the
+        captured adapter are neither drained nor cancelled.
   posts-public:
     futureHome: core/server/api/endpoints/utils/public-response-cache
     lifecycle:
@@ -10069,10 +9580,13 @@ followUps:
   slack-ping:
     lifecycle:
       - >-
-        Decide and test listener ownership across restart/replacement and externally cleared
+        Decide and test listener ownership across replacement and externally cleared
         emitters. Stable callbacks prevent duplication only for one implementation object;
-        successful init does not restore externally removed callbacks. Failed-start rollback
-        and explicit retry are covered, but there is still no normal shutdown/reset contract.
+        successful init does not restore externally removed callbacks. Stop removes the
+        listeners and the next init restores them on the same instance; root units cover
+        that, failed-start cleanup and explicit retry. Boot registers stop only when a server
+        exists; boot units cover both cases and that boot waits for init and fails with its
+        error. An isolated server test covers a stop followed by boots without a server.
       - >-
         Characterize shutdown with pending or overlapping sends through the real request helper,
         plus production timeout, cancellation, DNS and shared-agent disposal behavior. The HTTP
@@ -10099,16 +9613,6 @@ followUps:
         Establish ownership and limits for optional cache/HTTP resources, in-flight queries,
         unbounded date ranges and lookup fan-out. A stopped shared database or replaced token
         root does not reset this graph; no cancellation or cache/client disposal is exposed.
-  stripe-checkout-config:
-    extras:
-      actingContext:
-        purpose: Convert API authentication context into the staff actor recorded in the config's history.
-        callers:
-          - core/server/api/endpoints/stripe-checkout-config.ts
-        timing: Pure conversion when an API command runs; it does not require initialization.
-        dependencies: []
-        failurePolicy: A missing staff user or an integration yields a null actor; permission checks remain with the API.
-        destination: A normalized request actor supplied by the API framework Frame, with actor policy owned by the application.
   tags-public:
     futureHome: core/server/api/endpoints/utils/public-response-cache
     lifecycle:
@@ -10123,3 +9627,34 @@ followUps:
         Test repeated boot for the shared composition. Units pin one retained instance across
         both endpoints within a single module instance, not module reload or same-process
         reboot.
+knownBugs:
+  notifications:
+    - summary: >-
+        The notifications unit tests stub the Ghost version and never restore it. A test file
+        that runs after them in the same worker reads the stubbed version, so the Explore ping
+        root test then fails on the version in its expected payload.
+      sources:
+        - test/unit/server/services/notifications/notifications.test.js
+      tests:
+        - test/unit/server/services/explore-ping/index.test.ts
+  oembed:
+    - summary: >-
+        Custom providers run before mention and bookmark dispatch, and their results need not
+        carry metadata. WebmentionMetadata reads the metadata without a guard, so a mention of a
+        URL a custom provider handles throws a TypeError. Recommendations falls back to null
+        fields for the same result. Root units pin both as current behaviour; whether mention
+        requests should skip custom providers is undecided.
+      sources:
+        - core/server/services/oembed/oembed-service.js
+        - core/server/services/mentions/webmention-metadata.js
+      tests:
+        - test/unit/server/services/oembed/index.test.ts
+    - summary: >-
+        The NFT provider calls json() on the request and then reads body from the result,
+        although json() already returns the parsed body. A successful OpenSea response therefore
+        throws a TypeError. Units pin the request and failure propagation, not a successful
+        payload.
+      sources:
+        - core/server/services/oembed/nft-oembed-provider.js
+      tests:
+        - test/unit/server/services/oembed/nft-oembed.test.ts

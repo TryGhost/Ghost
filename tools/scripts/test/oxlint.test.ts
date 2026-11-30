@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -46,6 +55,14 @@ function runLint(
       path.join(cwd, '.dependency-cruiser.cjs'),
       boundarySource ?? readFileSync(path.join(root, '.dependency-cruiser.cjs')),
     );
+    // The injection rule reads contract package names from their manifests.
+    for (const contract of readdirSync(path.join(root, 'contracts'))) {
+      const manifest = path.join('contracts', contract, 'package.json');
+      if (existsSync(path.join(root, manifest))) {
+        mkdirSync(path.join(cwd, 'contracts', contract), { recursive: true });
+        cpSync(path.join(root, manifest), path.join(cwd, manifest));
+      }
+    }
     const resolver = 'tools/scripts/ci/service-dependency-resolver.mjs';
     mkdirSync(path.dirname(path.join(cwd, resolver)), { recursive: true });
     cpSync(path.join(root, resolver), path.join(cwd, resolver));
@@ -97,21 +114,22 @@ function lint(...args: Parameters<typeof runLint>) {
 test('explains missing or malformed service dependency policy', () => {
   for (const policy of [
     {},
-    { forbidden: {} },
-    { forbidden: [] },
-    { forbidden: [{ name: 'renamed-service-dependencies' }] },
-    { forbidden: [{ name: 'service-dependencies', to: { pathNot: [] } }] },
-    { forbidden: [{ name: 'service-dependencies', from: { path: 42 }, to: { pathNot: [] } }] },
+    { forbidden: {}, serviceDependencyAllowlist: [] },
+    { forbidden: [], serviceDependencyAllowlist: [] },
+    { forbidden: [{ name: 'renamed-service-dependencies' }], serviceDependencyAllowlist: [] },
+    { forbidden: [{ name: 'service-dependencies' }], serviceDependencyAllowlist: [] },
+    {
+      forbidden: [{ name: 'service-dependencies', from: { path: 42 } }],
+      serviceDependencyAllowlist: [],
+    },
     { forbidden: [{ name: 'service-dependencies', from: { path: '^services/' } }] },
     {
-      forbidden: [
-        { name: 'service-dependencies', from: { path: '^services/' }, to: { pathNot: '' } },
-      ],
+      forbidden: [{ name: 'service-dependencies', from: { path: '^services/' } }],
+      serviceDependencyAllowlist: '',
     },
     {
-      forbidden: [
-        { name: 'service-dependencies', from: { path: '^services/' }, to: { pathNot: [42] } },
-      ],
+      forbidden: [{ name: 'service-dependencies', from: { path: '^services/' } }],
+      serviceDependencyAllowlist: [42],
     },
   ]) {
     const result = runLint(
@@ -124,7 +142,7 @@ test('explains missing or malformed service dependency policy', () => {
     assert.equal(result.status, 1);
     assert.match(
       result.stdout + result.stderr,
-      /ghost\/no-injected-service-libraries: \.dependency-cruiser\.cjs must define service-dependencies with a string from\.path and a string array to\.pathNot/,
+      /ghost\/no-injected-service-libraries: \.dependency-cruiser\.cjs must define service-dependencies with a string from\.path and expose serviceDependencyAllowlist/,
     );
   }
 });
@@ -155,7 +173,7 @@ test('valid Ghost errors and unrelated violations pass without warnings', () => 
 test('native errors remain allowed outside the migrated scopes', () => {
   for (const filename of [
     'ghost/test/example.js',
-    'apps/admin/example.ts',
+    'clients/admin/example.ts',
     'packages/example/src/index.ts',
   ]) {
     const result = lint("throw new Error('outside scope');", filename);
@@ -316,12 +334,12 @@ test('filename rules preserve options and exported-file exceptions', () => {
 
 test('Admin path checks cover strings and templates but exclude tests', () => {
   for (const source of ["const url = '/ghost/api/admin/';", 'const url = `/ghost/${path}`;']) {
-    assert.equal(lint(source, 'apps/admin/src/example.tsx').status, 1);
-    assert.equal(lint(source, 'apps/admin/src/example.test.tsx').status, 0);
-    assert.equal(lint(source, 'apps/admin/test-utils/example.tsx').status, 0);
+    assert.equal(lint(source, 'clients/admin/src/example.tsx').status, 1);
+    assert.equal(lint(source, 'clients/admin/src/example.test.tsx').status, 0);
+    assert.equal(lint(source, 'clients/admin/test-utils/example.tsx').status, 0);
   }
   assert.equal(
-    lint('const url = getGhostPaths().adminRoot;', 'apps/admin/src/example.tsx').status,
+    lint('const url = getGhostPaths().adminRoot;', 'clients/admin/src/example.tsx').status,
     0,
   );
 });
@@ -385,7 +403,11 @@ test('ported but previously disabled rules stay off', () => {
 test('Oxlint directives suppress migrated rules without ESLint exceptions', () => {
   for (const [filename, rule, source] of [
     ['ghost/core/server/example.js', customPrefix + 'ghost-tpl-usage', "tpl('bad');"],
-    ['apps/admin/src/example.tsx', 'local/no-hardcoded-ghost-paths', "const url = '/ghost/api/';"],
+    [
+      'clients/admin/src/example.tsx',
+      'local/no-hardcoded-ghost-paths',
+      "const url = '/ghost/api/';",
+    ],
     ['e2e/tests/example.test.ts', 'local/no-unsafe-reset-environment', 'resetEnvironment();'],
   ]) {
     assert.equal(lint(`// oxlint-disable-next-line ${rule}\n${source}`, filename!).status, 0);
@@ -456,10 +478,10 @@ test('reports direct allowlisted bindings and members passed to local service co
     "import tpl from '@tryghost/tpl';",
     "import {z as schema} from 'zod';",
     "import * as crypto from 'node:crypto';",
-    "import {getUnixTime as now} from '../../../kernel/clock.js';",
+    "import {getUnixTime as now} from '../../../support/clock.js';",
     "const errors = require('@tryghost/errors');",
     "const {promisify: promise} = require('node:util');",
-    "const legacy = require('../../../kernel/clock').moment;",
+    "const legacy = require('../../../support/clock').moment;",
     "const {OtherService} = require('./other-service');",
     'new Service({tpl});',
     'new Service(schema);',
@@ -509,7 +531,7 @@ test('allows local library use, computed values, injected application dependenci
     import OtherService from '../other/service';
     import errors from '@tryghost/errors';
     import {z} from 'zod';
-    import {getUnixTime} from '../../../kernel/clock';
+    import {getUnixTime} from '../../../support/clock';
     import tpl from '@tryghost/tpl';
     import logging from '@tryghost/logging';
     const schema = z.object({url: z.string()});
@@ -572,15 +594,18 @@ test('shares the dependency-cruiser allowlist, including exact local files and p
     import boolean from '../../lib/db-types/boolean';
     import json from '../../lib/db-types/json';
     import lookalike from '@tryghost/errors-extra';
-    import clock from '../../../kernel/clock-extra';
+    import clock from '../../../support/clock-extra';
     import os from 'node:os';
     new Service({errors, manifest, contracts, otherContract, objectId, boolean, json, lookalike, clock, os});
   `;
   const original = lint(source, serviceRoot);
-  assert.equal(original.diagnostics.length, 5);
+  assert.equal(original.diagnostics.length, 7);
+  // Contracts are allowed whole, so every entry of one is reported.
   for (const library of [
     '@tryghost/errors/subpath',
     '@tryghost/app-contracts/manifest',
+    '@tryghost/app-contracts',
+    '@tryghost/app-contracts/other',
     'bson-objectid',
     '../../lib/db-types/boolean',
     '../../lib/db-types/json',
@@ -595,8 +620,28 @@ test('shares the dependency-cruiser allowlist, including exact local files and p
     () => "const serviceDependencyAllowlist = ['^node:os$',",
   );
   const result = lint(source, serviceRoot, false, undefined, changed);
-  assert.equal(result.diagnostics.length, 6);
+  assert.equal(result.diagnostics.length, 8);
   assert.ok(result.diagnostics.some((d) => d.message.includes('node:os')));
+});
+
+test('lets a root pass in a specialist dependency it owns', () => {
+  // Specialist dependencies are exempt from the service rule, but only their
+  // owners may import them, so the implementation could not import one directly.
+  // An allowlisted library passed the same way is still reported.
+  const source = `
+    import Service from './service';
+    import { z } from 'zod';
+    const stripe = require('stripe');
+    import { extract } from '@extractus/oembed-extractor';
+    new Service({ z, stripe, extract });
+  `;
+  const messages = lint(source, serviceRoot).diagnostics.map((d) => d.message);
+  assert.deepEqual(
+    messages.filter((message) => message.includes('directly')),
+    [
+      'Import zod directly in the implementation instead of passing it into this service constructor.',
+    ],
+  );
 });
 
 test('recognizes exact JavaScript library paths without approving siblings', () => {
@@ -661,11 +706,11 @@ test('handles TypeScript require imports and literal dynamic imports', () => {
     `
     import Service = require('./service');
     import tpl = require('@tryghost/tpl');
-    const {getUnixTime} = await import('../../../kernel/clock');
+    const {getUnixTime} = await import('../../../support/clock');
     const {OtherService} = await import('./other-service');
     new Service({tpl});
     new OtherService({getUnixTime});
-    new Service({clock: await import('../../../kernel/clock')});
+    new Service({clock: await import('../../../support/clock')});
   `,
     serviceRoot,
   );
@@ -763,7 +808,7 @@ test('limits canonical type checks to Ghost Core and its tests', () => {
   const source = 'type Logging = { info(message: string): void };';
   assert.equal(lint(source, `${canonicalFile}.ts`).status, 1);
   assert.equal(lint(source, 'ghost/test/utils/example.ts').status, 1);
-  assert.equal(lint(source, 'apps/admin/src/example.ts').status, 0);
+  assert.equal(lint(source, 'clients/admin/src/example.ts').status, 0);
 });
 
 test('treats sinon stubs as callable logger members', () => {

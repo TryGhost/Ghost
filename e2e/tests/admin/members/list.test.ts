@@ -58,7 +58,7 @@ test.describe('Ghost Admin - Members List', () => {
 
     await memberDetailsPage.membersBackLink.click();
 
-    await expect(page).toHaveURL(/\/members\?filter=label%3A%5BVIP%5D$/);
+    await expect(page).toHaveURL(/\/members\?filter=label%3A%5B%27VIP%27%5D$/);
     await expect(membersPage.memberRows).toHaveCount(1);
     await expect(membersPage.getMemberByName('VIP Detail Member')).toBeVisible();
   });

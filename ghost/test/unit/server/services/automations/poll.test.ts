@@ -55,6 +55,7 @@ type MemberFixture = {
   enable_updates_and_announcements: boolean | null;
   newsletters: unknown[];
   products: { id: string }[];
+  labels: { id: string }[];
 };
 
 const fake = <TFunction extends (..._args: never[]) => unknown>(): StubbedFunction<TFunction> =>
@@ -69,6 +70,7 @@ function buildMember(attrs: Partial<MemberFixture> = {}) {
     enable_updates_and_announcements: true,
     newsletters: [{}],
     products: [],
+    labels: [],
     ...attrs,
   };
 
@@ -76,7 +78,7 @@ function buildMember(attrs: Partial<MemberFixture> = {}) {
     get(key: keyof MemberFixture): string | boolean | null | unknown[] {
       return values[key];
     },
-    related(key: 'newsletters' | 'products') {
+    related(key: 'newsletters' | 'products' | 'labels') {
       return {
         models: values[key],
       };
@@ -613,6 +615,60 @@ describe('automations poll', function () {
           sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
         },
       );
+    });
+  });
+
+  describe('label added trigger', function () {
+    const labelId = '64b6f7b7c8f1a2b3c4d5e6f8';
+    const labelTrigger: Pick<StepBase, 'automation_trigger_rules'> = {
+      automation_trigger_rules: [
+        {
+          id: 'label-rule',
+          automation_id: 'automation-id',
+          created_at: new Date(),
+          trigger_type: 'label_added',
+          label_id: labelId,
+          scope: null,
+          product_id: null,
+          direction: null,
+        },
+      ],
+    };
+
+    it('executes for a member with a label', async function () {
+      const step = buildEmailStep(labelTrigger);
+      Member.findOne.resolves(
+        buildMember({
+          status: 'free',
+          products: [],
+          labels: [{ id: labelId }],
+        }),
+      );
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.notCalled(automationsApi.markStepTerminal);
+      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+    });
+
+    it.each([
+      { step: buildWaitStep(labelTrigger), labels: [] },
+      { step: buildEmailStep(labelTrigger), labels: [{ id: 'unrelated-label' }] },
+    ])('stops a $step.type step when the trigger label is missing', async ({ step, labels }) => {
+      Member.findOne.resolves(buildMember({ labels }));
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.calledOnceWithExactly(
+        automationsApi.markStepTerminal,
+        step,
+        'member label removed',
+      );
+      sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
     });
   });
 

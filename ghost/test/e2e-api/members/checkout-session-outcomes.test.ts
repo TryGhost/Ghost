@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
+import type { FailureReason, Owner } from '../../../core/server/services/stripe/failures';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -40,8 +41,6 @@ describe('Checkout session outcomes', function () {
 
   // The phone number saves into one custom field, so it's the simplest part to set up.
   async function askForPhone() {
-    mockManager.mockLabsEnabled('stripeCheckoutCollection');
-    mockManager.mockLabsEnabled('customFieldTypePhone');
     await adminAgent
       .post('/members/metafields/custom/')
       .body({ members_metafields: [{ name: 'Contact phone', type: 'phone' }] })
@@ -162,11 +161,7 @@ describe('Checkout session outcomes', function () {
 
     assert.deepEqual(
       metrics.tracked('stripe_checkout.complete').map(({ labels }) => labels),
-      [
-        { type: 'donation', shipping: 'none', phone: 'none' },
-        { shipping: 'none', phone: 'none' },
-        { shipping: 'none', phone: 'none' },
-      ],
+      [{ type: 'donation', shipping: 'none', phone: 'none' }],
     );
   });
 
@@ -315,6 +310,123 @@ describe('Checkout session outcomes', function () {
       [{ type: 'email_invalid' }],
     );
   });
+
+  /** Stripe's answer when it refuses a request as invalid. */
+  const refusal = (error: { code?: string; param?: string; message: string }) =>
+    [400, { error: { type: 'invalid_request_error', ...error } }] as const;
+  const failedBecause = (reason: FailureReason, owner: Owner) => ({
+    result: 'failed',
+    reason,
+    owner,
+  });
+  const donation = { type: 'donation', customerEmail: 'donor@example.com', metadata: {} };
+
+  // Each answer is what Stripe sends at Ghost's pinned API version, measured in Stripe's test
+  // mode. Test mode can't refuse for the state of the publisher's account, so those two answers
+  // are as production's exception logs show them, with no code. Stripe sets a code on few
+  // refusals, so most are told apart by the words their message starts with.
+  const failedSessions = [
+    {
+      name: 'a buyer whose Stripe customer pays in another currency than the price',
+      reply: refusal({
+        message:
+          'The currency of the selected prices (brl) does not match the customer currency (usd).',
+      }),
+      labels: failedBecause('customer_currency_mismatch', 'site'),
+    },
+    {
+      name: 'a currency the publisher has activated no payment method for',
+      reply: refusal({ message: 'No valid payment method types for this Checkout Session.' }),
+      labels: failedBecause('payment_methods_unavailable', 'site'),
+    },
+    {
+      name: 'a Stripe account that can’t take live payments yet',
+      reply: refusal({ message: 'Your account cannot currently make live charges.' }),
+      labels: failedBecause('live_charges_disabled', 'site'),
+    },
+    {
+      name: 'an email address the buyer mistyped',
+      reply: refusal({
+        code: 'email_invalid',
+        param: 'customer_email',
+        message: 'Invalid email address: member@example',
+      }),
+      labels: failedBecause('buyer_email_invalid', 'buyer'),
+    },
+    {
+      name: 'the publisher revoking Ghost’s access to their Stripe account',
+      reply: [
+        401,
+        {
+          error: {
+            type: 'invalid_request_error',
+            code: 'platform_api_key_expired',
+            message:
+              'Expired API Key provided: sk_live_***. Platform access may have been revoked.',
+          },
+        },
+      ] as const,
+      labels: failedBecause('stripe_access_revoked', 'site'),
+    },
+    {
+      name: 'Stripe being too busy to answer',
+      reply: [
+        429,
+        {
+          error: {
+            type: 'invalid_request_error',
+            code: 'lock_timeout',
+            message:
+              'This object cannot be accessed right now because another API request or Stripe process is currently accessing it.',
+          },
+        },
+      ] as const,
+      labels: failedBecause('stripe_unavailable', 'dependency'),
+    },
+    {
+      name: 'metadata longer than Stripe takes',
+      reply: refusal({
+        param: 'metadata',
+        message:
+          'Metadata values can have up to 500 characters, but you passed in a value that is 501 characters.',
+      }),
+      labels: failedBecause('unclassified', 'ghost'),
+    },
+    {
+      name: 'a parameter Ghost left out',
+      reply: refusal({
+        code: 'parameter_missing',
+        param: 'currency',
+        message: 'Missing required param: currency.',
+      }),
+      labels: failedBecause('unclassified', 'ghost'),
+    },
+    {
+      // An archived price stays Ghost's: Ghost replaces a tier's archived price before it creates
+      // a session, and could do the same for the donation price.
+      name: 'a donation price archived in Stripe',
+      checkout: donation,
+      reply: refusal({
+        param: 'line_items[0][price]',
+        message: 'The price specified is inactive. This field only accepts active prices.',
+      }),
+      labels: failedBecause('unclassified', 'ghost'),
+    },
+  ];
+
+  // Named with `%s`, as Vitest quotes and shortens a name it reads from an object with `$name`.
+  it.each(failedSessions.map((failed) => [failed.name, failed] as const))(
+    'records who can fix a session Stripe failed for %s',
+    async function (_name, { checkout = { tierId: paidTierId, cadence: 'month' }, reply, labels }) {
+      stripeMocker.failures.push({ resource: 'checkout/sessions', reply });
+      await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body(checkout)
+        .expectStatus(400);
+
+      expect(sessions()).toMatchObject([{ event: { outcome: 'failure' }, labels }]);
+    },
+  );
 
   it('logs a failed session’s exception once for each span it fails, with Stripe’s message as the line and that span’s ids', async function () {
     const reason = 'Your account cannot currently make live charges.';

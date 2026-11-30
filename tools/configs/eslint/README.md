@@ -5,7 +5,7 @@ Ghost's shared ESLint rules live in two internal packages:
 - `@internal/cfg-eslint` provides shared rule atoms and `nodeLibConfig()` for
   Node.js libraries.
 - `@internal/cfg-eslint-react` provides `reactAppConfig()` for React apps under
-  `apps/`.
+  `clients/`.
 
 Both factories are synchronous and document their options with JSDoc and
 examples in their `index.mjs` files. Add the relevant package as a
@@ -41,7 +41,7 @@ were turned on are recorded, per file and rule, in each app's
   recorded count.
 - Fixing a recorded violation fails lint too, until the count is lowered. Run
   the app's ESLint command with `--prune-suppressions`, for example
-  `pnpm exec eslint . --prune-suppressions` in `apps/admin`, and commit the
+  `pnpm exec eslint . --prune-suppressions` in `clients/admin`, and commit the
   result.
 
 Counts only go down. Fix a new violation rather than adding it to the file.
@@ -50,7 +50,7 @@ ESLint writes these files, so `oxfmt` ignores them.
 To see how many violations remain across the apps:
 
 ```bash
-jq -s '[.[][][] | .count] | add' apps/*/eslint-suppressions.json
+jq -s '[.[][][] | .count] | add' clients/*/eslint-suppressions.json
 ```
 
 ## Plugin dependencies
@@ -96,6 +96,14 @@ reads the legacy names from the inventory, so a new root needs no configuration
 and deleting a legacy entry applies the rule. Lint fails if the inventory cannot
 be read. Catalogue metadata validation remains separate from linting.
 
+The Oxlint-only `ghost/boot-awaits-service-init` rule checks `ghost/core/boot.js`.
+Every service that is not listed in the legacy service inventory must be bound
+there and have its `init()` awaited in a boot phase that `bootGhost` awaits. It
+reads the service directories and the inventory, so a new service needs no
+configuration and fails lint until boot awaits it. Its implementation is
+`../oxlint/rules/boot-awaits-service-init.ts`; see
+[initialization](../../../ghost/core/server/services/README.md#initialization).
+
 The Oxlint-only `ghost/no-injected-service-libraries` rule checks all TypeScript
 service roots for allowlisted libraries passed into local constructors. It
 reuses the service dependency policy in `.dependency-cruiser.cjs`; see the
@@ -119,3 +127,6 @@ Run the rule and scope regression tests with
 
 Run service-root compatibility and scope tests with
 `pnpm --filter @internal/scripts exec node --test test/service-root-shape.test.ts`.
+
+Run the boot rule's tests with
+`pnpm --filter @internal/scripts exec node --test test/boot-awaits-service-init.test.ts`.

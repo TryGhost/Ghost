@@ -1,5 +1,6 @@
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationStepToRun, AutomationsRepository } from './automations-repository';
+import type { RecordEmailSentOptions } from './automations-repository-2';
 import { getMailgunMessageId } from '../../lib/mailgun/mailgun-message-id';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
@@ -36,7 +37,7 @@ type MemberModel = {
   related(key: 'newsletters'): {
     models: unknown[];
   };
-  related(key: 'products'): {
+  related(key: 'products' | 'labels'): {
     models: { id: string }[];
   };
 };
@@ -44,20 +45,18 @@ type MemberModel = {
 type PollOptions = {
   automationsApi: Pick<
     AutomationsRepository,
-    | 'fetchAndLockSteps'
-    | 'finishStepAndEnqueueNext'
-    | 'markStepTerminal'
-    | 'recordEmailSent'
-    | 'retryStep'
-  >;
+    'fetchAndLockSteps' | 'finishStepAndEnqueueNext' | 'markStepTerminal' | 'retryStep'
+  > & {
+    recordEmailSent: (options: RecordEmailSentOptions) => Promise<void>;
+  };
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
 };
 
-const getFreeOrPaidForTriggerRule = (
+const getExpectedMemberStatus = (
   rule: Readonly<AutomationTriggerRuleDefinition>,
-): 'free' | 'paid' => {
+): 'free' | 'paid' | 'any' => {
   const triggerType = rule.trigger_type;
   switch (triggerType) {
     case 'free_signup':
@@ -66,6 +65,8 @@ const getFreeOrPaidForTriggerRule = (
       return 'paid';
     case 'paid_subscription_changed':
       return rule.scope === 'free' ? 'free' : 'paid';
+    case 'label_added':
+      return 'any';
     default: {
       const _exhaustive: never = triggerType;
       throw new errors.InternalServerError({
@@ -79,9 +80,9 @@ const doesMemberMatchTriggerRuleStatus = (
   member: MemberModel,
   rule: Readonly<AutomationTriggerRuleDefinition>,
 ): boolean => {
-  const expectedFreeOrPaid = getFreeOrPaidForTriggerRule(rule);
+  const expectedMemberStatus = getExpectedMemberStatus(rule);
   const actualMemberStatus = member.get('status');
-  switch (expectedFreeOrPaid) {
+  switch (expectedMemberStatus) {
     case 'free':
       if (actualMemberStatus !== 'free') {
         return false;
@@ -92,8 +93,10 @@ const doesMemberMatchTriggerRuleStatus = (
         return false;
       }
       break;
+    case 'any':
+      return true;
     default: {
-      const _exhaustive: never = expectedFreeOrPaid;
+      const _exhaustive: never = expectedMemberStatus;
       throw new errors.InternalServerError({
         message: `Unexpected expected member status: ${_exhaustive}`,
       });
@@ -217,6 +220,7 @@ const processStep = async ({
   // For paid_subscription_changed triggers, only the destination rules determine whether the run continues.
   // Other trigger types have no 'from' rules, so this filter leaves them unchanged.
   const rulesToCheck = step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
+  const labelRule = rulesToCheck.find((rule) => rule.trigger_type === 'label_added');
 
   const memberRelationsToLoad: string[] = [];
   if (step.type === 'send_email') {
@@ -224,6 +228,9 @@ const processStep = async ({
   }
   if (rulesToCheck.some((rule) => rule.scope === 'specific_paid_tier')) {
     memberRelationsToLoad.push('products');
+  }
+  if (labelRule) {
+    memberRelationsToLoad.push('labels');
   }
   const member = (await Member.findOne(
     { id: step.member_id },
@@ -248,6 +255,14 @@ const processStep = async ({
   }
 
   // The member exists, but do they still match the trigger rules for this automation?
+  if (
+    labelRule &&
+    !member.related('labels').models.some((label) => label.id === labelRule.label_id)
+  ) {
+    await automationsApi.markStepTerminal(step, 'member label removed');
+    return null;
+  }
+
   let matchingRule: (typeof rulesToCheck)[number] | undefined;
   let stillMatchesStatus = false;
   for (const rule of rulesToCheck) {
