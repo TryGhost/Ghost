@@ -314,7 +314,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
     <Box ref={listRef} className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
         <ListPage data-testid={`${resource}-page`}>
-          <ListPage.Header>
+          <ListPage.Header className="in-data-[admin7-mobile=true]:max-sm:pt-5!">
             <PageHeader blurredBackground={false} sticky={false}>
               <PageHeader.Left>
                 <PageHeader.Title>{copy.title}</PageHeader.Title>
@@ -357,7 +357,12 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                     />
                   )}
                   <PageHeader.ActionGroup.Primary>
-                    <PageHeader.Action label={copy.newLabel} asChild primary>
+                    <PageHeader.Action
+                      className="in-data-[admin7-mobile=true]:max-sm:w-(--control-height) in-data-[admin7-mobile=true]:max-sm:px-0"
+                      label={copy.newLabel}
+                      asChild
+                      primary
+                    >
                       <a aria-label={copy.newLabel} className="font-bold" href={copy.newHref}>
                         <LucideIcon.Plus className="size-4" />
                         <span className="hidden sm:inline">{copy.newLabel}</span>
