@@ -11,8 +11,8 @@ interface UseCardDragAndDropOptions {
     onDropEnd?: (draggableInfo: DraggableInfo, success: boolean) => void;
     getDraggableInfo?: (draggableElement: HTMLElement) => DraggableInfoSeed;
     getIndicatorPosition?: (draggableInfo: DraggableInfo) => IndicatorPosition | false;
-    draggableSelector: string;
-    droppableSelector: string;
+    draggableSelector?: string;
+    droppableSelector?: string;
 }
 
 export default function useCardDragAndDrop({

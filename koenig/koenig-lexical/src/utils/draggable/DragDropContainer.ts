@@ -53,8 +53,8 @@ export interface GhostElement extends HTMLElement {
 }
 
 export interface DragDropContainerOptions extends Partial<DragDropContainerCallbacks> {
-    draggableSelector: string;
-    droppableSelector: string;
+    draggableSelector?: string;
+    droppableSelector?: string;
     isDragEnabled?: boolean;
     createGhostElement?: (draggableInfo: DraggableInfo) => GhostElement | undefined;
 }
@@ -64,8 +64,8 @@ export class DragDropContainer implements DragDropContainerCallbacks {
     draggables: HTMLElement[] = [];
     droppables: HTMLElement[] = [];
     isDragEnabled = true;
-    draggableSelector: string;
-    droppableSelector: string;
+    draggableSelector?: string;
+    droppableSelector?: string;
     private _createGhostElement?: (draggableInfo: DraggableInfo) => GhostElement | undefined;
 
     constructor(element: HTMLElement, options: DragDropContainerOptions) {
@@ -195,11 +195,16 @@ export class DragDropContainer implements DragDropContainerCallbacks {
         // re-populate draggable/droppable arrays
         this.draggables = [];
         this.droppables = [];
-        if (this.isDragEnabled) {
+        if (!this.isDragEnabled) {
+            return;
+        }
+        if (this.draggableSelector) {
             this.element.querySelectorAll<HTMLElement>(this.draggableSelector).forEach((draggable) => {
                 draggable.dataset[constants.DRAGGABLE_DATA_ATTR] = 'true';
                 this.draggables.push(draggable);
             });
+        }
+        if (this.droppableSelector) {
             this.element.querySelectorAll<HTMLElement>(this.droppableSelector).forEach((droppable) => {
                 droppable.dataset[constants.DROPPABLE_DATA_ATTR] = 'true';
                 this.droppables.push(droppable);
