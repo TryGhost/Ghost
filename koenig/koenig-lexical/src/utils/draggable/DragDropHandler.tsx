@@ -136,12 +136,14 @@ export class DragDropHandler {
     // for handling touch events later if required
     _onMouseDown(event: MouseEvent): void {
         if (!this.isDragging && (event.button === undefined || event.button === 0)) {
-            this.grabbedElement = utils.getParent(event.target as Element, constants.DRAGGABLE_SELECTOR) as HTMLElement | null;
+            const target = event.target instanceof Element ? event.target : null;
+            const grabbed = utils.getParent(target, constants.DRAGGABLE_SELECTOR);
+            this.grabbedElement = grabbed instanceof HTMLElement ? grabbed : null;
 
             if (this.grabbedElement) {
                 // some elements may have explicitly disabled dragging such as
                 // captions where we want to allow text selection instead
-                const dragDisabledElement = utils.getParent(event.target as Element, constants.DRAG_DISABLED_SELECTOR);
+                const dragDisabledElement = utils.getParent(target, constants.DRAG_DISABLED_SELECTOR);
                 if (dragDisabledElement && this.grabbedElement.contains(dragDisabledElement)) {
                     return;
                 }
