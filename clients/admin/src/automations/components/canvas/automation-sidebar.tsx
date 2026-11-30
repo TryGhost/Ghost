@@ -1,6 +1,7 @@
-import { getTriggerTierIds } from '@/automations/utils/trigger-rules';
+import { getTriggerSegmentId, getTriggerTierIds } from '@/automations/utils/trigger-rules';
 import type { PerformanceDateRange } from '@/automations/utils/performance-date-range';
 import { useAutomationPerformanceStats } from '@/automations/hooks/use-automation-performance-stats';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import type { Tier } from '@tryghost/admin-x-framework/api/tiers';
 import React, { useId, useState } from 'react';
 import type {
@@ -201,16 +202,23 @@ function getStopConditionDescription({
   triggerRules,
   triggerType,
   triggerLabelName,
+  triggerSegmentName,
   tiers,
 }: {
   triggerRules: readonly AutomationTriggerRule[];
   triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
+  triggerSegmentName?: string;
   tiers: readonly Tier[];
 }): string {
-  if ((triggerType ?? triggerRules[0]?.trigger_type) === 'label_added') {
+  const effectiveTriggerType = triggerType ?? triggerRules[0]?.trigger_type;
+  if (effectiveTriggerType === 'label_added') {
     const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
     return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
+  }
+  if (effectiveTriggerType === 'segment_entered') {
+    const segmentDescription = triggerSegmentName ? `${triggerSegmentName} segment` : 'segment';
+    return `Members stop early if they unsubscribe or leave the ${segmentDescription}.`;
   }
   // paid_subscription_changed runs stay eligible while the member matches a destination tier.
   const eligibilityRules =
@@ -325,10 +333,17 @@ export const AutomationSidebar: React.FC<{
     setHasOpened(true);
   }
 
+  const triggerSegmentId = getTriggerSegmentId(triggerRules);
+  const segmentsQuery = useBrowseSegments({ enabled: Boolean(triggerSegmentId) });
+  const triggerSegmentName = segmentsQuery.data?.segments.find(
+    (segment) => segment.id === triggerSegmentId,
+  )?.name;
+
   const stopConditionDescription = getStopConditionDescription({
     triggerRules,
     triggerType,
     triggerLabelName,
+    triggerSegmentName,
     tiers,
   });
 

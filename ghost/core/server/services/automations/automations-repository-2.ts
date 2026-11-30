@@ -131,6 +131,9 @@ export type AutomationsRepository2<Connection> = {
     memberIds: Iterable<string>,
   ) => Promisable<Array<{ id: string; email: string }>>;
 
+  /** Find the segments that active "segment entered" automations are triggered by. */
+  findActiveTriggerSegmentIds: (connection: Connection) => Promisable<string[]>;
+
   /** Find enrollments for some members in some automations. */
   findAutomationMemberEnrollments: (
     connection: Connection,
@@ -162,6 +165,10 @@ export type AutomationsRepository2<Connection> = {
       | {
           eventName: 'label_added';
           labelId: string;
+        }
+      | {
+          eventName: 'segment_entered';
+          segmentId: string;
         }
     >,
   ) => Promisable<NextActionRevisionRow[]>;
