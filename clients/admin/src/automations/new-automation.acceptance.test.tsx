@@ -580,6 +580,14 @@ describe('New automation', () => {
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
       expect(createAutomation.requests).toHaveLength(0);
 
+      await button('Show automation sidebar').click();
+      await expect
+        .element(
+          page.getByText('Members stop early if they unsubscribe or leave the segment.', {
+            exact: true,
+          }),
+        )
+        .toBeVisible();
       await picker.click();
       const vipsOption = page.getByRole('option', { name: `${vips.name} 2`, exact: true });
       await expect.element(vipsOption).toBeVisible();
@@ -589,6 +597,14 @@ describe('New automation', () => {
       await page.getByRole('option', { name: `${locals.name} 1`, exact: true }).click();
       await expect.element(picker).toHaveTextContent(locals.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
+      await expect
+        .element(
+          page.getByText(
+            `Members stop early if they unsubscribe or leave the ${locals.name} segment.`,
+            { exact: true },
+          ),
+        )
+        .toBeVisible();
 
       await button(action).click();
       if (action === 'Publish') {
@@ -666,6 +682,14 @@ describe('New automation', () => {
 
     await expect.element(builder).not.toBeInTheDocument();
     await expect.element(picker).toHaveTextContent('Active readers');
+    await expect
+      .element(
+        page.getByText(
+          'Members stop early if they unsubscribe or leave the Active readers segment.',
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
     expect(segmentWrites.requests).toMatchObject([
       {
         method: 'POST',
