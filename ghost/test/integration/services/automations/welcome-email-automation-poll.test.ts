@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
+import { vi } from 'vitest';
 import logging from '@tryghost/logging';
+import DatabaseInfo from '@tryghost/database-info';
 
 import { mockSystemTime } from '../../../utils/clock-utils';
+import { transactionsWaitingOn } from '../../../utils/lock-waits';
 // @ts-expect-error Test utilities currently lack type definitions.
 import testUtils from '../../../utils';
 import { welcomeEmailAutomationPoll } from '../../../../core/server/services/automations/welcome-email-automation-poll';
@@ -684,7 +687,15 @@ describe('welcome email automations poll', function () {
     assert.equal((await readRun(run.id)).exit_reason, 'finished');
   });
 
-  const waitForDueRunReads = async (count: number, startPolls: () => void): Promise<void> => {
+  // Starts polls and waits until `count` of them have read the due runs. On
+  // MySQL, it then waits until `lockWaits` transactions in all wait for the
+  // runs' row locks: a poll sends its locking read just after the read returns,
+  // so releasing the locks any earlier lets that poll skip the queue.
+  const waitForDueRunReads = async (
+    count: number,
+    startPolls: () => void,
+    lockWaits = count,
+  ): Promise<void> => {
     const allReadsFinished = Promise.withResolvers<void>();
     const timeout = setTimeout(
       () => allReadsFinished.reject(new Error('Polls did not read the due runs')),
@@ -708,6 +719,17 @@ describe('welcome email automations poll', function () {
     } finally {
       clearTimeout(timeout);
       testUtils.knex.removeListener('query-response', onKnexQueryResponse);
+    }
+
+    if (DatabaseInfo.isMySQL(testUtils.knex)) {
+      await vi.waitFor(
+        async () =>
+          assert.equal(
+            await transactionsWaitingOn(testUtils.knex, 'welcome_email_automation_runs'),
+            lockWaits,
+          ),
+        { timeout: 10_000, interval: 10 },
+      );
     }
   };
 
@@ -779,9 +801,13 @@ describe('welcome email automations poll', function () {
         polls.push(welcomeEmailAutomationPoll(options));
       });
       clock.tick(2 * 60 * 1000);
-      await waitForDueRunReads(1, () => {
-        polls.push(welcomeEmailAutomationPoll(options));
-      });
+      await waitForDueRunReads(
+        1,
+        () => {
+          polls.push(welcomeEmailAutomationPoll(options));
+        },
+        2,
+      );
     } finally {
       await holder.commit();
     }
