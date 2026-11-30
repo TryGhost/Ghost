@@ -288,6 +288,7 @@ describe('Pending checkouts', function () {
         {
           type: 'subscription',
           signup: 'pending_checkout',
+          result: 'handled',
           member: 'signed_in',
           shipping: 'none',
           phone: 'none',
