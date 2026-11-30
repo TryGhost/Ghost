@@ -225,8 +225,8 @@ export class DragDropHandler {
             this._waitForDragStartPromise = null;
         }
 
-        const onMove = (event: Event) => {
-            const {clientX: currentX, clientY: currentY} = event as MouseEvent;
+        const onMove = (event: MouseEvent) => {
+            const {clientX: currentX, clientY: currentY} = event;
 
             if (
                 Math.abs(startEvent.clientX - currentX) > moveThreshold ||
