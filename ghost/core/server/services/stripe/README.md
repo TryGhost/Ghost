@@ -40,6 +40,10 @@ The Webhook Controller listens for the following events:
 - `invoice.payment_succeeded`
 - `checkout.session.completed`
 
+### Pending checkouts
+
+A paid signup's Checkout session doesn't carry what the buyer gave when they started it, such as their name and the newsletters they chose. Ghost records those as a pending checkout before it creates the session, and the session's metadata names the record by `ghost_checkout_id`. The `checkout.session.completed` handler reads the record back. The Stripe service owns the `PendingCheckoutRepository` (`pending-checkouts/`), which the members API is given to record checkouts, and runs its daily clean-up job (`jobs/`). See [Stripe subscription checkout](../../../../../docs/codebase/stripe-flows.md#stripe-subscription-checkout).
+
 ## Stripe Flows
 
 ### Checkout Session Flow: New Subscription
@@ -53,7 +57,8 @@ sequenceDiagram
 
     Member->>Portal: Signs up for a paid plan
     Portal->>Ghost: Create checkout session
-    Ghost->>Stripe: Create checkout session
+    Ghost->>Ghost: Record pending checkout
+    Ghost->>Stripe: Create checkout session, naming the pending checkout
     Stripe-->>Ghost: Return session ID
     Ghost-->>Portal: Return session ID
     Portal->>Stripe: Redirect to checkout page
@@ -64,7 +69,7 @@ sequenceDiagram
         Stripe->>Ghost: customer.subscription.created
         Ghost->>Ghost: Upsert member and subscription
         Stripe->>Ghost: checkout.session.completed
-        Ghost->>Ghost: Upsert member and subscription
+        Ghost->>Ghost: Read pending checkout, upsert member and subscription
         Stripe->>Ghost: customer.subscription.updated
         Ghost->>Ghost: Upsert member and subscription
         Stripe->>Ghost: invoice.payment_succeeded

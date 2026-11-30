@@ -865,7 +865,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({ type: 'subscription', signup: 'none', member: 'new' }),
         },
       );
     });
@@ -1011,7 +1011,12 @@ describe('Stripe webhook outcomes', function () {
           'ValidationError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            ...failedBecause('unclassified', 'ghost'),
+          },
           'ValidationError',
         ),
       },
@@ -1031,7 +1036,12 @@ describe('Stripe webhook outcomes', function () {
           'ValidationError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            ...failedBecause('unclassified', 'ghost'),
+          },
           'ValidationError',
         ),
       },
@@ -1067,7 +1077,11 @@ describe('Stripe webhook outcomes', function () {
           'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('unusable_customer', 'site') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('unusable_customer', 'site'),
+          },
           'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
         ),
       })),
@@ -1088,7 +1102,11 @@ describe('Stripe webhook outcomes', function () {
           'lock_timeout',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_unavailable', 'dependency') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('stripe_unavailable', 'dependency'),
+          },
           'lock_timeout',
         ),
       },
@@ -1109,7 +1127,11 @@ describe('Stripe webhook outcomes', function () {
           'platform_api_key_expired',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_access_revoked', 'site') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('stripe_access_revoked', 'site'),
+          },
           'platform_api_key_expired',
         ),
       },
@@ -1130,7 +1152,11 @@ describe('Stripe webhook outcomes', function () {
           'StripeConnectionError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_unavailable', 'dependency') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('stripe_unavailable', 'dependency'),
+          },
           'StripeConnectionError',
         ),
       },
@@ -1299,7 +1325,12 @@ describe('Stripe webhook outcomes', function () {
             'ER_NO_REFERENCED_ROW_2',
           ),
           checkout: checkoutSpan(
-            { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+            {
+              type: 'subscription',
+              signup: 'none',
+              member: 'new',
+              ...failedBecause('unclassified', 'ghost'),
+            },
             'ER_NO_REFERENCED_ROW_2',
           ),
         },
@@ -1330,7 +1361,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({ type: 'subscription', signup: 'none', member: 'new' }),
         },
       );
     });
@@ -1364,7 +1395,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'signed_in' }),
+          checkout: checkoutSpan({ type: 'subscription', signup: 'metadata', member: 'signed_in' }),
         },
       );
     });
@@ -1419,7 +1450,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal(member.get('name'), 'Card Holder');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({ type: 'subscription', signup: 'metadata', member: 'new' }),
         },
       );
     });
@@ -1795,7 +1826,11 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await memberByEmail(bought.customer.email)).get('status'), 'paid');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'pending_checkout',
+            member: 'new',
+          }),
         },
       );
     });
@@ -1820,7 +1855,11 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await memberByEmail(bought.customer.email)).get('status'), 'paid');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'pending_checkout',
+            member: 'new',
+          }),
         },
       );
     });

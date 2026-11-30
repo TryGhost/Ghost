@@ -7174,7 +7174,8 @@ services:
       consumers:
         summary: >-
           The members app retains a bound webhook-controller method when constructed before
-          initServices. Members API/import dependencies retain stripe.api; members startup
+          initServices. Members API/import dependencies retain stripe.api, and the members API
+          retains stripe.pendingCheckouts, which records a paid signup's checkout; members startup
           invokes migrations. Gifts resolves the API through a getter. Checkout previews read
           the current Stripe API configured flag through a callback, then create a session
           through members payments. Settings BREAD awaits connect before persisting changed
@@ -7201,6 +7202,7 @@ services:
           - core/server/services/jobs-service/register-job-handlers.ts
         tests:
           - test/e2e-api/members/webhooks.test.js
+          - test/e2e-api/members/pending-checkouts.test.ts
           - test/e2e-api/members/donation-checkout-session.test.js
           - test/e2e-api/members/gift-subscriptions.test.js
           - test/utils/stripe-mocker.js

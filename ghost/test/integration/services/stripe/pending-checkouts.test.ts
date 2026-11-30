@@ -9,7 +9,6 @@ const {
   agentProvider,
   mockManager,
 }: typeof import('../../../utils/e2e-framework') = require('../../../utils/e2e-framework');
-const logging = require('@tryghost/logging');
 const db: typeof import('../../../../core/server/data/db') = require('../../../../core/server/data/db');
 const {
   getInstance: getJobsService,
@@ -85,54 +84,6 @@ describe('Pending checkouts', function () {
       100,
     );
   }
-
-  it('gets back the checkout it created', async function () {
-    const id = await pendingCheckouts.create(checkout);
-
-    assert.deepEqual(await pendingCheckouts.get(id), checkout);
-  });
-
-  it('keeps a buyer’s name and attribution only as long as a member’s columns hold', async function () {
-    const id = await pendingCheckouts.create({
-      ...checkout,
-      name: 'N'.repeat(600),
-      attribution: { ...checkout.attribution, utmCampaign: 'c'.repeat(600) },
-    });
-
-    const read = await pendingCheckouts.get(id);
-    assert.equal(read?.name, 'N'.repeat(191));
-    assert.equal(read?.attribution.utmCampaign, 'c'.repeat(191));
-  });
-
-  it('gets nothing for an id it holds no checkout for', async function () {
-    assert.equal(await pendingCheckouts.get(new ObjectId().toHexString()), null);
-  });
-
-  it('gets nothing for a checkout this version of Ghost can’t read, and logs it', async function () {
-    const warnings = sinon.stub(logging, 'warn');
-    const [notJson, laterVersion] = [new ObjectId().toHexString(), new ObjectId().toHexString()];
-    await db.knex('pending_checkouts').insert(
-      [
-        [notJson, 'not JSON'],
-        [laterVersion, JSON.stringify({ ...checkout, signupContext: 'a_later_context' })],
-      ].map(([id, payload]) => ({
-        id,
-        payload,
-        created_at: new Date(),
-        expires_at: new Date(Date.now() + DAY),
-      })),
-    );
-
-    assert.equal(await pendingCheckouts.get(notJson), null);
-    assert.equal(await pendingCheckouts.get(laterVersion), null);
-    assert.deepEqual(
-      warnings.args.map(([fields]) => [fields.event.name, fields.pending_checkout_id]),
-      [
-        ['pending_checkouts.unreadable', notJson],
-        ['pending_checkouts.unreadable', laterVersion],
-      ],
-    );
-  });
 
   it('deletes a checkout 31 days after it started, and not before', async function () {
     const now = Date.now();

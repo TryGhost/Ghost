@@ -49,7 +49,7 @@ export async function recordDonation(
       amount,
       currency,
       donationMessage: message,
-      ...attribution,
+      attribution,
     });
     await deps.donationRepository.save(donation);
     await deps.staffServiceEmails.notifyDonationReceived({

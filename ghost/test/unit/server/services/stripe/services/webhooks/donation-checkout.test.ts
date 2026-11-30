@@ -1,6 +1,7 @@
 import { assert, describe, it } from 'vitest';
 import { createMeter } from '../../../../../../../core/server/lib/tracing/create-meter';
 import { createTracer } from '../../../../../../../core/server/lib/tracing/create-tracer';
+import { Attribution } from '../../../../../../../core/server/lib/db-types/attribution';
 import type { DonationPaymentEvent } from '../../../../../../../core/server/services/donations/donation-payment-event';
 import {
   recordDonation,
@@ -46,19 +47,7 @@ describe('recordDonation', function () {
         customerId: null,
         donor: { name: 'A reader', email: 'reader@example.com' },
         message: null,
-        attribution: {
-          attributionId: null,
-          attributionUrl: null,
-          attributionType: null,
-          referrerSource: null,
-          referrerMedium: null,
-          referrerUrl: null,
-          utmSource: null,
-          utmMedium: null,
-          utmCampaign: null,
-          utmTerm: null,
-          utmContent: null,
-        },
+        attribution: Attribution.parse({}),
       });
     } catch (err) {
       thrown = err;

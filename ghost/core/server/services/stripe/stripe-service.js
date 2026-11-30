@@ -129,6 +129,7 @@ module.exports = class StripeService {
       get memberBREADService() {
         return membersService.api.memberBREADService;
       },
+      pendingCheckouts,
     };
 
     const cardUpdateCheckoutDeps = {

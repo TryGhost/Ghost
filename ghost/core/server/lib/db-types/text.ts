@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { truncateCharacters } from '../truncate-characters';
 
 /**
  * A check, for a schema's `refine`, that text fits a column that holds `bytes` bytes. MySQL sizes
@@ -15,9 +14,13 @@ export const maxBytes =
  * Text cut to `length` characters, both when it's read and when it's written. For text that comes
  * from outside Ghost, such as from a browser or Stripe, and that nobody can shorten before Ghost
  * saves it.
+ *
+ * Characters are counted as Unicode code points, as MySQL's utf8mb4 columns and Ghost's length
+ * validation count them. `String.prototype.slice` counts UTF-16 code units instead, and can cut an
+ * emoji such as 🙂 in half. A character built from several code points, such as a flag, can still
+ * be cut partway through.
  */
-export const fitted = (length: number) =>
-  z.codec(z.string(), z.string(), {
-    decode: (text) => truncateCharacters(text, length),
-    encode: (text) => truncateCharacters(text, length),
-  });
+export const fitted = (length: number) => {
+  const cut = (text: string) => Array.from(text).slice(0, length).join('');
+  return z.codec(z.string(), z.string(), { decode: cut, encode: cut });
+};

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import tables from '../../data/schema/schema';
+import { snakeKeys } from '../case-keys';
 import { fitted } from './text';
 
 // Members, subscriptions and donations record attribution in columns of the same lengths.
@@ -23,3 +24,10 @@ export const Attribution = z.object({
   utmContent: fitted(columns.utm_content.maxlength).nullable().default(null),
 });
 export type Attribution = z.output<typeof Attribution>;
+
+export const AttributionColumns = Attribution.transform(({ id, url, type, ...rest }) => ({
+  attribution_id: id,
+  attribution_url: url,
+  attribution_type: type,
+  ...snakeKeys(rest),
+}));

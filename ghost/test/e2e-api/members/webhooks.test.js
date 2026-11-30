@@ -4619,6 +4619,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'saved',
           phone: 'saved',
@@ -4626,6 +4627,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'refused',
           phone: 'none',
@@ -4633,6 +4635,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'none',
           phone: 'none',
@@ -4657,6 +4660,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'partly_saved',
           phone: 'no_destination',
@@ -4687,6 +4691,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'unverified',
           shipping: 'saved',
           phone: 'none',
@@ -4694,6 +4699,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'metadata',
           member: 'signed_in',
           shipping: 'saved',
           phone: 'none',
@@ -4718,6 +4724,7 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'failed',
           phone: 'failed',
@@ -4739,6 +4746,7 @@ describe('Members API', function () {
           outcome: 'failure',
           error: 'Error',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'none',
           phone: 'none',

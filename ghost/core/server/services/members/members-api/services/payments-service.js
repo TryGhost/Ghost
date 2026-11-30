@@ -70,6 +70,8 @@ class PaymentsService {
    * @param {Member} [params.member]
    * @param {number|null} [params.giftTrialDays]
    * @param {Object.<string, any>} [params.metadata]
+   * @param {Object.<string, string>} [params.subscriptionMetadata] Metadata for the subscription
+   *   the checkout starts
    * @param {string} params.successUrl
    * @param {string} params.cancelUrl
    * @param {string} [params.email]
@@ -83,6 +85,7 @@ class PaymentsService {
     member,
     giftTrialDays,
     metadata,
+    subscriptionMetadata,
     successUrl,
     cancelUrl,
     email,
@@ -122,6 +125,7 @@ class PaymentsService {
 
     const data = {
       metadata,
+      subscriptionMetadata,
       successUrl: successUrl,
       cancelUrl: cancelUrl,
       trialDays: trialDays ?? tier.trialDays,

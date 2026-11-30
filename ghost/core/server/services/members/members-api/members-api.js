@@ -89,6 +89,7 @@ module.exports = function MembersAPI({
   metafieldBindings,
   tierRequirements,
   checkouts,
+  pendingCheckouts,
   tracking,
   membersTracking,
 }) {
@@ -244,6 +245,7 @@ module.exports = function MembersAPI({
     emailAddressService,
     giftService,
     checkouts,
+    pendingCheckouts,
     tracking,
   });
 
