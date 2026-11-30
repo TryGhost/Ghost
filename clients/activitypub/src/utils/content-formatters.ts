@@ -276,7 +276,7 @@ export const linkHashtagsInText = (content: string, getHashtagHref: (name: strin
     for (const match of text.matchAll(HASHTAG_IN_TEXT_PATTERN)) {
       const [, prefix, name] = match;
 
-      if (match.index === 0 && CONTINUES_HASHTAG_PATTERN.test(textBefore)) {
+      if (match.index === 0 && prefix === '' && CONTINUES_HASHTAG_PATTERN.test(textBefore)) {
         continue;
       }
 

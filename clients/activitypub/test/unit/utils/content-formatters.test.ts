@@ -191,6 +191,12 @@ describe('Content Formatters', function () {
         '<p><a href="https://example.com/tag/coffee/" class="mention hashtag" rel="tag">#<span>Coffee</span></a>#tea and <strong>bold</strong><a href="#/hashtags/cake" class="hashtag" rel="tag">#cake</a></p>',
       );
     });
+
+    it('links a hashtag that a space separates from the link before it', function () {
+      expect(linkHashtagsInText('<p><a href="https://example.com/">Coffee</a> #tea</p>', getHashtagHref)).toBe(
+        '<p><a href="https://example.com/">Coffee</a> <a href="#/hashtags/tea" class="hashtag" rel="tag">#tea</a></p>',
+      );
+    });
   });
 
   describe('formatArticle', function () {
