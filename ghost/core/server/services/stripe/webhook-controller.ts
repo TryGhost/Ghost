@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
 import type { StripeTracking, WebhookOutcome } from './tracking';
-import { classifyFailure, FAILURE_CODES } from './webhook/failures';
+import { classifyFailure, FAILURE_CODES } from './failures';
 import {
   readEnvelope,
   toWebhookEvent,

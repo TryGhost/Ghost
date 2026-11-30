@@ -12,7 +12,7 @@ const { stripeTracking } = require('../../../../../core/server/services/stripe/t
 const {
   classifyFailure,
   FAILURE_CODES,
-} = require('../../../../../core/server/services/stripe/webhook/failures');
+} = require('../../../../../core/server/services/stripe/failures');
 
 const shipNothing = { transport: { metric: async () => null }, logging: { error() {} } };
 const tracking = stripeTracking({

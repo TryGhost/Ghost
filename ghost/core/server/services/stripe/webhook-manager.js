@@ -1,5 +1,5 @@
 const errors = require('@tryghost/errors');
-const { FAILURE_CODES } = require('./webhook/failures');
+const { FAILURE_CODES } = require('./failures');
 
 /**
  * How often, at most, a failed signature check reads the stored secret from the database, so

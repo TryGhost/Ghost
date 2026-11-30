@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import type { StripeSubscription } from '../../stripe-api-responses';
 import type { WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../webhook/failures';
+import { FAILURE_CODES } from '../../failures';
 import type { Invoice } from '../../webhook/webhook-event';
 
 export interface InvoiceDeps {

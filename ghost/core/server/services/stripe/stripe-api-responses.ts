@@ -11,7 +11,7 @@ import { ExpandableId, StripeName, StripeTimestamp } from './codecs';
 
 /**
  * The code on the error `readResponse` throws, which the webhook classifies as Ghost's failure
- * (see `webhook/failures.ts`).
+ * (see `failures.ts`).
  */
 export const UNREADABLE_RESPONSE = 'STRIPE_RESPONSE_UNREADABLE';
 
