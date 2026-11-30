@@ -191,6 +191,35 @@ async function main(): Promise<void> {
     shipping_address_collection: { allowed_countries: ALL_UNION_CODES },
   });
 
+  // Ghost writes what a checkout needs once the buyer has paid, such as the newsletters they
+  // chose, into the session's metadata. The e2e-api tests' Stripe fake refuses metadata over
+  // these limits as Stripe does, with Stripe's messages.
+  log('\n  -- metadata limits --');
+  const metadataKeys = (count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, index) => [`probe_${index}`, 'a'.repeat(500)]),
+    );
+  await probe('metadata value at 500 characters', {
+    ...base,
+    metadata: { probe: 'a'.repeat(500) },
+  });
+  await probe('metadata value at 501 characters', {
+    ...base,
+    metadata: { probe: 'a'.repeat(501) },
+  });
+  // Stripe counts code points. Each of these emoji is one code point but two UTF-16 code units,
+  // and each accented letter is one letter written as two code points, a letter and its accent.
+  await probe('metadata value of 500 emoji', { ...base, metadata: { probe: '🙂'.repeat(500) } });
+  await probe('metadata value of 501 emoji', { ...base, metadata: { probe: '🙂'.repeat(501) } });
+  await probe('metadata value of 251 letters with a combining accent', {
+    ...base,
+    metadata: { probe: 'é'.repeat(251) },
+  });
+  await probe('metadata key at 40 characters', { ...base, metadata: { ['k'.repeat(40)]: 'a' } });
+  await probe('metadata key at 41 characters', { ...base, metadata: { ['k'.repeat(41)]: 'a' } });
+  await probe('50 metadata keys', { ...base, metadata: metadataKeys(50) });
+  await probe('51 metadata keys', { ...base, metadata: metadataKeys(51) });
+
   // Collecting for a member who already has a Stripe customer, which is every signed-in
   // checkout: a free member upgrading, or anyone buying a second time. Ghost reads what was
   // collected off the completed session rather than off the customer, so it lets Stripe save

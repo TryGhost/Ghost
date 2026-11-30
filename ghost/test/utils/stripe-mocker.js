@@ -89,6 +89,69 @@ function customerSessionRefusal(body, customer) {
 }
 
 /**
+ * Each metadata hash in a request as Stripe decodes it, with the parameter Stripe names it by,
+ * such as `metadata` or `subscription_data[metadata]`.
+ *
+ * @param {object} params
+ * @param {string} [path]
+ * @returns {Generator<[string, object]>}
+ */
+function* metadataIn(params, path = '') {
+  for (const [key, value] of Object.entries(params)) {
+    if (value && typeof value === 'object') {
+      const param = path ? `${path}[${key}]` : key;
+      if (key === 'metadata') {
+        yield [param, value];
+      } else {
+        yield* metadataIn(value, param);
+      }
+    }
+  }
+}
+
+/**
+ * Why Stripe refuses a request for the metadata it sets on an object, or null when every metadata
+ * hash in it is within Stripe's limits: at most 50 keys, each key at most 40 characters and each
+ * value at most 500, counted in Unicode code points. Stripe checks the number of keys first, then
+ * each key and its value in order, and refuses on the first that's over its limit, naming the
+ * hash as the parameter. Measured against test mode at Ghost's pinned API version with
+ * `pnpm --filter @tryghost/e2e stripe:probe`. Messages are Stripe's own, with an over-long value
+ * shortened to its first and last four characters, as Stripe shortens it.
+ *
+ * @param {object} params The request as Stripe decodes it.
+ * @returns {{param: string, message: string} | null}
+ */
+function metadataRefusal(params) {
+  for (const [param, metadata] of metadataIn(params)) {
+    const entries = Object.entries(metadata);
+    if (entries.length > 50) {
+      return {
+        param,
+        message: `Metadata can have up to 50 keys, but you've set ${entries.length}.`,
+      };
+    }
+    for (const [key, value] of entries) {
+      const keyLength = [...key].length;
+      if (keyLength > 40) {
+        return {
+          param,
+          message: `Metadata keys can have up to 40 characters, but you passed in a key that is ${keyLength} characters. Invalid key: ${key}`,
+        };
+      }
+      const characters = typeof value === 'string' ? [...value] : [];
+      if (characters.length > 500) {
+        const shortened = `${characters.slice(0, 4).join('')}...${characters.slice(-4).join('')}`;
+        return {
+          param,
+          message: `Metadata values can have up to 500 characters, but you passed in a value that is ${characters.length} characters. Invalid value: ${shortened}`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * The Stripe Mocker mimics an in memory version of the Stripe API. We can use it to quickly create new subscriptions and get a close to real world test environment with working webhooks etc.
  *
  * If you create a new subscription, it will by default send the checkout.session.completed webhook.
@@ -678,8 +741,14 @@ class StripeMocker {
 
   /** What Stripe answers a POST with, creating or updating the objects it holds. */
   #post({ resource, id, action }, body) {
+    const params = require('qs').parse(body);
+    const metadataRefused = metadataRefusal(params);
+    if (metadataRefused) {
+      return [400, { error: { type: 'invalid_request_error', ...metadataRefused } }];
+    }
+
     if (resource === 'payment_methods' && action === 'attach') {
-      return this.#attach(id, require('qs').parse(body).customer);
+      return this.#attach(id, params.customer);
     }
 
     const collections = {
@@ -698,7 +767,7 @@ class StripeMocker {
       if (this.checkoutSessionError) {
         return [400, { error: this.checkoutSessionError }];
       }
-      const session = require('qs').parse(body);
+      const session = params;
       const refusal = customerSessionRefusal(
         session,
         this.customers.find((customer) => customer.id === session.customer),
@@ -732,7 +801,7 @@ class StripeMocker {
     }
 
     if (resource === 'webhook_endpoints' && !action) {
-      return this.#postWebhookEndpoint(id, require('qs').parse(body));
+      return this.#postWebhookEndpoint(id, params);
     }
 
     return [500];
