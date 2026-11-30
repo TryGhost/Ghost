@@ -155,9 +155,14 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
           </DialogHeader>
           <form
             // Enter in a field submits here: implicit submission does nothing
-            // while Apply is disabled, before the typed date has committed
+            // while Apply is disabled, before the typed date has committed.
+            // An Enter that confirms IME composition only ends the composition.
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+              if (
+                event.key === 'Enter' &&
+                !event.nativeEvent.isComposing &&
+                event.target instanceof HTMLInputElement
+              ) {
                 event.preventDefault();
                 submit();
               }
