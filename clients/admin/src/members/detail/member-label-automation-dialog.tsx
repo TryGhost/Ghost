@@ -29,7 +29,7 @@ function MemberLabelAutomationSummary({ matches }: MemberLabelAutomationSummaryP
     return (
       <p>
         Adding <strong>{label.name}</strong> also starts{' '}
-        <LabelAutomationNames automations={automations} /> for <strong>this member</strong>.
+        <LabelAutomationNames automations={automations} /> for this member.
       </p>
     );
   }

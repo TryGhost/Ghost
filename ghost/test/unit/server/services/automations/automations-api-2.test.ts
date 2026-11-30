@@ -1,4 +1,5 @@
 import ObjectId from 'bson-objectid';
+import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
@@ -47,6 +48,22 @@ describe('automations API', function () {
       const expected = actual.toSorted();
 
       expect(actual).toEqual(expected);
+    });
+  });
+
+  alphabeticalDescribe('getMemberEnrollments', function () {
+    it('returned automation IDs without requiring Labs flags', async function () {
+      const memberId = ObjectId().toHexString();
+      const automationIds = [ObjectId().toHexString(), ObjectId().toHexString()];
+      const repository = createTestAutomationsRepository2({
+        getMemberEnrollments: (_connection, requestedMemberId) => {
+          assert.equal(requestedMemberId, memberId);
+          return automationIds;
+        },
+      });
+      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+
+      assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });
   });
 

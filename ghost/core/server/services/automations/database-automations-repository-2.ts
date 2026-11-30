@@ -273,11 +273,13 @@ export const createDatabaseAutomationsRepository2 = ({
     },
 
     async getMemberEnrollments(connection, memberId) {
-      // Every recorded run prevents re-entry, including runs without steps.
       const rows = await connection('automation_runs')
         .distinct('automation_id')
         .where('member_id', memberId);
-      return z.array(z.object({ automation_id: z.string() })).parse(rows);
+      return z
+        .array(z.object({ automation_id: z.string() }))
+        .parse(rows)
+        .map(({ automation_id: automationId }) => automationId);
     },
 
     async getNumberOfAutomations(connection) {

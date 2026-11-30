@@ -11,7 +11,8 @@ const controller = {
     validation: { options: { id: { required: true } } },
     permissions: { docName: 'members', method: 'read' },
     async query(frame: BrowseFrame) {
-      return await automationsApi.getMemberEnrollments(frame.options.id);
+      const automationIds = await automationsApi.getMemberEnrollments(frame.options.id);
+      return { data: automationIds.map((automationId) => ({ automation_id: automationId })) };
     },
   },
 } satisfies Controller<{ browse: BrowseFrame }>;
