@@ -392,6 +392,46 @@ describe('Comments analytics', () => {
     await expect.poll(currentRoute).toContain('date_to=2026-03-05');
   });
 
+  it('applies a corrected date with Enter while Apply is disabled', async () => {
+    fakeComments([comment()]);
+    fakeCommentsStats();
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
+      labs,
+    });
+
+    await commentsScreen.analyticsDateRange().click();
+    await commentsScreen.analyticsDateRangeOption('Custom range').click();
+    await commentsScreen.customDateRangeEnd().fill('2026-02-20');
+    await commentsScreen.customDateRangeStart().click();
+    await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();
+    await commentsScreen.customDateRangeEnd().fill('2026-03-05');
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(commentsScreen.customDateRangeDialog()).not.toBeInTheDocument();
+    await expect.poll(currentRoute).toContain('date_to=2026-03-05');
+  });
+
+  it('keeps an impossible typed date for correction instead of applying another date', async () => {
+    fakeComments([comment()]);
+    fakeCommentsStats();
+    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-02-07', {
+      labs,
+    });
+
+    await commentsScreen.analyticsDateRange().click();
+    await commentsScreen.analyticsDateRangeOption('Custom range').click();
+    await commentsScreen.customDateRangeEnd().fill('2026-02-30');
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(commentsScreen.customDateRangeDialog()).toBeVisible();
+    await expect.element(commentsScreen.customDateRangeEnd()).toHaveValue('2026-02-30');
+    await expect
+      .element(commentsScreen.customDateRangeDialog().getByRole('alert'))
+      .toHaveTextContent('Enter valid dates as YYYY-MM-DD.');
+    await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();
+    expect(currentRoute()).toContain('date_to=2026-02-07');
+  });
+
   it.each([
     { key: '{Enter}', label: 'Enter' },
     { key: ' ', label: 'Space' },

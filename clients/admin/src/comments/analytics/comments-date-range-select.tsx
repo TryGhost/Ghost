@@ -1,4 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
+import moment from 'moment-timezone';
 import {
   Button,
   Dialog,
@@ -55,7 +56,7 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   const [from, setFromState] = useState('');
   const [to, setToState] = useState('');
   // Submit reads the latest dates from refs: a typed date commits when its
-  // input blurs, which happens during the submit handler on Enter
+  // input blurs, which happens inside submit()
   const fromRef = useRef('');
   const toRef = useRef('');
   const setFrom = (value: string) => {
@@ -69,6 +70,16 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   const today = getTodayInTimezone(timezone);
   const parsedRange = parseCommentsCustomRange(from, to, timezone);
   const invalidRange = Boolean(from && to && !parsedRange);
+  const isDate = (value: string) => moment(value, 'YYYY-MM-DD', true).isValid();
+
+  const submit = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const submitted = parseCommentsCustomRange(fromRef.current, toRef.current, timezone);
+    if (submitted) {
+      onCustomRangeChange(submitted);
+      setOpen(false);
+    }
+  };
 
   const openCustomRange = () => {
     const current = getCommentsStatsSearchParams(
@@ -143,14 +154,17 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
             <DialogDescription>Show comments written within this date range.</DialogDescription>
           </DialogHeader>
           <form
+            // Enter in a field submits here: implicit submission does nothing
+            // while Apply is disabled, before the typed date has committed
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+                event.preventDefault();
+                submit();
+              }
+            }}
             onSubmit={(event) => {
               event.preventDefault();
-              (document.activeElement as HTMLElement | null)?.blur();
-              const submitted = parseCommentsCustomRange(fromRef.current, toRef.current, timezone);
-              if (submitted) {
-                onCustomRangeChange(submitted);
-                setOpen(false);
-              }
+              submit();
             }}
           >
             <Stack gap="xl">
@@ -161,6 +175,7 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
                     className={datePickerClassName}
                     id={`${id}-from`}
                     value={from}
+                    keepInvalidInput
                     onChange={setFrom}
                   />
                 </Stack>
@@ -170,16 +185,19 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
                     className={datePickerClassName}
                     id={`${id}-to`}
                     value={to}
+                    keepInvalidInput
                     onChange={setTo}
                   />
                 </Stack>
                 {invalidRange && (
                   <Text role="alert" size="sm" tone="secondary">
-                    {from > to
-                      ? 'Start date must be on or before end date.'
-                      : to > today
-                        ? 'End date must be today or earlier.'
-                        : 'Choose a shorter date range.'}
+                    {!isDate(from) || !isDate(to)
+                      ? 'Enter valid dates as YYYY-MM-DD.'
+                      : from > to
+                        ? 'Start date must be on or before end date.'
+                        : to > today
+                          ? 'End date must be today or earlier.'
+                          : 'Choose a shorter date range.'}
                   </Text>
                 )}
               </Stack>

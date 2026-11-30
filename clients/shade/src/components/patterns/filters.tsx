@@ -694,6 +694,11 @@ export interface FilterDatePickerProps<T = unknown> {
   onChange: (value: string) => void;
   className?: string;
   embedded?: boolean;
+  /**
+   * Pass typed text that isn't a valid date, such as `2026-11-31`, to `onChange`
+   * as typed so the caller can show a validation error. By default it becomes today.
+   */
+  keepInvalidInput?: boolean;
 }
 
 // Composes a text input for YYYY-MM-DD values with a Shade Calendar popover.
@@ -706,6 +711,7 @@ export function FilterDatePicker<T = unknown>({
   onChange,
   className,
   embedded = false,
+  keepInvalidInput = false,
 }: FilterDatePickerProps<T>) {
   const context = useFilterContext();
   const [open, setOpen] = useState(false);
@@ -762,12 +768,13 @@ export function FilterDatePicker<T = unknown>({
     const inputValue = e.target.value;
     const parsedInputValue = parseFilterDateValue(inputValue);
     const dateValue =
-      inputValue && !parsedInputValue ? formatFilterDateValue(new Date()) : inputValue;
+      inputValue && !parsedInputValue && !keepInvalidInput
+        ? formatFilterDateValue(new Date())
+        : inputValue;
+    const parsedDateValue = parseFilterDateValue(dateValue);
 
-    if (parsedInputValue) {
-      setMonth(parsedInputValue);
-    } else if (dateValue) {
-      setMonth(parseFilterDateValue(dateValue));
+    if (parsedDateValue) {
+      setMonth(parsedDateValue);
     }
 
     if (dateValue !== inputValue) {
