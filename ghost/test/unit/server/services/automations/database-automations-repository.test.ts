@@ -2478,6 +2478,7 @@ describe('automations repository', function () {
       const run = await insertRun(automation.id);
       const stepRow = await insertStep(run.id, action.revision_id, {
         ready_at: new Date(Date.now() - 1000).toISOString(),
+        priority: 20,
       });
       const step = await getLockedStep(stepRow.id);
       const lockedStep = await getStepById(step.id);
@@ -2507,6 +2508,7 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_run_id, run.id);
       assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
       assert.equal(nextStep.status, 'pending');
+      assert.equal(nextStep.priority, 20);
       assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
 

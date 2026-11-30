@@ -13,6 +13,7 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
+import { AUTOMATION_RUN_STEP_PRIORITY_HIGH } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -201,6 +202,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
               created_at: now,
               updated_at: now,
               ready_at: readyAt,
+              priority: AUTOMATION_RUN_STEP_PRIORITY_HIGH,
             };
             stepsToInsert.push(step);
           }

@@ -74,6 +74,7 @@ describe('database automations repository', function () {
     created_at: createdAt,
     updated_at: updatedAt,
     ready_at: readyAt,
+    priority: 10,
   });
 
   const useEmailClickFixture = () => {
@@ -1042,6 +1043,7 @@ describe('database automations repository', function () {
           'created_at',
           'updated_at',
           'ready_at',
+          'priority',
         )
         .where('automation_run_id', runId)
         .orderBy('id');

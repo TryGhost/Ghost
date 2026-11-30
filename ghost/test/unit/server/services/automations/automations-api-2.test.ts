@@ -321,6 +321,7 @@ describe('automations API', function () {
           automation_action_revision_id: wait.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: new Date('2026-01-02T05:04:05Z'),
         },
         {
@@ -329,6 +330,7 @@ describe('automations API', function () {
           automation_action_revision_id: email.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: now,
         },
       ]);
@@ -412,6 +414,7 @@ describe('automations API', function () {
                 : email.automation_action_revision_id,
             created_at: now,
             updated_at: now,
+            priority: 10,
             ready_at:
               run.automation_id === wait.automation_id ? new Date('2026-01-02T05:04:05Z') : now,
           })),

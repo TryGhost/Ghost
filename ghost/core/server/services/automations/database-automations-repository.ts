@@ -1039,7 +1039,10 @@ async function finishStepAndEnqueueNext(
   repository2: AutomationsRepository2<Knex | Knex.Transaction>,
   trx: Knex.Transaction,
   options: Readonly<{
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by' | 'action_id' | 'automation_run_id'>;
+    step: Pick<
+      AutomationStepToRun,
+      'id' | 'locked_by' | 'action_id' | 'automation_run_id' | 'priority'
+    >;
     fakeWaitHoursMultiplier: number | null;
   }>,
 ): Promise<Date | null> {
@@ -1067,6 +1070,7 @@ async function finishStepAndEnqueueNext(
       automation_run_id: step.automation_run_id,
       automation_action_revision_id: next.automation_action_revision_id,
       ready_at: nextReadyAt,
+      priority: step.priority,
     },
   ]);
 
