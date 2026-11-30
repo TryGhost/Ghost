@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { focusManager } from '@tanstack/react-query';
 
 import {
   currentRoute,
   currentUserResponse,
+  browseResponse,
   fakeAdminEndpoint,
+  fakeLabels,
   fakePages,
   fakePosts,
   fakePostsListScreen,
+  fakeTiers,
+  label,
+  newsletter,
   post,
   fakeAdminStats,
   renderAdminApp,
@@ -15,6 +21,7 @@ import {
   settleRequests,
   staffRole,
   tag,
+  tier,
 } from '@test-utils/acceptance';
 import { postsListScreen } from './posts-list.screen';
 
@@ -679,5 +686,272 @@ describe('Posts list metric hover panels', () => {
     await expect.element(panel).toHaveTextContent('Sent');
     await expect.element(panel).toHaveTextContent('200');
     await expect.element(panel).toHaveTextContent('60');
+  });
+});
+
+/**
+ * Who a scheduled email goes to. The wording is unit-tested in
+ * post-row-copy.test.ts and scheduled-audience.test.ts; these check the count
+ * and the tooltip reach the real row, that names are asked for only once
+ * the tooltip opens, and that the tooltip stays bounded.
+ */
+describe('Posts list scheduled audience', () => {
+  const PUBLISH_AT = '2099-08-05T09:00:00.000Z';
+  /** The tooltip's one-second open delay, plus room for the name lookups. */
+  const TOOLTIP_WAIT = 3000;
+  const WEEKLY = newsletter({ id: 'n1', name: 'Weekly', slug: 'weekly', visibility: 'members' });
+  const BRONZE = tier({ id: 't-bronze', name: 'Bronze', slug: 'bronze' });
+  const SILVER = tier({ id: 't-silver', name: 'Silver', slug: 'silver' });
+  const GOLD = tier({ id: 't-gold', name: 'Gold', slug: 'gold' });
+
+  const scheduled = (emailSegment: string) =>
+    post({
+      title: 'Scheduled one',
+      status: 'scheduled',
+      published_at: PUBLISH_AT,
+      newsletter: WEEKLY,
+      email_segment: emailSegment,
+    });
+
+  /** Serves a members count of `total` for any newsletter-scoped filter. */
+  function fakeRecipientCount(total: number) {
+    return fakeAdminEndpoint('GET', /^\/members\/\?.*filter=newsletters/, {
+      ...browseResponse('members', [], { limit: 1 }),
+      meta: { pagination: { page: 1, limit: 1, pages: total, total, next: null, prev: null } },
+    });
+  }
+
+  /** Answers a label browse the way Ghost does: matching slugs, A to Z, paged. */
+  function fakeLabelsBySlug(labels: ReturnType<typeof label>[]) {
+    return fakeLabels(({ filter }) => {
+      const slugs =
+        /^slug:\[(.*)\]$/
+          .exec(filter ?? '')?.[1]
+          .split(',')
+          .map((slug) => slug.replace(/^'|'$/g, '')) ?? [];
+      return labels
+        .filter((item) => slugs.includes(item.slug))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    });
+  }
+
+  beforeEach(() => {
+    fakePostsListScreen();
+  });
+
+  it('counts a specific audience and names its tiers and labels on hover', async () => {
+    const countApi = fakeRecipientCount(290);
+    const tiersApi = fakeTiers([BRONZE, SILVER, GOLD]);
+    const labelsApi = fakeLabelsBySlug([
+      label({ name: 'VIP', slug: 'vip' }),
+      label({ name: 'Press', slug: 'press' }),
+      label({ name: 'Beta testers', slug: 'beta-testers' }),
+    ]);
+    fakePosts([
+      scheduled('tier:gold,tier:silver,label:vip,label:press,label:beta-testers,label:gone'),
+    ]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    const row = postsListScreen.listItems().first();
+    await row.hover();
+    await expect
+      .element(row)
+      .toHaveTextContent(
+        /Scheduled to be published and sent to 290 specific members of Weekly at \d\d:\d\d \(UTC[^)]*\) on 05 Aug 2099/,
+      );
+    await expect.element(row).not.toHaveTextContent(/tier:|label:|gold|vip/i);
+    expect(new URL(countApi.lastRequest?.url ?? '').searchParams.get('filter')).toBe(
+      'newsletters.slug:weekly+email_disabled:0+(tier:gold,tier:silver,label:vip,label:press,label:beta-testers,label:gone)',
+    );
+
+    // Names are only looked up once the tooltip opens.
+    expect(tiersApi.requests).toHaveLength(0);
+    expect(labelsApi.requests).toHaveLength(0);
+
+    const audienceTrigger = postsListScreen.audienceTrigger();
+    await expect.element(audienceTrigger).toHaveTextContent('290 specific members');
+    expect(getComputedStyle(audienceTrigger.element()).textDecorationLine).toContain('underline');
+    expect(getComputedStyle(audienceTrigger.element()).textDecorationStyle).toBe('dotted');
+    await postsListScreen.hoverAudience();
+    const panel = postsListScreen.audiencePanel();
+    // The tooltip waits a second before opening, like the header's.
+    await expect.element(panel, { timeout: TOOLTIP_WAIT }).toBeVisible();
+    // Tiers in the site's order; labels A to Z, three named and the deleted one counted.
+    await expect
+      .element(panel)
+      .toHaveTextContent(/^Tiers: Silver, GoldLabels: Beta testers, Press, VIP and 1 more$/);
+
+    expect(tiersApi.lastRequest?.filter).toBe('type:paid');
+    expect(tiersApi.lastRequest?.limit).toBe('all');
+    expect(labelsApi.lastRequest?.filter).toBe("slug:['vip','press','beta-testers','gone']");
+    expect(labelsApi.lastRequest?.order).toBe('name asc');
+    expect(labelsApi.lastRequest?.limit).toBe(3);
+  });
+
+  it('loads every capped tier page before naming the audience', async () => {
+    fakeRecipientCount(12);
+    const tiersApi = fakeAdminEndpoint('GET', /^\/tiers\/\?/, ({ url }) => {
+      const pageNumber = Number(new URL(url).searchParams.get('page') ?? '1');
+      return browseResponse('tiers', [BRONZE, GOLD], { page: pageNumber, limit: 1 });
+    });
+    fakePosts([scheduled('tier:gold')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    await postsListScreen.listItems().first().hover();
+    await postsListScreen.hoverAudience();
+
+    const panel = postsListScreen.audiencePanel();
+    await expect.element(panel, { timeout: TOOLTIP_WAIT }).toBeVisible();
+    await expect.element(panel).toHaveTextContent('Tier: Gold');
+    await expect
+      .poll(() =>
+        tiersApi.requests.map((request) => new URL(request.url).searchParams.get('page') ?? '1'),
+      )
+      .toEqual(['1', '2']);
+  });
+
+  it('does not create an oversized label lookup URL', async () => {
+    fakeRecipientCount(12);
+    const labelsApi = fakeLabelsBySlug([]);
+    const labelSlugs = Array.from({ length: 50 }, (_, index) => `label-${index}-${'x'.repeat(30)}`);
+    fakePosts([scheduled(labelSlugs.map((slug) => `label:${slug}`).join(','))]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    await postsListScreen.listItems().first().hover();
+    await postsListScreen.hoverAudience();
+
+    const panel = postsListScreen.audiencePanel();
+    await expect.element(panel, { timeout: TOOLTIP_WAIT }).toBeVisible();
+    await expect.element(panel).toHaveTextContent('50 labels');
+    expect(labelsApi.requests).toHaveLength(0);
+  });
+
+  it('reveals the audience trigger on row focus and opens the breakdown only when it is focused', async () => {
+    fakeRecipientCount(12);
+    const tiersApi = fakeTiers([GOLD]);
+    fakePosts([scheduled('tier:gold')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    const rowLink = postsListScreen.rowLink();
+    await expect.element(rowLink).toBeVisible();
+    rowLink.element().focus();
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 1100);
+    });
+
+    const trigger = postsListScreen.audienceTrigger();
+    await expect.element(trigger).toBeVisible();
+    expect(tiersApi.requests).toHaveLength(0);
+
+    await userEvent.keyboard('{Tab}');
+    await expect.element(trigger).toHaveFocus();
+    const panel = postsListScreen.audiencePanel();
+    await expect.element(panel, { timeout: TOOLTIP_WAIT }).toBeVisible();
+    await expect.element(panel).toHaveTextContent('Tier: Gold');
+  });
+
+  it('does not open the audience breakdown when the pointer is outside the audience phrase', async () => {
+    fakeRecipientCount(12);
+    const tiersApi = fakeTiers([GOLD]);
+    fakePosts([scheduled('tier:gold')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    await postsListScreen.listItems().first().hover();
+    await expect.element(postsListScreen.audienceTrigger()).toBeVisible();
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, 1100);
+    });
+
+    expect(tiersApi.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ['all', 'all 1,240 members'],
+    ['status:free', '1,240 free members'],
+    ['status:-free', '1,240 paid members'],
+    ['status:free,status:-free,label:vip', 'all 1,240 members'],
+  ])('counts %s with no breakdown', async (segment, phrase) => {
+    fakeRecipientCount(1240);
+    fakePosts([scheduled(segment)]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    const row = postsListScreen.listItems().first();
+    await row.hover();
+    await expect.element(row).toHaveTextContent(`to be published and sent to ${phrase} of Weekly`);
+    expect(postsListScreen.audienceTrigger().elements()).toHaveLength(0);
+  });
+
+  it('leaves the number out when the count cannot be read', async () => {
+    fakeAdminEndpoint(
+      'GET',
+      /^\/members\/\?.*filter=newsletters/,
+      { errors: [{ message: 'Down' }] },
+      { status: 500 },
+    );
+    fakePosts([scheduled('label:vip')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    const row = postsListScreen.listItems().first();
+    await row.hover();
+    await expect
+      .element(row)
+      .toHaveTextContent(/to be published and sent to specific members of Weekly at/);
+  });
+
+  it('counts tiers and labels instead of naming them when the names cannot be loaded', async () => {
+    fakeRecipientCount(12);
+    fakeAdminEndpoint('GET', /^\/tiers\/\?/, { errors: [{ message: 'Down' }] }, { status: 500 });
+    fakeAdminEndpoint('GET', /^\/labels\/\?/, { errors: [{ message: 'Down' }] }, { status: 500 });
+    fakePosts([scheduled('status:free,tier:gold,tier:silver,label:vip')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    await postsListScreen.listItems().first().hover();
+    await postsListScreen.hoverAudience();
+
+    await expect
+      .element(postsListScreen.audiencePanel(), { timeout: TOOLTIP_WAIT })
+      .toHaveTextContent(/^Free members2 tiers1 label$/);
+  });
+
+  it('stays at three lines for 7 tiers and 40 labels', async () => {
+    const tiers = [
+      'Bronze',
+      'Silver',
+      'Gold',
+      'Platinum',
+      'Founding member',
+      'Student',
+      'Nonprofit',
+    ].map((name) => tier({ id: `t-${name}`, name, slug: name.toLowerCase().replace(/ /g, '-') }));
+    const labels = [
+      label({ name: 'Attended the 2025 Ghost Conference in Lisbon', slug: 'lisbon' }),
+      ...Array.from({ length: 39 }, (_, index) =>
+        label({ name: `Import batch ${index + 10}`, slug: `batch-${index}` }),
+      ),
+    ];
+    fakeRecipientCount(4812);
+    fakeTiers(tiers);
+    fakeLabelsBySlug(labels);
+    fakePosts([
+      scheduled(
+        [
+          'status:free',
+          ...tiers.map((item) => `tier:${item.slug}`),
+          ...labels.map((item) => `label:${item.slug}`),
+        ].join(','),
+      ),
+    ]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    await postsListScreen.listItems().first().hover();
+    await postsListScreen.hoverAudience();
+
+    const panel = postsListScreen.audiencePanel();
+    await expect
+      .element(panel, { timeout: TOOLTIP_WAIT })
+      .toHaveTextContent(
+        /^Free membersAll paid tiersLabels: Attended the 2025 Ghost…, Import batch 10, Import batch 11 and 37 more$/,
+      );
+    expect(panel.element().parentElement?.getBoundingClientRect().width).toBeLessThanOrEqual(300);
   });
 });

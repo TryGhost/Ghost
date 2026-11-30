@@ -165,3 +165,38 @@ export function getFullRecipientFilter(
 
   return filter;
 }
+
+export interface RecipientNewsletter {
+  slug: string;
+  visibility?: string;
+}
+
+export interface ScheduledRecipientAudience {
+  /** Newsletter-scoped members filter used for the recipient count. */
+  filter: string;
+  /** Normalized segment used to describe the selected audience. */
+  segment: string;
+}
+
+/**
+ * Derives both forms of a scheduled email's audience from its persisted
+ * newsletter and segment. A missing segment means the newsletter's whole
+ * audience; `none` means no email is going out.
+ */
+export function getScheduledRecipientAudience(
+  emailSegment: string | null | undefined,
+  newsletter: RecipientNewsletter | null | undefined,
+): ScheduledRecipientAudience | null {
+  if (!newsletter || emailSegment === 'none') {
+    return null;
+  }
+
+  const segment = normalizeRecipientFilter(emailSegment);
+  const descriptiveSegment =
+    segment ?? (newsletter.visibility === 'paid' ? PAID_SEGMENT : EVERYONE_RECIPIENT_FILTER);
+
+  return {
+    filter: getFullRecipientFilter(getNewsletterRecipientFilter(newsletter), segment),
+    segment: descriptiveSegment,
+  };
+}

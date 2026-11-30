@@ -11,12 +11,11 @@ import { formatNumber } from '@tryghost/shade/utils';
 import { getNewsletterRecipientFilter } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { publishNewsletterSelect } from '@tryghost/test-data/selectors/editor';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
-import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
-import { PAID_TIERS_SEARCH_PARAMS } from '@/editor/browse-params';
 import { EDITOR_REQUEST_OPTIONS } from '@/editor/request-options';
 import { useEditorSettings } from '@/editor/use-editor-settings';
+import { useBrowseAllPaidTiers } from '@/shared/use-browse-all-paid-tiers';
 import { useLabelValueSource } from '@/shared/filter-sources';
-import { useEffect, useId, useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { z } from 'zod';
 import { parseRecipientTiers } from './email-recipients-boundary';
 import { RecipientSelect, type SegmentOption } from './recipient-select';
@@ -51,28 +50,11 @@ export function EmailRecipientsOptions({
     defaultErrorHandler: false,
     requestOptions: EDITOR_REQUEST_OPTIONS,
   });
-  const tiersQuery = useBrowseTiers({
+  const tiersQuery = useBrowseAllPaidTiers({
     defaultErrorHandler: false,
     requestOptions: EDITOR_REQUEST_OPTIONS,
-    searchParams: PAID_TIERS_SEARCH_PARAMS,
   });
-  const {
-    data: tiersData,
-    fetchNextPage: fetchNextTierPage,
-    hasNextPage: hasNextTierPage,
-    isError: tiersError,
-    isFetchingNextPage: isFetchingNextTierPage,
-  } = tiersQuery;
-  // Core caps `limit=all` at one page, so there may be a next page. Tiers are
-  // few, so read them all before offering any.
-  useEffect(() => {
-    if (hasNextTierPage && !isFetchingNextTierPage && !tiersError) {
-      void fetchNextTierPage();
-    }
-  }, [fetchNextTierPage, hasNextTierPage, isFetchingNextTierPage, tiersError]);
-
-  const tiersSettled =
-    !tiersQuery.isLoading && !isFetchingNextTierPage && (!hasNextTierPage || tiersError);
+  const { data: tiersData, isError: tiersError, isSettled: tiersSettled } = tiersQuery;
 
   // Labels can number in the thousands, so they aren't walked. The source
   // serves a page and searches the server for the rest.

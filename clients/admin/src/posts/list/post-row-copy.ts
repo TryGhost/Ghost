@@ -1,6 +1,10 @@
 import { formatNumber } from '@tryghost/shade/utils';
 import { formatPostTime } from '@/posts/list/post-time';
-import { humanizeRecipientFilter } from '@/posts/list/humanize-recipient-filter';
+import {
+  getAudiencePhrase,
+  getScheduledAudience,
+  type ScheduledAudience,
+} from '@/posts/list/scheduled-audience';
 import type { PostListItem } from '@/posts/list/hooks/use-posts-list';
 import type { PostResource } from '@/posts/list/post-resource';
 
@@ -149,37 +153,68 @@ export interface PostStatusDetailOptions {
 }
 
 /**
- * The extra text revealed on hover: who a scheduled post will go to, or
- * how many members of which newsletter already received it. `null` when there is
- * nothing to add.
+ * One piece of the hover detail. The audience stays structured, so the row can
+ * count it when the detail is shown and attach the breakdown of a "specific"
+ * audience to just those words.
+ */
+export type PostStatusDetailPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'audience'; audience: ScheduledAudience };
+
+function textPart(text: string): PostStatusDetailPart {
+  return { kind: 'text', text };
+}
+
+/**
+ * The detail as one line of text, parts joined by single spaces. The audience
+ * includes its count once the row has one.
+ */
+export function getPostStatusDetailText(
+  parts: PostStatusDetailPart[],
+  recipientCount?: number | null,
+): string {
+  return parts
+    .map((part) =>
+      part.kind === 'audience' ? getAudiencePhrase(part.audience.kind, recipientCount) : part.text,
+    )
+    .join(' ');
+}
+
+/**
+ * The extra text revealed on hover: who a scheduled post will go to and when,
+ * or how many members of which newsletter already received it. `null` when
+ * there is nothing to add.
  */
 export function getPostStatusDetail(
   post: PostListItem,
   { timezone, now, resource = 'posts' }: PostStatusDetailOptions = {},
-): string | null {
+): PostStatusDetailPart[] | null {
   const status = statusOf(post);
 
   if (status === 'scheduled') {
-    // Joined rather than interpolated: a post with no publish date yields
-    // an empty `when`, which interpolation would leave as a double space.
-    const when = formatPostTime(post.published_at, { timezone, scheduled: true, now });
-    const segment = post.email_segment ? `to ${humanizeRecipientFilter(post.email_segment)}` : null;
-
     // Email-only posts are never "published".
     const lead = post.email_only
       ? 'to be sent'
       : `to be published${post.newsletter ? ' and sent' : ''}`;
+    const audience = getScheduledAudience(post.email_segment, post.newsletter);
+    const newsletterName = post.newsletter?.name;
+    // A post with no publish date yields an empty `when`, dropped rather than
+    // left as a double space.
+    const when = formatPostTime(post.published_at, { timezone, scheduled: true, now });
 
-    const showSegment = post.email_only || post.newsletter;
-
-    return [lead, when, showSegment ? segment : null].filter(Boolean).join(' ');
+    return [
+      textPart(audience ? `${lead} to` : lead),
+      ...(audience ? [{ kind: 'audience' as const, audience }] : []),
+      ...(audience && newsletterName ? [textPart(`of ${newsletterName}`)] : []),
+      ...(when ? [textPart(when)] : []),
+    ];
   }
 
   if (wasEmailed(post, resource)) {
     const count = post.email?.email_count ?? 0;
     const newsletterName = post.newsletter?.name;
     const members = `to ${formatNumber(count)} ${count === 1 ? 'member' : 'members'}`;
-    return newsletterName ? `${members} of ${newsletterName}` : members;
+    return [textPart(newsletterName ? `${members} of ${newsletterName}` : members)];
   }
 
   return null;

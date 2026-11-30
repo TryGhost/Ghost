@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  EVERYONE_RECIPIENT_FILTER,
-  PAID_SEGMENT,
-  getFullRecipientFilter,
-  getNewsletterRecipientFilter,
-  normalizeRecipientFilter,
-} from '@tryghost/admin-x-framework/utils/recipient-filter';
+import { getScheduledRecipientAudience as deriveScheduledRecipientAudience } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import type { PostNewsletter, PostStatus } from '@tryghost/admin-x-framework/api/posts';
 import {
   SESSION_EXPIRED_MESSAGE,
@@ -103,18 +97,11 @@ interface ScheduledRecipientAudience {
 export function scheduledRecipientAudience(
   record: EditorStatusRecord,
 ): ScheduledRecipientAudience | null {
-  if (!record.newsletter || record.hasEmail || record.emailSegment === 'none') {
+  if (record.hasEmail) {
     return null;
   }
 
-  const segment = normalizeRecipientFilter(record.emailSegment);
-  const descriptiveSegment =
-    segment ?? (record.newsletter.visibility === 'paid' ? PAID_SEGMENT : EVERYONE_RECIPIENT_FILTER);
-
-  return {
-    filter: getFullRecipientFilter(getNewsletterRecipientFilter(record.newsletter), segment),
-    segment: descriptiveSegment,
-  };
+  return deriveScheduledRecipientAudience(record.emailSegment, record.newsletter);
 }
 
 /** A scheduled post whose time has passed reads as published; the server owns the transition. */
