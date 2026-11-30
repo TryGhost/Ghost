@@ -145,17 +145,18 @@ export class DragDropHandler {
         if (!this.isDragging && (event.button === undefined || event.button === 0)) {
             const target = event.target instanceof Element ? event.target : null;
             const grabbed = utils.getParent(target, constants.DRAGGABLE_SELECTOR);
-            this.grabbedElement = grabbed instanceof HTMLElement ? grabbed : null;
+            const grabbedElement = grabbed instanceof HTMLElement ? grabbed : null;
+            this.grabbedElement = grabbedElement;
 
-            if (this.grabbedElement) {
+            if (grabbedElement) {
                 // some elements may have explicitly disabled dragging such as
                 // captions where we want to allow text selection instead
                 const dragDisabledElement = utils.getParent(target, constants.DRAG_DISABLED_SELECTOR);
-                if (dragDisabledElement && this.grabbedElement.contains(dragDisabledElement)) {
+                if (dragDisabledElement && grabbedElement.contains(dragDisabledElement)) {
                     return;
                 }
 
-                const containerElement = utils.getParent(this.grabbedElement, constants.CONTAINER_SELECTOR);
+                const containerElement = utils.getParent(grabbedElement, constants.CONTAINER_SELECTOR);
                 const container = this.containers.find(c => c.element === containerElement);
                 this.sourceContainer = container || null;
 
@@ -164,7 +165,7 @@ export class DragDropHandler {
                         // stop the drag creating a selection
                         window.getSelection()?.removeAllRanges();
                         // set up the drag details
-                        this._initiateDrag(event);
+                        this._initiateDrag(event, container, grabbedElement);
                     }).catch((reason) => {
                         if (!(reason as {isCanceled?: boolean}).isCanceled) {
                             throw reason;
@@ -287,11 +288,11 @@ export class DragDropHandler {
     }
 
     // called once drag start conditions have been met, `startEvent` is the initial mousedown event
-    _initiateDrag(startEvent: MouseEvent): void {
+    _initiateDrag(startEvent: MouseEvent, sourceContainer: DragDropContainer, grabbedElement: HTMLElement): void {
         this.isDragging = true;
         utils.applyUserSelect(document.body, 'none');
 
-        const draggableInfoSeed = this.sourceContainer!.getDraggableInfo(this.grabbedElement!);
+        const draggableInfoSeed = sourceContainer.getDraggableInfo(grabbedElement);
 
         if (!draggableInfoSeed) {
             this._resetDrag();
@@ -306,7 +307,7 @@ export class DragDropHandler {
         // merge the live element/mouse position onto the seed to form the full DraggableInfo
         const draggableInfo: DraggableInfo = {
             ...draggableInfoSeed,
-            element: this.grabbedElement!,
+            element: grabbedElement,
             mousePosition: {
                 x: startEvent.clientX,
                 y: startEvent.clientY
@@ -323,7 +324,7 @@ export class DragDropHandler {
 
         // create the ghost element and cache its position to avoid costly
         // getBoundingClientRect calls in the mousemove handler
-        const ghostElement = this.sourceContainer!.createGhostElement(this.draggableInfo);
+        const ghostElement = sourceContainer.createGhostElement(this.draggableInfo);
         if (ghostElement && ghostElement instanceof HTMLElement) {
             this._ghostContainerElement!.appendChild(ghostElement);
             const ghostElementRect = ghostElement.getBoundingClientRect();
