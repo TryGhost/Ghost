@@ -1,3 +1,5 @@
+import type { ContextOverrides } from '../../../../utils/test-utils';
+import { required } from '../../../../utils/assertions';
 import { fireEvent, render } from '../../../../utils/test-utils';
 import PaidAccountActions from '../../../../../src/components/pages/AccountHomePage/components/paid-account-actions';
 import {
@@ -10,7 +12,7 @@ import {
   getProductData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<PaidAccountActions />, {
     overrideContext: {
       ...overrides,
@@ -530,7 +532,7 @@ describe('PaidAccountActions', () => {
       });
     };
 
-    const buildGiftMember = ({ tierId }) =>
+    const buildGiftMember = ({ tierId }: { tierId: string }) =>
       getMemberData({
         paid: true,
         status: 'gift',
@@ -547,7 +549,7 @@ describe('PaidAccountActions', () => {
 
     test('renders "Continue" for a gift member whose tier is still active', () => {
       const { site, products } = buildPaidSite();
-      const member = buildGiftMember({ tierId: products[0].id });
+      const member = buildGiftMember({ tierId: required(products[0]).id });
 
       const { container } = setup({ site, member });
 
@@ -564,7 +566,7 @@ describe('PaidAccountActions', () => {
         portalProducts: products.map((p) => p.id),
         paidMembersEnabled: false,
       });
-      const member = buildGiftMember({ tierId: products[0].id });
+      const member = buildGiftMember({ tierId: required(products[0]).id });
 
       const { container } = setup({ site, member });
 
@@ -742,7 +744,7 @@ describe('PaidAccountActions', () => {
             amount: 0,
             currency: 'USD',
             interval: 'month',
-            tier: { id: products[0].id, expiry_at: new Date('2099-01-01T12:00:00.000Z') },
+            tier: { id: required(products[0]).id, expiry_at: new Date('2099-01-01T12:00:00.000Z') },
           }),
         ],
       });
@@ -790,20 +792,20 @@ describe('PaidAccountActions', () => {
 
       const { container, mockDoActionFn } = setup({ site, member });
 
-      const billingRow = container
-        .querySelector('[data-test-button="manage-billing"]')
-        .closest('section');
+      const billingRow = required(
+        container.querySelector('[data-test-button="manage-billing"]'),
+      ).closest('section');
       expect(billingRow).toHaveAttribute('role', 'button');
       expect(billingRow).toHaveAttribute('tabindex', '0');
 
-      fireEvent.keyDown(billingRow, { key: 'Enter' });
+      fireEvent.keyDown(required(billingRow), { key: 'Enter' });
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'manageBilling',
         expect.objectContaining({ subscriptionId: subscription.id }),
       );
 
       mockDoActionFn.mockClear();
-      fireEvent.keyDown(billingRow, { key: ' ' });
+      fireEvent.keyDown(required(billingRow), { key: ' ' });
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'manageBilling',
         expect.objectContaining({ subscriptionId: subscription.id }),
@@ -828,7 +830,7 @@ describe('PaidAccountActions', () => {
       const { container, mockDoActionFn } = setup({ site, member });
 
       const billingBtn = container.querySelector('[data-test-button="manage-billing"]');
-      fireEvent.click(billingBtn);
+      fireEvent.click(required(billingBtn));
 
       const billingCalls = mockDoActionFn.mock.calls.filter((call) => call[0] === 'manageBilling');
       expect(billingCalls).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { required } from '../../../../utils/assertions';
 import { render, fireEvent } from '../../../../utils/test-utils';
 import EmailNewsletterAction from '../../../../../src/components/pages/AccountHomePage/components/email-newsletter-action';
 import {
@@ -6,7 +7,7 @@ import {
   getNewslettersData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const renderRow = ({ member } = {}) => {
+const renderRow = ({ member }: { member?: ReturnType<typeof getMemberData> | null } = {}) => {
   const site = getSiteData({ newsletters: getNewslettersData({ numOfNewsletters: 1 }) });
   return render(<EmailNewsletterAction />, {
     overrideContext: { site, member: member ?? getMemberData() },
@@ -50,7 +51,7 @@ describe('EmailNewsletterAction', () => {
     const { getByText, mockDoActionFn } = renderRow();
     const row = getByText('Email newsletter').closest('section');
 
-    fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(required(row), { key: 'Enter' });
     expect(mockDoActionFn).toHaveBeenCalledWith(
       'updateNewsletterPreference',
       expect.objectContaining({
@@ -59,11 +60,11 @@ describe('EmailNewsletterAction', () => {
     );
 
     mockDoActionFn.mockClear();
-    fireEvent.keyDown(row, { key: ' ' });
+    fireEvent.keyDown(required(row), { key: ' ' });
     expect(mockDoActionFn).toHaveBeenCalled();
 
     mockDoActionFn.mockClear();
-    fireEvent.keyDown(row, { key: 'a' });
+    fireEvent.keyDown(required(row), { key: 'a' });
     expect(mockDoActionFn).not.toHaveBeenCalled();
   });
 
@@ -71,7 +72,7 @@ describe('EmailNewsletterAction', () => {
     const { container, mockDoActionFn } = renderRow();
     const switchSpan = container.querySelector('[data-testid="default-newsletter-toggle"]');
 
-    fireEvent.click(switchSpan);
+    fireEvent.click(required(switchSpan));
 
     const updateCalls = mockDoActionFn.mock.calls.filter(
       (call) => call[0] === 'updateNewsletterPreference',

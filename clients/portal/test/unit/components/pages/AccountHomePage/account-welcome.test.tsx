@@ -1,3 +1,4 @@
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import { render } from '../../../../utils/test-utils';
 import AccountWelcome from '../../../../../src/components/pages/AccountHomePage/components/account-welcome';
 import {
@@ -9,7 +10,7 @@ import {
   getSubscriptionData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   return render(<AccountWelcome />, {
     overrideContext: {
       ...overrides,

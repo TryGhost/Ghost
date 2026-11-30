@@ -1,9 +1,11 @@
+import type { ContextOverrides } from '../../../../utils/test-utils';
+import { required } from '../../../../utils/assertions';
 import { render, fireEvent } from '../../../../utils/test-utils';
 import AccountHomePage from '../../../../../src/components/pages/AccountHomePage/account-home-page';
 import { site } from '../../../../../src/utils/fixtures';
 import { getSiteData, getNewslettersData } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<AccountHomePage />, {
     overrideContext: {
       ...overrides,
@@ -29,7 +31,7 @@ describe('Account Home Page', () => {
   test('can call signout', () => {
     const { mockDoActionFn, logoutBtn } = setup();
 
-    fireEvent.click(logoutBtn);
+    fireEvent.click(required(logoutBtn));
     expect(mockDoActionFn).toHaveBeenCalledWith('signout');
   });
 
@@ -42,7 +44,7 @@ describe('Account Home Page', () => {
     const manageBtn = utils.queryByText('Manage')?.closest('section');
     expect(manageBtn).toHaveAttribute('role', 'button');
 
-    fireEvent.click(manageBtn);
+    fireEvent.click(required(manageBtn));
     expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', {
       lastPage: 'accountHome',
       page: 'accountEmail',
