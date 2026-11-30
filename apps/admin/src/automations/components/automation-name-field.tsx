@@ -13,12 +13,16 @@ interface AutomationNameFieldProps {
   onChange: (name: string) => void;
   // Gives the title its own surface, for a header floating over the canvas
   surface?: boolean;
+  // SHAPING PROTOTYPE ONLY: shown but not editable, such as while reviewing a run, so
+  // the title stays exactly where the editable one sits.
+  readOnly?: boolean;
 }
 
 const AutomationNameField: React.FC<AutomationNameFieldProps> = ({
   value,
   onChange,
   surface = false,
+  readOnly = false,
 }) => {
   const { controlShape } = useShade();
   // The input's 1px border sits inside its padding, so it pads 1px less than the hidden copy
@@ -54,12 +58,15 @@ const AutomationNameField: React.FC<AutomationNameFieldProps> = ({
         ref={inputRef}
         aria-label="Automation name"
         className={cn(
-          'col-start-1 row-start-1 min-w-0 border-transparent py-0 text-ellipsis hover:bg-accent focus-visible:bg-control-surface',
+          'col-start-1 row-start-1 min-w-0 border-transparent py-0 text-ellipsis',
+          readOnly ? 'pointer-events-none' : 'hover:bg-accent focus-visible:bg-control-surface',
           box.input,
           TITLE_TYPE,
         )}
         maxLength={191}
+        readOnly={readOnly}
         size={1}
+        tabIndex={readOnly ? -1 : undefined}
         value={value}
         onBlur={() => {
           selectOnRelease.current = false;

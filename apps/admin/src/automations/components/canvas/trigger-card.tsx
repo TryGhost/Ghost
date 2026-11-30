@@ -275,13 +275,13 @@ function getTriggerStatement({
     );
   switch (triggerType) {
     case 'free_signup':
-      return 'Member signs up to free';
+      return 'When a member signs up to free';
     case 'paid_subscription_started': {
       if ((rules[0]?.scope ?? 'specific_paid_tier') === 'any_paid_tier') {
-        return 'Member signs up to any paid tier';
+        return 'When a member signs up to any paid tier';
       }
       const tierIds = getTriggerTierIds(rules);
-      return tierIds.length ? `Member signs up to ${tierNames(tierIds)}` : undefined;
+      return tierIds.length ? `When a member signs up to ${tierNames(tierIds)}` : undefined;
     }
     case 'paid_subscription_changed': {
       const { from, to } = subscriptionChangedSelectionFromRules(rules);
@@ -290,7 +290,7 @@ function getTriggerStatement({
       }
       const fromText = from === 'any_paid' ? 'any paid tier' : tierNames(from);
       const toText = to === 'downgraded_to_free' ? 'free' : tierNames(to);
-      return `Member changes from ${fromText} to ${toText}`;
+      return `When a member changes from ${fromText} to ${toText}`;
     }
     // SHAPING PROTOTYPE ONLY: NY-1756 predates the label trigger; this wording is a stand-in.
     case 'label_added': {
@@ -298,7 +298,7 @@ function getTriggerStatement({
         return undefined;
       }
       const name = selectedTriggerLabel?.deleted ? undefined : selectedTriggerLabel?.name;
-      return name ? `Member gets the ${name} label` : undefined;
+      return name ? `When a member gets the ${name} label` : undefined;
     }
     default: {
       const _exhaustive: never = triggerType;

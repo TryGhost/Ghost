@@ -85,9 +85,12 @@ const RunChip: React.FC<{ run: AutomationHeaderRun }> = ({ run }) => {
     <Button
       ref={button}
       aria-label="Back to editing"
-      className="max-w-full min-w-0 bg-surface-elevated"
+      // SHAPING PROTOTYPE ONLY: tinted like the activity feed's email events, so the
+      // chip reads as the mode you're in rather than another action, on a lighter
+      // blue-100 fill that deepens to the feed's blue-200 on hover, edged in blue-200.
+      className="max-w-full min-w-0 border border-blue-200 bg-blue-100 text-event-email-icon hover:bg-event-email-surface hover:text-event-email-icon"
       title={`Run ${run.id}`}
-      variant="outline"
+      variant="ghost"
       onClick={run.onClose}
     >
       <LucideIcon.X aria-hidden="true" className="shrink-0" />
@@ -261,8 +264,13 @@ const AutomationHeader: React.FC<AutomationHeaderProps> = ({
             <Skeleton className="h-5 w-40" />
           ) : (
             <>
-              {onNameChange && name !== undefined ? (
-                <AutomationNameField value={name} surface onChange={onNameChange} />
+              {(onNameChange || reviewing) && name !== undefined ? (
+                <AutomationNameField
+                  readOnly={!onNameChange}
+                  value={name}
+                  surface
+                  onChange={onNameChange ?? (() => {})}
+                />
               ) : (
                 <span
                   className={cn(
@@ -309,8 +317,12 @@ const AutomationHeader: React.FC<AutomationHeaderProps> = ({
           <Skeleton className="h-5 w-40" />
         ) : (
           <>
-            {onNameChange && name !== undefined ? (
-              <AutomationNameField value={name} onChange={onNameChange} />
+            {(onNameChange || reviewing) && name !== undefined ? (
+              <AutomationNameField
+                readOnly={!onNameChange}
+                value={name}
+                onChange={onNameChange ?? (() => {})}
+              />
             ) : (
               <span className="truncate text-control font-medium">{name}</span>
             )}

@@ -36,7 +36,9 @@ export const WaitDurationField: React.FC<{
   onUpdate: (hours: number) => void;
   inline?: boolean;
   onValidityChange?: (valid: boolean) => void;
-}> = ({ waitHours, onUpdate, inline = false, onValidityChange }) => {
+  // The inline input, for a card that focuses it as it opens.
+  inputRef?: React.Ref<HTMLInputElement>;
+}> = ({ waitHours, onUpdate, inline = false, onValidityChange, inputRef }) => {
   const fieldId = useId();
   const inputId = inline ? fieldId : 'automation-wait-days';
   const errorId = `${inputId}-error`;
@@ -101,6 +103,7 @@ export const WaitDurationField: React.FC<{
         {inline ? (
           <InputGroup>
             <InputGroupInput
+              ref={inputRef}
               aria-describedby={isInlineErrorVisible ? `${unitId} ${errorId}` : unitId}
               aria-invalid={isInlineErrorVisible}
               id={inputId}

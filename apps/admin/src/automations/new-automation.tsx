@@ -124,31 +124,38 @@ const TriggerPicker: React.FC<{
           <Box className="min-h-12 flex-[2]" />
           <Stack
             ref={cardRef}
-            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-6 shadow-sm"
-            gap="xl"
+            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-2 shadow-sm"
+            gap="none"
           >
-            <Text weight="semibold">Select a trigger</Text>
-            {options.map(([trigger, Icon, title, description]) => (
-              <Button
-                key={trigger}
-                className="-mx-2 h-auto justify-start px-2 text-left whitespace-normal"
-                shape="rounded"
-                variant="ghost"
-                onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
-              >
-                <Inline gap="md">
-                  <Inline className="size-9 shrink-0 rounded-md bg-muted" justify="center">
-                    <Icon className="size-4" />
+            {/* Lined up with the rows' content, 24px from the card's edge. */}
+            <Text className="px-4 pt-4 pb-2" weight="semibold">
+              Select a trigger
+            </Text>
+            <Stack gap="none">
+              {options.map(([trigger, Icon, title, description]) => (
+                <Button
+                  key={trigger}
+                  className="group h-auto w-full justify-start rounded-md p-4 text-left whitespace-normal"
+                  variant="ghost"
+                  onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
+                >
+                  <Inline align="start" gap="md">
+                    <Inline
+                      className="size-9 shrink-0 rounded-md bg-muted group-hover:bg-button-ghost-hover"
+                      justify="center"
+                    >
+                      <Icon className="size-4" />
+                    </Inline>
+                    <Stack gap="none">
+                      <Text weight="medium">{title}</Text>
+                      <Text size="sm" tone="secondary">
+                        {description}
+                      </Text>
+                    </Stack>
                   </Inline>
-                  <Stack gap="none">
-                    <Text weight="medium">{title}</Text>
-                    <Text size="sm" tone="secondary">
-                      {description}
-                    </Text>
-                  </Stack>
-                </Inline>
-              </Button>
-            ))}
+                </Button>
+              ))}
+            </Stack>
           </Stack>
           <Box className="min-h-12 flex-[3]" />
         </Stack>
