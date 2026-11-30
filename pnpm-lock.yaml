@@ -581,6 +581,9 @@ catalogs:
     fastq:
       specifier: ^1.20.1
       version: 1.20.3
+    file-type:
+      specifier: 21.3.4
+      version: 21.3.4
     flexsearch:
       specifier: 0.7.43
       version: 0.7.43
@@ -2500,7 +2503,7 @@ importers:
         specifier: 'catalog:'
         version: 1.20.3
       file-type:
-        specifier: 21.3.4
+        specifier: 'catalog:'
         version: 21.3.4(supports-color@10.2.2)
       form-data:
         specifier: 'catalog:'
@@ -4268,6 +4271,9 @@ importers:
       '@tryghost/errors':
         specifier: 3.4.8
         version: 3.4.8
+      file-type:
+        specifier: 'catalog:'
+        version: 21.3.4(supports-color@10.2.2)
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*
