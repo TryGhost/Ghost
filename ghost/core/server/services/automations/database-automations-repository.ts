@@ -380,7 +380,6 @@ export function createDatabaseAutomationsRepository({
         }
 
         await validateTriggerReferences(trx, data.trigger_rules);
-        await validateTriggerSegments(trx, data.trigger_rules);
 
         const now = new Date();
         const automation: AutomationRow = {
@@ -463,7 +462,6 @@ export function createDatabaseAutomationsRepository({
             ? await loadTriggerRules(trx, id)
             : triggerRules;
         await validateTriggerReferences(trx, rulesToValidate);
-        await validateTriggerSegments(trx, rulesToValidate);
 
         const updatedAutomation = await updateAutomation(trx, {
           ...automation,
@@ -1739,42 +1737,27 @@ function buildPagination(total: number) {
   };
 }
 
+async function lockTriggerReference(
+  trx: Knex.Transaction,
+  table: 'labels' | 'segments',
+  id: string | null,
+  message: string,
+): Promise<void> {
+  const row = await trx(table).select('id').where('id', id).forUpdate().first();
+  if (!row) {
+    throw new errors.ValidationError({ message, property: 'trigger_rules' });
+  }
+}
+
 async function validateTriggerReferences(
   trx: Knex.Transaction,
   rules: readonly AutomationTriggerRuleDefinition[],
 ): Promise<void> {
   for (const rule of rules) {
-    if (rule.trigger_type !== 'label_added') {
-      continue;
-    }
-    const label = await trx('labels').select('id').where('id', rule.label_id).forUpdate().first();
-    if (!label) {
-      throw new errors.ValidationError({
-        message: 'Trigger label must exist.',
-        property: 'trigger_rules',
-      });
-    }
-  }
-}
-
-async function validateTriggerSegments(
-  trx: Knex.Transaction,
-  rules: readonly AutomationTriggerRuleDefinition[],
-): Promise<void> {
-  for (const rule of rules) {
-    if (rule.trigger_type !== 'segment_entered') {
-      continue;
-    }
-    const segment = await trx('segments')
-      .select('id')
-      .where('id', rule.segment_id)
-      .forUpdate()
-      .first();
-    if (!segment) {
-      throw new errors.ValidationError({
-        message: 'Trigger segment must exist.',
-        property: 'trigger_rules',
-      });
+    if (rule.trigger_type === 'label_added') {
+      await lockTriggerReference(trx, 'labels', rule.label_id, 'Trigger label must exist.');
+    } else if (rule.trigger_type === 'segment_entered') {
+      await lockTriggerReference(trx, 'segments', rule.segment_id, 'Trigger segment must exist.');
     }
   }
 }
