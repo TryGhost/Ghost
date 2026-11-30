@@ -491,6 +491,11 @@ export class DragDropHandler {
         // reset everything except insertIndex before re-displaying indicator
         this._hideDropIndicator({clearInsertIndex: false});
 
+        const droppable = this._currentOverDroppableElem;
+        if (!(droppable instanceof HTMLElement)) {
+            return;
+        }
+
         if (direction === 'horizontal') {
             beforeElems.forEach((elem) => {
                 elem.style.transform = 'translate3d(-30px, 0, 0)';
@@ -505,7 +510,6 @@ export class DragDropHandler {
             });
 
             let leftAdjustment = 0;
-            const droppable = this._currentOverDroppableElem as HTMLElement;
             const droppableStyles = getComputedStyle(droppable);
             // calculate position based on offset parent to avoid the transform
             // being accounted for
@@ -553,7 +557,6 @@ export class DragDropHandler {
 
         if (direction === 'vertical') {
             let transformSize = 60;
-            const droppable = this._currentOverDroppableElem as HTMLElement;
             let topElement: Element | null, bottomElement: Element | null;
 
             if (position === 'top') {
