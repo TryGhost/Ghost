@@ -1156,10 +1156,6 @@ describe('MemberWelcomeEmailRenderer', function () {
 
     describe('design customization', function () {
       it('builds the email design from database-backed design settings', async function () {
-        const getEmailDesignStub = sinon
-          .stub(emailDesign, 'getEmailDesign')
-          .returns({ accentColor: '#123456' });
-
         const renderer = createRenderer();
         const designSettings = {
           background_color: '#111111',
@@ -1183,7 +1179,7 @@ describe('MemberWelcomeEmailRenderer', function () {
           siteSettings: defaultSiteSettings,
         });
 
-        sinon.assert.calledOnceWithExactly(getEmailDesignStub, {
+        const expectedDesign = emailDesign.getEmailDesign({
           accentColor: '#ff0000',
           backgroundColor: '#111111',
           buttonColor: '#222222',
@@ -1201,7 +1197,7 @@ describe('MemberWelcomeEmailRenderer', function () {
 
         sinon.assert.calledWith(lexicalRenderStub, '{}', {
           target: 'email',
-          design: { accentColor: '#123456' },
+          design: expectedDesign,
         });
       });
 
