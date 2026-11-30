@@ -17,8 +17,10 @@ const PAGE_WRITE = ['postWriteParameters', 'pageFields', 'scriptInContent'] as c
  * that scope can call something new, or can no longer call something: a route added under a key
  * apps can hold, a route moved to another key, or a key added to the scope registry. Before
  * making it, check that every app approved for the scope should reach the route, and what the
- * route returns or changes. A route apps shouldn't reach gets a permission key of its own in
- * Ghost, as the stats routes and bulk delete did.
+ * route returns or changes. A route apps shouldn't reach gets a finer scope over its key in
+ * Ghost, which an app needs on top of the key, as per-post stats, the posts export and bulk
+ * delete did, or a permission of its own where it is a different kind of thing, as the site-wide
+ * stats did.
  *
  * Opening a route to apps is one edit here, and it has to say what the bridge covers on the
  * route until the server does: the gaps in `SERVER_GAPS` that apply, or none. A route with none

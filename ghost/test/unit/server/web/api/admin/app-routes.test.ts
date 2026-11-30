@@ -38,7 +38,7 @@ describe('The routes an app’s scopes open', function () {
       assert.deepEqual(
         opened,
         Object.keys(ROUTES[scope] ?? {}).sort(),
-        `The routes Ghost opens to an app approved for ${scope} aren't the ones APP_ROUTES lists in contracts/app-contracts/src/bridge/app-routes.ts. Review the change as the comment there says before updating the list: a route apps shouldn't reach gets a permission key of its own, and one they should needs its server gaps named, or none.`,
+        `The routes Ghost opens to an app approved for ${scope} aren't the ones APP_ROUTES lists in contracts/app-contracts/src/bridge/app-routes.ts. Review the change as the comment there says before updating the list: a route apps shouldn't reach gets a finer scope over its key, or a permission of its own, and one they should needs its server gaps named, or none.`,
       );
     });
   }
