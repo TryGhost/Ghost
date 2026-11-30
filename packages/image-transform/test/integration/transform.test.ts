@@ -96,6 +96,51 @@ describe('Image compression', function () {
     });
   });
 
+  describe('Animated PNG', function () {
+    let fixtureBuffer: Buffer;
+
+    beforeAll(function () {
+      fixtureBuffer = fs.readFileSync(fixtures.inputAnimatedPng);
+    });
+
+    it('keeps animated PNG uploads unchanged', async function () {
+      const inPath = fixtures.inputAnimatedPng;
+      const outPath = makeOutpath(inPath, '200w', '.png');
+
+      await imageTransform.resizeFromPath({ in: inPath, out: outPath, width: 200 });
+
+      const output = fs.readFileSync(outPath);
+      assert.ok(output.equals(fixtureBuffer));
+      assert.ok(output.includes('acTL'));
+    });
+
+    it('returns animated PNG buffers unchanged when no format is requested', async function () {
+      const outputBuffer = await imageTransform.resizeFromBuffer(fixtureBuffer, { width: 200 });
+
+      assert.ok(outputBuffer.equals(fixtureBuffer));
+    });
+
+    it('rejects animated PNGs that cannot be decoded', async function () {
+      // Cut the file off partway through its first frame's image data
+      const truncated = fixtureBuffer.subarray(0, 200);
+
+      await assert.rejects(imageTransform.resizeFromBuffer(truncated, { width: 200 }), {
+        code: 'IMAGE_PROCESSING',
+      });
+    });
+
+    it('still converts animated PNGs when a format is requested', async function () {
+      const outputBuffer = await imageTransform.resizeFromBuffer(fixtureBuffer, {
+        width: 200,
+        format: 'webp',
+      });
+
+      const metadata = await sharp(outputBuffer).metadata();
+      assert.equal(metadata.format, 'webp');
+      assert.equal(metadata.width, 200);
+    });
+  });
+
   describe('WEBP', function () {
     let fixtureBuffer: Buffer;
 
