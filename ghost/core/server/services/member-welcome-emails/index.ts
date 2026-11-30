@@ -17,7 +17,7 @@ const TEMPLATE_FILES = {
   cardStyles: '../../lib/email-rendering/partials/card-styles.hbs',
   emailWrapper: '../../lib/email-rendering/partials/email-wrapper.hbs',
   styles: '../email-service/email-templates/partials/styles.hbs',
-  wrapper: './email-templates/wrapper.hbs',
+  wrapper: '../../lib/email-rendering/partials/automated-email-wrapper.hbs',
 } as const;
 
 type TemplateName = keyof typeof TEMPLATE_FILES;
