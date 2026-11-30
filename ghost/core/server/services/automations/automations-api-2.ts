@@ -14,6 +14,7 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
+import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -102,6 +103,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
             eventName: 'label_added';
             labelId: string;
             memberIds: string[];
+            isBulk: boolean;
           }
       >,
     ): Promise<void> => {
@@ -111,6 +113,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         return;
       }
 
+      let priority = AUTOMATION_RUN_STEP_PRIORITY_HIGH;
       let memberIds: readonly string[];
       let findFirstActionOptions: Parameters<typeof repository.findFirstActionRevisions>[1];
       switch (eventName) {
@@ -161,6 +164,9 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         case 'label_added':
           if (!labs.isSet('automationsLeadMagnets')) {
             return;
+          }
+          if (event.isBulk) {
+            priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
           }
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, labelId: event.labelId };
@@ -228,6 +234,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
               created_at: now,
               updated_at: now,
               ready_at: readyAt,
+              priority,
             };
             stepsToInsert.push(step);
           }

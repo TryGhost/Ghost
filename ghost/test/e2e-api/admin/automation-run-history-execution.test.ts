@@ -254,6 +254,7 @@ describe('Automation run history from the execution', function () {
       eventName: 'label_added',
       labelId: label.id,
       memberIds: [member.id],
+      isBulk: false,
     });
     await loadRun();
     const waiting = await readHistory();

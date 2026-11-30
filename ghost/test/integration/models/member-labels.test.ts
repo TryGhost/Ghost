@@ -201,7 +201,7 @@ describe('Member Model: saving labels', function () {
         a.labelId.localeCompare(b.labelId);
       const actualDomainEvents = getLabelAddedToMembersDomainEvents().toSorted(compare);
       const expectedDomainEvents = labels
-        .map((label) => ({ labelId: label.id, memberIds: [memberId] }))
+        .map((label) => ({ labelId: label.id, memberIds: [memberId], isBulk: false }))
         .toSorted(compare);
       assert.deepEqual(actualDomainEvents, expectedDomainEvents);
     });

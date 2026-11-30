@@ -493,7 +493,7 @@ const Member = ghostBookshelf.Model.extend(
     onDestroying: function onDestroyed(model) {
       ghostBookshelf.Model.prototype.onDestroying.apply(this, arguments);
 
-      this.handleAttachedModels(model);
+      this.handleAttachedModels(model, false);
     },
 
     onSaving: function onSaving(model, attr, options) {
@@ -520,7 +520,8 @@ const Member = ghostBookshelf.Model.extend(
       });
 
       this.set('labels', labelsToSave);
-      this.handleAttachedModels(model);
+      const isImport = Boolean(options.context?.import || options.context?.importer);
+      this.handleAttachedModels(model, isImport);
 
       if (labelsToSave.length === 0) {
         return;
@@ -550,7 +551,7 @@ const Member = ghostBookshelf.Model.extend(
         });
     },
 
-    handleAttachedModels: function handleAttachedModels(model) {
+    handleAttachedModels: function handleAttachedModels(model, isImport) {
       /**
        * @NOTE:
        * Bookshelf only exposes the object that is being detached on `detaching`.
@@ -570,7 +571,11 @@ const Member = ghostBookshelf.Model.extend(
             label.emitChange('attached', options);
             model.emitChange('label.attached', options);
 
-            const event = new LabelAddedToMembersEvent(label.id, [model.id]);
+            const event = new LabelAddedToMembersEvent({
+              labelId: label.id,
+              memberIds: [model.id],
+              isBulk: isImport,
+            });
             afterCommit(
               options.transacting,
               () => DomainEvents.dispatch(event),

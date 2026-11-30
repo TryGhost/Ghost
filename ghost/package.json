@@ -175,7 +175,7 @@
     "express-lazy-router": "1.0.6",
     "express-session": "1.19.0",
     "fastq": "catalog:",
-    "file-type": "21.3.4",
+    "file-type": "catalog:",
     "form-data": "catalog:",
     "fs-extra": "catalog:",
     "ghost-storage-base": "workspace:*",
