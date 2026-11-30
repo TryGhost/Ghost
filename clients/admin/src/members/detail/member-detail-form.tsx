@@ -8,7 +8,7 @@ import {
   Label,
 } from '@tryghost/shade/components';
 import { NOTE_MAX_LENGTH, getNoteCharactersLeft } from './member-detail-edit';
-import { cn } from '@tryghost/shade/utils';
+import { cn, formatNumber } from '@tryghost/shade/utils';
 import type { MemberEditableFields } from './member-detail-edit';
 
 interface MemberDetailFormProps {
@@ -53,7 +53,10 @@ const MemberDetailForm: React.FC<MemberDetailFormProps> = ({
     // `flex-1` inside it fills whatever's left after the character counter,
     // so the textarea's bottom border lines up with the labels field's
     // bottom border in the left column.
-    <div className="grid items-stretch gap-6 md:grid-cols-2" data-testid="member-detail-form">
+    <div
+      className="grid items-stretch gap-6 in-data-[admin7-mobile=true]:grid-cols-1! md:grid-cols-2 in-data-[admin7-mobile=true]:@min-[560px]/member-form:grid-cols-2!"
+      data-testid="member-detail-form"
+    >
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5 in-data-[admin7-design=true]:gap-2">
           <Label htmlFor="member-name">Name</Label>
@@ -110,9 +113,12 @@ const MemberDetailForm: React.FC<MemberDetailFormProps> = ({
           />
           <InputGroupAddon align="block-end" className="justify-end">
             <span className="text-sm text-muted-foreground">
-              Maximum: <span className="font-semibold text-foreground">{NOTE_MAX_LENGTH}</span>{' '}
+              Maximum:{' '}
+              <span className="font-semibold text-foreground">{formatNumber(NOTE_MAX_LENGTH)}</span>{' '}
               characters. You’ve used{' '}
-              <span className={cn('font-semibold', usedColorClass)}>{usedCharacters}</span>
+              <span className={cn('font-semibold', usedColorClass)}>
+                {formatNumber(usedCharacters)}
+              </span>
             </span>
           </InputGroupAddon>
         </InputGroup>
