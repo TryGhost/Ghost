@@ -11,16 +11,17 @@ const PAGE_WRITE = ['postWriteParameters', 'pageFields', 'scriptInContent'] as c
  * Every Admin API route each scope opens to an app, with the server gaps the bridge covers on
  * it. This is the reviewed list of what approving a scope gives an app.
  *
- * On Ghost's server a scope opens the routes whose permission check is the scope's key, and a
- * test in Ghost holds this list to those routes, naming the few the server opens that the bridge
+ * On Ghost's server a scope opens the routes whose permission check is the scope's key, a finer
+ * scope opens the routes that name it beside their permission, to an app approved for both, and
+ * a test in Ghost holds this list to those routes, naming the few the server opens that the bridge
  * doesn't send yet, so it can't drift from what the server does. A change here means an app with
  * that scope can call something new, or can no longer call something: a route added under a key
  * apps can hold, a route moved to another key, or a key added to the scope registry. Before
  * making it, check that every app approved for the scope should reach the route, and what the
- * route returns or changes. A route apps shouldn't reach gets a finer scope over its key in
- * Ghost, which an app needs on top of the key, as per-post stats, the posts export and bulk
- * delete did, or a permission of its own where it is a different kind of thing, as the site-wide
- * stats did.
+ * route returns or changes. A route apps shouldn't reach with its key alone names a finer scope
+ * beside its permission in Ghost, which an app needs on top of the permission, as per-post
+ * stats, the posts export and bulk delete do, or gets a permission of its own where it is a
+ * different kind of thing, as the site-wide stats did.
  *
  * Opening a route to apps is one edit here, and it has to say what the bridge covers on the
  * route until the server does: the gaps in `SERVER_GAPS` that apply, or none. A route with none

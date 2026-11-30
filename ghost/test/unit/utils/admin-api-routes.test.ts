@@ -19,7 +19,10 @@ describe('Reading the routes a router mounts', function () {
     {
       docName: 'widgets',
       browse: { permissions: true, query: () => [] },
-      read: { permissions: { docName: 'gadgets', method: 'inspect' }, query: () => ({}) },
+      read: {
+        permissions: { docName: 'gadgets', method: 'inspect', finerScope: 'gadget:peek' },
+        query: () => ({}),
+      },
       count: { permissions: false, query: () => 0 },
       check: { permissions: () => undefined, query: () => true },
     },
@@ -46,9 +49,14 @@ describe('Reading the routes a router mounts', function () {
 
   const read = (routes: ReturnType<typeof adminApiRoutes>) =>
     Object.fromEntries(
-      routes.map(({ route, mounts, permissionKey, handlers }) => [
+      routes.map(({ route, mounts, permissionKey, finerScope, handlers }) => [
         route,
-        [mounts, permissionKey, handlers.map((handler) => (handler as { name: string }).name)],
+        [
+          mounts,
+          permissionKey,
+          finerScope,
+          handlers.map((handler) => (handler as { name: string }).name),
+        ],
       ]),
     );
 
@@ -56,15 +64,31 @@ describe('Reading the routes a router mounts', function () {
     // Ghost's routers start with Sentry's error handler, which a request doesn't run
     const sentry = 'expressNoop';
     assert.deepEqual(read(mounted().routes), {
-      'GET /widgets': ['widgets.browse', 'widget:browse', [sentry, 'first', 'auth', 'Http']],
-      'GET /widgets/:id': ['widgets.read', 'gadget:inspect', [sentry, 'first', 'Http']],
-      'PUT /widgets/:id': [null, null, [sentry, 'first', 'limiter', 'raw']],
-      'POST /widgets/count': ['widgets.count', null, [sentry, 'first', 'auth', 'limiter', 'Http']],
-      'POST /widgets/total': ['widgets.count', null, [sentry, 'first', 'auth', 'limiter', 'Http']],
-      'GET /Nested.path': ['widgets.check', null, [sentry, 'first', 'auth', sentry, 'Http']],
+      'GET /widgets': ['widgets.browse', 'widget:browse', null, [sentry, 'first', 'auth', 'Http']],
+      'GET /widgets/:id': [
+        'widgets.read',
+        'gadget:inspect',
+        'gadget:peek',
+        [sentry, 'first', 'Http'],
+      ],
+      'PUT /widgets/:id': [null, null, null, [sentry, 'first', 'limiter', 'raw']],
+      'POST /widgets/count': [
+        'widgets.count',
+        null,
+        null,
+        [sentry, 'first', 'auth', 'limiter', 'Http'],
+      ],
+      'POST /widgets/total': [
+        'widgets.count',
+        null,
+        null,
+        [sentry, 'first', 'auth', 'limiter', 'Http'],
+      ],
+      'GET /Nested.path': ['widgets.check', null, null, [sentry, 'first', 'auth', sentry, 'Http']],
       'DELETE /Nested.path/:id': [
         'widgets.browse',
         'widget:browse',
+        null,
         [sentry, 'first', 'auth', sentry, 'flag', 'Http'],
       ],
     });
@@ -91,9 +115,15 @@ describe('Reading the routes a router mounts', function () {
     ]);
     // The session controller's methods are single functions, which check no permission
     assert.deepEqual(byRoute['POST /session']?.slice(0, 2), ['session.add', null]);
+    // A route that names a finer scope beside its permission
+    assert.deepEqual(byRoute['GET /stats/posts/:id/stats']?.slice(0, 3), [
+      'stats.postStats',
+      'post:read',
+      'post:read_stats',
+    ]);
     // A route on a router mounted under another runs the authentication mounted ahead of it
     assert.ok(
-      (byRoute['GET /apps/installations/:id']?.[2] as string[]).includes('tokenPermissionCheck'),
+      (byRoute['GET /apps/installations/:id']?.[3] as string[]).includes('tokenPermissionCheck'),
     );
   });
 });

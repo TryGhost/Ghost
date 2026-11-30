@@ -43,6 +43,11 @@ export interface AdminApiRoute {
    */
   permissionKey: string | null;
   /**
+   * The finer scope the route names beside its permission, such as `post:read_stats`, which a
+   * scoped principal needs on top of `permissionKey`, or null when it names none.
+   */
+  finerScope: string | null;
+  /**
    * Everything a request to the route runs, in order: the middleware and the `all` routes
    * mounted ahead of it on its path, in every router above it, then its own handlers.
    */
@@ -104,6 +109,15 @@ function permissionKeyOf(method: ControllerMethod | undefined): string | null {
   return null;
 }
 
+function finerScopeOf(method: ControllerMethod | undefined): string | null {
+  const { permissions } = method ?? {};
+  const finerScope =
+    permissions && typeof permissions === 'object'
+      ? (permissions as { finerScope?: unknown }).finerScope
+      : undefined;
+  return typeof finerScope === 'string' ? finerScope : null;
+}
+
 function walk(
   router: MountedRouter,
   prefix: string,
@@ -131,6 +145,7 @@ function walk(
             route: `${verb.toUpperCase()} ${full}`,
             mounts: method?.docName && method.method ? `${method.docName}.${method.method}` : null,
             permissionKey: permissionKeyOf(method),
+            finerScope: finerScopeOf(method),
             handlers: [...aheadOf(examplePath(full)), ...own],
           });
         }

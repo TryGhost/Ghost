@@ -21,7 +21,8 @@ const NOT_SENT_YET: Record<string, readonly string[]> = {
   'user:browse': ['GET /search-index/users'],
 };
 
-// On Ghost's server a scope opens every route whose permission check is the scope's key. The
+// On Ghost's server a scope opens every route whose permission check is the scope's key, and a
+// finer scope every route that names it, with the route's permission needed as well. The
 // app contracts hold the reviewed list of those routes, with what Admin's bridge still covers on
 // each, so that list has to be exactly the routes Ghost opens, but those named above.
 describe('The routes an app’s scopes open', function () {
@@ -30,7 +31,7 @@ describe('The routes an app’s scopes open', function () {
   for (const scope of APP_PERMISSION_KEYS) {
     it(`opens exactly the reviewed routes for ${scope}`, function () {
       const opened = routes
-        .filter(({ permissionKey }) => permissionKey === scope)
+        .filter(({ permissionKey, finerScope }) => (finerScope ?? permissionKey) === scope)
         .map(({ route }) => route)
         .filter((route) => !NOT_SENT_YET[scope]?.includes(route))
         .sort();
@@ -38,7 +39,7 @@ describe('The routes an app’s scopes open', function () {
       assert.deepEqual(
         opened,
         Object.keys(ROUTES[scope] ?? {}).sort(),
-        `The routes Ghost opens to an app approved for ${scope} aren't the ones APP_ROUTES lists in contracts/app-contracts/src/bridge/app-routes.ts. Review the change as the comment there says before updating the list: a route apps shouldn't reach gets a finer scope over its key, or a permission of its own, and one they should needs its server gaps named, or none.`,
+        `The routes Ghost opens to an app approved for ${scope} aren't the ones APP_ROUTES lists in contracts/app-contracts/src/bridge/app-routes.ts. Review the change as the comment there says before updating the list: a route apps shouldn't reach with its key alone names a finer scope beside its permission, or gets a permission of its own, and one they should needs its server gaps named, or none.`,
       );
     });
   }
@@ -56,10 +57,11 @@ describe('The routes an app’s scopes open', function () {
       });
 
     assert.deepEqual(reachedAsListed.map(({ route }) => route).sort(), []);
-    for (const { route, permissionKey } of reachedAsListed) {
+    for (const { route, permissionKey, finerScope } of reachedAsListed) {
+      const opener = finerScope ?? permissionKey;
       assert.ok(
-        permissionKey !== null && !isAppPermissionKey(permissionKey),
-        `${route} reaches the bridge as a route it lists, and Ghost's server lets an app approved for ${permissionKey} call it`,
+        opener !== null && !isAppPermissionKey(opener),
+        `${route} reaches the bridge as a route it lists, and Ghost's server lets an app approved for ${opener} call it`,
       );
     }
   });
