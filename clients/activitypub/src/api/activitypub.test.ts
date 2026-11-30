@@ -1,4 +1,9 @@
-import { ActivityPubAPI, PostType, sanitizeInReplyTo, supportsBlueskyDomainHandles } from './activitypub';
+import {
+  ActivityPubAPI,
+  PostType,
+  sanitizeInReplyTo,
+  supportsBlueskyDomainHandles,
+} from './activitypub';
 import { describe, expect, test } from 'vitest';
 
 function NotFound() {
