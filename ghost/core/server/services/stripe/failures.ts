@@ -14,33 +14,27 @@ import { UNREADABLE_RESPONSE } from './stripe-api-responses';
  */
 export type Owner = 'ghost' | 'dependency' | 'site';
 
-/**
- * The reasons a webhook event can fail, each with who can fix it and whether the failure is
- * reported to Sentry. Ghost's Sentry setup also drops every Ghost error whose status isn't 500.
- */
+/** The reasons a webhook event can fail, each with who can fix it. */
 export const FAILURES = {
-  webhook_secret_missing: { owner: 'site', sentry: true },
-  signature_mismatch: { owner: 'site', sentry: true },
-  stripe_access_revoked: { owner: 'site', sentry: false },
-  stripe_unavailable: { owner: 'dependency', sentry: true },
-  no_member_for_customer: { owner: 'site', sentry: true },
-  unsupported_subscription: { owner: 'site', sentry: true },
+  webhook_secret_missing: 'site',
+  signature_mismatch: 'site',
+  stripe_access_revoked: 'site',
+  stripe_unavailable: 'dependency',
+  no_member_for_customer: 'site',
+  unsupported_subscription: 'site',
   // A checkout whose buyer Ghost can't record anything under: a Stripe customer deleted, or left
-  // without an email address, since the buyer paid, or a donation without the donor's email. It's
-  // the site's Stripe data, and Ghost can't fix it, so the failure is counted by its reason and
-  // owner on the webhook's span rather than reported.
-  unusable_customer: { owner: 'site', sentry: false },
-  unreadable_stripe_response: { owner: 'ghost', sentry: true },
-  unreadable_stripe_event: { owner: 'ghost', sentry: true },
-  unclassified: { owner: 'ghost', sentry: true },
-} as const satisfies Record<string, { owner: Owner; sentry: boolean }>;
+  // without an email address, since the buyer paid, or a donation without the donor's email.
+  unusable_customer: 'site',
+  unreadable_stripe_response: 'ghost',
+  unreadable_stripe_event: 'ghost',
+  unclassified: 'ghost',
+} as const satisfies Record<string, Owner>;
 
 export type FailureReason = keyof typeof FAILURES;
 
 export interface Failure {
   reason: FailureReason;
   owner: Owner;
-  sentry: boolean;
 }
 
 /** The error codes Ghost sets on webhook errors whose reason it knows. */
@@ -97,5 +91,5 @@ export function classifyFailure(thrown: unknown): Failure {
     (code.success ? REASON_OF_CODE.get(code.data.code) : undefined) ??
     (stripeError.success ? REASON_OF_STRIPE_ERROR.get(stripeError.data.type) : undefined) ??
     'unclassified';
-  return { reason, ...FAILURES[reason] };
+  return { reason, owner: FAILURES[reason] };
 }

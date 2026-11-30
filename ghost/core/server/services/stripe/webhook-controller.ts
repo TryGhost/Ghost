@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
 import type { StripeTracking, WebhookOutcome } from './tracking';
-import { classifyFailure, FAILURE_CODES } from './failures';
+import { classifyFailure, FAILURE_CODES, type FailureReason } from './failures';
 import {
   readEnvelope,
   toWebhookEvent,
@@ -53,6 +53,25 @@ const WithStatus = z.object({ statusCode: z.number() });
 const SignatureVerificationError = z.object({
   type: z.literal('StripeSignatureVerificationError'),
 });
+
+/**
+ * Whether the webhook reports a failed event to Sentry, by the failure's reason (see
+ * `classifyFailure`). Ghost's Sentry setup also drops every Ghost error whose status isn't 500.
+ */
+const REPORTED = {
+  webhook_secret_missing: true,
+  signature_mismatch: true,
+  stripe_access_revoked: false,
+  stripe_unavailable: true,
+  no_member_for_customer: true,
+  unsupported_subscription: true,
+  // It's the site's Stripe data, and Ghost can't fix it, so the failure is counted by its reason
+  // and owner on the webhook's span rather than reported.
+  unusable_customer: false,
+  unreadable_stripe_response: true,
+  unreadable_stripe_event: true,
+  unclassified: true,
+} as const satisfies Record<FailureReason, boolean>;
 
 /** The HTTP status for a failed event. Any status other than 2xx makes Stripe retry the event. */
 function statusOf(err: unknown): number {
@@ -132,10 +151,9 @@ export class WebhookController {
     } catch (thrown) {
       // The span has already recorded the failure and logged the error. The failure is classified,
       // reported and answered as the error Ghost reads from what was thrown (see `firstError`).
-      // Only failures whose reason is set to report go to Sentry, and Ghost's Sentry setup also
-      // drops every Ghost error whose status isn't 500.
+      // Only failures whose reason the webhook reports go to Sentry (see `REPORTED`).
       const err = firstError(thrown);
-      if (classifyFailure(err).sentry) {
+      if (REPORTED[classifyFailure(err).reason]) {
         this.#deps.sentry.captureException(err);
       }
       res.writeHead(statusOf(err));
