@@ -64,6 +64,39 @@ describe('segment membership', function () {
       expect(memberIds).toEqual(freeMemberIds);
     });
 
+    it('pages through segments with more members than fit in one page', async function () {
+      const manyId = ObjectId().toHexString();
+      const manyMemberIds = Array.from({ length: 1001 }, () => ObjectId().toHexString()).sort();
+      await knex.batchInsert(
+        'members',
+        manyMemberIds.map((id) => createMember(id, 'comped')),
+        250,
+      );
+      await knex('segments').insert({
+        id: manyId,
+        name: 'Comped members',
+        slug: 'comped-members',
+        filter: 'status:comped',
+        sort_order: 1,
+        created_at: now,
+        updated_at: now,
+      });
+      try {
+        const batchSizes: number[] = [];
+        const memberIds: string[] = [];
+        for await (const batch of getMemberIdsInSegment(manyId)) {
+          batchSizes.push(batch.length);
+          memberIds.push(...batch);
+        }
+
+        expect(batchSizes).toEqual([1000, 1]);
+        expect(memberIds).toEqual(manyMemberIds);
+      } finally {
+        await knex('segments').where('id', manyId).delete();
+        await knex('members').whereIn('id', manyMemberIds).delete();
+      }
+    });
+
     it('rejects for a segment that does not exist', async function () {
       const iterator = getMemberIdsInSegment(ObjectId().toHexString())[Symbol.asyncIterator]();
 

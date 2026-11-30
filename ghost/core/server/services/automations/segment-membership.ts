@@ -4,42 +4,34 @@ import { Member } from '../../models';
 
 const PAGE_SIZE = 1000;
 
-type MemberPage = {
-  data: Array<{ id: string }>;
-  meta: { pagination: { next: number | null } };
+const findMemberIds = async (filter: string, limit: number): Promise<string[]> => {
+  const result = (await Member.findPage({
+    filter,
+    columns: ['id'],
+    order: 'id asc',
+    limit,
+    skipPagination: true,
+  })) as { data: Array<{ id: string }> };
+  return result.data.map((member) => member.id);
 };
 
-// TODO: Replace this with an internal API from the segments service once it has one. Paging by
-// offset can skip or repeat members whose data changes while we page.
+// TODO: Replace this with an internal API from the segments service once it has one.
 export async function* getMemberIdsInSegment(segmentId: string): AsyncIterable<string[]> {
   const segment = await segments.service.read(segmentId);
 
-  let page: number | null = 1;
-  while (page !== null) {
-    const result = (await Member.findPage({
-      filter: segment.filter,
-      columns: ['id'],
-      order: 'id asc',
-      limit: PAGE_SIZE,
-      page,
-    })) as MemberPage;
-    const memberIds = result.data.map((member) => member.id);
-    if (memberIds.length > 0) {
-      yield memberIds;
+  let memberIds = await findMemberIds(segment.filter, PAGE_SIZE);
+  while (memberIds.length > 0) {
+    yield memberIds;
+    if (memberIds.length < PAGE_SIZE) {
+      return;
     }
-    page = result.meta.pagination.next;
+    memberIds = await findMemberIds(`(${segment.filter})+id:>'${memberIds.at(-1)}'`, PAGE_SIZE);
   }
 }
 
 // TODO: Replace this with an internal API from the segments service once it has one.
 export async function isMemberInSegment(memberId: string, segmentId: string): Promise<boolean> {
   const segment = await segments.service.read(segmentId);
-
-  const result = (await Member.findPage({
-    filter: `(${segment.filter})+id:'${memberId}'`,
-    columns: ['id'],
-    limit: 1,
-  })) as MemberPage;
-
-  return result.data.length > 0;
+  const memberIds = await findMemberIds(`(${segment.filter})+id:'${memberId}'`, 1);
+  return memberIds.length > 0;
 }
