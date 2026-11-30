@@ -2553,7 +2553,13 @@ const schema = {
       nullable: false,
       validations: {
         isIn: [
-          ['free_signup', 'paid_subscription_started', 'paid_subscription_changed', 'label_added'],
+          [
+            'free_signup',
+            'paid_subscription_started',
+            'paid_subscription_changed',
+            'label_added',
+            'segment_entered',
+          ],
         ],
       },
     },
@@ -2581,6 +2587,13 @@ const schema = {
       maxlength: 24,
       nullable: true,
       references: 'labels.id',
+      restrictDelete: true,
+    },
+    segment_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: true,
+      references: 'segments.id',
       restrictDelete: true,
     },
     created_at: { type: 'dateTime', nullable: false },
@@ -2755,6 +2768,7 @@ const schema = {
             'member changed status',
             'member changed tier',
             'member label removed',
+            'member left segment',
             'member unsubscribed',
           ],
         ],

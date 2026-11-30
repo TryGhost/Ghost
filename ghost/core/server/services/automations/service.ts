@@ -11,6 +11,7 @@ import { SoonestTimer } from '../../lib/soonest-timer';
 import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
+import { getMemberIdsInSegment, isMemberInSegment } from './segment-membership';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
 import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
@@ -26,6 +27,7 @@ type AutomationsServiceOptions = {
   domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
+  segmentEnteredCheckIntervalMs: number;
   siteUuid: unknown;
 };
 
@@ -63,6 +65,7 @@ export class AutomationsService {
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segmentEnteredCheckIntervalMs,
     siteUuid,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
@@ -140,6 +143,7 @@ export class AutomationsService {
       oneAtATime(() =>
         poll({
           automationsApi,
+          isMemberInSegment,
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
@@ -175,6 +179,20 @@ export class AutomationsService {
         await automationsApi.notify({ eventName: 'label_added', ...data });
       }
     });
+
+    // TODO: Make this job durable. An in-memory interval restarts whenever Ghost does, so a
+    // server that restarts more often than the interval never checks segments.
+    const enterMembersIntoSegmentAutomations = oneAtATime(async () => {
+      try {
+        await automationsApi.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+      } catch (err) {
+        logging.error(
+          { event: { name: 'automations.segment-entered-check.error' }, err },
+          'Failed to enter members into segment automations',
+        );
+      }
+    });
+    setInterval(enterMembersIntoSegmentAutomations, segmentEnteredCheckIntervalMs).unref();
 
     schedulerAdapter.register(this);
 

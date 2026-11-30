@@ -72,7 +72,38 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       return active && updated;
     });
 
-  return {
+  const api = {
+    enterMembersIntoSegmentAutomations: async (
+      getMemberIdsInSegment: (segmentId: string) => AsyncIterable<readonly string[]>,
+    ): Promise<void> => {
+      if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
+        return;
+      }
+
+      const segmentIds = await repository.withConnection(
+        async (connection) => await repository.findActiveTriggerSegmentIds(connection),
+      );
+
+      for (const segmentId of segmentIds) {
+        try {
+          for await (const memberIds of getMemberIdsInSegment(segmentId)) {
+            await api.notify({ eventName: 'segment_entered', segmentId, memberIds });
+          }
+        } catch (err) {
+          logging.error(
+            {
+              err,
+              system: {
+                event: 'automations.segment_entered.segment_failed',
+                segment_id: segmentId,
+              },
+            },
+            `[AUTOMATIONS] Failed to enter members of segment ${segmentId} into automations`,
+          );
+        }
+      }
+    },
+
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
         async (connection) => await repository.getMemberEnrollments(connection, memberId),
@@ -126,6 +157,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
             labelId: string;
             memberIds: string[];
             isBulk: boolean;
+          }
+        | {
+            eventName: 'segment_entered';
+            segmentId: string;
+            memberIds: string[];
           }
       >,
     ): Promise<void> => {
@@ -192,6 +228,13 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           }
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, labelId: event.labelId };
+          break;
+        case 'segment_entered':
+          if (!labs.isSet('automationsSegments')) {
+            return;
+          }
+          ({ memberIds } = event);
+          findFirstActionOptions = { eventName, segmentId: event.segmentId };
           break;
         default: {
           const _exhaustive: never = eventName;
@@ -405,6 +448,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       });
     },
   };
+
+  return api;
 };
 
 export type AutomationsApi2<RepositoryTransaction> = ReturnType<

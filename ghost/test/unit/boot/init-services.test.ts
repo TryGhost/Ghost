@@ -100,7 +100,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   return {
     initServices: (ghostServer?: { registerCleanupTask: sinon.SinonStub }): Promise<void> =>
       initServices({
-        config: {},
+        config: {
+          get: (key: string) => ({ 'automations:segmentEnteredCheckIntervalHours': 24 })[key],
+        },
         prometheusClient: null,
         jobsService,
         ghostServer,

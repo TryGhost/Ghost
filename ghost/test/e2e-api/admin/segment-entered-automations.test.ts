@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import sinon from 'sinon';
+import ObjectId from 'bson-objectid';
+import DomainEvents from '@tryghost/domain-events';
+import { knex } from '../../../core/server/data/db';
+// @ts-expect-error Module has no type declarations.
+import labs from '../../../core/shared/labs';
+import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
+import * as automationsApi from '../../../core/server/services/automations/automations-api';
+import { poll } from '../../../core/server/services/automations/poll';
+import segments from '../../../core/server/services/segments';
+import {
+  getMemberIdsInSegment,
+  isMemberInSegment,
+} from '../../../core/server/services/automations/segment-membership';
+
+type Member = { id: string; email: string };
+type AutomationFixture = {
+  automationId: string;
+  actionId: string;
+  revisionId: string;
+  segmentId: string;
+};
+
+describe('Segment-entered automation enrollment', function () {
+  let agent: Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
+  let automations: AutomationFixture[];
+  let segmentIds: string[];
+  let isSet: sinon.SinonStub;
+
+  beforeAll(async function () {
+    agent = await agentProvider.getAdminAPIAgent();
+    await fixtureManager.init('newsletters', 'members:newsletters');
+    await agent.loginAsOwner();
+    await segments.init();
+  });
+
+  beforeEach(function () {
+    automations = [];
+    segmentIds = [];
+    isSet = sinon.stub(labs, 'isSet').callThrough();
+    isSet.withArgs('automations').returns(true);
+    isSet.withArgs('automationsSegments').returns(true);
+  });
+
+  afterEach(async function () {
+    try {
+      await DomainEvents.allSettled();
+      await knex.transaction(async (trx) => {
+        const automationIds = automations.map((automation) => automation.automationId);
+        const actionIds = automations.map((automation) => automation.actionId);
+        const runIds = await trx('automation_runs')
+          .whereIn('automation_id', automationIds)
+          .pluck('id');
+        await trx('automation_run_steps').whereIn('automation_run_id', runIds).del();
+        await trx('automation_runs').whereIn('automation_id', automationIds).del();
+        await trx('automation_action_revisions').whereIn('action_id', actionIds).del();
+        await trx('automation_actions').whereIn('id', actionIds).del();
+        await trx('automation_trigger_rules').whereIn('automation_id', automationIds).del();
+        await trx('automations').whereIn('id', automationIds).del();
+        await trx('segments').whereIn('id', segmentIds).del();
+      });
+    } finally {
+      sinon.restore();
+    }
+  });
+
+  async function createSegment(name: string, filter: string): Promise<string> {
+    const { body } = await agent
+      .post('/segments/')
+      .body({ segments: [{ name, filter }] })
+      .expectStatus(201);
+    const { id } = body.segments[0];
+    segmentIds.push(id);
+    return id;
+  }
+
+  async function createAutomation(
+    segmentId: string,
+    status: 'active' | 'inactive' = 'active',
+  ): Promise<AutomationFixture> {
+    const { body } = await agent
+      .post('/automations/')
+      .body({
+        automations: [
+          {
+            name: `Segment automation ${ObjectId().toHexString()}`,
+            description: '',
+            status,
+            actions: [{ id: ObjectId().toHexString(), type: 'wait', data: { wait_hours: 24 } }],
+            edges: [],
+            trigger_rules: [
+              {
+                trigger_type: 'segment_entered',
+                segment_id: segmentId,
+                scope: null,
+                product_id: null,
+                direction: null,
+              },
+            ],
+          },
+        ],
+      })
+      .expectStatus(201);
+    const automation = body.automations[0];
+    const actionId = automation.actions[0].id;
+    const revision = await knex('automation_action_revisions').where('action_id', actionId).first();
+    const fixture = {
+      automationId: automation.id,
+      actionId,
+      revisionId: revision.id,
+      segmentId,
+    };
+    automations.push(fixture);
+    return fixture;
+  }
+
+  async function addMember(email: string, labels: { name: string }[] = []): Promise<Member> {
+    const { body } = await agent
+      .post('/members/')
+      .body({ members: [{ email, labels }] })
+      .expectStatus(201);
+    await DomainEvents.allSettled();
+    return { id: body.members[0].id, email: body.members[0].email };
+  }
+
+  async function enterMembersIntoSegmentAutomations() {
+    await automationsApi.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+    await DomainEvents.allSettled();
+  }
+
+  async function getEnrolledMembers(automation: AutomationFixture): Promise<Member[]> {
+    const runs = await knex('automation_runs')
+      .where('automation_id', automation.automationId)
+      .orderBy('member_id');
+    return runs.map((run) => ({ id: run.member_id, email: run.member_email }));
+  }
+
+  const sortById = (members: Member[]) => [...members].sort((a, b) => a.id.localeCompare(b.id));
+
+  it('enrolls each member in the segment once, including members who join later', async function () {
+    const segmentId = await createSegment('Segment VIPs', 'label:[segment-vip]');
+    const automation = await createAutomation(segmentId);
+    const first = await addMember('segment-vip-1@example.com', [{ name: 'segment-vip' }]);
+    await addMember('segment-outsider@example.com');
+
+    await enterMembersIntoSegmentAutomations();
+    assert.deepEqual(await getEnrolledMembers(automation), [first]);
+
+    const second = await addMember('segment-vip-2@example.com', [{ name: 'segment-vip' }]);
+    await enterMembersIntoSegmentAutomations();
+
+    assert.deepEqual(await getEnrolledMembers(automation), sortById([first, second]));
+  });
+
+  it('does not enroll members in inactive automations', async function () {
+    const segmentId = await createSegment('Inactive segment', 'label:[segment-inactive]');
+    const automation = await createAutomation(segmentId, 'inactive');
+    await addMember('segment-inactive@example.com', [{ name: 'segment-inactive' }]);
+
+    await enterMembersIntoSegmentAutomations();
+
+    assert.deepEqual(await getEnrolledMembers(automation), []);
+  });
+
+  it('does nothing while the automationsSegments flag is off', async function () {
+    const segmentId = await createSegment('Flagged segment', 'label:[segment-flagged]');
+    const automation = await createAutomation(segmentId);
+    await addMember('segment-flagged@example.com', [{ name: 'segment-flagged' }]);
+
+    isSet.withArgs('automationsSegments').returns(false);
+    await enterMembersIntoSegmentAutomations();
+
+    assert.deepEqual(await getEnrolledMembers(automation), []);
+  });
+
+  it('stops the run when the member leaves the segment', async function () {
+    const segmentId = await createSegment('Leaving segment', 'label:[segment-leaving]');
+    const automation = await createAutomation(segmentId);
+    const member = await addMember('segment-leaving@example.com', [{ name: 'segment-leaving' }]);
+    await enterMembersIntoSegmentAutomations();
+    const [run] = await knex('automation_runs').where('automation_id', automation.automationId);
+    assert.ok(run);
+
+    await agent
+      .put(`/members/${member.id}/`)
+      .body({ members: [{ labels: [] }] })
+      .expectStatus(200);
+    await knex('automation_run_steps')
+      .where('automation_run_id', run.id)
+      .update({ ready_at: new Date(Date.now() - 1000) });
+
+    await poll({
+      automationsApi,
+      enqueueAnotherPollAt: () => {},
+      isMemberInSegment,
+      memberWelcomeEmailService: {
+        sendAutomationEmail: () => {
+          throw new Error('sendAutomationEmail should not be called');
+        },
+      },
+      scheduleAutomationEmailAnalyticsJob: async () => {},
+    });
+
+    const steps = await knex('automation_run_steps').where('automation_run_id', run.id);
+    assert.deepEqual(
+      steps.map((step) => step.status),
+      ['member left segment'],
+    );
+  });
+});

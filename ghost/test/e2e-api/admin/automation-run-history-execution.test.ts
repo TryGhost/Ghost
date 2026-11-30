@@ -43,6 +43,7 @@ describe('Automation run history from the execution', function () {
   let pollOptions: {
     automationsApi: Parameters<typeof poll>[0]['automationsApi'];
     enqueueAnotherPollAt: sinon.SinonStub;
+    isMemberInSegment: sinon.SinonStub;
     scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
     memberWelcomeEmailService: {
       getBatchSize: sinon.SinonStub;
@@ -82,6 +83,7 @@ describe('Automation run history from the execution', function () {
     pollOptions = {
       automationsApi: { ...repository, ...automationsApi2 },
       enqueueAnotherPollAt: sinon.stub(),
+      isMemberInSegment: sinon.stub().rejects(new Error('isMemberInSegment should not be called')),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
         getBatchSize: sinon.stub().returns(1000),

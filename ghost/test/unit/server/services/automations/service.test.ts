@@ -14,11 +14,13 @@ import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/labe
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
+import { getMemberIdsInSegment } from '../../../../../core/server/services/automations/segment-membership';
 
 vi.mock(
   '../../../../../core/server/services/automations/automations-api',
   async (importOriginal) => ({
     ...(await importOriginal<typeof automationsApi>()),
+    enterMembersIntoSegmentAutomations: vi.fn(),
     hasActiveLabelAddedTrigger: vi.fn(),
     notify: vi.fn(),
   }),
@@ -57,6 +59,7 @@ describe('automations service', function () {
       schedulerAdapter,
       siteUuid: randomUUID(),
       internalKeys,
+      segmentEnteredCheckIntervalMs: 60 * 60 * 1000,
     };
   });
 
@@ -131,6 +134,54 @@ describe('automations service', function () {
       clock.tick(1);
       await addLabel('label', 'c');
       expect(automationsApi.notify).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('segment entered checks', function () {
+    beforeEach(function () {
+      vi.useFakeTimers();
+    });
+
+    afterEach(function () {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    });
+
+    it('enters members into segment automations every interval, starting after one interval', async function () {
+      const enter = vi
+        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
+        .mockResolvedValue(undefined);
+      automations.init(initOptions);
+
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000 - 1);
+      expect(enter).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(enter).toHaveBeenCalledExactlyOnceWith(getMemberIdsInSegment);
+
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      expect(enter).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts only one interval when init is called multiple times', async function () {
+      const enter = vi
+        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
+        .mockResolvedValue(undefined);
+      automations.init(initOptions);
+      automations.init(initOptions);
+
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      expect(enter).toHaveBeenCalledOnce();
+    });
+
+    it('keeps checking after a check fails', async function () {
+      const enter = vi
+        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
+        .mockRejectedValue(new Error('Database is down'));
+      automations.init(initOptions);
+
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(enter).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -53,6 +53,7 @@ const sendWithMessageIds: SendAutomationEmailBatch = async ({ recipients }) =>
 type PollOptionsStubs = PollOptions & {
   automationsApi: AutomationsApiStubs;
   enqueueAnotherPollAt: StubbedFunction<PollOptions['enqueueAnotherPollAt']>;
+  isMemberInSegment: StubbedFunction<PollOptions['isMemberInSegment']>;
   memberWelcomeEmailService: MemberWelcomeEmailServiceStubs;
 };
 
@@ -180,6 +181,9 @@ describe('automations poll', function () {
     options = {
       automationsApi,
       enqueueAnotherPollAt: fake<PollOptions['enqueueAnotherPollAt']>(),
+      isMemberInSegment: fake<PollOptions['isMemberInSegment']>().rejects(
+        new Error('isMemberInSegment should not be called'),
+      ),
       scheduleAutomationEmailAnalyticsJob,
       memberWelcomeEmailService,
     };
@@ -682,6 +686,71 @@ describe('automations poll', function () {
       );
       sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+  });
+
+  describe('segment entered trigger', function () {
+    const segmentId = '64b6f7b7c8f1a2b3c4d5e6f9';
+    const segmentTrigger: Pick<StepBase, 'automation_trigger_rules'> = {
+      automation_trigger_rules: [
+        {
+          id: 'segment-rule',
+          automation_id: 'automation-id',
+          created_at: new Date(),
+          trigger_type: 'segment_entered',
+          segment_id: segmentId,
+          scope: null,
+          product_id: null,
+          direction: null,
+        },
+      ],
+    };
+
+    it.each(['free', 'paid', 'comped'])(
+      'executes for a %s member in the segment',
+      async function (status) {
+        const step = buildEmailStep(segmentTrigger);
+        Member.findOne.resolves(buildMember({ status }));
+        options.isMemberInSegment.resolves(true);
+        automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+        await poll(options);
+
+        sinon.assert.calledOnceWithExactly(options.isMemberInSegment, 'member-id', segmentId);
+        sinon.assert.notCalled(automationsApi.markStepTerminal);
+        sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+      },
+    );
+
+    it.each([buildWaitStep(segmentTrigger), buildEmailStep(segmentTrigger)])(
+      'stops a $type step when the member left the segment',
+      async function (step) {
+        options.isMemberInSegment.resolves(false);
+        automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+        await poll(options);
+
+        sinon.assert.calledOnceWithExactly(
+          automationsApi.markStepTerminal,
+          step,
+          'member left segment',
+        );
+        sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      },
+    );
+
+    it('retries the step when segment membership cannot be checked', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.rejects(new Error('Segment filter is invalid'));
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.calledOnce(automationsApi.retryStep);
+      sinon.assert.notCalled(automationsApi.markStepTerminal);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
     });
   });
 
