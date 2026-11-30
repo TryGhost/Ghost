@@ -206,7 +206,10 @@ describe('Bulk label automation confirmation', () => {
     await pick(['VIP']);
     await expect.element(button('Add label')).toBeEnabled();
     await button('Add label').click();
-    await expect.element(page.getByText('Not found', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText('An unexpected error occurred, please try again.', { exact: true }))
+      .toBeVisible();
+    await expect.element(page.getByText('Not found', { exact: true })).not.toBeInTheDocument();
     await expect.element(button('Add label')).toBeEnabled();
     expect(bulk.requests).toHaveLength(0);
   });
@@ -222,7 +225,10 @@ describe('Bulk label automation confirmation', () => {
     response.resolve(HttpResponse.json({ errors: [{ message: 'Unavailable' }] }, { status: 422 }));
     await expect.element(button('Add label')).toBeEnabled();
     await button('Add label').click();
-    await expect.element(page.getByText('Unavailable', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByText('An unexpected error occurred, please try again.', { exact: true }))
+      .toBeVisible();
+    await expect.element(page.getByText('Unavailable', { exact: true })).not.toBeInTheDocument();
     expect(bulk.requests).toHaveLength(0);
     // The successful retry below returns a non-label trigger, so only VIP follow-up remains.
     fakeAdminEndpoint('GET', `/automations/${first.id}/`, {

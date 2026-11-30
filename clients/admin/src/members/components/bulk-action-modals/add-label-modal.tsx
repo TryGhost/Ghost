@@ -112,7 +112,9 @@ function AddLabelModalContent({
       }
       await onConfirm(labelIds);
     } catch (error) {
-      handleError(error);
+      handleError(error, {
+        displayedMessage: 'An unexpected error occurred, please try again.',
+      });
     } finally {
       submissionInFlight.current = false;
       setSubmitting(false);
