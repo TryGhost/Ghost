@@ -13,7 +13,7 @@ export interface ActiveLabelAutomation {
   labelIds: string[];
 }
 
-/** Loads trigger references once for all label workflows, without retaining email graphs. */
+/** Loads trigger references for label workflows, without retaining email graphs. */
 export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
   const automationsEnabled = useFeatureFlag('automations');
   const leadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
@@ -66,9 +66,6 @@ export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
   async function checkActiveLabelAutomations() {
     if (!automationsEnabled || !leadMagnetsEnabled) {
       return [];
-    }
-    if (!query.isPending && !query.isFetching && !query.isError) {
-      return query.data ?? [];
     }
     const result = await query.refetch({ throwOnError: true, cancelRefetch: false });
     return result.data ?? [];

@@ -32,6 +32,46 @@ describe('Active label automation lookup', () => {
     expect(fetchApi).not.toHaveBeenCalled();
   });
 
+  it('refreshes automation references on every explicit check', async () => {
+    fetchApi.mockResolvedValueOnce({ automations: [] });
+    const { result } = renderLookup(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    fetchApi.mockResolvedValueOnce({ automations: [summary] }).mockResolvedValueOnce({
+      automations: [
+        { ...summary, trigger_rules: [{ trigger_type: 'label_added', label_id: 'guide' }] },
+      ],
+    });
+    await act(async () => {
+      expect(await result.current.check()).toEqual([
+        { id: 'a', name: 'Guide', labelIds: ['guide'] },
+      ]);
+    });
+
+    fetchApi.mockResolvedValueOnce({ automations: [] });
+    await act(async () => {
+      expect(await result.current.check()).toEqual([]);
+    });
+  });
+
+  it('rejects a failed refresh instead of returning cached references and allows retry', async () => {
+    fetchApi.mockResolvedValueOnce({ automations: [] });
+    const { result } = renderLookup(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const error = new APIError(new Response(null, { status: 500 }));
+    fetchApi.mockRejectedValueOnce(error);
+    await act(async () => {
+      await expect(result.current.check()).rejects.toBe(error);
+    });
+
+    fetchApi.mockResolvedValueOnce({ automations: [] });
+    await act(async () => {
+      expect(await result.current.check()).toEqual([]);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(false));
+  });
+
   it('returns no references for an automation deleted after browse', async () => {
     fetchApi.mockResolvedValueOnce({ automations: [summary] }).mockRejectedValueOnce(notFound());
     const { result } = renderLookup(true);
