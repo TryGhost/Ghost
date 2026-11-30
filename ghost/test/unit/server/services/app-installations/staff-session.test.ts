@@ -4,6 +4,7 @@ import { tables } from '../../../../../core/server/data/schema';
 import {
   ACTIVE_STAFF_STATUSES,
   isActiveStaffStatus,
+  WARN_STAFF_STATUSES,
 } from '../../../../../core/shared/staff-status';
 import { staffSessionOf } from '../../../../../core/server/services/app-installations/staff-session';
 
@@ -59,8 +60,9 @@ describe('staffSessionOf', function () {
     }
   });
 
-  it('shares a list of active statuses that nothing can change', function () {
+  it('shares lists of active and warned statuses that nothing can change', function () {
     assert.ok(Object.isFrozen(ACTIVE_STAFF_STATUSES));
+    assert.ok(Object.isFrozen(WARN_STAFF_STATUSES));
   });
 
   it('refuses other roles', function () {

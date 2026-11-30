@@ -7,10 +7,7 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { ROUTES, SSO_PREFIX } from '../routes';
 import { deleteAppTokens } from './app-clients';
-import { ACTIVE_STAFF_STATUSES, isActiveStaffStatus } from '../../../../shared/staff-status';
-
-// A warned user who signs in is set back to active
-const WARN_STATUSES = ACTIVE_STAFF_STATUSES.filter((status) => status !== 'active');
+import { isActiveStaffStatus, WARN_STAFF_STATUSES } from '../../../../shared/staff-status';
 
 /**
  * A user row's `status`, which Better Auth's internal adapter returns but
@@ -55,12 +52,12 @@ const refusal = (status: unknown) =>
     : APIError.from('FORBIDDEN', ERRORS.ACCOUNT_SUSPENDED);
 
 // Matches the status read earlier, so a lock or suspension committed since stands
-const setStatus = (adapter: Adapter, userId: string, from: string[], to: string) =>
+const setStatus = (adapter: Adapter, userId: string, from: readonly string[], to: string) =>
   adapter.updateMany({
     model: 'user',
     where: [
       { field: 'id', value: userId },
-      { field: 'status', operator: 'in', value: from },
+      { field: 'status', operator: 'in', value: [...from] },
     ],
     update: { status: to },
   });
@@ -142,7 +139,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
                       where: [{ field: 'id', value: session.userId }],
                       update: { last_seen: new Date() },
                     });
-                    await setStatus(adapter, session.userId, WARN_STATUSES, 'active');
+                    await setStatus(adapter, session.userId, WARN_STAFF_STATUSES, 'active');
                   } catch (err) {
                     authContext.logger.error('Updating the user after sign-in failed', err);
                   }
