@@ -3,7 +3,7 @@ import { actionsMap, forRoles, type Permission } from './role-permissions';
 import { ANONYMOUS, type Principal, type RoleView, type UserView } from '../principal';
 import { authorize, noPermission, type Allowed } from '../policy/authorize';
 import { capabilities, capabilityKey } from '../policy/capabilities';
-import { baseKey, FINER_SCOPES, scopesAllow } from '../policy/scopes';
+import { missingScope, scopesNeeded } from '../policy/scopes';
 import parseContext, { type ParsedContext } from './parse-context';
 
 const models = require('../../models');
@@ -20,10 +20,14 @@ interface LoadedActors {
   apiKey: LoadedPermissions | null;
 }
 
-/** canThis(context).edit.post(idOrModel, unsafeAttrs) */
+/**
+ * canThis(context).edit.post(idOrModel, unsafeAttrs, finerScope); a route that names a finer
+ * scope passes it, which a scoped principal then needs on top of the action
+ */
 type ObjectTypeHandler = (
   modelOrId?: string | number | { id: string } | null,
   unsafeAttrs?: Record<string, unknown>,
+  finerScope?: string,
 ) => Promise<unknown>;
 
 export type CanThisResult = Record<string, Record<string, ObjectTypeHandler>>;
@@ -109,19 +113,6 @@ function isAppWithoutUser(context: ParsedContext) {
   return context.principal?.kind === 'app' && !context.user;
 }
 
-/** Every action canThis checks and its object types: each permission's, and each finer scope's. */
-const checkedActions: Readonly<Record<string, readonly string[]>> = Object.keys(
-  FINER_SCOPES,
-).reduce<Record<string, readonly string[]>>(
-  (all, key) => {
-    const [objType, actType] = key.split(':') as [string, string];
-    const objTypes = all[actType] ?? [];
-    all[actType] = objTypes.includes(objType) ? objTypes : [...objTypes, objType];
-    return all;
-  },
-  { ...actionsMap },
-);
-
 class CanThisResultBuilder {
   buildObjectTypeHandlers(
     objTypes: readonly string[],
@@ -141,17 +132,14 @@ class CanThisResultBuilder {
 
     // Iterate through the object types, i.e. ['post', 'tag', 'user']
     return objTypes.reduce(function (objTypeHandlers: Record<string, ObjectTypeHandler>, objType) {
-      // A finer scope is decided as its base permission, which is the one roles hold, once the
-      // scopes allow both
       const key = capabilityKey(objType, actType);
-      const [baseType, baseAction] = baseKey(key).split(':') as [string, string];
 
       // Grab the TargetModel through the objectTypeModelMap
-      const TargetModel = objectTypeModelMap[baseType];
+      const TargetModel = objectTypeModelMap[objType];
 
       // Create the 'handler' for the object type;
       // the '.post()' in canThis(user).edit.post()
-      objTypeHandlers[objType] = function (modelOrId, unsafeAttrs) {
+      objTypeHandlers[objType] = function (modelOrId, unsafeAttrs, finerScope) {
         let modelId: string | number | undefined;
         unsafeAttrs = unsafeAttrs || {};
 
@@ -186,7 +174,7 @@ class CanThisResultBuilder {
         return Promise.resolve(actors).then(function (loadedPermissions) {
           // Scopes cap the hooks as they will cap row rules; unscoped principals pass
           const { scopes } = capabilities(principal);
-          if (!scopesAllow(scopes, key)) {
+          if (missingScope(scopes, scopesNeeded(key, finerScope))) {
             return Promise.reject(noPermission());
           }
 
@@ -194,13 +182,13 @@ class CanThisResultBuilder {
           if (TargetModel && typeof TargetModel.permissible === 'function') {
             const { hasUserPermission, hasApiKeyPermission } = getGrantFlags(
               principal,
-              baseAction,
-              baseType,
+              actType,
+              objType,
             );
 
             return TargetModel.permissible(
               modelId,
-              baseAction,
+              actType,
               context,
               unsafeAttrs,
               loadedPermissions,
@@ -209,9 +197,10 @@ class CanThisResultBuilder {
             );
           }
 
-          return authorize(principal, baseAction, baseType, {
+          return authorize(principal, actType, objType, {
             resource: modelId,
             attrs: unsafeAttrs,
+            finerScope,
           }).then(toCheckResult);
         });
       };
@@ -228,7 +217,7 @@ class CanThisResultBuilder {
 
   buildHandlers(context: ParsedContext, actors: LoadedActors | Error): CanThisResult {
     // Iterate through the actions and their related object types
-    for (const [actType, objTypes] of Object.entries(checkedActions)) {
+    for (const [actType, objTypes] of Object.entries(actionsMap)) {
       // Build up the object type handlers;
       // the '.post()' parts in canThis(user).edit.post()
       const objTypeHandlers = this.buildObjectTypeHandlers(objTypes, actType, context, actors);

@@ -2,6 +2,7 @@ const omit = require('lodash/omit');
 const nql = require('@tryghost/nql');
 const { getUsedKeys } = require('@tryghost/mongo-utils');
 const statsService = require('../../services/stats').default;
+const { listedPosts } = require('./utils/listed-posts');
 
 // Every staff user sees the same stats, and permissions run before the cache
 const cacheOptions = (frame) => omit(frame.options, 'context');
@@ -20,6 +21,19 @@ const statsCache = {
     return adapter ? adapter.set(key, value) : undefined;
   },
 };
+
+// A batch route counts only the posts the caller lists, so it is cached in its query, keyed on
+// those posts, which callers who list the same posts share
+async function cachedForPosts(keyData, fetchData) {
+  const key = JSON.stringify(keyData);
+  const cached = await statsCache.get(key, fetchData);
+  if (cached) {
+    return cached;
+  }
+  const result = await fetchData();
+  await statsCache.set(key, result);
+  return result;
+}
 
 // Period pages must not be mixed with cached pages from different points in time.
 const newsletterBasicCache = {
@@ -455,9 +469,12 @@ const controller = {
         },
       },
     },
+    // One post's stats: an app needs post:read_stats on top of reading that post
     permissions: {
       docName: 'posts',
-      method: 'read_stats',
+      method: 'read',
+      finerScope: 'post:read_stats',
+      identifier: (frame) => frame.data.id,
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -485,28 +502,23 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts: an app needs post:read_stats on top of listing posts, and
+    // the counts are only for the posts the caller's list would include
     permissions: {
       docName: 'posts',
-      method: 'read_stats',
-    },
-    cache: statsCache,
-    generateCacheKeyData(frame) {
-      return {
-        method: 'getPostsVisitorCounts',
-        data: {
-          postUuids: frame.data.postUuids,
-        },
-      };
+      method: 'browse',
+      finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const visitorCounts = await statsService.service.api.getPostsVisitorCounts(
-        frame.data.postUuids,
-      );
+      const postUuids = await listedPosts(frame, 'uuid', frame.data.postUuids);
+      return cachedForPosts({ method: 'getPostsVisitorCounts', data: { postUuids } }, async () => {
+        const visitorCounts = await statsService.service.api.getPostsVisitorCounts(postUuids);
 
-      // Return in format expected by serializer
-      return {
-        data: [visitorCounts],
-      };
+        // Return in format expected by serializer
+        return {
+          data: [visitorCounts],
+        };
+      });
     },
   },
   postsMemberCounts: {
@@ -522,26 +534,23 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts: an app needs post:read_stats on top of listing posts, and
+    // the counts are only for the posts the caller's list would include
     permissions: {
       docName: 'posts',
-      method: 'read_stats',
-    },
-    cache: statsCache,
-    generateCacheKeyData(frame) {
-      return {
-        method: 'getPostsMemberCounts',
-        data: {
-          postIds: frame.data.postIds,
-        },
-      };
+      method: 'browse',
+      finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const memberCounts = await statsService.service.api.getPostsMemberCounts(frame.data.postIds);
+      const postIds = await listedPosts(frame, 'id', frame.data.postIds);
+      return cachedForPosts({ method: 'getPostsMemberCounts', data: { postIds } }, async () => {
+        const memberCounts = await statsService.service.api.getPostsMemberCounts(postIds);
 
-      // Return in format expected by serializer
-      return {
-        data: [memberCounts],
-      };
+        // Return in format expected by serializer
+        return {
+          data: [memberCounts],
+        };
+      });
     },
   },
   topSourcesGrowth: {

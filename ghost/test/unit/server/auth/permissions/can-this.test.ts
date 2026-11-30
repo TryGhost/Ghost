@@ -102,21 +102,17 @@ describe('Permissions', function () {
       assert.equal(typeof canThisResult.destroy.post, 'function');
       assert.equal(typeof canThisResult.destroy.user, 'function');
 
-      // Each finer scope is checked as an action too
-      assert.equal(typeof canThisResult.read_stats.post, 'function');
-      assert.equal(typeof canThisResult.export.post, 'function');
-      assert.equal(typeof canThisResult.bulkDestroy.post, 'function');
+      // A finer scope is no action: a route names it beside the action it checks
+      assert.equal(canThisResult.read_stats, undefined);
     });
 
-    it('asks the model about a finer scope as its base permission', async function () {
+    it('asks the model about the action for a route that names a finer scope', async function () {
       const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
-      await canThis(staff(['Contributor'])).bulkDestroy.post();
-      await canThis(staff(['Contributor'])).readStats.post();
-      sinon.assert.calledTwice(permissibleStub);
-      assert.equal(permissibleStub.firstCall.args[1], 'destroy');
+      await canThis(staff(['Contributor'])).read.post('1', {}, 'post:read_stats');
+      sinon.assert.calledOnce(permissibleStub);
+      assert.equal(permissibleStub.firstCall.args[0], '1');
+      assert.equal(permissibleStub.firstCall.args[1], 'read');
       assert.equal(permissibleStub.firstCall.args[5], true);
-      assert.equal(permissibleStub.secondCall.args[1], 'browse');
-      assert.equal(permissibleStub.secondCall.args[5], true);
     });
 
     describe('Non user permissions', function () {
@@ -494,21 +490,28 @@ describe('Permissions', function () {
       sinon.assert.calledOnce(permissibleStub);
     });
 
-    it('needs a finer scope and its base key before asking the model', async function () {
+    it('needs the finer scope a route names and the action before asking the model', async function () {
       const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
 
-      for (const scopes of [['post:browse'], ['post:read_stats']]) {
-        await assert.rejects(canThis(appFor(scopes)).readStats.post(), {
+      for (const scopes of [
+        ['post:read'],
+        ['post:read_stats'],
+        ['post:browse', 'post:read_stats'],
+      ]) {
+        await assert.rejects(canThis(appFor(scopes)).read.post('1', {}, 'post:read_stats'), {
           errorType: 'NoPermissionError',
         });
       }
-      await assert.rejects(canThis(appFor(['post:destroy'])).bulkDestroy.post(), {
-        errorType: 'NoPermissionError',
-      });
+      await assert.rejects(
+        canThis(appFor(['post:destroy'])).destroy.post(null, {}, 'post:bulk_destroy'),
+        {
+          errorType: 'NoPermissionError',
+        },
+      );
       sinon.assert.notCalled(permissibleStub);
 
-      await canThis(appFor(['post:browse', 'post:read_stats'])).readStats.post();
-      sinon.assert.calledOnceWithMatch(permissibleStub, undefined, 'browse');
+      await canThis(appFor(['post:read', 'post:read_stats'])).read.post('1', {}, 'post:read_stats');
+      sinon.assert.calledOnceWithMatch(permissibleStub, '1', 'read');
     });
   });
 
