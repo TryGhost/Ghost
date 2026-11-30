@@ -48,6 +48,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   };
 
   return {
+    getMemberEnrollments: (memberId: string): Promise<string[]> =>
+      repository.withConnection(
+        async (connection) => await repository.getMemberEnrollments(connection, memberId),
+      ),
+
     getNumberOfAutomations: (): Promise<number> =>
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
