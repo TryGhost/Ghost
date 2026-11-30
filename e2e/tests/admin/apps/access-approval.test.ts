@@ -30,7 +30,13 @@ async function reopenApp(page: Page, installationId: string) {
 }
 
 test.describe('Ghost Admin - App access approval', () => {
-  test.use({ labs: { apps: true } });
+  // Apps get tokens from Better Auth's OAuth provider, which is registered only when the flag
+  // is on at boot, so they run in the Better Auth project only.
+  test.skip(
+    process.env.GHOST_E2E_AUTH_ENGINE !== 'better-auth',
+    'Apps need auth:engine better-auth',
+  );
+  test.use({ labs: { apps: true }, config: { labs__apps: 'true' } });
 
   test('an Administrator approves the access an app declares, and a new scope suspends it until approved', async ({
     page,
@@ -95,6 +101,7 @@ test.describe('Ghost Admin - App access approval', () => {
     });
     await detailsPage.gotoDetails(installationId);
     await expect(detailsPage.historyTitle(0)).toHaveText(/^Changes approved/);
+    await detailsPage.openHistoryEntry(0);
     await expect(detailsPage.historyEntries.first()).toContainText(
       'Edit, publish and email posts and pages',
     );

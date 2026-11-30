@@ -68,6 +68,9 @@ const PRIVATE_FEATURES = [
   'editorPresence',
   'editorLease',
   'commentsAnalytics',
+  'oauthBridge',
+  'memberSegments',
+  'settingsGroupedNav',
 ];
 
 module.exports.GA_KEYS = [...GA_FEATURES];

@@ -1,6 +1,6 @@
 /**
  * Apps screen selector strings, consumed by the admin screen helpers and the
- * e2e page objects. Source of truth: apps/admin/src/apps.
+ * e2e page objects. Source of truth: clients/admin/src/apps.
  */
 
 // testids
@@ -27,12 +27,15 @@ export const appPage = 'app-page';
 export const appFrame = 'app-frame';
 export const appFooter = 'app-footer';
 export const appContent = 'app-content';
+export const appOverlayFrame = 'app-overlay-frame';
+export const appOverlayTint = 'app-overlay-tint';
 export const appNotResponding = 'app-not-responding';
 export const appUnavailable = 'app-unavailable';
 export const appNotInstalled = 'app-not-installed';
 export const appNotFramed = 'app-not-framed';
 export const appNeedsApproval = 'app-needs-approval';
 export const appHistoryEntry = 'app-history-entry';
+export const appHistoryEntryTitle = 'app-history-entry-title';
 export const appUninstallDialog = 'app-uninstall-dialog';
 export const appUninstallIntegrationKeyNote = 'app-uninstall-integration-key-note';
 export const navApps = 'nav-apps';
