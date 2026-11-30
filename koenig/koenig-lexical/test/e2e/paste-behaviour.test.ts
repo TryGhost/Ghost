@@ -6,6 +6,16 @@ import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+async function typeHeadingWithCaretAtStart(page, text) {
+    await focusEditor(page);
+    await page.keyboard.type(`## ${text}`);
+    for (let i = 0; i < text.length; i++) {
+        await page.keyboard.press('ArrowLeft');
+    }
+    // Lexical syncs its selection on the async selectionchange event
+    await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.anchor.offset === 0);
+}
+
 test.describe('Paste behaviour', async () => {
     let page;
 
@@ -29,6 +39,45 @@ test.describe('Paste behaviour', async () => {
                 <p dir="ltr"><span data-lexical-text="true">One</span></p>
                 <p dir="ltr"><span data-lexical-text="true">Two</span></p>
                 <p dir="ltr"><span data-lexical-text="true">Three</span></p>
+            `);
+        });
+
+        test('pasted at start of heading inserts into heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">PastedHeading</span></h2>
+            `);
+
+            await page.keyboard.type(' text ');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pasted text Heading</span></h2>
+            `);
+        });
+
+        test('multiple paragraphs pasted at start of heading split it like mid-heading paste', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+            `);
+        });
+
+        test('pasted over backwards selection starting at heading start inserts into heading', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## Heading');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('Para');
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowLeft');
+            for (let i = 0; i < 'Pa'.length + 1 + 'Heading'.length; i++) {
+                await page.keyboard.press('Shift+ArrowLeft');
+            }
+            await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.focus.offset === 0);
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pastedra</span></h2>
             `);
         });
     });
