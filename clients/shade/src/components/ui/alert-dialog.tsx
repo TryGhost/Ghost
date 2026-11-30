@@ -21,12 +21,12 @@ const AlertDialogPortal = AlertDialogPrimitive.Portal;
 // Above SettingsModal (z-[1000]), so an alert opened from a settings modal shows in front of it.
 const AlertDialogOverlay = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay> & { tinted?: boolean }
+>(({ className, tinted = true, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
     className={cn(
       'fixed inset-0 z-[1100] transform-gpu data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-      overlayTint('dialog'),
+      tinted && overlayTint('dialog'),
       className,
     )}
     {...props}
@@ -45,7 +45,7 @@ const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   AlertDialogContentProps
 >(({ className, overlayClassName, children, ...props }, ref) => {
-  const { portalContainer, inApp, backdropStyle, contentRef, withPortalContainer } = useHostedModal(
+  const { portalContainer, inApp, tinted, contentRef, withPortalContainer } = useHostedModal(
     'dialog',
     ref,
   );
@@ -54,7 +54,7 @@ const AlertDialogContent = React.forwardRef<
       <ShadeScope>
         <AlertDialogOverlay
           className={overlayClassName}
-          style={backdropStyle}
+          tinted={tinted}
           onClick={(e) => e.stopPropagation()}
         />
         {withPortalContainer(

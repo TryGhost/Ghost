@@ -24,12 +24,12 @@ const SheetPortal = SheetPrimitive.Portal;
 
 const SheetOverlay = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay> & { tinted?: boolean }
+>(({ className, tinted = true, ...props }, ref) => (
   <SheetPrimitive.Overlay
     className={cn(
       'fixed inset-0 z-50 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-      overlayTint('sheet'),
+      tinted && overlayTint('sheet'),
       className,
     )}
     {...props}
@@ -68,7 +68,7 @@ const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
 >(({ side = 'right', className, children, ...props }, ref) => {
-  const { portalContainer, inApp, backdropStyle, contentRef, withPortalContainer } = useHostedModal(
+  const { portalContainer, inApp, tinted, contentRef, withPortalContainer } = useHostedModal(
     'sheet',
     ref,
   );
@@ -91,7 +91,7 @@ const SheetContent = React.forwardRef<
   return (
     <SheetPortal container={portalContainer}>
       <ShadeScope>
-        <SheetOverlay style={backdropStyle} />
+        <SheetOverlay tinted={tinted} />
         {withPortalContainer(
           <SheetPrimitive.Content
             ref={contentRef}
