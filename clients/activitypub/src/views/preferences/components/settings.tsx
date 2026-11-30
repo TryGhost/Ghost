@@ -85,7 +85,7 @@ const Settings: React.FC<SettingsProps> = ({ account, className = '' }) => {
         </SettingAction>
       </SettingItem>
       {account?.relaySharingEnabled !== undefined && (
-        <SettingItem withHover onClick={() => navigate('/preferences/relay-sharing')}>
+        <SettingItem to="/preferences/relay-sharing" withHover>
           <SettingHeader>
             <SettingTitle>Relay sharing</SettingTitle>
             <SettingDescription>Send public posts to ActivityPub relays</SettingDescription>

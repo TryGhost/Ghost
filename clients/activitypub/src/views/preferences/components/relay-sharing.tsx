@@ -24,7 +24,7 @@ const RelaySharing: React.FC = () => {
       await enableRelaySharingMutation.mutateAsync();
       toast.success('Relay sharing enabled');
     } catch {
-      toast.error('Something went wrong, please try again.');
+      // The mutation hook shows the error
     } finally {
       setLoading(false);
     }
@@ -36,7 +36,7 @@ const RelaySharing: React.FC = () => {
       await disableRelaySharingMutation.mutateAsync();
       toast.success('Relay sharing disabled');
     } catch {
-      toast.error('Something went wrong, please try again.');
+      // The mutation hook shows the error
     } finally {
       setLoading(false);
     }

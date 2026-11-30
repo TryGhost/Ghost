@@ -3052,6 +3052,8 @@ export function useEnableRelaySharingMutationForUser(handle: string) {
     onError(error: { message: string; statusCode: number }) {
       if (error.statusCode === 429) {
         renderRateLimitError();
+      } else {
+        toast.error('Something went wrong, please try again.');
       }
     },
   });
@@ -3073,6 +3075,8 @@ export function useDisableRelaySharingMutationForUser(handle: string) {
     onError(error: { message: string; statusCode: number }) {
       if (error.statusCode === 429) {
         renderRateLimitError();
+      } else {
+        toast.error('Something went wrong, please try again.');
       }
     },
   });

@@ -812,4 +812,48 @@ test.describe('Relay sharing', async () => {
     await page.goBack();
     await expect(page.getByText('On', { exact: true })).toBeVisible();
   });
+
+  test('I can open relay sharing with the keyboard', async ({ page }) => {
+    await mockApi({
+      page,
+      requests: {
+        getMyAccount: {
+          ...getMyAccount,
+          response: { ...account, relaySharingEnabled: false, relayHosts: ['tags.pub'] },
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    await page.goto('#/preferences');
+    await page.getByRole('link', { name: /Relay sharing/ }).press('Enter');
+
+    await expect(page).toHaveURL(/#\/preferences\/relay-sharing$/);
+  });
+
+  test('I see one error when relay sharing is rate limited', async ({ page }) => {
+    const { lastApiRequests } = await mockApi({
+      page,
+      requests: {
+        getMyAccount: {
+          ...getMyAccount,
+          response: { ...account, relaySharingEnabled: false, relayHosts: ['tags.pub'] },
+        },
+        enableRelaySharing: {
+          method: 'POST',
+          path: '/v2/actions/relay/enable',
+          response: {},
+          responseStatus: 429,
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    await page.goto('#/preferences/relay-sharing');
+    await page.getByRole('button', { name: 'Enable relay sharing' }).click();
+
+    await expect.poll(() => lastApiRequests.enableRelaySharing).toBeTruthy();
+    await expect(page.getByText('Rate limit exceeded')).toBeVisible();
+    await expect(page.getByText('Something went wrong, please try again.')).toHaveCount(0);
+  });
 });
