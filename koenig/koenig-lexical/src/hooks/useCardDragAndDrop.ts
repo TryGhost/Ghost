@@ -9,7 +9,7 @@ interface UseCardDragAndDropOptions {
     canDrop: (draggableInfo: DraggableInfo) => boolean;
     onDrop?: (draggableInfo: DraggableInfo) => boolean | void;
     onDropEnd?: (draggableInfo: DraggableInfo, success: boolean) => void;
-    getDraggableInfo?: (draggableElement: HTMLElement) => DraggableInfoSeed | Record<string, never>;
+    getDraggableInfo?: (draggableElement: HTMLElement) => DraggableInfoSeed;
     getIndicatorPosition?: (draggableInfo: DraggableInfo) => IndicatorPosition | false;
     draggableSelector: string;
     droppableSelector: string;
