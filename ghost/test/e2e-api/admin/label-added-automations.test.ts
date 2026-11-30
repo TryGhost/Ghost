@@ -18,7 +18,6 @@ type AutomationFixture = {
   name: string;
   automationId: string;
   actionId: string;
-  revisionId: string;
 };
 
 describe('Label-added automation enrollment', function () {
@@ -59,52 +58,60 @@ describe('Label-added automation enrollment', function () {
     }
   });
 
-  // TODO(NY-1783): Use the API, not direct database calls, once they exist.
   async function createAutomation(name: string): Promise<AutomationFixture> {
-    const label = (await models.Label.findOne({ name })) || (await models.Label.add({ name }));
+    const { body: existing } = await agent
+      .get(`/labels/?filter=${encodeURIComponent(`name:'${name}'`)}`)
+      .expectStatus(200);
+    let [label] = existing.labels;
+    if (!label) {
+      const { body } = await agent
+        .post('/labels/')
+        .body({ labels: [{ name }] })
+        .expectStatus(201);
+      [label] = body.labels;
+    }
+
+    const actionId = ObjectId().toHexString();
+    const { body } = await agent
+      .post('/automations/')
+      .body({
+        automations: [
+          {
+            name,
+            description: '',
+            status: 'active',
+            trigger_rules: [
+              {
+                trigger_type: 'label_added',
+                label_id: label.id,
+                scope: null,
+                product_id: null,
+                direction: null,
+              },
+            ],
+            actions: [{ id: actionId, type: 'wait', data: { wait_hours: 24 } }],
+            edges: [],
+          },
+        ],
+      })
+      .expectStatus(201);
+
     const fixture: AutomationFixture = {
       id: label.id,
       name,
-      automationId: ObjectId().toHexString(),
-      actionId: ObjectId().toHexString(),
-      revisionId: ObjectId().toHexString(),
+      automationId: body.automations[0].id,
+      actionId,
     };
-    const now = new Date();
-    await knex.transaction(async (trx) => {
-      await trx('automations').insert({
-        id: fixture.automationId,
-        name,
-        status: 'active',
-        created_at: now,
-        updated_at: now,
-      });
-      await trx('automation_trigger_rules').insert({
-        id: ObjectId().toHexString(),
-        automation_id: fixture.automationId,
-        trigger_type: 'label_added',
-        label_id: fixture.id,
-        created_at: now,
-      });
-      await trx('automation_actions').insert({
-        id: fixture.actionId,
-        automation_id: fixture.automationId,
-        type: 'wait',
-        created_at: now,
-        updated_at: now,
-      });
-      await trx('automation_action_revisions').insert({
-        id: fixture.revisionId,
-        action_id: fixture.actionId,
-        wait_hours: 24,
-        created_at: now,
-      });
-    });
     automations.push(fixture);
     return fixture;
   }
 
   async function assertEnrollments(automation: AutomationFixture, members: Member[]) {
     await DomainEvents.allSettled();
+    const revision = await knex('automation_action_revisions')
+      .where('action_id', automation.actionId)
+      .first('id');
+    assert.ok(revision);
     const runs = await knex('automation_runs')
       .where('automation_id', automation.automationId)
       .orderBy('member_id');
@@ -125,7 +132,7 @@ describe('Label-added automation enrollment', function () {
         status: step.status,
       })),
       runs
-        .map((run) => ({ runId: run.id, revisionId: automation.revisionId, status: 'pending' }))
+        .map((run) => ({ runId: run.id, revisionId: revision.id, status: 'pending' }))
         .sort((a, b) => a.runId.localeCompare(b.runId)),
     );
   }
