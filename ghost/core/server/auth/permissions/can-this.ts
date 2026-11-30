@@ -21,8 +21,8 @@ interface LoadedActors {
 }
 
 /**
- * canThis(context).edit.post(idOrModel, unsafeAttrs, finerScope); a route that names a finer
- * scope passes it, which a scoped principal then needs on top of the action
+ * canThis(context).edit.post(idOrModel, unsafeAttrs, finerScope). A route with a finer scope
+ * passes it, and scoped principals then need it as well as the action.
  */
 type ObjectTypeHandler = (
   modelOrId?: string | number | { id: string } | null,

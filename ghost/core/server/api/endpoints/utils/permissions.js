@@ -62,7 +62,7 @@ const nonePublicAuth = async (apiConfig, frame) => {
 
   try {
     const permissionCheck = permissions.canThis(frame.options.context)[action][singular];
-    // A route can name a finer scope, which a scoped principal needs on top of the permission
+    // Scoped principals also need the route's finer scope, if it has one
     const result = await permissionCheck(
       permissionIdentifier,
       unsafeAttrObject,

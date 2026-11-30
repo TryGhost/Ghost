@@ -14,7 +14,7 @@ export interface AuthorizeOptions {
   resource?: unknown;
   /** The request's `unsafeAttrs` */
   attrs?: Record<string, unknown>;
-  /** The finer scope the route needs on top of the action, from a scoped principal only */
+  /** The route's finer scope. Only scoped principals need it. */
   finerScope?: string;
 }
 
@@ -30,8 +30,8 @@ export function noPermission() {
 /**
  * Resolves when the principal may take the action, and throws otherwise. A
  * row rule for the type decides, and can narrow or widen the grant, but is
- * only reached when the scopes allow the key, and the finer scope when the
- * route names one. Roles hold no finer scope, so the grant is the action's alone.
+ * only reached when the scopes allow the key and the route's finer scope, if
+ * any. Roles hold no finer scopes, so the grant is checked for the key alone.
  */
 export async function authorize(
   principal: Principal,

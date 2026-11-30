@@ -18,7 +18,7 @@ const controller = {
         },
       },
     },
-    // One post's feedback: an app needs post:read_stats on top of reading that post
+    // One post's feedback. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
       method: 'read',

@@ -2,20 +2,21 @@ import errors from '@tryghost/errors';
 import type { Capabilities, Capability } from './capabilities';
 
 /**
- * The finer scopes. Where one permission covers more than one capability, a finer scope names
- * the extra one, and applies only to scoped principals: roles hold permissions only, so a role,
- * or a principal with no scopes, needs just the route's permission, and a scoped principal needs
- * that permission and the finer scope. A finer scope has no base of its own: each route that
- * performs the extra capability names both keys in its permissions, and every such route names
- * the finer scope, so no other route reaches it.
+ * The finer scopes. A finer scope splits an extra capability out of a permission.
+ *
+ * Only scoped principals, such as apps, need finer scopes. Roles hold permissions only, so staff
+ * and unscoped integrations need just the route's permission.
+ *
+ * A finer scope has no base permission of its own. Each route names its permission and its
+ * finer scope side by side, in `permissions.finerScope`.
  */
 export const FINER_SCOPES = Object.freeze([
-  // How each post performed and its feedback: one post's, alongside `post:read`, or a batch
-  // of posts' counts, alongside `post:browse`
+  // How each post performed, and its feedback. Used with `post:read` for one post and with
+  // `post:browse` for a batch of posts.
   'post:read_stats',
-  // The posts CSV export, alongside `post:browse`
+  // The posts CSV export. Used with `post:browse`.
   'post:export',
-  // Deleting every post or page a filter matches, alongside `post:destroy`
+  // Deleting every post or page a filter matches. Used with `post:destroy`.
   'post:bulk_destroy',
 ] as const satisfies readonly Capability[]);
 
@@ -31,9 +32,9 @@ export function finerScopesOf(objectType: string): Capability[] {
 }
 
 /**
- * The keys a scoped principal needs for an action: the finer scope the route names, if it names
- * one, then the action's own key. A route can only name a finer scope there is, so a typo fails
- * the request rather than leaving the extra capability to the permission alone.
+ * The keys a scoped principal needs for an action: the route's finer scope, if it has one, then
+ * the action's own key. Throws if the route names a finer scope that doesn't exist, so a typo
+ * fails loudly.
  */
 export function scopesNeeded(key: Capability, finerScope?: string): Capability[] {
   if (finerScope === undefined) {

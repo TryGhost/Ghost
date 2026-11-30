@@ -4,16 +4,16 @@ const models = require('../../../models');
 
 type PostKey = 'id' | 'uuid';
 
-// Ids and uuids are word characters and hyphens; any other value names no post, and is dropped
-// before it reaches the filter
+// Ids and uuids only contain word characters and hyphens. Anything else can't be a post, so it
+// never reaches the filter.
 const POST_KEY = /^[\w-]+$/;
 
 /**
- * The values that name, by `key`, a post or page the caller's posts and pages lists include, in
- * the order asked for and without repeats. A route that answers for a batch of posts it is
- * handed, rather than one it reads, answers for these alone, so it tells the caller nothing
- * about a post it can't list. The posts are found as those lists find them, with the caller's
- * context and every status they show, so whatever narrows what a caller lists narrows these too.
+ * Keeps the ids or uuids of posts and pages the caller can list, in the order given, without
+ * repeats. The batch stats routes use it so they never count a post the caller can't see.
+ *
+ * It queries posts the way the posts and pages lists do: with the caller's context and every
+ * status they show. Anything that hides a post from a caller's list hides it here too.
  */
 export async function listedPosts(frame: Frame, key: PostKey, values: unknown): Promise<string[]> {
   const wanted = [

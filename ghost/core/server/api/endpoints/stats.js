@@ -22,8 +22,9 @@ const statsCache = {
   },
 };
 
-// A batch route counts only the posts the caller lists, so it is cached in its query, keyed on
-// those posts, which callers who list the same posts share
+// The batch routes only return counts for posts the caller can see, so the response can't be
+// cached per request. Cache by the list of posts instead, so two callers asking about the same
+// posts share an entry.
 async function cachedForPosts(keyData, fetchData) {
   const key = JSON.stringify(keyData);
   const cached = await statsCache.get(key, fetchData);
@@ -469,7 +470,7 @@ const controller = {
         },
       },
     },
-    // One post's stats: an app needs post:read_stats on top of reading that post
+    // One post's stats. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
       method: 'read',
@@ -502,8 +503,7 @@ const controller = {
         },
       },
     },
-    // Counts for a batch of posts: an app needs post:read_stats on top of listing posts, and
-    // the counts are only for the posts the caller's list would include
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
       method: 'browse',
@@ -534,8 +534,7 @@ const controller = {
         },
       },
     },
-    // Counts for a batch of posts: an app needs post:read_stats on top of listing posts, and
-    // the counts are only for the posts the caller's list would include
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
       method: 'browse',
