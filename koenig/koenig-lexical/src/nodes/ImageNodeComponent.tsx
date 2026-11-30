@@ -78,9 +78,13 @@ export function ImageNodeComponent({nodeKey, initialFile, src, altText, captionE
         return isSameVisibility(draggable.dataset?.visibility as Visibility | undefined, targetVisibility);
     }, [editor, nodeKey]);
     const onDropImageCard = React.useCallback((draggable: DraggableInfo) => {
-        const {type, cardName, nodeKey: draggedNodeKey, dataset} = draggable;
+        if (draggable.type !== 'card' || draggable.cardName !== 'image') {
+            return;
+        }
 
-        if (type === 'card' && cardName === 'image' && draggedNodeKey && dataset) {
+        const {nodeKey: draggedNodeKey, dataset} = draggable;
+
+        if (draggedNodeKey && dataset) {
             editor.update(() => {
                 const targetImageNode = $getImageNodeByKey(nodeKey);
                 const droppedImageNode = $getNodeByKey(draggedNodeKey);

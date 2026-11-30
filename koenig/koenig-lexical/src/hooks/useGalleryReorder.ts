@@ -25,9 +25,16 @@ interface UseGalleryReorderOptions {
     getVisibility?: () => Visibility | undefined;
 }
 
+type ImageDraggableInfo = Extract<DraggableInfo, {type: 'card' | 'image'}>;
+
+// images come from a gallery or from an image card
+function isImageDrag(draggableInfo: DraggableInfo): draggableInfo is ImageDraggableInfo {
+    return draggableInfo.type === 'image' || (draggableInfo.type === 'card' && draggableInfo.cardName === 'image');
+}
+
 // dragged image datasets carry the visibility of the card they came from
-function getDatasetVisibility(draggableInfo: DraggableInfo) {
-    return draggableInfo.dataset?.visibility as Visibility | undefined;
+function getDatasetVisibility(draggableInfo: ImageDraggableInfo) {
+    return draggableInfo.dataset.visibility as Visibility | undefined;
 }
 
 // getVisibility returns the gallery's current visibility. A gallery has one
@@ -43,8 +50,7 @@ export default function useGalleryReorder({images, updateImages, isSelected = fa
 
     const onDragStart = (draggableInfo: DraggableInfo) => {
         // enable dropping when an image is dragged in from outside of this card
-        const isImageDrag = draggableInfo.type === 'image' || draggableInfo.cardName === 'image';
-        if (isImageDrag && draggableInfo.dataset?.src && images.length !== maxImages && isSameVisibility(getDatasetVisibility(draggableInfo), getVisibility())) {
+        if (isImageDrag(draggableInfo) && draggableInfo.dataset.src && images.length !== maxImages && isSameVisibility(getDatasetVisibility(draggableInfo), getVisibility())) {
             dragDropContainer.current?.enableDrag();
         }
     };
@@ -63,7 +69,7 @@ export default function useGalleryReorder({images, updateImages, isSelected = fa
 
     const onDrop = (draggableInfo: DraggableInfo) => {
         // do not allow dropping of non-images
-        if (draggableInfo.type !== 'image' && draggableInfo.cardName !== 'image') {
+        if (!isImageDrag(draggableInfo)) {
             return false;
         }
 
@@ -123,7 +129,7 @@ export default function useGalleryReorder({images, updateImages, isSelected = fa
 
         // every container is notified when a drag ends, so ignore drags that
         // started elsewhere - another gallery may hold an image with the same src
-        if (!containerRef!.contains(draggableInfo.element)) {
+        if (!isImageDrag(draggableInfo) || !containerRef!.contains(draggableInfo.element)) {
             return;
         }
 
@@ -139,15 +145,13 @@ export default function useGalleryReorder({images, updateImages, isSelected = fa
     const getDraggableInfo = (draggableElement: HTMLElement) => {
         const src = draggableElement.querySelector('img')!.getAttribute('src')!;
         const image = images.find(i => i.src === src) || images.find(i => i.previewSrc === src);
-        const dataset = image && {
-            ...pick(image, ['fileName', 'src', 'row', 'width', 'height', 'caption']),
-            visibility: getVisibility()
-        };
-
         if (image) {
             return {
-                type: 'image',
-                dataset
+                type: 'image' as const,
+                dataset: {
+                    ...pick(image, ['fileName', 'src', 'row', 'width', 'height', 'caption']),
+                    visibility: getVisibility()
+                }
             };
         }
 
@@ -156,7 +160,7 @@ export default function useGalleryReorder({images, updateImages, isSelected = fa
 
     const getIndicatorPosition = (draggableInfo: DraggableInfo, droppableElem: Element, position: string): IndicatorPosition | false => {
         // do not allow dropping of non-images
-        if (draggableInfo.type !== 'image' && draggableInfo.cardName !== 'image') {
+        if (!isImageDrag(draggableInfo)) {
             return false;
         }
 
