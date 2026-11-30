@@ -408,53 +408,59 @@ test.describe('Ghost Admin - Publishing', () => {
       expect(detail.HTML).toContain(body);
     });
 
-    test('draft - scheduled publish and send holds the email and lists as scheduled', async ({
-      page,
-    }) => {
-      // A member, a scheduled flow and a trip through the list do not fit the
-      // default budget
-      test.setTimeout(90000);
+    // The row counts the newsletter's members, and the other cases here add
+    // their own, so this case gets an environment with only its own member.
+    test.describe('in a fresh environment', () => {
+      test.use({ isolation: 'per-test' });
 
-      const title = `react-scheduled-publish-send-${Date.now()}`;
+      test('draft - scheduled publish and send holds the email and lists as scheduled', async ({
+        page,
+      }) => {
+        // A member, a scheduled flow and a trip through the list do not fit the
+        // default budget
+        test.setTimeout(90000);
 
-      await addSubscribedMember(page, 'react-scheduled-publish-send@example.com');
+        const title = `react-scheduled-publish-send-${Date.now()}`;
 
-      const { editor, postId, postsPage } = await startDraft(page, {
-        title,
-        body: 'This is my scheduled publish and send post body.',
+        await addSubscribedMember(page, 'react-scheduled-publish-send@example.com');
+
+        const { editor, postId, postsPage } = await startDraft(page, {
+          title,
+          body: 'This is my scheduled publish and send post body.',
+        });
+
+        await editor.publishFlow.open();
+        await expect(editor.publishFlow.optionsStep).toBeVisible();
+        await editor.publishFlow.selectPublishType('publish+send');
+        await editor.publishFlow.schedule({ date: '2050-01-01' });
+        await Promise.all([waitForPostSave(page, postId), editor.publishFlow.confirm()]);
+        await expect(page).toHaveURL('/ghost/#/posts');
+
+        const post = await readPost(page, postId);
+        expect(post.status).toBe('scheduled');
+        expect(post.email_only).toBe(false);
+        expect(post.published_at).toMatch(/^2050-01-01T/);
+        // The newsletter rides on the post; the email is only created at publish time
+        expect(post.newsletter?.slug).toBe('default-newsletter');
+        expect(post.email).toBeNull();
+        expect((await page.request.get(`/${post.slug}/`)).status()).toBe(404);
+
+        // The list consumes the handoff and opens its celebration over itself
+        await expect(postsPage.publishCelebration).toBeVisible();
+        await postsPage.closePublishCelebration();
+        await postsPage.waitForPageToFullyLoad();
+        const row = postsPage.getPostByTitle(title);
+        await expect(row).toContainText('Scheduled');
+        await postsPage.hoverPost(title);
+        await expect(row).toContainText(/to be published and sent to 1 member of .* on .*2050/);
+
+        await row.click();
+        await expect(editor.postStatus).toContainText('Scheduled');
+        await editor.postStatus.hover();
+        await expect(editor.header.scheduleCountdown).toContainText(
+          /to be published and sent to .*2050/,
+        );
       });
-
-      await editor.publishFlow.open();
-      await expect(editor.publishFlow.optionsStep).toBeVisible();
-      await editor.publishFlow.selectPublishType('publish+send');
-      await editor.publishFlow.schedule({ date: '2050-01-01' });
-      await Promise.all([waitForPostSave(page, postId), editor.publishFlow.confirm()]);
-      await expect(page).toHaveURL('/ghost/#/posts');
-
-      const post = await readPost(page, postId);
-      expect(post.status).toBe('scheduled');
-      expect(post.email_only).toBe(false);
-      expect(post.published_at).toMatch(/^2050-01-01T/);
-      // The newsletter rides on the post; the email is only created at publish time
-      expect(post.newsletter?.slug).toBe('default-newsletter');
-      expect(post.email).toBeNull();
-      expect((await page.request.get(`/${post.slug}/`)).status()).toBe(404);
-
-      // The list consumes the handoff and opens its celebration over itself
-      await expect(postsPage.publishCelebration).toBeVisible();
-      await postsPage.closePublishCelebration();
-      await postsPage.waitForPageToFullyLoad();
-      const row = postsPage.getPostByTitle(title);
-      await expect(row).toContainText('Scheduled');
-      await postsPage.hoverPost(title);
-      await expect(row).toContainText(/to be published and sent to 1 member of .* on .*2050/);
-
-      await row.click();
-      await expect(editor.postStatus).toContainText('Scheduled');
-      await editor.postStatus.hover();
-      await expect(editor.header.scheduleCountdown).toContainText(
-        /to be published and sent to .*2050/,
-      );
     });
 
     test('draft - scheduled email only holds the send and keeps the post off the site', async ({
