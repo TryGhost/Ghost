@@ -13,7 +13,8 @@ import {
   type Refusal,
 } from './checkout-session-params';
 import { classifyFailure } from './failures';
-import type { IgnoreReason, WebhookEventKind } from './webhook/webhook-event';
+import type { WebhookOutcome } from './webhook/outcome';
+import type { WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what
 // Stripe sends it. Their names and attributes are defined here, in one place, because the Stripe
@@ -156,9 +157,6 @@ interface WebhookAttempt {
   matching(kind: WebhookEventKind): void;
 }
 
-/** What the webhook did with a verified event. */
-export type WebhookOutcome = { result: 'handled' } | { result: 'ignored'; reason: IgnoreReason };
-
 /** A collected part's name on a span, the same name the `stripe_checkout.session` span gives it. */
 const collectedPartName = (part: CollectedPart) => partName(SECTION_OF[part]);
 
@@ -233,27 +231,31 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
     /**
      * Records one `stripe_checkout.complete` span for each checkout event Stripe sends Ghost, from
      * the webhook starting on the event to Ghost having done everything a completed checkout asks
-     * of it, such as making the buyer a paid member. The span fails when that fails, which fails
-     * the webhook, so Stripe sends the event again later.
+     * of it, such as making the buyer a paid member. The span records the outcome the checkout
+     * reports (see `WebhookOutcome`) in `result`, `reason` and `owner`, such as the refusal of a
+     * checkout whose Stripe customer was deleted since, or Stripe refusing a request the checkout
+     * makes (see `completingCheckout`). It fails only when an error Ghost didn't expect stops the
+     * checkout, which fails the webhook, so Stripe sends the event again later.
      *
-     * The `type` attribute holds the kind of checkout once Ghost completes it. An event that
-     * completes nothing has no `type`, such as a failed asynchronous payment, or a gift whose
+     * The `type` attribute holds the kind of checkout once Ghost starts completing it. An event
+     * that completes nothing has no `type`, such as a failed asynchronous payment, or a gift whose
      * payment hasn't arrived yet, which gets a span with `type` when it does. So completed
-     * checkouts are the spans with a `type`. For a subscription, the `signup` attribute says where
-     * Ghost read what the buyer gave when they started the checkout (see `SignupRead`), and the
-     * `member` attribute says who the buyer is to the site (see `Buyer`).
+     * checkouts are the spans with a `type` and `result: handled`, and a refused or failed one
+     * has a `type` too. For a subscription, the `signup` attribute says where Ghost read what the
+     * buyer gave when they started the checkout (see `SignupRead`), and the `member` attribute
+     * says who the buyer is to the site (see `Buyer`).
      *
      * Each collected part has an attribute saying what became of what the checkout asked for (see
      * `CollectedPartOutcome`). Saving what a checkout collected never fails the span: the money is
      * already taken, so a failed save is recorded on the part rather than sending the event again.
      * A completion that fails before Ghost reads what the checkout collected leaves every part
-     * `none`. A failed completion also records `result: failed`, a `reason` and an `owner`, the
-     * same as the `stripe.webhook` span.
+     * `none`. A failed completion records `result: failed`, a `reason` and an `owner`, the same
+     * as the `stripe.webhook` span.
      */
-    checkoutCompletion<Result>(
-      complete: (attempt: CheckoutCompletionAttempt) => Promise<Result>,
-    ): Promise<Result> {
-      return tracer.track('stripe_checkout.complete', (span) => {
+    checkoutCompletion(
+      complete: (attempt: CheckoutCompletionAttempt) => Promise<WebhookOutcome>,
+    ): Promise<WebhookOutcome> {
+      return trackOutcome(tracer, 'stripe_checkout.complete', (span) => {
         const record = (part: CollectedPart, outcome: CollectedPartOutcome) =>
           span.setAttribute(collectedPartName(part), outcome);
         for (const part of COLLECTED_PARTS) {
@@ -284,26 +286,32 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
     },
 
     /**
-     * Records one `stripe.webhook` span for each event Stripe sends to Ghost's webhook, from when
-     * the webhook receives the request until Ghost responds to Stripe. The span fails when Ghost
-     * responds with an error status, which makes Stripe retry the event later, including when the
-     * signature check fails. A request with no body or no signature isn't from Stripe, so it
-     * records no span.
+     * Records one `stripe.webhook` span for each request Stripe sends to Ghost's webhook, from
+     * when the webhook receives the request until Ghost responds to Stripe. A request with no body
+     * or no signature isn't from Stripe, so it records no span.
      *
      * The `type` attribute holds the event's type, such as `checkout.session.completed`, and
      * `kind` the webhook event kind, which selects the command that handles it. `result` is the
-     * outcome Ghost reports for the event, `handled` or `ignored` (see `Outcome`), or `failed`.
-     * Ignored and failed events also have a `reason`, and failed events an `owner`: who can fix
-     * the failure (see `classifyFailure`). The objectives filter on `owner`.
+     * outcome Ghost reports for the request, `handled`, `ignored` or `refused` (see
+     * `WebhookOutcome`), and the span succeeds. A refusal also records `retry`, whether Ghost
+     * asked Stripe to send the event again. The span fails, with `result: failed`, only when an
+     * error Ghost didn't expect stops it handling the event, which Ghost responds to with an error
+     * status, so Stripe retries the event later. Ignored, refused and failed requests also have a
+     * `reason`, and refused and failed requests an `owner`: who can fix them (see
+     * `classifyFailure` for failures). The objectives filter on `owner`.
      */
     webhook(handle: (attempt: WebhookAttempt) => Promise<WebhookOutcome>): Promise<WebhookOutcome> {
       return trackOutcome(tracer, 'stripe.webhook', (span) =>
-        recordingFailure(span, classifyFailure, () =>
-          handle({
+        recordingFailure(span, classifyFailure, async () => {
+          const outcome = await handle({
             receiving: (type) => span.setAttribute('type', type),
             matching: (kind) => span.setAttribute('kind', kind),
-          }),
-        ),
+          });
+          if (outcome.result === 'refused') {
+            span.setAttribute('retry', outcome.retry);
+          }
+          return outcome;
+        }),
       );
     },
 

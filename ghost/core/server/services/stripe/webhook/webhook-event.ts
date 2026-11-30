@@ -162,20 +162,26 @@ export type Subscription = z.output<typeof SubscriptionPayload>;
 
 /**
  * A paid invoice: the subscription it's for, or null for a one-off payment such as a donation or a
- * gift, and what was paid. Stripe sends `invoice.payment_succeeded` only once an invoice is paid.
+ * gift, what was paid, and whether it renews the subscription, which Stripe bills as
+ * `subscription_cycle`, as opposed to its first invoice or one for a change to it. Stripe sends
+ * `invoice.payment_succeeded` only once an invoice is paid.
  */
 const InvoicePayload = z
   .object({
     subscription: z.string().nullable(),
     amount_paid: z.number(),
     currency: z.string(),
+    billing_reason: z.string().nullable(),
   })
   .loose()
-  .transform(({ subscription, amount_paid: amountPaid, currency }) => ({
-    subscriptionId: subscription,
-    amountPaid,
-    currency,
-  }));
+  .transform(
+    ({ subscription, amount_paid: amountPaid, currency, billing_reason: billingReason }) => ({
+      subscriptionId: subscription,
+      amountPaid,
+      currency,
+      renewal: billingReason === 'subscription_cycle',
+    }),
+  );
 
 export type Invoice = z.output<typeof InvoicePayload>;
 

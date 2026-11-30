@@ -30,6 +30,8 @@ More than one Ghost can serve a site, each with its own memory. Creating or repl
 
 This class is responsible for handling the webhook events. It accepts the webhook event payload and delegates it to the appropriate handler based on the event type.
 
+Each handler returns what it did with the event: handled, ignored, or refused with a reason the publisher's setup caused, such as a subscription with more than one price. A refusal also says whether Stripe should send the event again, and the controller responds with 200 unless it should, as Stripe retries every other status for three days. A refusal that can resolve itself, such as a subscription's first invoice arriving before the checkout that makes the buyer a member, keeps an error status so Stripe retries it. Only an error Ghost didn't expect fails the event and goes to Sentry.
+
 ### Events
 
 The Webhook Controller listens for the following events:

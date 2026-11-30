@@ -1,5 +1,4 @@
 import { CHECKOUT_PORT } from '@tryghost/checkout';
-import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import { Attribution } from '../../../../lib/db-types/attribution';
 import {
@@ -15,10 +14,9 @@ import type {
   CollectedPhoneOutcome,
   SignupRead,
   StripeTracking,
-  WebhookOutcome,
 } from '../../tracking';
 import { collectedOf } from '../../webhook/completed-session';
-import { FAILURE_CODES } from '../../failures';
+import { completingCheckout, type WebhookOutcome } from '../../webhook/outcome';
 import type { Signup, SubscriptionCheckout } from '../../webhook/webhook-event';
 import { linkOrConflict, type SubscriptionLinks } from './link-subscription';
 
@@ -202,10 +200,9 @@ export async function completeSubscriptionCheckout(
   deps: SubscriptionCheckoutDeps,
   checkout: SubscriptionCheckout,
 ): Promise<WebhookOutcome> {
-  return deps.tracking.checkoutCompletion(async (attempt) => {
+  return completingCheckout(deps.tracking, (attempt) => {
     attempt.completing('subscription');
-    await complete(deps, checkout, attempt);
-    return { result: 'handled' };
+    return complete(deps, checkout, attempt);
   });
 }
 
@@ -213,7 +210,7 @@ async function complete(
   deps: SubscriptionCheckoutDeps,
   checkout: SubscriptionCheckout,
   attempt: CheckoutCompletionAttempt,
-) {
+): Promise<WebhookOutcome> {
   const { api, memberRepository } = deps;
   const { read, signup } = await signupOf(deps, checkout);
   attempt.readingSignup(read);
@@ -221,12 +218,14 @@ async function complete(
     expand: ['subscriptions.data.default_payment_method'],
   });
   // A member is saved under an email address. Stripe Checkout collects one for every
-  // subscription, so this refuses only a customer deleted, or left without one, since.
-  if (customer.deleted || !customer.email) {
-    throw new errors.ValidationError({
-      code: FAILURE_CODES.unusableCustomer,
-      message: "The checkout's Stripe customer has no email address for the member.",
-    });
+  // subscription, so this refuses only a customer deleted, or left without one, since. Ghost
+  // fetches the customer again on each attempt, so Stripe is asked to retry while the publisher
+  // can still give the customer an email address. A deleted customer never comes back.
+  if (customer.deleted) {
+    return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: false };
+  }
+  if (!customer.email) {
+    return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: true };
   }
   const email = customer.email;
   const member = await memberRepository.get({ email });
@@ -262,6 +261,7 @@ async function complete(
     // Not awaited: the checkout is complete whether or not the email goes out.
     void deps.sendSignupEmail(email);
   }
+  return { result: 'handled' };
 }
 
 /**

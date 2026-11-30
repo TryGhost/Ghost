@@ -1,5 +1,6 @@
 import type { GiftPaymentCompletion } from '../../../gifts/gift-service';
-import type { StripeTracking, WebhookOutcome } from '../../tracking';
+import type { StripeTracking } from '../../tracking';
+import { completingCheckout, type WebhookOutcome } from '../../webhook/outcome';
 import type { GiftCheckout } from '../../webhook/webhook-event';
 
 export interface GiftCheckoutDeps {
@@ -16,7 +17,7 @@ export async function completeGiftPurchase(
   deps: GiftCheckoutDeps,
   { giftId, sessionId, paymentIntentId, customerId, buyerEmail }: GiftCheckout,
 ): Promise<WebhookOutcome> {
-  return deps.tracking.checkoutCompletion(async (attempt) => {
+  return completingCheckout(deps.tracking, async (attempt) => {
     attempt.completing('gift');
     await deps.giftService.completePurchase({
       giftId,
