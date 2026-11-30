@@ -236,28 +236,33 @@ describe('Label-added automation enrollment', function () {
     await assertEnrollments(automation, [{ id: member.id, email }]);
   });
 
-  it('starts matching automations for members imported from CSV', async function () {
+  it('enqueues low-priority steps for both new and existing members labeled by one CSV import', async function () {
     const first = await createAutomation('label');
     const second = await createAutomation('another-label');
-    const third = await createAutomation('and-one-more');
+    const existing = await addMember('csv-label-existing@example.com');
 
     const { body } = await agent
       .post('/members/upload/')
       .attach(
         'membersfile',
-        path.join(__dirname, '../../utils/fixtures/csv/valid-members-labels.csv'),
+        path.join(__dirname, '../../utils/fixtures/csv/automation-member-labels.csv'),
       )
       .expectStatus(201);
 
     assert.equal(body.meta.stats.imported, 2);
     const members = await knex<Member>('members')
-      .whereIn('email', ['member+labels_1@example.com', 'member+labels_2@example.com'])
+      .whereIn('email', [existing.email, 'csv-label-new@example.com'])
       .select('id', 'email')
       .orderBy('email');
     assert.equal(members.length, 2);
-    await assertEnrollments(first, [members[0]]);
+    assert.equal(members[0].id, existing.id);
+    await assertEnrollments(first, members);
     await assertEnrollments(second, [members[1]]);
-    await assertEnrollments(third, [members[1]]);
+    const priorities = await knex('automation_run_steps')
+      .join('automation_runs', 'automation_runs.id', 'automation_run_steps.automation_run_id')
+      .where('automation_runs.automation_id', first.automationId)
+      .pluck('automation_run_steps.priority');
+    assert.deepEqual(priorities, [20, 20]);
   });
 
   it('starts one run for newly labeled members and skips members who already have the label', async function () {

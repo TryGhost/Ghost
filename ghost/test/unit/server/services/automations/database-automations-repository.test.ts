@@ -6,6 +6,10 @@ import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+} from '../../../../../core/server/services/automations/constants';
 import ghostConfig from '../../../../../core/shared/config';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
@@ -2177,7 +2181,10 @@ describe('automations repository', function () {
       const action = await getActionByIndex(automation.id, 0);
       const run = await insertRun(automation.id);
       const readyAt = new Date('2024-01-01T00:00:00.000Z');
-      const stepRow = await insertStep(run.id, action.revision_id, { ready_at: readyAt });
+      const stepRow = await insertStep(run.id, action.revision_id, {
+        ready_at: readyAt,
+        priority: 20,
+      });
       const ruleRow = await knex('automation_trigger_rules')
         .where('automation_id', automation.id)
         .first();
@@ -2207,6 +2214,7 @@ describe('automations repository', function () {
           action_id: action.action_id,
           automation_action_revision_id: action.revision_id,
           ready_at: new Date(toRepositoryDateISOString(readyAt)),
+          priority: 20,
           step_attempts: 1,
           type: 'wait',
           wait_hours: 48,
@@ -2357,6 +2365,28 @@ describe('automations repository', function () {
       assert.equal(result.nextStepReadyAt, null);
     });
 
+    it('selects and returns ready steps in priority order', async function () {
+      const automation = await getAutomationBySlug('member-welcome-email-free');
+      const action = await getActionByIndex(automation.id, 0);
+      const run = await insertRun(automation.id);
+      const insertReadyStep = (day: number, priority: number) =>
+        insertStep(run.id, action.revision_id, {
+          ready_at: new Date(Date.UTC(2024, 0, day)),
+          priority,
+        });
+
+      const firstLow = await insertReadyStep(1, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      await insertReadyStep(2, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      const high = await insertReadyStep(3, AUTOMATION_RUN_STEP_PRIORITY_HIGH);
+
+      const { steps } = await repo.fetchAndLockSteps(2);
+
+      assert.deepEqual(
+        steps.map((step) => step.id),
+        [high.id, firstLow.id],
+      );
+    });
+
     it('respects the limit argument', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const action = await getActionByIndex(automation.id, 0);
@@ -2474,6 +2504,7 @@ describe('automations repository', function () {
       const run = await insertRun(automation.id);
       const stepRow = await insertStep(run.id, action.revision_id, {
         ready_at: new Date(Date.now() - 1000).toISOString(),
+        priority: 20,
       });
       const step = await getLockedStep(stepRow.id);
       const lockedStep = await getStepById(step.id);
@@ -2503,6 +2534,7 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_run_id, run.id);
       assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
       assert.equal(nextStep.status, 'pending');
+      assert.equal(nextStep.priority, 20);
       assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
 
