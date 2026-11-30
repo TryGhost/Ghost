@@ -1,5 +1,6 @@
 import * as constants from './draggable-constants';
 import type {DraggableInfo, DraggableInfoSeed} from './ScrollHandler';
+import type {Root} from 'react-dom/client';
 
 // Container represents an element, inside which are draggables and/or droppables.
 //
@@ -45,11 +46,17 @@ export interface DragDropContainerCallbacks {
     onDropEnd(draggableInfo: DraggableInfo, success: boolean): void;
 }
 
+// a consumer that renders React into its ghost stores the root here so the
+// handler can unmount it when the drag ends
+export interface GhostElement extends HTMLElement {
+    __reactRoot?: Root;
+}
+
 export interface DragDropContainerOptions extends Partial<DragDropContainerCallbacks> {
     draggableSelector: string;
     droppableSelector: string;
     isDragEnabled?: boolean;
-    createGhostElement?: (draggableInfo: DraggableInfo) => HTMLElement | undefined;
+    createGhostElement?: (draggableInfo: DraggableInfo) => GhostElement | undefined;
 }
 
 export class DragDropContainer implements DragDropContainerCallbacks {
@@ -59,7 +66,7 @@ export class DragDropContainer implements DragDropContainerCallbacks {
     isDragEnabled = true;
     draggableSelector: string;
     droppableSelector: string;
-    private _createGhostElement?: (draggableInfo: DraggableInfo) => HTMLElement | undefined;
+    private _createGhostElement?: (draggableInfo: DraggableInfo) => GhostElement | undefined;
 
     constructor(element: HTMLElement, options: DragDropContainerOptions) {
         if (options.createGhostElement) {
@@ -114,8 +121,8 @@ export class DragDropContainer implements DragDropContainerCallbacks {
     // currently grabs the first <img> and uses that but should be configurable:
     // - a selector for which element in the draggable to copy
     // - a function to hand off element creation to the consumer
-    createGhostElement(draggableInfo: DraggableInfo): HTMLElement | undefined {
-        let ghostElement: HTMLElement | undefined;
+    createGhostElement(draggableInfo: DraggableInfo): GhostElement | undefined {
+        let ghostElement: GhostElement | undefined;
 
         if (typeof this._createGhostElement === 'function') {
             ghostElement = this._createGhostElement(draggableInfo);

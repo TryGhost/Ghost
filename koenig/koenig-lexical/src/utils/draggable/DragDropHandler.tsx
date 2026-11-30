@@ -3,11 +3,11 @@ import * as utils from './draggable-utils';
 import EventEmitter from 'eventemitter3';
 import {DragDropContainer} from './DragDropContainer';
 import {ScrollHandler} from './ScrollHandler';
-import type {DragDropContainerOptions, DroppablePosition, IndicatorPosition} from './DragDropContainer';
+import type {DragDropContainerOptions, DroppablePosition, GhostElement, IndicatorPosition} from './DragDropContainer';
 import type {DraggableInfo} from './ScrollHandler';
 
 interface GhostInfo {
-    element: HTMLElement;
+    element: GhostElement;
     positionX: number;
     positionY: number;
 }
@@ -683,7 +683,7 @@ export class DragDropHandler {
         this.sourceContainer = null;
 
         if (this.ghostInfo) {
-            (this.ghostInfo.element as HTMLElement & {__reactRoot?: {unmount(): void}}).__reactRoot?.unmount();
+            this.ghostInfo.element.__reactRoot?.unmount();
             this.ghostInfo.element.remove();
             this.ghostInfo = null;
         }
