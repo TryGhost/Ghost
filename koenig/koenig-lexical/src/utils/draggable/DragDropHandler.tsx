@@ -30,13 +30,13 @@ export interface DragDropContainerHandle {
 }
 
 export class DragDropHandler {
-    EE: EventEmitter | null = null;
+    EE: EventEmitter;
     editorContainerElement: HTMLElement | null = null;
     containers: DragDropContainer[] = [];
     draggableInfo: DraggableInfo | null = null;
     ghostInfo: GhostInfo | null = null;
     grabbedElement: HTMLElement | null = null;
-    scrollHandler: ScrollHandler | null = null;
+    scrollHandler: ScrollHandler;
     sourceContainer: DragDropContainer | null = null;
     isDragging = false;
 
@@ -219,7 +219,7 @@ export class DragDropHandler {
 
         // if we somehow already have a waiting promise, cancel it and keep the new one
         if (this._waitForDragStartPromise) {
-            this.EE!.emit('drag-start-canceled');
+            this.EE.emit('drag-start-canceled');
             this._waitForDragStartPromise = null;
         }
 
@@ -230,16 +230,16 @@ export class DragDropHandler {
                 Math.abs(startEvent.clientX - currentX) > moveThreshold ||
                 Math.abs(startEvent.clientY - currentY) > moveThreshold
             ) {
-                this.EE!.emit('drag-start-conditions-met');
+                this.EE.emit('drag-start-conditions-met');
             }
         };
 
         const onUp = () => {
-            this.EE!.emit('drag-start-canceled');
+            this.EE.emit('drag-start-canceled');
         };
 
         const onHtmlDrag = () => {
-            this.EE!.emit('drag-start-canceled');
+            this.EE.emit('drag-start-canceled');
         };
 
         const waitForDragStart = (): Promise<void> => {
@@ -249,17 +249,17 @@ export class DragDropHandler {
 
             return new Promise((resolve, reject) => {
                 const conditionsMet = () => {
-                    this.EE!.removeListener('drag-start-canceled', canceled);
+                    this.EE.removeListener('drag-start-canceled', canceled);
                     resolve();
                 };
 
                 const canceled = () => {
-                    this.EE!.removeListener('drag-start-conditions-met', conditionsMet);
+                    this.EE.removeListener('drag-start-conditions-met', conditionsMet);
                     reject({isCanceled: true});
                 };
 
-                this.EE!.once('drag-start-conditions-met', conditionsMet);
-                this.EE!.once('drag-start-canceled', canceled);
+                this.EE.once('drag-start-conditions-met', conditionsMet);
+                this.EE.once('drag-start-canceled', canceled);
             });
         };
 
@@ -338,7 +338,7 @@ export class DragDropHandler {
         requestAnimationFrame(this._rafUpdateGhostElementPosition);
 
         // let the scroll handler select the scrollable element
-        this.scrollHandler!.dragStart(this.draggableInfo);
+        this.scrollHandler.dragStart(this.draggableInfo);
 
         // prevent the pointer showing the text caret over text content whilst dragging
         document.querySelectorAll<HTMLElement>('[data-kg="editor"] [data-lexical-editor]').forEach((el) => {
@@ -391,7 +391,7 @@ export class DragDropHandler {
         this.draggableInfo!.target = target;
         this._ghostContainerElement!.hidden = false;
 
-        this.scrollHandler!.dragMove(this.draggableInfo!);
+        this.scrollHandler.dragMove(this.draggableInfo!);
 
         const overContainerElem = utils.getParent(target, constants.CONTAINER_SELECTOR);
         let overDroppableElem = utils.getParent(target, constants.DROPPABLE_SELECTOR);
@@ -661,12 +661,12 @@ export class DragDropHandler {
     }
 
     _resetDrag(): void {
-        this.EE!.emit('drag-start-canceled');
+        this.EE.emit('drag-start-canceled');
         this._hideDropIndicator();
         this._removeMoveListeners();
         this._removeReleaseListeners();
 
-        this.scrollHandler!.dragStop();
+        this.scrollHandler.dragStop();
 
         if (this.grabbedElement) {
             this.grabbedElement.style.opacity = '';
