@@ -18,6 +18,7 @@ import { type ImportResponse } from './bulk-action-modals/import-members/state';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 import { buildMemberOperationParams } from '@/members/member-query-params';
 import { buildMembersUrl } from '@/members/member-route';
+import { buildQuotedListFilter } from '@/shared/filter-sources';
 import { toast } from 'sonner';
 import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
 import { useBulkDeleteMembers, useBulkEditMembers } from '@tryghost/admin-x-framework/api/members';
@@ -230,7 +231,7 @@ const MembersActions: React.FC<MembersActionsProps> = ({
       if (importResponse?.importLabel) {
         navigate(
           buildMembersUrl({
-            filter: `label:[${importResponse.importLabel.slug}]`,
+            filter: buildQuotedListFilter('label', [importResponse.importLabel.slug]),
           }),
           { replace: true },
         );

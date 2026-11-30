@@ -89,7 +89,7 @@ describe('member-filter-query', () => {
     ];
     const filter = serializeMemberFilters(predicates, 'UTC', memberFields);
 
-    expect(filter).toBe('label:[founder+vip]');
+    expect(filter).toBe("label:['founder'+'vip']");
     expect(stripIds(parseMemberFilter(filter, 'UTC', memberFields))).toEqual([
       { field: 'label', operator: 'is-all', values: ['founder', 'vip'] },
     ]);
@@ -99,6 +99,13 @@ describe('member-filter-query', () => {
     expect(stripIds(parseMemberFilter('label:vip', 'UTC', memberFields))).toEqual([
       { field: 'label', operator: 'is-any', values: ['vip'] },
     ]);
+  });
+
+  it('reads a label that reads as a number as text, and a null as no label it can name', () => {
+    expect(stripIds(parseMemberFilter('label:[2024,vip]', 'UTC', memberFields))).toEqual([
+      { field: 'label', operator: 'is-any', values: ['2024', 'vip'] },
+    ]);
+    expect(parseMemberFilter('label:-null', 'UTC', memberFields)).toEqual([]);
   });
 
   it('best-effort parses compat subscribed booleans into subscribed filters', () => {
@@ -161,7 +168,7 @@ describe('member-filter-query', () => {
     ];
 
     expect(serializeMemberFilters(predicates, 'UTC', memberFields)).toBe(
-      "(newsletters.slug:weekly+email_disabled:0)+emails.post_id:'post_123'+status:paid",
+      "(newsletters.slug:'weekly'+email_disabled:0)+emails.post_id:'post_123'+status:paid",
     );
   });
 
@@ -236,7 +243,7 @@ describe('member-filter-query', () => {
     ];
 
     expect(serializeMemberFilters(predicates, 'UTC', memberFields)).toBe(
-      'label:[alpha,vip]+status:paid',
+      "label:['alpha','vip']+status:paid",
     );
   });
 

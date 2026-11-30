@@ -401,8 +401,8 @@ describe('useMembersFilterState', () => {
       );
     });
 
-    expect(result.current.query).toBe('filter=label%3A%5Bvip%5D');
-    expect(result.current.nql).toBe('label:[vip]');
+    expect(result.current.query).toBe('filter=label%3A%5B%27vip%27%5D');
+    expect(result.current.nql).toBe("label:['vip']");
     expect(result.current.filters).toEqual([
       {
         id: 'label:1',

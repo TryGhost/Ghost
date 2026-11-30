@@ -1,5 +1,6 @@
 import { useLocation } from '@tryghost/admin-x-framework';
 import { useMemo } from 'react';
+import { isSameFilter } from '@/shared/filters';
 import { useMemberViews } from '@/members/api';
 import { type NavSavedView } from './nav-saved-views';
 
@@ -12,7 +13,8 @@ function isMemberViewActive(pathname: string, currentSearch: string, filter: str
     return false;
   }
 
-  return new URLSearchParams(currentSearch).get('filter') === filter;
+  const applied = new URLSearchParams(currentSearch).get('filter');
+  return applied !== null && isSameFilter(applied, filter);
 }
 
 export function useMemberSidebarViews() {

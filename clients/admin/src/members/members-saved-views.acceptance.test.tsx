@@ -29,11 +29,11 @@ import { clearStickyPostFilters } from '@/posts/list/posts-sticky-filters';
 import { membersScreen } from './members.screen';
 
 const vip = label({ name: 'VIP' });
-const vipFilter = 'label:[VIP]';
+const vipFilter = "label:['VIP']";
 const vipRoute = `/members?filter=${encodeURIComponent(vipFilter)}`;
 const vips: StoredView = { name: 'VIPs', route: 'members', filter: { filter: vipFilter } };
-const gold: StoredView = { name: 'Gold', route: 'members', filter: { filter: 'label:[Gold]' } };
-const goldRoute = `/members?filter=${encodeURIComponent('label:[Gold]')}`;
+const gold: StoredView = { name: 'Gold', route: 'members', filter: { filter: "label:['Gold']" } };
+const goldRoute = `/members?filter=${encodeURIComponent("label:['Gold']")}`;
 
 /** Ghost's answer to a request for an endpoint it doesn't have. */
 const notFound = { errors: [{ type: 'NotFoundError', message: 'Resource not found' }] };
@@ -69,6 +69,23 @@ describe('Members saved views', () => {
     await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
     await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
   });
+
+  it.each(['label:[VIP]', 'label:[2024]'])(
+    'shows a view saved as %s as the one applied',
+    async (savedFilter) => {
+      vipMembers();
+      await renderAdminApp(`/members?filter=${encodeURIComponent(savedFilter)}`, {
+        boot: {
+          browseSegments: {
+            response: { segments: [{ id: 'vips', name: 'VIPs', filter: savedFilter }] },
+          },
+        },
+      });
+
+      await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
+      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
+    },
+  );
 
   it('shows the views once the segments list has loaded', async () => {
     vipMembers();
