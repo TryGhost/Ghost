@@ -1236,6 +1236,14 @@ module.exports = class StripeAPI {
   /**
    * Remove the coupon from the Stripe Subscription by ID.
    *
+   * Sent as `discounts` rather than `coupon`, as are coupons added to a subscription: Stripe
+   * refuses `coupon` on a subscription in flexible billing mode, which subscriptions created at
+   * Stripe API version 2025-09-30 or later default to, while `discounts` works in either billing
+   * mode. The Stripe SDK's types for Ghost's pinned API version predate `discounts` on
+   * subscriptions and declare only `coupon`, so a type error here isn't fixed by going back to
+   * `coupon`. `discounts` is sent as an empty string, which Stripe reads as removing every
+   * discount: the SDK leaves an empty list out of the request altogether.
+   *
    * @param {string} id - The ID of the subscription to remove coupon from
    *
    * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
@@ -1243,13 +1251,14 @@ module.exports = class StripeAPI {
   async removeCouponFromSubscription(id) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: '',
+      discounts: '',
     });
     return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
-   * Add a coupon to the Stripe Subscription by ID.
+   * Add a coupon to the Stripe Subscription by ID, sent as `discounts` for the reason given on
+   * `removeCouponFromSubscription`.
    *
    * @param {string} id - The ID of the subscription to add coupon to
    * @param {string} couponId - The ID of the coupon to apply
@@ -1259,7 +1268,7 @@ module.exports = class StripeAPI {
   async addCouponToSubscription(id, couponId) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: couponId,
+      discounts: [{ coupon: couponId }],
     });
     return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }

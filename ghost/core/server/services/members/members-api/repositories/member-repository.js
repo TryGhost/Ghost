@@ -2325,6 +2325,9 @@ module.exports = class MemberRepository {
           subscriptionItem.id,
           data.subscription.price,
         );
+        // The discount is removed after the change of price rather than in the same update, so
+        // Stripe's prorated charge for the rest of the current period on the new price still has
+        // the discount applied. In the same update, Stripe charges that time at the full new price.
         updatedSubscription = await this._stripeAPIService.removeCouponFromSubscription(
           subscription.id,
         );
