@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { HttpResponse } from 'msw';
 import {
   automation,
@@ -171,6 +171,74 @@ describe('Import label automation confirmation', () => {
     await expect.element(button('Back')).not.toBeInTheDocument();
     expect(upload.requests).toHaveLength(0);
   });
+
+  it.each(['success', 'failure'] as const)(
+    'locks the form and dismissal during lookup, then releases them after %s',
+    async (outcome) => {
+      const { upload } = setup();
+      await openMapping('email,labels,note\nada@example.com,Other,Keep this\n');
+      await imports.importToggle('note').click();
+      await expect.element(imports.importButton(1)).toBeEnabled();
+
+      const response = deferred<Response>();
+      const lookup = fakeAdminEndpoint('GET', '/automations/', () => response.promise);
+      const labelInput = imports
+        .dialog()
+        .getByRole('combobox', { name: 'Search labels...' })
+        .element();
+      // Escape can arrive before React commits the submission state.
+      imports
+        .importButton(1)
+        .element()
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      try {
+        await expect.poll(() => lookup.requests.length).toBe(1);
+        await expect.element(imports.importToggle('email')).toBeDisabled();
+        await expect.element(imports.fieldSelect('email')).toBeDisabled();
+        labelInput.focus();
+        await expect.element(labelInput).not.toHaveFocus();
+        await expect.element(imports.leaveConfirmationText()).not.toBeInTheDocument();
+        expect(upload.requests).toHaveLength(0);
+      } finally {
+        response.resolve(
+          outcome === 'success'
+            ? HttpResponse.json({ automations: [] })
+            : HttpResponse.json({ errors: [{ message: 'Unavailable' }] }, { status: 422 }),
+        );
+      }
+
+      if (outcome === 'success') {
+        await expect.element(imports.importCompleteText()).toBeVisible();
+        expect(upload.requests).toHaveLength(1);
+        expect(upload.lastRequest?.body).toMatchObject({
+          'mapping[email]': 'email',
+          'mapping[note]': '',
+        });
+        await userEvent.keyboard('{Escape}');
+        await expect.element(imports.dialog()).not.toBeInTheDocument();
+      }
+
+      if (outcome === 'failure') {
+        await expect
+          .element(
+            page.getByText('An unexpected error occurred, please try again.', { exact: true }),
+          )
+          .toBeVisible();
+        await expect.element(imports.importToggle('email')).toBeEnabled();
+        await expect.element(imports.fieldSelect('email')).toBeEnabled();
+        await expect
+          .element(imports.dialog().getByRole('combobox', { name: 'Search labels...' }))
+          .toBeEnabled();
+        await userEvent.keyboard('{Escape}');
+        await expect.element(imports.leaveConfirmationText()).toBeVisible();
+        await imports.leaveButton().click();
+        await expect.element(imports.dialog()).not.toBeInTheDocument();
+        expect(upload.requests).toHaveLength(0);
+      }
+    },
+  );
 
   it('blocks an unreadable CSV label lookup and retries before confirming', async () => {
     const { vip, upload } = setup();

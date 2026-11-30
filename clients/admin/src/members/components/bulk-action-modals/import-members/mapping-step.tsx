@@ -97,6 +97,9 @@ interface IncompleteImport {
 
 interface MappingStepProps {
   status: 'MAPPING' | 'UPLOADING';
+  isSubmitting: boolean;
+  beginSubmission: () => boolean;
+  endSubmission: () => void;
   isConfirming: boolean;
   onConfirmingChange: (confirming: boolean) => void;
   fileData: Record<string, string>[];
@@ -120,7 +123,7 @@ interface MappingStepProps {
   // Carries what the import should write, column by column. The table is the only thing
   // that knows both the mapping and which columns are in the import, so it says the whole
   // of it rather than handing over a correction to apply.
-  onUpload: (importMapping: Record<string, string | null>) => void;
+  onUpload: (importMapping: Record<string, string | null>) => Promise<void>;
 }
 
 // A set with one member added or removed, since both halves of the in-or-out decision below
@@ -154,6 +157,9 @@ function columnFor(field: MemberCustomField): string | null {
 
 export function MappingStep({
   status,
+  isSubmitting,
+  beginSubmission,
+  endSubmission,
   isConfirming,
   onConfirmingChange,
   fileData,
@@ -276,9 +282,10 @@ export function MappingStep({
     showPicker(rowKey, field.name);
   };
 
-  // Locked while the file uploads. A create in flight keeps its modal popover open, so the rows
+  // Locked while checking automations or uploading. A create keeps its modal popover open, so the rows
   // can't be reached then anyway; the check stays as a guard.
-  const isRowLocked = (_row: MappingPreviewRow) => status === 'UPLOADING' || isCreating;
+  const isBusy = status === 'UPLOADING' || isSubmitting;
+  const isRowLocked = (_row: MappingPreviewRow) => isBusy || isCreating;
 
   // Opening a row's picker drops whatever the last create left behind. The create popover is
   // modal, so this only runs once it has closed, as when a composite reopens its row's picker to
@@ -440,9 +447,7 @@ export function MappingStep({
     labelNames: csvLabelNames,
     enabled: membersCount > 0,
   });
-  const submitted = useRef(false);
   const mounted = useRef(true);
-  const [isChecking, setChecking] = useState(false);
   const handleError = useHandleError();
   useEffect(() => {
     mounted.current = true;
@@ -463,38 +468,34 @@ export function MappingStep({
     });
   }
   const handleImport = async () => {
-    if (status === 'UPLOADING' || submitted.current) {
+    if (isBusy) {
       return;
     }
     if (refusal) {
       setIncomplete(refusal);
       return;
     }
-    if (mappingError || unresolvedLabels) {
+    if (mappingError || unresolvedLabels || !beginSubmission()) {
       return;
     }
-    submitted.current = true;
-    setChecking(true);
     try {
       const matches = await lookup.check();
       if (!mounted.current) {
         return;
       }
       if (matches.length && !isConfirming) {
-        submitted.current = false;
         onConfirmingChange(true);
         return;
       }
-      onUpload(importMapping);
+      await onUpload(importMapping);
     } catch (error) {
-      submitted.current = false;
       if (mounted.current) {
         handleError(error, {
           displayedMessage: 'An unexpected error occurred, please try again.',
         });
       }
     } finally {
-      setChecking(false);
+      endSubmission();
     }
   };
 
@@ -709,7 +710,10 @@ export function MappingStep({
               </p>
             )}
 
-            <div className="mt-5">
+            <div
+              className={cn('mt-5', isBusy && 'pointer-events-none opacity-60')}
+              {...(isBusy ? { inert: '' } : {})}
+            >
               <label className="mb-1 block text-sm font-semibold">Label these members</label>
               <LabelPicker
                 isCreating={labelPicker.isCreating}
@@ -729,15 +733,15 @@ export function MappingStep({
 
       <DialogFooter className="mt-5">
         <Button
-          disabled={status === 'UPLOADING' || isChecking}
+          disabled={isBusy}
           variant="outline"
           onClick={isConfirming ? () => onConfirmingChange(false) : onStartOver}
         >
           {isConfirming ? 'Back' : 'Start over'}
         </Button>
         <Button
-          disabled={status === 'UPLOADING' || membersCount === 0 || (!refusal && unresolvedLabels)}
-          loading={status === 'UPLOADING' || isChecking || (!refusal && lookup.isLoading)}
+          disabled={isBusy || membersCount === 0 || (!refusal && unresolvedLabels)}
+          loading={isBusy || (!refusal && lookup.isLoading)}
           onClick={() => void handleImport()}
         >
           {importButtonContent}
