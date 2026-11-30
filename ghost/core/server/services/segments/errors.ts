@@ -119,3 +119,25 @@ export class NoFreeSlugError extends SlugRejectedError {
     super('Could not mint a unique slug for this segment.');
   }
 }
+
+// The errors a read of a segment fails with, which a caller tells apart by their class. A change
+// to a segment that doesn't exist fails with SegmentNotFoundError too.
+
+/** No segment has the id a read or a change gives. */
+export class SegmentNotFoundError extends errors.NotFoundError {
+  constructor() {
+    super({ message: 'Segment not found.' });
+  }
+}
+
+/**
+ * A stored segment's filter can't be read as a members filter: it isn't valid NQL, or it names
+ * another segment. A filter is checked when a segment is saved with it, but a segment saved
+ * before the check, or one the migration moved from the saved views setting, can have one. Every
+ * members query that uses the segment fails with this, as a 400 in the API.
+ */
+export class SegmentFilterInvalidError extends errors.BadRequestError {
+  constructor({ context }: { context: string }) {
+    super({ message: 'Segment filter is invalid.', context, property: 'filter' });
+  }
+}

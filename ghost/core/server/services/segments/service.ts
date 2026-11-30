@@ -10,7 +10,7 @@ import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
-import { filterNamesSegment } from './expansion';
+import { definitionOf, filterNamesSegment } from './expansion';
 import {
   FilterNamesSegmentError,
   FilterUnparseableError,
@@ -18,6 +18,7 @@ import {
   NoFreeSlugError,
   OrderOutOfDateError,
   type SegmentError,
+  SegmentNotFoundError,
   SlugChangedError,
   SlugTakenError,
   SlugUnusableError,
@@ -66,11 +67,37 @@ export interface SegmentCriteria {
   slugs?: readonly SegmentSlug[];
 }
 
+/**
+ * A members filter, compiled as the members list compiles it. Each call of `query()` returns a
+ * new query of the members it selects, with no columns selected, which runs in the transaction
+ * the filter was resolved in, or on the default connection when there was none.
+ */
+export interface MembersFilter {
+  query(): Knex.QueryBuilder;
+}
+
+/**
+ * Resolves a members filter's text, in `executor` when that is a transaction. A query builder
+ * can't be what a promise resolves to, because awaiting one runs it.
+ */
+export type ResolveMembersFilter = (filter: string, executor: Knex) => Promise<MembersFilter>;
+
+/**
+ * A segment as a read of its members read it, and the ids of every member its filter selected,
+ * from one statement that selects only the members' ids, in whatever order the database returned
+ * them.
+ */
+export interface SegmentMembers {
+  segment: Segment;
+  memberIds: readonly string[];
+}
+
 interface SegmentsServiceDeps {
   knex: Knex;
   tracking: Pick<SegmentsTracking, 'change'>;
   /** Called with each change a command makes, inside the command's transaction. */
   onSegmentUpdated: OnSegmentUpdated;
+  resolveMembersFilter: ResolveMembersFilter;
 }
 
 const TABLE = 'segments';
@@ -133,7 +160,8 @@ const INCLUSIONS = { history } satisfies Record<
 /** Segments as a query returns them, each with its history when the query selected it. */
 const StoredSegments = z.array(Segment.extend({ history: history.field.optional() }));
 
-const notFoundError = () => new errors.NotFoundError({ message: 'Segment not found.' });
+/** Members' ids, as the reads of a segment's members pluck them. */
+const MemberIds = z.array(z.string());
 
 /** A new segment's id. */
 const newId = () => SegmentId.parse(new ObjectID().toHexString());
@@ -141,7 +169,7 @@ const newId = () => SegmentId.parse(new ObjectID().toHexString());
 /** Rejects a change because no segment has the id in the request. */
 function notFound(attempt: SegmentChangeAttempt): never {
   attempt.rejecting('not_found');
-  throw notFoundError();
+  throw new SegmentNotFoundError();
 }
 
 /** Rejects a change with `error`, after recording on the change's span why it was rejected. */
@@ -183,12 +211,14 @@ export class SegmentsService {
   private readonly knex: Knex;
   private readonly tracking: Pick<SegmentsTracking, 'change'>;
   private readonly onSegmentUpdated: OnSegmentUpdated;
+  private readonly resolveMembersFilter: ResolveMembersFilter;
   private readonly rows = sortable(TABLE);
 
-  constructor({ knex, tracking, onSegmentUpdated }: SegmentsServiceDeps) {
+  constructor({ knex, tracking, onSegmentUpdated, resolveMembersFilter }: SegmentsServiceDeps) {
     this.knex = knex;
     this.tracking = tracking;
     this.onSegmentUpdated = onSegmentUpdated;
+    this.resolveMembersFilter = resolveMembersFilter;
   }
 
   /** The segments `criteria` selects, in order: every segment without any criteria. */
@@ -205,7 +235,7 @@ export class SegmentsService {
 
   /**
    * The segment with `id`, read in one query with what `include` names joined to it. Fails with a
-   * NotFoundError when there's no such segment.
+   * SegmentNotFoundError when there's no such segment.
    */
   async read(
     id: string,
@@ -220,9 +250,44 @@ export class SegmentsService {
     }
     const [segment] = StoredSegments.parse(await query);
     if (!segment) {
-      throw notFoundError();
+      throw new SegmentNotFoundError();
     }
     return segment;
+  }
+
+  /**
+   * The segment with `id` and the ids of every member its filter selects now, which are the
+   * members the members list shows for `segment:<slug>`. The ids are read whole, by one statement
+   * after the segment's, so they are the members the returned segment's filter selects. Fails
+   * with a SegmentNotFoundError when there's no such segment, and with a SegmentFilterInvalidError
+   * when its stored filter can't be read as a members filter.
+   */
+  async members(id: SegmentId, executor: Knex = this.knex): Promise<SegmentMembers> {
+    const { segment, members } = await this.membersOf(id, executor);
+    const memberIds = MemberIds.parse(await members.query().pluck('members.id'));
+    return { segment, memberIds };
+  }
+
+  /**
+   * Which of `memberIds` the filter of the segment with `id` selects now, read in one statement.
+   * An id no member has isn't selected. Fails as `members` does.
+   */
+  async membersAmong(
+    id: SegmentId,
+    memberIds: readonly string[],
+    executor: Knex = this.knex,
+  ): Promise<Set<string>> {
+    const { members } = await this.membersOf(id, executor);
+    const query = members.query().whereIn('members.id', memberIds);
+    return new Set(MemberIds.parse(await query.pluck('members.id')));
+  }
+
+  /**
+   * Whether the filter of the segment with `id` selects the member with `memberId` now. False
+   * for an id no member has. Fails as `members` does.
+   */
+  async hasMember(id: SegmentId, memberId: string, executor: Knex = this.knex): Promise<boolean> {
+    return (await this.membersAmong(id, [memberId], executor)).has(memberId);
   }
 
   /**
@@ -430,6 +495,19 @@ export class SegmentsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * The segment with `id`, and its filter resolved as a members filter. A stored filter the
+   * members list would reject for this segment is rejected before it is resolved.
+   */
+  private async membersOf(
+    id: SegmentId,
+    executor: Knex,
+  ): Promise<{ segment: Segment; members: MembersFilter }> {
+    const segment = await this.read(id, {}, executor);
+    definitionOf(segment);
+    return { segment, members: await this.resolveMembersFilter(segment.filter, executor) };
   }
 
   /** The segment with `id`, if there is one, with its row locked until `trx` ends. */
