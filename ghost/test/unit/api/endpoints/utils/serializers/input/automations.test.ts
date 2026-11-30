@@ -156,6 +156,61 @@ const commonTests = (method: 'add' | 'edit') => {
     });
   });
 
+  describe('segment entered triggers', () => {
+    const rule = {
+      trigger_type: 'segment_entered',
+      segment_id: ObjectId().toHexString(),
+      scope: null,
+      product_id: null,
+      direction: null,
+    };
+    let isSet: sinon.SinonStub;
+
+    beforeEach(() => {
+      isSet = sinon.stub(labs, 'isSet');
+      isSet.withArgs('automationsSegments').returns(true);
+    });
+
+    afterEach(() => {
+      sinon.restore();
+    });
+
+    it('accepts one segment rule when the segments flag is enabled', async () => {
+      const request = { ...payload, trigger_rules: [rule] };
+      await expect(serializeInput(method, request)).resolves.toEqual(request);
+    });
+
+    it('requires the segments flag', async () => {
+      isSet.withArgs('automationsSegments').returns(false);
+      await expect(
+        serializeInput(method, { ...payload, trigger_rules: [rule] }),
+      ).rejects.toMatchObject({
+        errorType: 'ValidationError',
+        statusCode: 422,
+        property: 'trigger_rules',
+        message: 'Segment entered triggers require automationsSegments to be enabled.',
+      });
+    });
+
+    it.each([
+      [{ ...rule, segment_id: undefined }],
+      [{ ...rule, segment_id: null }],
+      [{ ...rule, segment_id: 'invalid' }],
+      [{ ...rule, scope: 'any_paid_tier' }],
+      [{ ...rule, product_id: tierIds[0] }],
+      [{ ...rule, direction: 'from' }],
+      [rule, { ...rule, segment_id: ObjectId().toHexString() }],
+      [rule, rule],
+      [rule, ...rules],
+      [...rules, rule],
+    ])('rejects invalid segment rules: %j', async (...trigger_rules) => {
+      await expect(serializeInput(method, { ...payload, trigger_rules })).rejects.toMatchObject({
+        errorType: 'ValidationError',
+        statusCode: 422,
+      });
+    });
+  });
+
   it.each([
     undefined,
     null,
