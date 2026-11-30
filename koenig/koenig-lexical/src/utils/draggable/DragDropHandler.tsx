@@ -173,7 +173,7 @@ export class DragDropHandler {
             this.draggableInfo.mousePosition.x = event.clientX;
             this.draggableInfo.mousePosition.y = event.clientY;
 
-            this._handleDrag();
+            this._handleDrag(this.draggableInfo);
         }
     }
 
@@ -348,7 +348,7 @@ export class DragDropHandler {
         // prevent hover effects showing whilst dragging
         this._removeHoverClasses();
 
-        this._handleDrag();
+        this._handleDrag(draggableInfo);
     }
 
     _removeHoverClasses(): void {
@@ -380,18 +380,18 @@ export class DragDropHandler {
     }
 
     // called when mouse moves whilst a drag is in progress
-    _handleDrag(): void {
+    _handleDrag(draggableInfo: DraggableInfo): void {
         // hide the ghost element so that it's not picked up by elementFromPoint
         // when determining the target element under the mouse
         this._ghostContainerElement!.hidden = true;
         const target = document.elementFromPoint(
-            this.draggableInfo!.mousePosition.x,
-            this.draggableInfo!.mousePosition.y
+            draggableInfo.mousePosition.x,
+            draggableInfo.mousePosition.y
         );
-        this.draggableInfo!.target = target;
+        draggableInfo.target = target;
         this._ghostContainerElement!.hidden = false;
 
-        this.scrollHandler.dragMove(this.draggableInfo!);
+        this.scrollHandler.dragMove(draggableInfo);
 
         const overContainerElem = utils.getParent(target, constants.CONTAINER_SELECTOR);
         let overDroppableElem = utils.getParent(target, constants.DROPPABLE_SELECTOR);
@@ -408,7 +408,7 @@ export class DragDropHandler {
         const isOverContainer = overContainerElem && overContainerElem !== this._currentOverContainer?.element;
 
         if (isLeavingContainer) {
-            this._currentOverContainer!.onDragLeaveContainer(this.draggableInfo!);
+            this._currentOverContainer?.onDragLeaveContainer(draggableInfo);
             this._currentOverContainer = null;
             this._currentOverContainerElem = null;
             this._hideDropIndicator();
@@ -417,7 +417,7 @@ export class DragDropHandler {
         if (isOverContainer) {
             const container = this.containers.find(c => c.element === overContainerElem);
             if (!this._currentOverContainer && container) {
-                container.onDragEnterContainer(this.draggableInfo!);
+                container.onDragEnterContainer(draggableInfo);
             }
 
             this._currentOverContainer = container || null;
@@ -432,25 +432,30 @@ export class DragDropHandler {
         }
 
         if (overDroppableElem) {
+            const container = this._currentOverContainer;
+            if (!container) {
+                return;
+            }
+
             // get position within the droppable
             const rect = overDroppableElem.getBoundingClientRect();
-            const inTop = this.draggableInfo!.mousePosition.y < (rect.y + rect.height / 2);
-            const inLeft = this.draggableInfo!.mousePosition.x < (rect.x + rect.width / 2);
+            const inTop = draggableInfo.mousePosition.y < (rect.y + rect.height / 2);
+            const inLeft = draggableInfo.mousePosition.x < (rect.x + rect.width / 2);
             const position: DroppablePosition = `${inTop ? 'top' : 'bottom'}-${inLeft ? 'left' : 'right'}`;
 
             if (!this._currentOverDroppableElem) {
-                this._currentOverContainer!.onDragEnterDroppable(overDroppableElem, position);
+                container.onDragEnterDroppable(overDroppableElem, position);
             }
 
             if (overDroppableElem !== this._currentOverDroppableElem || position !== this._currentOverDroppablePosition) {
                 this._currentOverDroppableElem = overDroppableElem;
                 this._currentOverDroppablePosition = position;
-                this._currentOverContainer!.onDragOverDroppable(overDroppableElem, position);
+                container.onDragOverDroppable(overDroppableElem, position);
 
                 // container.getIndicatorPosition returns false if the drop is not allowed
-                const indicatorPosition = this._currentOverContainer!.getIndicatorPosition(this.draggableInfo!, overDroppableElem, position);
+                const indicatorPosition = container.getIndicatorPosition(draggableInfo, overDroppableElem, position);
                 if (indicatorPosition) {
-                    this.draggableInfo!.insertIndex = indicatorPosition.insertIndex;
+                    draggableInfo.insertIndex = indicatorPosition.insertIndex;
                     this._showDropIndicator(indicatorPosition);
                 } else {
                     this._hideDropIndicator();
