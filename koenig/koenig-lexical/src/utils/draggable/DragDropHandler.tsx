@@ -513,7 +513,7 @@ export class DragDropHandler {
             const droppableStyles = getComputedStyle(droppable);
             // calculate position based on offset parent to avoid the transform
             // being accounted for
-            const parentRect = (droppable.offsetParent as HTMLElement).getBoundingClientRect();
+            const parentRect = droppable.offsetParent!.getBoundingClientRect();
             const offsetLeft = parentRect.left + droppable.offsetLeft;
             const offsetTop = parentRect.top + droppable.offsetTop;
 
@@ -526,11 +526,11 @@ export class DragDropHandler {
             // account for indicator width
             leftAdjustment -= 2;
 
-            const dropIndicatorParentRect = (dropIndicator.parentNode as HTMLElement).getBoundingClientRect();
+            const dropIndicatorParentRect = dropIndicator.parentElement!.getBoundingClientRect();
             const lastLeft = parseInt(dropIndicator.style.left);
             const lastTop = parseInt(dropIndicator.style.top);
-            const newLeft = offsetLeft + leftAdjustment - (dropIndicatorParentRect as DOMRect).left;
-            const newTop = offsetTop - (dropIndicatorParentRect as DOMRect).top;
+            const newLeft = offsetLeft + leftAdjustment - dropIndicatorParentRect.left;
+            const newTop = offsetTop - dropIndicatorParentRect.top;
             const newHeight = droppable.offsetHeight;
 
             // if indicator hasn't moved, keep it showing, otherwise wait for
