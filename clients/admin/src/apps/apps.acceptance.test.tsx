@@ -1548,7 +1548,8 @@ describe('Managing apps', () => {
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      await callAppFrame(APP_ORIGIN, 'open', { apps: true });
+      // The list is already loaded, so Admin can remove the frame before the call returns to it
+      void callAppFrame(APP_ORIGIN, 'open', { apps: true }).catch(() => {});
 
       await expect.poll(currentRoute).toBe('/apps');
       await expect(appsScreen.rows()).toHaveCount(1);
