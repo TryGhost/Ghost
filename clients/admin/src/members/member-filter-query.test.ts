@@ -17,6 +17,18 @@ function stripIds(predicates: FilterPredicate[]) {
 }
 
 describe('member-filter-query', () => {
+  it.each(['count.active_stripe_subscriptions', 'count.active_stripe_customers'])(
+    'preserves the meaning of %s for both Yes and No filters',
+    (field) => {
+      for (const condition of ['>1', '<2']) {
+        const nql = `${field}:${condition}`;
+        const predicates = parseMemberFilter(nql, 'UTC');
+        expect(predicates).toHaveLength(1);
+        expect(predicates[0].field).toBe(field);
+        expect(serializeMemberFilters(predicates, 'UTC')).toBe(nql);
+      }
+    },
+  );
   it('parses subscribed lifecycle compounds and legacy email-disabled filters', () => {
     expect(
       stripIds(parseMemberFilter('(subscribed:true+email_disabled:0)', 'UTC', memberFields)),

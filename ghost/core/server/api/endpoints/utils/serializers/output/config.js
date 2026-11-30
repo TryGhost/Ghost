@@ -27,6 +27,7 @@ module.exports = {
       'exploreTestimonialsUrl',
       'featurebase',
       'cardVisibility',
+      'memberActiveSubscriptionFilter',
     ];
 
     frame.response = {

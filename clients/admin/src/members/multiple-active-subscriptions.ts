@@ -4,6 +4,8 @@ import type { User } from '@tryghost/admin-x-framework/api/users';
 export const MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD = 'count.active_stripe_customers';
 export const MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER = `${MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD}:>1`;
 export const NO_MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER = `${MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD}:<2`;
+export const MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD = 'count.active_stripe_subscriptions';
+export const MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER = `${MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD}:>1`;
 
 const MultipleActiveSubscriptionsBannerPreferenceSchema = z.looseObject({
   dismissedCount: z.number().finite().optional().catch(undefined),
@@ -21,7 +23,7 @@ export type MultipleActiveSubscriptionsBannerPreference = z.infer<
 >;
 
 export function isMultipleActiveSubscriptionsFilter(nql: string | undefined): boolean {
-  return nql === MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER;
+  return nql === MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER;
 }
 
 export function parseAccessibilityPreferences(

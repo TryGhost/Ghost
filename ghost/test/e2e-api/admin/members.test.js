@@ -795,6 +795,102 @@ describe('Members API', function () {
       });
   });
 
+  it('Counts active subscriptions independently of Stripe customers', async function () {
+    const cases = [
+      { name: 'same-customer', statuses: ['active', 'active'], matches: true },
+      {
+        name: 'different-customers',
+        statuses: ['active', 'active'],
+        matches: true,
+        separate: true,
+      },
+      { name: 'single', statuses: ['active'], matches: false },
+      { name: 'canceled', statuses: ['active', 'canceled'], matches: false },
+      { name: 'trialing', statuses: ['active', 'trialing'], matches: false },
+      { name: 'ending', statuses: ['active', 'active'], matches: false, ending: true },
+      { name: 'none', statuses: [], matches: false },
+    ];
+    const emails = cases.map(({ name }) => `subscription-count-${name}@example.com`);
+    const customerIds = [];
+
+    try {
+      for (const [index, scenario] of cases.entries()) {
+        const member = await createMember({ email: emails[index], status: 'free' });
+        for (const [subscriptionIndex, status] of scenario.statuses.entries()) {
+          const customerId = `cus_count_${index}_${scenario.separate ? subscriptionIndex : 0}`;
+          const subscriptionId = `sub_count_${index}_${subscriptionIndex}`;
+          if (!customerIds.includes(customerId)) {
+            customerIds.push(customerId);
+            await createStripeCustomerWithSubscription(member, customerId, subscriptionId, {
+              status,
+            });
+          } else {
+            const subscription = await knex('members_stripe_customers_subscriptions')
+              .where({ customer_id: customerId })
+              .first();
+            await knex('members_stripe_customers_subscriptions').insert({
+              ...subscription,
+              id: ObjectId().toHexString(),
+              subscription_id: subscriptionId,
+              status,
+              cancel_at_period_end: !!scenario.ending,
+            });
+          }
+        }
+      }
+
+      const scopedFilter = `email:~'subscription-count-'`;
+      for (const [condition, expected] of [
+        ['>1', true],
+        ['<2', false],
+      ]) {
+        const filter = encodeURIComponent(
+          `count.active_stripe_subscriptions:${condition}+${scopedFilter}`,
+        );
+        const response = await agent
+          .get(`/members/?filter=${filter}&fields=id,email&limit=all`)
+          .expectStatus(200);
+        assert.deepEqual(
+          response.body.members.map((member) => member.email).sort(),
+          cases
+            .flatMap((scenario, index) => (scenario.matches === expected ? [emails[index]] : []))
+            .sort(),
+        );
+      }
+
+      // The existing customer-count API retains its original meaning.
+      const customerFilter = encodeURIComponent(`count.active_stripe_customers:>1+${scopedFilter}`);
+      const response = await agent
+        .get(`/members/?filter=${customerFilter}&fields=id,email`)
+        .expectStatus(200);
+      assert.deepEqual(
+        response.body.members.map((member) => member.email),
+        [emails[1]],
+      );
+
+      const label = await models.Label.add({ name: 'subscription-count-test' });
+      try {
+        const filter = encodeURIComponent(`count.active_stripe_subscriptions:>1+${scopedFilter}`);
+        await agent
+          .put(`/members/bulk/?filter=${filter}`)
+          .body({
+            bulk: { action: 'addLabel', meta: { label: { id: label.id } } },
+          })
+          .expectStatus(200);
+        const labelled = await knex('members_labels')
+          .join('members', 'members.id', 'members_labels.member_id')
+          .where('members_labels.label_id', label.id)
+          .select('members.email');
+        assert.deepEqual(labelled.map((member) => member.email).sort(), emails.slice(0, 2).sort());
+      } finally {
+        await knex('members_labels').where('label_id', label.id).del();
+        await knex('labels').where('id', label.id).del();
+      }
+    } finally {
+      await deleteMembersWithStripeData(emails, customerIds);
+    }
+  });
+
   it('Can filter members with active subscriptions across multiple Stripe customers', async function () {
     const emails = [
       'multiple-active-stripe-customers@example.com',

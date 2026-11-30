@@ -70,6 +70,7 @@ module.exports = function getConfigProperties() {
     // Allowlisted, unlike `security`, which is exposed verbatim
     auth: pick(config.get('auth'), ['engine']),
     cardVisibility: lexicalLib.cardVisibilityNodeTypes,
+    memberActiveSubscriptionFilter: true,
   };
 
   if (config.get('explore') && config.get('explore:testimonials_url')) {

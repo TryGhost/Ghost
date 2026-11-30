@@ -34,6 +34,7 @@ Object {
     "labs": Any<Object>,
     "mail": "",
     "mailgunIsConfigured": false,
+    "memberActiveSubscriptionFilter": true,
     "security": Object {
       "allowWebhookInternalIPs": true,
       "embedPreviewUrl": "https://public.ghostembeds.com/",

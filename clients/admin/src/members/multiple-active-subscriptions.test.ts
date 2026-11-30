@@ -1,5 +1,6 @@
 import {
   MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER,
   buildDismissedMultipleActiveSubscriptionsPreference,
   getMultipleActiveSubscriptionsBannerPreference,
   isMultipleActiveSubscriptionsFilter,
@@ -9,7 +10,17 @@ import { describe, expect, it } from 'vitest';
 
 describe('multiple active subscriptions helpers', () => {
   it('matches only the exact raw filter used by the banner', () => {
-    expect(isMultipleActiveSubscriptionsFilter(MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER)).toBe(true);
+    expect(isMultipleActiveSubscriptionsFilter(MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER)).toBe(
+      true,
+    );
+    expect(
+      isMultipleActiveSubscriptionsFilter(
+        `${MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER}+status:paid`,
+      ),
+    ).toBe(false);
+    expect(isMultipleActiveSubscriptionsFilter(MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER)).toBe(
+      false,
+    );
     expect(
       isMultipleActiveSubscriptionsFilter(`${MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER}+status:paid`),
     ).toBe(false);
