@@ -4,13 +4,14 @@ import type {
   AutomationDetail,
   AutomationTriggerRule,
 } from '@tryghost/admin-x-framework/api/automations';
-import { Button, LoadingIndicator } from '@tryghost/shade/components';
+import { LoadingIndicator } from '@tryghost/shade/components';
 import { DirtyConfirmDialog } from '@tryghost/shade/patterns';
-import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { Box, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Background, ReactFlow } from '@xyflow/react';
 import AutomationHeader from './components/automation-header';
+import PickerOption from './components/canvas/picker-option';
 import { AutomationCanvasControls } from './components/canvas/controls';
 import { CANVAS_ZOOM_CONFIG } from './components/canvas/use-canvas-viewport';
 import { canvasBackground } from './components/canvas/canvas-background';
@@ -130,30 +131,20 @@ const TriggerPicker: React.FC<{
           <Box className="min-h-12 flex-[2]" />
           <Stack
             ref={cardRef}
-            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-6 shadow-sm"
-            gap="xl"
+            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-2 shadow-sm"
+            gap="none"
           >
-            <Text weight="semibold">Select a trigger</Text>
+            <Text className="px-4 pt-4 pb-2" weight="semibold">
+              Select a trigger
+            </Text>
             {options.map(([trigger, Icon, title, description]) => (
-              <Button
+              <PickerOption
                 key={trigger}
-                className="-mx-2 h-auto justify-start px-2 text-left whitespace-normal"
-                shape="rounded"
-                variant="ghost"
+                description={description}
+                icon={Icon}
+                label={title}
                 onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
-              >
-                <Inline gap="md">
-                  <Inline className="size-9 shrink-0 rounded-md bg-muted" justify="center">
-                    <Icon className="size-4" />
-                  </Inline>
-                  <Stack gap="none">
-                    <Text weight="medium">{title}</Text>
-                    <Text size="sm" tone="secondary">
-                      {description}
-                    </Text>
-                  </Stack>
-                </Inline>
-              </Button>
+              />
             ))}
           </Stack>
           <Box className="min-h-12 flex-[3]" />
