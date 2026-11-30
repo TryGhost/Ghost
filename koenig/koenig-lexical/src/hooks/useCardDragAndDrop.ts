@@ -1,6 +1,5 @@
 import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
-import type {DragDropHandler} from '../utils/draggable/DragDropHandler';
 import type {DraggableInfo, DraggableInfoSeed} from '../utils/draggable/ScrollHandler';
 import type {IndicatorPosition} from '../utils/draggable/DragDropContainer';
 
@@ -87,7 +86,7 @@ export default function useCardDragAndDrop({
             return;
         }
 
-        dragDropContainer.current = (koenig.dragDropHandler as DragDropHandler).registerContainer(
+        dragDropContainer.current = koenig.dragDropHandler.registerContainer(
             containerRef,
             {
                 draggableSelector,
