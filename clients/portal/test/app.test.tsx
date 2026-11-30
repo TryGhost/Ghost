@@ -4,12 +4,15 @@ import setupGhostApi from '../src/utils/api';
 import { appRender, within } from './utils/test-utils';
 import { getPriceData, getProductData, getSiteData } from '../src/utils/fixtures-generator';
 import { site as FixtureSite, member as FixtureMember } from './utils/test-fixtures';
-import i18n from '../src/utils/i18n';
 import { vi } from 'vitest';
+
+const { changeLanguage } = vi.hoisted(() => ({
+  changeLanguage: vi.fn<(locale: string) => void>(),
+}));
 
 vi.mock('../src/utils/i18n', () => ({
   default: {
-    changeLanguage: vi.fn(),
+    changeLanguage,
     dir: vi.fn(),
     t: vi.fn((str) => str),
   },
@@ -204,9 +207,10 @@ describe('App', function () {
 
     await utils.findByTitle(/portal-popup/i);
 
-    vi.mocked(i18n.changeLanguage).mock.calls.forEach((call) => {
-      expect(call[0]).toBe('en');
-    });
+    expect(changeLanguage).toHaveBeenCalled();
+    for (const [locale] of changeLanguage.mock.calls) {
+      expect(locale).toBe('en');
+    }
   });
 
   test('reloads page when popup closes with reloadOnPopupClose flag', () => {
