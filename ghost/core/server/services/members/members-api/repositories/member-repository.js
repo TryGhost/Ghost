@@ -2294,7 +2294,7 @@ module.exports = class MemberRepository {
 
       const subscriptionItem = subscription.items.data[0];
 
-      if (data.subscription.price !== subscription.price) {
+      if (data.subscription.price !== subscriptionItem.price.id) {
         updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
           subscription.id,
           subscriptionItem.id,
