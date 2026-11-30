@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { AutomatedEmailRenderer } from '../../lib/email-rendering/automated-email-renderer';
 import { readFileSync } from 'node:fs';
-import { createTemplateLoader } from './email-template-files';
+import { createTemplateLoader } from '../../lib/email-rendering/automated-email-templates';
 import { defineService } from '../../../support/define-service';
 
 const VERIFICATION_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
