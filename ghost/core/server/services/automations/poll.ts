@@ -377,6 +377,16 @@ const processStep = async ({
     });
   }
 
+  logging.info(
+    {
+      system: {
+        event: 'automations.poll.step_completed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Completed automation step ${step.id}`,
+  );
+
   return nextReadyAt;
 };
 
