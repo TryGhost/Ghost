@@ -469,6 +469,14 @@ describe('Member activity', () => {
       .not.toBeChecked();
     await page.getByRole('checkbox', { name: 'Logins', exact: true }).click();
     await expect.element(page.getByRole('dialog', { name: 'Filter events' })).toBeVisible();
-    await expect.poll(currentRoute).toContain('excludedEvents=signup_event');
+    await expect
+      .poll(() => {
+        const params = new URLSearchParams(currentRoute().split('?')[1]);
+        return {
+          member: params.get('member'),
+          excluded: params.get('excludedEvents')?.split(',').sort(),
+        };
+      })
+      .toEqual({ member: 'grace', excluded: ['login_event', 'signup_event'] });
   });
 });

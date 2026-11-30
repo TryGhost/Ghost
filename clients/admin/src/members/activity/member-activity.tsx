@@ -223,19 +223,21 @@ function ActivityPage() {
                               {index > 0 && type.group !== eventTypes[index - 1].group && (
                                 <Separator className="my-2" />
                               )}
-                              <Inline as="label" className="cursor-pointer py-3 text-sm" gap="md">
-                                <EventIcon iconName={type.icon} />
-                                <span className="min-w-0 flex-1">{type.name}</span>
-                                <Checkbox
-                                  checked={!excludedTypes.includes(type.event)}
-                                  onCheckedChange={() =>
-                                    updateParam(
-                                      'excludedEvents',
-                                      toggleActivityType(type.event, excluded),
-                                    )
-                                  }
-                                />
-                              </Inline>
+                              <label className="cursor-pointer py-3 text-sm">
+                                <Inline as="span" gap="md">
+                                  <EventIcon iconName={type.icon} />
+                                  <span className="min-w-0 flex-1">{type.name}</span>
+                                  <Checkbox
+                                    checked={!excludedTypes.includes(type.event)}
+                                    onCheckedChange={() =>
+                                      updateParam(
+                                        'excludedEvents',
+                                        toggleActivityType(type.event, excluded),
+                                      )
+                                    }
+                                  />
+                                </Inline>
+                              </label>
                             </Fragment>
                           ))}
                         </Stack>
