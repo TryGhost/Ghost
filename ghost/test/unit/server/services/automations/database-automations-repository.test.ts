@@ -195,6 +195,7 @@ const createDatabase = async (): Promise<Knex> => {
       .references('id')
       .inTable('automation_action_revisions');
     table.text('ready_at').notNullable();
+    table.integer('priority').notNullable().defaultTo(10);
     table.integer('step_attempts').notNullable().defaultTo(0);
     table.text('started_at');
     table.text('finished_at');
