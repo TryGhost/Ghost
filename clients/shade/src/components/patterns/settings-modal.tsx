@@ -210,7 +210,9 @@ const SettingsModal = forwardRef<HTMLElement, SettingsModalProps>(
       return () => window.removeEventListener('keydown', handleCMDS);
     }, [enableCMDS, onOk]);
 
-    const paddingClasses = padding ? contentPadding[size] : 'p-0';
+    const paddingClasses = padding
+      ? cn(contentPadding[size], 'in-data-[admin7-mobile=true]:max-sm:px-4')
+      : 'p-0';
     const modalClasses = cn(
       settingsModalVariants({ size, align, scrolling, formSheet }),
       className,
