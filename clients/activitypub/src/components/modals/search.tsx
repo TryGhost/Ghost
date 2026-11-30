@@ -262,7 +262,12 @@ const Search: React.FC<SearchProps> = ({ onOpenChange, query, setQuery }) => {
           title="Search"
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            // The typed hashtag and topics follow the query right away, before
+            // new results arrive, so the selection starts over with it
+            setSelectedIndex(0);
+          }}
           onKeyDown={handleKeyDown}
         />
         {showLoading && (

@@ -698,7 +698,8 @@ const FeedItem: React.FC<FeedItemProps> = ({
     return () => {
       element.removeEventListener('click', handleProfileLinkClick);
     };
-  }, [hashtagsSupported, navigate, object?.content]);
+    // The content only mounts once a content warning is revealed
+  }, [hashtagsSupported, isContentWarningRevealed, navigate, object?.content]);
 
   const onLikeClick = () => {
     // Do API req or smth

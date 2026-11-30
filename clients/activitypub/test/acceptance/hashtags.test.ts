@@ -156,6 +156,44 @@ test.describe('Hashtags', async () => {
     expect(lastApiRequests.getHashtagFeed).toBeTruthy();
   });
 
+  test('I can open a hashtag in a note I revealed past its content warning', async ({ page }) => {
+    await mockApi({
+      page,
+      requests: {
+        ...appShellRequests,
+        getFeed: {
+          method: 'GET',
+          path: '/v1/feed/notes',
+          response: {
+            ...feedWithHashtag,
+            posts: feedWithHashtag.posts.map((post, index) =>
+              index === 0 ? { ...post, contentWarning: 'Spoilers' } : post,
+            ),
+          },
+        },
+        getHashtagFeed: {
+          method: 'GET',
+          path: '/v1/feed/hashtag/ghost',
+          response: singlePageFeed,
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    await page.goto('#/notes');
+
+    const feedItems = page.getByTestId('feed-item');
+    await expect(feedItems).toHaveCount(10);
+    await hashtagSupport;
+
+    await feedItems.first().getByRole('button', { name: 'Show post' }).click();
+    await feedItems.first().getByRole('link', { name: '#ghost' }).click();
+
+    await expect(page).toHaveURL(/#\/hashtags\/ghost$/);
+    await expect(page.getByRole('heading', { name: '#ghost' })).toBeVisible();
+  });
+
   test('A link that only reads like a hashtag opens its own destination', async ({ page }) => {
     await mockApi({
       page,
@@ -280,6 +318,53 @@ test.describe('Hashtags', async () => {
 
     await expect(page).toHaveURL(/#\/hashtags\/ghosts$/);
     await expect(page.getByRole('heading', { name: '#ghosts' })).toBeVisible();
+  });
+
+  test('I can open the first search result while the next search is still pending', async ({
+    page,
+  }) => {
+    await mockApi({
+      page,
+      requests: {
+        ...appShellRequests,
+        getFeed: {
+          method: 'GET',
+          path: '/v1/feed/notes',
+          response: singlePageFeed,
+        },
+        search: {
+          method: 'GET',
+          path: /\/v1\/actions\/search\?query=%23ghost/,
+          response: { accounts: [], hashtags: [{ name: 'ghostcms' }, { name: 'ghostblog' }] },
+        },
+        getHashtagFeed: {
+          method: 'GET',
+          path: '/v1/feed/hashtag/ghostcms',
+          response: singlePageFeed,
+        },
+      },
+      options: { useActivityPub: true },
+    });
+
+    await page.goto('#/notes');
+
+    // Wait for the feed to settle so the layout isn't re-rendered while the dialog opens
+    await expect(page.getByTestId('feed-item')).toHaveCount(10);
+
+    await page.getByText('Search the social web').click();
+
+    const searchInput = page.getByPlaceholder('Search by name, handle, or URL...');
+    await searchInput.fill('#ghost');
+    await expect(page.getByRole('dialog').getByText('#ghostblog', { exact: true })).toBeVisible();
+
+    // Select the last of "#ghost", "#ghostcms" and "#ghostblog", then type on
+    // so the list shrinks to "#ghostcms" and "#ghostblog" before new results
+    await searchInput.press('ArrowDown');
+    await searchInput.press('ArrowDown');
+    await searchInput.pressSequentially('cms');
+    await searchInput.press('Enter');
+
+    await expect(page).toHaveURL(/#\/hashtags\/ghostcms$/);
   });
 
   test('Search offers hashtags starting with a number but not the number alone', async ({

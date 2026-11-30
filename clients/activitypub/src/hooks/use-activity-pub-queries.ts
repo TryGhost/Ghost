@@ -2656,6 +2656,7 @@ export function useDeleteMutationForUser(handle: string) {
       if (parentId) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.feed });
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.inbox });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hashtagFeed });
       }
     },
   });

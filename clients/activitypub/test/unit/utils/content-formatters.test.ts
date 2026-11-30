@@ -183,6 +183,15 @@ describe('Content Formatters', function () {
       expect(linkHashtagsInText(content, getHashtagHref)).toBe(content);
     });
 
+    it('links hashtags up to 255 characters, the longest the service accepts', function () {
+      const longest = 'a'.repeat(255);
+      const tooLong = 'b'.repeat(256);
+
+      expect(linkHashtagsInText(`<p>#${longest} #${tooLong}</p>`, getHashtagHref)).toBe(
+        `<p><a href="#/hashtags/${longest}" class="hashtag" rel="tag">#${longest}</a> #${tooLong}</p>`,
+      );
+    });
+
     it('reads text right after a link as part of the link text, like the service', function () {
       const content =
         '<p><a href="https://example.com/tag/coffee/" class="mention hashtag" rel="tag">#<span>Coffee</span></a>#tea and <strong>bold</strong>#cake</p>';
