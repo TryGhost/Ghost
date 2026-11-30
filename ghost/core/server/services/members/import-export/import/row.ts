@@ -48,9 +48,8 @@ export type MemberImportRow = z.infer<typeof memberImportRowSchema>;
 // separator survives being split back apart.
 export type ImportErrorRow = MemberImportRow & { error: string; errors: string[] };
 
-// The persisted import label as plain data -- taken off the Bookshelf model before it
-// leaves the kernel, so the result and the email carry only what they show.
-export interface ImportLabel {
-  name: string;
-  slug: string;
-}
+// The persisted import label as plain data -- parsed off the Bookshelf model before it
+// reaches the kernel, so the result and the email carry only what they show.
+export const importLabelSchema = z.object({ name: z.string(), slug: z.string() });
+
+export type ImportLabel = z.infer<typeof importLabelSchema>;
