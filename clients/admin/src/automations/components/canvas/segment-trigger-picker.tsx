@@ -1,21 +1,7 @@
-import { useId, useState } from 'react';
-import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxTrigger,
-  ComboboxValue,
-  Command,
-  CommandCheck,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  FieldError,
-  Label,
-} from '@tryghost/shade/components';
+import { useId } from 'react';
+import { FieldError, Label } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
-import { LucideIcon } from '@tryghost/shade/utils';
+import { SegmentPicker, useSegmentSuggestions } from '@/members/api';
 
 type SegmentTriggerPickerProps = {
   disabled: boolean;
@@ -31,29 +17,7 @@ export function SegmentTriggerPicker({
   onChange,
 }: SegmentTriggerPickerProps) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const segments = useBrowseSegments({ defaultErrorHandler: false });
-
-  const allSegments = segments.data?.segments ?? [];
-  const query = search.trim().toLowerCase();
-  const choices = query
-    ? allSegments.filter((segment) => segment.name.toLowerCase().includes(query))
-    : allSegments;
-
-  const selectedName = allSegments.find((segment) => segment.id === segmentId)?.name;
-  let displayName = 'Select a segment...';
-  if (segmentId) {
-    displayName =
-      selectedName ?? (segments.isLoading ? 'Loading segment...' : 'Segment unavailable');
-  }
-
-  const changeOpen = (next: boolean) => {
-    setOpen(next);
-    if (!next) {
-      setSearch('');
-    }
-  };
+  const suggestions = useSegmentSuggestions();
 
   return (
     <Stack className="nowheel" gap="sm">
@@ -69,64 +33,20 @@ export function SegmentTriggerPicker({
       >
         Triggered when a member enters this segment:
       </Label>
-      <Combobox open={!disabled && open} modal onOpenChange={changeOpen}>
-        <ComboboxTrigger
-          aria-describedby={
-            [disabled && `${id}-locked`, errorMessage && `${id}-error`].filter(Boolean).join(' ') ||
-            undefined
-          }
-          aria-invalid={Boolean(errorMessage) || undefined}
-          aria-labelledby={`${id}-label`}
-          className={disabled ? '[&>svg:last-child]:hidden' : undefined}
-          disabled={disabled}
-          id={id}
-        >
-          <ComboboxValue placeholder={!segmentId}>{displayName}</ComboboxValue>
-          {disabled && <LucideIcon.Lock aria-hidden="true" className="ml-2 size-4 shrink-0" />}
-        </ComboboxTrigger>
-        <ComboboxContent className="nodrag nopan nowheel">
-          <Command shouldFilter={false}>
-            <CommandInput
-              aria-label="Search segments"
-              placeholder="Search segments..."
-              value={search}
-              onValueChange={setSearch}
-            />
-            <CommandList>
-              <CommandGroup className="p-0">
-                {choices.map((choice) => (
-                  <CommandItem
-                    key={choice.id}
-                    value={choice.id}
-                    onSelect={() => {
-                      onChange(choice.id);
-                      changeOpen(false);
-                    }}
-                  >
-                    <Text className="truncate">{choice.name}</Text>
-                    {choice.id === segmentId && <CommandCheck />}
-                  </CommandItem>
-                ))}
-                {segments.isError && (
-                  <CommandItem value="retry-segments" onSelect={() => void segments.refetch()}>
-                    Retry loading segments
-                  </CommandItem>
-                )}
-              </CommandGroup>
-              {segments.isLoading && (
-                <Text as="p" className="p-2" size="sm" tone="secondary">
-                  Loading segments...
-                </Text>
-              )}
-              {segments.isSuccess && choices.length === 0 && (
-                <Text as="p" className="p-2" size="sm" tone="secondary">
-                  {query ? 'No matching segments' : 'No segments yet'}
-                </Text>
-              )}
-            </CommandList>
-          </Command>
-        </ComboboxContent>
-      </Combobox>
+      <SegmentPicker
+        aria-describedby={
+          [disabled && `${id}-locked`, errorMessage && `${id}-error`].filter(Boolean).join(' ') ||
+          undefined
+        }
+        aria-invalid={Boolean(errorMessage) || undefined}
+        aria-labelledby={`${id}-label`}
+        contentClassName="nodrag nopan nowheel"
+        disabled={disabled}
+        id={id}
+        suggestions={suggestions}
+        value={segmentId}
+        onChange={onChange}
+      />
       {disabled && (
         <Text as="p" id={`${id}-locked`} size="sm" tone="secondary">
           Turn off automation to edit trigger

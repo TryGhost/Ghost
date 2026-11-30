@@ -294,8 +294,8 @@ function getTriggerPresentation(trigger: TriggerData, errorMessage?: string) {
       };
     case 'segment_entered':
       return {
-        title: 'Segment entered',
-        Icon: LucideIcon.Users,
+        title: 'Member entered segment',
+        Icon: LucideIcon.ChartPie,
         content: (
           <SegmentTriggerPicker
             disabled={trigger.isActive}
