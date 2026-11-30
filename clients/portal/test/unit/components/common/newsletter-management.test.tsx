@@ -1,3 +1,4 @@
+import { required } from '../../../utils/assertions';
 import { render, fireEvent, act } from '../../../utils/test-utils';
 import NewsletterManagement from '../../../../src/components/common/newsletter-management';
 import { getSiteData, getMemberData } from '../../../../src/utils/fixtures-generator';
@@ -31,10 +32,10 @@ describe('NewsletterManagement', () => {
   describe('CommentsSection isUpdating guard', () => {
     test('coalesces rapid double-clicks on the inner Switch into a single update', async () => {
       // Slow update: stays pending so the second click hits the guard.
-      let resolveUpdate;
+      let resolveUpdate: (() => void) | undefined;
       const updateCommentNotifications = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -46,23 +47,23 @@ describe('NewsletterManagement', () => {
       const commentsSwitch = switches[0];
 
       // Two rapid clicks while the first update is still in flight.
-      fireEvent.click(commentsSwitch);
-      fireEvent.click(commentsSwitch);
+      fireEvent.click(required(commentsSwitch));
+      fireEvent.click(required(commentsSwitch));
 
       // Only one call dispatched — the second is dropped by the isUpdating guard.
       expect(updateCommentNotifications).toHaveBeenCalledTimes(1);
 
       // Drain the pending promise to satisfy React's act() expectations.
       await act(async () => {
-        resolveUpdate();
+        required(resolveUpdate)();
       });
     });
 
     test('coalesces rapid double-clicks on the row into a single update', async () => {
-      let resolveUpdate;
+      let resolveUpdate: (() => void) | undefined;
       const updateCommentNotifications = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -77,17 +78,17 @@ describe('NewsletterManagement', () => {
       expect(updateCommentNotifications).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        resolveUpdate();
+        required(resolveUpdate)();
       });
     });
   });
 
   describe('UpdatesAndAnnouncementsSection isUpdating guard', () => {
     test('coalesces rapid double-clicks on the inner Switch into a single update', async () => {
-      let resolveUpdate;
+      let resolveUpdate: (() => void) | undefined;
       const updateUpdatesAndAnnouncements = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -98,13 +99,13 @@ describe('NewsletterManagement', () => {
       const updatesRow = getByTestId('updates-and-announcements-toggle');
       const updatesSwitch = updatesRow.querySelector('[data-testid="switch-input"]');
 
-      fireEvent.click(updatesSwitch);
-      fireEvent.click(updatesSwitch);
+      fireEvent.click(required(updatesSwitch));
+      fireEvent.click(required(updatesSwitch));
 
       expect(updateUpdatesAndAnnouncements).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        resolveUpdate();
+        required(resolveUpdate)();
       });
     });
   });

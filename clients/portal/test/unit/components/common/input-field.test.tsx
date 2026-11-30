@@ -1,3 +1,4 @@
+import { selectElement } from '../../../utils/assertions';
 import { render, fireEvent } from '@testing-library/react';
 import InputField from '../../../../src/components/common/input-field';
 
@@ -45,7 +46,7 @@ describe('InputField', () => {
     });
 
     expect(inputEl.tagName).toBe('SELECT');
-    expect(Array.from(inputEl.options).map((option) => option.textContent)).toEqual([
+    expect(Array.from(selectElement(inputEl).options).map((option) => option.textContent)).toEqual([
       'Country',
       'Germany',
       'Finland',
@@ -56,8 +57,8 @@ describe('InputField', () => {
     // greyed instead).
     expect(inputEl).toHaveClass('placeholder');
     expect(inputEl).not.toBeRequired();
-    expect(inputEl.options[0]).toBeDisabled();
-    expect(inputEl.options[0]).toHaveAttribute('hidden');
+    expect(selectElement(inputEl).options[0]).toBeDisabled();
+    expect(selectElement(inputEl).options[0]).toHaveAttribute('hidden');
     fireEvent.change(inputEl, { target: { value: 'FI' } });
     expect(mockOnChangeFn).toHaveBeenCalled();
   });
@@ -70,11 +71,11 @@ describe('InputField', () => {
       options: [{ value: 'FI', label: 'Finland' }],
     });
     expect(inputEl).not.toHaveClass('placeholder');
-    expect(Array.from(inputEl.options).map((option) => option.textContent)).toEqual([
+    expect(Array.from(selectElement(inputEl).options).map((option) => option.textContent)).toEqual([
       '(None)',
       'Finland',
     ]);
-    expect(inputEl.options[0]).not.toBeDisabled();
+    expect(selectElement(inputEl).options[0]).not.toBeDisabled();
     fireEvent.change(inputEl, { target: { value: '' } });
     expect(mockOnChangeFn).toHaveBeenCalled();
   });

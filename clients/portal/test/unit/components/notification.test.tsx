@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { required } from '../../utils/assertions';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import Notification from '../../../src/components/notification';
@@ -5,13 +7,25 @@ import AppContext from '../../../src/app-context';
 import NotificationParser, { clearURLParams } from '../../../src/utils/notifications';
 
 vi.mock('../../../src/components/frame', () => ({
-  default: ({ children }) => <div data-testid="portal-notification-frame">{children}</div>,
+  default: ({ children }: { children?: ReactNode }) => (
+    <div data-testid="portal-notification-frame">{children}</div>
+  ),
 }));
 
 vi.mock('../../../src/utils/notifications', () => ({
   default: vi.fn(() => null),
   clearURLParams: vi.fn(),
 }));
+
+const notificationContextDefaults = {
+  offers: [],
+  action: '',
+  actionErrorMessage: null,
+  lastPage: '',
+  brandColor: '',
+  pageData: {},
+  dir: 'ltr',
+};
 
 describe('Notification', () => {
   beforeEach(() => {
@@ -33,6 +47,7 @@ describe('Notification', () => {
     const { container, getByText, rerender } = render(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: null,
           brandColor: '#000000',
@@ -59,6 +74,7 @@ describe('Notification', () => {
     rerender(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: null,
           brandColor: '#000000',
@@ -90,7 +106,7 @@ describe('Notification', () => {
   });
 
   test('clears auth params for gift redemption URL notifications', async () => {
-    NotificationParser.mockReturnValue({
+    vi.mocked(NotificationParser).mockReturnValue({
       type: 'giftRedeem',
       status: 'success',
       autoHide: true,
@@ -106,6 +122,7 @@ describe('Notification', () => {
     const { container, getByText } = render(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: null,
           brandColor: '#000000',
@@ -122,7 +139,7 @@ describe('Notification', () => {
       expect(getByText("Gift redeemed! You're all set.")).toBeInTheDocument();
     });
 
-    fireEvent.click(container.querySelector('.gh-portal-notification-closeicon'));
+    fireEvent.click(required(container.querySelector('.gh-portal-notification-closeicon')));
 
     expect(clearURLParams).toHaveBeenCalledWith([
       'action',
@@ -134,7 +151,7 @@ describe('Notification', () => {
   });
 
   test('does not slide out immediately when popup is open for gift redemption URL notifications', async () => {
-    NotificationParser.mockReturnValue({
+    vi.mocked(NotificationParser).mockReturnValue({
       type: 'giftRedeem',
       status: 'success',
       autoHide: true,
@@ -150,6 +167,7 @@ describe('Notification', () => {
     const { container, getByText } = render(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: null,
           brandColor: '#000000',
@@ -174,7 +192,7 @@ describe('Notification', () => {
   });
 
   test('derives gift redemption success message from member tier in context', async () => {
-    NotificationParser.mockReturnValue({
+    vi.mocked(NotificationParser).mockReturnValue({
       type: 'giftRedeem',
       status: 'success',
       autoHide: true,
@@ -190,6 +208,7 @@ describe('Notification', () => {
     const { getByText } = render(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: {
             paid: true,
@@ -221,7 +240,7 @@ describe('Notification', () => {
   });
 
   test('renders title and subtitle from a gift redemption error message object', async () => {
-    NotificationParser.mockReturnValue({
+    vi.mocked(NotificationParser).mockReturnValue({
       type: 'giftRedeem',
       status: 'error',
       message: {
@@ -237,6 +256,7 @@ describe('Notification', () => {
     const { getByText } = render(
       <AppContext.Provider
         value={{
+          ...notificationContextDefaults,
           site,
           member: null,
           brandColor: '#000000',
