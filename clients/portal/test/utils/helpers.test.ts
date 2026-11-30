@@ -1,3 +1,5 @@
+import { pricedProduct } from './assertions';
+import { required } from './assertions';
 import {
   getActiveInterval,
   arePaidMembersEnabled,
@@ -651,7 +653,7 @@ describe('Helpers - ', () => {
       const siteData = Fixtures.getSiteData();
       const testProduct = siteData.products?.[0];
       const pageQuery = `${testProduct?.id}/yearly`;
-      const expectedPriceId = testProduct.yearlyPrice.id;
+      const expectedPriceId = pricedProduct(testProduct).yearlyPrice.id;
       const value = mockPriceIdFn({ site: siteData, pageQuery });
       expect(value).toBe(expectedPriceId);
     });
@@ -751,7 +753,10 @@ describe('Helpers - ', () => {
   });
 
   describe('getSubscriptionExpiry', () => {
-    let member = {};
+    let member: {
+      paid: boolean;
+      subscriptions: { status: string; price: { amount: number }; tier: { expiry_at?: string } }[];
+    };
 
     beforeEach(() => {
       member = {
@@ -794,7 +799,7 @@ describe('Helpers - ', () => {
     });
 
     it('returns an empty string if the subscription has no expiry date', () => {
-      delete member.subscriptions[0].tier.expiry_at;
+      Reflect.deleteProperty(required(member.subscriptions[0]).tier, 'expiry_at');
 
       expect(getSubscriptionExpiry({ member })).toEqual('');
     });
@@ -802,9 +807,9 @@ describe('Helpers - ', () => {
 
   describe('isArchivedTier', () => {
     const site = FixturesSite.singleTier.basic;
-    const activeTierId = site.products.find((p) => p.type === 'paid').id;
+    const activeTierId = required(site.products.find((p) => p.type === 'paid')).id;
 
-    const buildMemberWithTierId = (tierId) => ({
+    const buildMemberWithTierId = (tierId: string) => ({
       paid: true,
       status: 'gift',
       subscriptions: [

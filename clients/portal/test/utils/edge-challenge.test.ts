@@ -1,3 +1,4 @@
+import { required } from './assertions';
 import { vi } from 'vitest';
 import {
   EdgeChallengeError,
@@ -23,7 +24,7 @@ function challengePage({ status = 200, token = '1T1wmsGaOgGaSxcX' } = {}) {
   );
 }
 
-function jsonResponse(body, status = 201) {
+function jsonResponse(body: unknown, status = 201) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
@@ -35,7 +36,7 @@ function challengeFrame() {
 }
 
 function frameContainer(frame = challengeFrame()) {
-  return frame?.contentDocument.querySelector('.fastly-challenge');
+  return required(frame?.contentDocument).querySelector('.fastly-challenge');
 }
 
 function waitForChallengeFrame() {
@@ -51,8 +52,8 @@ function removeChallengeFrames() {
 
 // jsdom doesn't load frames, so stand in for the browser loading the challenge script as the
 // frame's document, which it renders as plain text
-function loadFrame(frame) {
-  const doc = frame.contentDocument;
+function loadFrame(frame: HTMLIFrameElement) {
+  const doc = required(frame.contentDocument);
   doc.open();
   doc.write(
     '<html><head><meta name="color-scheme" content="light dark"></head>' +
@@ -63,11 +64,11 @@ function loadFrame(frame) {
 }
 
 // Loads every challenge frame as it's added; returns a function to stop watching
-function loadChallengeFramesWhenAdded(onLoaded = () => {}) {
+function loadChallengeFramesWhenAdded(onLoaded: (frame: HTMLIFrameElement) => void = () => {}) {
   const observer = new MutationObserver((mutations) => {
     mutations.forEach((mutation) =>
       mutation.addedNodes.forEach((node) => {
-        if (node.tagName === 'IFRAME') {
+        if (node instanceof HTMLIFrameElement) {
           loadFrame(node);
           onLoaded(node);
         }
@@ -80,10 +81,10 @@ function loadChallengeFramesWhenAdded(onLoaded = () => {}) {
 
 // Stands in for Fastly's challenge.js reporting a state on each embedded challenge
 function completeChallengesWhenEmbedded(status = 'complete') {
-  const frames = [];
+  const frames: HTMLIFrameElement[] = [];
   const stop = loadChallengeFramesWhenAdded((frame) => {
     frames.push(frame);
-    frameContainer(frame).setAttribute('data-challenge-status', status);
+    required(frameContainer(frame)).setAttribute('data-challenge-status', status);
   });
   return { frames, stop };
 }
@@ -112,7 +113,7 @@ describe('edge challenge detection', () => {
 });
 
 describe('fetchWithEdgeChallenge', () => {
-  let challenges;
+  let challenges: ReturnType<typeof completeChallengesWhenEmbedded> | null;
 
   afterEach(() => {
     challenges?.stop();
@@ -150,7 +151,7 @@ describe('fetchWithEdgeChallenge', () => {
   });
 
   test('runs the challenge script in its own hidden frame, not the page', async () => {
-    challenges = { stop: loadChallengeFramesWhenAdded() };
+    challenges = { frames: [], stop: loadChallengeFramesWhenAdded() };
     vi.spyOn(window, 'fetch')
       .mockResolvedValueOnce(challengePage())
       .mockResolvedValueOnce(jsonResponse({ ok: true }));
@@ -160,21 +161,23 @@ describe('fetchWithEdgeChallenge', () => {
 
     await vi.waitFor(() => expect(frameContainer()).toBeTruthy());
     const frame = challengeFrame();
-    expect(frame.style.width).toBe('0px');
-    expect(frame.getAttribute('aria-hidden')).toBe('true');
-    expect(frame.getAttribute('tabindex')).toBe('-1');
+    expect(frame?.style.width).toBe('0px');
+    expect(frame?.getAttribute('aria-hidden')).toBe('true');
+    expect(frame?.getAttribute('tabindex')).toBe('-1');
     // challenge.js resolves URLs against the frame's location, so it can't be about:blank
-    expect(frame.src).toBe(`${siteUrl}/_fs-ch-1T1wmsGaOgGaSxcX/challenge.js`);
-    expect(frame.contentDocument.querySelector('script').src).toBe(
+    expect(frame?.src).toBe(`${siteUrl}/_fs-ch-1T1wmsGaOgGaSxcX/challenge.js`);
+    expect(frame?.contentDocument?.querySelector('script')?.src).toBe(
       `${siteUrl}/_fs-ch-1T1wmsGaOgGaSxcX/challenge.js`,
     );
     expect(document.querySelector('.fastly-challenge')).toBeNull();
     expect(document.querySelector('script[src*="/_fs-ch-"]')).toBeNull();
     // the script's source, as the browser rendered it, mustn't show behind a CAPTCHA
-    expect(frame.contentDocument.querySelector('pre')).toBeNull();
-    expect([...frame.contentDocument.body.children]).toEqual([frameContainer(frame)]);
+    expect(frame?.contentDocument?.querySelector('pre')).toBeNull();
+    expect(Array.from(frame?.contentDocument?.body.children ?? [])).toEqual([
+      frameContainer(frame),
+    ]);
 
-    frameContainer(frame).setAttribute('data-challenge-status', 'complete');
+    required(frameContainer(frame)).setAttribute('data-challenge-status', 'complete');
     await expect(pending).resolves.toHaveProperty('status', 201);
   });
 
@@ -186,7 +189,7 @@ describe('fetchWithEdgeChallenge', () => {
 
     await fetchWithEdgeChallenge(`${siteUrl}/members/api/send-magic-link/`, { method: 'POST' });
 
-    expect(challenges.frames[0].src).toBe(`${siteUrl}/_fs-ch-OtherToken_123/challenge.js`);
+    expect(challenges.frames[0]?.src).toBe(`${siteUrl}/_fs-ch-OtherToken_123/challenge.js`);
   });
 
   test('a later challenge on the same page runs in a fresh frame', async () => {
@@ -209,7 +212,7 @@ describe('fetchWithEdgeChallenge', () => {
   });
 
   test('ignores progress reported on other attributes', async () => {
-    challenges = { stop: loadChallengeFramesWhenAdded() };
+    challenges = { frames: [], stop: loadChallengeFramesWhenAdded() };
     vi.spyOn(window, 'fetch')
       .mockResolvedValueOnce(challengePage())
       .mockResolvedValueOnce(jsonResponse({ ok: true }));
@@ -218,13 +221,13 @@ describe('fetchWithEdgeChallenge', () => {
     });
 
     await vi.waitFor(() => expect(frameContainer()).toBeTruthy());
-    frameContainer().setAttribute('data-status', 'complete');
+    required(frameContainer()).setAttribute('data-status', 'complete');
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
     expect(window.fetch).toHaveBeenCalledTimes(1);
 
-    frameContainer().setAttribute('data-challenge-status', 'complete');
+    required(frameContainer()).setAttribute('data-challenge-status', 'complete');
     await expect(pending).resolves.toHaveProperty('status', 201);
   });
 
@@ -283,12 +286,12 @@ describe('challenge frame failures', () => {
       value: { URL: 'about:blank' },
       configurable: true,
     });
-    frame.dispatchEvent(new Event('load'));
-    delete frame.contentDocument;
+    required(frame).dispatchEvent(new Event('load'));
+    Reflect.deleteProperty(required(frame), 'contentDocument');
     expect(challengeFrame()).toBe(frame);
 
-    loadFrame(frame);
-    frameContainer(frame).setAttribute('data-challenge-status', 'complete');
+    loadFrame(required(frame));
+    required(frameContainer(frame)).setAttribute('data-challenge-status', 'complete');
     await expect(result).resolves.toBeUndefined();
   });
 
@@ -298,7 +301,7 @@ describe('challenge frame failures', () => {
 
     // e.g. the browser's own error page after the frame failed to load
     Object.defineProperty(frame, 'contentDocument', { value: null });
-    frame.dispatchEvent(new Event('load'));
+    required(frame).dispatchEvent(new Event('load'));
 
     await expect(result).rejects.toBeInstanceOf(EdgeChallengeError);
     expect(challengeFrame()).toBeNull();
@@ -307,9 +310,11 @@ describe('challenge frame failures', () => {
   test('fails when the challenge script fails to load', async () => {
     const result = solveEdgeChallenge();
     const frame = await waitForChallengeFrame();
-    loadFrame(frame);
+    loadFrame(required(frame));
 
-    frame.contentDocument.querySelector('script').dispatchEvent(new Event('error'));
+    required(required(required(frame).contentDocument).querySelector('script')).dispatchEvent(
+      new Event('error'),
+    );
 
     await expect(result).rejects.toBeInstanceOf(EdgeChallengeError);
     expect(challengeFrame()).toBeNull();
@@ -331,7 +336,7 @@ describe('challenge frame failures', () => {
 });
 
 describe('challenge timeout', () => {
-  let stopLoadingFrames;
+  let stopLoadingFrames: () => void;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -362,7 +367,7 @@ describe('challenge timeout', () => {
       });
 
     await vi.advanceTimersByTimeAsync(30 * 1000);
-    frameContainer().setAttribute('data-challenge-status', 'captcha_prompted');
+    required(frameContainer()).setAttribute('data-challenge-status', 'captcha_prompted');
     await vi.advanceTimersByTimeAsync(60 * 1000);
     expect(settled).toBe(false);
 
@@ -374,16 +379,16 @@ describe('challenge timeout', () => {
     const result = solveEdgeChallenge();
     await vi.advanceTimersByTimeAsync(0);
 
-    frameContainer().setAttribute('data-challenge-status', 'captcha_prompted');
+    required(frameContainer()).setAttribute('data-challenge-status', 'captcha_prompted');
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(challengeFrame().style.width).toBe('100%');
-    expect(challengeFrame().style.height).toBe('100%');
-    expect(challengeFrame().hasAttribute('aria-hidden')).toBe(false);
-    expect(challengeFrame().hasAttribute('tabindex')).toBe(false);
-    expect(challengeFrame().title).toBe('Security verification');
+    expect(challengeFrame()?.style.width).toBe('100%');
+    expect(challengeFrame()?.style.height).toBe('100%');
+    expect(challengeFrame()?.hasAttribute('aria-hidden')).toBe(false);
+    expect(challengeFrame()?.hasAttribute('tabindex')).toBe(false);
+    expect(challengeFrame()?.title).toBe('Security verification');
 
-    frameContainer().setAttribute('data-challenge-status', 'complete');
+    required(frameContainer()).setAttribute('data-challenge-status', 'complete');
     await expect(result).resolves.toBeUndefined();
   });
 
@@ -391,27 +396,27 @@ describe('challenge timeout', () => {
     const result = solveEdgeChallenge();
     await vi.advanceTimersByTimeAsync(0);
 
-    frameContainer().setAttribute('data-challenge-status', 'captcha_prompted');
+    required(frameContainer()).setAttribute('data-challenge-status', 'captcha_prompted');
     await vi.advanceTimersByTimeAsync(0);
 
-    const close = challengeFrame().contentDocument.querySelector('button');
-    expect(close.getAttribute('aria-label')).toBe('Close');
-    close.click();
+    const close = required(required(challengeFrame()).contentDocument).querySelector('button');
+    expect(close?.getAttribute('aria-label')).toBe('Close');
+    required(close).click();
 
     await expect(result).rejects.toBeInstanceOf(EdgeChallengeError);
     expect(challengeFrame()).toBeNull();
   });
 
   test.each([
-    ['the CAPTCHA', () => challengeFrame().contentDocument],
+    ['the CAPTCHA', () => required(challengeFrame()).contentDocument],
     ['the page', () => document],
   ])('Escape in %s closes a CAPTCHA', async (_, target) => {
     const result = solveEdgeChallenge();
     await vi.advanceTimersByTimeAsync(0);
 
-    frameContainer().setAttribute('data-challenge-status', 'captcha_prompted');
+    required(frameContainer()).setAttribute('data-challenge-status', 'captcha_prompted');
     await vi.advanceTimersByTimeAsync(0);
-    target().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    required(target()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
     await expect(result).rejects.toBeInstanceOf(EdgeChallengeError);
     expect(challengeFrame()).toBeNull();
@@ -424,7 +429,7 @@ describe('challenge timeout', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(challengeFrame()).toBeTruthy();
 
-    frameContainer().setAttribute('data-challenge-status', 'complete');
+    required(frameContainer()).setAttribute('data-challenge-status', 'complete');
     await expect(result).resolves.toBeUndefined();
   });
 
@@ -433,9 +438,9 @@ describe('challenge timeout', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     const container = frameContainer();
-    container.setAttribute('data-challenge-status', 'captcha_prompted');
+    required(container).setAttribute('data-challenge-status', 'captcha_prompted');
     await vi.advanceTimersByTimeAsync(90 * 1000);
-    container.setAttribute('data-challenge-status', 'complete');
+    required(container).setAttribute('data-challenge-status', 'complete');
 
     await expect(result).resolves.toBeUndefined();
   });
