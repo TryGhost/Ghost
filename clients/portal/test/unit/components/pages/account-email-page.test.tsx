@@ -1,3 +1,5 @@
+import type { ContextOverrides } from '../../../utils/test-utils';
+import { required } from '../../../utils/assertions';
 import {
   getSiteData,
   getNewslettersData,
@@ -6,7 +8,7 @@ import {
 import { render, fireEvent } from '../../../utils/test-utils';
 import AccountEmailPage from '../../../../src/components/pages/account-email-page';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, context, ...utils } = render(<AccountEmailPage />, {
     overrideContext: {
       ...overrides,
@@ -24,7 +26,9 @@ const setup = (overrides) => {
   };
 };
 
-const getEmailPreferenceToggles = ({ queryAllByTestId }) => {
+const getEmailPreferenceToggles = ({
+  queryAllByTestId,
+}: Pick<ReturnType<typeof setup>, 'queryAllByTestId'>) => {
   return [...queryAllByTestId('newsletter-toggle'), ...queryAllByTestId('comment-toggle')];
 };
 
@@ -33,7 +37,6 @@ describe('Account Email Page', () => {
     const newsletterData = getNewslettersData({ numOfNewsletters: 2 });
     const siteData = getSiteData({
       newsletters: newsletterData,
-      member: getMemberData({ newsletters: newsletterData }),
     });
     const { unsubscribeAllBtn, queryAllByTestId, getByText } = setup({ site: siteData });
     const unsubscribeBtns = getEmailPreferenceToggles({ queryAllByTestId });
@@ -128,13 +131,13 @@ describe('Account Email Page', () => {
     // each newsletter should have the checked class (this is how we know they're enabled/subscribed to)
     expect(newsletter1Checkbox).toBeChecked();
     const subscriptionToggles = getAllByTestId('switch-input');
-    fireEvent.click(subscriptionToggles[0]);
+    fireEvent.click(required(subscriptionToggles[0]));
     expect(mockDoActionFn).toHaveBeenCalledWith('updateNewsletterPreference', {
-      newsletters: [{ id: newsletterData[1].id }],
+      newsletters: [{ id: required(newsletterData[1]).id }],
     });
-    fireEvent.click(subscriptionToggles[0]);
+    fireEvent.click(required(subscriptionToggles[0]));
     expect(mockDoActionFn).toHaveBeenCalledWith('updateNewsletterPreference', {
-      newsletters: [{ id: newsletterData[1].id }, { id: newsletterData[0].id }],
+      newsletters: [{ id: required(newsletterData[1]).id }, { id: required(newsletterData[0]).id }],
     });
   });
 
@@ -150,7 +153,7 @@ describe('Account Email Page', () => {
       getAllByTestId: getA,
       unmount,
     } = setup({ site: siteData, member: memberOff });
-    fireEvent.click(getA('switch-input')[0]);
+    fireEvent.click(required(getA('switch-input')[0]));
     expect(mockA).toHaveBeenCalledWith('updateNewsletterPreference', {
       enableCommentNotifications: true,
       successMessage: 'Comment preferences updated.',
@@ -162,7 +165,7 @@ describe('Account Email Page', () => {
       site: siteData,
       member: memberOn,
     });
-    fireEvent.click(getB('switch-input')[0]);
+    fireEvent.click(required(getB('switch-input')[0]));
     expect(mockB).toHaveBeenCalledWith('updateNewsletterPreference', {
       enableCommentNotifications: false,
       successMessage: 'Comment preferences updated.',
@@ -178,7 +181,7 @@ describe('Account Email Page', () => {
       site: siteData,
       member: getMemberData({
         newsletters: newsletterData,
-        email_suppressions: { suppressed: false },
+        email_suppression: { suppressed: false, info: null },
       }),
     });
     expect(getByText('Not receiving emails?')).toBeInTheDocument();
@@ -199,7 +202,6 @@ describe('Account Email Page', () => {
     const siteData = getSiteData({
       newsletters: newsletterData,
       editorDefaultEmailRecipients: 'disabled',
-      member: getMemberData({ newsletters: newsletterData }),
     });
 
     const { queryAllByTestId, getByText } = setup({ site: siteData });
@@ -208,7 +210,7 @@ describe('Account Email Page', () => {
     expect(getByText('Email preferences')).toBeInTheDocument();
 
     expect(unsubscribeBtns).toHaveLength(1);
-    expect(unsubscribeBtns[0].textContent).toContain(
+    expect(unsubscribeBtns[0]?.textContent).toContain(
       'Get notified when someone replies to your comment',
     );
   });
@@ -218,7 +220,6 @@ describe('Account Email Page', () => {
     const siteData = getSiteData({
       newsletters: newsletterData,
       editorDefaultEmailRecipients: 'visibility',
-      member: getMemberData({ newsletters: newsletterData }),
     });
     const { queryAllByTestId } = setup({ site: siteData });
     const unsubscribeBtns = getEmailPreferenceToggles({ queryAllByTestId });
@@ -230,7 +231,6 @@ describe('Account Email Page', () => {
     const siteData = getSiteData({
       newsletters: newsletterData,
       editorDefaultEmailRecipients: 'filter',
-      member: getMemberData({ newsletters: newsletterData }),
     });
     const { queryAllByTestId } = setup({ site: siteData });
     const unsubscribeBtns = getEmailPreferenceToggles({ queryAllByTestId });
@@ -251,19 +251,19 @@ describe('Account Email Page', () => {
     expect(newsletterRows[0]).toHaveAttribute('role', 'button');
     expect(newsletterRows[0]).toHaveAttribute('tabindex', '0');
 
-    fireEvent.keyDown(newsletterRows[0], { key: 'Enter' });
+    fireEvent.keyDown(required(newsletterRows[0]), { key: 'Enter' });
     expect(mockDoActionFn).toHaveBeenCalledWith('updateNewsletterPreference', {
-      newsletters: [{ id: newsletterData[1].id }],
+      newsletters: [{ id: required(newsletterData[1]).id }],
     });
 
     mockDoActionFn.mockClear();
-    fireEvent.keyDown(newsletterRows[0], { key: ' ' });
+    fireEvent.keyDown(required(newsletterRows[0]), { key: ' ' });
     expect(mockDoActionFn).toHaveBeenCalledWith('updateNewsletterPreference', {
-      newsletters: [{ id: newsletterData[1].id }, { id: newsletterData[0].id }],
+      newsletters: [{ id: required(newsletterData[1]).id }, { id: required(newsletterData[0]).id }],
     });
 
     mockDoActionFn.mockClear();
-    fireEvent.keyDown(newsletterRows[0], { key: 'Escape' });
+    fireEvent.keyDown(required(newsletterRows[0]), { key: 'Escape' });
     expect(mockDoActionFn).not.toHaveBeenCalled();
   });
 
@@ -278,9 +278,9 @@ describe('Account Email Page', () => {
     });
 
     const newsletterRows = getAllByTestId('newsletter-toggle');
-    fireEvent.click(newsletterRows[0]);
+    fireEvent.click(required(newsletterRows[0]));
     expect(mockDoActionFn).toHaveBeenCalledWith('updateNewsletterPreference', {
-      newsletters: [{ id: newsletterData[1].id }],
+      newsletters: [{ id: required(newsletterData[1]).id }],
     });
   });
 
@@ -295,13 +295,15 @@ describe('Account Email Page', () => {
     });
 
     const switches = getAllByTestId('switch-input');
-    fireEvent.click(switches[0]);
+    fireEvent.click(required(switches[0]));
 
     const updateCalls = mockDoActionFn.mock.calls.filter(
       (call) => call[0] === 'updateNewsletterPreference',
     );
     expect(updateCalls).toHaveLength(1);
-    expect(updateCalls[0][1]).toEqual({ newsletters: [{ id: newsletterData[1].id }] });
+    expect(updateCalls[0]?.[1]).toEqual({
+      newsletters: [{ id: required(newsletterData[1]).id }],
+    });
   });
 
   test('comments row is keyboard-activatable', async () => {
@@ -324,7 +326,7 @@ describe('Account Email Page', () => {
     const siteData = getSiteData({ newsletters: newsletterData });
     // Only the first newsletter is subscribed; comments are off by default.
     const member = {
-      ...getMemberData({ newsletters: [newsletterData[0]] }),
+      ...getMemberData({ newsletters: [required(newsletterData[0])] }),
       enable_comment_notifications: false,
     };
     const { getAllByTestId, getByTestId } = setup({ site: siteData, member });
