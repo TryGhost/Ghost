@@ -1,9 +1,68 @@
-const { finalize } = require('../../lib/email-rendering/finalize');
-const errors = require('@tryghost/errors');
-const { MESSAGES } = require('./constants');
-const { wrapReplacementStrings } = require('@tryghost/kg-default-nodes').utils.replacementStrings;
-const linkReplacer = require('../../lib/link-replacer');
-const emailDesign = require('../../lib/email-rendering/email-design');
+import { finalize } from '../../lib/email-rendering/finalize';
+import { IncorrectUsageError } from '@tryghost/errors';
+import Handlebars from 'handlebars';
+import { utils } from '@tryghost/kg-default-nodes';
+import { replace as replaceLinks } from '../../lib/link-replacer';
+import * as emailDesign from '../../lib/email-rendering/email-design';
+import { MESSAGES } from './constants';
+
+const { wrapReplacementStrings } = utils.replacementStrings;
+
+type TemplateName =
+  | 'baseStyles'
+  | 'contentStyles'
+  | 'cardStyles'
+  | 'styles'
+  | 'emailWrapper'
+  | 'wrapper';
+type Member = { name?: string | null; email?: string; uuid?: string };
+type SiteSettings = {
+  title: string;
+  url: string;
+  accentColor?: string;
+  iconUrl?: string | null;
+  locale?: string;
+};
+type Translate = (key: string, options?: object) => string;
+type Dependencies = {
+  t: Translate;
+  dir?: (locale: string) => string;
+  labs: object;
+  urlUtils: { transformReadyToAbsolute: (lexical: string) => string };
+  linkTracking: {
+    addAutomationTrackingToUrl: (
+      url: URL,
+      revisionId: string,
+      stepId: string,
+      uuid: string,
+    ) => Promise<URL>;
+  };
+  registerHelpers: (handlebars: typeof Handlebars, labs: object, t: Translate) => void;
+  renderLexical: (lexical: string, options: { target: 'email'; design: object }) => Promise<string>;
+  readTemplate: (name: TemplateName) => string;
+};
+type RenderOptions = {
+  lexical: string;
+  subject: string;
+  designSettings?: Record<string, unknown> | null;
+  siteSettings: SiteSettings;
+  getUnsubscribeUrl?: (memberUuid: string | undefined) => string;
+  trackClicks?: boolean;
+  automationActionRevisionId?: string | null;
+};
+type Recipient = { member: Member; automationRunStepId?: string | null };
+type ReplacementDefinition = {
+  id: string;
+  token: RegExp;
+  getValue: (recipient: Recipient) => string;
+  trusted: boolean;
+};
+type RenderedTemplate = {
+  html: string;
+  text: string;
+  subject: string;
+  replacementDefinitions: ReplacementDefinition[];
+};
 
 const REPLACEMENT_REGEX = /%%\{(\w+?)(?:,? *"(.*?)")?\}%%/g;
 const UNMATCHED_TOKEN_REGEX = /%%\{.*?\}%%/g;
@@ -20,30 +79,7 @@ const STEP_ID_MARKER = '--step-id--';
 const UUID_PARAM_REGEX = new RegExp(`([?&])m=${UUID_MARKER}(?=&|$)`);
 const STEP_ID_PARAM_REGEX = new RegExp(`([?&])step=${STEP_ID_MARKER}(?=&|$)`);
 
-/**
- * @typedef {object} Recipient
- * @prop {{name?: string | null, email?: string, uuid?: string}} member
- * @prop {string | null} [automationRunStepId]
- */
-
-/**
- * @typedef {object} ReplacementDefinition
- * @prop {string} id - The placeholder `%%{<id>}%%` in the rendered template
- * @prop {RegExp} token - Matches every occurrence of the placeholder
- * @prop {(recipient: Recipient) => string} getValue
- * @prop {boolean} trusted - Server-generated values that are inserted into the HTML unescaped
- */
-
-/**
- * @typedef {object} RenderedTemplate
- * @prop {string} html
- * @prop {string} text
- * @prop {string} subject
- * @prop {ReplacementDefinition[]} replacementDefinitions
- */
-
-/** @type {Record<string, (recipient: Recipient) => string | null | undefined>} */
-const MEMBER_VALUES = {
+const MEMBER_VALUES: Record<string, (recipient: Recipient) => string | null | undefined> = {
   first_name: ({ member }) => {
     const name = member.name?.trim();
     if (!name) {
@@ -67,24 +103,14 @@ const CODE_WRAPPED_TOKEN_REGEX = new RegExp(
   'g',
 );
 
-class MemberWelcomeEmailRenderer {
-  #wrapperTemplate;
-  #dir;
-  #urlUtils;
-  #linkTracking;
-  #renderLexical;
+export class MemberWelcomeEmailRenderer {
+  Handlebars: typeof Handlebars;
+  #wrapperTemplate: Handlebars.TemplateDelegate;
+  #dir: Dependencies['dir'];
+  #urlUtils: Dependencies['urlUtils'];
+  #linkTracking: Dependencies['linkTracking'];
+  #renderLexical: Dependencies['renderLexical'];
 
-  /**
-   * @param {object} deps
-   * @param {(key: string, options?: object) => string} deps.t
-   * @param {(locale: string) => string} [deps.dir]
-   * @param {object} deps.labs
-   * @param {object} deps.urlUtils
-   * @param {{addAutomationTrackingToUrl: (url: URL, automationActionRevisionId: string, automationRunStepId: string, memberUuid: string) => Promise<URL>}} deps.linkTracking - Called with placeholder markers for the step ID and member UUID
-   * @param {(handlebars: object, labs: object, t: Function) => void} deps.registerHelpers
-   * @param {(lexical: string, options: {target: 'email', design: object}) => Promise<string>} deps.renderLexical
-   * @param {(name: 'baseStyles' | 'contentStyles' | 'cardStyles' | 'styles' | 'emailWrapper' | 'wrapper') => string} deps.readTemplate
-   */
   constructor({
     t,
     dir,
@@ -94,14 +120,21 @@ class MemberWelcomeEmailRenderer {
     registerHelpers,
     renderLexical,
     readTemplate,
-  }) {
+  }: Dependencies) {
     this.#dir = dir;
     this.#urlUtils = urlUtils;
     this.#linkTracking = linkTracking;
     this.#renderLexical = renderLexical;
-    this.Handlebars = require('handlebars').create();
+    this.Handlebars = Handlebars.create();
     registerHelpers(this.Handlebars, labs, t);
-    for (const partial of ['baseStyles', 'contentStyles', 'cardStyles', 'styles', 'emailWrapper']) {
+    const partials = [
+      'baseStyles',
+      'contentStyles',
+      'cardStyles',
+      'styles',
+      'emailWrapper',
+    ] as const;
+    for (const partial of partials) {
       this.Handlebars.registerPartial(partial, readTemplate(partial));
     }
     this.#wrapperTemplate = this.Handlebars.compile(readTemplate('wrapper'));
@@ -111,15 +144,22 @@ class MemberWelcomeEmailRenderer {
    * Resolves the tokens authors write in content and subjects. Site tokens become their values,
    * member tokens become `%%{<id>}%%` placeholders, and unknown tokens are removed.
    * Supports fallback values: {first_name, "friend"} renders "friend" if name is empty
-   * @param {object} options
-   * @param {string} options.text - The text to process (content body or subject line)
-   * @param {{title: string, url: string}} options.siteSettings
-   * @param {(property: string, fallback: string | undefined) => string} options.placeholderFor - Returns the placeholder id for a member token
-   * @param {boolean} [options.escapeHtml=false] - Whether to HTML-escape site values
-   * @returns {string}
    */
-  #resolveTokens({ text, siteSettings, placeholderFor, escapeHtml = false }) {
-    const siteValues = { site_title: siteSettings.title, site_url: siteSettings.url };
+  #resolveTokens({
+    text,
+    siteSettings,
+    placeholderFor,
+    escapeHtml = false,
+  }: {
+    text: string;
+    siteSettings: SiteSettings;
+    placeholderFor: (property: string, fallback: string | undefined) => string;
+    escapeHtml?: boolean;
+  }): string {
+    const siteValues: Record<string, string> = {
+      site_title: siteSettings.title,
+      site_url: siteSettings.url,
+    };
 
     const processed = wrapReplacementStrings(text).replace(
       REPLACEMENT_REGEX,
@@ -143,15 +183,6 @@ class MemberWelcomeEmailRenderer {
   /**
    * Renders a member welcome email as a template that every recipient can share. Member values
    * stay as `%%{<id>}%%` placeholders; `personalize` fills them in for one recipient.
-   * @param {Object} options
-   * @param {string} options.lexical - Lexical JSON string to render
-   * @param {string} options.subject - Email subject (may contain template variables)
-   * @param {undefined | null | Object} options.designSettings - Email design settings loaded from the database
-   * @param {Object} options.siteSettings - Site settings (title, url, accentColor)
-   * @param {(memberUuid: string) => string} [options.getUnsubscribeUrl] - When set, the footer shows an "Unsubscribe from these emails" link instead of "Manage your preferences", and the email carries a List-Unsubscribe value
-   * @param {boolean} [options.trackClicks] - Tracked links carry the recipient's member UUID and run step ID, so the caller passes true only when every recipient has both
-   * @param {string | null} [options.automationActionRevisionId]
-   * @returns {Promise<RenderedTemplate>}
    */
   async render({
     lexical,
@@ -161,7 +192,7 @@ class MemberWelcomeEmailRenderer {
     getUnsubscribeUrl,
     trackClicks = false,
     automationActionRevisionId = null,
-  }) {
+  }: RenderOptions): Promise<RenderedTemplate> {
     designSettings = designSettings || {};
 
     const design = emailDesign.getEmailDesign({
@@ -185,9 +216,9 @@ class MemberWelcomeEmailRenderer {
       const absoluteLexical = this.#urlUtils.transformReadyToAbsolute(lexical);
       content = await this.#renderLexical(absoluteLexical, { target: 'email', design });
     } catch (err) {
-      throw new errors.IncorrectUsageError({
+      throw new IncorrectUsageError({
         message: MESSAGES.INVALID_LEXICAL_STRUCTURE,
-        context: err.message,
+        context: err instanceof Error ? err.message : undefined,
       });
     }
 
@@ -195,8 +226,8 @@ class MemberWelcomeEmailRenderer {
     content = content.replace(CODE_WRAPPED_TOKEN_REGEX, '$1');
 
     // A token with a fallback gets its own placeholder, whose value applies the fallback.
-    /** @type {Map<string, (recipient: Recipient) => string>} */
-    const getters = new Map();
+
+    const getters = new Map<string, (recipient: Recipient) => string>();
     for (const [id, getValue] of Object.entries(MEMBER_VALUES)) {
       getters.set(id, (recipient) => getValue(recipient) || '');
     }
@@ -204,9 +235,9 @@ class MemberWelcomeEmailRenderer {
     if (getUnsubscribeUrl) {
       getters.set('unsubscribe_url', (recipient) => getUnsubscribeUrl(recipient.member.uuid));
     }
-    /** @type {Map<string, string>} */
-    const fallbackIds = new Map();
-    const placeholderFor = (property, fallback) => {
+
+    const fallbackIds = new Map<string, string>();
+    const placeholderFor = (property: string, fallback: string | undefined) => {
       if (!fallback) {
         return property;
       }
@@ -234,7 +265,7 @@ class MemberWelcomeEmailRenderer {
 
     // Resolve relative links, including Ghost Portal routes such as #/portal/signup,
     // while preserving document-local anchors such as #section.
-    const contentWithAbsoluteLinks = await linkReplacer.replace(
+    const contentWithAbsoluteLinks = await replaceLinks(
       contentWithPlaceholders,
       async (url, originalPath) => {
         const isDocumentAnchor = originalPath.startsWith('#') && !originalPath.startsWith('#/');
@@ -318,8 +349,8 @@ class MemberWelcomeEmailRenderer {
         ([, id]) => id,
       ),
     );
-    /** @type {ReplacementDefinition[]} */
-    const replacementDefinitions = [...getters]
+
+    const replacementDefinitions: ReplacementDefinition[] = [...getters]
       .filter(([id]) => usedIds.has(id))
       .map(([id, getValue]) => ({
         id,
@@ -349,13 +380,12 @@ class MemberWelcomeEmailRenderer {
    * recipient variables: one pass over each string, so an inserted value is never scanned
    * again. Values that aren't trusted are HTML-escaped in the HTML body only, with Handlebars'
    * escapeExpression, as newsletters escape their `_html` recipient variables.
-   * @param {RenderedTemplate} rendered
-   * @param {Recipient} recipient
-   * @returns {{html: string, text: string, subject: string, listUnsubscribe: string | undefined}}
    */
-  personalize({ html, text, subject, replacementDefinitions }, recipient) {
-    /** @type {Map<string, {value: string, htmlValue: string}>} */
-    const values = new Map();
+  personalize(
+    { html, text, subject, replacementDefinitions }: RenderedTemplate,
+    recipient: Recipient,
+  ) {
+    const values = new Map<string, { value: string; htmlValue: string }>();
     for (const definition of replacementDefinitions) {
       const value = definition.getValue(recipient);
       values.set(definition.id, {
@@ -363,7 +393,7 @@ class MemberWelcomeEmailRenderer {
         htmlValue: definition.trusted ? value : this.Handlebars.Utils.escapeExpression(value),
       });
     }
-    const fill = (str, key) =>
+    const fill = (str: string, key: 'value' | 'htmlValue') =>
       str.replace(PLACEHOLDER_REGEX, (match, id) => values.get(id)?.[key] ?? match);
     return {
       html: fill(html, 'htmlValue'),
@@ -373,5 +403,3 @@ class MemberWelcomeEmailRenderer {
     };
   }
 }
-
-module.exports = MemberWelcomeEmailRenderer;

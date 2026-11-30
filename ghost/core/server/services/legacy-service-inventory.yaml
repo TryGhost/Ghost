@@ -1895,7 +1895,7 @@ services:
           - core/server/services/email-service/email-service-wrapper.js
           - core/server/services/email-analytics/index.ts
           - core/server/services/jobs-service/register-job-handlers.ts
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
           - core/server/api/endpoints/utils/serializers/output/emails.js
         tests:
           - test/unit/server/services/email-service/email-service-wrapper.test.js
@@ -1951,7 +1951,7 @@ services:
           - core/server/services/email-analytics/index.ts
           - core/server/services/email-suppression-list/mailgun-email-suppression-list.js
           - core/server/services/members-events/last-seen-at-updater.js
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
         tests:
           - test/integration/services/email-service/atomic-publish.test.ts
           - test/e2e-api/admin/email-previews.test.js
@@ -3372,7 +3372,7 @@ services:
       sources:
         - core/server/services/link-tracking/index.js
         - core/server/services/link-tracking/link-click-tracking-service.js
-        - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+        - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
         - core/boot.js
         - test/unit/server/services/link-tracking/index.test.ts
       dependencies:
@@ -3396,7 +3396,7 @@ services:
           - core/server/services/link-tracking/link-click-repository.js
           - core/server/services/link-tracking/link-click-tracking-service.js
           - core/server/services/link-tracking/post-link-repository.js
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
     entryPoints:
       - link-tracking/index.js
     notes: >-
@@ -3440,7 +3440,7 @@ services:
           - core/server/services/automations/automations-api.ts
           - core/server/services/automations/database-automations-repository.ts
           - core/server/lib/request-external.js
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
           - core/boot.js
         tests:
           - test/unit/server/services/link-tracking/index.test.ts
@@ -3458,7 +3458,7 @@ services:
         sources:
           - core/server/services/email-service/email-service-wrapper.js
           - core/server/services/email-service/email-renderer.js
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
           - core/server/api/endpoints/links.js
           - core/server/web/api/endpoints/admin/routes.js
           - core/frontend/web/routers/link-redirects.js
@@ -3487,7 +3487,7 @@ services:
           - core/server/services/link-tracking/link-click-tracking-service.js
           - core/server/services/link-redirection/index.ts
           - core/server/services/email-service/email-service-wrapper.js
-          - core/server/services/member-welcome-emails/member-welcome-email-renderer.js
+          - core/server/services/member-welcome-emails/member-welcome-email-renderer.ts
         tests:
           - test/unit/server/services/link-tracking/index.test.ts
           - test/integration/services/email-service/batch-sending.test.js
