@@ -123,12 +123,6 @@ export function useModalOpen<P extends OpenProps>(
 /** The container for a Radix `Portal`: the overlay inside a hosted dialog, else the default. */
 export const usePortalContainer = () => React.useContext(PortalContainerContext);
 
-/**
- * Transparent so Admin's tint shows through, but still there so a press beside the dialog closes
- * it. A style rather than a class, to override the backdrop's colour in either theme.
- */
-const HOSTED_BACKDROP_STYLE: React.CSSProperties = { background: 'transparent' };
-
 interface Placement {
   open: boolean | undefined;
   container: HTMLElement | undefined;
@@ -223,7 +217,11 @@ interface HostedModal<T extends HTMLElement> {
   /** Whether the safe area is set where it renders. */
   inApp: boolean;
   modal: boolean;
-  backdropStyle: React.CSSProperties | undefined;
+  /**
+   * Whether the backdrop paints its tint. In the overlay Admin paints it, and the backdrop stays
+   * only so a press beside the dialog closes it.
+   */
+  tinted: boolean;
   contentRef: React.RefCallback<T>;
   /** Wraps the content, so what it portals renders in the overlay too. */
   withPortalContainer: (children: React.ReactNode) => React.ReactNode;
@@ -259,7 +257,7 @@ export function useHostedModal<T extends HTMLElement>(
     portalContainer,
     inApp: hasSafeArea(portalContainer),
     modal,
-    backdropStyle: host ? HOSTED_BACKDROP_STYLE : undefined,
+    tinted: !host,
     contentRef,
     withPortalContainer,
   };

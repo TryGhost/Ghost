@@ -7,6 +7,7 @@ import {
   AppOverlayContext,
   type AppOverlayHold,
   type AppOverlayTint,
+  overlayTint,
 } from '../../../../src/lib/app-overlay';
 import ShadeApp from '../../../../src/shade-app';
 import {
@@ -129,7 +130,10 @@ describe('a dialog in an app’s overlay', () => {
     const dialog = await screen.findByTestId('dialog');
     expect(fake.container.contains(dialog)).toBe(true);
     const backdrop = fake.container.querySelector<HTMLElement>('[data-state="open"].fixed.inset-0');
-    expect(backdrop?.style.background).toBe('transparent');
+    expect(backdrop).toBeTruthy();
+    for (const tint of overlayTint('dialog').split(' ')) {
+      expect(backdrop!.classList.contains(tint)).toBe(false);
+    }
     expect(fake.holds.length).toBe(1);
     expect(fake.holds[0].tint).toBe('dialog');
     expect(fake.holds[0].element).toBe(dialog);
