@@ -21,6 +21,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
 } from '@tryghost/shade/components';
 import { Container } from '@tryghost/shade/primitives';
 import { holdSlides, slideOffset } from './app-page-frame.held-slides';
@@ -63,6 +68,7 @@ export interface TestAppHooks {
   scrollsSideways(): boolean;
   bodyStyle(): TestAppBodyStyle;
   scrollbarWidth(): number;
+  activeId(): string | null;
 }
 
 declare global {
@@ -127,6 +133,7 @@ const hooks: TestAppHooks = {
     return { overflow, marginRight, paddingRight };
   },
   scrollbarWidth: () => window.innerWidth - document.documentElement.clientWidth,
+  activeId: () => document.activeElement?.id || null,
 };
 (window as unknown as { __app: TestAppHooks }).__app = hooks;
 
@@ -153,6 +160,24 @@ void connect().then((ghost) => {
             </DialogContent>
           </Dialog>
           <div className="flex gap-2">
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button id="open-left-sheet">Filters</Button>
+              </SheetTrigger>
+              <SheetContent side="left">
+                <SheetTitle>Filters</SheetTitle>
+                <SheetDescription>Which episodes to show</SheetDescription>
+              </SheetContent>
+            </Sheet>
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button id="open-top-sheet">Notices</Button>
+              </SheetTrigger>
+              <SheetContent side="top">
+                <SheetTitle>Notices</SheetTitle>
+                <SheetDescription>What changed since your last visit</SheetDescription>
+              </SheetContent>
+            </Sheet>
             <Select defaultValue="weekly">
               <SelectTrigger id="open-select">
                 <SelectValue />
