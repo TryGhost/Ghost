@@ -124,7 +124,10 @@ function FeatureImage({ post }: { post: PostListItem }) {
   // here the icon just centres in the thumbnail.
   return (
     <FeatureImagePlaceholder
-      className={cn(FEATURE_IMAGE_GEOMETRY, 'p-0 group-hover:brightness-95')}
+      className={cn(
+        FEATURE_IMAGE_GEOMETRY,
+        'p-0 group-hover:brightness-95 in-data-[admin7-mobile=true]:max-sm:group-hover:brightness-100',
+      )}
     />
   );
 }
@@ -310,7 +313,9 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                                   reader would read every row's full dispatch details
                                   aloud, always. */}
                     {emailSendingState.status !== 'failed' && statusDetail && (
-                      <FadingText show={isHovered}> {statusDetail}</FadingText>
+                      <span className="in-data-[admin7-mobile=true]:max-sm:hidden">
+                        <FadingText show={isHovered}> {statusDetail}</FadingText>
+                      </span>
                     )}
                   </Text>
                 )}
@@ -349,12 +354,13 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                 className={cn(
                   'my-4 shrink-0',
                   'relative z-10',
-                  'ms-8',
+                  'ms-8 in-data-[admin7-mobile=true]:max-sm:ms-0',
                   // Below 1200px the metrics are hidden, so with avatars beside it the
                   // action needs no extra separation and the title keeps the room.
                   presenceActive && presenceActive.length > 0 && 'max-[1200px]:ms-2',
                   'text-muted-foreground hover:bg-background hover:text-foreground',
                   isHovered && 'bg-background',
+                  'in-data-[admin7-mobile=true]:max-sm:border-transparent in-data-[admin7-mobile=true]:max-sm:bg-transparent in-data-[admin7-mobile=true]:max-sm:shadow-none in-data-[admin7-mobile=true]:max-sm:hover:bg-transparent in-data-[admin7-mobile=true]:max-sm:hover:text-muted-foreground',
                 )}
                 size="icon"
                 variant={isHovered ? 'outline' : 'ghost'}
