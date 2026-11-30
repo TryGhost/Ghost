@@ -17,6 +17,13 @@ interface ListenerOptions {
     passive?: boolean;
 }
 
+interface DragDropEventMap {
+    mousedown: MouseEvent;
+    mousemove: MouseEvent;
+    mouseup: MouseEvent;
+    keydown: KeyboardEvent;
+}
+
 interface EventHandlerEntry {
     handler: (event: Event) => void;
     options?: ListenerOptions;
@@ -47,7 +54,7 @@ export class DragDropHandler {
     _dropIndicator: HTMLElement | null = null;
     _dropIndicatorTimeout?: ReturnType<typeof setTimeout>;
     _elementsWithHoverRemoved: Map<Element, string[]> | null = null;
-    _eventHandlers: Record<string, EventHandlerEntry> = {};
+    _eventHandlers: Partial<Record<keyof DragDropEventMap, EventHandlerEntry>> = {};
     _ghostContainerElement: HTMLElement | null = null;
     _rafUpdateGhostElementPosition: (time: number) => void;
     _transformedDroppables: HTMLElement[] = [];
@@ -776,7 +783,7 @@ export class DragDropHandler {
         this._removeEventListener('keydown');
     }
 
-    _addEventListener<E extends Event>(e: string, method: (event: E) => void, options?: ListenerOptions): void {
+    _addEventListener<K extends keyof DragDropEventMap>(e: K, method: (event: DragDropEventMap[K]) => void, options?: ListenerOptions): void {
         if (!this._eventHandlers[e]) {
             const handler = method.bind(this) as (event: Event) => void;
             this._eventHandlers[e] = {handler, options};
@@ -784,7 +791,7 @@ export class DragDropHandler {
         }
     }
 
-    _removeEventListener(e: string): void {
+    _removeEventListener(e: keyof DragDropEventMap): void {
         const event = this._eventHandlers[e];
         if (event) {
             document.removeEventListener(e, event.handler, event.options);
