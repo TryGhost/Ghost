@@ -1,3 +1,5 @@
+import type { SiteFixture, MemberFixture } from './utils/test-fixtures';
+import { iframeDocument, required } from './utils/assertions';
 import App from '../src/app';
 import { fireEvent, appRender, within, waitFor } from './utils/test-utils';
 import { site as FixtureSite } from './utils/test-fixtures';
@@ -5,17 +7,26 @@ import setupGhostApi from '../src/utils/api.js';
 
 const OTC_LABEL_REGEX = /Code/i;
 
-const setup = async ({ site, member = null }) => {
+const setup = async ({
+  site,
+  member = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  otcRef?: string;
+  returnOtcRef?: boolean;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
-  ghostApi.member.sendMagicLink = vi.fn(async ({ email }) => {
+  ghostApi.member.sendMagicLink = vi.fn<typeof ghostApi.member.sendMagicLink>(async ({ email }) => {
     if (email.endsWith('@test-inbox-link.example')) {
       return {
         inboxLinks: {
@@ -41,7 +52,7 @@ const setup = async ({ site, member = null }) => {
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
@@ -70,17 +81,26 @@ const setup = async ({ site, member = null }) => {
   };
 };
 
-const multiTierSetup = async ({ site, member = null }) => {
+const multiTierSetup = async ({
+  site,
+  member = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  otcRef?: string;
+  returnOtcRef?: boolean;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.getIntegrityToken = vi.fn(() => {
@@ -95,14 +115,16 @@ const multiTierSetup = async ({ site, member = null }) => {
   const freeTierDescription = site.products?.find((p) => p.type === 'free')?.description;
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
   const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
   const siteTitle = within(popupIframeDocument).queryByText(site.title);
   const freePlanTitle = within(popupIframeDocument).queryAllByText(/free$/i);
-  const freePlanDescription = within(popupIframeDocument).queryAllByText(freeTierDescription);
+  const freePlanDescription = within(popupIframeDocument).queryAllByText(
+    required(freeTierDescription),
+  );
   const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
   const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
   const fullAccessTitle = within(popupIframeDocument).queryByText('Full access');
@@ -128,7 +150,10 @@ const multiTierSetup = async ({ site, member = null }) => {
 const realLocation = window.location;
 
 // Helper function to verify OTC-enabled API calls
-const expectOTCEnabledSendMagicLinkAPICall = (ghostApi, email) => {
+const expectOTCEnabledSendMagicLinkAPICall = (
+  ghostApi: ReturnType<typeof setupGhostApi>,
+  email: string,
+) => {
   expect(ghostApi.member.sendMagicLink).toHaveBeenCalledWith({
     email,
     emailType: 'signin',
@@ -147,7 +172,7 @@ describe('Signin', () => {
       });
     });
     afterEach(() => {
-      window.location = realLocation;
+      Object.defineProperty(window, 'location', { value: realLocation, writable: true });
     });
 
     test('with default settings', async () => {
@@ -174,11 +199,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -209,11 +234,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -240,11 +265,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -257,10 +282,10 @@ describe('Signin', () => {
         site: FixtureSite.singleTier.basic,
       });
 
-      fireEvent.change(emailInput, { target: { value: 'test@test-inbox-link.example' } });
+      fireEvent.change(required(emailInput), { target: { value: 'test@test-inbox-link.example' } });
 
       expect(emailInput).toHaveValue('test@test-inbox-link.example');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const inboxLinkButton = await within(popupIframeDocument).findByRole('link', {
         name: /open proton mail/i,
@@ -274,7 +299,7 @@ describe('Signin', () => {
   });
 
   afterEach(() => {
-    window.location = realLocation;
+    Object.defineProperty(window, 'location', { value: realLocation, writable: true });
   });
 
   describe('on multi tier site', () => {
@@ -305,11 +330,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -336,11 +361,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -367,11 +392,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -382,7 +407,7 @@ describe('Signin', () => {
 
   describe('redirect parameter handling', () => {
     afterEach(() => {
-      window.location = realLocation;
+      Object.defineProperty(window, 'location', { value: realLocation, writable: true });
     });
 
     // Helper function to open location and complete signin flow
@@ -392,8 +417,8 @@ describe('Signin', () => {
         member: null, // No member to trigger signin requirement
       });
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.click(submitButton);
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.click(required(submitButton));
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -430,10 +455,13 @@ describe('Signin', () => {
       const { ghostApi } = await openLocationAndCompleteSigninFlow();
 
       // Verify redirect is not included in the sendMagicLink call
-      const lastCall =
-        ghostApi.member.sendMagicLink.mock.calls[
-          ghostApi.member.sendMagicLink.mock.calls.length - 1
-        ][0];
+      const lastCall = required(
+        required(
+          vi.mocked(ghostApi.member.sendMagicLink).mock.calls[
+            vi.mocked(ghostApi.member.sendMagicLink).mock.calls.length - 1
+          ],
+        )[0],
+      );
       expect(lastCall.redirect).toBeUndefined();
     });
   });
@@ -444,7 +472,7 @@ describe('OTC Integration Flow', () => {
 
   beforeEach(() => {
     const mockLocation = new URL('https://portal.localhost/#/portal/signin');
-    mockLocation.assign = locationAssignMock;
+    Object.assign(mockLocation, { assign: locationAssignMock });
     Object.defineProperty(window, 'location', {
       value: mockLocation,
       writable: true,
@@ -452,17 +480,27 @@ describe('OTC Integration Flow', () => {
   });
 
   afterEach(() => {
-    window.location = realLocation;
+    Object.defineProperty(window, 'location', { value: realLocation, writable: true });
     vi.restoreAllMocks();
     locationAssignMock.mockReset();
   });
 
-  const setupOTCFlow = async ({ site, otcRef = 'test-otc-ref-123', returnOtcRef = true }) => {
+  const setupOTCFlow = async ({
+    site,
+    otcRef = 'test-otc-ref-123',
+    returnOtcRef = true,
+  }: {
+    site: SiteFixture;
+    member?: MemberFixture | null;
+    otcRef?: string;
+    returnOtcRef?: boolean;
+  }) => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
     ghostApi.init = vi.fn(() => {
       return Promise.resolve({
         site,
         member: null,
+        offers: [],
       });
     });
 
@@ -487,7 +525,7 @@ describe('OTC Integration Flow', () => {
 
     await utils.findByTitle(/portal-trigger/i);
     const popupFrame = utils.queryByTitle(/portal-popup/i);
-    const popupIframeDocument = popupFrame.contentDocument;
+    const popupIframeDocument = iframeDocument(popupFrame);
 
     return {
       ghostApi,
@@ -497,7 +535,7 @@ describe('OTC Integration Flow', () => {
     };
   };
 
-  const submitSigninForm = async (popupIframeDocument, email = 'jamie@example.com') => {
+  const submitSigninForm = async (popupIframeDocument: Document, email = 'jamie@example.com') => {
     const emailInput = within(popupIframeDocument).getByLabelText(/email/i);
     const submitButton = within(popupIframeDocument).getByRole('button', { name: 'Continue' });
 
@@ -508,7 +546,7 @@ describe('OTC Integration Flow', () => {
     expect(magicLinkText).toBeInTheDocument();
   };
 
-  const submitOTCForm = (popupIframeDocument, code = '123456') => {
+  const submitOTCForm = (popupIframeDocument: Document, code = '123456') => {
     const otcInput = within(popupIframeDocument).getByLabelText(OTC_LABEL_REGEX);
     const verifyButton = within(popupIframeDocument).getByRole('button', { name: 'Continue' });
 
@@ -593,7 +631,9 @@ describe('OTC Integration Flow', () => {
     });
 
     // Mock verifyOTC to return validation error
-    ghostApi.member.verifyOTC.mockRejectedValueOnce(new Error('Invalid verification code'));
+    vi.mocked(ghostApi.member.verifyOTC).mockRejectedValueOnce(
+      new Error('Invalid verification code'),
+    );
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '000000');
@@ -617,7 +657,7 @@ describe('OTC Integration Flow', () => {
       site: FixtureSite.singleTier.basic,
     });
 
-    ghostApi.member.verifyOTC.mockResolvedValueOnce({});
+    vi.mocked(ghostApi.member.verifyOTC).mockResolvedValueOnce({});
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '654321');
@@ -642,7 +682,7 @@ describe('OTC Integration Flow', () => {
     });
 
     // Mock verifyOTC to throw API error
-    ghostApi.member.verifyOTC.mockRejectedValueOnce(new Error('Network error'));
+    vi.mocked(ghostApi.member.verifyOTC).mockRejectedValueOnce(new Error('Network error'));
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '123456');
