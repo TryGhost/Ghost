@@ -446,4 +446,37 @@ describe('Member activity', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(screen.search()).toBeVisible();
   });
+  it('opens mobile search, restores focus on Escape, and retains event filters after selecting a member', async () => {
+    world();
+    fakeMembers(({ search }) => (search === 'Grace' ? [grace] : []));
+    await page.viewport(390, 844);
+    await renderAdminApp('/members-activity', { labs: { admin7Mobile: true } });
+    const searchTrigger = page.getByRole('button', { name: 'Show member search' });
+    await expect.element(screen.search()).not.toBeInTheDocument();
+    await searchTrigger.click();
+    await expect.element(screen.search()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(searchTrigger).toHaveFocus();
+    await searchTrigger.click();
+    await screen.search().fill('Grace');
+    await screen.memberOption(/Grace Hopper/).click();
+    await expect.poll(currentRoute).toBe('/members-activity?member=grace');
+    await screen.filterButton().click();
+    await page.getByRole('checkbox', { name: 'Signups', exact: true }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Filter events' })).toBeVisible();
+    await expect
+      .element(page.getByRole('checkbox', { name: 'Signups', exact: true }))
+      .not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Logins', exact: true }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Filter events' })).toBeVisible();
+    await expect
+      .poll(() => {
+        const params = new URLSearchParams(currentRoute().split('?')[1]);
+        return {
+          member: params.get('member'),
+          excluded: params.get('excludedEvents')?.split(',').sort(),
+        };
+      })
+      .toEqual({ member: 'grace', excluded: ['login_event', 'signup_event'] });
+  });
 });
