@@ -1,3 +1,5 @@
+import type { SiteFixture, MemberFixture } from './utils/test-fixtures';
+import { iframeDocument, required } from './utils/assertions';
 import App from '../src/app';
 import { appRender, fireEvent, waitFor, within } from './utils/test-utils';
 import setupGhostApi from '../src/utils/api.js';
@@ -6,10 +8,18 @@ import { getMemberData, getPostsData, getSiteData } from '../src/utils/fixtures-
 const siteData = getSiteData();
 const memberData = getMemberData();
 const posts = getPostsData();
-const postSlug = posts[0].slug;
-const postId = posts[0].id;
+const postSlug = required(posts[0]).slug;
+const postId = required(posts[0]).id;
 
-const setup = async (site = siteData, member = memberData, loggedOut = false, api = {}) => {
+const setup = async (
+  site: SiteFixture = siteData,
+  member: MemberFixture | null = memberData,
+  loggedOut = false,
+  api: {
+    init?: ReturnType<typeof setupGhostApi>['init'];
+    add?: ReturnType<typeof setupGhostApi>['feedback']['add'];
+  } = {},
+) => {
   const ghostApi = setupGhostApi({ siteUrl: site.url });
   ghostApi.init =
     api?.init ||
@@ -17,6 +27,7 @@ const setup = async (site = siteData, member = memberData, loggedOut = false, ap
       return Promise.resolve({
         site,
         member: loggedOut ? null : member,
+        offers: [],
       });
     });
   ghostApi.feedback.add =
@@ -38,7 +49,7 @@ const setup = async (site = siteData, member = memberData, loggedOut = false, ap
 
   // Note: this await is CRITICAL otherwise the iframe won't be loaded
   const popupFrame = await utils.findByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
 
   return {
     ghostApi,
