@@ -236,6 +236,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
   const [confirmingMemberId, setConfirmingMemberId] = React.useState<string | null>(null);
   const isConfirming = confirmingMemberId === memberId;
   const [isCheckingAutomations, setCheckingAutomations] = React.useState(false);
+  const isSaving = activeMutation.isPending || isCheckingAutomations;
   const handleError = useHandleError();
   const savedLabelNames = new Set(member?.labels?.map(({ name }) => name.trim().toLowerCase()));
   const addedLabelNames = (draft?.labels ?? [])
@@ -358,7 +359,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
   };
 
   const checkAndSaveMember = async () => {
-    if (isCheckingAutomations || activeMutation.isPending) {
+    if (isSaving) {
       return;
     }
     setCheckingAutomations(true);
@@ -514,11 +515,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                         <Button
                           className="min-w-16"
                           disabled={saveDisabled}
-                          loading={
-                            activeMutation.isPending ||
-                            isCheckingAutomations ||
-                            automationLookup.isLoading
-                          }
+                          loading={isSaving || automationLookup.isLoading}
                           variant={saveVariant}
                           onClick={onSave}
                         >
@@ -582,7 +579,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                         )}
                       >
                         <MemberDetailForm
-                          disabled={activeMutation.isPending}
+                          disabled={isSaving}
                           draft={draft}
                           emailError={emailError}
                           onChange={onFieldChange}
@@ -606,7 +603,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                     // is already cached, starts it on the five-field preview again.
                     <MemberCustomFieldsField
                       key={member.id}
-                      disabled={activeMutation.isPending}
+                      disabled={isSaving}
                       memberId={member.id}
                       metafields={member.metafields}
                     />
@@ -618,7 +615,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                                     subscription set at creation. */}
                   {newslettersUiEnabled && (isCreating || member) && (
                     <MemberNewslettersField
-                      disabled={activeMutation.isPending}
+                      disabled={isSaving}
                       emailSuppression={member?.email_suppression}
                       memberId={member?.id}
                       subscribedIds={draft.newsletters}
@@ -672,12 +669,12 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
           <MemberLabelAutomationDialog
             confirmLabel={saveLabel}
             isLoading={automationLookup.isLoading}
-            isSaving={editMutation.isPending || isCheckingAutomations}
+            isSaving={isSaving}
             matches={automationLookup.matches}
             open={isConfirming}
             onConfirm={onSave}
             onOpenChange={(open) => {
-              if (!open && !editMutation.isPending && !isCheckingAutomations) {
+              if (!open && !isSaving) {
                 setConfirmingMemberId(null);
               }
             }}

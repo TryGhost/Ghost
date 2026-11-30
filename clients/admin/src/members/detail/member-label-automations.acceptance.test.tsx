@@ -6,8 +6,10 @@ import {
   fakeAdminEndpoint,
   fakeLabelAutomations,
   fakeMembers,
+  fakeNewsletters,
   label,
   member,
+  newsletter,
   renderAdminApp,
 } from '@test-utils/acceptance';
 import { deferred } from '@/utils/deferred';
@@ -149,12 +151,46 @@ describe('Member label automation confirmation', () => {
     await expect.element(dialog()).not.toBeInTheDocument();
   });
 
-  it('saves unrelated labels directly', async () => {
+  it('locks profile fields during the automation check before saving unrelated labels', async () => {
     const { m, save, enrollments } = setup();
+    const updates = newsletter({ name: 'Updates' });
+    fakeNewsletters([updates]);
     await renderAdminApp(`/members/${m.id}`, { labs: flags });
+    await detail.nameInput().fill('Ada updated');
     await pick('Unrelated');
+    const subscription = page.getByRole('switch', { name: 'Subscribe to Updates' });
+    await subscription.click();
+    await expect.element(detail.saveButton()).toBeEnabled();
+    const response = deferred<Response>();
+    const lookup = fakeAdminEndpoint('GET', '/automations/', () => response.promise);
     await requestSave();
+    const fields = [
+      detail.nameInput(),
+      page.getByLabelText('Email', { exact: true }),
+      page.getByLabelText('Note', { exact: false }),
+      subscription,
+    ];
+    try {
+      await expect.poll(() => lookup.requests.length).toBe(1);
+      for (const field of fields) {
+        await expect.element(field).toBeDisabled();
+      }
+      await expect.element(page.getByTestId('member-labels-field')).toHaveAttribute('inert');
+      expect(save.requests).toHaveLength(0);
+    } finally {
+      response.resolve(HttpResponse.json({ automations: [] }));
+    }
     await expect.poll(() => save.requests.length).toBe(1);
+    expect(save.lastRequest?.body).toMatchObject({
+      members: [
+        { name: 'Ada updated', labels: [{ name: 'Unrelated' }], newsletters: [{ id: updates.id }] },
+      ],
+    });
+    for (const field of fields) {
+      await expect.element(field).toBeEnabled();
+    }
+    await expect.element(page.getByTestId('member-labels-field')).not.toHaveAttribute('inert');
+    await expect.element(detail.nameInput()).toHaveValue('Ada updated');
     expect(enrollments.requests).toHaveLength(0);
     await expect.element(dialog()).not.toBeInTheDocument();
   });
