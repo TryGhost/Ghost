@@ -46,6 +46,7 @@ const MEMBER_FIELDS = [
     type: 'set',
     // A member can hold any number of labels, so the label filter also offers "is all of".
     operators: ['is-any', 'is-all', 'is-not-any'],
+    valueConfig: { quoteStrings: true },
     ui: { label: 'Label', searchable: true, className: 'w-64' },
     metadata: { activeColumn: { key: 'labels', label: 'Labels' }, columnInclude: 'labels' },
   },
@@ -91,6 +92,7 @@ const MEMBER_FIELDS = [
     key: 'tier_id',
     icon: 'card',
     type: 'set',
+    valueConfig: { quoteStrings: true },
     ui: { label: 'Membership tier', searchable: true, className: 'w-64' },
     metadata: { activeColumn: { key: 'tiers', label: 'Tiers' }, columnInclude: 'tiers' },
   },

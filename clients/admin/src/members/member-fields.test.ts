@@ -225,7 +225,7 @@ describe('newsletterCodec', () => {
     };
 
     expect(memberFields['newsletters.:slug'].codec.serialize(predicate, newsletterContext)).toEqual(
-      ['(newsletters.slug:weekly+email_disabled:0)'],
+      ["(newsletters.slug:'weekly'+email_disabled:0)"],
     );
   });
 });

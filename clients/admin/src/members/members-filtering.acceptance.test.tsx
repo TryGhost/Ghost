@@ -43,7 +43,7 @@ describe('Members list', () => {
 
     // The URL's `label:VIP` is re-serialized into the multiselect list
     // form on the API request.
-    await expect(membersApi).toHaveSentFilter('label:[VIP]');
+    await expect(membersApi).toHaveSentFilter("label:['VIP']");
   });
 
   it('shows no results state when search matches nothing', async () => {
@@ -83,7 +83,7 @@ describe('Members list', () => {
 
     await membersScreen.addSearchableFilter('Membership tier', silver.slug, silver.name);
 
-    await expect(membersApi).toHaveSentFilter(`tier_id:[${silver.id}]`);
+    await expect(membersApi).toHaveSentFilter(`tier_id:['${silver.id}']`);
     await expect(membersScreen.memberRows()).toHaveCount(1);
     await expect.element(membersScreen.link('Silver Member')).toBeVisible();
   });
