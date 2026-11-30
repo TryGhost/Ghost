@@ -601,11 +601,18 @@ describe('New automation', () => {
       await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
       expect(createAutomation.requests).toHaveLength(0);
 
+      await button('Show automation sidebar').click();
+      await expect
+        .element(
+          page.getByText('Members stop early if they unsubscribe or the label is removed.', {
+            exact: true,
+          }),
+        )
+        .toBeVisible();
       await picker.click();
       await page.getByRole('option', { name: spring.name, exact: true }).click();
       await expect.element(picker).toHaveTextContent(spring.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
-      await button('Show automation sidebar').click();
       await expect
         .element(
           page.getByText(

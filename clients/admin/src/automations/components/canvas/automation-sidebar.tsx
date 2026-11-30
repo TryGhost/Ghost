@@ -199,14 +199,16 @@ const PerformanceContent: React.FC<{
 
 function getStopConditionDescription({
   triggerRules,
+  triggerType,
   triggerLabelName,
   tiers,
 }: {
   triggerRules: readonly AutomationTriggerRule[];
+  triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
   tiers: readonly Tier[];
 }): string {
-  if (triggerRules[0]?.trigger_type === 'label_added') {
+  if ((triggerType ?? triggerRules[0]?.trigger_type) === 'label_added') {
     const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
     return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
   }
@@ -255,6 +257,7 @@ export const AutomationSidebar: React.FC<{
   automationId: string;
   description: string;
   triggerRules: readonly AutomationTriggerRule[];
+  triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
   tiers: readonly Tier[];
   performanceEnabled: boolean;
@@ -272,6 +275,7 @@ export const AutomationSidebar: React.FC<{
   automationId,
   description,
   triggerRules,
+  triggerType,
   triggerLabelName,
   tiers,
   performanceEnabled,
@@ -323,6 +327,7 @@ export const AutomationSidebar: React.FC<{
 
   const stopConditionDescription = getStopConditionDescription({
     triggerRules,
+    triggerType,
     triggerLabelName,
     tiers,
   });
