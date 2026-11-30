@@ -2,6 +2,8 @@ const ghostBookshelf = require('./base');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
+const { callerTransformerStep } = require('../lib/filters');
+const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -225,6 +227,19 @@ const Comment = ghostBookshelf.Model.extend(
       }
 
       return softDelete();
+    },
+
+    /**
+     * A comments filter is parsed once and rewritten by the caller's own rewrite, such as the
+     * comments controller's post condition around the Members API's check for the fields it
+     * exposes, then has the conditions of enforcedFilters() in place of its own on the same keys.
+     */
+    resolveFilter(options) {
+      return resolveFilterWithSteps(
+        this,
+        [callerTransformerStep(options.mongoTransformer)],
+        options,
+      );
     },
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
