@@ -54,6 +54,7 @@ type PollOptionsStubs = PollOptions & {
   automationsApi: AutomationsApiStubs;
   enqueueAnotherPollAt: StubbedFunction<PollOptions['enqueueAnotherPollAt']>;
   memberWelcomeEmailService: MemberWelcomeEmailServiceStubs;
+  isEmailVerificationRequired: sinon.SinonStub<[], Promise<boolean>>;
 };
 
 type MemberFixture = {
@@ -158,9 +159,10 @@ describe('automations poll', function () {
   >;
 
   beforeEach(function () {
-    sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), shouldAdvanceTime: true });
+    sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), toFake: ['Date'] });
 
     automationsApi = {
+      deferStep: fake<AutomationsApi['deferStep']>().resolves(true),
       fetchAndLockSteps: fake<AutomationsApi['fetchAndLockSteps']>().resolves({
         steps: [],
         nextStepReadyAt: null,
@@ -187,6 +189,7 @@ describe('automations poll', function () {
       enqueueAnotherPollAt: fake<PollOptions['enqueueAnotherPollAt']>(),
       scheduleAutomationEmailAnalyticsJob,
       memberWelcomeEmailService,
+      isEmailVerificationRequired: sinon.stub<[], Promise<boolean>>().resolves(false),
     };
 
     settingsCacheGet = sinon.stub(settingsCache, 'get');
@@ -197,6 +200,32 @@ describe('automations poll', function () {
 
   afterEach(function () {
     sinon.restore();
+  });
+
+  it('defers all eligible emails until verification clears', async function () {
+    const steps = ['first', 'second'].map((id) => buildEmailStep({ id }));
+    memberWelcomeEmailService.getBatchSize.returns(1);
+    options.isEmailVerificationRequired.onFirstCall().resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+
+    await poll(options);
+
+    const expectedRecheckAt = new Date('2026-01-01T12:30:00.000Z');
+    sinon.assert.calledOnce(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(automationsApi.deferStep);
+    for (const step of steps) {
+      sinon.assert.calledWithExactly(automationsApi.deferStep, step, expectedRecheckAt);
+    }
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, expectedRecheckAt);
+    sinon.assert.notCalled(automationsApi.retryStep);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+
+    await poll(options);
+
+    sinon.assert.calledTwice(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
   });
 
   it('does nothing when no steps are ready', async function () {
