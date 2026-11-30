@@ -5,6 +5,7 @@ import { buildLexicalParagraph } from '@tryghost/test-data';
 import {
   currentUserResponse,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeEmailPreview,
   fakeLabels,
   fakeNewsletters,
@@ -134,6 +135,43 @@ describe('Remembered draft newsletter', () => {
     await publishScreen.confirmButton().click();
     await expect.poll(() => saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
     await expect.poll(() => readDraftNewsletter(localStorage, POST_ID)).toBeNull();
+  });
+
+  it('keeps naming the picked newsletter while the send is handed off', async () => {
+    const saveApi = fakeEmailDraft();
+    // A sent post lands on its analytics once the flow closes.
+    fakeAdminStats.postReferrers(POST_ID, []);
+    fakeAdminStats.postGrowth(POST_ID);
+    fakeAdminStats.mrr();
+    await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
+    await openFlowNewsletters();
+    await publishScreen.newsletterSelect().click();
+    await page.getByRole('option', { name: /^Monthly roundup/ }).click();
+    await publishScreen.continueButton().click();
+    await expect.element(publishScreen.confirm()).toHaveTextContent('of Monthly roundup');
+
+    // The confirm step stays up through the hand-off after the publish lands, so
+    // record every newsletter it names until it goes.
+    const named = new Set<string>();
+    const observer = new MutationObserver(() => {
+      const text = publishScreen.confirm().query()?.textContent ?? '';
+      for (const name of ['Weekly', 'Monthly roundup', 'Daily brief']) {
+        if (text.includes(`of ${name}`)) {
+          named.add(name);
+        }
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+
+    try {
+      await publishScreen.confirmButton().click();
+      await expect.poll(() => saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
+      await expect.element(publishScreen.confirm()).not.toBeInTheDocument();
+    } finally {
+      observer.disconnect();
+    }
+
+    expect([...named]).toEqual(['Monthly roundup']);
   });
 
   it('opens the publish flow on the newsletter picked in the preview', async () => {
