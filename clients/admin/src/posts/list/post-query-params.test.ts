@@ -64,15 +64,20 @@ describe('buildAllFilter', () => {
     );
   });
 
+  it('leaves out the space around a slug', () => {
+    expect(buildAllFilter({ tag: 'news ', author: ' jo' })).toBe(
+      "tag:'news'+status:[draft,scheduled,published,sent]+authors:'jo'",
+    );
+  });
+
   // Key order is load-bearing only in that it must stay stable.
   it('orders clauses tag, visibility, status, featured, authors', () => {
     expect(
       buildAllFilter({ tag: 'news', visibility: 'paid', type: 'featured', author: 'jo' }),
     ).toBe(
-      'tag:news+visibility:paid+status:[draft,scheduled,published,sent]+featured:true+authors:jo',
+      "tag:'news'+visibility:paid+status:[draft,scheduled,published,sent]+featured:true+authors:'jo'",
     );
   });
-
   it('adds featured:true only for type=featured', () => {
     expect(buildAllFilter({ type: 'featured' })).toBe(
       'status:[draft,scheduled,published,sent]+featured:true',
@@ -89,13 +94,13 @@ describe('buildAllFilter', () => {
 
   it('narrows to the current user for authors and contributors', () => {
     expect(buildAllFilter({ author: 'someone-else' }, { ownAuthorSlug: 'me' })).toBe(
-      'status:[draft,scheduled,published,sent]+authors:me',
+      "status:[draft,scheduled,published,sent]+authors:'me'",
     );
   });
 
   it('uses the author param when the user is not scoped to their own posts', () => {
     expect(buildAllFilter({ author: 'jo' }, {})).toBe(
-      'status:[draft,scheduled,published,sent]+authors:jo',
+      "status:[draft,scheduled,published,sent]+authors:'jo'",
     );
   });
 });
@@ -134,7 +139,7 @@ describe('getActiveBuckets', () => {
 describe('buildBucketFilter', () => {
   it('replaces the status clause in place, keeping clause order', () => {
     expect(buildBucketFilter('scheduled', { tag: 'news', author: 'jo' })).toBe(
-      'tag:news+status:scheduled+authors:jo',
+      "tag:'news'+status:scheduled+authors:'jo'",
     );
   });
 
@@ -193,7 +198,7 @@ describe('getBucketSearchParams', () => {
 
   it('carries the bucket filter and order', () => {
     expect(getBucketSearchParams('scheduled', { tag: 'news' })).toEqual({
-      filter: 'tag:news+status:scheduled',
+      filter: "tag:'news'+status:scheduled",
       order: 'published_at desc',
       limit: '30',
     });

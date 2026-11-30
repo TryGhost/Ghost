@@ -812,5 +812,28 @@ describe('Posts Bulk API', function () {
         `Expect all matching posts (${amount}) to be deleted`,
       );
     });
+
+    it('Can delete posts that match a tag whose slug reads as a number', async function () {
+      const ids = {};
+      for (const tag of ['2024', '2024 recap']) {
+        const { body } = await agent
+          .post('/posts/')
+          .body({ posts: [{ title: `Tagged ${tag}`, tags: [{ name: tag }] }] })
+          .expectStatus(201);
+        ids[tag] = body.posts[0].id;
+      }
+
+      await agent
+        .delete(
+          '/posts/?filter=' +
+            encodeURIComponent("tag:'2024'+status:[draft,scheduled,published,sent]"),
+        )
+        .expectStatus(200);
+
+      const remaining = await models.Base.knex('posts')
+        .whereIn('id', Object.values(ids))
+        .pluck('id');
+      assert.deepEqual(remaining, [ids['2024 recap']]);
+    });
   });
 });
