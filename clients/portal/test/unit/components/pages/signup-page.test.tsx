@@ -1,3 +1,5 @@
+import type { ContextOverrides } from '../../../utils/test-utils';
+import { required } from '../../../utils/assertions';
 import {
   getFreeProduct,
   getProductData,
@@ -7,7 +9,7 @@ import {
 import { render, fireEvent, getByTestId, queryByTestId } from '../../../utils/test-utils';
 import SignupPage from '../../../../src/components/pages/signup-page';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<SignupPage />, {
     overrideContext: {
       member: null,
@@ -92,12 +94,12 @@ describe('SignupPage', () => {
     const emailVal = 'jsmith@example.com';
     const planVal = 'free';
 
-    fireEvent.change(nameInput, { target: { value: nameVal } });
-    fireEvent.change(emailInput, { target: { value: emailVal } });
+    fireEvent.change(required(nameInput), { target: { value: nameVal } });
+    fireEvent.change(required(emailInput), { target: { value: emailVal } });
     expect(nameInput).toHaveValue(nameVal);
     expect(emailInput).toHaveValue(emailVal);
 
-    fireEvent.click(chooseButton[0]);
+    fireEvent.click(required(required(chooseButton)[0]));
     expect(mockDoActionFn).toHaveBeenCalledWith('signup', {
       email: emailVal,
       name: nameVal,
@@ -108,7 +110,7 @@ describe('SignupPage', () => {
   test('can call swithPage for signin', () => {
     const { signinButton, mockDoActionFn } = setup();
 
-    fireEvent.click(signinButton);
+    fireEvent.click(required(signinButton));
     expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', { page: 'signin' });
   });
 
@@ -195,15 +197,17 @@ describe('SignupPage', () => {
   });
 
   test('sanitizes malicious XSS in signup terms HTML', () => {
-    const siteData = getSiteData({ membersSignupAccess: 'all' });
-    siteData.portal_signup_terms_html = "<img src=x onerror=alert('XSS')>";
+    const siteData = {
+      ...getSiteData({ membersSignupAccess: 'all' }),
+      portal_signup_terms_html: "<img src=x onerror=alert('XSS')>",
+    };
 
     const { container } = setup({ site: siteData });
 
     const termsContent = container.querySelector('.gh-portal-signup-terms-content');
     expect(termsContent).toBeInTheDocument();
-    expect(termsContent.innerHTML).toBe('');
-    expect(termsContent.querySelector('img')).toBeNull();
+    expect(termsContent?.innerHTML).toBe('');
+    expect(termsContent?.querySelector('img')).toBeNull();
   });
 
   describe('when members are disabled', () => {

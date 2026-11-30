@@ -1,3 +1,4 @@
+import { required } from '../../../utils/assertions';
 import { render, fireEvent } from '../../../utils/test-utils';
 import NewsletterSelectionPage from '../../../../src/components/pages/newsletter-selection-page';
 
@@ -102,7 +103,7 @@ describe('NewsletterSelectionPage', () => {
     const switches = getAllByTestId('switch-input');
     const additionalNewsletterSwitch = switches[1]; // Second switch (first is default)
 
-    fireEvent.click(additionalNewsletterSwitch);
+    fireEvent.click(required(additionalNewsletterSwitch));
     fireEvent.click(continueBtn);
 
     // Verify both newsletters are included
@@ -124,7 +125,7 @@ describe('NewsletterSelectionPage', () => {
     const switches = getAllByTestId('switch-input');
     const defaultNewsletterSwitch = switches[0]; // First switch is default
 
-    fireEvent.click(defaultNewsletterSwitch);
+    fireEvent.click(required(defaultNewsletterSwitch));
     fireEvent.click(continueBtn);
 
     // Verify no newsletters are included
@@ -140,7 +141,7 @@ describe('NewsletterSelectionPage', () => {
     const { getAllByTestId, continueBtn, mockDoActionFn } = setup();
 
     const sections = getAllByTestId('toggle-wrapper');
-    fireEvent.click(sections[2]);
+    fireEvent.click(required(sections[2]));
     fireEvent.click(continueBtn);
 
     expect(mockDoActionFn).toHaveBeenCalledWith(
@@ -158,7 +159,7 @@ describe('NewsletterSelectionPage', () => {
     const { getAllByTestId, continueBtn, mockDoActionFn } = setup();
 
     const sections = getAllByTestId('toggle-wrapper');
-    fireEvent.keyDown(sections[2], { key: 'Enter' });
+    fireEvent.keyDown(required(sections[2]), { key: 'Enter' });
     fireEvent.click(continueBtn);
 
     expect(mockDoActionFn).toHaveBeenCalledWith(
@@ -176,7 +177,7 @@ describe('NewsletterSelectionPage', () => {
     const { getAllByTestId, continueBtn, mockDoActionFn } = setup();
 
     const sections = getAllByTestId('toggle-wrapper');
-    fireEvent.keyDown(sections[2], { key: ' ' });
+    fireEvent.keyDown(required(sections[2]), { key: ' ' });
     fireEvent.click(continueBtn);
 
     expect(mockDoActionFn).toHaveBeenCalledWith(
@@ -194,8 +195,8 @@ describe('NewsletterSelectionPage', () => {
     const { getAllByTestId, continueBtn, mockDoActionFn } = setup();
 
     const sections = getAllByTestId('toggle-wrapper');
-    fireEvent.keyDown(sections[2], { key: 'a' });
-    fireEvent.keyDown(sections[2], { key: 'Tab' });
+    fireEvent.keyDown(required(sections[2]), { key: 'a' });
+    fireEvent.keyDown(required(sections[2]), { key: 'Tab' });
     fireEvent.click(continueBtn);
 
     // "Another Free Newsletter" should still NOT be subscribed
@@ -211,7 +212,7 @@ describe('NewsletterSelectionPage', () => {
     const { getAllByTestId, continueBtn, mockDoActionFn } = setup();
 
     const switches = getAllByTestId('switch-input');
-    fireEvent.click(switches[1]);
+    fireEvent.click(required(switches[1]));
     fireEvent.click(continueBtn);
 
     expect(mockDoActionFn).toHaveBeenCalledWith(
@@ -232,8 +233,8 @@ describe('NewsletterSelectionPage', () => {
     // toggles itself and the keydown bubbles to the section, but the
     // section's handler must bail out because target !== currentTarget.
     const switches = getAllByTestId('switch-input');
-    fireEvent.click(switches[1]); // native toggle on the checkbox
-    fireEvent.keyDown(switches[1], { key: ' ', bubbles: true });
+    fireEvent.click(required(switches[1])); // native toggle on the checkbox
+    fireEvent.keyDown(required(switches[1]), { key: ' ', bubbles: true });
     fireEvent.click(continueBtn);
 
     // Without the target guard, the bubbled keydown would re-toggle the
@@ -271,7 +272,7 @@ describe('NewsletterSelectionPage', () => {
     expect(interactiveSections[1]).toHaveAttribute('aria-pressed', 'false');
 
     // Toggling flips aria-pressed.
-    fireEvent.click(interactiveSections[1]);
+    fireEvent.click(required(interactiveSections[1]));
     expect(interactiveSections[1]).toHaveAttribute('aria-pressed', 'true');
   });
 

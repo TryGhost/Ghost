@@ -1,8 +1,10 @@
+import type { ContextOverrides } from '../../../utils/test-utils';
+import { required } from '../../../utils/assertions';
 import { getMemberData, getSiteData } from '../../../../src/utils/fixtures-generator';
 import { render } from '../../../utils/test-utils';
 import FeedbackPage from '../../../../src/components/pages/feedback-page';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<FeedbackPage />, {
     overrideContext: {
       ...overrides,
@@ -25,7 +27,7 @@ describe('FeedbackPage', () => {
     const pageData = {
       uuid: member.uuid,
       key: 'key',
-      postId: posts[0].id,
+      postId: required(posts[0]).id,
       score: 1,
     };
     const { getByTestId } = setup({ pageData });

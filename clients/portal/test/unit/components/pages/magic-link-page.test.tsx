@@ -1,10 +1,13 @@
+import { required } from '../../../utils/assertions';
 import { render, fireEvent, within } from '../../../utils/test-utils';
 import MagicLinkPage from '../../../../src/components/pages/magic-link-page';
 
 const OTC_LABEL_REGEX = /Code/i;
 const OTC_ERROR_REGEX = /Enter code/i;
 
-const setupTest = (options = {}) => {
+const setupTest = (
+  options: { otcRef?: string | null; action?: string; [key: string]: unknown } = {},
+) => {
   const { otcRef = null, action = 'init:success', ...contextOverrides } = options;
 
   const { mockDoActionFn, ...utils } = render(<MagicLinkPage />, {
@@ -22,14 +25,20 @@ const setupTest = (options = {}) => {
 };
 
 // Helper for OTC-enabled tests
-const setupOTCTest = (options = {}) => {
+const setupOTCTest = (
+  options: { otcRef?: string | null; action?: string; [key: string]: unknown } = {},
+) => {
   return setupTest({
     otcRef: 'test-otc-ref',
     ...options,
   });
 };
 
-const fillAndSubmitOTC = (utils, code = '123456', method = 'button') => {
+const fillAndSubmitOTC = (
+  utils: Pick<ReturnType<typeof setupTest>, 'getByLabelText' | 'getByRole'>,
+  code = '123456',
+  method = 'button',
+) => {
   const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
   fireEvent.change(otcInput, { target: { value: code } });
 
@@ -38,7 +47,7 @@ const fillAndSubmitOTC = (utils, code = '123456', method = 'button') => {
     fireEvent.click(submitButton);
   } else {
     const form = otcInput.closest('form');
-    fireEvent.submit(form);
+    fireEvent.submit(required(form));
   }
 
   return otcInput;
@@ -175,7 +184,7 @@ describe('MagicLinkPage', () => {
       const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
 
       const form = otcInput.closest('form');
-      fireEvent.submit(form);
+      fireEvent.submit(required(form));
 
       expect(utils.getByText(OTC_ERROR_REGEX)).toBeInTheDocument();
     });
@@ -305,7 +314,7 @@ describe('MagicLinkPage', () => {
     test('shows loading state and disables interaction', () => {
       const utils = setupOTCTest({ action: 'verifyOTC:running' });
       const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
-      const loadingButton = within(otcInput.closest('form')).getByRole('button');
+      const loadingButton = within(required(otcInput.closest('form'))).getByRole('button');
 
       expect(loadingButton).toBeDisabled();
       expect(loadingButton.querySelector('.gh-portal-loadingicon')).toBeInTheDocument();
@@ -322,7 +331,7 @@ describe('MagicLinkPage', () => {
     test('button click is blocked during loading state', () => {
       const { mockDoActionFn, ...testUtils } = setupOTCTest({ action: 'verifyOTC:running' });
       const otcInput = testUtils.getByLabelText(OTC_LABEL_REGEX);
-      const loadingButton = within(otcInput.closest('form')).getByRole('button');
+      const loadingButton = within(required(otcInput.closest('form'))).getByRole('button');
 
       // Enter less than 6 digits to avoid auto-submit
       fireEvent.change(otcInput, { target: { value: '12345' } });
@@ -338,7 +347,7 @@ describe('MagicLinkPage', () => {
       // Enter less than 6 digits to avoid auto-submit
       fireEvent.change(otcInput, { target: { value: '12345' } });
       const form = otcInput.closest('form');
-      fireEvent.submit(form);
+      fireEvent.submit(required(form));
 
       expect(mockDoActionFn).not.toHaveBeenCalledWith('verifyOTC', expect.anything());
     });
