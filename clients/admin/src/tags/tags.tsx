@@ -31,7 +31,7 @@ const Tags: React.FC = () => {
     <Box className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
         <ListPage data-testid="tags-page">
-          <ListPage.Header>
+          <ListPage.Header className="in-data-[admin7-mobile=true]:max-sm:pt-5!">
             <PageHeader blurredBackground={false} sticky={false}>
               <PageHeader.Left>
                 <PageHeader.Title>Tags</PageHeader.Title>
@@ -75,7 +75,10 @@ const Tags: React.FC = () => {
                 </PageHeader.ActionGroup>
                 <PageHeader.ActionGroup>
                   <Button asChild>
-                    <AdminLink className="font-bold" to="/tags/new">
+                    <AdminLink
+                      className="font-bold in-data-[admin7-mobile=true]:max-sm:w-(--control-height) in-data-[admin7-mobile=true]:max-sm:px-0"
+                      to="/tags/new"
+                    >
                       <LucideIcon.Plus className="size-4" />
                       <span className="hidden sm:inline">New tag</span>
                     </AdminLink>
