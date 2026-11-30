@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
+import { CheckoutNewsletters } from '../../../lib/checkout-newsletters';
 import { SIGNUP_CONTEXTS } from '../../../lib/member-signup-contexts';
 import { StripeBuyerEmail } from '../../gifts/gift-service';
 import { AttributionMetadata, attributionOf } from '../attribution-metadata';
@@ -337,43 +338,6 @@ const DonationCheckoutPayload = z
 export type DonationCheckout = z.output<typeof DonationCheckoutPayload>;
 
 /**
- * The newsletters a new member signs up to, from the checkout that makes them one:
- *
- * - `absent`: the checkout names none, as when the buyer's signup form offered no choice, so the
- *   member gets the site's default newsletters.
- * - `chosen`: the newsletters the buyer chose, which may be none.
- * - `unreadable`: the checkout names newsletters Ghost can't read, as `given`. The member gets the
- *   site's default newsletters, and Ghost logs what it couldn't read.
- */
-type SignupNewsletters =
-  | { state: 'absent' }
-  | { state: 'chosen'; newsletters: { id: string }[] }
-  | { state: 'unreadable'; given: string };
-
-/** The newsletters a buyer chose, as Ghost writes them into a checkout's metadata: a JSON list. */
-const ChosenNewsletters = z.array(z.object({ id: z.string() }));
-
-/** `text` read as JSON, or undefined when it isn't JSON. */
-function fromJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-/** The newsletters a checkout's metadata names, from the JSON Ghost wrote there. */
-function newslettersOf(given: string | undefined): SignupNewsletters {
-  if (!given) {
-    return { state: 'absent' };
-  }
-  const chosen = ChosenNewsletters.safeParse(fromJson(given));
-  return chosen.success
-    ? { state: 'chosen', newsletters: chosen.data }
-    : { state: 'unreadable', given };
-}
-
-/**
  * What Ghost writes into the metadata of a paid signup or upgrade's Checkout session, besides
  * where the buyer came from:
  *
@@ -381,16 +345,16 @@ function newslettersOf(given: string | undefined): SignupNewsletters {
  * - `ghostSignupContext` is how the buyer can sign in once they've paid (see `SIGNUP_CONTEXTS`),
  *   which Ghost sets when it creates the session. A value Ghost doesn't know reads as none.
  * - `name` is the name the buyer gave the site's signup form, shortened to fit what Ghost stores.
- * - `newsletters` are the newsletters they chose on it (see `SignupNewsletters`).
+ * - `newsletters`, and the keys it continues in when it's long, are the newsletters they chose on
+ *   it. `CheckoutNewsletters` reads them from the keys this schema keeps without naming them.
  * - `offer` is the id of the offer they took.
  */
 const SubscriptionCheckoutMetadata = AttributionMetadata.extend({
   checkoutType: z.string().optional(),
   ghostSignupContext: z.enum(SIGNUP_CONTEXTS).optional().catch(undefined),
   name: StripeName.optional(),
-  newsletters: z.string().optional(),
   offer: z.string().optional(),
-});
+}).loose();
 
 /**
  * A paid signup or upgrade: the session, when it was created, in seconds, the buyer's Stripe
@@ -417,7 +381,7 @@ const SubscriptionCheckoutPayload = CompletedSession.extend({
     upgrade: metadata.checkoutType === 'upgrade',
     signupContext: metadata.ghostSignupContext,
     name: metadata.name || undefined,
-    newsletters: newslettersOf(metadata.newsletters),
+    newsletters: CheckoutNewsletters.decode(metadata),
     attribution: attributionOf(metadata),
     offerId: metadata.offer,
     collected,

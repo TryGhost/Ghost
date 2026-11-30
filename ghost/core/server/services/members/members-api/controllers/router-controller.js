@@ -15,6 +15,7 @@ const errors = require('@tryghost/errors');
 const { isEmail } = require('@tryghost/validator');
 const { normalizeEmail } = require('../utils/normalize-email');
 const { hasActiveOffer } = require('../utils/has-active-offer');
+const { withChosenNewsletters } = require('../../../../lib/checkout-newsletters');
 const { getInboxLinks } = require('../../../../lib/get-inbox-links');
 const { SIGNUP_CONTEXTS } = require('../../../../lib/member-signup-contexts');
 
@@ -844,11 +845,11 @@ module.exports = class RouterController {
 
         await this._setAttributionMetadata(metadata);
 
-        if (metadata.newsletters) {
-          metadata.newsletters = JSON.stringify(
-            await this._validateNewsletters(JSON.parse(metadata.newsletters)),
-          );
-        }
+        // Portal sends the names of the newsletters the buyer chose, under `newsletters`, and
+        // Ghost writes their ids into the session in their place.
+        const newsletters = metadata.newsletters
+          ? await this._validateNewsletters(JSON.parse(metadata.newsletters))
+          : undefined;
 
         removeReservedCheckoutMetadata(metadata);
 
@@ -861,7 +862,7 @@ module.exports = class RouterController {
           cancelUrl,
           email: req.body.customerEmail,
           member,
-          metadata,
+          metadata: withChosenNewsletters(metadata, newsletters),
           isAuthenticated,
         };
 

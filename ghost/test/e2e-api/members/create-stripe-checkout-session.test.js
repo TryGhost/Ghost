@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const querystring = require('querystring');
+const stripe = require('stripe');
 const sinon = require('sinon');
 const logging = require('@tryghost/logging');
 const {
@@ -12,6 +14,7 @@ const nock = require('nock');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
+const { API_VERSION } = require('../../../core/server/services/stripe/stripe-api');
 const urlServiceUtils = require('../../utils/url-service-utils');
 
 let membersAgent, adminAgent;
@@ -1168,6 +1171,176 @@ describe('Create Stripe Checkout Session', function () {
       const error = await failedCheckout();
       assert.equal(error.message, 'Unable to initiate checkout session');
       assert.equal(error.code, 'email_invalid');
+    });
+  });
+
+  describe('The newsletters a buyer chose', function () {
+    let paidTierId;
+    // The newsletters each test creates, archived after it, so new members don't get them.
+    let created = [];
+
+    beforeAll(async function () {
+      const {
+        body: { tiers },
+      } = await adminAgent.get('/tiers/');
+      paidTierId = tiers.find((tier) => tier.type === 'paid').id;
+    });
+
+    beforeEach(function () {
+      mockManager.mockStripe();
+    });
+
+    afterEach(async function () {
+      for (const { id } of created) {
+        await adminAgent
+          .put(`/newsletters/${id}/`)
+          .body({ newsletters: [{ status: 'archived' }] })
+          .expectStatus(200);
+      }
+      created = [];
+    });
+
+    /**
+     * Completes a checkout session Stripe holds, as Stripe does once the buyer has paid: Stripe
+     * makes the buyer's customer and their subscription to the session's price, and sends the
+     * completed session to the webhook with the metadata Ghost wrote into it.
+     */
+    async function payFor(session) {
+      const customer = stripeMocker.createCustomer({ email: session.customer_email });
+      const price = stripeMocker.prices.find(
+        ({ id }) => id === session.subscription_data.items[0].plan,
+      );
+      const subscription = await stripeMocker.createSubscription(
+        { customer, price },
+        { sendWebhook: false },
+      );
+      const payload = JSON.stringify({
+        type: 'checkout.session.completed',
+        api_version: API_VERSION,
+        data: {
+          object: {
+            id: `cs_${crypto.randomBytes(12).toString('hex')}`,
+            object: 'checkout.session',
+            mode: 'subscription',
+            payment_status: 'paid',
+            created: Math.floor(Date.now() / 1000),
+            customer: customer.id,
+            subscription: subscription.id,
+            metadata: session.metadata,
+          },
+        },
+      });
+      await membersAgent
+        .post('/webhooks/stripe/')
+        .body(payload)
+        .header('content-type', 'application/json')
+        .header(
+          'stripe-signature',
+          stripe.webhooks.generateTestHeaderString({
+            payload,
+            secret: process.env.WEBHOOK_SECRET,
+          }),
+        )
+        .expectStatus(200);
+    }
+
+    /** Creates a newsletter for each of `names`, and returns them. */
+    async function createNewsletters(names) {
+      const newsletters = [];
+      for (const name of names) {
+        const { body } = await adminAgent
+          .post('/newsletters/')
+          .body({ newsletters: [{ name }] })
+          .expectStatus(201);
+        newsletters.push(body.newsletters[0]);
+        created.push(body.newsletters[0]);
+      }
+      return newsletters;
+    }
+
+    /** The choice of `newsletters` as Portal sends it: their names, as JSON. */
+    function choosing(newsletters) {
+      return JSON.stringify(newsletters.map(({ name }) => ({ name })));
+    }
+
+    /**
+     * Starts a paid checkout for a new buyer with `metadata`, pays for it, and returns the ids of
+     * the newsletters of the paid member it makes.
+     */
+    async function newslettersOfPaidMember(email, metadata) {
+      await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTierId, cadence: 'month', customerEmail: email, metadata })
+        .expectStatus(200);
+      await payFor(stripeMocker.checkoutSessions.at(-1));
+      // The webhook sends the new member their signup email without waiting for it.
+      await mockManager.assert.sentEmailEventually({
+        to: email,
+        subject: /Thank you for signing up/,
+      });
+
+      const {
+        body: {
+          members: [member],
+        },
+      } = await adminAgent.get(`/members/?search=${email}`).expectStatus(200);
+      assert.equal(member.status, 'paid');
+      return member.newsletters.map(({ id }) => id).sort();
+    }
+
+    it('subscribes a buyer to every newsletter they chose, more than fit in one Stripe metadata value', async function () {
+      // Ghost writes the choice as a JSON list of newsletter ids, 34 characters for each
+      // newsletter, and Stripe refuses a metadata value over 500 characters, so 30 newsletters
+      // need more than one value.
+      const chosen = await createNewsletters(
+        Array.from({ length: 30 }, (_, index) => `Chosen newsletter ${index + 1}`),
+      );
+
+      assert.deepEqual(
+        await newslettersOfPaidMember('chose-many-newsletters@example.com', {
+          newsletters: choosing(chosen),
+        }),
+        chosen.map(({ id }) => id).sort(),
+      );
+    });
+
+    it('subscribes a buyer who chose no newsletters to none', async function () {
+      assert.deepEqual(
+        await newslettersOfPaidMember('chose-no-newsletters@example.com', { newsletters: '[]' }),
+        [],
+      );
+    });
+
+    it('subscribes a buyer who was offered no choice to the site’s default newsletters', async function () {
+      const {
+        body: { newsletters: defaults },
+      } = await adminAgent
+        .get(
+          `/newsletters/?limit=all&filter=${encodeURIComponent(
+            'status:active+subscribe_on_signup:true+visibility:members',
+          )}`,
+        )
+        .expectStatus(200);
+      assert.notDeepEqual(defaults, []);
+
+      assert.deepEqual(
+        await newslettersOfPaidMember('offered-no-choice@example.com', {}),
+        defaults.map(({ id }) => id).sort(),
+      );
+    });
+
+    it('ignores the keys of a long choice that the checkout request sends', async function () {
+      const [chosen] = await createNewsletters(['The only choice']);
+
+      assert.deepEqual(
+        await newslettersOfPaidMember('sent-newsletter-keys@example.com', {
+          newsletters: choosing([chosen]),
+          // Read as the rest of the choice, this would make it unreadable, and the member would
+          // get the site's default newsletters.
+          newsletters_2: 'not part of the choice',
+        }),
+        [chosen.id],
+      );
     });
   });
 });
