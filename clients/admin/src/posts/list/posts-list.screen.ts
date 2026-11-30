@@ -2,6 +2,8 @@ import { page } from 'vitest/browser';
 import {
   listPage,
   managePostView,
+  postAudiencePanel,
+  postAudienceTrigger,
   postFeaturedMarker,
   postListItemAction,
   postListItemLink,
@@ -67,6 +69,35 @@ export const postsListScreen = {
     page.getByTestId(postsListItem).getByLabelText(new RegExp(label)).first(),
   /** The hover breakdown, which Radix portals out of the row. */
   metricPanel: () => page.getByTestId(postMetricPanel),
+  /** The audience in a scheduled row's hover detail, when it can be broken down. */
+  audienceTrigger: () => page.getByTestId(postAudienceTrigger),
+  /**
+   * Hovers the audience. A Radix tooltip opens on `pointermove`, which a real
+   * mouse always sends as it arrives; once an earlier test has moved the mouse,
+   * a hover here can arrive as `pointerenter` alone, so the move is sent too.
+   */
+  hoverAudience: async () => {
+    const trigger = page.getByTestId(postAudienceTrigger);
+    await trigger.hover();
+    const element = trigger.element();
+    const rect = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        isPrimary: true,
+        pointerType: 'mouse',
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+      }),
+    );
+  },
+  /**
+   * The tiers and labels behind a specific audience, portalled out of the row.
+   * First, because Radix repeats a tooltip's content in a hidden copy for
+   * screen readers.
+   */
+  audiencePanel: () => page.getByTestId(postAudiencePanel).first(),
   /** The right-click menu, which Radix portals out of the list. */
   contextMenu: () => page.getByRole('menu'),
   contextMenuItem: (label: string) => page.getByRole('menuitem', { name: label, exact: true }),

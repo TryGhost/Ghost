@@ -1,5 +1,6 @@
 import {
   Button,
+  Link,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -21,7 +22,12 @@ import {
   getPostMetaParts,
   getPostStatusDetail,
   getPostStatusLabel,
+  type PostStatusDetailPart,
 } from '@/posts/list/post-row-copy';
+import { getAudiencePhrase, type ScheduledAudience } from '@/posts/list/scheduled-audience';
+import { PostAudienceTooltip } from '@/posts/list/components/post-audience-tooltip';
+import { useMembersCount } from '@tryghost/admin-x-framework/api/members';
+import { postAudienceTrigger } from '@tryghost/test-data/selectors/posts';
 import { hasPostAnalyticsPage, type PostMetricsSettings } from '@/posts/list/post-metrics';
 import { PostMetricsCells } from '@/posts/list/components/post-metrics-cells';
 import { PostListRowEmailStatus } from '@/posts/list/components/post-list-row-email-status';
@@ -31,7 +37,7 @@ import {
   SETTLED_POST_LIST_ROW_EMAIL_STATUS,
   type PostListRowEmailStatusState,
 } from '@/posts/list/components/post-list-row-email-status-state';
-import { forwardRef, memo, useState } from 'react';
+import { Fragment, forwardRef, memo, useState } from 'react';
 import type { ComponentPropsWithoutRef, MouseEvent as ReactMouseEvent } from 'react';
 import type { PostListItem } from '@/posts/list/hooks/use-posts-list';
 import type { PostResource } from '@/posts/list/post-resource';
@@ -132,6 +138,59 @@ function FeatureImage({ post }: { post: PostListItem }) {
   );
 }
 
+/**
+ * Who a scheduled email goes to, counted. Mounted with the row detail, so a
+ * list of scheduled posts costs no member counts until one is hovered or
+ * keyboard-focused; the count is then cached for the next reveal.
+ */
+function AudiencePhrase({ audience }: { audience: ScheduledAudience }) {
+  const { count } = useMembersCount(audience.countFilter);
+  const phrase = getAudiencePhrase(audience.kind, count);
+
+  return audience.segments ? (
+    <PostAudienceTooltip segments={audience.segments}>
+      <Link
+        className="relative z-10 text-inherit decoration-current/60 decoration-dotted hover:decoration-current"
+        asChild
+      >
+        <button data-testid={postAudienceTrigger} type="button" data-ignore-select>
+          {phrase}
+        </button>
+      </Link>
+    </PostAudienceTooltip>
+  ) : (
+    phrase
+  );
+}
+
+interface StatusDetailProps {
+  parts: PostStatusDetailPart[] | null;
+  show: boolean;
+}
+
+/** What a row adds on hover: who and when for a scheduled post, how many for a sent one. */
+function StatusDetail({ parts, show }: StatusDetailProps) {
+  if (!parts) {
+    return null;
+  }
+
+  // Mounted only while hovered or keyboard-focused, fading in and out. A CSS opacity fade alone
+  // would keep it in the DOM, so a screen reader would read every row's full
+  // dispatch details aloud, always.
+  return (
+    <span className="in-data-[admin7-mobile=true]:max-sm:hidden">
+      <FadingText show={show}>
+        {parts.map((part) => (
+          <Fragment key={part.kind === 'audience' ? 'audience' : part.text}>
+            {' '}
+            {part.kind === 'audience' ? <AudiencePhrase audience={part.audience} /> : part.text}
+          </Fragment>
+        ))}
+      </FadingText>
+    </span>
+  );
+}
+
 type RowLinkProps = ComponentPropsWithoutRef<typeof AdminLink> & { offsite: boolean };
 
 /** Offsite URLs open in a new tab; everything else is an in-app route. */
@@ -175,6 +234,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
     ref,
   ) {
     const [isHovered, setIsHovered] = useState(false);
+    const [hasFocusWithin, setHasFocusWithin] = useState(false);
 
     const metaParts = getPostMetaParts(post, { timezone });
     const dateTooltip = getPostDateTooltip(post, { timezone });
@@ -217,6 +277,77 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
           { to: post.url, label: 'View post', offsite: true, Icon: LucideIcon.ArrowUpRight }
         : { to: editorPath, label: 'Edit', offsite: false, Icon: LucideIcon.Pen };
 
+    const primaryContent = (
+      <Inline align="start" className="min-w-0 flex-1 py-4" gap="md">
+        <FeatureImage post={post} />
+        <Stack className="min-w-0 flex-1" gap="xs">
+          <Inline align="center" gap="xs">
+            {post.featured && (
+              <LucideIcon.Star
+                aria-label="Featured"
+                className="size-4 shrink-0 fill-state-warning-fill text-state-warning-fill"
+                data-testid="post-featured"
+              />
+            )}
+            <Text as="h3" className="truncate tracking-normal" weight="semibold">
+              {post.title}
+            </Text>
+          </Inline>
+
+          {metaParts.length > 0 && (
+            // Joined from parts so a missing piece takes its
+            // separator with it — no dangling " – date".
+            //
+            // Truncated like the title above it. Left to wrap,
+            // a long author-and-tag line runs to three lines on
+            // a narrow window and drives the row's height,
+            // which reads as the metrics squashing it.
+            <Text className="relative z-10 truncate" size="sm" title={dateTooltip} tone="secondary">
+              {metaParts.join(' - ')}
+            </Text>
+          )}
+
+          {emailSendingState.status === 'sending' ? (
+            <EmailSendingStatusLine
+              announce={false}
+              className="text-sm"
+              line={emailSendingState.line}
+            />
+          ) : (
+            <Text
+              className={statusTone(displayedPost, displayedIsFailed)}
+              size="sm"
+              weight={
+                displayedIsFailed || post.status === 'draft' || post.status === 'scheduled'
+                  ? 'medium'
+                  : 'regular'
+              }
+            >
+              {displayedStatusLabel}
+              {emailSendingState.status !== 'failed' && (
+                <StatusDetail parts={statusDetail} show={isHovered || hasFocusWithin} />
+              )}
+            </Text>
+          )}
+        </Stack>
+      </Inline>
+    );
+
+    const primaryAction = (
+      <>
+        <RowPrimaryAction asChild>
+          <RowLink
+            aria-label={post.title || '(Untitled)'}
+            className="absolute inset-0 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden focus-visible:ring-inset"
+            data-testid="post-list-item-link"
+            offsite={linksOffsite}
+            to={linksOffsite ? post.url : editorPath}
+          />
+        </RowPrimaryAction>
+        {primaryContent}
+      </>
+    );
+
     const row = (
       <li
         ref={ref}
@@ -238,7 +369,18 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
         data-presence-id={post.id}
         data-selected={isSelected ? 'true' : undefined}
         data-testid="posts-list-item"
+        onBlurCapture={(event) => {
+          if (
+            !(event.relatedTarget instanceof Node) ||
+            !event.currentTarget.contains(event.relatedTarget)
+          ) {
+            setHasFocusWithin(false);
+          }
+        }}
         onClickCapture={onSelectClick}
+        onFocusCapture={() => {
+          setHasFocusWithin(true);
+        }}
         onMouseDownCapture={(event) => {
           onSelectMouseDown?.(event, post.id);
         }}
@@ -251,77 +393,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
       >
         {/* Keep the right-hand controls centered against the feature image. */}
         <Inline align="center" gap="md">
-          <RowPrimaryAction asChild>
-            <RowLink
-              className="flex min-w-0 flex-1 items-start gap-4 py-4 no-underline focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden focus-visible:ring-inset"
-              data-testid="post-list-item-link"
-              offsite={linksOffsite}
-              to={linksOffsite ? post.url : editorPath}
-            >
-              <FeatureImage post={post} />
-              <Stack className="min-w-0 flex-1" gap="xs">
-                <Inline align="center" gap="xs">
-                  {post.featured && (
-                    <LucideIcon.Star
-                      aria-label="Featured"
-                      className="size-4 shrink-0 fill-state-warning-fill text-state-warning-fill"
-                      data-testid="post-featured"
-                    />
-                  )}
-                  <Text as="h3" className="truncate tracking-normal" weight="semibold">
-                    {post.title}
-                  </Text>
-                </Inline>
-
-                {metaParts.length > 0 && (
-                  // Joined from parts so a missing piece takes its
-                  // separator with it — no dangling " – date".
-                  //
-                  // Truncated like the title above it. Left to wrap,
-                  // a long author-and-tag line runs to three lines on
-                  // a narrow window and drives the row's height,
-                  // which reads as the metrics squashing it.
-                  <Text
-                    className="relative z-10 truncate"
-                    size="sm"
-                    title={dateTooltip}
-                    tone="secondary"
-                  >
-                    {metaParts.join(' - ')}
-                  </Text>
-                )}
-
-                {emailSendingState.status === 'sending' ? (
-                  <EmailSendingStatusLine
-                    announce={false}
-                    className="text-sm"
-                    line={emailSendingState.line}
-                  />
-                ) : (
-                  <Text
-                    className={statusTone(displayedPost, displayedIsFailed)}
-                    size="sm"
-                    weight={
-                      displayedIsFailed || post.status === 'draft' || post.status === 'scheduled'
-                        ? 'medium'
-                        : 'regular'
-                    }
-                  >
-                    {displayedStatusLabel}
-                    {/* Mounted only while hovered, fading in and out. A CSS
-                                  opacity fade alone would keep it in the DOM, so a screen
-                                  reader would read every row's full dispatch details
-                                  aloud, always. */}
-                    {emailSendingState.status !== 'failed' && statusDetail && (
-                      <span className="in-data-[admin7-mobile=true]:max-sm:hidden">
-                        <FadingText show={isHovered}> {statusDetail}</FadingText>
-                      </span>
-                    )}
-                  </Text>
-                )}
-              </Stack>
-            </RowLink>
-          </RowPrimaryAction>
+          {primaryAction}
           {presenceActive && presenceActive.length > 0 ? (
             <PresenceAvatars
               active={presenceActive}

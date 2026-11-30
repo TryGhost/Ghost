@@ -7,6 +7,7 @@ import {
   getFullRecipientFilter,
   getNewsletterRecipientFilter,
   getRecipientType,
+  getScheduledRecipientAudience,
   normalizeRecipientFilter,
   parseRecipientFilter,
 } from '../../../src/utils/recipient-filter';
@@ -202,6 +203,33 @@ describe('recipient-filter', () => {
       expect(getFullRecipientFilter(newsletterFilter, 'label:vip,tier:gold')).toBe(
         'newsletters.slug:weekly+email_disabled:0+(label:vip,tier:gold)',
       );
+    });
+  });
+
+  describe('getScheduledRecipientAudience', () => {
+    const newsletter = { slug: 'weekly', visibility: 'members' };
+
+    it('returns both the newsletter-scoped filter and descriptive segment', () => {
+      expect(getScheduledRecipientAudience('label:vip', newsletter)).toEqual({
+        filter: 'newsletters.slug:weekly+email_disabled:0+(label:vip)',
+        segment: 'label:vip',
+      });
+    });
+
+    it('uses the whole newsletter audience when no segment was stored', () => {
+      expect(getScheduledRecipientAudience(null, newsletter)).toEqual({
+        filter: 'newsletters.slug:weekly+email_disabled:0',
+        segment: EVERYONE_RECIPIENT_FILTER,
+      });
+      expect(getScheduledRecipientAudience('', { ...newsletter, visibility: 'paid' })).toEqual({
+        filter: 'newsletters.slug:weekly+email_disabled:0+status:-free',
+        segment: PAID_SEGMENT,
+      });
+    });
+
+    it('returns null without a newsletter or for an explicit no-recipient segment', () => {
+      expect(getScheduledRecipientAudience('status:free', null)).toBeNull();
+      expect(getScheduledRecipientAudience('none', newsletter)).toBeNull();
     });
   });
 });

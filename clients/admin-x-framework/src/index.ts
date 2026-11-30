@@ -65,9 +65,15 @@ export {
   getFullRecipientFilter,
   getNewsletterRecipientFilter,
   getRecipientType,
+  getScheduledRecipientAudience,
   parseRecipientFilter,
 } from './utils/recipient-filter';
-export type { RecipientFilterSegments, RecipientType } from './utils/recipient-filter';
+export type {
+  RecipientFilterSegments,
+  RecipientNewsletter,
+  RecipientType,
+  ScheduledRecipientAudience,
+} from './utils/recipient-filter';
 
 // Source utilities
 export {
