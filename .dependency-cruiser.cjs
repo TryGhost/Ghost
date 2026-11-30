@@ -81,7 +81,6 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
-  '^ghost/core/server/lib/truncate-characters\\.ts$', // Cuts a string to a column's length in characters; no application instances.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.

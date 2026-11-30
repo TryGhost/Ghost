@@ -714,6 +714,8 @@ module.exports = class StripeAPI {
    *
    * @param {object} options
    * @param {Object.<String, any>} options.metadata
+   * @param {Object.<String, string>} [options.subscriptionMetadata] Metadata for the subscription
+   *   the checkout starts
    * @param {string} options.successUrl
    * @param {string} options.cancelUrl
    * @param {string} options.customerEmail
@@ -786,6 +788,7 @@ module.exports = class StripeAPI {
    * @param {ICustomer | null} customer
    * @param {object} options
    * @param {Object.<String, any>} [options.metadata]
+   * @param {Object.<String, string>} [options.subscriptionMetadata]
    * @param {string} [options.successUrl]
    * @param {string} [options.cancelUrl]
    * @param {string} [options.customerEmail]
@@ -809,19 +812,7 @@ module.exports = class StripeAPI {
           plan: priceId,
         },
       ],
-      metadata: {
-        attribution_id: metadata?.attribution_id,
-        attribution_url: metadata?.attribution_url,
-        attribution_type: metadata?.attribution_type,
-        referrer_source: metadata?.referrer_source,
-        referrer_medium: metadata?.referrer_medium,
-        referrer_url: metadata?.referrer_url,
-        utm_source: metadata?.utm_source,
-        utm_medium: metadata?.utm_medium,
-        utm_campaign: metadata?.utm_campaign,
-        utm_term: metadata?.utm_term,
-        utm_content: metadata?.utm_content,
-      },
+      metadata: options.subscriptionMetadata,
     };
 
     /**

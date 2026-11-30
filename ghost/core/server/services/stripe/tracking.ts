@@ -114,10 +114,25 @@ type CollectedPartOutcome =
   | 'refused'
   | 'failed';
 
+/**
+ * Where the webhook read what the buyer of a paid signup or upgrade gave when they started it:
+ *
+ * - `pending_checkout`: from the pending checkout the session names.
+ * - `metadata`: from the session's metadata, as a session opened before Ghost kept pending
+ *   checkouts carries it. Once none arrive, Ghost can stop reading it.
+ * - `none`: the session carries nothing Ghost wrote, as one a Payment Link or another app created
+ *   doesn't, so the buyer became a member on what its metadata holds.
+ * - `missing`: the session names a pending checkout Ghost doesn't hold, or can't read, so the
+ *   buyer became a member on the site's defaults.
+ */
+export type SignupRead = 'pending_checkout' | 'metadata' | 'none' | 'missing';
+
 /** What the checkout webhook reports to a `stripe_checkout.complete` span while it completes one. */
 export interface CheckoutCompletionAttempt {
   /** Called once the webhook knows which kind of checkout completed. */
   completing(type: CompletedCheckoutType): void;
+  /** Called once the webhook has read what a paid signup or upgrade's buyer gave (see `SignupRead`). */
+  readingSignup(read: SignupRead): void;
   /** Called once the webhook has looked the buyer up. */
   buying(buyer: BuyerReport): void;
   /** Called with what the checkout asked the buyer for and got back, by port, before any is saved. */
@@ -242,8 +257,9 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * The `type` attribute holds the kind of checkout once Ghost completes it. An event that
      * completes nothing has no `type`, such as a failed asynchronous payment, or a gift whose
      * payment hasn't arrived yet, which gets a span with `type` when it does. So completed
-     * checkouts are the spans with a `type`. The `member` attribute says who the buyer is to the
-     * site (see `Buyer`), for a subscription.
+     * checkouts are the spans with a `type`. For a subscription, the `signup` attribute says where
+     * Ghost read what the buyer gave when they started the checkout (see `SignupRead`), and the
+     * `member` attribute says who the buyer is to the site (see `Buyer`).
      *
      * Each collected part has an attribute saying what became of what the checkout asked for (see
      * `CollectedPartOutcome`). Saving what a checkout collected never fails the span: the money is
@@ -266,6 +282,7 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         return recordingFailure(span, () =>
           complete({
             completing: (type) => span.setAttribute('type', type),
+            readingSignup: (read) => span.setAttribute('signup', read),
             buying: (buyer) => span.setAttribute('member', buyerOf(buyer)),
             collecting(answers) {
               asked = COLLECTED_PARTS.map((part): [CollectedPart, string[]] => [
