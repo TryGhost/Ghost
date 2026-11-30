@@ -646,6 +646,23 @@ tr.shade-row:where(
   border-bottom-color: transparent;
 }
 
+/* Mobile hardening suppresses hover without changing focus, press or selection. */
+@media (width < 40rem) {
+  [data-admin7-mobile='true']
+    .shade-row:not(
+      :active,
+      :focus-visible,
+      :has(:focus-visible),
+      [data-row-pressed='true'],
+      [data-state='selected'],
+      [data-selected='true']
+    ) {
+    --shade-row-hover-opacity: 0;
+    --shade-row-hover-pinned-background: var(--background);
+    --shade-row-hover-border: var(--border);
+  }
+}
+
 /* Avoid emulated, sticky :hover after a touch tap. The press hook covers touch. */
 @media (hover: hover) {
   .shade-row:where(:not([data-row-dragging='true'], [data-row-dragging='true'] *)):where(
@@ -661,7 +678,7 @@ tr.shade-row:where(
       ):hover
     )
     > :is(td, th)::before {
-    opacity: 1;
+    opacity: var(--shade-row-hover-opacity, 1);
   }
 
   .shade-row:where(:not([data-row-dragging='true'], [data-row-dragging='true'] *)):where(
@@ -671,7 +688,7 @@ tr.shade-row:where(
       ):hover
     )
     > [data-row-pinned] {
-    background-color: var(--table-row-hover);
+    background-color: var(--shade-row-hover-pinned-background, var(--table-row-hover));
   }
 
   .shade-row:where(:not([data-row-dragging='true'], [data-row-dragging='true'] *)):where(
@@ -681,7 +698,7 @@ tr.shade-row:where(
       ):hover
     )
     [data-row-pinned-fade='normal'] {
-    opacity: 0;
+    opacity: calc(1 - var(--shade-row-hover-opacity, 1));
   }
 
   .shade-row:where(:not([data-row-dragging='true'], [data-row-dragging='true'] *)):where(
@@ -691,7 +708,7 @@ tr.shade-row:where(
       ):hover
     )
     [data-row-pinned-fade='highlight'] {
-    opacity: 1;
+    opacity: var(--shade-row-hover-opacity, 1);
   }
 
   /* Only separators shared by body rows disappear; outer rules are preserved. */
@@ -709,7 +726,7 @@ tr.shade-row:where(
       ):hover
     )
     + .shade-row {
-    border-top-color: transparent;
+    border-top-color: var(--shade-row-hover-border, transparent);
   }
 
   .shade-row:where(:not([data-row-dragging='true'], [data-row-dragging='true'] *)):where(
@@ -724,7 +741,7 @@ tr.shade-row:where(
   .shade-row:has(
       + .shade-row-auto:not([data-row-dragging='true'], [data-row-dragging='true'] *):hover
     ):has(+ .shade-row-auto .shade-row-primary:not(:disabled, [aria-disabled='true'])) {
-    border-bottom-color: transparent;
+    border-bottom-color: var(--shade-row-hover-border, transparent);
   }
 }
 
