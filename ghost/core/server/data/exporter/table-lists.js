@@ -94,6 +94,7 @@ const BACKUP_TABLES = [
   'welcome_email_automated_emails',
   'tinybird_syncs',
   'stripe_checkout_config',
+  'pending_checkouts',
   'tier_requirements',
   'tier_requirement_tiers',
 ];
