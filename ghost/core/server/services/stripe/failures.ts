@@ -1,22 +1,14 @@
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
+import type { Failure as SpanFailure, Owner } from '../../lib/tracing/outcome';
 import { StripeRefusal, UNREADABLE_RESPONSE } from './stripe-api-responses';
 
 /**
- * Who can fix a failed webhook event or a buyer's failed Checkout session:
- *
- * - `ghost`: the failure is a bug in Ghost, or hasn't been classified yet. That includes Stripe
- *   returning an object Ghost can't read, which means Ghost's expectations of Stripe are wrong.
- * - `dependency`: Stripe is unavailable, rate limits Ghost, or returns a lock timeout. Ghost chose
- *   Stripe as a dependency and retries these, so they count against Ghost's objectives.
- * - `site`: the publisher's setup caused the failure: their Stripe account, its connection to
- *   Ghost, or something they created in the Stripe dashboard.
- * - `buyer`: what the buyer typed caused the failure, such as an email address Stripe doesn't
- *   accept. The buyer can fix it by trying again.
+ * The reasons a webhook event or a buyer's Checkout session can fail, each with who can fix it
+ * (see `Owner`). Stripe returning an object Ghost can't read is Ghost's, as it means Ghost's
+ * expectations of Stripe are wrong. Stripe being unavailable, rate limiting Ghost, or returning a
+ * lock timeout is the dependency's.
  */
-export type Owner = 'ghost' | 'dependency' | 'site' | 'buyer';
-
-/** The reasons a webhook event or a buyer's Checkout session can fail, each with who can fix it. */
 export const FAILURES = {
   webhook_secret_missing: 'site',
   signature_mismatch: 'site',
@@ -40,10 +32,7 @@ export const FAILURES = {
 
 export type FailureReason = keyof typeof FAILURES;
 
-export interface Failure {
-  reason: FailureReason;
-  owner: Owner;
-}
+export type Failure = SpanFailure<FailureReason>;
 
 /** The error codes Ghost sets on webhook errors whose reason it knows. */
 export const FAILURE_CODES = {
