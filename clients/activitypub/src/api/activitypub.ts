@@ -7,7 +7,7 @@ export type Actor = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Activity = any;
 
-export interface Account {
+export interface Account extends Partial<RelaySharing> {
   id: string;
   apId: string;
   name: string;
@@ -30,8 +30,6 @@ export interface Account {
   blueskyHandleConfirmed?: boolean;
   blueskyHandle?: string | null;
   blueskyDomainHandle?: BlueskyDomainHandle | null;
-  relaySharingEnabled?: boolean;
-  relayHosts?: string[];
 }
 
 /**
@@ -60,6 +58,17 @@ function parseBlueskyDomainHandle(value: unknown): BlueskyDomainHandle | null {
 
   return result.success ? result.data : null;
 }
+
+/**
+ * Whether the site's own account sends its public posts to the server's
+ * relays. The ActivityPub service only includes this when the server has relays
+ */
+const relaySharingSchema = z.object({
+  relaySharingEnabled: z.boolean(),
+  relayHosts: z.array(z.string()),
+});
+
+export type RelaySharing = z.infer<typeof relaySharingSchema>;
 
 /**
  * The domain that would become the Bluesky handle right now, so it's worth
@@ -645,6 +654,19 @@ export class ActivityPubAPI {
     // services that support domain handles
     if (json !== null && 'blueskyDomainHandle' in json) {
       account.blueskyDomainHandle = parseBlueskyDomainHandle(json.blueskyDomainHandle);
+    }
+
+    // Anything this version doesn't understand counts as no relays, which
+    // hides the setting
+    if (json !== null && ('relaySharingEnabled' in json || 'relayHosts' in json)) {
+      const relaySharing = relaySharingSchema.safeParse(json);
+
+      delete account.relaySharingEnabled;
+      delete account.relayHosts;
+
+      if (relaySharing.success) {
+        Object.assign(account, relaySharing.data);
+      }
     }
 
     return account;

@@ -2455,6 +2455,72 @@ describe('ActivityPubAPI', function () {
 
       expect('blueskyDomainHandle' in account).toBe(false);
     });
+
+    test('It keeps valid relay sharing fields', async function () {
+      const fakeFetch = Fetch({
+        'https://auth.api/': {
+          response: JSONResponse({
+            identities: [
+              {
+                token: 'fake-token',
+              },
+            ],
+          }),
+        },
+        [`https://activitypub.api/.ghost/activitypub/v1/account/me`]: {
+          response: JSONResponse({
+            handle: '@index@example.com',
+            relaySharingEnabled: true,
+            relayHosts: ['relay.example'],
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      const account = await api.getAccount('me');
+
+      expect(account.relaySharingEnabled).toBe(true);
+      expect(account.relayHosts).toEqual(['relay.example']);
+    });
+
+    test('It treats malformed relay sharing fields as no relays', async function () {
+      const fakeFetch = Fetch({
+        'https://auth.api/': {
+          response: JSONResponse({
+            identities: [
+              {
+                token: 'fake-token',
+              },
+            ],
+          }),
+        },
+        [`https://activitypub.api/.ghost/activitypub/v1/account/me`]: {
+          response: JSONResponse({
+            handle: '@index@example.com',
+            relaySharingEnabled: 'yes',
+            relayHosts: [42],
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      const account = await api.getAccount('me');
+
+      expect(account.relaySharingEnabled).toBeUndefined();
+      expect(account.relayHosts).toBeUndefined();
+    });
   });
 
   describe('enableBluesky', function () {
