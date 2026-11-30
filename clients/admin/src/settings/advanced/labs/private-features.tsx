@@ -25,6 +25,11 @@ const features: Feature[] = [
     flag: 'automationsLeadMagnets',
   },
   {
+    title: 'Automations segments',
+    description: 'Use member segments in automations.',
+    flag: 'automationsSegments',
+  },
+  {
     title: 'Stripe Automatic Tax (private beta)',
     description: 'Use Stripe Automatic Tax at Stripe Checkout. Needs to be enabled in Stripe',
     flag: 'stripeAutomaticTax',
