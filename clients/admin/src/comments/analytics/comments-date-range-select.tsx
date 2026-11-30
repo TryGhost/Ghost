@@ -7,7 +7,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Input,
   Label,
   Select,
   SelectContent,
@@ -17,7 +16,7 @@ import {
   SelectValue,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
-import { PageHeader } from '@tryghost/shade/patterns';
+import { FilterDatePicker, PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon, formatDisplayDate } from '@tryghost/shade/utils';
 import { STATS_RANGES, STATS_RANGE_OPTIONS } from '@/shared/analytics/constants';
 import { getTodayInTimezone } from '@/shared/filters';
@@ -27,6 +26,12 @@ import {
   getCommentsStatsSearchParams,
   parseCommentsCustomRange,
 } from './comments-analytics-helpers';
+
+// Full-width field whose input fits a YYYY-MM-DD date (or its wider placeholder
+// when empty), so the calendar icon, and the calendar it opens, sit next to the
+// date instead of the far edge
+const datePickerClassName =
+  'w-full [&_div:has(>[data-slot=filters-input])]:w-auto [&_[data-slot=filters-input]]:w-[9ch] [&_[data-slot=filters-input]:placeholder-shown]:w-[11ch]';
 
 interface CommentsDateRangeSelectProps {
   range: number;
@@ -47,8 +52,20 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [selectOpen, setSelectOpen] = useState(false);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFromState] = useState('');
+  const [to, setToState] = useState('');
+  // Submit reads the latest dates from refs: a typed date commits when its
+  // input blurs, which happens during the submit handler on Enter
+  const fromRef = useRef('');
+  const toRef = useRef('');
+  const setFrom = (value: string) => {
+    fromRef.current = value;
+    setFromState(value);
+  };
+  const setTo = (value: string) => {
+    toRef.current = value;
+    setToState(value);
+  };
   const today = getTodayInTimezone(timezone);
   const parsedRange = parseCommentsCustomRange(from, to, timezone);
   const invalidRange = Boolean(from && to && !parsedRange);
@@ -128,8 +145,10 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (parsedRange) {
-                onCustomRangeChange(parsedRange);
+              (document.activeElement as HTMLElement | null)?.blur();
+              const submitted = parseCommentsCustomRange(fromRef.current, toRef.current, timezone);
+              if (submitted) {
+                onCustomRangeChange(submitted);
                 setOpen(false);
               }
             }}
@@ -138,25 +157,20 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
               <Stack gap="lg">
                 <Stack gap="sm">
                   <Label htmlFor={`${id}-from`}>Start date</Label>
-                  <Input
+                  <FilterDatePicker
+                    className={datePickerClassName}
                     id={`${id}-from`}
-                    max={to || today}
-                    type="date"
                     value={from}
-                    required
-                    onChange={(event) => setFrom(event.target.value)}
+                    onChange={setFrom}
                   />
                 </Stack>
                 <Stack gap="sm">
                   <Label htmlFor={`${id}-to`}>End date</Label>
-                  <Input
+                  <FilterDatePicker
+                    className={datePickerClassName}
                     id={`${id}-to`}
-                    max={today}
-                    min={from}
-                    type="date"
                     value={to}
-                    required
-                    onChange={(event) => setTo(event.target.value)}
+                    onChange={setTo}
                   />
                 </Stack>
                 {invalidRange && (

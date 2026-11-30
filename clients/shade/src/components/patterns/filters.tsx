@@ -687,6 +687,8 @@ const formatFilterDateValue = (date: Date | undefined): string => {
 };
 
 export interface FilterDatePickerProps<T = unknown> {
+  /** Id of the text input, so a `<Label htmlFor>` outside the picker can name it */
+  id?: string;
   field?: FilterFieldConfig<T>;
   value: string;
   onChange: (value: string) => void;
@@ -698,6 +700,7 @@ export interface FilterDatePickerProps<T = unknown> {
 // Avoid using <input type="date"> here: Safari opens its native date picker
 // from clicks inside the text area even when the calendar indicator is hidden.
 export function FilterDatePicker<T = unknown>({
+  id,
   field,
   value,
   onChange,
@@ -835,6 +838,7 @@ export function FilterDatePicker<T = unknown>({
           autoComplete="off"
           className="w-full min-w-0 bg-transparent outline-hidden dark:!bg-transparent"
           data-slot="filters-input"
+          id={id}
           inputMode="numeric"
           pattern="\d{4}-\d{2}-\d{2}"
           placeholder="YYYY-MM-DD"

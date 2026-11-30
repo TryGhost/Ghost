@@ -375,6 +375,23 @@ describe('Comments analytics', () => {
     await expect.poll(currentRoute).not.toContain('date_to=');
   });
 
+  it('applies a typed custom date when Enter submits from its field', async () => {
+    fakeComments([comment()]);
+    fakeCommentsStats();
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
+      labs,
+    });
+
+    await commentsScreen.analyticsDateRange().click();
+    await commentsScreen.analyticsDateRangeOption('Custom range').click();
+    await commentsScreen.customDateRangeEnd().fill('2026-03-05');
+    await userEvent.keyboard('{Enter}');
+
+    await expect.element(commentsScreen.customDateRangeDialog()).not.toBeInTheDocument();
+    await expect.poll(currentRoute).toContain('date_from=2026-03-01');
+    await expect.poll(currentRoute).toContain('date_to=2026-03-05');
+  });
+
   it.each([
     { key: '{Enter}', label: 'Enter' },
     { key: ' ', label: 'Space' },
