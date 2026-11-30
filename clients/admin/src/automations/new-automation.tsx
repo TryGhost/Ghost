@@ -13,11 +13,13 @@ import { Background, ReactFlow } from '@xyflow/react';
 import AutomationHeader from './components/automation-header';
 import { AutomationCanvasControls } from './components/canvas/controls';
 import { CANVAS_ZOOM_CONFIG } from './components/canvas/use-canvas-viewport';
-import { canvasBackground } from './components/canvas/canvas-background';
+import { canvasBackground, canvasColorClass } from './components/canvas/canvas-background';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
 import { getNewAutomationName } from './utils/get-new-automation-name';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { ScreenEntranceContext } from '@/layout/screen-transition';
+// SHAPING PROTOTYPE ONLY — never merge (see src/shaping/README.md).
+import { useEditorChromeVariant } from '@/shaping/variants';
 
 type PickedTrigger = AutomationTriggerRule['trigger_type'];
 
@@ -82,10 +84,13 @@ const TriggerPicker: React.FC<{
     options.push(LABEL_ADDED_OPTION);
   }
   const cardRef = React.useRef<HTMLDivElement>(null);
+  // SHAPING PROTOTYPE ONLY — never merge.
+  const chrome = useEditorChromeVariant();
   return (
     <Stack className="fixed inset-0 z-50 bg-background" gap="none">
       <AutomationHeader
         automation={automation}
+        chrome={chrome}
         isLoadingAutomation={false}
         isPublishButtonEnabled={false}
         isSaveButtonEnabled={false}
@@ -94,6 +99,7 @@ const TriggerPicker: React.FC<{
         publishButtonVariant="default"
         saveButtonChildren="Save"
         saveButtonVariant="outline"
+        sidebar={{ available: false, open: false, animated: false }}
         validationFeedback={null}
         onDismissValidationFeedback={() => {}}
         onPublish={() => {}}
@@ -102,7 +108,8 @@ const TriggerPicker: React.FC<{
       />
       <Box className="relative min-h-0 flex-1">
         <ReactFlow
-          className="[--xy-background-color:var(--preview-canvas)]"
+          // SHAPING PROTOTYPE ONLY: the canvas colour for the picked concept.
+          className={canvasColorClass(chrome)}
           edges={[]}
           maxZoom={CANVAS_ZOOM_CONFIG.maxZoom}
           minZoom={CANVAS_ZOOM_CONFIG.minZoom}
@@ -117,31 +124,38 @@ const TriggerPicker: React.FC<{
           <Box className="min-h-12 flex-[2]" />
           <Stack
             ref={cardRef}
-            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-6 shadow-sm"
-            gap="xl"
+            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-2 shadow-sm"
+            gap="none"
           >
-            <Text weight="semibold">Select a trigger</Text>
-            {options.map(([trigger, Icon, title, description]) => (
-              <Button
-                key={trigger}
-                className="-mx-2 h-auto justify-start px-2 text-left whitespace-normal"
-                shape="rounded"
-                variant="ghost"
-                onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
-              >
-                <Inline gap="md">
-                  <Inline className="size-9 shrink-0 rounded-md bg-muted" justify="center">
-                    <Icon className="size-4" />
+            {/* Lined up with the rows' content, 24px from the card's edge. */}
+            <Text className="px-4 pt-4 pb-2" weight="semibold">
+              Select a trigger
+            </Text>
+            <Stack gap="none">
+              {options.map(([trigger, Icon, title, description]) => (
+                <Button
+                  key={trigger}
+                  className="group h-auto w-full justify-start rounded-md p-4 text-left whitespace-normal"
+                  variant="ghost"
+                  onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
+                >
+                  <Inline align="start" gap="md">
+                    <Inline
+                      className="size-9 shrink-0 rounded-md bg-muted group-hover:bg-button-ghost-hover"
+                      justify="center"
+                    >
+                      <Icon className="size-4" />
+                    </Inline>
+                    <Stack gap="none">
+                      <Text weight="medium">{title}</Text>
+                      <Text size="sm" tone="secondary">
+                        {description}
+                      </Text>
+                    </Stack>
                   </Inline>
-                  <Stack gap="none">
-                    <Text weight="medium">{title}</Text>
-                    <Text size="sm" tone="secondary">
-                      {description}
-                    </Text>
-                  </Stack>
-                </Inline>
-              </Button>
-            ))}
+                </Button>
+              ))}
+            </Stack>
           </Stack>
           <Box className="min-h-12 flex-[3]" />
         </Stack>
