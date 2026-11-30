@@ -1,6 +1,7 @@
 import {
   buildTriggerRules,
   getTriggerLabelId,
+  getTriggerSegmentId,
   getTriggerTierIds,
   subscriptionChangedSelectionFromRules,
 } from '@/automations/utils/trigger-rules';
@@ -24,6 +25,7 @@ import { Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { AutomationCard, AutomationCardHeader } from './automation-card';
 import { LabelTriggerPicker, type SelectedTriggerLabel } from './label-trigger-picker';
+import { SegmentTriggerPicker } from './segment-trigger-picker';
 import { TierScopePicker } from './tier-scope-picker';
 import { ChipPicker } from '@/shared/pickers/chip-picker';
 import type { TierSelection } from '@/automations/types';
@@ -285,6 +287,23 @@ function getTriggerPresentation(trigger: TriggerData, errorMessage?: string) {
             onChange={(labelId) =>
               trigger.onUpdate({
                 trigger_rules: buildTriggerRules({ triggerType: 'label_added', labelId }),
+              })
+            }
+          />
+        ),
+      };
+    case 'segment_entered':
+      return {
+        title: 'Segment entered',
+        Icon: LucideIcon.Users,
+        content: (
+          <SegmentTriggerPicker
+            disabled={trigger.isActive}
+            errorMessage={errorMessage}
+            segmentId={getTriggerSegmentId(trigger.rules)}
+            onChange={(segmentId) =>
+              trigger.onUpdate({
+                trigger_rules: buildTriggerRules({ triggerType: 'segment_entered', segmentId }),
               })
             }
           />

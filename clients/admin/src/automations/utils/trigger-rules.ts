@@ -26,6 +26,10 @@ type TriggerRuleOptions =
   | {
       triggerType: 'label_added';
       labelId: string;
+    }
+  | {
+      triggerType: 'segment_entered';
+      segmentId: string;
     };
 
 export function buildTriggerRules(options: TriggerRuleOptions): AutomationTriggerRule[] {
@@ -57,6 +61,16 @@ export function buildTriggerRules(options: TriggerRuleOptions): AutomationTrigge
           direction: null,
         },
       ];
+    case 'segment_entered':
+      return [
+        {
+          trigger_type: triggerType,
+          segment_id: options.segmentId,
+          scope: null,
+          product_id: null,
+          direction: null,
+        },
+      ];
     default: {
       const _exhaustive: never = triggerType;
       throw new Error(`Unknown automation trigger type: ${String(_exhaustive)}`);
@@ -77,6 +91,7 @@ export const comparableTriggerRules = (rules: readonly AutomationTriggerRule[]) 
       product_id: rule.product_id,
       direction: rule.direction,
       ...(rule.trigger_type === 'label_added' ? { label_id: rule.label_id } : {}),
+      ...(rule.trigger_type === 'segment_entered' ? { segment_id: rule.segment_id } : {}),
     }))
     .sort(
       (a, b) =>
@@ -89,6 +104,12 @@ export const getTriggerLabelId = (rules: readonly AutomationTriggerRule[]): stri
     (rule): rule is Extract<AutomationTriggerRule, { trigger_type: 'label_added' }> =>
       rule.trigger_type === 'label_added',
   )?.label_id;
+
+export const getTriggerSegmentId = (rules: readonly AutomationTriggerRule[]): string | undefined =>
+  rules.find(
+    (rule): rule is Extract<AutomationTriggerRule, { trigger_type: 'segment_entered' }> =>
+      rule.trigger_type === 'segment_entered',
+  )?.segment_id;
 
 function subscriptionChangedRulesFromSelection(selection: TierSelection): AutomationTriggerRule[] {
   const from: AutomationTriggerRule[] =

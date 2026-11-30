@@ -1,6 +1,7 @@
 import {
   comparableTriggerRules,
   getTriggerLabelId,
+  getTriggerSegmentId,
   getTriggerTierIds,
   subscriptionChangedSelectionFromRules,
 } from './utils/trigger-rules';
@@ -70,6 +71,11 @@ const getTriggerErrors = (
     return getTriggerLabelId(automation.trigger_rules)
       ? {}
       : { [TRIGGER_CANVAS_ID]: 'Select a label' };
+  }
+  if (triggerType === 'segment_entered') {
+    return getTriggerSegmentId(automation.trigger_rules)
+      ? {}
+      : { [TRIGGER_CANVAS_ID]: 'Select a segment' };
   }
   if (triggerType === 'paid_subscription_changed') {
     return hasMissingTierSelection(subscriptionChangedSelectionFromRules(automation.trigger_rules))
