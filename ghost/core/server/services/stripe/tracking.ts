@@ -1,6 +1,7 @@
 import { COLLECTED_PARTS, portsOf, type CollectedPart } from '@tryghost/checkout';
 import type { Meter } from '../../lib/tracing/meter';
-import type { Span, Tracer } from '../../lib/tracing/tracer';
+import { recordingFailure, trackOutcome } from '../../lib/tracing/outcome';
+import type { Tracer } from '../../lib/tracing/tracer';
 import { SECTION_OF } from '../stripe-checkout-config/models';
 import type { StripeWallet } from './stripe-api-responses';
 import type { CollectedPhone } from './webhook/completed-session';
@@ -158,25 +159,6 @@ interface WebhookAttempt {
 /** What the webhook did with a verified event. */
 export type WebhookOutcome = { result: 'handled' } | { result: 'ignored'; reason: IgnoreReason };
 
-/**
- * Runs `operation`. If it throws, records the failure's reason and owner on `span` (see
- * `classifyFailure`), then rethrows the error.
- */
-async function recordingFailure<Result>(
-  span: Span,
-  operation: () => Promise<Result>,
-): Promise<Result> {
-  try {
-    return await operation();
-  } catch (err) {
-    const { reason, owner } = classifyFailure(err);
-    span.setAttribute('result', 'failed');
-    span.setAttribute('reason', reason);
-    span.setAttribute('owner', owner);
-    throw err;
-  }
-}
-
 /** A collected part's name on a span, the same name the `stripe_checkout.session` span gives it. */
 const collectedPartName = (part: CollectedPart) => partName(SECTION_OF[part]);
 
@@ -279,7 +261,7 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         }
         // The ports each part had answers for, once the checkout says what it collected.
         let asked: [CollectedPart, string[]][] = [];
-        return recordingFailure(span, () =>
+        return recordingFailure(span, classifyFailure, () =>
           complete({
             completing: (type) => span.setAttribute('type', type),
             readingSignup: (read) => span.setAttribute('signup', read),
@@ -309,23 +291,19 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * records no span.
      *
      * The `type` attribute holds the event's type, such as `checkout.session.completed`, and
-     * `kind` the webhook event kind, which selects the command that handles it. `result` is
-     * `handled`, `ignored` or `failed`. Ignored and failed events also have a `reason`, and failed
-     * events an `owner`: who can fix the failure (see `classifyFailure`). The objectives filter on
-     * `owner`.
+     * `kind` the webhook event kind, which selects the command that handles it. `result` is the
+     * outcome Ghost reports for the event, `handled` or `ignored` (see `Outcome`), or `failed`.
+     * Ignored and failed events also have a `reason`, and failed events an `owner`: who can fix
+     * the failure (see `classifyFailure`). The objectives filter on `owner`.
      */
     webhook(handle: (attempt: WebhookAttempt) => Promise<WebhookOutcome>): Promise<WebhookOutcome> {
-      return tracer.track('stripe.webhook', (span) =>
-        recordingFailure(span, async () => {
-          const outcome = await handle({
+      return trackOutcome(tracer, 'stripe.webhook', (span) =>
+        recordingFailure(span, classifyFailure, () =>
+          handle({
             receiving: (type) => span.setAttribute('type', type),
             matching: (kind) => span.setAttribute('kind', kind),
-          });
-          for (const [key, value] of Object.entries(outcome)) {
-            span.setAttribute(key, value);
-          }
-          return outcome;
-        }),
+          }),
+        ),
       );
     },
 
@@ -355,7 +333,7 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         for (const part of CHECKOUT_PARTS) {
           record(part, parts[part] ? 'applied' : 'none');
         }
-        return recordingFailure(span, () =>
+        return recordingFailure(span, classifyFailure, () =>
           create({
             refused(refusal) {
               if (refusal.named) {
