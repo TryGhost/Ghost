@@ -439,8 +439,9 @@ upload then never runs for an app request that can't succeed.
   runs through the pipeline for this alone: its methods are single functions,
   which the pipeline runs with no other stage. A unit test lists every such
   method the Admin API mounts, so a new one is refused until someone decides
-  otherwise. Admin's bridge still sends only the routes the app contracts list
-  for an app's scopes (`APP_ROUTES` in
+  otherwise. Admin's bridge still sends the site's public details, which need
+  no approved scope, and otherwise only the routes the app contracts list for an
+  app's scopes (`APP_ROUTES` in
   `contracts/app-contracts/src/bridge/app-routes.ts`), which
   `test/unit/server/web/api/admin/app-routes.test.ts` holds to the routes the
   Admin API mounts under each scope's key, naming the few it doesn't send yet,
