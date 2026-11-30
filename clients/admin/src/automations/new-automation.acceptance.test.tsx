@@ -508,6 +508,127 @@ describe('New automation', () => {
       .not.toBeInTheDocument();
   });
 
+  it('shows the segment entered trigger only when automationsSegments is enabled', async () => {
+    fakeAutomations([]);
+    await renderAdminApp('/automations/new', {
+      labs: { ...labs, automationsLeadMagnets: true },
+    });
+    await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Segment entered', { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  it('shows trigger chooser when automationsSegments is enabled, even if Stripe is not', async () => {
+    fakeAutomations([]);
+    await renderAdminApp('/automations/new', {
+      labs: { ...labs, automationsSegments: true },
+    });
+
+    await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Segment entered', { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('button').getByText('Label added', { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  for (const action of ['Save', 'Publish'] as const) {
+    it(`validates segment selection before ${action.toLowerCase()} and keeps the draft when Core rejects the trigger`, async () => {
+      fakeAutomations([]);
+      const createAutomation = fakeAdminEndpoint(
+        'POST',
+        '/automations/',
+        () =>
+          new Response(JSON.stringify({ errors: [{ message: 'Invalid automation payload.' }] }), {
+            status: 422,
+          }),
+      );
+      const vips = {
+        id: '64b6f7b7c8f1a2b3c4d5e6f8',
+        name: 'VIPs',
+        slug: 'vips',
+        filter: 'label:vip',
+      };
+      const locals = {
+        id: '64b6f7b7c8f1a2b3c4d5e6f9',
+        name: 'Hollywood locals',
+        slug: 'hollywood-locals',
+        filter: 'geolocation:~Hollywood',
+      };
+      fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
+
+      await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+      await page.getByRole('button').getByText('Segment entered', { exact: true }).click();
+      await expect
+        .element(page.getByRole('heading', { name: 'Segment entered', exact: true }))
+        .toBeVisible();
+      const picker = page.getByRole('combobox', {
+        name: 'Triggered when a member enters this segment:',
+      });
+      await expect.element(picker).toHaveTextContent('Select a segment...');
+      await button('Save').click();
+      await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
+      await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
+      await settleTransitions();
+      await addWait();
+      await button('Publish').click();
+      await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
+      expect(createAutomation.requests).toHaveLength(0);
+
+      await picker.click();
+      await expect
+        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .toBeVisible();
+      await page.getByRole('combobox', { name: 'Search segments' }).fill('holly');
+      await expect
+        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .not.toBeInTheDocument();
+      await expect.element(page.getByRole('option', { name: /^Create/ })).not.toBeInTheDocument();
+      await page.getByRole('option', { name: locals.name, exact: true }).click();
+      await expect.element(picker).toHaveTextContent(locals.name);
+      await expect.element(picker).not.toHaveAttribute('aria-invalid');
+
+      await button(action).click();
+      if (action === 'Publish') {
+        await page
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Publish', exact: true })
+          .click();
+      }
+      if (action === 'Publish') {
+        const dialog = page.getByRole('alertdialog');
+        await expect.element(dialog.getByRole('button', { name: 'Retry' })).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toHaveCount(0);
+      } else {
+        await expect.element(button('Retry')).toBeVisible();
+      }
+      expect(currentRoute()).toBe('/automations/new');
+      await expect.poll(unsavedChangesGuarded).toBe(true);
+      await expect.element(picker).toHaveTextContent(locals.name);
+      expect(createAutomation.requests).toHaveLength(1);
+      expect(createAutomation.requests[0].body).toMatchObject({
+        automations: [
+          {
+            status: action === 'Publish' ? 'active' : 'inactive',
+            trigger_rules: [
+              {
+                trigger_type: 'segment_entered',
+                segment_id: locals.id,
+                scope: null,
+                product_id: null,
+                direction: null,
+              },
+            ],
+            actions: [{ type: 'wait' }],
+          },
+        ],
+      });
+    });
+  }
+
   it('focuses the label picker without opening it when its label is clicked', async () => {
     fakeAutomations([]);
     fakeMembers([]);

@@ -101,6 +101,13 @@ export type AutomationTriggerRule =
       scope: null;
       product_id: null;
       direction: null;
+    }
+  | {
+      trigger_type: 'segment_entered';
+      segment_id: string;
+      scope: null;
+      product_id: null;
+      direction: null;
     };
 
 export type AutomationTrigger = { trigger_rules: readonly AutomationTriggerRule[] };
