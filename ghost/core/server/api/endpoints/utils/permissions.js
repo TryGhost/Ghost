@@ -26,6 +26,9 @@ const APP_UNCHECKED_ALLOWLIST = new Set();
 const singularOf = (docName) =>
   docName.match(/ies$/) ? docName.replace(/ies$/, 'y') : docName.replace(/s$/, '');
 
+/** The action a method checks: its name in snake_case, e.g. `exportContent` → `export_content` */
+const actionOf = (method) => method.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
 /**
  * @description Handle requests, which need authentication.
  *
@@ -37,6 +40,7 @@ const nonePublicAuth = async (apiConfig, frame) => {
   debug('check admin permissions');
 
   const singular = singularOf(apiConfig.docName);
+  const action = actionOf(apiConfig.method);
   let permissionIdentifier = frame.options.id;
 
   // CASE: Target ctrl can override the identifier. The identifier is the unique identifier of the target resource
@@ -57,7 +61,7 @@ const nonePublicAuth = async (apiConfig, frame) => {
   }
 
   try {
-    const permissionCheck = permissions.canThis(frame.options.context)[apiConfig.method][singular];
+    const permissionCheck = permissions.canThis(frame.options.context)[action][singular];
     const result = await permissionCheck(permissionIdentifier, unsafeAttrObject);
 
     /*
@@ -79,7 +83,7 @@ const nonePublicAuth = async (apiConfig, frame) => {
   } catch (err) {
     if (err instanceof errors.NoPermissionError) {
       err.message = tpl(messages.noPermissionToCall, {
-        method: apiConfig.method,
+        method: action,
         docName: apiConfig.docName,
       });
       throw err;
@@ -169,11 +173,12 @@ module.exports = {
       );
     }
     const config = Object.assign({ docName, method }, typeof own === 'object' ? own : {});
-    const key = capabilityKey(singularOf(config.docName), config.method);
+    const action = actionOf(config.method);
+    const key = capabilityKey(singularOf(config.docName), action);
     if (!scopesAllow(capabilities(principal).scopes, key)) {
       const err = noPermission();
       err.message = tpl(messages.noPermissionToCall, {
-        method: config.method,
+        method: action,
         docName: config.docName,
       });
       throw err;
@@ -181,4 +186,5 @@ module.exports = {
   },
 
   APP_UNCHECKED_ALLOWLIST,
+  actionOf,
 };
