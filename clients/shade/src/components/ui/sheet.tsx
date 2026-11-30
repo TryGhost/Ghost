@@ -45,10 +45,10 @@ const sheetVariants = cva(
   {
     variants: {
       side: {
-        top: 'top-[var(--ghost-safe-area-inset-top,0px)] right-[var(--ghost-safe-area-inset-right,0px)] left-[var(--ghost-safe-area-inset-left,0px)] border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
+        top: 'inset-x-0 top-0 border-b data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
         bottom:
           'right-[var(--ghost-safe-area-inset-right,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] left-[var(--ghost-safe-area-inset-left,0px)] border-t data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
-        left: 'top-[var(--ghost-safe-area-inset-top,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] left-[var(--ghost-safe-area-inset-left,0px)] h-[calc(100%_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))] w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
+        left: 'inset-y-0 left-0 h-full w-3/4 border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
         right:
           'top-[var(--ghost-safe-area-inset-top,0px)] right-[var(--ghost-safe-area-inset-right,0px)] bottom-[var(--ghost-safe-area-inset-bottom,0px)] h-[calc(100%_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))] w-3/4 border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm',
       },
@@ -72,6 +72,22 @@ const SheetContent = React.forwardRef<
     'sheet',
     ref,
   );
+  // An app's frame sits right of Admin's navigation, so a left sheet would open against it, and
+  // a sheet from the top isn't a pattern Admin uses.
+  const refused = inApp && (side === 'left' || side === 'top');
+  const reported = React.useRef(false);
+  React.useEffect(() => {
+    if (refused && !reported.current) {
+      reported.current = true;
+      // eslint-disable-next-line no-console
+      console.error(
+        `Shade: a sheet can't open from the ${side} in a Ghost app, so this one won't open. Use side="right" or side="bottom".`,
+      );
+    }
+  }, [refused, side]);
+  if (refused) {
+    return null;
+  }
   return (
     <SheetPortal container={portalContainer}>
       <ShadeScope>
@@ -83,11 +99,11 @@ const SheetContent = React.forwardRef<
               sheetVariants({ side }),
               inApp && 'overflow-y-auto',
               inApp &&
-                (side === 'top' || side === 'bottom') &&
+                side === 'bottom' &&
                 'max-h-[calc(100dvh_-_var(--ghost-safe-area-inset-top,0px)_-_var(--ghost-safe-area-inset-bottom,0px))]',
               // On the width, not max-width, so a caller's `max-w-*` only narrows it.
               inApp &&
-                (side === 'left' || side === 'right') &&
+                side === 'right' &&
                 'w-[min(75%,calc(100vw_-_var(--ghost-safe-area-inset-left,0px)_-_var(--ghost-safe-area-inset-right,0px)))]',
               className,
             )}

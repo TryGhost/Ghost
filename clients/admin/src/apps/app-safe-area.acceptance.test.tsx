@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { type AppOverlay, ShadeApp } from '@tryghost/shade/app';
@@ -24,6 +24,7 @@ import {
   SheetContent,
   SheetDescription,
   SheetTitle,
+  SheetTrigger,
   Select,
   SelectContent,
   SelectItem,
@@ -418,7 +419,7 @@ describe('in an app’s overlay, with Admin 7’s safe area', () => {
     expect(insideSafeArea(box(byRole('alertdialog')))).toEqual(INSIDE);
   });
 
-  it.each(['top', 'right', 'bottom', 'left'] as const)(
+  it.each(['right', 'bottom'] as const)(
     'docks a %s sheet at the safe area’s edge, with its close button on it',
     async (side) => {
       await inOverlay(
@@ -448,10 +449,50 @@ describe('in an app’s overlay, with Admin 7’s safe area', () => {
     },
   );
 
-  it('bounds a tall top sheet by the safe area, which it scrolls inside', async () => {
+  it.each(['left', 'top'] as const)(
+    'opens no %s sheet, leaving the page usable, and reports it',
+    async (side) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let clicks = 0;
+      await inOverlay(
+        <>
+          <Sheet>
+            <SheetTrigger>Filters</SheetTrigger>
+            <SheetContent side={side}>
+              <SheetTitle>Title</SheetTitle>
+              <SheetDescription>Description</SheetDescription>
+            </SheetContent>
+          </Sheet>
+          <button type="button" onClick={() => (clicks += 1)}>
+            Outside
+          </button>
+        </>,
+      );
+      const hidden = () => [...document.querySelectorAll('[inert], [aria-hidden=true]')];
+      const hiddenBefore = hidden();
+
+      await userEvent.click(page.getByRole('button', { name: 'Filters' }));
+      await settle();
+
+      expect(document.querySelector('[role=dialog]')).toBeNull();
+      expect(root.childElementCount).toBe(0);
+      expect(hidden()).toEqual(hiddenBefore);
+      expect(document.body.hasAttribute('data-scroll-locked')).toBe(false);
+      expect(getComputedStyle(document.body).pointerEvents).toBe('auto');
+      await userEvent.keyboard('{Tab}');
+      expect(document.activeElement?.textContent).toBe('Outside');
+      await userEvent.click(page.getByRole('button', { name: 'Outside' }));
+      expect(clicks).toBe(1);
+      const reports = error.mock.calls.filter(([message]) => String(message).startsWith('Shade:'));
+      expect(reports.length).toBe(1);
+      error.mockRestore();
+    },
+  );
+
+  it('bounds a tall bottom sheet by the safe area, which it scrolls inside', async () => {
     await inOverlay(
       <Sheet open>
-        <SheetContent side="top">
+        <SheetContent side="bottom">
           <SheetTitle>Title</SheetTitle>
           <SheetDescription>Description</SheetDescription>
           <div style={{ height: 2000 }} />
@@ -472,7 +513,7 @@ describe('in an app’s overlay, with Admin 7’s safe area', () => {
           <DialogTitle>Title</DialogTitle>
           <DialogDescription>Description</DialogDescription>
           <Sheet modal={false} open>
-            <SheetContent side="left">
+            <SheetContent side="right">
               <SheetTitle>Sheet</SheetTitle>
               <SheetDescription>Description</SheetDescription>
             </SheetContent>
@@ -665,10 +706,11 @@ describe('in an app’s page, where a dialog renders while the overlay loads', (
   it.each(['', 'sm:max-w-[420px]'])(
     'keeps a side sheet no wider than a narrow safe area, with className "%s"',
     async (className) => {
-      setInsets({ ...INSETS, left: 1000 });
+      const insets = { ...INSETS, right: 715 };
+      setInsets(insets);
       await inPage(
         <Sheet open>
-          <SheetContent className={className} side="left">
+          <SheetContent className={className}>
             <SheetTitle>Title</SheetTitle>
             <SheetDescription>Description</SheetDescription>
           </SheetContent>
@@ -677,8 +719,8 @@ describe('in an app’s page, where a dialog renders while the overlay loads', (
       await settle();
 
       const sheet = box(byRole('dialog'));
-      expect(sheet.left).toBe(1000);
-      expect(sheet.right).toBeLessThanOrEqual(WINDOW.width - INSETS.right);
+      expect(sheet.right).toBe(WINDOW.width - insets.right);
+      expect(sheet.left).toBeGreaterThanOrEqual(insets.left);
     },
   );
 
