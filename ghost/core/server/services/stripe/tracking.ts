@@ -321,6 +321,11 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * Stripe failed the request for a reason other than refusing that part. When no part is
      * `applied`, the failed request carried none of the publisher's checkout settings, so those
      * settings weren't the reason it failed.
+     *
+     * A failed session also records `result: failed`, a `reason` and an `owner`, the same as the
+     * `stripe.webhook` span, so the objective can leave out the failures only the publisher's
+     * Stripe account or the buyer can fix, such as an account Stripe hasn't activated for live
+     * payments, or a mistyped email address.
      */
     checkoutSession<Session>(
       parts: CheckoutSessionParts,
@@ -332,15 +337,17 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         for (const part of CHECKOUT_PARTS) {
           record(part, parts[part] ? 'applied' : 'none');
         }
-        return create({
-          refused(refusal) {
-            if (refusal.named) {
-              record(refusal.part, 'refused');
-            } else {
-              refusal.parts.forEach((part) => record(part, 'dropped'));
-            }
-          },
-        });
+        return recordingFailure(span, () =>
+          create({
+            refused(refusal) {
+              if (refusal.named) {
+                record(refusal.part, 'refused');
+              } else {
+                refusal.parts.forEach((part) => record(part, 'dropped'));
+              }
+            },
+          }),
+        );
       });
     },
 
