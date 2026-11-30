@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && pnpm assemble:assets",
-    "lint": "eslint .",
+    "lint": "eslint --concurrency 2 .",
     "preview": "vite preview",
     "test": "pnpm test:types && pnpm test:unit",
     "test:unit": "vitest run",
