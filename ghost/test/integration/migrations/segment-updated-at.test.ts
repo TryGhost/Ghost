@@ -29,6 +29,9 @@ const migrations: Migration[] = [
   'make-segment-updated-at-required',
 ].map(loadMigration);
 
+/** The migration after them that gives the times a default, which knex-migrator rolls back first. */
+const later: Migration = loadMigration('add-time-defaults-to-segments');
+
 /** Runs one step of `migration` as knex-migrator does: in a transaction when it asks for one. */
 const run = (migration: Migration, step: 'up' | 'down') =>
   migration.config.transaction
@@ -76,6 +79,7 @@ const times = async (): Promise<[string, string, string | null][]> =>
 describe('Migrations: segment updated_at', function () {
   beforeAll(testUtils.teardownDb);
   beforeAll(testUtils.setup());
+  beforeAll(() => run(later, 'down'));
 
   // Each test starts from the table as it was when `updated_at` could be null.
   beforeEach(async function () {
@@ -87,6 +91,7 @@ describe('Migrations: segment updated_at', function () {
   afterAll(async function () {
     await db.knex('segments').del();
     await migrate();
+    await run(later, 'up');
   });
 
   it("gives each segment never renamed its created_at, and keeps a renamed segment's time", async function () {
