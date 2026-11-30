@@ -107,6 +107,23 @@ function partsOf(uri) {
   return { resource, id, action };
 }
 
+/**
+ * How Stripe refuses the `coupon` parameter on a subscription in flexible billing mode, which
+ * subscriptions created at Stripe API version 2025-09-30 or later default to. Measured in test mode
+ * at Ghost's pinned API version, where the `discounts` parameter works for subscriptions in either
+ * billing mode.
+ */
+const FLEXIBLE_BILLING_COUPON_REFUSAL = [
+  400,
+  {
+    error: {
+      type: 'invalid_request_error',
+      message:
+        'With `billing_mode.type=flexible` set on a subscription, the following parameters are not supported: coupon.',
+    },
+  },
+];
+
 /** Stripe's answer for an object it doesn't hold. */
 function resourceMissing(param, id) {
   return [
@@ -243,6 +260,36 @@ class StripeMocker {
    */
   #generateRandomId() {
     return crypto.randomBytes(8).toString('hex');
+  }
+
+  /**
+   * The discount Stripe gives a subscription of `customer` when `coupon` is applied to the
+   * subscription, starting now. As measured, only a repeating coupon's discount has an end: the
+   * coupon's months later, on the same day of the month, or on the last day of a shorter month.
+   */
+  #discountOf(coupon, customer, subscription) {
+    const start = Math.floor(Date.now() / 1000);
+    let end = null;
+    if (coupon.duration === 'repeating') {
+      const date = new Date(start * 1000);
+      const day = date.getUTCDate();
+      date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth() + coupon.duration_in_months);
+      const lastDay = new Date(
+        Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+      ).getUTCDate();
+      date.setUTCDate(Math.min(day, lastDay));
+      end = Math.floor(date.getTime() / 1000);
+    }
+    return {
+      id: `di_${this.#generateRandomId()}`,
+      object: 'discount',
+      coupon,
+      customer,
+      subscription,
+      start,
+      end,
+    };
   }
 
   /**
@@ -490,6 +537,41 @@ class StripeMocker {
         type: decoded.recurring ? 'recurring' : 'one_time',
         ...decoded,
       };
+    }
+
+    // Stripe sends every field of a coupon, with those the coupon doesn't use as null.
+    if (resource === 'coupons' && !id) {
+      decoded = {
+        object: 'coupon',
+        amount_off: null,
+        percent_off: null,
+        currency: null,
+        duration_in_months: null,
+        name: null,
+        valid: true,
+        ...decoded,
+      };
+    }
+
+    if (resource === 'subscriptions' && ('coupon' in decoded || 'discounts' in decoded)) {
+      const held = id ? arr.find((subscription) => subscription.id === id) : undefined;
+      if ('coupon' in decoded && held?.billing_mode?.type === 'flexible') {
+        return FLEXIBLE_BILLING_COUPON_REFUSAL;
+      }
+      // `coupon` and `discounts` each name the coupon to discount the subscription by, which
+      // Stripe keeps as the subscription's `discount`, or are sent empty to remove the discount.
+      const couponId = 'coupon' in decoded ? decoded.coupon : decoded.discounts?.[0]?.coupon;
+      delete decoded.coupon;
+      delete decoded.discounts;
+      if (couponId) {
+        const coupon = this.coupons.find((one) => one.id === couponId);
+        if (!coupon) {
+          return resourceMissing('coupon', couponId);
+        }
+        decoded.discount = this.#discountOf(coupon, held?.customer ?? decoded.customer, id);
+      } else {
+        decoded.discount = null;
+      }
     }
 
     if (resource === 'subscriptions') {
