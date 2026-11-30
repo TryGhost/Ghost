@@ -27,7 +27,7 @@ const singularOf = (docName) =>
   docName.match(/ies$/) ? docName.replace(/ies$/, 'y') : docName.replace(/s$/, '');
 
 /** The action a method checks: its name in snake_case, e.g. `exportContent` → `export_content` */
-const actionOf = (method) => method.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+const actionOf = (method) => _.snakeCase(method);
 
 /**
  * @description Handle requests, which need authentication.

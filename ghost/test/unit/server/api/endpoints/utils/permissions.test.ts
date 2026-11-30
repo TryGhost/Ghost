@@ -399,6 +399,7 @@ describe('The action a method’s standard check asks for', function () {
       ['exportContent', 'export_content'],
       ['deleteAllContent', 'delete_all_content'],
       ['import_content', 'import_content'],
+      ['importCSV', 'import_csv'],
     ]) {
       assert.equal(permissions.actionOf(method), action);
     }
