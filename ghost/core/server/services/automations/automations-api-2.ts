@@ -60,6 +60,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
 
+    hasActiveLabelAddedTrigger: (labelId: string): Promise<boolean> =>
+      repository.withConnection(async (connection) =>
+        repository.hasActiveLabelAddedTrigger(connection, labelId),
+      ),
+
     markStepTerminal: async (
       step: LockedRunStep,
       status: AutomationStepTerminalStatus,

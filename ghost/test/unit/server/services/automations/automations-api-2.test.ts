@@ -78,6 +78,19 @@ describe('automations API', function () {
     });
   });
 
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    it('looks up the requested label', async function () {
+      const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
+      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const api = createApi({ repository });
+      expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
+      expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'label',
+      );
+    });
+  });
+
   alphabeticalDescribe('markStepTerminal', function () {
     const now = new Date('2026-01-02T03:04:05Z');
     const step = { id: 'step-id', locked_by: 'lock-id' };

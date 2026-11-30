@@ -17,6 +17,7 @@ vi.mock(
   '../../../../../core/server/services/automations/automations-api',
   async (importOriginal) => ({
     ...(await importOriginal<typeof automationsApi>()),
+    hasActiveLabelAddedTrigger: vi.fn(),
     notify: vi.fn(),
   }),
 );
@@ -97,22 +98,37 @@ describe('automations service', function () {
   });
 
   describe('label additions', function () {
-    it('notifies automations with the label and members', async function () {
-      const notify = vi.mocked(automationsApi.notify).mockResolvedValue(undefined);
+    beforeEach(function () {
       automations.init(initOptions);
-      const subscription = domainEvents.subscribe
-        .getCalls()
-        .find((call: sinon.SinonSpyCall) => call.args[0] === LabelAddedToMembersEvent);
-      assert.ok(subscription);
+    });
 
-      const event = new LabelAddedToMembersEvent({
-        labelId: 'label',
-        memberIds: ['member-1', 'member-2'],
-        isBulk: false,
-      });
-      await subscription.args[1](event);
+    function addLabel(labelId: string, memberId: string) {
+      const subscription = domainEvents.subscribe.withArgs(LabelAddedToMembersEvent).firstCall;
+      const event = new LabelAddedToMembersEvent({ labelId, memberIds: [memberId], isBulk: false });
+      return subscription.args[1](event);
+    }
 
-      expect(notify).toHaveBeenCalledExactlyOnceWith({ eventName: 'label_added', ...event.data });
+    it('notifies automations for each member after looking up their shared label once', async function () {
+      const lookup = vi.mocked(automationsApi.hasActiveLabelAddedTrigger).mockResolvedValue(true);
+      await Promise.all([addLabel('welcome', 'alice'), addLabel('welcome', 'bob')]);
+
+      expect(lookup).toHaveBeenCalledOnce();
+      expect(automationsApi.notify).toHaveBeenCalledTimes(2);
+    });
+
+    it('refreshes a cached miss after one second', async function () {
+      const clock = sinon.useFakeTimers({ now: 1, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      sinon.stub(performance, 'now').callsFake(() => clock.now);
+      vi.mocked(automationsApi.hasActiveLabelAddedTrigger)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValue(true);
+      await addLabel('label', 'a');
+      clock.tick(1000);
+      await addLabel('label', 'b');
+      expect(automationsApi.notify).not.toHaveBeenCalled();
+      clock.tick(1);
+      await addLabel('label', 'c');
+      expect(automationsApi.notify).toHaveBeenCalledOnce();
     });
   });
 

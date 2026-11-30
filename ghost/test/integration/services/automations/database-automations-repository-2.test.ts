@@ -842,6 +842,46 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+
+    it('returns false when no trigger rules exist for the label', async function () {
+      expect(await repository.hasActiveLabelAddedTrigger(knex, ObjectId().toHexString())).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      { status: 'active', triggerType: 'label_added', expected: true },
+      { status: 'active', triggerType: 'label_added', otherLabel: true, expected: false },
+      { status: 'inactive', triggerType: 'label_added', expected: false },
+      { status: 'archived', triggerType: 'label_added', expected: false },
+      { status: 'active', triggerType: 'free_signup', expected: false },
+    ])(
+      'matches label triggers according to status, type and label: %j',
+      async function ({ status, triggerType, otherLabel, expected }) {
+        const trx = await knex.transaction();
+        onTestFinished(async () => {
+          await trx.rollback();
+        });
+        const labelId = ObjectId().toHexString();
+        const automation = createAutomation();
+        await trx('labels').insert({ id: labelId, name: labelId, slug: labelId, created_at: now });
+        await trx('automations').insert({ ...automation, status });
+        await trx('automation_trigger_rules').insert({
+          id: ObjectId().toHexString(),
+          automation_id: automation.id,
+          created_at: now,
+          trigger_type: triggerType,
+          label_id: labelId,
+        });
+
+        const requestedLabel = otherLabel ? ObjectId().toHexString() : labelId;
+        expect(await repository.hasActiveLabelAddedTrigger(trx, requestedLabel)).toBe(expected);
+      },
+    );
+  });
+
   alphabeticalDescribe('incrementEmailClickedCount', function () {
     const fixture = useEmailClickFixture();
     const { repository } = fixture;

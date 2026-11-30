@@ -143,6 +143,12 @@ const applyPaidSubscriptionChangedFilters = (
   );
 };
 
+const labelAddedRules = (connection: Connection, labelId: string) =>
+  connection('automation_trigger_rules as rule')
+    .select(1)
+    .where('rule.trigger_type', 'label_added')
+    .where('rule.label_id', labelId);
+
 const applyLabelAddedFilters = (
   query: Knex.QueryBuilder,
   connection: Connection,
@@ -154,11 +160,10 @@ const applyLabelAddedFilters = (
   >,
 ): void => {
   query.whereExists(
-    connection('automation_trigger_rules as rule')
-      .select(1)
-      .where('rule.automation_id', connection.ref('automation.id'))
-      .where('rule.trigger_type', 'label_added')
-      .where('rule.label_id', labelId),
+    labelAddedRules(connection, labelId).where(
+      'rule.automation_id',
+      connection.ref('automation.id'),
+    ),
   );
 };
 
@@ -289,6 +294,15 @@ export const createDatabaseAutomationsRepository2 = ({
     async getNumberOfAutomations(connection) {
       const result = await connection('automations').count({ count: '*' }).first();
       return Number(result?.count ?? 0);
+    },
+
+    async hasActiveLabelAddedTrigger(connection, labelId) {
+      return await selectExists(
+        connection,
+        labelAddedRules(connection, labelId)
+          .join('automations as automation', 'automation.id', 'rule.automation_id')
+          .where('automation.status', 'active'),
+      );
     },
 
     async hasActiveLabelAutomation(connection, labelId) {
