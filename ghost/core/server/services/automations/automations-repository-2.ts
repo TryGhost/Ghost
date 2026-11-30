@@ -63,8 +63,7 @@ export type LockedRunStep = Readonly<{
   locked_by: string;
 }>;
 
-/** End a step, or put it back in the queue for another attempt. */
-export type LockedRunStepUpdate =
+type LockedRunStepUpdate = ReadonlyDeep<
   | {
       status: AutomationStepTerminalStatus;
       finished_at: Date;
@@ -76,7 +75,8 @@ export type LockedRunStepUpdate =
       finished_at: null;
       ready_at: Date;
       updated_at: Date;
-    };
+    }
+>;
 
 export type TrackEmailClickedOptions = ReadonlyDeep<{
   automationActionRevisionId: string;
@@ -228,17 +228,17 @@ export type AutomationsRepository2<Connection> = {
   ) => Promisable<void>;
 
   /**
-   * Update a step that is still pending and locked by this runner, clearing
-   * its lock. Returns whether the step was updated.
+   * Update a step and clear its lock, but only if it is still pending and
+   * locked by this runner. Returns whether the step was updated.
    *
-   * The guard stops a runner that lost its lock from changing the step. For
+   * This stops a runner that lost its lock from changing the step. For
    * example: runner A locks a step, the lock goes stale, runner B reclaims it,
    * and then runner A finishes. Runner A must not update the step.
    */
   updateLockedRunStep: (
     connection: Connection,
     step: LockedRunStep,
-    changes: Readonly<LockedRunStepUpdate>,
+    changes: LockedRunStepUpdate,
   ) => Promisable<boolean>;
 
   /** Run a function within a repository connection. */

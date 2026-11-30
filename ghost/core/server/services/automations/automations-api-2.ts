@@ -21,7 +21,7 @@ type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
-export type RecordEmailSentOptions = Readonly<{
+type RecordEmailSentOptions = Readonly<{
   automationActionRevisionId: string;
   automationRunStepId: string;
   mailgunMessageId?: string;
