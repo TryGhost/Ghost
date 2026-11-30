@@ -190,6 +190,7 @@ type StepToRunRow = {
   automation_action_revision_id: string;
   type: string;
   ready_at: DatabaseDate;
+  priority: number;
   step_attempts: number;
   wait_hours: number | null;
   email_subject: string | null;
@@ -920,6 +921,7 @@ async function fetchAndLockSteps(
       'revision.id as automation_action_revision_id',
       'action.type as type',
       'step.ready_at as ready_at',
+      'step.priority as priority',
       'step.step_attempts as step_attempts',
       'revision.wait_hours as wait_hours',
       'revision.email_subject as email_subject',
@@ -999,6 +1001,7 @@ function buildStepToRun(
     id: row.id,
     step_attempts: row.step_attempts,
     ready_at: fromDatabaseDate(row.ready_at),
+    priority: row.priority,
     locked_by: row.locked_by,
     automation_run_id: row.automation_run_id,
     automation_id: row.automation_id,
