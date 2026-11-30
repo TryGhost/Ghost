@@ -18,8 +18,6 @@ type Member = { id: string; email: string };
 type AutomationFixture = {
   automationId: string;
   actionId: string;
-  revisionId: string;
-  segmentId: string;
 };
 
 describe('Segment-entered automation enrollment', function () {
@@ -103,14 +101,7 @@ describe('Segment-entered automation enrollment', function () {
       })
       .expectStatus(201);
     const automation = body.automations[0];
-    const actionId = automation.actions[0].id;
-    const revision = await knex('automation_action_revisions').where('action_id', actionId).first();
-    const fixture = {
-      automationId: automation.id,
-      actionId,
-      revisionId: revision.id,
-      segmentId,
-    };
+    const fixture = { automationId: automation.id, actionId: automation.actions[0].id };
     automations.push(fixture);
     return fixture;
   }
