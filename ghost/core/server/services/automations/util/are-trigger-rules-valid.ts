@@ -119,6 +119,8 @@ const typeSpecificValidators: Record<
   },
 
   label_added: (_firstRule, rules) => rules.length === 1,
+
+  segment_entered: (_firstRule, rules) => rules.length === 1,
 };
 
 export const areTriggerRulesValid = (

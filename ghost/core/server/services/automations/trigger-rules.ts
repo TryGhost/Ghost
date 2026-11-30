@@ -43,6 +43,13 @@ const membershipTriggerRules = [
       direction: z.enum(['from', 'to']),
     }),
   ]),
+  z.object({
+    trigger_type: z.literal('segment_entered'),
+    segment_id: ObjectIdSchema,
+    scope: z.null(),
+    product_id: z.null(),
+    direction: z.null(),
+  }),
 ] as const;
 
 const labelTriggerRuleInputSchema = z.object({

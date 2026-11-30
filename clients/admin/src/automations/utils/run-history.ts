@@ -33,6 +33,7 @@ const stepStates = {
   'member changed status': { state: 'exited', label: 'Member changed subscription status' },
   'member changed tier': { state: 'exited', label: 'Member changed subscription tier' },
   'member label removed': { state: 'exited', label: 'Label removed' },
+  'member left segment': { state: 'exited', label: 'Left segment' },
   // The server also uses this status for a missing member.
   'member unsubscribed': { state: 'exited', label: 'Unsubscribed' },
 } as const satisfies Record<Step['status'], { state: HistoryCardState; label: string }>;

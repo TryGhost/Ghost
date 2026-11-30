@@ -382,6 +382,7 @@ export function createDatabaseAutomationsRepository({
         }
 
         await validateTriggerReferences(trx, data.trigger_rules);
+        await validateTriggerSegments(trx, data.trigger_rules);
 
         const now = new Date();
         const automation: AutomationRow = {
@@ -466,6 +467,7 @@ export function createDatabaseAutomationsRepository({
             ? await loadTriggerRules(trx, id)
             : triggerRules;
         await validateTriggerReferences(trx, rulesToValidate);
+        await validateTriggerSegments(trx, rulesToValidate);
 
         const updatedAutomation = await updateAutomation(trx, {
           ...automation,
@@ -669,6 +671,7 @@ function getRunHistoryStatus(steps: AutomationRunHistoryStep[]): AutomationRunHi
       case 'member changed status':
       case 'member changed tier':
       case 'member label removed':
+      case 'member left segment':
       case 'member unsubscribed':
         if (status !== 'in_progress') {
           status = 'exited_early';
@@ -970,6 +973,7 @@ async function getRulesByAutomation(
       'product_id',
       'direction',
       'label_id',
+      'segment_id',
     )
     .whereIn('automation_id', automationIds);
   for (const rule of rules) {
@@ -1567,7 +1571,7 @@ function requireAutomation(automation: AutomationRow | null, id: string): Automa
 async function loadTriggerRules(trx: Knex.Transaction, automationId: string) {
   return (
     await trx('automation_trigger_rules')
-      .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id')
+      .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id', 'segment_id')
       .where('automation_id', automationId)
       .orderBy(['product_id', 'direction'])
   ).map((rule) => automationTriggerRuleDefinitionSchema.parse(rule));
@@ -1769,6 +1773,28 @@ async function validateTriggerReferences(
           message: `Unexpected automation trigger rule: ${_exhaustive}`,
         });
       }
+    }
+  }
+}
+
+async function validateTriggerSegments(
+  trx: Knex.Transaction,
+  rules: readonly AutomationTriggerRuleDefinition[],
+): Promise<void> {
+  for (const rule of rules) {
+    if (rule.trigger_type !== 'segment_entered') {
+      continue;
+    }
+    const segment = await trx('segments')
+      .select('id')
+      .where('id', rule.segment_id)
+      .forUpdate()
+      .first();
+    if (!segment) {
+      throw new errors.ValidationError({
+        message: 'Trigger segment must exist.',
+        property: 'trigger_rules',
+      });
     }
   }
 }
