@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { transactionsWaitingOn } from '../../utils/lock-waits';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import nock from 'nock';
@@ -15,10 +16,16 @@ import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-fram
 // Required, not imported, so this is the same module instance Ghost initialised at boot.
 const appInstallations: typeof import('../../../core/server/services/app-installations').default =
   require('../../../core/server/services/app-installations').default;
+const {
+  AppInstallationsRepository,
+}: typeof import('../../../core/server/services/app-installations/app-installations-repository') = require('../../../core/server/services/app-installations/app-installations-repository');
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
 
 const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
+
+// Apps get tokens from Better Auth's OAuth provider, so they open only under its engine
+const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
 
 /** The app's keys. A test that needs another developer, or a new backend key, makes its own. */
 let keys: TestAppKeys;
@@ -36,6 +43,7 @@ function manifest(overrides: Record<string, unknown> = {}): Record<string, unkno
     accent_color: '#ff5500',
     icon: { name: 'audio-lines' },
     surfaces: [{ type: 'admin_page', url: '/admin' }],
+    scopes: [],
     identity_key: keys.identity.publicJwk,
     backend_key: keys.backend.publicJwk,
     development: false,
@@ -43,7 +51,7 @@ function manifest(overrides: Record<string, unknown> = {}): Record<string, unkno
   };
 }
 
-describe('App installations Admin API', function () {
+describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
   let agent: {
     get: (_url: string) => any;
     post: (_url: string) => any;
@@ -59,6 +67,33 @@ describe('App installations Admin API', function () {
   let owner: { actor: { id: string; type: 'user' } };
 
   const service = () => appInstallations.service;
+  const appTokens = () => require('../../../core/server/auth').appTokens;
+  /** The Owner's signed-in staff session, as a session started through the API would have it. */
+  const ownerPrincipal = async () => {
+    const user = fixtureManager.get('users', 0);
+    const session = await models.Base.knex('user_sessions')
+      .where({ user_id: user.id })
+      .orderBy('created_at', 'desc')
+      .first();
+    return {
+      kind: 'user' as const,
+      method: 'session' as const,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        status: 'active',
+        roles: [{ id: 'owner', name: 'Owner' }],
+      },
+      session: {
+        id: session.id,
+        userId: user.id,
+        expiresAt: Date.now() + 60_000,
+        verified: true,
+        origin: null,
+      },
+    };
+  };
   const MANIFEST_HOST = 'https://podcast.example.com';
   const MANIFEST_PATH = '/ghost-app.json';
   /** The backend key each origin answers challenges with, as the last `serve` set it. */
@@ -157,6 +192,27 @@ describe('App installations Admin API', function () {
     models.Base.knex('app_installation_manifests')
       .where({ id: manifestId })
       .update({ manifest: JSON.stringify({ id: 'com.example.podcast' }) });
+  /**
+   * Whether `work` comes to wait for a lock on an installation row before it settles, giving up
+   * after five seconds.
+   */
+  const waitsForLock = async (work: Promise<unknown>): Promise<boolean> => {
+    let settled = false;
+    const done = () => {
+      settled = true;
+    };
+    work.then(done, done);
+    const deadline = Date.now() + 5000;
+    while (!settled && Date.now() < deadline) {
+      if ((await transactionsWaitingOn(models.Base.knex, 'app_installations')) > 0) {
+        return true;
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+    }
+    return false;
+  };
   /** Starts an app session, as Admin does when an app page opens. */
   const start = (id: string, status = 200) =>
     agent.post(`apps/installations/${id}/sessions/`).expectStatus(status);
@@ -684,7 +740,7 @@ describe('App installations Admin API', function () {
           // An app session starts during the fetch, and its re-check finds other changes
           // that need approval, so it suspends the app.
           serve(manifest({ name: 'Podcasts!' }));
-          await service().startSession(installed.id);
+          await service().startSession(installed.id, await ownerPrincipal());
           return signed(manifest({ name: 'Podcasts' }));
         });
 
@@ -741,6 +797,64 @@ describe('App installations Admin API', function () {
       const row = await installationRow(installed.id);
       assert.equal(row.pending_manifest_id, null);
       assert.equal(row.revision, 2);
+    });
+
+    it('reviews and records scope changes by meaning, in the preview and the history', async function () {
+      const installed = await install({ scopes: ['post:read'] });
+      const widened = manifest({ scopes: ['post:edit', 'post:read'] });
+      serve(widened);
+
+      const reviewed = await preview();
+
+      const added = [{ kind: 'scope', scope: 'post:edit', change: 'added' }];
+      assert.deepEqual(reviewed.installation.changes, added);
+
+      serve(widened);
+      await approve(
+        installed.id,
+        MANIFEST_URL,
+        reviewed.digest,
+        200,
+        reviewed.installation.revision,
+      );
+      const { body } = await agent
+        .get(`apps/installations/${installed.id}/?include=history`)
+        .expectStatus(200);
+      assert.deepEqual(
+        body.app_installations[0].history.map((entry: any) => [entry.event, entry.changes]),
+        [
+          ['changes_approved', added],
+          ['installed', [{ kind: 'scope', scope: 'post:read', change: 'added' }]],
+        ],
+      );
+    });
+
+    it('records what each manifest version changed in the history', async function () {
+      const installed = await install();
+      await suspendWithPending(installed.id, manifest({ name: 'Podcasts' }));
+      serve(manifest({ name: 'Podcasts' }));
+      const reviewed = await preview();
+      serve(manifest({ name: 'Podcasts' }));
+      await approve(
+        installed.id,
+        MANIFEST_URL,
+        reviewed.digest,
+        200,
+        reviewed.installation.revision,
+      );
+
+      const { body } = await agent
+        .get(`apps/installations/${installed.id}/?include=history`)
+        .expectStatus(200);
+      const renamed = [{ kind: 'field', path: 'name', requires_approval: true }];
+      assert.deepEqual(
+        body.app_installations[0].history.map((entry: any) => [entry.event, entry.changes ?? []]),
+        [
+          ['changes_approved', renamed],
+          ['suspended', renamed],
+          ['installed', []],
+        ],
+      );
     });
 
     it('approves the manifest waiting for approval as its own row, not a copy', async function () {
@@ -1028,12 +1142,119 @@ describe('App installations Admin API', function () {
 
       assert.deepEqual(Object.keys(body), ['app_sessions']);
       const [session] = body.app_sessions;
-      assert.deepEqual(Object.keys(session), ['installation']);
+      assert.deepEqual(Object.keys(session), ['installation', 'token', 'preview']);
       assert.equal(session.installation.id, installed.id);
       assert.equal(session.installation.status, 'active');
       assert.equal(session.installation.revision, 0);
+      assert.equal(session.preview, null);
       assert.equal((await manifestRows()).length, 1);
       assert.equal((await installationRow(installed.id)).revision, 0);
+    });
+
+    it('reviews the pending manifest of a suspended app as the re-check stored it, without fetching again', async function () {
+      serveIcon(ICON, 2);
+      const installed = await install(servedIcon);
+      serve(manifest({ ...servedIcon, name: 'Podcasts', scopes: ['post:read'] }));
+      serveIcon(NEW_ICON);
+
+      const { body } = await start(installed.id);
+
+      const [session] = body.app_sessions;
+      const pending = await pendingOf(installed.id);
+      assert.equal(session.installation.status, 'suspended');
+      assert.equal(session.preview.manifest_url, MANIFEST_URL);
+      assert.equal(session.preview.manifest.name, 'Podcasts');
+      assert.equal(session.preview.digest, pending.digest);
+      assert.equal(session.preview.icon_data_url, copyOf(NEW_ICON));
+      assert.deepEqual(session.preview.trusted_origins, []);
+      assert.deepEqual(session.preview.installation, {
+        id: installed.id,
+        status: 'suspended',
+        revision: 1,
+        manifest_url: MANIFEST_URL,
+        manifest: installed.manifest,
+        icon_data_url: copyOf(ICON),
+        changes: [
+          { kind: 'field', path: 'name', requires_approval: true },
+          { kind: 'scope', scope: 'post:read', change: 'added' },
+        ],
+      });
+
+      // The same review the preview endpoint gives for the manifest the app serves.
+      serve(manifest({ ...servedIcon, name: 'Podcasts', scopes: ['post:read'] }));
+      assert.deepEqual(session.preview, await preview());
+    });
+
+    it('approves the pending manifest itself with the values from the session’s review', async function () {
+      const installed = await install();
+      serve(manifest({ name: 'Podcasts' }));
+      const { body } = await start(installed.id);
+      const reviewed = body.app_sessions[0].preview;
+      const pendingId = (await installationRow(installed.id)).pending_manifest_id;
+      serve(manifest({ name: 'Podcasts' }));
+
+      await agent
+        .put(`apps/installations/${installed.id}/`)
+        .body({
+          app_installations: [
+            {
+              manifest_url: reviewed.manifest_url,
+              digest: reviewed.digest,
+              revision: reviewed.installation.revision,
+            },
+          ],
+        })
+        .expectStatus(200);
+
+      const row = await installationRow(installed.id);
+      assert.equal(row.status, 'active');
+      assert.equal(row.manifest_id, pendingId);
+      assert.equal(row.pending_manifest_id, null);
+      assert.equal((await manifestRows()).length, 2);
+    });
+
+    it('fails as unavailable while the pending manifest was stored under an older contract, and reviews the next one', async function () {
+      const installed = await install();
+      serve(manifest({ name: 'Podcasts' }));
+      await start(installed.id);
+      await outdate((await pendingOf(installed.id)).id);
+      serve(manifest({ name: 'Podcasts' }));
+
+      const { body } = await start(installed.id, 409);
+
+      assert.equal(body.errors[0].code, 'APP_UNAVAILABLE');
+      assert.equal((await installationRow(installed.id)).revision, 1);
+
+      serve(manifest({ name: 'Podcasts!' }));
+      const { body: opened } = await start(installed.id);
+      assert.equal(opened.app_sessions[0].preview.manifest.name, 'Podcasts!');
+    });
+
+    it('lists the changes an approval would find, not the ones stored with the pending manifest', async function () {
+      const installed = await install();
+      serve(manifest({ name: 'Podcasts' }));
+      await start(installed.id);
+      const pending = await pendingOf(installed.id);
+      await models.Base.knex('app_installation_manifests')
+        .where({ id: pending.id })
+        .update({ changes: JSON.stringify([{ kind: 'unknown' }]) });
+      serve(manifest({ name: 'Podcasts' }));
+
+      const { body } = await start(installed.id);
+
+      assert.deepEqual(body.app_sessions[0].preview.installation.changes, [
+        { kind: 'field', path: 'name', requires_approval: true },
+      ]);
+    });
+
+    it('says the site’s configuration trusts the app’s origin in the review', async function () {
+      configUtils.set('apps:trustedOrigins', [MANIFEST_HOST]);
+      const installed = await install();
+      serve(manifest({ name: 'Podcasts' }));
+
+      const { body } = await start(installed.id);
+
+      assert.deepEqual(body.app_sessions[0].preview.trusted_origins, [MANIFEST_HOST]);
     });
 
     it('applies changes that need no approval, as a new manifest row', async function () {
@@ -1083,12 +1304,16 @@ describe('App installations Admin API', function () {
       const first = await pendingOf(installed.id);
       serve(manifest({ name: 'Podcasts!' }));
 
-      await start(installed.id);
+      const { body } = await start(installed.id);
 
       const second = await pendingOf(installed.id);
       assert.notEqual(second.id, first.id);
       assert.equal(JSON.parse(second.manifest).name, 'Podcasts!');
       assert.equal((await installationRow(installed.id)).revision, 2);
+      const { preview: reviewed } = body.app_sessions[0];
+      assert.equal(reviewed.digest, second.digest);
+      assert.equal(reviewed.manifest.name, 'Podcasts!');
+      assert.equal(reviewed.installation.revision, 2);
     });
 
     it('changes nothing when the manifest is the pending one', async function () {
@@ -1113,6 +1338,7 @@ describe('App installations Admin API', function () {
 
       assert.equal(body.app_sessions[0].installation.status, 'active');
       assert.equal(body.app_sessions[0].installation.manifest.name, 'Podcast');
+      assert.equal(body.app_sessions[0].preview, null);
       const row = await installationRow(installed.id);
       assert.equal(row.pending_manifest_id, null);
       assert.equal(row.revision, 2);
@@ -1357,12 +1583,12 @@ describe('App installations Admin API', function () {
       const bothStartedPromise = new Promise<void>((resolve) => {
         bothStarted = resolve;
       });
-      sinon.stub(service(), 'startSession').callsFake(function (id: string) {
+      sinon.stub(service(), 'startSession').callsFake(function (id, principal) {
         started += 1;
         if (started === 2) {
           bothStarted();
         }
-        return startSession.call(service(), id);
+        return startSession.call(service(), id, principal);
       });
       // The wait is bounded, so a second session that never starts fails the check below
       // with a reason, rather than the test by timing out.
@@ -1453,6 +1679,308 @@ describe('App installations Admin API', function () {
       const [session] = body.app_sessions;
       assert.equal(session.installation.revision, 1);
       assert.equal(session.installation.manifest.name, 'Podcasts');
+    });
+
+    describe('app tokens', function () {
+      /** The installation's app user tokens, as the provider stores them. */
+      const tokenRowsOf = (id: string) =>
+        models.Base.knex('oauth_access_tokens').where({ client_id: `ghost-app-user-${id}` });
+
+      /** Resolves once `check` holds, for work Ghost does after a commit it doesn't await. */
+      const waitFor = async (check: () => Promise<boolean>) => {
+        for (let attempt = 0; attempt < 50; attempt += 1) {
+          if (await check()) {
+            return;
+          }
+          await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+          });
+        }
+        assert.fail('never happened');
+      };
+
+      /** Disables or enables the installation's client, as reconciling it would. */
+      const reconcileAs = (id: string, active: boolean) =>
+        appTokens().reconcileClient({ id, active, scopes: [] });
+
+      /** Renews a session started at `revision`, as Admin does before its token expires. */
+      const renew = (id: string, revision: number, status = 201) =>
+        agent
+          .post(`apps/installations/${id}/tokens/`)
+          .body({ app_tokens: [{ revision }] })
+          .expectStatus(status);
+
+      it('gives an active installation an app user token for an hour, holding no more than its approved scopes', async function () {
+        const installed = await install({ scopes: ['post:browse', 'tag:browse'] });
+        serve(manifest({ scopes: ['post:browse', 'tag:browse'] }));
+
+        const { body } = await start(installed.id);
+
+        const { token } = body.app_sessions[0];
+        assert.deepEqual(Object.keys(token), ['access_token', 'expires_in']);
+        assert.ok(token.access_token.startsWith('ghost_app_'));
+        // Seconds, counted from when Ghost answered, so the browser's clock doesn't matter
+        assert.equal(token.expires_in, 3600);
+        const validated = await appTokens().validate(token.access_token);
+        assert.equal(validated?.userId, fixtureManager.get('users', 0).id);
+        const [row] = await tokenRowsOf(installed.id);
+        assert.deepEqual(JSON.parse(row.scopes).sort(), ['post:browse', 'tag:browse']);
+      });
+
+      it('gives a suspended installation no token, and refuses the tokens it had', async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body: opened } = await start(installed.id);
+        serve(manifest({ name: 'Podcasts' }));
+
+        const { body } = await start(installed.id);
+
+        assert.equal(body.app_sessions[0].installation.status, 'suspended');
+        assert.equal(body.app_sessions[0].token, null);
+        assert.equal(await appTokens().validate(opened.app_sessions[0].token.access_token), null);
+        assert.equal((await tokenRowsOf(installed.id)).length, 0);
+      });
+
+      it("refuses an installation's tokens once it is uninstalled", async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body } = await start(installed.id);
+
+        assert.equal((await tokenRowsOf(installed.id)).length, 1);
+
+        await agent.delete(`apps/installations/${installed.id}/`).expectStatus(204);
+
+        assert.equal(await appTokens().validate(body.app_sessions[0].token.access_token), null);
+        assert.equal((await tokenRowsOf(installed.id)).length, 0);
+      });
+
+      it('renews the token for the revision the session started with, without fetching the manifest', async function () {
+        const installed = await install({ scopes: ['post:browse'] });
+        serve(manifest({ scopes: ['post:browse'] }));
+        const { body: started } = await start(installed.id);
+
+        const { body } = await renew(installed.id, 0);
+
+        assert.deepEqual(Object.keys(body), ['app_tokens']);
+        const [token] = body.app_tokens;
+        // The shape session start returns its token in
+        assert.deepEqual(Object.keys(token), Object.keys(started.app_sessions[0].token));
+        assert.notEqual(token.access_token, started.app_sessions[0].token.access_token);
+        assert.ok(await appTokens().validate(token.access_token));
+        const rows = await tokenRowsOf(installed.id);
+        assert.deepEqual(
+          rows.map((row: { scopes: string }) => JSON.parse(row.scopes)),
+          [['post:browse'], ['post:browse']],
+        );
+      });
+
+      it('ends the session when the installation changed since it started', async function () {
+        const installed = await install();
+        serve(manifest({ description: 'Changed' }));
+        await start(installed.id);
+
+        const { body } = await renew(installed.id, 0, 409);
+
+        assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+      });
+
+      it('ends the session when the installation is suspended', async function () {
+        const installed = await install();
+        serve(manifest({ name: 'Podcasts' }));
+        const { body: started } = await start(installed.id);
+        const { revision } = started.app_sessions[0].installation;
+
+        const { body } = await renew(installed.id, revision, 409);
+
+        assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+      });
+
+      it('answers 404 once the app is uninstalled', async function () {
+        const installed = await install();
+        await service().uninstall(owner, installed.id);
+
+        const { body } = await renew(installed.id, 1, 404);
+
+        assert.equal(body.errors[0].code, 'APP_NOT_INSTALLED');
+      });
+
+      /** The installation's user client, as the provider stores it. */
+      const clientOf = (id: string) =>
+        models.Base.knex('oauth_clients')
+          .where({ client_id: `ghost-app-user-${id}` })
+          .first();
+
+      /** The installation id the client's metadata names it the client of */
+      const ownerIdOf = async (id: string) =>
+        JSON.parse((await clientOf(id)).metadata).ghost_app_installation_id;
+
+      it('issues a session started with the id in uppercase at the first attempt', async function () {
+        const installed = await install();
+        serve(manifest());
+        const issue = sinon.spy(appTokens(), 'issue');
+
+        const { body } = await start(installed.id.toUpperCase());
+
+        assert.ok(body.app_sessions[0].token);
+        assert.equal(issue.callCount, 1);
+        assert.equal(await ownerIdOf(installed.id), installed.id);
+      });
+
+      it('names the installation by its stored id in the client of an app uninstalled with the id in uppercase', async function () {
+        const installed = await install();
+        serve(manifest());
+        await start(installed.id);
+
+        await agent.delete(`apps/installations/${installed.id.toUpperCase()}/`).expectStatus(204);
+
+        assert.equal((await clientOf(installed.id)).disabled, 1);
+        assert.equal(await ownerIdOf(installed.id), installed.id);
+      });
+
+      it('answers a session start that races an uninstall as not installed, leaving no token', async function () {
+        const installed = await install();
+        serve(manifest());
+        const tokens = appTokens();
+        const reconcile = tokens.reconcileClient.bind(tokens);
+        let raced = false;
+        // The uninstall lands after the session read the installation as active, so the
+        // session's own reconcile turns the client back on
+        sinon.stub(tokens, 'reconcileClient').callsFake(async (...args: unknown[]) => {
+          const installation = args[0] as { active: boolean };
+          if (installation.active && !raced) {
+            raced = true;
+            await service().uninstall(owner, installed.id);
+          }
+          return reconcile(installation);
+        });
+
+        const { body } = await start(installed.id, 404);
+
+        assert.equal(body.errors[0].code, 'APP_NOT_INSTALLED');
+        assert.equal((await clientOf(installed.id)).disabled, 1);
+        assert.equal((await tokenRowsOf(installed.id)).length, 0);
+      });
+
+      it('answers a session start that races a suspension with no token', async function () {
+        const installed = await install();
+        serve(manifest());
+        const tokens = appTokens();
+        const issue = tokens.issue.bind(tokens);
+        sinon.stub(tokens, 'issue').callsFake(async (...args: unknown[]) => {
+          const request = args[0] as Parameters<typeof issue>[0];
+          // Another session starts while issuing, and its re-check suspends the app
+          serve(manifest({ name: 'Podcasts' }));
+          await service().startSession(installed.id, await ownerPrincipal());
+          return issue(request);
+        });
+
+        const { body } = await start(installed.id);
+
+        assert.equal(body.app_sessions[0].installation.status, 'suspended');
+        assert.equal(body.app_sessions[0].token, null);
+        assert.equal(body.app_sessions[0].preview.manifest.name, 'Podcasts');
+        assert.equal((await tokenRowsOf(installed.id)).length, 0);
+      });
+
+      it('ends a renewal that races a suspension, rather than failing', async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body: started } = await start(installed.id);
+        const tokens = appTokens();
+        const issue = tokens.issue.bind(tokens);
+        sinon.stub(tokens, 'issue').callsFake(async (...args: unknown[]) => {
+          const request = args[0] as Parameters<typeof issue>[0];
+          await models.Base.knex('app_installations')
+            .where({ id: installed.id })
+            .update({ status: 'suspended' });
+          await reconcileAs(installed.id, false);
+          return issue(request);
+        });
+
+        const { body } = await renew(
+          installed.id,
+          started.app_sessions[0].installation.revision,
+          409,
+        );
+
+        assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+      });
+
+      it('answers a renewal that races an uninstall as not installed, rather than failing', async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body: started } = await start(installed.id);
+        const tokens = appTokens();
+        const issue = tokens.issue.bind(tokens);
+        sinon.stub(tokens, 'issue').callsFake(async (...args: unknown[]) => {
+          const request = args[0] as Parameters<typeof issue>[0];
+          await service().uninstall(owner, installed.id);
+          return issue(request);
+        });
+
+        const { body } = await renew(
+          installed.id,
+          started.app_sessions[0].installation.revision,
+          404,
+        );
+
+        assert.equal(body.errors[0].code, 'APP_NOT_INSTALLED');
+      });
+
+      it("keeps the client as it was when a caller's transaction rolls an uninstall back", async function () {
+        const installed = await install();
+        serve(manifest());
+        await start(installed.id);
+        const rollback = new Error('rolled back');
+
+        await assert.rejects(
+          models.Base.knex.transaction(async (transaction: unknown) => {
+            await service().uninstall(owner, installed.id, transaction as never);
+            throw rollback;
+          }),
+          (thrown) => thrown === rollback,
+        );
+
+        assert.equal((await installationRow(installed.id)).status, 'active');
+        assert.equal((await clientOf(installed.id)).disabled, 0);
+        assert.equal((await tokenRowsOf(installed.id)).length, 1);
+      });
+
+      it("disables the client once a caller's transaction commits an uninstall", async function () {
+        const installed = await install();
+        serve(manifest());
+        await start(installed.id);
+        let disabledBeforeCommit: number | undefined;
+
+        await models.Base.knex.transaction(async (transaction: unknown) => {
+          await service().uninstall(owner, installed.id, transaction as never);
+          disabledBeforeCommit = (await clientOf(installed.id)).disabled;
+        });
+
+        assert.equal(disabledBeforeCommit, 0);
+        // The client is disabled, then its tokens deleted, in two writes
+        await waitFor(
+          async () =>
+            (await clientOf(installed.id)).disabled === 1 &&
+            (await tokenRowsOf(installed.id)).length === 0,
+        );
+      });
+
+      it('needs the revision the session started with, as a whole number', async function () {
+        const installed = await install();
+
+        await agent
+          .post(`apps/installations/${installed.id}/tokens/`)
+          .body({ app_tokens: [{ revision: 'latest' }] })
+          .expectStatus(422);
+        // Refused by the framework before the revision is read
+        await agent.post(`apps/installations/${installed.id}/tokens/`).expectStatus(400);
+        await agent.post(`apps/installations/${installed.id}/tokens/`).body({}).expectStatus(400);
+        await agent
+          .post(`apps/installations/${installed.id}/tokens/`)
+          .body({ app_tokens: [] })
+          .expectStatus(400);
+      });
     });
 
     it('answers 404 for an installation that does not exist, saying it is not installed', async function () {
@@ -2394,6 +2922,64 @@ describe('App installations Admin API', function () {
       assert.equal((await actions()).length, 1);
     });
 
+    it('uninstalls while a session start applies a manifest change', async function () {
+      const installation = await install();
+      serve(manifest({ description: 'Episodes and players.' }));
+      const applied = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      // The session's change holds the installation's row until the uninstall is waiting on it.
+      const whileUnchanged = AppInstallationsRepository.prototype.whileUnchanged;
+      sinon.stub(AppInstallationsRepository.prototype, 'whileUnchanged').callsFake(function (
+        this: InstanceType<typeof AppInstallationsRepository>,
+        row,
+        write,
+        options,
+      ) {
+        return whileUnchanged.call(
+          this,
+          row,
+          async (locked) => {
+            const written = await write(locked);
+            applied.resolve();
+            await released.promise;
+            return written;
+          },
+          options,
+        );
+      });
+
+      // The session can finish after the uninstall and find the app gone, which is fine here.
+      const principal = await ownerPrincipal();
+      const session = service()
+        .startSession(installation.id, principal)
+        .catch(() => {});
+      const paused = await Promise.race([
+        applied.promise.then(() => true),
+        session.then(() => false),
+      ]);
+      assert.ok(paused, 'the session should pause holding its change');
+      const uninstalling = service().uninstall(owner, installation.id);
+      let waited = false;
+      try {
+        waited = await waitsForLock(uninstalling);
+      } finally {
+        released.resolve();
+      }
+      await session;
+      await uninstalling;
+      assert.ok(waited, 'the uninstall should wait for the session');
+
+      const manifests = await manifestRows();
+      assert.equal(manifests.length, 2);
+      const row = await installationRow(installation.id);
+      assert.equal(row.status, 'uninstalled');
+      assert.equal(row.manifest_id, manifests[1].id);
+      assert.deepEqual(
+        (await actions()).map((action: { event: string }) => action.event),
+        ['installed', 'uninstalled'],
+      );
+    });
+
     it('does nothing, and records nothing, the second time', async function () {
       const installation = await install();
 
@@ -2432,6 +3018,10 @@ describe('App installations Admin API', function () {
       await agent.get('apps/installations/').expectStatus(404);
       await agent.get(`apps/installations/${installation.id}/`).expectStatus(404);
       await start(installation.id, 404);
+      await agent
+        .post(`apps/installations/${installation.id}/tokens/`)
+        .body({ app_tokens: [{ revision: 0 }] })
+        .expectStatus(404);
       await agent.delete(`apps/installations/${installation.id}/`).expectStatus(404);
       assert.equal((await service().read(installation.id)).status, 'active');
     });
@@ -2468,6 +3058,10 @@ describe('App installations Admin API', function () {
       await agent.get('apps/installations/').expectStatus(403);
       await agent.get(`apps/installations/${installationId}/`).expectStatus(403);
       await agent.post(`apps/installations/${installationId}/sessions/`).expectStatus(403);
+      await agent
+        .post(`apps/installations/${installationId}/tokens/`)
+        .body({ app_tokens: [{ revision: 0 }] })
+        .expectStatus(403);
       await agent.delete(`apps/installations/${installationId}/`).expectStatus(403);
       assert.equal((await service().read(installationId)).status, 'active');
     };
@@ -2496,14 +3090,36 @@ describe('App installations Admin API', function () {
       await assertRefused();
     });
 
-    it("an administrator's staff token, which acts as the administrator", async function () {
+    it("an administrator's staff token, which acts as the administrator but gets no app token", async function () {
       await agent.useStaffTokenForAdmin();
       await agent.get('apps/installations/').expectStatus(200);
+      const { body } = await agent
+        .post(`apps/installations/${installationId}/sessions/`)
+        .expectStatus(403);
+      assert.equal(body.errors[0].code, 'APP_STAFF_SESSION_REQUIRED');
       await agent.delete(`apps/installations/${installationId}/`).expectStatus(204);
 
       const [, action] = await actions();
       assert.equal(action.event, 'uninstalled');
       assert.equal(action.actor_type, 'user');
     });
+  });
+});
+
+describe.skipIf(isBetterAuth)('App sessions under auth:engine legacy', function () {
+  let agent: { loginAsOwner(): Promise<void>; post(path: string): any };
+
+  beforeAll(async function () {
+    agent = await agentProvider.getAdminAPIAgent();
+    await fixtureManager.init('users');
+    await agent.loginAsOwner();
+  });
+
+  it('refuses to start, since app tokens need the Better Auth engine', async function () {
+    const { body } = await agent
+      .post(`apps/installations/${new ObjectId().toHexString()}/sessions/`)
+      .expectStatus(409);
+
+    assert.equal(body.errors[0].code, 'APP_AUTH_ENGINE_UNSUPPORTED');
   });
 });
