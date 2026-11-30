@@ -11,7 +11,7 @@ import {
   partName,
   type Refusal,
 } from './checkout-session-params';
-import { classifyFailure } from './webhook/failures';
+import { classifyFailure } from './failures';
 import type { IgnoreReason, WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what

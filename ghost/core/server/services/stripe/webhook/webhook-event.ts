@@ -5,7 +5,7 @@ import { StripeBuyerEmail } from '../../gifts/gift-service';
 import { AttributionMetadata, attributionOf } from '../attribution-metadata';
 import { StripeName } from '../codecs';
 import { CompletedSession } from './completed-session';
-import { FAILURE_CODES } from './failures';
+import { FAILURE_CODES } from '../failures';
 
 /** A Stripe object from an event's `data.object`, as Stripe sent it. */
 export type StripeObject = Record<string, unknown>;

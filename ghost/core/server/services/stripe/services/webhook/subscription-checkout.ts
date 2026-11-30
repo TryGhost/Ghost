@@ -16,7 +16,7 @@ import type {
   WebhookOutcome,
 } from '../../tracking';
 import { collectedOf } from '../../webhook/completed-session';
-import { FAILURE_CODES } from '../../webhook/failures';
+import { FAILURE_CODES } from '../../failures';
 import type { SubscriptionCheckout } from '../../webhook/webhook-event';
 import {
   linkOrConflict,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { firstError } from '../../../lib/first-error';
-import { UNREADABLE_RESPONSE } from '../stripe-api-responses';
+import { firstError } from '../../lib/first-error';
+import { UNREADABLE_RESPONSE } from './stripe-api-responses';
 
 /**
  * Who can fix a failed webhook event:

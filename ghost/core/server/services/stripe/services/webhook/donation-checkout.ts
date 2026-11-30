@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { DonationPaymentEvent } from '../../../donations/donation-payment-event';
 import type { StripeTracking, WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../webhook/failures';
+import { FAILURE_CODES } from '../../failures';
 import type { DonationCheckout } from '../../webhook/webhook-event';
 
 /** A member, whose name and email a donation they make is recorded under. */

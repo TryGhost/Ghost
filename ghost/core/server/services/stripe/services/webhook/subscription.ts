@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import type { WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../webhook/failures';
+import { FAILURE_CODES } from '../../failures';
 import type { Subscription } from '../../webhook/webhook-event';
 import { linkOrConflict, type SubscriptionLinks } from './link-subscription';
 
