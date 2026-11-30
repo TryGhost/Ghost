@@ -8,7 +8,10 @@ import {
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
-import { getNewsletterRecipientFilter } from '@tryghost/admin-x-framework/utils/recipient-filter';
+import {
+  getNewsletterRecipientFilter,
+  slugSegment,
+} from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { publishNewsletterSelect } from '@tryghost/test-data/selectors/editor';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
@@ -109,7 +112,7 @@ export function EmailRecipientsOptions({
     return [...tiers]
       .sort((a, b) => Number(b.active) - Number(a.active))
       .map((tier) => ({
-        segment: `tier:${tier.slug}`,
+        segment: slugSegment('tier', tier.slug),
         aliases: [`tier_id:${tier.id}`],
         name: tier.name,
         group: tier.active ? 'Active tiers' : 'Archived tiers',

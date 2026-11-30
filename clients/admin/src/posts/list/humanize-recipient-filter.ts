@@ -6,6 +6,8 @@
  * and falls back to the raw filter for anything else rather than guessing.
  */
 
+import { readSlug } from '@tryghost/admin-x-framework/utils/recipient-filter';
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -18,11 +20,11 @@ function extractList(filter: string, key: string): string[] | null {
   const arrayMatch = new RegExp(`${key}s:\\[(.*?)\\]`).exec(filter);
 
   if (arrayMatch) {
-    return arrayMatch[1].split(',');
+    return arrayMatch[1].split(',').map((value) => readSlug(value) ?? value);
   }
 
   const singleMatches = [...filter.matchAll(new RegExp(`${key}:(.*?)(?:,|$)`, 'g'))]
-    .map(([, value]) => value)
+    .map(([, value]) => readSlug(value) ?? value)
     .filter(Boolean);
 
   return singleMatches.length ? singleMatches : null;
@@ -53,6 +55,11 @@ export function humanizeRecipientFilter(filter = ''): string {
     output.push(
       `${pluralLabel('Product', products.length)}: ${products.map(capitalize).join(', ')}`,
     );
+  }
+
+  const tiers = extractList(filter, 'tier');
+  if (tiers) {
+    output.push(`${pluralLabel('Tier', tiers.length)}: ${tiers.map(capitalize).join(', ')}`);
   }
 
   return output.length ? output.join(' & ') : filter;

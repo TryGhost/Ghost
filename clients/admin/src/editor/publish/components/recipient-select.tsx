@@ -3,6 +3,8 @@ import {
   PAID_SEGMENT,
   buildRecipientFilter,
   parseRecipientFilter,
+  readSlugSegment,
+  slugSegment,
 } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { Checkbox, Label } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
@@ -21,12 +23,10 @@ import {
 } from '@tryghost/test-data/selectors/editor';
 import { parseRecipientLabelOptions } from './email-recipients-boundary';
 
-const LABEL_SEGMENT_PREFIX = 'label:';
-const TIER_SEGMENT_PREFIX = 'tier:';
 const LABELS_GROUP = 'Labels';
 
 export interface SegmentOption {
-  /** The NQL segment, e.g. `tier:gold` or `label:vip`. */
+  /** The NQL segment, e.g. `tier:'gold'` or `label:'vip'`. */
   segment: string;
   /** Other spellings of the same audience, shown and toggled as this option. */
   aliases?: string[];
@@ -61,19 +61,12 @@ function SegmentCount({ filter }: { filter: string | null }) {
 }
 
 function labelSlug(segment: string): string | null {
-  return segment.startsWith(LABEL_SEGMENT_PREFIX)
-    ? segment.slice(LABEL_SEGMENT_PREFIX.length)
-    : null;
+  const named = readSlugSegment(segment);
+  return named?.key === 'label' ? named.slug : null;
 }
 
 function segmentSlug(segment: string): string {
-  for (const prefix of [LABEL_SEGMENT_PREFIX, TIER_SEGMENT_PREFIX]) {
-    if (segment.startsWith(prefix)) {
-      return segment.slice(prefix.length);
-    }
-  }
-
-  return segment;
+  return readSlugSegment(segment)?.slug ?? segment;
 }
 
 interface SegmentRow {
@@ -123,7 +116,7 @@ function SegmentPicker({
     search,
   ).map((option) => option.value);
   const labelRows = parseRecipientLabelOptions(labelState.options).map((option) =>
-    toRow(`${LABEL_SEGMENT_PREFIX}${option.value}`, option.label, LABELS_GROUP),
+    toRow(slugSegment('label', option.value), option.label, LABELS_GROUP),
   );
 
   // Pills are named from every known row, not only those matching the search.

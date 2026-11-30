@@ -76,13 +76,14 @@ describe('Default recipient settings', () => {
       { key: 'editor_default_email_recipients', value: 'filter' },
       {
         key: 'editor_default_email_recipients_filter',
-        value: `tier:${supporter.slug},label:${firstLabel.slug},offer_redemptions:${firstOffer.id}`,
+        value: `tier:'${supporter.slug}',label:'${firstLabel.slug}',offer_redemptions:${firstOffer.id}`,
       },
     ]);
   });
 
   it.each([
-    { format: 'a tier slug', tierSegment: (tierItem: Tier) => `tier:${tierItem.slug}` },
+    { format: 'a tier slug', tierSegment: (tierItem: Tier) => `tier:'${tierItem.slug}'` },
+    { format: 'an unquoted tier slug', tierSegment: (tierItem: Tier) => `tier:${tierItem.slug}` },
     { format: 'a bare tier id', tierSegment: (tierItem: Tier) => tierItem.id },
   ])('hydrates an existing specific segment saved with $format', async ({ tierSegment }) => {
     const supporter = tier({ id: '645453f4d254799990dd0e22', name: 'Basic Supporter' });
@@ -175,7 +176,7 @@ describe('Default recipient settings', () => {
     await expect(settingsApi).toHaveEditedSettings([
       {
         key: 'editor_default_email_recipients_filter',
-        value: `tier:${savedTier.slug},tier:${addedTier.slug}`,
+        value: `tier:'${savedTier.slug}',tier:'${addedTier.slug}'`,
       },
     ]);
   });

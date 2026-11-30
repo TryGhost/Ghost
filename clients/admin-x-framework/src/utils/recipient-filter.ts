@@ -1,5 +1,7 @@
 // Email recipient-filter string handling: plain comma splits, not NQL parses.
 
+import { escapeNqlString } from '@tryghost/nql-string';
+
 export const FREE_SEGMENT = 'status:free';
 export const PAID_SEGMENT = 'status:-free';
 
@@ -11,9 +13,75 @@ export const EVERYONE_RECIPIENT_FILTER = `${FREE_SEGMENT},${PAID_SEGMENT}`;
 
 const BARE_TIER_ID = /^[a-f0-9]{24}$/;
 
+/** What a segment can name by its slug. */
+export type SlugSegmentKey = 'label' | 'tier';
+
+const SLUG_SEGMENT_KEYS: readonly SlugSegmentKey[] = ['label', 'tier'];
+
+// A value in quotes, whose only escapes are `\'` and `\"`, as the filter parser reads one.
+const QUOTED_VALUE = /^'((?:\\['"]|[^'"])+)'$/;
+
+// A value without quotes that the filter parser reads as a single value: no space, no character
+// the filter syntax uses, and no leading `-`, which negates it.
+const BARE_VALUE = /^[^\s'"+,()<>=[\]~-][^\s'"+,()<>=[\]~]*$/;
+
+// The words the filter parser reads as no value, as in `label:null` for members with no label.
+const NULL_WORDS = ['null', 'NULL', 'Null'];
+
+/**
+ * The segment naming a label or tier by its slug, as `label:'vip'`. The slug is written as
+ * quoted text: without quotes, a slug such as `2024` reads as a number.
+ */
+export function slugSegment(key: SlugSegmentKey, slug: string): string {
+  return `${key}:${escapeNqlString(slug)}`;
+}
+
+/**
+ * The slug a segment's value names, in quotes as Admin writes it now or without them as Admin
+ * wrote it before: `'vip'` and `vip` both name `vip`. Null for a value that says something other
+ * than one slug, such as `-vip`, `[gold,silver]` or `null`.
+ */
+export function readSlug(value: string): string | null {
+  const quoted = QUOTED_VALUE.exec(value);
+
+  if (quoted) {
+    return quoted[1].replace(/\\(['"])/g, '$1');
+  }
+
+  return BARE_VALUE.test(value) && !NULL_WORDS.includes(value) ? value : null;
+}
+
+/**
+ * The label or tier a segment names by its slug, quoted or not and with any space around it:
+ * `label:'vip'` and `label:vip` both name the label `vip`. Null for any other segment, including
+ * one that negates or lists.
+ */
+export function readSlugSegment(segment: string): { key: SlugSegmentKey; slug: string } | null {
+  const trimmed = segment.trim();
+
+  for (const key of SLUG_SEGMENT_KEYS) {
+    if (trimmed.startsWith(`${key}:`)) {
+      const slug = readSlug(trimmed.slice(key.length + 1));
+      return slug === null ? null : { key, slug };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * A segment as Admin writes it now: a label or tier segment saved with its slug unquoted gets
+ * the slug quoted. Any other segment is returned as it is.
+ */
+export function quoteSlugSegment(segment: string): string {
+  const named = readSlugSegment(segment);
+  return named ? slugSegment(named.key, named.slug) : segment;
+}
+
 /**
  * Expands the API's legacy segment sentinels into the filters used by Admin,
- * and rewrites bare tier ids to `tier_id:<id>`, which Core accepts.
+ * rewrites bare tier ids to `tier_id:<id>`, which Core accepts, and quotes the
+ * slug of a label or tier segment saved without quotes.
  */
 export function normalizeRecipientFilter(filter: string | null | undefined): string | null {
   if (filter === 'all') {
@@ -24,7 +92,9 @@ export function normalizeRecipientFilter(filter: string | null | undefined): str
   }
   return filter
     .split(',')
-    .map((segment) => (BARE_TIER_ID.test(segment.trim()) ? `tier_id:${segment.trim()}` : segment))
+    .map((segment) =>
+      BARE_TIER_ID.test(segment.trim()) ? `tier_id:${segment.trim()}` : quoteSlugSegment(segment),
+    )
     .join(',');
 }
 
@@ -140,7 +210,7 @@ export function getNewsletterRecipientFilter({
   slug: string;
   visibility?: string;
 }): string {
-  const filter = [`newsletters.slug:${slug}`, 'email_disabled:0'];
+  const filter = [`newsletters.slug:${escapeNqlString(slug)}`, 'email_disabled:0'];
 
   if (visibility === 'paid') {
     filter.push(PAID_SEGMENT);
