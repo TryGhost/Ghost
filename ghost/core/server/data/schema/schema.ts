@@ -2718,6 +2718,7 @@ const schema = {
       references: 'automation_action_revisions.id',
       restrictDelete: true,
     },
+    priority: { type: 'integer', nullable: false, unsigned: true, defaultTo: 10 },
     ready_at: { type: 'dateTime', nullable: false },
     step_attempts: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
     started_at: { type: 'dateTime', nullable: true },
