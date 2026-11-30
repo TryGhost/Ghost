@@ -724,7 +724,7 @@ export class DragDropHandler {
             this.editorContainerElement!.appendChild(dropIndicator);
         }
 
-        this._dropIndicator = dropIndicator as HTMLElement;
+        this._dropIndicator = dropIndicator;
     }
 
     _removeDropIndicator(): void {
