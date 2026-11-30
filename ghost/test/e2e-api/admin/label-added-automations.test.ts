@@ -259,8 +259,9 @@ describe('Label-added automation enrollment', function () {
     await assertEnrollments(first, members);
     await assertEnrollments(second, [members[1]]);
     const priorities = await knex('automation_run_steps')
-      .where('automation_action_revision_id', first.revisionId)
-      .pluck('priority');
+      .join('automation_runs', 'automation_runs.id', 'automation_run_steps.automation_run_id')
+      .where('automation_runs.automation_id', first.automationId)
+      .pluck('automation_run_steps.priority');
     assert.deepEqual(priorities, [20, 20]);
   });
 
