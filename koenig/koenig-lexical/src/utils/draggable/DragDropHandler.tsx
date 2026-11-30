@@ -38,7 +38,7 @@ export interface DragDropContainerHandle {
 
 export class DragDropHandler {
     EE: EventEmitter;
-    editorContainerElement: HTMLElement | null = null;
+    editorContainerElement: HTMLElement;
     containers: DragDropContainer[] = [];
     draggableInfo: DraggableInfo | null = null;
     ghostInfo: GhostInfo | null = null;
@@ -62,8 +62,8 @@ export class DragDropHandler {
 
     // lifecycle ---------------------------------------------------------------
 
-    constructor({editorContainerElement}: {editorContainerElement?: HTMLElement | null}) {
-        this.editorContainerElement = editorContainerElement || document.querySelector('[data-kg-editor] [data-lexical-editor]');
+    constructor({editorContainerElement}: {editorContainerElement: HTMLElement}) {
+        this.editorContainerElement = editorContainerElement;
         this.containers = [];
         this.scrollHandler = new ScrollHandler();
         this._eventHandlers = {};
@@ -724,7 +724,7 @@ export class DragDropHandler {
                 pointerEvents: 'none'
             });
 
-            this.editorContainerElement!.appendChild(dropIndicator);
+            this.editorContainerElement.appendChild(dropIndicator);
         }
 
         this._dropIndicator = dropIndicator;
@@ -742,7 +742,7 @@ export class DragDropHandler {
             ghostContainerElement.style.width = '100%';
             ghostContainerElement.style.zIndex = String(constants.DROP_INDICATOR_ZINDEX + 1);
 
-            this.editorContainerElement!.appendChild(ghostContainerElement);
+            this.editorContainerElement.appendChild(ghostContainerElement);
 
             this._ghostContainerElement = ghostContainerElement;
         }
