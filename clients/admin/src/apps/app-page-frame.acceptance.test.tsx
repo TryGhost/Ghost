@@ -337,4 +337,31 @@ describe('An app’s page beneath Admin’s chrome', () => {
       });
     }
   });
+
+  it.each([
+    ['left', 'open-top-sheet'],
+    ['top', 'open-select'],
+  ])('opens no %s sheet, leaving Admin and the page usable', async (side, next) => {
+    await openShadeApp();
+    const hidden = () => [...document.querySelectorAll('[inert], [aria-hidden=true]')];
+    const hiddenBefore = hidden();
+
+    await clickInApp(`#open-${side}-sheet`);
+
+    expect(await inApp('rect', '[role=dialog]')).toBeNull();
+    await expect.element(appsScreen.overlayFrame()).not.toBeVisible();
+    expect(appsScreen.overlayTint().element().className).toContain('opacity-0');
+    expect(hidden()).toEqual(hiddenBefore);
+    expect(await inApp('bodyStyle')).toEqual({
+      overflow: 'visible',
+      marginRight: '0px',
+      paddingRight: '0px',
+    });
+    expect(await inApp('activeId')).toBe(`open-${side}-sheet`);
+    await userEvent.keyboard('{Tab}');
+    expect(await inApp('activeId')).toBe(next);
+
+    await clickInApp('#open-dialog');
+    await expect.element(appsScreen.overlayTint()).toBeVisible();
+  });
 });

@@ -27,6 +27,7 @@ import {
   SheetContent,
   SheetDescription,
   SheetTitle,
+  SheetTrigger,
 } from '../../../../src/components/ui/sheet';
 import {
   DropdownMenu,
@@ -197,6 +198,71 @@ describe('a dialog in an app’s overlay', () => {
     expect(fake.container.contains(sheet)).toBe(true);
     expect(fake.holds[0].tint).toBe('sheet');
   });
+
+  it.each(['left', 'top'] as const)(
+    'refuses a %s sheet, which opens nowhere, while a right sheet opens',
+    async (side) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(
+        <ShadeApp darkMode={false} overlay={fake.overlay}>
+          <Sheet>
+            <SheetTrigger>Refused</SheetTrigger>
+            <SheetContent data-testid="refused" side={side}>
+              <SheetTitle>Refused</SheetTitle>
+              <SheetDescription>Description</SheetDescription>
+            </SheetContent>
+          </Sheet>
+          <Sheet>
+            <SheetTrigger>Right</SheetTrigger>
+            <SheetContent data-testid="right" side="right">
+              <SheetTitle>Right</SheetTitle>
+              <SheetDescription>Description</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </ShadeApp>,
+      );
+
+      fireEvent.click(screen.getByText('Refused'));
+
+      expect(screen.queryByTestId('refused')).toBeNull();
+      expect(document.querySelector('[data-state="open"].fixed.inset-0')).toBeNull();
+      expect(fake.holds.length).toBe(0);
+
+      fireEvent.click(screen.getByText('Refused'));
+      fireEvent.click(screen.getByText('Refused'));
+      fireEvent.click(screen.getByText('Right'));
+
+      const right = await screen.findByTestId('right');
+      expect(fake.container.contains(right)).toBe(true);
+      expect(fake.holds.map((hold) => hold.element)).toEqual([right]);
+      const reports = error.mock.calls.filter(([message]) => String(message).startsWith('Shade:'));
+      expect(reports.length).toBe(1);
+      expect(reports[0][0]).toContain(`from the ${side}`);
+      expect(reports[0][0]).toContain('side="right" or side="bottom"');
+      error.mockRestore();
+    },
+  );
+
+  it.each(['left', 'top'] as const)(
+    'refuses a %s sheet in an app that gives ShadeApp no overlay too',
+    async (side) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(
+        <ShadeApp darkMode={false}>
+          <Sheet open>
+            <SheetContent data-testid="refused" side={side}>
+              <SheetTitle>Refused</SheetTitle>
+              <SheetDescription>Description</SheetDescription>
+            </SheetContent>
+          </Sheet>
+        </ShadeApp>,
+      );
+
+      await waitFor(() => expect(error).toHaveBeenCalled());
+      expect(screen.queryByTestId('refused')).toBeNull();
+      error.mockRestore();
+    },
+  );
 
   it('moves a sheet that stops being modal while open to the page, with its popovers', async () => {
     const Probe = ({ modal }: { modal: boolean }) => (

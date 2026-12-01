@@ -70,7 +70,8 @@ export const SideVariants: Story = {
   parameters: {
     docs: {
       description: {
-        story: 'Sheets can open from any side. Choose based on context and available space.',
+        story:
+          'Sheets can open from any side. Choose based on context and available space. In a Ghost app, sheets open from the right or the bottom: one from the left or the top opens nothing.',
       },
     },
   },

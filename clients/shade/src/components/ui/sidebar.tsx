@@ -4,6 +4,7 @@ import { VariantProps, cva } from 'class-variance-authority';
 import { PanelLeft } from 'lucide-react';
 
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useHasSafeArea } from '@/lib/safe-area';
 import { cn } from '@/lib/utils';
 import { SidebarContext, useSidebar } from '@/components/ui/sidebar-context';
 import { Button } from '@/components/ui/button';
@@ -147,6 +148,21 @@ const Sidebar = React.forwardRef<
     ref,
   ) => {
     const { isMobile, state, openMobile, setOpenMobile, sidebarId } = useSidebar();
+    const inApp = useHasSafeArea();
+    const reported = React.useRef(false);
+    React.useEffect(() => {
+      if (inApp && !reported.current) {
+        reported.current = true;
+        // eslint-disable-next-line no-console
+        console.error(
+          "Shade: Sidebar is Ghost Admin's own navigation, so it doesn't render in a Ghost app.",
+        );
+      }
+    }, [inApp]);
+
+    if (inApp) {
+      return null;
+    }
 
     if (collapsible === 'none') {
       return (
