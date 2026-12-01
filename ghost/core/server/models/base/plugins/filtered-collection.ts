@@ -1,4 +1,3 @@
-import errors from '@tryghost/errors';
 import { hasPosts } from '@tryghost/bookshelf-plugins';
 import type { HasPostsConfig } from '@tryghost/bookshelf-plugins';
 import type { Knex } from 'knex';
@@ -23,25 +22,17 @@ interface FilterableModel extends FilterTarget {
   applyCustomQuery(options: Readonly<FilterOptions>): void;
   applySearchQuery(options: Readonly<FilterOptions>): void;
   /** How the relations the model's filter keys name join its table. None by default. */
-  filterRelations(): FilterRelations | undefined;
-  /**
-   * Keys the filter plugin rewrites into others, such as `post_id` into `link.post_id`. None by
-   * default. The filter steps don't read them: a model whose filter is resolved by steps writes
-   * these keys as steps instead.
-   */
-  filterExpansions(): readonly object[] | undefined;
+  filterRelations?(): FilterRelations;
   /**
    * Filter text for conditions every query of the model has, in place of the caller's conditions
    * on the same keys. None by default.
    */
-  enforcedFilters(options: Readonly<FilterOptions>): string | null | undefined;
+  enforcedFilters?(options: Readonly<FilterOptions>): string | null | undefined;
   /**
    * Filter text for conditions the model's queries have unless the caller's filter names their
    * keys. None by default.
    */
-  defaultFilters(options: Readonly<FilterOptions>): string | null | undefined;
-  /** Filter text the filter plugin appends to the caller's. None by default. */
-  extraFilters(options: Readonly<FilterOptions>): unknown;
+  defaultFilters?(options: Readonly<FilterOptions>): string | null | undefined;
 }
 
 /** Applies a resolved filter to a model's query. */
@@ -111,29 +102,10 @@ function filterQueries(
 }
 
 /**
- * Throws when `model` has something the filter steps have no stage for: extra filters, or filter
- * expansions. The filter plugin applies those, so ignoring them would query without a filter the
- * model relies on, or with a key the model renames left as it is.
- */
-function rejectUnsupported(model: FilterableModel, options: Readonly<FilterOptions>): void {
-  const unsupported = [
-    model.extraFilters(options) ? 'extraFilters' : undefined,
-    model.filterExpansions()?.length ? 'filterExpansions' : undefined,
-  ].filter((name) => name !== undefined);
-  if (unsupported.length > 0) {
-    throw new errors.IncorrectUsageError({
-      message: `The ${model.tableName} model's filter is resolved by steps, which don't support ${unsupported.join(', ')}.`,
-      help: 'Express the filter as a filter step, such as a rename step for a key that stands for another, or resolve this model through the filter plugin.',
-    });
-  }
-}
-
-/**
  * Resolves the filter in `options` for `Model` through `steps`: parses it once, runs each step on
  * it in order with `options` as the context, merges in the model's enforced and default filters,
  * and returns the resolved filter, whose queries compile the result with the model's filter
- * relations. Throws when the model has extra filters or filter expansions, which the steps don't
- * apply.
+ * relations.
  */
 export async function resolveFilterWithSteps(
   Model: FilterableModelClass,
@@ -141,16 +113,14 @@ export async function resolveFilterWithSteps(
   options: FilterOptions,
 ): Promise<ResolvedFilter<FilterableModel>> {
   const model = Model.forge();
-  rejectUnsupported(model, options);
   const filter = await Filter.resolve(options.filter, steps, options, {
-    enforced: model.enforcedFilters(options) || undefined,
-    defaults: model.defaultFilters(options) || undefined,
+    enforced: model.enforcedFilters?.(options) || undefined,
+    defaults: model.defaultFilters?.(options) || undefined,
   });
   return new ResolvedFilter(
     { ...options },
     filterQueries(Model, (target) => {
-      // The filter plugin's own filterRelations() returns nothing for a model that names none
-      const tables = { relations: target.filterRelations() ?? {} };
+      const tables = { relations: target.filterRelations?.() ?? {} };
       target.query((qb) => filter.querySQL(qb, tables));
     }),
   );
@@ -158,18 +128,7 @@ export async function resolveFilterWithSteps(
 
 export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshelf): void {
   Bookshelf.Model = Bookshelf.Model.extend(
-    {
-      /**
-       * The filter plugin's apply took plain options, which skip the work a model's resolveFilter
-       * does, so it throws. A filter is applied through the value resolveFilter returns.
-       */
-      applyDefaultAndCustomFilters() {
-        throw new errors.IncorrectUsageError({
-          message: 'A model applies only a filter its resolveFilter returned.',
-          help: 'Await Model.resolveFilter(options), then call query(), collection() or applyTo(model) on the filter it returns.',
-        });
-      },
-    },
+    {},
     {
       /**
        * Rewrites, in place, the query a resolved filter built for this model, before the query

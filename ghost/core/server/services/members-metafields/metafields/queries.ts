@@ -27,9 +27,9 @@ const COLUMNS_BESIDE_STATUS = Object.keys({
   updated_at: true,
 } satisfies Record<Exclude<keyof MetafieldRow, 'status'>, true>);
 
-// Bookshelf's filter plugin uses the same pair: nql parses a filter string into a Mongo-style
-// query, and mongo-knex turns that into WHERE clauses. nql ships no types, so the one call made of
-// it is typed here, and what it returns is parsed where it is read.
+// nql parses a filter string into a Mongo-style query, and mongo-knex turns that into WHERE
+// clauses. nql ships no types, so the one call made of it is typed here, and what it returns is
+// parsed where it is read.
 export const nql: (filter: string) => { toJSON(): unknown } = untypedNql;
 export { knexify };
 
