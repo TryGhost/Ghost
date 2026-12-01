@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import sinon from 'sinon';
 
 const logging = require('@tryghost/logging');
@@ -8,6 +9,7 @@ const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
+const labs = require('../../../../../core/shared/labs');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
 const emailAddressService = require('../../../../../core/server/services/email-address');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
@@ -309,6 +311,160 @@ describe('MemberWelcomeEmailService', function () {
       assert.equal(result, null);
       sinon.assert.notCalled(sendTransactional);
       sinon.assert.calledWithExactly(logging.warn, 'Mailgun is not configured');
+    });
+  });
+
+  describe('automation email batches', function () {
+    const DOMAIN = 'mg.example.com';
+    const recipients = [
+      {
+        stepId: 'step-ann',
+        member: { name: 'Ann <b>& Co</b>', email: 'ann@example.com', uuid: 'uuid-ann' },
+      },
+      {
+        stepId: 'step-zoe',
+        member: { name: 'Zoë "Z" Quinn', email: 'zoe@example.com', uuid: 'uuid-zoe' },
+      },
+    ];
+    let api: Root['service'];
+    let createMessage: sinon.SinonStub;
+
+    const sendBatch = (overrides: Record<string, unknown> = {}) =>
+      api.sendAutomationEmailBatch({
+        email: { designSettingId: null, lexical: lexical('unused'), subject: 'Hi {name}' },
+        trackOpens: true,
+        trackClicks: false,
+        automationActionRevisionId: 'revision-id',
+        recipients,
+        ...overrides,
+      }) as Promise<Map<string, { mailgunMessageId?: string }>>;
+
+    // What Mailgun does with recipient variables: a plain replace, once, for one recipient.
+    const substitute = (content: string, variables: Record<string, string>) =>
+      content.replace(/%recipient\.(\w+)%/g, (match, id) => variables[id] ?? match);
+
+    beforeEach(async function () {
+      Object.assign(settings, {
+        mailgun_api_key: 'key',
+        mailgun_domain: DOMAIN,
+        mailgun_base_url: 'https://api.mailgun.net/v3',
+        members_email_auth_secret: 'a'.repeat(64),
+      });
+      sinon.stub(labs, 'isSet').callThrough().withArgs('automations').returns(true);
+      (lexicalLib.render as sinon.SinonStub).resolves(
+        '<p>Hi {first_name}, you are {name}. <a href="https://example.com/?who={email}">Link</a></p>',
+      );
+      createMessage = sinon.stub().resolves({ id: '<%recipient.message_id%>' });
+      sinon.stub(MailgunClient.prototype, 'getInstance').returns({
+        messages: { create: createMessage },
+      });
+      await initRoot();
+      api = root.service;
+      sinon.stub(models.Automation, 'findOne').resolves(welcomeRow());
+      sinon.stub(models.Newsletter, 'getDefaultNewsletter').resolves(newsletter('First'));
+      await api.loadMemberWelcomeEmails();
+    });
+
+    it('sends every recipient in one Mailgun call with their own variables and Message-Id', async function () {
+      const result = await sendBatch();
+
+      sinon.assert.calledOnce(createMessage);
+      const [domain, data] = createMessage.firstCall.args;
+      assert.equal(domain, DOMAIN);
+      assert.deepEqual(data.to, ['ann@example.com', 'zoe@example.com']);
+      assert.equal(data['h:Message-Id'], '<%recipient.message_id%>');
+      assert.equal(
+        data['h:List-Unsubscribe'],
+        '<%recipient.list_unsubscribe%>, <%tag_unsubscribe_email%>',
+      );
+      assert.equal(data['o:tracking-opens'], true);
+      assert.deepEqual(data['o:tag'], ['ghost-email', constants.AUTOMATION_EMAIL_TAG]);
+      assert.equal(data.subject, 'Hi %recipient.name%');
+      // Member values get the escaped variable in the HTML body only.
+      assert.match(data.html, /you are %recipient\.name_html%/);
+      assert.match(data.html, /href="https:\/\/example\.com\/\?who=%recipient\.email_html%"/);
+      assert.match(data.text, /you are %recipient\.name%/);
+      assert.doesNotMatch(data.text, /_html%/);
+
+      const variables = JSON.parse(data['recipient-variables']);
+      for (const { stepId, member: recipient } of recipients) {
+        const expectedMessageId = `${stepId}.${crypto
+          .createHash('sha256')
+          .update(`${stepId}:${recipient.email}`)
+          .digest('hex')
+          .slice(0, 32)}@${DOMAIN}`;
+        const own = variables[recipient.email];
+        assert.equal(own.message_id, expectedMessageId);
+        assert.deepEqual(result.get(stepId), { mailgunMessageId: expectedMessageId });
+        assert.equal(own.name, recipient.name);
+        assert.equal(own.email, recipient.email);
+        const unsubscribeUrl = new URL(own.list_unsubscribe);
+        assert.equal(unsubscribeUrl.searchParams.get('uuid'), recipient.uuid);
+        assert.equal(unsubscribeUrl.searchParams.get('updatesandannouncements'), '1');
+        assert.equal(own.unsubscribe_url, own.list_unsubscribe);
+      }
+      assert.equal(variables['ann@example.com'].name_html, 'Ann &lt;b&gt;&amp; Co&lt;/b&gt;');
+      assert.equal(variables['ann@example.com'].first_name, 'Ann');
+      assert.equal(variables['zoe@example.com'].name_html, 'Zoë &quot;Z&quot; Quinn');
+    });
+
+    it('gives a step the same Message-Id when it is sent again', async function () {
+      const first = await sendBatch();
+      const retry = await sendBatch({ recipients: [recipients[1]] });
+
+      assert.deepEqual(retry.get('step-zoe'), first.get('step-zoe'));
+    });
+
+    it('produces the same email as the one-recipient personalize path', async function () {
+      await sendBatch();
+      const [, data] = createMessage.firstCall.args;
+      const variables = JSON.parse(data['recipient-variables']);
+
+      // Benchmark mode sends each recipient through the transactional mailer with `personalize`.
+      sinon.stub(process, 'env').value({ ...process.env, GHOST_BENCHMARK_AUTOMATIONS_DRAIN: '1' });
+      const result = await sendBatch();
+      sinon.assert.calledOnce(createMessage);
+      assert.deepEqual(
+        result,
+        new Map([
+          ['step-ann', {}],
+          ['step-zoe', {}],
+        ]),
+      );
+
+      const personalized = sendTransactional.getCalls().map((call) => call.args[0]);
+      assert.deepEqual(
+        personalized.map(({ to }) => to),
+        ['ann@example.com', 'zoe@example.com'],
+      );
+      for (const message of personalized) {
+        const own = variables[message.to];
+        assert.equal(message.html, substitute(data.html, own));
+        assert.equal(message.text, substitute(data.text, own));
+        assert.equal(message.subject, substitute(data.subject, own));
+        assert.equal(message.headers['List-Unsubscribe'], `<${own.list_unsubscribe}>`);
+      }
+    });
+
+    it('rejects when the Mailgun call fails', async function () {
+      createMessage.rejects(new Error('Mailgun is down'));
+
+      await assert.rejects(sendBatch(), ({ error }: { error: Error }) => {
+        return error.message === 'Mailgun is down';
+      });
+    });
+
+    it('rejects a batch that includes an address twice without sending', async function () {
+      await assert.rejects(
+        sendBatch({
+          recipients: [
+            recipients[0],
+            { stepId: 'step-again', member: { ...recipients[1].member, email: 'ANN@example.com' } },
+          ],
+        }),
+        /cannot include an address twice/,
+      );
+      sinon.assert.notCalled(createMessage);
     });
   });
 
