@@ -200,4 +200,23 @@ describe('createAutomationsReplay', () => {
     expect(replay.start).toHaveBeenCalledTimes(1);
     expect(maskWhenRecordingStarted).toBe('true');
   });
+
+  it.each([
+    ['a member route', true, '/members/abc123'],
+    ['an unsampled Automations route', false, '/automations'],
+  ])('masks %s whose body appears before the deferred check', async (_, sampled, path) => {
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(fakeReplay(), sampled, path);
+    } finally {
+      document.documentElement.append(body);
+    }
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
+  });
 });

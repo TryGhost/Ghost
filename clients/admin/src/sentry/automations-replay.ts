@@ -60,8 +60,6 @@ export function createAutomationsReplay(
       return;
     }
     recordingStarted = true;
-    // The body may have appeared after the last mask write, such as before the deferred check
-    updateMask();
 
     replay
       .stop()
@@ -84,6 +82,8 @@ export function createAutomationsReplay(
   // Replay initialises deferred from Sentry.init(); starting earlier would add a second recorder
   const initialCheck = setTimeout(() => {
     initialCheckDone = true;
+    // The body may have appeared since the first mask write
+    updateMask();
     maybeStartRecording();
   });
 
