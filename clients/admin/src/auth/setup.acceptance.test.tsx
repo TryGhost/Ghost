@@ -86,6 +86,39 @@ it('creates the owner, signs in and starts onboarding', async () => {
   });
 });
 
+it('asks for the emailed code with the required copy when the site emails one every sign-in', async () => {
+  let setupDone = false;
+  fakeAdminEndpoint('GET', '/authentication/setup/', () => ({ setup: [{ status: setupDone }] }));
+  fakeAdminEndpoint('POST', '/authentication/setup/', () => {
+    setupDone = true;
+    return { users: [{}] };
+  });
+  fakeAdminEndpoint(
+    'POST',
+    '/session/',
+    {
+      errors: [
+        {
+          type: 'Needs2FAError',
+          code: '2FA_TOKEN_REQUIRED',
+          message: 'User must verify session to login.',
+        },
+      ],
+    },
+    { status: 403 },
+  );
+  await renderAdminApp('/setup', signedOut());
+
+  await authScreen.siteTitleInput().fill('The Daily Awesome');
+  await authScreen.fullNameInput().fill('Jamie Larson');
+  await authScreen.emailInput().fill('jamie@example.com');
+  await authScreen.passwordInput().fill('correct horse battery');
+  await authScreen.startPublishingButton().click();
+
+  await expect.element(authScreen.heading('2FA confirmation')).toBeVisible();
+  expect(reloadAdmin).not.toHaveBeenCalled();
+});
+
 it('shows why the server refused the details', async () => {
   fakeSetupStatus({ status: false });
   fakeAdminEndpoint(

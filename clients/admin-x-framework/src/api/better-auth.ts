@@ -1,4 +1,5 @@
 import { createAuthClient } from 'better-auth/client';
+import { twoFactorClient } from 'better-auth/client/plugins';
 import { getGhostPaths } from '../utils/helpers';
 
 /**
@@ -10,6 +11,7 @@ import { getGhostPaths } from '../utils/helpers';
 export function createStaffAuthClient() {
   return createAuthClient({
     baseURL: `${window.location.origin}${getGhostPaths().apiRoot}/auth`,
+    plugins: [twoFactorClient()],
     // Admin reads the session through its own API hooks, not this client's atoms
     sessionOptions: { refetchOnWindowFocus: false },
     disableDefaultFetchPlugins: true,

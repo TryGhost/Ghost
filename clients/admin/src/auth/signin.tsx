@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from '@tryghost/admin-x-framework';
+import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import {
   Field,
@@ -16,19 +16,35 @@ import { toast } from 'sonner';
 import validator from 'validator';
 import { describeUnexpectedError, useAuthClient } from './client/auth-client';
 import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
-import { reloadAdmin } from './reload';
-import { takeSigninRedirect } from './signin-redirect';
+import { finishSignIn } from './finish-sign-in';
+import {
+  type PendingStep,
+  clearPendingStep,
+  pendingStepFor,
+  rememberPendingStep,
+} from './pending-sign-in';
 
 export default function Signin() {
   const authClient = useAuthClient();
   const navigate = useNavigate();
+  const { state } = useLocation() as {
+    state: { expired?: boolean; appAdded?: boolean } | null;
+  };
   const { data: siteData } = useBrowseSite({ defaultErrorHandler: false });
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [invalid, setInvalid] = useState<{ email?: boolean; password?: boolean }>({});
-  const [flowError, setFlowError] = useState('');
-  const [flowNotice, setFlowNotice] = useState('');
+  // Sent back from the code step when the pending sign-in ran out
+  const [flowError, setFlowError] = useState(
+    state?.expired ? 'Your sign-in timed out. Sign in again to continue.' : '',
+  );
+  // Sent back from setup when the app was added in another tab
+  const [flowNotice, setFlowNotice] = useState(
+    state?.appAdded
+      ? 'Two-step verification is now on for your account. Sign in again with your app code.'
+      : '',
+  );
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [resetRequired, setResetRequired] = useState(false);
@@ -48,12 +64,19 @@ export default function Signin() {
 
     setInvalid({});
     setSubmitState('running');
+    const continueWith = (pending: PendingStep) => {
+      rememberPendingStep(pending);
+      navigate('/signin/verify', { state: pending });
+    };
+
     try {
+      clearPendingStep();
       const { data, error } = await authClient.signIn.email({ email, password });
-      if (data && 'twoFactorRedirect' in data) {
-        navigate('/signin/verify', { state: { twoFactorReason: data.twoFactorReason } });
+      const pending = data && pendingStepFor(data);
+      if (pending) {
+        continueWith(pending);
       } else if (data) {
-        reloadAdmin(takeSigninRedirect());
+        finishSignIn();
       } else {
         // The Better Auth client can't say which field is wrong, so both are marked
         const both = error.code === 'INVALID_EMAIL_OR_PASSWORD';
