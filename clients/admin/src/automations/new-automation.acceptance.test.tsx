@@ -690,6 +690,7 @@ describe('New automation', () => {
     await suggestions.getByRole('button', { name: 'Active in the last 30 days' }).click();
     await expect.element(builder.getByText('Matching members')).toBeVisible();
     await expect.element(builder.getByText('Andres Lebsack')).toBeVisible();
+    await expect.element(builder.getByRole('columnheader', { name: 'Last seen' })).toBeVisible();
     expect(members.requests.at(-1)?.filter).toBe('last_seen_at:>=now-30d');
     await expect.element(name).toHaveValue('Active in the last 30 days');
     await name.fill('Active readers');
@@ -712,6 +713,28 @@ describe('New automation', () => {
       },
     ]);
     await expect.element(picker).toHaveFocus();
+  });
+
+  it('retries matching members that fail to load', async () => {
+    fakeAutomations([]);
+    fakeSegmentWrites();
+    fakeMembers([]);
+    fakeAdminEndpoint('GET', /^\/members\/\?/, () => new Response(null, { status: 500 }));
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: 'New segment' }).click();
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
+    await builder.getByRole('button', { name: 'Active in the last 30 days' }).click();
+    await expect.element(builder.getByText('Couldn’t load results')).toBeVisible();
+
+    fakeMembers([]);
+    await builder.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect.element(builder.getByText('No members match', { exact: true })).toBeVisible();
+    await expect.element(builder.getByText('Couldn’t load results')).not.toBeInTheDocument();
   });
 
   it('switches between the prototype segment pickers', async () => {

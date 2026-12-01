@@ -36,6 +36,8 @@ import { type Filter, FilterBar } from '@tryghost/shade/patterns';
 import { Inline, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { type RefObject, useId, useMemo, useState } from 'react';
+import type { MemberColumnCustomField } from '@/members/member-query-params';
+import { getPreviewColumns } from './preview-columns';
 import { formatMemberName } from '@/members/member-format';
 import { type SegmentSuggestion, useNewSuggestions } from './segment-suggestions';
 import { SuggestionChips } from './suggestion-chips';
@@ -54,20 +56,22 @@ function useDraftConditions() {
     [newsletters, customFields],
   );
   const [filters, setFilters] = useState<Filter[]>([]);
+  const completeFilters = useMemo(
+    () => filters.filter((predicate) => isPredicateEnabled(predicate, fields)),
+    [filters, fields],
+  );
   const filter = useMemo(
-    () =>
-      serializeMemberFilters(
-        filters.filter((predicate) => isPredicateEnabled(predicate, fields)),
-        timezone,
-        fields,
-      ),
-    [filters, timezone, fields],
+    () => serializeMemberFilters(completeFilters, timezone, fields),
+    [completeFilters, timezone, fields],
   );
 
   return {
     filters,
     setFilters,
     filter,
+    completeFilters,
+    customFields,
+    timezone,
     /** Replaces the conditions with those of a filter, such as a suggestion's. */
     startFrom: (nql: string) =>
       setFilters(
@@ -78,9 +82,20 @@ function useDraftConditions() {
   };
 }
 
-/** The count of members the filter matches, and the newest of them. */
-function MembersPreview({ filter }: { filter?: string }) {
-  const { members, total, isLoading } = useMatchingMembers(filter);
+interface MembersPreviewProps {
+  filter?: string;
+  filters: Filter[];
+  customFields?: MemberColumnCustomField[];
+  timezone: string;
+}
+
+/** The count of members the filter matches, and the newest of them, by what it filters on. */
+function MembersPreview({ filter, filters, customFields, timezone }: MembersPreviewProps) {
+  const { members, total, isLoading, isError, retry } = useMatchingMembers(filter, { filters });
+  const columns = useMemo(
+    () => (filter ? getPreviewColumns(filters, { customFields }) : []),
+    [customFields, filter, filters],
+  );
 
   return (
     <div
@@ -95,22 +110,41 @@ function MembersPreview({ filter }: { filter?: string }) {
                 <span className="text-md leading-[1.35] font-medium tracking-section-heading text-foreground normal-case">
                   Matching members
                 </span>
-                {filter && !isLoading && (
+                {filter && !isLoading && !isError && (
                   <span className="font-mono text-[length:var(--text-control)] font-normal tracking-normal text-muted-foreground tabular-nums">
                     {formatNumber(total)}
                   </span>
                 )}
               </Inline>
             </TableHead>
+            {!isError &&
+              columns.map((column, index) => (
+                <TableHead
+                  key={column.key}
+                  className={cn('h-auto w-32 truncate p-0 pb-2 pl-3', index > 0 && 'max-sm:hidden')}
+                  scope="col"
+                  title={column.label}
+                >
+                  {column.label}
+                </TableHead>
+              ))}
           </TableRow>
         </TableHeader>
         <TableBody>
           {isLoading &&
-            Array.from({ length: 8 }, (_, index) => (
-              <TableRow key={index} className="border-b-0" interactive={false}>
+            Array.from({ length: 8 }, (_, row) => (
+              <TableRow key={row} className="border-b-0" interactive={false}>
                 <TableCell className="py-2 pl-0">
-                  <Skeleton className="h-3 w-40" />
+                  <Skeleton className="h-3 w-40 max-w-full" />
                 </TableCell>
+                {columns.map((column, index) => (
+                  <TableCell
+                    key={column.key}
+                    className={cn('py-2 pr-0 pl-3', index > 0 && 'max-sm:hidden')}
+                  >
+                    <Skeleton className="h-3 w-16" />
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
           {members.map((member) => (
@@ -118,11 +152,34 @@ function MembersPreview({ filter }: { filter?: string }) {
               <TableCell className="py-2 pl-0">
                 <span className="block truncate">{formatMemberName(member)}</span>
               </TableCell>
+              {columns.map((column, index) => {
+                const value = column.getValue(member, timezone);
+                return (
+                  <TableCell
+                    key={column.key}
+                    className={cn('py-2 pr-0 pl-3', index > 0 && 'max-sm:hidden')}
+                  >
+                    {value === null ? (
+                      <span className="text-muted-foreground">{column.emptyText ?? '-'}</span>
+                    ) : (
+                      <span
+                        className={cn(
+                          'block truncate',
+                          column.isFigure && 'font-mono tabular-nums',
+                        )}
+                        title={value}
+                      >
+                        {value}
+                      </span>
+                    )}
+                  </TableCell>
+                );
+              })}
             </TableRow>
           ))}
           {total > members.length && (
             <TableRow className="border-b-0" interactive={false}>
-              <TableCell className="px-0">
+              <TableCell className="px-0" colSpan={columns.length + 1}>
                 <Text as="span" size="sm" tone="secondary">
                   and {formatNumber(total - members.length)} more
                 </Text>
@@ -131,10 +188,25 @@ function MembersPreview({ filter }: { filter?: string }) {
           )}
         </TableBody>
       </Table>
-      {!isLoading && members.length === 0 && (
+      {isError && (
+        <EmptyIndicator
+          actions={
+            <Button size="sm" type="button" variant="outline" onClick={retry}>
+              Retry
+            </Button>
+          }
+          className="grow"
+          description="You can still create the segment without a preview."
+          title="Couldn’t load results"
+        >
+          <LucideIcon.Users />
+        </EmptyIndicator>
+      )}
+      {!isLoading && !isError && members.length === 0 && (
         <EmptyIndicator
           className="grow"
-          title={filter ? 'No members match these filters' : 'Add filters to see matches'}
+          description={filter ? 'Try a different filter' : undefined}
+          title={filter ? 'No members match' : 'Add filters to see matches'}
         >
           <LucideIcon.Users />
         </EmptyIndicator>
@@ -214,9 +286,9 @@ function SegmentBuilderForm({
     setShowMembers(false);
   }
   // What the members are of while they close.
-  const [lastFilter, setLastFilter] = useState<string>();
-  if (conditions.filter && conditions.filter !== lastFilter) {
-    setLastFilter(conditions.filter);
+  const [last, setLast] = useState<{ filter: string; filters: Filter[] }>();
+  if (conditions.filter && conditions.filter !== last?.filter) {
+    setLast({ filter: conditions.filter, filters: conditions.completeFilters });
   }
 
   return (
@@ -295,13 +367,18 @@ function SegmentBuilderForm({
         )}
         onTransitionEnd={(event) => {
           if (event.target === event.currentTarget && !showMembers) {
-            setLastFilter(undefined);
+            setLast(undefined);
           }
         }}
       >
         <div className="min-h-0 overflow-hidden">
-          {(showMembers || lastFilter) && (
-            <MembersPreview filter={showMembers ? conditions.filter : lastFilter} />
+          {(showMembers || last) && (
+            <MembersPreview
+              customFields={conditions.customFields}
+              filter={showMembers ? conditions.filter : last?.filter}
+              filters={(showMembers ? conditions.completeFilters : last?.filters) ?? []}
+              timezone={conditions.timezone}
+            />
           )}
         </div>
       </div>
