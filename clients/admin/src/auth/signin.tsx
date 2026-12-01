@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
+import { useStartTeamSso } from '@tryghost/admin-x-framework/api/team-sso';
 import {
   Field,
   FieldLabel,
@@ -10,6 +11,7 @@ import {
   InputGroupButton,
   InputGroupInput,
   LoadingIndicator,
+  Button,
 } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
 import { toast } from 'sonner';
@@ -18,6 +20,13 @@ import { describeUnexpectedError, useAuthClient } from './client/auth-client';
 import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
 import { reloadAdmin } from './reload';
 import { takeSigninRedirect } from './signin-redirect';
+import {
+  adminUrlAt,
+  clearTeamSsoError,
+  describeTeamSsoError,
+  leaveAdmin,
+  readTeamSsoError,
+} from './team-sso';
 
 export default function Signin() {
   const authClient = useAuthClient();
@@ -27,7 +36,19 @@ export default function Signin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [invalid, setInvalid] = useState<{ email?: boolean; password?: boolean }>({});
-  const [flowError, setFlowError] = useState('');
+  const { mutateAsync: startTeamSso, isPending: isStartingTeamSso } = useStartTeamSso();
+  const teamSsoEnabled = siteData?.site.auth?.methods.sso.enabled === true;
+
+  // A refused Team SSO sign-in comes back with `?error=`; read once, then cleared below
+  const [flowError, setFlowError] = useState(() => {
+    const code = readTeamSsoError();
+    return code ? describeTeamSsoError(code) : '';
+  });
+  useEffect(() => {
+    if (readTeamSsoError()) {
+      clearTeamSsoError();
+    }
+  }, []);
   const [flowNotice, setFlowNotice] = useState('');
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -65,6 +86,21 @@ export default function Signin() {
         id: 'signin',
       });
       setSubmitState('failed');
+    }
+  };
+
+  const signInWithTeamSso = async () => {
+    setFlowError('');
+    try {
+      const { url } = await startTeamSso({
+        callbackURL: adminUrlAt(takeSigninRedirect()),
+        errorCallbackURL: adminUrlAt('/signin'),
+      });
+      leaveAdmin(url);
+    } catch (error) {
+      toast.error(describeUnexpectedError(error, "Single sign-on didn't work. Please try again."), {
+        id: 'signin-sso',
+      });
     }
   };
 
@@ -165,6 +201,19 @@ export default function Signin() {
             </InputGroup>
           </Field>
           <SubmitButton label="Sign in →" state={submitState} accent />
+          {teamSsoEnabled && (
+            <Button
+              className="h-(--control-height) w-full"
+              data-test-button="sign-in-sso"
+              disabled={isStartingTeamSso}
+              size="lg"
+              type="button"
+              variant="outline"
+              onClick={() => void signInWithTeamSso()}
+            >
+              {isStartingTeamSso ? <LoadingIndicator size="sm" /> : 'Sign in with SSO'}
+            </Button>
+          )}
         </Stack>
       </form>
       <FlowMessage error={Boolean(flowError)}>{flowError || flowNotice}</FlowMessage>

@@ -17,6 +17,16 @@ export type SiteData = {
   /** Present only when the server has client error reporting configured. */
   sentry_dsn?: string;
   sentry_env?: string;
+  /** How staff sign in; absent from servers older than Team SSO. */
+  auth?: SiteAuth;
+};
+
+export type SiteAuth = {
+  engine: 'legacy' | 'better-auth';
+  methods: {
+    /** Team SSO: staff can sign in through their organization */
+    sso: { enabled: boolean };
+  };
 };
 
 export interface SiteResponseType {
