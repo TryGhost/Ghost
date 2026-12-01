@@ -2,7 +2,7 @@ import errors from '@tryghost/errors';
 import { hasPosts } from '@tryghost/bookshelf-plugins';
 import type { HasPostsConfig } from '@tryghost/bookshelf-plugins';
 import type { Knex } from 'knex';
-import { Filter } from '../../../lib/filters';
+import { Filter, callerTransformerStep } from '../../../lib/filters';
 import type { FilterRelations, FilterStep } from '../../../lib/filters';
 import { ResolvedFilter } from './resolved-filter';
 import type { FilterOptions, FilterQueries, FilterTarget } from './resolved-filter';
@@ -45,10 +45,7 @@ interface FilterableModel extends FilterTarget {
 }
 
 /** Applies a resolved filter to a model's query. */
-type ApplyFilter = (target: FilterableModel, options: Readonly<FilterOptions>) => void;
-
-/** The filter plugin's apply: the filter in `options` and the model's default and enforced filters. */
-type ApplyFilters = (this: FilterableModel, options: Readonly<FilterOptions>) => void;
+type ApplyFilter = (target: FilterableModel) => void;
 
 /** A model class as this plugin uses it: the hook it adds, and `forge`, which makes a new model. */
 interface FilterableModelClass {
@@ -58,7 +55,6 @@ interface FilterableModelClass {
 
 /** The base model class every Ghost model extends, as far as this plugin uses it. */
 interface BaseModel {
-  readonly prototype: { readonly applyDefaultAndCustomFilters: ApplyFilters };
   extend(prototypeProperties: object, classProperties: object): BaseModel;
 }
 
@@ -85,7 +81,7 @@ function filteredCollection(
   collection.applyCustomQuery(options);
 
   // Add Filter behavior
-  applyFilter(collection, options);
+  applyFilter(collection);
 
   // Apply model-specific search behavior
   collection.applySearchQuery(options);
@@ -136,9 +132,8 @@ function rejectUnsupported(model: FilterableModel, options: Readonly<FilterOptio
  * Resolves the filter in `options` for `Model` through `steps`: parses it once, runs each step on
  * it in order with `options` as the context, merges in the model's enforced and default filters,
  * and returns the resolved filter, whose queries compile the result with the model's filter
- * relations. A model whose filter is read this way calls this from its resolveFilter, and its
- * steps map the filter's keys onto the keys its relations name. Throws when the model has extra
- * filters or filter expansions, which the steps don't apply.
+ * relations. Throws when the model has extra filters or filter expansions, which the steps don't
+ * apply.
  */
 export async function resolveFilterWithSteps(
   Model: FilterableModelClass,
@@ -162,10 +157,6 @@ export async function resolveFilterWithSteps(
 }
 
 export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshelf): void {
-  // The filter plugin's apply, which builds a model's query from plain options. It stays in this
-  // closure, where only a resolved filter's methods call it.
-  const applyFilters = Bookshelf.Model.prototype.applyDefaultAndCustomFilters;
-
   Bookshelf.Model = Bookshelf.Model.extend(
     {
       /**
@@ -188,17 +179,20 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
       rewriteFilteredQuery() {},
 
       /**
-       * Resolves the filter in `options` and returns the resolved filter, whose query(),
-       * collection() and applyTo() build this model's filtered queries. The filter plugin applies
-       * it, with the model's default and enforced filters.
+       * Resolves the filter in `options` with the caller's own rewrite as its only step, such as
+       * the Content API's check for the fields it exposes, and returns the resolved filter, whose
+       * query(), collection() and applyTo() build this model's filtered queries with its enforced
+       * and default filters. A model whose filter needs steps of its own overrides this and calls
+       * resolveFilterWithSteps with them.
        */
       async resolveFilter(
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        return new ResolvedFilter(
-          { ...options },
-          filterQueries(this, (target, resolved) => applyFilters.call(target, resolved)),
+        return resolveFilterWithSteps(
+          this,
+          [callerTransformerStep(options.mongoTransformer)],
+          options,
         );
       },
     },

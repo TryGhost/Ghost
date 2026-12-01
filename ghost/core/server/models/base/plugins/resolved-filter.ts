@@ -37,7 +37,7 @@ export interface FilterQueries<Target extends FilterTarget> {
    */
   collection(options: Readonly<FilterOptions>): Target;
   /** Applies the filter and the model's default and enforced filters to `target`'s query. */
-  apply(target: Target, options: Readonly<FilterOptions>): void;
+  apply(target: Target): void;
 }
 
 /** A model's query options with their filter resolved, and the methods that build its queries. */
@@ -82,6 +82,6 @@ export class ResolvedFilter<Target extends FilterTarget> {
    * has the attributes it is fetched by, such as its id.
    */
   applyTo(target: Target): void {
-    this.#queries.apply(target, this.#options);
+    this.#queries.apply(target);
   }
 }

@@ -2,8 +2,6 @@ const ghostBookshelf = require('./base');
 const ObjectID = require('bson-objectid').default;
 const crypto = require('crypto');
 const urlUtils = require('../../shared/url-utils').default;
-const { callerTransformerStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 const Newsletter = ghostBookshelf.Model.extend(
   {
@@ -132,19 +130,6 @@ const Newsletter = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A newsletters filter is parsed once and rewritten by the caller's own rewrite, such as the
-     * Content API's check for the fields it exposes, then has the conditions of enforcedFilters()
-     * in place of its own on the same keys.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer)],
-        options,
-      );
-    },
-
     /**
      * Returns an array of keys permitted in a method's `options` hash, depending on the current method.
      * @param {string} methodName The name of the method to check valid options for.
