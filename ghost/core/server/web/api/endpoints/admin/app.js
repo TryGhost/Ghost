@@ -1,5 +1,4 @@
 const debug = require('@tryghost/debug')('web:endpoints:admin:app');
-const bodyParser = require('body-parser');
 const errorHandler = require('@tryghost/mw-error-handler');
 
 const { checkVersionMatch } = require('../../middleware/check-version-match');
@@ -28,9 +27,7 @@ module.exports = function setupApiApp() {
     apiApp.use(betterAuthRouter(auth.betterAuth.service));
   }
 
-  // Body parsing
-  apiApp.use(bodyParser.json({ limit: '50mb' }));
-  apiApp.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+  // Bodies are parsed per route, after authentication (see middleware.js)
 
   // Query parsing
   apiApp.use(parseQueryBooleans);
