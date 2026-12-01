@@ -1,17 +1,13 @@
 import type { AppPermissionKey } from '../scopes.ts';
 import { isRoute } from './app-routes.ts';
-import type { Query } from './query.ts';
 import { isRecord, type FetchMethod } from './rules.ts';
 
 /**
  * What the bridge still refuses or rewrites in an app's Admin API request, only because Ghost's
- * server doesn't check it yet. The server holds every call to the installation's approved scopes;
- * these checks cover what a request carries within a route. Each one says which requests it
- * applies to and which issue moves it to the server. When the server checks it, delete the check,
- * its call in `coverServerGaps` and its tests.
- *
- * The checks read the query the bridge read strictly and writes itself (`query.ts`), so they act
- * on the parameters the server will read.
+ * server doesn't check it yet. They mark what the server must check, and read the query as a
+ * URL parser does, which isn't always how Ghost reads it, so an unusual spelling can get past
+ * them. The issue each check names is what makes it safe before apps open to outside developers.
+ * When the server checks it, delete the check, its call in `coverServerGaps` and its tests.
  *
  * What the server and these checks both still let through, for the security review before apps
  * open to outside developers:
@@ -35,7 +31,7 @@ interface AppRequest {
   readonly method: FetchMethod;
   /** The path within the Admin API, such as `/posts/` */
   readonly pathname: string;
-  readonly query: Query;
+  readonly query: URLSearchParams;
   /** The body as the app sent it, if it sent one */
   readonly body: string | undefined;
   /** The scopes of the installation the app runs as */
@@ -44,24 +40,26 @@ interface AppRequest {
 
 /**
  * Runs every check below on a request, in order. A check refuses the request with the reason
- * why, gives the query to send in place of the one it was given, or leaves the request alone.
- * The first refusal ends it.
+ * why, gives the `include` to send in place of the app's, or leaves the request alone. The first
+ * refusal ends it.
  */
-export function coverServerGaps(request: AppRequest): { refused: string } | { query: Query } {
-  let { query } = request;
+export function coverServerGaps(
+  request: AppRequest,
+): { refused: string } | { include?: string | undefined } {
+  let include: string | undefined;
   for (const check of [
     onlyKnownParameters,
     postIncludes,
     newsletterIncludes,
     codeInjectionOrMobiledoc,
   ]) {
-    const outcome = check({ ...request, query });
+    const outcome = check(request);
     if (typeof outcome === 'string') {
       return { refused: outcome };
     }
-    query = outcome ?? query;
+    include = outcome?.include ?? include;
   }
-  return { query };
+  return { include };
 }
 
 const POST_OR_PAGE_WRITE = ['POST /posts', 'POST /pages', 'PUT /posts/:id', 'PUT /pages/:id'];
@@ -107,9 +105,8 @@ const PARAMETERS: ReadonlyArray<[routes: readonly string[], parameters: readonly
 ];
 
 // Ghost reads query parameters apps shouldn't send, such as those that email a post. A request
-// may carry only those Ghost reads on its route that apps need, by exact name. The bridge's
-// strict reading of a query already keeps a spelling such as `include[]` from slipping past, so
-// the next change in this issue refuses the parameters that do harm by name instead. BER-4140.
+// may carry only those Ghost reads on its route that apps need, by exact name. The next change in
+// this issue refuses the parameters that do harm by name instead. BER-4140.
 function onlyKnownParameters(request: AppRequest) {
   const known = PARAMETERS.find(([routes]) => isRoute(request, ...routes))?.[1] ?? [];
   const unknown = [...request.query.keys()].find((name) => !known.includes(name));
@@ -248,13 +245,15 @@ function holdIncludesToScopes(
   request: AppRequest,
   fieldScopes: FieldScopes,
   defaultIncludes: readonly string[] = [],
-): string | Query | undefined {
+): string | { include: string } | undefined {
   const { query, approvedScopes } = request;
   const lacks = (scope: AppPermissionKey | null) => scope !== null && !approvedScopes.has(scope);
   const needs = (scope: AppPermissionKey | null, what: string) =>
     `This app wasn't approved for ${scope}, which ${what} needs`;
 
-  const included = (query.get('include') ?? '')
+  const included = query
+    .getAll('include')
+    .join(',')
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean);
@@ -267,7 +266,7 @@ function holdIncludesToScopes(
       return needs(scope, `including ${relation}`);
     }
   }
-  for (const part of (query.get('order') ?? '').split(',')) {
+  for (const part of query.getAll('order').join(',').split(',')) {
     const [field = ''] = part.trim().split(/\s+/);
     const scope = scopeForField(fieldScopes, field) ?? null;
     if (lacks(scope)) {
@@ -282,5 +281,5 @@ function holdIncludesToScopes(
     const scope = scopeForField(fieldScopes, relation);
     return scope !== undefined && !lacks(scope);
   });
-  return new Map(query).set('include', allowed.join(','));
+  return { include: allowed.join(',') };
 }

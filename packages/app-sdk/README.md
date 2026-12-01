@@ -43,13 +43,6 @@ if (ghost.scopes.includes('post:edit')) {
 }
 ```
 
-Write each query parameter once, under a plain name: Admin won't send a name
-with brackets, such as `include[]=tags`, one that repeats, or one every
-JavaScript object already has, such as `constructor`, and `ghost.fetch` rejects
-with a `GhostAppError` whose code is `blocked`, so write `include=tags,authors`.
-Values can hold anything, escaped as usual, but every `%` must start a valid
-escape of UTF-8: write a literal `%` as `%25`, as in `filter=title:~'50%25'`.
-
 ## Signing the manifest
 
 Use the Vite plugin (`@tryghost/app-sdk/vite`) to sign your app's manifest

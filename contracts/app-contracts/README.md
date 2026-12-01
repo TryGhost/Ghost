@@ -357,25 +357,11 @@ scopes a post's includes and sorts need; and code injection and mobiledoc in a
 write. When the server takes a check over, the check and its tests are
 deleted.
 
-A check only holds if the server reads the request as the bridge did, and query
-parsers disagree: Ghost's reads `include[]`, `[include]` and `%69nclude`
-as `include`, splits a part at `]=` before `=`, and makes a list of a name
-that repeats, none of which a URL parser does. So the bridge never sends a
-query as the app spelled it. `readQuery` in `src/bridge/query.ts` reads it
-strictly, and the bridge sends one it wrote itself, `name=value` for each
-parameter with the value escaped whole. It refuses, as `blocked`, a query it
-can't write so that every parser reads the same:
-
-- a parameter name that isn't plain word characters (letters, digits, `_`), so
-  no brackets, raw or escaped, and no escapes in a name at all;
-- a name that repeats;
-- a value with a malformed escape;
-- more than `QUERY_PARAMETER_LIMIT` (100) parameters, where Ghost reads 1,000
-  and drops the rest without an error.
-
-Values are free: brackets, colons, commas and anything else a filter needs.
-
-On a post or page request that names no `include` and no `fields`, the bridge
+The checks read the query as a URL parser does, which isn't always how Ghost
+reads it, so an unusual spelling can get past them. They mark what the server
+must check, and the issue each names is what makes it safe before apps open to
+outside developers. The bridge sends the query as the app wrote it, except
+that on a post or page request that names no `include` and no `fields`, it
 names the includes the app may have, as Ghost's own defaults include how a
 post performed. Ghost adds no defaults to a request that asks for some
 `fields`, so the bridge leaves such a request alone.
@@ -388,9 +374,6 @@ hold the bridge to the server:
   router reads a path.
 - `fields.test.ts` holds the includes and sorts the bridge knows, and the
   includes it names by default, to Ghost's.
-- `query.test.ts` shows every spelling of a query is either refused by the
-  bridge or read by the parser Ghost's Express apps are set up with as exactly
-  the parameters the bridge held.
 
 ```ts
 import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';
@@ -402,8 +385,8 @@ checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
 // { problem: 'blocked', pathname: '/db/', detail: "Apps can't use GET /db/" }
-checkAdminApiRequest({ path: '/posts/?include[]=tags' }, root, approved);
-// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't send a query parameter named include[]: …" }
+checkAdminApiRequest({ path: '/posts/?newsletter=weekly' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the newsletter parameter on GET /posts/" }
 checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root, approved);
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```

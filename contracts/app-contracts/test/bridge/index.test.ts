@@ -29,7 +29,6 @@ describe('the bridge entry point', () => {
       'POST_FIELD_SCOPES',
       'PathMoveSchema',
       'PlaceSchema',
-      'QUERY_PARAMETER_LIMIT',
       'START_TIMEOUT_MS',
       'TITLE_MAX_LENGTH',
       'TitleSchema',
@@ -48,7 +47,6 @@ describe('the bridge entry point', () => {
       'isTheme',
       'methodAllowsBody',
       'normaliseAppPath',
-      'readQuery',
       'scopeForField',
       'scopesOpening',
     ]);

@@ -22,9 +22,6 @@ that moves it to the server. Add a check only for something that would let an
 app do lasting harm until the server checks it, and delete it, with its tests,
 as soon as the server checks for itself.
 
-The bridge never sends an app's query as the app spelled it. `readQuery` reads
-it strictly (plain parameter names, each once) and the bridge writes its own,
-so a check acts on the parameters the server reads; a check reads the `query`
-it is given and never parses one itself. Don't loosen what `readQuery` takes to
-match what Ghost's parser happens to accept: the two parsers disagreeing is
-what let requests walk past a rule.
+The checks read the query as a URL parser does, so an unusual spelling can get
+past them. They mark what the server must check; making it safe is the server's
+job, in the issue each check names.

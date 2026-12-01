@@ -36,51 +36,16 @@ describe('checking an Admin API request', () => {
   it('resolves a leading / against the API root, not the origin', () => {
     expect(resolved('/tags/')).toBe('https://site.example/ghost/api/admin/tags/');
     expect(resolved('/tags/?limit=5&filter=tag:news')).toBe(
-      'https://site.example/ghost/api/admin/tags/?limit=5&filter=tag%3Anews',
+      'https://site.example/ghost/api/admin/tags/?limit=5&filter=tag:news',
     );
     expect(landsOn('/')).toBe('/');
     expect(landsOn('/a:b/')).toBe('/a:b/');
   });
 
-  it('sends a query it wrote itself, each value escaped whole', () => {
-    expect(resolved("/tags/?filter=canonical_url:'https%3A%2F%2Fexample.com%2F'")).toBe(
-      'https://site.example/ghost/api/admin/tags/?filter=canonical_url%3A%27https%3A%2F%2Fexample.com%2F%27',
-    );
+  it('sends the query as the app wrote it', () => {
     expect(resolved('/tags/?limit=5&&filter=a+b&page')).toBe(
-      'https://site.example/ghost/api/admin/tags/?limit=5&filter=a%20b&page=',
+      'https://site.example/ghost/api/admin/tags/?limit=5&&filter=a+b&page',
     );
-  });
-
-  // Ghost's query parser reads each of these names as `newsletter`, `email_segment`, `source`
-  // or `include`, and makes a list of a name that repeats, which a URL parser doesn't.
-  it('refuses a query it can’t write so that every parser reads the same', () => {
-    const id = '5ddc9141c35e7700383b2937';
-    for (const [method, path] of [
-      ['PUT', `/posts/${id}/?news%6cetter=weekly`],
-      ['PUT', `/posts/${id}/?[newsletter]=weekly`],
-      ['PUT', `/posts/${id}/?%5Bnewsletter%5D=weekly`],
-      ['PUT', `/posts/${id}/?[email_segment]=all`],
-      ['POST', '/posts/?[source]=html'],
-      ['PUT', `/posts/${id}/?newsletter[]=weekly`],
-      ['PUT', `/posts/${id}/?newsletter%5Ba%5D=weekly`],
-      ['PUT', `/posts/${id}/?include[]=tags`],
-      ['GET', '/posts/?include[]=email'],
-    ] as const) {
-      expect(check(path, method), `${method} ${path}`).toMatchObject({
-        problem: 'blocked',
-        detail: expect.stringMatching(/: a name may only have letters, digits and _ \(/),
-      });
-    }
-    for (const path of ['/posts/?include=tags&include=sentiment', '/posts/?fields=&fields=']) {
-      expect(check(path), path).toMatchObject({
-        problem: 'blocked',
-        detail: expect.stringMatching(/ parameter more than once \(GET \/posts\/\)$/),
-      });
-    }
-    expect(check('/tags/?filter=%E0%A4%A')).toMatchObject({
-      problem: 'blocked',
-      detail: "Apps can't send a filter parameter with a malformed escape in it (GET /tags/)",
-    });
   });
 
   it('returns a new URL, leaving the root alone', () => {
@@ -299,7 +264,7 @@ describe('checking an Admin API request', () => {
     // Asking for some fields, Ghost adds no defaults, so neither does the bridge.
     expect(include('/posts/?fields=id,title')).toBeNull();
     expect(include('/posts/?fields=%20')).toBeNull();
-    // The rest of the query is sent as the bridge read it.
+    // The rest of the query is kept.
     const result = check("/posts/?filter=slug:'a%2Cb'&include=&limit=5");
     expect(result.problem === undefined && result.url.search).toBe(
       '?filter=slug%3A%27a%2Cb%27&include=tags%2Cauthors%2Ctiers%2Cnewsletter&limit=5',
@@ -432,6 +397,9 @@ describe('checking an Admin API request', () => {
     ).toBeUndefined();
     expect(check(`/posts/${id}/?include=post_revisions&formats=lexical`).problem).toBe(undefined);
     expect(check('/posts/?include=members').problem).toBe('blocked');
+    // Every include and order counts, as Ghost reads a repeated one as a list.
+    expect(check('/posts/?include=tags&include=sentiment').problem).toBe('blocked');
+    expect(check('/posts/?order=title&order=sentiment').problem).toBe('blocked');
     // Ghost skips an empty part, so it needs nothing.
     expect(check('/posts/?include=tags,,authors').problem).toBeUndefined();
     expect(check('/posts/?debug=true').problem).toBe('blocked');

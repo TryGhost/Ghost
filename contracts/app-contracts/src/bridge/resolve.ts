@@ -1,7 +1,6 @@
 import type { AppPermissionKey } from '../scopes.ts';
 import { scopesOpening } from './app-routes.ts';
 import { FETCH_PATH_MAX_LENGTH } from './fetch.ts';
-import { readQuery, writeQuery } from './query.ts';
 import { isContainedPath, type FetchMethod } from './rules.ts';
 import { coverServerGaps } from './server-gaps.ts';
 
@@ -54,15 +53,11 @@ export type AdminApiRequestCheck =
  * any spelling the URL parser understands, and escaped separators are all `invalid_path`.
  *
  * A path that stays under the root is `blocked` when its path or query mentions `ghost/api`,
- * or its first segment is an old API version (`v4`); when its query isn't one every parser reads
- * alike (`readQuery`); when `APP_ROUTES` lists no route for it with this method, unless it reads
- * the site's public details; when the installation wasn't approved for the scope its route is
- * listed under; or when one of the checks of what the server doesn't check yet refuses it
- * (`coverServerGaps`).
- *
- * The query is never sent as the app spelled it. The bridge reads it strictly and writes its
- * own, one `name=value` for each parameter, so the parameters the checks acted on are exactly
- * the ones the server reads.
+ * or its first segment is an old API version (`v4`); when `APP_ROUTES` lists no route for it
+ * with this method, unless it reads the site's public details; when the installation wasn't approved
+ * for the scope its route is listed under; or when one of the checks of what the server doesn't
+ * check yet refuses it (`coverServerGaps`). The query is sent as the app wrote it, unless the
+ * include check names the default includes.
  *
  * `approvedScopes` are those of the installation the app runs as, which the route's scope
  * check and the include and sort checks read.
@@ -111,10 +106,6 @@ export function checkAdminApiRequest(
   ) {
     return blocked(`Apps can't use ${method} ${pathname}: it names an old API address`);
   }
-  const read = readQuery(url.search);
-  if ('refused' in read) {
-    return blocked(`${read.refused} (${method} ${pathname})`);
-  }
 
   const scopes = scopesOpening(pathname, method);
   if (scopes.length === 0 && !(method === 'GET' && SITE.test(pathname))) {
@@ -128,7 +119,7 @@ export function checkAdminApiRequest(
   const covered = coverServerGaps({
     method,
     pathname,
-    query: read.parameters,
+    query: url.searchParams,
     body,
     approvedScopes,
   });
@@ -136,6 +127,8 @@ export function checkAdminApiRequest(
     return blocked(covered.refused);
   }
 
-  url.search = writeQuery(covered.query);
+  if (covered.include !== undefined) {
+    url.searchParams.set('include', covered.include);
+  }
   return { url, pathname };
 }

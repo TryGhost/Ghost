@@ -447,12 +447,7 @@ upload then never runs for an app request that can't succeed.
   API mounts under each scope's key, naming the few it doesn't send yet, and
   refuses or rewrites what the server doesn't check yet within them, with the
   checks in `contracts/app-contracts/src/bridge/server-gaps.ts`, each deleted
-  when the server takes it over. The bridge doesn't copy how Ghost parses a
-  query: it reads an app's query strictly and sends one it wrote itself, and
-  `test/unit/server/app-bridge/query.test.ts` shows the parser Ghost's Express
-  apps are set up with reads back exactly what the bridge held. A change to
-  that parser (its options in `shared/express.js`, the Admin API's query
-  middleware, or an Express or `qs` upgrade) has to keep it passing.
+  when the server takes it over.
 - A route ending in a controller outside the pipeline, which has no permission
   stage and no name the allowlist could hold, refuses apps (403). That includes
   a route whose `http()` mounts a method the API doesn't have. To let an app

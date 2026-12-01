@@ -242,19 +242,6 @@ app user token from its session, acting for the signed-in staff user. It takes
 an Admin API path, never a URL.
 _Avoid_: proxy, API access, app token
 
-**Sent query**:
-The query the bridge sends with an app's request, which it writes itself:
-one `name=value` for each parameter, the value escaped whole. It never passes
-on the app's spelling. Query parsers disagree about brackets, escapes in names
-and names that repeat, and Ghost's reads them unlike a URL parser, so the
-bridge reads an app's query strictly and refuses one it can't write so that
-every parser reads the same: a name must be plain word characters, appear
-once and not be one every object already has, such as `constructor`, a
-value's escapes must be well formed, and there are at most 100 parameters.
-Values are free. A test in Ghost shows its parser reads back exactly what the
-bridge held.
-_Avoid_: normalised query, raw query
-
 **Server gap**:
 Something Ghost's server doesn't check yet in an app's request, which the
 bridge refuses or rewrites meanwhile, with a plain check in `server-gaps.ts`
@@ -266,8 +253,8 @@ tag write. A related object needs its own scope, and how a post performed
 needs `post:read_stats`; when an app names no `include` and no `fields` on a
 post or page request, the bridge names the includes it may have, as Ghost's
 defaults include how a post performed. Each check tells which route a request
-is for itself, and reads the sent query's parameters, so it and the server act
-on the same ones. The checks are no list of what apps may call.
+is for itself, and reads the query as a URL parser does. The checks are no list
+of what apps may call.
 _Avoid_: allowlist, blocklist, permissions
 
 **Feature name**:
