@@ -431,7 +431,8 @@ test.describe('Feed', async () => {
     // Verify the like button is now active
     await expect(likeButton).toHaveAttribute('title', 'Undo like');
     const icon = likeButton.locator('svg');
-    await expect(icon).toHaveClass(/fill-pink-500/);
+    await expect(likeButton).toHaveClass(/text-reaction-liked/);
+    await expect(icon).toHaveClass(/fill-current/);
 
     // Check that the like was created
     await expect.poll(() => lastApiRequests.likePost).toBeTruthy();
