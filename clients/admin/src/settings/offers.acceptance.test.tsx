@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   currentRoute,
@@ -74,6 +74,40 @@ function signupOffers(supporter: Tier): Offer[] {
 }
 
 describe('Offers', () => {
+  afterEach(async () => {
+    await page.viewport(1280, 800);
+  });
+
+  it.each([390, 1440])('keeps header sorting and archived offers usable at %ipx', async (width) => {
+    fakeSettingsScreens();
+    const supporter = supporterTier();
+    fakeTiers([supporter]);
+    fakeOffers(signupOffers(supporter));
+    await page.viewport(width, 900);
+    await renderAdminApp('/settings/offers/edit', {
+      ...withStripe(),
+      labs: { admin7Mobile: true },
+    });
+    await offersScreen.sortOffersBy('Name');
+    await offersScreen.toggleSortDirection('Descending');
+    await offersScreen.showArchivedOffers();
+    await expect.element(offersScreen.listModal()).toHaveTextContent('Third offer');
+    await expect
+      .poll(() =>
+        offersScreen
+          .listRows()
+          .elements()
+          .map((row) => row.textContent),
+      )
+      .toEqual([
+        expect.stringContaining('First offer'),
+        expect.stringContaining('Second offer'),
+        expect.stringContaining('Third offer'),
+      ]);
+    await offersScreen.newOfferButton().click();
+    await expect.element(offersScreen.addModal()).toBeVisible();
+  });
+
   it('opens the offers modal from the growth settings section', async () => {
     fakeSettingsScreens();
     const supporter = supporterTier();
