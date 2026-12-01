@@ -701,8 +701,6 @@ describe('Import members custom fields', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    // Released however the test ends, as a save left in flight would fail the tests after it.
-    onTestFinished(() => release());
     const createApi = fakeAdminEndpoint('POST', '/members/metafields/custom/', async () => {
       await held;
       fields.push(NICKNAME_FIELD);
@@ -712,11 +710,20 @@ describe('Import members custom fields', () => {
     await openMappingStep();
 
     await openCreateForm('nickname');
-    // Straight after Enter, before the request has said it is under way.
-    await userEvent.keyboard('{Enter}{Enter}{Escape}');
-    await expect.element(createForm().getByRole('button', { name: 'Saving' })).toBeDisabled();
+    // Wait for the popover to become interactive so Escape goes to the active layer.
+    const nameInput = createForm().getByLabelText('Name');
+    await nameInput.click();
+    await expect.element(nameInput).toHaveFocus();
 
-    release();
+    try {
+      // Send the second Enter and Escape immediately after the first Enter starts saving.
+      await userEvent.keyboard('{Enter}{Enter}{Escape}');
+      await expect.element(createForm().getByRole('button', { name: 'Saving' })).toBeDisabled();
+      await expect.element(importMembersScreen.leaveConfirmationText()).not.toBeInTheDocument();
+    } finally {
+      // Let the request drain before the acceptance harness tears down.
+      release();
+    }
     await expect.element(createForm()).not.toBeInTheDocument();
     await expect.element(fieldSelect('nickname')).toHaveTextContent('Nickname');
     expect(createApi.requests).toHaveLength(1);
