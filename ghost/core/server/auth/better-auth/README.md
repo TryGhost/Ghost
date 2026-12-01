@@ -358,7 +358,7 @@ A refusal because of the staff user's role has no code, as for any staff
 request.
 
 A route that checks permissions itself, or checks none, is closed to apps
-unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.read`.
+unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.readAdmin` (the Admin API's `/site/`).
 
 **The gate refuses an unlisted route before anything else runs.** Signing in,
 password reset and Better Auth's own routes under `/auth/*` take anyone's
@@ -446,7 +446,7 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   section above describes the gate that refuses every other route.
 - Apps are refused on any method that checks permissions itself, or checks none, unless it
   is on the allowlist in `api/endpoints/utils/permissions.js`. The allowlist holds one
-  method, `site.read`. A unit test lists every such method the Admin API mounts, so adding
+  method, `site.readAdmin`. A unit test lists every such method the Admin API mounts, so adding
   one means deciding whether apps may call it.
 
 **Revocation**
@@ -574,6 +574,77 @@ the request's headers, for the `/session/verify` compatibility routes. Those,
 and forwarding `ghost-admin-device` from `POST /session`, are plan Phase 3
 step 2.
 
+## Authenticator apps
+
+Two-step verification with an authenticator app (TOTP) and backup codes, on
+Better Auth's `twoFactor`, in `plugins/staff-two-factor.ts`. It sits behind
+the private `staffAuthenticatorApp` labs flag.
+
+- **Registered where `user_two_factors` exists, gated per request.**
+  Ghost(Pro) turns flags on through remote overrides after boot, so the
+  plugin can't be registered on the flag. With the flag off, everything under
+  `/two-factor/` answers 404 and sign-in ignores the app, so turning the flag
+  off is the kill switch: enrolled staff sign in with their password and the
+  email code, as everyone else does.
+- **Sign-in.** Registered ahead of `ghostDeviceVerification`. For a user with
+  an app, twoFactor replaces the new session with its app-code step (`200
+  {twoFactorRedirect, twoFactorMethods: ['totp']}`), so no email code is sent.
+  `/two-factor/verify-totp` and `/two-factor/verify-backup-code` create a
+  verified session. A device trusted for the app also stands in for the email
+  code, even with `require_email_mfa` on, which only applies to staff without
+  an app. The verify routes always run as the sign-in step: the plugin strips
+  the session cookie from them.
+- **Enrolment is Ghost's own.** twoFactor's `/enable`, `/disable` and
+  `/generate-backup-codes` ask for the password, which Ghost's flow doesn't, so
+  only its two sign-in steps are registered. `POST /two-factor/setup` returns
+  the URI, the base32 key and ten backup codes, kept unconfirmed until `POST
+  /two-factor/setup/verify` checks the app's first code. `GET
+  /two-factor/status` reports whether it is on and the backup codes left.
+- **Requiring it.** The `require_two_factor` setting (Settings > Security)
+  makes staff without an app add one when they sign in. A password sign-in
+  that has passed every other step, the email code included, ends in a
+  session held back for setup: it stays unverified, so the Admin API treats
+  it as anonymous, and a `two-factor-setup:<sessionId>` row in
+  `verifications` lets it through `ghostSessionGate` to the setup endpoints
+  only. Sign-in answers `{twoFactorSetupRequired: true}`, as does
+  `/device-verification/verify`; confirming the app verifies the session.
+  Sessions that already exist are left alone, so staff are asked at their
+  next sign-in. Other ways to sign in (a password reset, Ghost(Pro) support
+  access) aren't held back.
+- **A code first.** `POST /two-factor/backup-codes` (new codes) and `POST
+  /two-factor/disable` take a code from the app or a backup code, which is
+  spent. Turning the app off signs the user out everywhere else, forgets
+  trusted devices, and is refused while the site requires two-step
+  verification (`TWO_FACTOR_REQUIRED`).
+- **Wrong codes.** Every code attempt, at sign-in or before a change, counts
+  against the user on the `userTwoFactor` limiter (`spam.user_two_factor`):
+  five wrong codes pause for 30 seconds, and each pause after that doubles,
+  up to an hour. A paused attempt is 429 `TWO_FACTOR_PAUSED` with
+  `retryAfter` seconds in the body and `Retry-After`. A right code clears the
+  count. This replaces twoFactor's account lockout, and the plugin rearms the
+  pending sign-in's own attempt counter so a pause doesn't end the sign-in.
+- **Emails.** Turning the app on or off, new backup codes and an
+  Administrator's reset email the user (`auth/emails/two-factor-notice.ts`, in
+  the shell `auth/emails/layout.ts` shares with the sign-in code email). A
+  failed email is logged; the change stands.
+- **Reset.** `DELETE /users/:id/two_factor/` (Admin API) turns another user's
+  app off and revokes their sessions. The Owner can reset anyone; an
+  Administrator anyone but the Owner; nobody their own. It answers 404 while
+  the flag is off.
+- **Status in the users API.** `include=two_factor` on `GET /users/` and
+  `GET /users/:id/` adds `two_factor_enabled`, read from verified
+  `user_two_factors` rows, for the Owner and Administrators while the flag is
+  on. Otherwise the field is absent, which Admin reads as unknown.
+- **Backup codes** look like `h7k2-9fqm` and are stored encrypted as twoFactor
+  stores them. Case, spaces and the dash don't matter when typed.
+- **Cookies.** `ghost-admin-two-factor` (the ten-minute pending sign-in) and
+  `ghost-admin-two-factor-trust`, on the `/ghost` path like the session.
+- **Compatibility routes.** `POST /session` refuses a user with an app with
+  "Your account signs in with an authenticator app. Refresh Ghost Admin to
+  sign in.", since an Admin older than the Better Auth client has no step for
+  the code, and both `/session` routes refuse a session held back for setup. `/site/` publishes `auth.methods.totp` and `auth.client:
+  'better-auth'` while the flag is on, so a current Admin signs in natively.
+
 ## Revocation
 
 Under `better-auth`, security events go through `staff-sessions.ts` (plan §5.4):
@@ -640,7 +711,7 @@ The OAuth provider's and `jwt` plugin's tables (`oauth_*`) are mapped in
 `ghost-models.ts`. Their token rows cascade with their user and staff session.
 
 `user_two_factors`, the `twoFactor` plugin's model, is still an in-development
-table, ahead of the plugin (plan §5). It holds TOTP secrets and backup codes, so
+table (see [Authenticator apps](#authenticator-apps)). It holds TOTP secrets and backup codes, so
 like the other three it is left out of exports by default.
 
 ## Columns `users` does not have

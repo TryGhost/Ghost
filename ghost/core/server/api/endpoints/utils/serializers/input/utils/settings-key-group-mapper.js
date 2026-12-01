@@ -56,6 +56,7 @@ const keyGroupMapping = {
   portal_button: 'portal',
   portal_plans: 'portal',
   require_email_mfa: 'security',
+  require_two_factor: 'security',
   explore_ping: 'explore',
   explore_ping_growth: 'explore',
 };

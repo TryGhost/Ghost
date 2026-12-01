@@ -78,6 +78,13 @@ describe('BackoffLimiter', function () {
     assert.deepEqual(backoffDelays(5, 5), [5]);
   });
 
+  it('doubles each wait when asked', function () {
+    assert.deepEqual(
+      backoffDelays(30000, 3600000, true),
+      [30000, 60000, 120000, 240000, 480000, 960000, 1920000, 3600000],
+    );
+  });
+
   it('defaults lifetime to the sum of every wait', function () {
     const limiter = build({ lifetime: undefined });
 

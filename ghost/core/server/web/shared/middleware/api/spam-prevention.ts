@@ -126,7 +126,7 @@ const databaseStore = (): LimiterFactory => {
   return databaseFactory;
 };
 
-type LimiterOptions = Pick<BackoffOptions, 'key' | 'ignoreIP' | 'onBlocked'>;
+type LimiterOptions = Pick<BackoffOptions, 'key' | 'ignoreIP' | 'doubling' | 'onBlocked'>;
 
 /** One limiter per name, until reset(), reading its block from config when built. */
 const limiter = (
@@ -424,6 +424,15 @@ const userVerificationChallenge = () =>
       }),
   });
 
+// Authenticator-app and backup codes per staff user, across IPs: five wrong codes pause for
+// 30 seconds, and each pause after that is twice as long. Sign-in reads the wait, not this error.
+const userTwoFactor = () =>
+  limiter('userTwoFactor', 'user_two_factor', {
+    ignoreIP: true,
+    doubling: true,
+    onBlocked: () => new errors.TooManyRequestsError({ message: tpl(messages.tooManyAttempts) }),
+  });
+
 const sendVerificationCode = () =>
   limiter('sendVerificationCode', 'send_verification_code', {
     onBlocked: () => new errors.TooManyRequestsError({ message: tpl(messages.tooManyAttempts) }),
@@ -504,6 +513,7 @@ const spamPrevention = {
   verificationEmail,
   userVerification,
   userVerificationChallenge,
+  userTwoFactor,
   membersAuth,
   membersAuthEnumeration,
   checkoutSessionGlobal,

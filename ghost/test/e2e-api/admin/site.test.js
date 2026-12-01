@@ -1,5 +1,13 @@
 const { agentProvider, matchers } = require('../../utils/e2e-framework');
-const { anyEtag, stringMatching, anyContentLength, anyContentVersion, anyUuid } = matchers;
+const {
+  anyEtag,
+  stringMatching,
+  anyContentLength,
+  anyContentVersion,
+  anyUuid,
+  anyString,
+  anyBoolean,
+} = matchers;
 
 describe('Site API', function () {
   let agent;
@@ -15,6 +23,8 @@ describe('Site API', function () {
         site: {
           version: stringMatching(/\d+\.\d+/),
           site_uuid: anyUuid,
+          // Depends on the lane's auth:engine and labs flags
+          auth: { engine: anyString, client: anyString, methods: { totp: anyBoolean } },
         },
       })
       .matchHeaderSnapshot({
