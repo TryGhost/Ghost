@@ -7,7 +7,17 @@ import MembersHelpCards from './components/members-help-cards';
 import MembersList from './components/members-list';
 import MultipleActiveSubscriptionsBanner from './components/multiple-active-subscriptions-banner';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, EmptyIndicator, LoadingIndicator } from '@tryghost/shade/components';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  EmptyIndicator,
+  LoadingIndicator,
+} from '@tryghost/shade/components';
 import { FilterBar, PageHeader } from '@tryghost/shade/patterns';
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
@@ -31,19 +41,15 @@ import {
   useCanChangeMemberViews,
   useMemberViews,
 } from './hooks/use-member-views';
-import { ManageSegmentsDialog } from './segments/manage-segments-dialog';
 import { MemberSegmentActions } from './segments/member-segment-actions';
 import { PocControls } from './segments/poc-controls';
 import { SEGMENT_PARAM, buildSegmentUrl } from './segments/segment-route';
 import { EditSegmentButton } from './segments/edit-segment-button';
-import { SegmentSwitcher } from './segments/segment-switcher';
-import { useNewSuggestions, useSegmentSuggestions } from './segments/segment-suggestions';
-import { SuggestionChips } from './segments/suggestion-chips';
 import { useSegmentFacts } from './segments/use-segment-facts';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useBrowseMembersInfinite } from '@tryghost/admin-x-framework/api/members';
 import { useDebouncedCallback } from 'use-debounce';
-import { useLocation, useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
+import { Link, useLocation, useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import { useMultipleActiveSubscriptionsCount } from './hooks/use-multiple-active-subscriptions-count';
 import { useIdlePreload } from '@/shared/use-idle-preload';
 import { preloadMapAtlas } from './detail/map-atlas';
@@ -96,7 +102,7 @@ const MembersPage: React.FC<MembersPageProps> = ({
   const factsOf = useSegmentFacts(savedViews);
 
   // Removing a segment's last filter doesn't leave it: the segment stays open, changed, with the
-  // filter bar empty and its add button showing, as when a new segment is being made. Replacing
+  // filter bar empty and its Filter button showing. Replacing
   // a segment's only condition is then remove and add, in either order, and the segment is only
   // left on purpose: with Reset, or by opening something else.
   const [showMobileSearch, setShowMobileSearch] = useState(search.length > 0);
@@ -143,73 +149,9 @@ const MembersPage: React.FC<MembersPageProps> = ({
   const totalMembers = data?.meta?.pagination?.total ?? 0;
   const hasFilters = filters.length > 0;
 
-  // A new segment starts by filtering the list: the filters and the list are what builds one,
-  // and it is saved from the filter bar. What "New segment" does depends on what is on screen,
-  // and it never throws away filters that haven't been saved:
-  // - filters that are no segment's, or a segment's changed ones, are what the new segment is
-  //   made of, so it asks for their name
-  // - otherwise it starts a new segment on every member: the filter bar shows before there is
-  //   a filter, with the suggestions above it and "Save segment" beside it, and the list below
-  //   is the preview. Saving opens the segment. Cancel, or Clear once there are filters, stops.
-  // - a filter that isn't finished keeps that, and the cursor goes to what it is missing
-  // Each time, it takes the publisher to the next step there is.
-  const [saveRequest, setSaveRequest] = useState(0);
-  const [managingSegments, setManagingSegments] = useState(false);
-  // Where making a segment started: the segment on screen then, or null for every member. False
-  // while none is being made.
-  const [startedFrom, setStartedFrom] = useState<string | null | false>(false);
-  // The name of the suggestion the filters came from, offered when they are saved.
-  const [suggestedName, setSuggestedName] = useState<string | null>(null);
-  // Opening a segment ends making one: it was just saved, or another was opened. Ended, not
-  // hidden, so leaving the segment afterwards doesn't bring the new-segment state back. Started
-  // from a segment, the screen first leaves it for every member, which doesn't end it.
-  if (startedFrom !== false) {
-    if (viewedSegment && viewedSegment.id !== startedFrom) {
-      setStartedFrom(false);
-      setSuggestedName(null);
-    } else if (!viewedSegment && startedFrom !== null) {
-      setStartedFrom(null);
-    }
-  }
-  const makingSegment = startedFrom !== false && !viewedSegment;
-  const suggestions = useNewSuggestions(useSegmentSuggestions());
-  const startNewSegment = () => {
-    if (nql && (!viewedSegment || isSegmentModified)) {
-      setSaveRequest((request) => request + 1);
-      return;
-    }
-    if (viewedSegment) {
-      navigate('/members');
-    }
-    setSuggestedName(null);
-    setStartedFrom(viewedSegment?.id ?? null);
-    // A filter that isn't finished yet, such as one with no value, filters nothing, so finishing
-    // it is the next step: the cursor goes to its empty value.
-    if (hasFilters && !viewedSegment) {
-      window.setTimeout(() => {
-        const empty = [
-          ...document.querySelectorAll<HTMLInputElement>(
-            '[data-list-page="header"] [data-slot="filter-bar"] input',
-          ),
-        ].find((input) => input.value === '');
-        empty?.focus();
-      }, 0);
-    }
-  };
-  const stopMakingSegment = () => {
-    setStartedFrom(false);
-    setSuggestedName(null);
-    if (hasFilters) {
-      setFilters([]);
-    }
-  };
-  const pickSuggestion = (suggestion: { name: string; filter: string }) => {
-    setSuggestedName(suggestion.name);
-    navigate(`/members?${new URLSearchParams({ filter: suggestion.filter }).toString()}`);
-  };
   const shouldShowMobileSearchRow = showMobileSearch;
   const segmentWithoutFilters = Boolean(viewedSegment) && !hasFilters;
-  const shouldShowFiltersRow = hasFilters || makingSegment || segmentWithoutFilters;
+  const shouldShowFiltersRow = hasFilters || segmentWithoutFilters;
   const shouldShowMemberControls = hasFilterOrSearch || totalMembers > 0;
   const shouldShowMembersHelpCards =
     !hasFilterOrSearch && !shouldShowLoading && !isError && totalMembers < MEMBERS_HELP_CARDS_LIMIT;
@@ -258,34 +200,29 @@ const MembersPage: React.FC<MembersPageProps> = ({
     clearAll({ replace: false });
   };
 
-  // An unchanged segment has nothing beside its filters: renaming and deleting it start from
-  // the title, which names it, and the bar only offers what to do with filters that changed.
-  // A changed segment keeps them while it has no filter, or one still being chosen, so Reset
-  // and Save changes stay put while its conditions are replaced.
-  const showsSegmentActions = makingSegment || (viewedSegment ? isSegmentModified : Boolean(nql));
+  // Save segment, or Save changes, shows only once there is something to save: a filter with a
+  // value, which is when the list is filtered at all. An unchanged segment has nothing beside its
+  // filters: it is renamed and deleted from Edit segment in the header, and the bar only offers
+  // what to do with filters that changed. A segment whose last filter was removed has Reset.
+  const showsSegmentActions = Boolean(nql) && (!viewedSegment || isSegmentModified);
   const segmentActions = showsSegmentActions ? (
     <MemberSegmentActions
       filter={nql ?? ''}
       isModified={isSegmentModified}
-      saveRequest={saveRequest}
       segment={viewedSegment}
-      suggestedName={makingSegment ? (suggestedName ?? undefined) : undefined}
       onOpenSegment={(segment) => navigate(buildSegmentUrl(segment))}
     />
   ) : undefined;
 
   // While a segment's filters are changed, the bar's clear button puts them back instead. An
   // unchanged segment has none: its filters are the segment, and leaving it is how to stop
-  // seeing them. While a new segment is being made, it stops: Cancel before there are filters,
-  // Clear after.
+  // seeing them.
   const clearAction =
     viewedSegment && isSegmentModified
       ? { label: 'Reset', onSelect: () => navigate(buildSegmentUrl(viewedSegment)) }
       : viewedSegment
         ? null
-        : makingSegment
-          ? { label: hasFilters ? 'Clear' : 'Cancel', onSelect: stopMakingSegment }
-          : undefined;
+        : undefined;
 
   // What the header says about the segment being shown: who made it, and when. What uses it is
   // said where it matters, when the segment is about to be changed or deleted.
@@ -318,7 +255,7 @@ const MembersPage: React.FC<MembersPageProps> = ({
     }
     const parts = () =>
       largeTitle.querySelectorAll<HTMLElement>(
-        '[data-testid="segment-switcher"], [data-page-header="count"], [data-page-header="meta"]',
+        '[data-testid="members-title"], [data-page-header="count"], [data-page-header="meta"]',
       );
     const measure = () => {
       const start = largeTitle.getBoundingClientRect().left;
@@ -358,10 +295,10 @@ const MembersPage: React.FC<MembersPageProps> = ({
     </>
   );
 
-  // The header's Filter button, while the filter bar isn't showing. A new segment shows the bar,
-  // with a Filter button of its own.
+  // The header's Filter button, while the filter bar isn't showing. A segment whose last filter
+  // was removed shows the bar, with a Filter button of its own.
   const headerFilters = shouldShowMemberControls &&
-    ((!hasFilters && !makingSegment && !segmentWithoutFilters) || mobileFilters) && (
+    ((!hasFilters && !segmentWithoutFilters) || mobileFilters) && (
       <MembersFilters
         clearAction={clearAction}
         filters={filters}
@@ -408,20 +345,68 @@ const MembersPage: React.FC<MembersPageProps> = ({
                       title centred in it. It is then in the same place whether or not a segment's
                       facts follow: they are added under the row and only make the header taller. */}
                   <PageHeader.Title className="flex h-(--control-height) items-center">
+                    {/* POC (poc/segments-ui): under a large title (Admin 7), as in Admin7Vision,
+                        a small breadcrumb above the segment's large name: Members, then the
+                        segment. */}
+                    {viewedSegment && largeTitles && (
+                      <PageHeader.Breadcrumb className="pt-0 pb-1">
+                        <Breadcrumb>
+                          <BreadcrumbList>
+                            <BreadcrumbItem>
+                              <BreadcrumbLink asChild>
+                                <Link data-test-link="members-back" to="/members">
+                                  Members
+                                </Link>
+                              </BreadcrumbLink>
+                            </BreadcrumbItem>
+                            <BreadcrumbSeparator />
+                            <BreadcrumbItem>
+                              <BreadcrumbPage className="truncate">
+                                {viewedSegment.name}
+                              </BreadcrumbPage>
+                            </BreadcrumbItem>
+                          </BreadcrumbList>
+                        </Breadcrumb>
+                      </PageHeader.Breadcrumb>
+                    )}
                     {/* One item of that row, so the title and its count still read as a line
                         of text, on one baseline, as they did before. It takes the row's whole
                         width: the title may shorten to fit its container, and a container only
                         as wide as the title itself made it shorten by a fraction of a pixel
                         whenever the count beside it was hidden, as it is while members load. */}
                     <span className="min-w-0 flex-1">
-                      <SegmentSwitcher
-                        current={viewedSegment}
-                        segments={savedViews}
-                        onCurrentDeleted={
-                          canChangeSegments ? () => navigate('/members') : undefined
-                        }
-                        onNewSegment={canChangeSegments ? startNewSegment : undefined}
-                      />
+                      {/* POC (poc/segments-ui): the title is a heading again, not the way
+                          between segments. Switching from the title is deferred while the
+                          Admin 7 navigation is worked out: segments are opened from the
+                          sidebar. The switcher is in this branch's history. */}
+                      <span className="truncate" data-testid="members-title">
+                        {viewedSegment && largeTitles ? (
+                          viewedSegment.name
+                        ) : viewedSegment ? (
+                          // POC (poc/segments-ui): with a segment open, the title is Shade's
+                          // breadcrumb, as a member's page has it: Members, then the segment. It
+                          // says the page is a segment's, and Members goes back to every member.
+                          <Breadcrumb className="inline-flex">
+                            <BreadcrumbList>
+                              <BreadcrumbItem>
+                                <BreadcrumbLink asChild>
+                                  <Link data-test-link="members-back" to="/members">
+                                    Members
+                                  </Link>
+                                </BreadcrumbLink>
+                              </BreadcrumbItem>
+                              <BreadcrumbSeparator />
+                              <BreadcrumbItem>
+                                <BreadcrumbPage className="truncate">
+                                  {viewedSegment.name}
+                                </BreadcrumbPage>
+                              </BreadcrumbItem>
+                            </BreadcrumbList>
+                          </Breadcrumb>
+                        ) : (
+                          'Members'
+                        )}
+                      </span>
                       {/* The count sits as far from the title as it does on main. There the
                           small title has a space before the count, and the large one a set gap
                           in its place. */}
@@ -433,7 +418,9 @@ const MembersPage: React.FC<MembersPageProps> = ({
                       )}
                     </span>
                     {viewedSegment && segmentMeta && (
-                      <PageHeader.Meta className="truncate">{segmentMeta}</PageHeader.Meta>
+                      <PageHeader.Meta className="truncate [[data-page-header=large-title]_&]:mt-2">
+                        {segmentMeta}
+                      </PageHeader.Meta>
                     )}
                   </PageHeader.Title>
                 </PageHeader.Left>
@@ -447,14 +434,16 @@ const MembersPage: React.FC<MembersPageProps> = ({
                       memberCount={totalMembers}
                       nql={nql}
                       search={search}
-                      showMenu={shouldShowMemberControls}
-                      showNewMember={shouldShowMemberControls}
+                      // POC (poc/segments-ui): a segment's page isn't the members list. Adding
+                      // or importing a member doesn't add them to the segment: they join it only
+                      // if they happen to match its filters. So neither is offered there, and a
+                      // segment with nobody in it has nothing left in the menu.
+                      showImport={!viewedSegment}
+                      showMenu={shouldShowMemberControls && !(viewedSegment && totalMembers === 0)}
+                      showNewMember={shouldShowMemberControls && !viewedSegment}
                       onImportComplete={() => {
                         void refetch();
                       }}
-                      // POC (poc/segments-ui): Manage segments is hidden for now. The title
-                      // dropdown lists every segment, and each is managed by opening it. Passing
-                      // onManageSegments={() => setManagingSegments(true)} brings its icon back.
                     >
                       {!mobileFilters && headerFilters}
                       {/* A labelled secondary action, after the filter and before New member,
@@ -474,18 +463,6 @@ const MembersPage: React.FC<MembersPageProps> = ({
               {shouldShowMemberControls && mobileFilters && hasFilters && (
                 <div ref={setMobileFilterBar} />
               )}
-              {/* Places to start a new segment from, above the bar while it has no filter. 12px
-                  above the bar, as they belong to it, closer than the header's own rows: the
-                  header's 20px row gap is taken back, and under a large title, whose rows have
-                  no gap, 12px is added. Under a large title they start where the bar would,
-                  without the space the header puts above the rows after the bar. The row's own 4px of room for focus rings counts too. */}
-              {makingSegment && !hasFilters && suggestions.length > 0 && (
-                <SuggestionChips
-                  className="-mb-3 [[data-large-title-header]_&]:-mt-1! [[data-large-title-header]_&]:mb-2"
-                  suggestions={suggestions}
-                  onPick={pickSuggestion}
-                />
-              )}
               {shouldShowMemberControls && shouldShowFiltersRow && !mobileFilters && (
                 <FilterBar className={filtersClassName}>
                   <MembersFilters
@@ -493,7 +470,7 @@ const MembersPage: React.FC<MembersPageProps> = ({
                     filters={filters}
                     multipleActiveSubscriptionsCount={multipleActiveSubscriptionsCount}
                     segmentActions={segmentActions}
-                    showActions={makingSegment || segmentWithoutFilters}
+                    showActions={segmentWithoutFilters}
                     onFiltersChange={setFilters}
                   />
                 </FilterBar>
@@ -563,14 +540,6 @@ const MembersPage: React.FC<MembersPageProps> = ({
             )}
           </ListPage.Body>
         </ListPage>
-        {managingSegments && (
-          <ManageSegmentsDialog
-            open
-            onNewSegment={canChangeSegments ? startNewSegment : undefined}
-            onOpenChange={setManagingSegments}
-            onOpenSegment={(segment) => navigate(buildSegmentUrl(segment))}
-          />
-        )}
         <PocControls
           openSegmentId={viewedSegment?.id}
           onSegmentCreated={(segment) => navigate(buildSegmentUrl(segment))}

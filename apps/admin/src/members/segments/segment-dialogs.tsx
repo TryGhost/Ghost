@@ -13,15 +13,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  PopoverContent,
 } from '@tryghost/shade/components';
-import { Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
 import { Fragment, useState } from 'react';
 import { type SegmentUsage, isInUse, usageSummary } from './poc-store';
-import { SegmentFields } from './segment-fields';
 import { segmentWriteFailure } from './segment-write-failure';
-import { NAME_MISSING } from './use-save-segment';
 
 interface SegmentDialogProps {
   segment: Segment;
@@ -73,72 +70,6 @@ function UsedIn({ usage }: { usage: SegmentUsage }) {
         </>
       )}
     </>
-  );
-}
-
-/**
- * Renames a segment, in a popover from the button whose menu offered it, as the members screen's
- * "Edit view" did on main: renaming is the lightest change there is, and from the list of all
- * segments a dialog would open over that dialog. Nothing asks for confirmation: everything that
- * uses a segment refers to it by id, so a new name changes no audience.
- */
-export function RenameSegmentPopoverContent({
-  segment,
-  onClose,
-}: {
-  segment: Segment;
-  onClose: () => void;
-}) {
-  const [name, setName] = useState(segment.name);
-  const [error, setError] = useState('');
-  const { mutateAsync: editSegment, isPending } = useEditSegment();
-
-  const save = async () => {
-    const trimmed = name.trim();
-    if (isPending) {
-      return;
-    }
-    if (!trimmed) {
-      setError(NAME_MISSING);
-      return;
-    }
-    try {
-      await editSegment({ id: segment.id, name: trimmed });
-      onClose();
-    } catch (err) {
-      setError(segmentWriteFailure(err, 'edit'));
-    }
-  };
-
-  return (
-    <PopoverContent align="end" className="w-80" data-testid="rename-segment-popover">
-      <Stack gap="md">
-        <Text as="h3" size="sm" weight="semibold">
-          Rename segment
-        </Text>
-        <SegmentFields
-          error={error}
-          name={name}
-          onNameChange={(next) => {
-            setName(next);
-            setError('');
-          }}
-          onSubmit={() => void save()}
-        />
-        <Inline gap="sm" justify="end">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={isPending}
-            variant={error ? 'destructive' : 'default'}
-            onClick={() => void save()}
-          >
-            {isPending ? 'Saving…' : error ? 'Retry' : 'Save'}
-          </Button>
-        </Inline>
-      </Stack>
-    </PopoverContent>
   );
 }
 

@@ -213,7 +213,9 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
 /**
  * `Title` accepts heading text plus optional `Count`, `Description`, and `Meta`
  * children. `Count` flows inline inside the H1; `Description` and `Meta` stack
- * below the heading.
+ * below the heading. A `Breadcrumb` child sits above the heading, so under a
+ * large title it is drawn above the large heading rather than in the header
+ * row beside it.
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
   const largeTitle = React.useContext(PageHeaderLargeTitleContext);
@@ -222,6 +224,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
 
   const headingChildren: React.ReactNode[] = [];
   const subTextChildren: React.ReactNode[] = [];
+  const aboveChildren: React.ReactNode[] = [];
 
   React.Children.forEach(children, (child) => {
     if (!React.isValidElement(child)) {
@@ -230,6 +233,9 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     }
 
     switch (child.type) {
+      case PageHeaderBreadcrumb:
+        aboveChildren.push(child);
+        break;
       case PageHeaderDescription:
       case PageHeaderMeta:
         subTextChildren.push(child);
@@ -257,6 +263,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
         {largeTitle.slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
+              {aboveChildren}
               <H1
                 className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
                 data-large-title=""
@@ -282,9 +289,10 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     </H1>
   );
 
-  if (subTextChildren.length > 0) {
+  if (subTextChildren.length > 0 || aboveChildren.length > 0) {
     return (
       <Stack data-page-header="title-body" gap="none">
+        {aboveChildren}
         {heading}
         {subTextChildren}
       </Stack>

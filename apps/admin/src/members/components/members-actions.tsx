@@ -33,9 +33,12 @@ interface MembersActionsProps {
   canBulkDelete: boolean;
   showMenu?: boolean;
   showNewMember?: boolean;
+  /**
+   * POC (poc/segments-ui): whether the menu offers Import members. Left out on a segment, where
+   * imported members only join it if they happen to match its filters.
+   */
+  showImport?: boolean;
   onImportComplete?: (importResponse?: ImportResponse) => void;
-  /** Opens the list of every segment. Left out, the menu doesn't offer it. */
-  onManageSegments?: () => void;
 }
 
 const MembersActions: React.FC<MembersActionsProps> = ({
@@ -47,8 +50,8 @@ const MembersActions: React.FC<MembersActionsProps> = ({
   canBulkDelete,
   showMenu = true,
   showNewMember = true,
+  showImport = true,
   onImportComplete,
-  onManageSegments,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -249,14 +252,6 @@ const MembersActions: React.FC<MembersActionsProps> = ({
     <>
       {showMenu && (
         <>
-          {/* POC (poc/segments-ui): the segments overview a click away, on its own: the menu
-              beside it imports, exports or acts on the members listed. Icon-only actions come
-              before the overflow menu, which is last among them (Shade's page header). */}
-          {onManageSegments && (
-            <PageHeader.Action label="Manage segments" iconOnly onClick={onManageSegments}>
-              <LucideIcon.ChartPie className="size-4" />
-            </PageHeader.Action>
-          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <PageHeader.Action data-testid="members-actions" label="Member actions" iconOnly>
@@ -265,10 +260,12 @@ const MembersActions: React.FC<MembersActionsProps> = ({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {/* Import */}
-              <DropdownMenuItem onClick={handleImportAction}>
-                <LucideIcon.Upload className="mr-2 size-4" />
-                Import members
-              </DropdownMenuItem>
+              {showImport && (
+                <DropdownMenuItem onClick={handleImportAction}>
+                  <LucideIcon.Upload className="mr-2 size-4" />
+                  Import members
+                </DropdownMenuItem>
+              )}
 
               {/* Export */}
               {memberCount > 0 && (

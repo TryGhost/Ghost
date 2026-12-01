@@ -10,7 +10,7 @@ import {
 } from '@tryghost/shade/components';
 import { FilterBar } from '@tryghost/shade/patterns';
 import { LucideIcon } from '@tryghost/shade/utils';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSegmentUsage } from './poc-store';
 import { SaveSegmentForm, SaveSegmentPopover } from './save-segment-popover';
 import { UpdateSegmentDialog } from './segment-dialogs';
@@ -24,13 +24,6 @@ interface MemberSegmentActionsProps {
   isModified: boolean;
   /** Shows a segment: one just saved, or the same one after its conditions changed. */
   onOpenSegment: (segment: Segment) => void;
-  /**
-   * Counts the times something else on the screen asked for these filters to be saved as a new
-   * segment, such as "New segment" in the title's list. Each new count opens the name form.
-   */
-  saveRequest?: number;
-  /** A name the save form starts with, such as the suggestion the filters came from. */
-  suggestedName?: string;
 }
 
 /**
@@ -38,7 +31,8 @@ interface MemberSegmentActionsProps {
  * filter bar, after the bar's own clear button.
  *
  * - Filters that are no segment's can be saved as one.
- * - A segment shown as it is saved has nothing here: it is renamed and deleted from the title.
+ * - A segment shown as it is saved has nothing here: it is renamed and deleted from Edit segment
+ *   in the header.
  * - A segment whose filters have been changed is not saved by the change. Saving asks whether to
  *   update the segment, which is confirmed first, or to keep it and save another.
  *
@@ -49,8 +43,6 @@ export function MemberSegmentActions({
   segment,
   isModified,
   onOpenSegment,
-  saveRequest = 0,
-  suggestedName,
 }: MemberSegmentActionsProps) {
   const canChange = useCanChangeMemberViews();
   const { usageOf } = useSegmentUsage();
@@ -59,50 +51,15 @@ export function MemberSegmentActions({
   // The menu hands focus back to its button as it closes. When it closes to open the save
   // form, that would take focus out of the form, which closes on losing it.
   const openingSaveForm = useRef(false);
-  const answeredSaveRequest = useRef(saveRequest);
-  useEffect(() => {
-    if (saveRequest !== answeredSaveRequest.current) {
-      answeredSaveRequest.current = saveRequest;
-      setSaving(true);
-    }
-  }, [saveRequest]);
 
   if (!canChange) {
     return null;
-  }
-
-  // No filter yet, making a segment or with a segment's last filter removed: the button still
-  // says what the bar is for, but a segment can't be saved without conditions, so it takes the
-  // publisher to the missing step instead. A filter that isn't finished, such as one with no value, filters nothing, so the
-  // cursor goes to its empty value. With no filter at all, the bar's Filter menu opens.
-  if (!filter) {
-    return (
-      <FilterBar.Action
-        variant={segment ? 'default' : 'outline'}
-        onClick={(event) => {
-          const bar =
-            event.currentTarget.closest('[data-slot="filter-bar"]') ??
-            event.currentTarget.closest('[data-list-page="header"]');
-          const emptyValue = [...(bar?.querySelectorAll<HTMLInputElement>('input') ?? [])].find(
-            (input) => input.value === '',
-          );
-          if (emptyValue) {
-            emptyValue.focus();
-            return;
-          }
-          bar?.querySelector<HTMLButtonElement>('[data-slot="filters-add"]')?.click();
-        }}
-      >
-        {segment ? 'Save changes' : 'Save segment'}
-      </FilterBar.Action>
-    );
   }
 
   if (!segment) {
     return (
       <SaveSegmentPopover
         filter={filter}
-        initialName={suggestedName}
         label="Save segment"
         open={saving}
         onCreated={onOpenSegment}
@@ -111,7 +68,7 @@ export function MemberSegmentActions({
     );
   }
 
-  // An unchanged segment is renamed and deleted from the title's list, not here.
+  // An unchanged segment is renamed and deleted from Edit segment in the header, not here.
   if (!isModified) {
     return null;
   }
@@ -134,7 +91,6 @@ export function MemberSegmentActions({
               }
             }}
           >
-            {/* Icons, as the title's list has for renaming and deleting a segment. */}
             <DropdownMenuItem onSelect={() => setUpdating(true)}>
               <LucideIcon.RefreshCw className="size-4" />
               Update segment

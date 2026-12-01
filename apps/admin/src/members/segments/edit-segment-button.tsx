@@ -16,10 +16,10 @@ interface EditSegmentButtonProps {
 }
 
 /**
- * "Edit segment", a secondary action in the members screen's header while a segment is open,
- * before New member. It opens the form the title's list edits a segment with, from its pencil:
- * the name, with Delete, Cancel and Save. The pencil is only found by opening the list and
- * hovering a row, so this is the way that can be seen.
+ * "Edit segment", a secondary action in the members screen's header while a segment is open: the
+ * way a segment is renamed and deleted. It opens the label picker's edit row, the name with
+ * Delete, Cancel and Save, as a label is edited in the label picker. Delete asks in a dialog, as
+ * a segment can be in use.
  */
 export function EditSegmentButton({ segment, onDeleted }: EditSegmentButtonProps) {
   const [open, setOpen] = useState(false);

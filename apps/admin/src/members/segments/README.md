@@ -1,8 +1,8 @@
 # Segments in Admin (prototype)
 
 A prototype of how segments are shown and managed in Admin. It lives on the
-`poc/segments-ui` branch and is not meant to merge. It exists to pick a
-direction by looking at something that works.
+`poc/segments-ui` branch and is not meant to merge. It shows slice 1 of the
+release, agreed in a design review, by way of something that works.
 
 Tracked in [DYA-306](https://linear.app/ghost/issue/DYA-306).
 
@@ -29,42 +29,39 @@ Other screens, such as the publish flow or an automation's trigger, choose or
 create a segment through shared components, without sending anyone to the
 members screen.
 
+## Slice 1
+
+- Segments are opened from the sidebar, under Members, in an order the site
+  sets by dragging. The title is a heading, not a way between segments.
+- A segment's page says it is one: a breadcrumb back to Members, who created
+  and last edited it, and no New member or Import members.
+- The filter bar holds only a segment's conditions. Nothing sits beside an
+  unchanged segment's filters. Changed, they offer Reset and Save changes,
+  and saving shows who is affected before it updates the segment.
+- Rename and delete are on Edit segment, in the header.
+- Save segment, and Save changes, appear once there is something to save.
+- Filtering is unchanged from main.
+- Other screens choose a segment with the picker, and make one in place with
+  the builder, which offers suggestions to start from.
+
 ## Primitives
 
 The building blocks, and why each one exists.
 
-| Primitive                                                                                                    | What it is                                                                                                                                                                    | Why                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Segment                                                                                                      | A name and a member filter, with an id.                                                                                                                                       | The record emails and automations point at.                                                                                                                                                  |
-| Segment URL ([segment-route.ts](segment-route.ts))                                                           | `members?filter=…&segment=<id>`                                                                                                                                               | The id says which segment is showing. The screen still knows after its filters change, and two segments with the same filter are told apart. On `main` a view is matched by its filter text. |
-| Segment list ([segment-list.tsx](segment-list.tsx))                                                          | Search, each segment with its member count and a tick on the one chosen, and a last "New segment" row.                                                                        | One list for every place a segment is chosen. The title dropdown and the picker each had their own and had already drifted.                                                                  |
-| Title dropdown ([segment-switcher.tsx](segment-switcher.tsx))                                                | The members page title as a button that opens the list, with "All members" first. Hovering a segment shows a pencil that edits it in place, as the label picker edits labels. | Moving between segments never leaves the page, and a segment is renamed or deleted where it is listed.                                                                                       |
-| Segment picker ([segment-picker.tsx](segment-picker.tsx))                                                    | A form field that opens the same list.                                                                                                                                        | For any screen that needs a segment chosen.                                                                                                                                                  |
-| Segment builder ([segment-builder.tsx](segment-builder.tsx))                                                 | One form, shown as a dialog or as a popover: name, filters, and a live list of matching members.                                                                              | Creating a segment where there is no member list in view.                                                                                                                                    |
-| Suggestions ([segment-suggestions.ts](segment-suggestions.ts), [suggestion-chips.tsx](suggestion-chips.tsx)) | A row of segments to start from, above an empty filter bar. Picking one fills in its filters, and the name.                                                                   | A blank filter is a hard start. Each place chooses which to offer.                                                                                                                           |
-| Save popover ([save-segment-popover.tsx](save-segment-popover.tsx))                                          | Name, under the filter bar's button.                                                                                                                                          | Saving the filters already on screen. The member list behind it is the preview.                                                                                                              |
-| Edit segment ([edit-segment-button.tsx](edit-segment-button.tsx))                                            | A secondary button in the members page header, before New member, while a segment is open. It opens the same form as the pencil in the title dropdown.                        | The pencil is only found by opening the list and hovering a row. This is the way that can be seen.                                                                                           |
-| Segment menu ([segment-menu.tsx](segment-menu.tsx))                                                          | Rename, delete, on a row of Manage segments.                                                                                                                                  | The members page offers the same two from its title dropdown and its Edit segment button.                                                                                                    |
-| Confirmations ([segment-dialogs.tsx](segment-dialogs.tsx))                                                   | A rename popover, and update and delete dialogs.                                                                                                                              | Where "this is serious" is said, and nowhere else.                                                                                                                                           |
-| Manage segments ([manage-segments-dialog.tsx](manage-segments-dialog.tsx))                                   | A modal with a table of every segment, and New segment. Hidden for now: its icon in the members page header is gone, and the code stays.                                      | Looking over all of them at once. See [open questions](#open-questions).                                                                                                                     |
-| Sidebar                                                                                                      | Every segment, as a shortcut under Members.                                                                                                                                   | Segments are made on purpose, so each one earns its place. Showing all of them keeps them few.                                                                                               |
-| Usage                                                                                                        | Which scheduled posts and automations use a segment.                                                                                                                          | It is what makes changing or deleting one serious.                                                                                                                                           |
-| Facts ([use-segment-facts.ts](use-segment-facts.ts))                                                         | Who created a segment and who last edited it, and when.                                                                                                                       | Read from History, where Ghost keeps authorship.                                                                                                                                             |
-
-### How the list, the dropdown and the picker fit together
-
-The segment list is the list itself. The title dropdown and the picker are two
-buttons that each open it:
-
-```text
-Segment list        search, rows with counts, "New segment"
-├── Title dropdown  the page title as a button, plus "All members" first
-└── Segment picker  a form field
-```
-
-They are separate because the buttons differ. One is a page title that
-navigates, the other a form field that sets a value. The list inside is one
-component, so the two can't drift.
+| Primitive                                                                                                    | What it is                                                                                                             | Why                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Segment                                                                                                      | A name and a member filter, with an id.                                                                                | The record emails and automations point at.                                                                                                                                                  |
+| Segment URL ([segment-route.ts](segment-route.ts))                                                           | `members?filter=…&segment=<id>`                                                                                        | The id says which segment is showing. The screen still knows after its filters change, and two segments with the same filter are told apart. On `main` a view is matched by its filter text. |
+| Sidebar                                                                                                      | Every segment, as a shortcut under Members, in the site's order.                                                       | Segments are made on purpose, so each one earns its place. Showing all of them keeps them few.                                                                                               |
+| Save popover ([save-segment-popover.tsx](save-segment-popover.tsx))                                          | Name, under the filter bar's Save segment.                                                                             | Saving the filters already on screen. The member list behind it is the preview.                                                                                                              |
+| Edit segment ([edit-segment-button.tsx](edit-segment-button.tsx))                                            | A secondary button in the members page header while a segment is open. It opens the name with Delete, Cancel and Save. | Renaming and deleting act on the segment, so they sit with it, not on the filter bar.                                                                                                        |
+| Confirmations ([segment-dialogs.tsx](segment-dialogs.tsx))                                                   | The update and delete dialogs.                                                                                         | Where "this is serious" is said, and nowhere else.                                                                                                                                           |
+| Segment list ([segment-list.tsx](segment-list.tsx))                                                          | Search, each segment with its member count and a tick on the one chosen, and a last "New segment" row.                 | One list for every place a segment is chosen.                                                                                                                                                |
+| Segment picker ([segment-picker.tsx](segment-picker.tsx))                                                    | A form field that opens the list.                                                                                      | For any screen that needs a segment chosen.                                                                                                                                                  |
+| Segment builder ([segment-builder.tsx](segment-builder.tsx))                                                 | One form, shown as a dialog or as a popover: suggestions, filters, a live list of matching members, and the name.      | Creating a segment where there is no member list in view.                                                                                                                                    |
+| Suggestions ([segment-suggestions.ts](segment-suggestions.ts), [suggestion-chips.tsx](suggestion-chips.tsx)) | A row of segments to start from, above the builder's empty filter bar. Picking one fills in its filters, and the name. | A blank filter is a hard start. Each place chooses which to offer.                                                                                                                           |
+| Usage                                                                                                        | Which scheduled posts and automations use a segment.                                                                   | It is what makes changing or deleting one serious.                                                                                                                                           |
+| Facts ([use-segment-facts.ts](use-segment-facts.ts))                                                         | Who created a segment and who last edited it, and when.                                                                | Read from History, where Ghost keeps authorship.                                                                                                                                             |
 
 ### Picker options
 
@@ -80,27 +77,14 @@ The picker takes what a place needs:
 
 ### Create from the members screen
 
-Filter the list, then **Save segment**. A popover asks for the name. With no
-filter yet, or one without a value, the button takes you to what is missing
-instead: the empty value, or the Filter menu.
+Filter the list as always, then **Save segment**, which appears once there is
+something to save: a filter with a value, which is when the list is filtered
+at all. A popover asks for the name, and saving opens the segment.
 
 Why: you see exactly who matches before you name it. The filters and the list
 are the builder, so a second one on this screen would be a smaller copy of the
-page.
-
-"New segment", from the title dropdown, follows the same
-idea. With filters that haven't been saved, it asks for their name. Otherwise
-it starts a new segment on the page itself: the filter bar shows before there
-is a filter, the suggestions sit above it, and **Save segment** is beside it
-from the start. The list below is the preview. Picking a suggestion filters
-the list and names the segment. Saving opens it. **Cancel**, or **Clear** once
-there are filters, stops. With a filter that isn't finished, such as one with
-no value yet, the cursor goes to what it is missing. Each time, "New segment"
-takes the publisher to the next step there is.
-
-Why: opening the filter picker alone looked like pressing Filter, so nothing
-said a segment was being made. Opening the builder would cover the list with a
-smaller copy of it.
+page. Before there is a filter with a value there is nothing to save, so there
+is no button that would only send you to the missing step.
 
 ### Create from another screen
 
@@ -121,14 +105,21 @@ the save, so the builder works the same way. What to call a segment often
 follows from who it turns out to hold. The **Filter first** prototype switch,
 turned off, asks for the name first instead.
 
-### Open and switch
+### Open a segment
 
-- The title dropdown on the members screen, for any segment.
-- Its shortcut under Members in the sidebar. Every segment has one. The sidebar
-  shows the first five and folds the rest behind "Show N more".
+From the sidebar, under Members. Every segment has a shortcut there. The
+sidebar shows the first five and folds the rest behind "Show N more".
 
-With a segment open, the title shows its name, with who created it and who last
-edited it underneath.
+With a segment open, a breadcrumb leads back to every member, as on a member's
+own page: **Members › its name**. Under the small title it is the title itself,
+Shade's breadcrumb as a member's page has it. Under Admin 7's large title it
+sits small above the large name, as in Admin7Vision. Who created and last
+edited the segment sit underneath.
+
+The page is the segment's, not the members list: New member and Import
+members aren't offered, because a member added or imported there joins the
+segment only if they happen to match its filters. Export and the bulk actions
+stay, as they act on the segment's members.
 
 ### Edit a segment's conditions
 
@@ -142,11 +133,10 @@ beside them. Save changes offers two things:
 - **Save as new segment**, which leaves the original alone.
 
 Removing every filter doesn't leave the segment. It stays open, changed, with
-the bar empty and its Filter button showing, as when a new segment is being
-made, and Reset and Save changes stay beside it. Save changes takes you to the
-Filter menu, since a segment can't be saved with no conditions. You leave only
-on purpose: with Reset, or by opening something else. "Show all members", on
-an empty list, also leaves it.
+the bar empty and its Filter button showing, and Reset beside it. Save changes
+comes back once there is a filter to save. You leave only on purpose: with
+Reset, or by opening something else. "Show all members", on an empty list,
+also leaves it.
 
 Why: whatever uses a segment follows it, so changing who is in it should never
 happen by accident. And replacing a segment's only condition used to mean
@@ -155,20 +145,11 @@ you out to All members.
 
 ### Rename, delete
 
-Two ways in, one form:
+From **Edit segment**, in the header while a segment is open. It opens the
+label picker's edit row: the name, **Delete** on the left, **Cancel** and
+**Save** on the right. Enter saves, Escape cancels.
 
-- **The title dropdown.** Hovering a segment shows a pencil where its tick
-  sits, as the label picker edits labels. Any segment can be edited from it,
-  not only the one open: deleting another leaves you where you are, and
-  deleting the open one takes you to All members.
-- **Edit segment**, the secondary button before New member while a segment is
-  open, opens the same form for that segment.
-
-The form is the label picker's edit row: the name, **Delete** on the left,
-**Cancel** and **Save** on the right. Enter saves, Escape cancels.
-
-- Rename has no confirmation: everything refers to a segment by id. From
-  Manage segments it opens as a popover beside the row.
+- Rename has no confirmation: everything refers to a segment by id.
 - Delete asks first, in a dialog rather than in the row as a label's does,
   because a segment can be in use. The dialog says the two things that
   matter: "Deleting this segment removes it for all staff. Your members won't
@@ -195,21 +176,30 @@ Both are mocks, to see how it looks:
   shrinking to a list of links back to the members screen.
 - **One concept, not views and segments.** Every saved view is a segment, and
   shows in the sidebar as saved views do on main.
-- **Seriousness follows consequence.** Nothing for a rename, clarity for a save,
-  a real confirmation for a change of conditions or a delete.
+- **No switching from the members page.** Admin 7 is reworking navigation, so
+  moving between segments from the title, or anywhere on the members page,
+  waits for that. The sidebar is the way between them.
+- **A segment's page isn't the members list.** It doesn't offer New member or
+  Import members, which would add members who join the segment only if they
+  match it.
+- **Filters are left as they are.** What changes filtering changes it for every
+  filter in Admin, so it waits for the members page and filtering overhaul.
+  Suggestions stay in the segment builder, where they help most: an automation
+  or the publish flow has no member list to filter.
 - **The filter bar is for conditions; the segment is acted on elsewhere.**
   Beside a segment's filters there is nothing until they change, then
   **Reset** and **Save changes**. There is no Clear on an unchanged segment:
   its filters are the segment, and leaving it is how to stop seeing them.
-  Clear stays for filters that aren't a segment's. Rename and delete moved
-  off the bar ("Edit segment" sat there on main as "Edit view"), because they
-  act on the segment, not on what it filters. Tried and dropped on the way: a
-  ••• by the title, which competed with the header's own ••• (and that menu
-  deletes members, so "Delete segment" there sits beside "Delete members");
-  rows for Rename and Delete under "New segment" in the title dropdown, which
-  cluttered the list; a pencil on sidebar rows, which was noise on something
-  passed through constantly; and "Edit" at the end of the line under the
-  title, which made a line of facts look clickable.
+  Clear stays for filters that aren't a segment's. Rename and delete moved off
+  the bar ("Edit view" sat there on main), because they act on the segment,
+  not on what it filters. Tried and dropped on the way: a ••• by the title,
+  which competed with the header's own ••• (and that menu deletes members, so
+  "Delete segment" there sits beside "Delete members"); a pencil on sidebar
+  rows, which was noise on something passed through constantly; and "Edit" at
+  the end of the line under the title, which made a line of facts look
+  clickable.
+- **Seriousness follows consequence.** Nothing for a rename, clarity for a save,
+  a real confirmation for a change of conditions or a delete.
 - **Delete copy says who loses it, and that members are safe.** Staff is
   Ghost's word for the people who use Admin, as in Settings → Staff; "users"
   would mean staff or members. "Can't be restored" was dropped: the dialog
@@ -217,20 +207,15 @@ Both are mocks, to see how it looks:
   says Delete segment.
 - **Usage is only mentioned when it matters.** Nothing says "not used". What
   uses a segment is shown when it is about to be changed or deleted.
-- **Copy names the value, not the features.** The empty state reads "Save a
-  filter as a segment to keep an eye on the members who matter most to you."
-  The first half says what a segment is, which is what its button opens. What a
-  segment is used for, emails and automations, comes in later releases, so the
-  copy doesn't promise it.
 - **Suggestions, not templates.** The builder can offer a few segments to start
-  from, on one row above the filter bar while it is empty, scrolling sideways
+  from, on one row above its filter bar while it is empty, scrolling sideways
   with faded edges (`suggestions`, off unless a place passes them). Picking
   one fills in its filters, and the name if none is typed. A name a suggestion
   filled in is the suggestion's until it is edited: another suggestion
-  replaces it, and clearing the filters clears it. Nothing is saved for the
-  publisher. Templates in front of every new segment would be a step more
-  for anyone who knows what they want. Only suggestions the site can use
-  are offered: open rates need open tracking, paid members need Stripe.
+  replaces it, and clearing the filters clears it. Templates in front of every
+  new segment would be a step more for anyone who knows what they want. Only
+  suggestions the site can use are offered: open rates need open tracking,
+  paid members need Stripe.
 - **Each place chooses its suggestions.** A place passes the defaults
   (`useSegmentSuggestions`), its own, or both. Whatever it passes, the builder
   leaves out any the site already has: one whose filter a segment has would be
@@ -243,13 +228,11 @@ Both are mocks, to see how it looks:
   answered. Unpinning on hover in the sidebar, as apps do, made rows vanish
   under the pointer.
 - **The order is the site's, set by dragging in the sidebar.** Every list of
-  segments reads it: the sidebar, the title dropdown, the picker and Manage
-  segments. It is part of how a team organises its segments, so it is shared,
-  as the order of newsletters and custom fields is. Staff who can change
-  segments drag a row onto another to take its place. While the list is
-  folded, only the rows in view can be dragged. A new segment goes last.
-  Pinning on hover, to move a segment up, was the cheaper alternative, but in
-  Apps a pin means "in the sidebar at all", and drag covers what it was for.
+  segments reads it: the sidebar and the picker. It is part of how a team
+  organises its segments, so it is shared, as the order of newsletters and
+  custom fields is. Staff who can change segments drag a row onto another to
+  take its place. While the list is folded, only the rows in view can be
+  dragged. A new segment goes last.
 - **The sidebar folds a long list.** It shows five, then "Show N more", which
   opens the rest in place and becomes "Show less". The segment on screen
   always shows. Under the Admin 7 design the list opens whenever Members does
@@ -258,8 +241,7 @@ Both are mocks, to see how it looks:
 - **Save buttons stay enabled.** Saving says what is missing and the button
   offers to retry, as Ghost's other forms do.
 - **Built from Shade.** The forms use Shade's field components and the lists its
-  list rows. The exception is the title's button, which has to take the page
-  title's own type in both designs.
+  list rows.
 - **Counts sit beside names**, in the quieter grey, the way the page title shows
   its own count.
 
@@ -267,34 +249,9 @@ Both are mocks, to see how it looks:
 
 To explore, and to take to design.
 
-- **Do we keep the Manage segments modal?** Hidden for now, to see the screen
-  without it. With every segment in the sidebar, the sidebar and the title
-  dropdown are the overview, and each segment is managed by opening it. The
-  modal would add tidying up several at once. Reverting one commit brings its
-  icon back.
-- **Where does Manage segments live?** An icon of its own in the members page
-  header, before the ⋯ menu, as Shade's page header orders icon-only actions.
-  Before that it led the ⋯ menu, whose other items act on the members listed:
-  reverting one commit puts it back there. Tried and dropped: a row at the
-  bottom of the title dropdown, and an icon beside "Search segments..." in it
-  (sliders, a gear, a faintly filled gear). Other homes considered: the
-  sidebar, a Segments card in Settings → Membership as custom fields have, or
-  no overview at all.
 - **Is Edit segment in the header too loud for a rare action?** It is a
-  labelled secondary beside New member, with the segment's pie icon. On a
-  phone the label is hidden and the pie alone doesn't say "edit"; the tooltip
-  does.
-- **With no segments yet**, should the title still be a dropdown offering only
-  "New segment", or only become one once a segment exists?
-- **Fold or limit?** The sidebar folds after five segments. The alternative is
-  a "more" row that opens the list in a popover, so the sidebar never grows. Is
-  five the right number? Posts' saved
-  views have the same problem and aren't touched here.
-- **"New segment" on the members screen.** It now starts a new-segment state
-  on the page itself (see [Create from the members screen](#create-from-the-members-screen)).
-  The alternatives were the filter control alone, which said nothing about a
-  segment, and the builder, which would cover the list with a smaller copy of
-  it. Is the state clear enough, and should the title say so while it lasts?
+  labelled secondary, with the segment's pie icon. On a phone the label is
+  hidden and the pie alone doesn't say "edit"; the tooltip does.
 - **Is editing a segment's conditions in the first release?** It needs an API
   change.
 - **The builder's order: name first, or filters first?** Leaning filters
@@ -311,12 +268,37 @@ To explore, and to take to design.
     members first, then Next for the name. Clearest about the
     order, but a step more for a small form, and the popover would change
     size between the steps. Not prototyped.
-- **Suggestions.** Which, how many, and where else: the Manage segments empty
-  state, or the title dropdown before there are segments?
 - **Where else usage shows.** A tooltip or a link, beyond the confirmations.
 - **Emailing a segment regardless of newsletter subscription.** Today a post
   reaches only the segment's members who subscribe to the newsletter. This is a
   product question on the ticket for emailing a post to a segment.
+
+## Explored and deferred
+
+Tried on this branch, and left out of slice 1. Each is in the branch's
+history.
+
+- **Switching from the title.** The members title opened the list of every
+  segment, with All members first and a pencil on each row to rename or
+  delete it, as the label picker edits labels. Deferred with the Admin 7
+  navigation work.
+- **Manage segments.** A modal with a table of every segment, opened from an
+  icon in the members page header. With every segment in the sidebar, the
+  sidebar is the overview, and each segment is managed by opening it.
+- **A new-segment state on the members page.** "New segment", and later
+  Filter, opened the filter bar before there was a filter, with the
+  suggestions above it and Cancel beside it. Put back with the rest of the
+  filter experiments.
+- **Suggestions in the Filter menu.** Filter as on main, with the suggestions
+  as the menu's first items: first a group of rows, each with its conditions
+  and member count, which pushed the fields down and couldn't be dismissed;
+  then pills on one line under the search. For the filtering overhaul.
+  Another option for then is to show them only while a site has no segments,
+  so they go on their own with no dismissing to remember.
+- **Segment pills, for Admin 7.** Admin7Vision's row of segment pills under the
+  members list's header, in place of the sidebar's list, shown only on the
+  members list. It is on the local `poc/segments-admin7-tabs` branch, behind a
+  Tabs prototype switch, for the Admin 7 navigation work.
 
 ## Real and faked
 
@@ -336,8 +318,7 @@ Found while building this, for design:
 
 - **A row's highlight reaches 16px past it on each side**, even with hover
   off. A list or table in a scrolling box needs a 16px gutter, or the box
-  scrolls sideways. The Manage segments table and the builder's member list
-  both hit it.
+  scrolls sideways. The builder's member list hits it.
 - **The inset row variant doesn't pull in a clickable row's click area.** Its
   rule is less specific than the one it overrides.
 - **In dark mode, outline buttons all but disappear on a dialog.** Their border
@@ -347,6 +328,10 @@ Found while building this, for design:
   is the Dialog's surface colour. `SettingsModal` uses the page background, so
   the bar would show there. Moving the builder to `SettingsModal size="sm"`
   would also match the custom field dialog's width, padding and title.
+- **`PageHeader.Title` takes a `Breadcrumb` child**, drawn above the heading.
+  Under a large title the breadcrumb in `PageHeader.Left` stays in the header
+  row, which is pulled up beside the large heading, so it lay over the line
+  under it. The prototype changes Shade for this.
 
 ## What a real version needs
 
@@ -370,8 +355,6 @@ Found while building this, for design:
   feature, can hold such a filter, so the segments API should refuse one, or
   Admin should show it read-only.
 - **Usage.** A lookup of the scheduled posts and automations that use a segment.
-- **Filter control.** A way to open it from outside. The prototype sends it its
-  own keyboard shortcut.
 - **Members filter bar.** Its actions now sit beside the filters instead of over
   a fixed strip. That fix belongs in the shared component.
 - **Tests.** The saved views tests aren't updated, and two segment API tests
@@ -396,15 +379,12 @@ Open Members. At the bottom of the screen are the prototype controls:
   first and the name once they match someone. Off, it asks for the name first.
 - **Builder dialog** and **Builder popover** open the segment builder.
 
-"Pretend it is in use", in a Manage segments row's menu, does the same as In
-use.
-
 ## Snapshots
 
-Three directions are tagged, each one checkout away:
+Three earlier directions are tagged locally, each one checkout away:
 
 - `poc-segments/a-segments-sidebar-item`: a Segments item in the sidebar with
   its own page, pinned segments under Members.
 - `poc-segments/b-pinned-under-segments`: pinned segments under Segments.
-- `poc-segments/c-members-only`: Members as the only entry point. The current
-  one.
+- `poc-segments/c-members-only`: Members as the only entry point, the direction
+  slice 1 grew from.
