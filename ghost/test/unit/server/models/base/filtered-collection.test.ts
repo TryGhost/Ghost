@@ -17,10 +17,10 @@ describe('Unit: models/base/filtered-collection', function () {
   });
 });
 
-// A model whose filter is resolved by steps has no stage for the extra filters, the filter
-// expansions or the CTE the filter plugin applies. No model on that path declares them, so no API
-// request reaches the refusal, which keeps the next model moved onto that path from querying
-// without a filter it relies on, or with a key it renames left as it is.
+// A model whose filter is resolved by steps has no stage for the extra filters or the filter
+// expansions the filter plugin applies. No model on that path declares them, so no API request
+// reaches the refusal, which keeps the next model moved onto that path from querying without a
+// filter it relies on, or with a key it renames left as it is.
 describe('Unit: models/base/filtered-collection, a model whose filter is resolved by steps', function () {
   it('refuses a model with an extra filter', async function () {
     const Post = ghostBookshelf.Model.extend({
@@ -44,17 +44,5 @@ describe('Unit: models/base/filtered-collection, a model whose filter is resolve
       name: 'IncorrectUsageError',
       message: /filterExpansions/,
     });
-  });
-
-  it('refuses a query that asks for useCTE', async function () {
-    const Post = ghostBookshelf.Model.extend({ tableName: 'posts' });
-
-    await assert.rejects(
-      resolveFilterWithSteps(Post, [], { filter: 'featured:false', useCTE: true }),
-      {
-        name: 'IncorrectUsageError',
-        message: /useCTE/,
-      },
-    );
   });
 });

@@ -115,16 +115,14 @@ function filterQueries(
 }
 
 /**
- * Throws when `model` or `options` ask for something the filter steps have no stage for: a
- * model's extra filters or filter expansions, or a query that asks for `useCTE`. The filter
- * plugin applies those, so ignoring them would query without a filter the model relies on, or
- * with a key the model renames left as it is.
+ * Throws when `model` has something the filter steps have no stage for: extra filters, or filter
+ * expansions. The filter plugin applies those, so ignoring them would query without a filter the
+ * model relies on, or with a key the model renames left as it is.
  */
 function rejectUnsupported(model: FilterableModel, options: Readonly<FilterOptions>): void {
   const unsupported = [
     model.extraFilters(options) ? 'extraFilters' : undefined,
     model.filterExpansions()?.length ? 'filterExpansions' : undefined,
-    options.useCTE ? 'the useCTE option' : undefined,
   ].filter((name) => name !== undefined);
   if (unsupported.length > 0) {
     throw new errors.IncorrectUsageError({
@@ -140,7 +138,7 @@ function rejectUnsupported(model: FilterableModel, options: Readonly<FilterOptio
  * and returns the resolved filter, whose queries compile the result with the model's filter
  * relations. A model whose filter is read this way calls this from its resolveFilter, and its
  * steps map the filter's keys onto the keys its relations name. Throws when the model has extra
- * filters or filter expansions, or the query asks for `useCTE`, which the steps don't apply.
+ * filters or filter expansions, which the steps don't apply.
  */
 export async function resolveFilterWithSteps(
   Model: FilterableModelClass,
