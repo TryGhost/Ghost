@@ -5,15 +5,11 @@ import {$createTextNode, $isTextNode, TextNode} from 'lexical';
 import {mergeRegister} from '@lexical/utils';
 import {useEffect} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {EntityMatch} from '@lexical/text';
 import type {Klass, LexicalEditor, LexicalNode, TextModeType} from 'lexical';
 
-interface TextMatch {
-    start: number;
-    end: number;
-}
-
 export function useKoenigTextEntity(
-    getMatch: (text: string) => TextMatch | null,
+    getMatch: (text: string) => EntityMatch | null,
     targetNode: Klass<TextNode>,
     createNode: (node: TextNode) => TextNode,
     nodeType: Klass<TextNode> = TextNode
@@ -29,7 +25,7 @@ export function useKoenigTextEntity(
 
 function registerExtendedTextEntity(
     editor: LexicalEditor,
-    getMatch: (text: string) => TextMatch | null,
+    getMatch: (text: string) => EntityMatch | null,
     targetNode: Klass<TextNode>,
     createNode: (node: TextNode) => TextNode,
     nodeType: Klass<TextNode>
@@ -56,7 +52,7 @@ function registerExtendedTextEntity(
         const prevSibling = node.getPreviousSibling();
         let text = node.getTextContent();
         let currentNode: TextNode | null = node;
-        let match: TextMatch | null;
+        let match: EntityMatch | null;
 
         if ($isTextNode(prevSibling)) {
             const previousText = prevSibling.getTextContent();
