@@ -1,6 +1,7 @@
-import {$createTextNode, $getSelection, $isElementNode, $isRangeSelection} from 'lexical';
-import {$isHeadingNode} from '@lexical/rich-text';
+import {$createHeadingNode, $isHeadingNode} from '@lexical/rich-text';
+import {$createTextNode, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection} from 'lexical';
 import type {ElementNode, LexicalNode, PointType, RangeSelection} from 'lexical';
+import type {HeadingNode} from '@lexical/rich-text';
 
 export function $getPointBlock(point: PointType): ElementNode | undefined {
     const node = point.getNode();
@@ -45,7 +46,9 @@ export function $insertNodesAtHeadingStart(selection: RangeSelection, nodes: Lex
         placeholder.remove();
         return false;
     }
+    const headingTail = placeholder.getNextSiblings();
     placeholderSelection.insertNodes(nodes);
+    $keepHeadingTailInHeading(block, headingTail);
 
     const placeholderBlock = placeholder.getParent();
     placeholder.remove();
@@ -54,4 +57,21 @@ export function $insertNodesAtHeadingStart(selection: RangeSelection, nodes: Lex
     }
 
     return true;
+}
+
+// Lexical appends the text after the caret to the last pasted block. When that block was an
+// empty paragraph the heading's text would become a paragraph, so move it back into a heading
+function $keepHeadingTailInHeading(heading: HeadingNode, headingTail: LexicalNode[]) {
+    const tailBlock = headingTail[0]?.getParent();
+    if (!$isParagraphNode(tailBlock) || tailBlock.getFirstChild() !== headingTail[0]) {
+        return;
+    }
+
+    const newHeading = $createHeadingNode(heading.getTag());
+    newHeading.setFormat(heading.getFormatType());
+    newHeading.setIndent(heading.getIndent());
+    newHeading.setDirection(heading.getDirection());
+    newHeading.append(...headingTail);
+    tailBlock.insertAfter(newHeading);
+    tailBlock.selectEnd();
 }
