@@ -135,6 +135,14 @@ function walk(
 
     if (layer.route) {
       const { route } = layer;
+      // A route mounted with `all` is read as running ahead of the routes after it, as
+      // authentication does, never as a route of its own, so one that ends in a controller
+      // method would go unlisted
+      if (route.methods._all && routedMethod(route.stack.at(-1)?.handle)) {
+        throw new Error(
+          `${prefix}${[route.path].flat().join(', ')} is mounted with all() and ends in a controller method; mount it for each method it answers`,
+        );
+      }
       for (const verb of Object.keys(route.methods).filter((each) => each !== '_all')) {
         for (const routePath of [route.path].flat()) {
           // Express answers a path with or without its trailing slash

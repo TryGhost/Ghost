@@ -94,6 +94,17 @@ describe('Reading the routes a router mounts', function () {
     });
   });
 
+  // A route mounted with `all` is read as running ahead of the routes after it, never as a route
+  // of its own, so it may only be middleware, such as authentication or Better Auth's handler
+  it('refuses a route mounted with all() that ends in a controller method', function () {
+    const router = express.Router('test');
+    router.all('/widgets', auth, http(api.browse));
+    assert.throws(
+      () => adminApiRoutes(router as MountedRouter),
+      /\/widgets is mounted with all\(\) and ends in a controller method/,
+    );
+  });
+
   it('reads the path a router is mounted at', function () {
     const { router, child } = mounted();
     const layer = router.stack.find(({ handle }) => handle === child);
