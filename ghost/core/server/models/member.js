@@ -5,12 +5,7 @@ const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
 const { mapKeyValues } = require('@tryghost/mongo-utils');
-const {
-  callerTransformerStep,
-  keyWithConditionStep,
-  renameStep,
-  transformerStep,
-} = require('../lib/filters');
+const { alias, aliasWith, callerTransform } = require('../lib/filters');
 const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 const { memberAvatarImage } = require('../services/members/member-avatar');
 const { MemberCommentingCodec } = require('../services/members/commenting');
@@ -43,7 +38,7 @@ const mapSubscribedToNewsletterStatus = mapKeyValues({
 // `opened_emails.post_id` names the post of an email a member opened: the email's post, on a
 // recipient row that was opened. mongo-knex can't compare a joined column with null, so the
 // condition is written as `opened_at:>=0`, which selects the same rows as `opened_at:-null`.
-const openedEmailsPost = keyWithConditionStep({
+const openedEmailsPost = aliasWith({
   key: 'opened_emails.post_id',
   replacement: 'emails.post_id',
   condition: 'email_recipients.opened_at:>=0',
@@ -51,7 +46,7 @@ const openedEmailsPost = keyWithConditionStep({
 
 // Members filter keys that stand for a relation's column or an aggregate, as filterRelations()
 // names them.
-const relationKeys = renameStep({
+const relationKeys = alias({
   label: 'labels.slug',
   labels: 'labels.slug',
   product: 'products.slug',
@@ -693,9 +688,9 @@ const Member = ghostBookshelf.Model.extend(
         this,
         [
           segmentStep,
-          callerTransformerStep(options.mongoTransformer),
-          transformerStep(mapSubscribedToNewsletterStatus),
-          transformerStep(createMetafieldsFilterTransformer()),
+          callerTransform(options.mongoTransformer),
+          mapSubscribedToNewsletterStatus,
+          createMetafieldsFilterTransformer(),
           openedEmailsPost,
           relationKeys,
         ],

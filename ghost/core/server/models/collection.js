@@ -1,10 +1,10 @@
 const ghostBookshelf = require('./base');
 const urlUtils = require('../../shared/url-utils').default;
-const { callerTransformerStep, renameStep } = require('../lib/filters');
+const { alias, callerTransform } = require('../lib/filters');
 const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 // `posts` names a post in the collection by its id, through the relation filterRelations() names.
-const postIds = renameStep({ posts: 'posts.id' });
+const postIds = alias({ posts: 'posts.id' });
 
 const Collection = ghostBookshelf.Model.extend(
   {
@@ -124,7 +124,7 @@ const Collection = ghostBookshelf.Model.extend(
     resolveFilter(options) {
       return resolveFilterWithSteps(
         this,
-        [callerTransformerStep(options.mongoTransformer), postIds],
+        [callerTransform(options.mongoTransformer), postIds],
         options,
       );
     },

@@ -1,8 +1,8 @@
 import { hasPosts } from '@tryghost/bookshelf-plugins';
 import type { HasPostsConfig } from '@tryghost/bookshelf-plugins';
 import type { Knex } from 'knex';
-import { Filter, callerTransformerStep } from '../../../lib/filters';
-import type { FilterRelations, FilterStep } from '../../../lib/filters';
+import { Filter, callerTransform } from '../../../lib/filters';
+import type { FilterRelations, Transform } from '../../../lib/filters';
 import { ResolvedFilter } from './resolved-filter';
 import type { FilterOptions, FilterQueries, FilterTarget } from './resolved-filter';
 
@@ -109,7 +109,7 @@ function filterQueries(
  */
 export async function resolveFilterWithSteps(
   Model: FilterableModelClass,
-  steps: readonly FilterStep[],
+  steps: readonly Transform[],
   options: FilterOptions,
 ): Promise<ResolvedFilter<FilterableModel>> {
   const model = Model.forge();
@@ -148,11 +148,7 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        return resolveFilterWithSteps(
-          this,
-          [callerTransformerStep(options.mongoTransformer)],
-          options,
-        );
+        return resolveFilterWithSteps(this, [callerTransform(options.mongoTransformer)], options);
       },
     },
   );

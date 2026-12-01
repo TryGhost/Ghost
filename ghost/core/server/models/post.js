@@ -21,7 +21,7 @@ const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const { callerTransformerStep, keyWithConditionStep, renameStep } = require('../lib/filters');
+const { alias, aliasWith, callerTransform } = require('../lib/filters');
 const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 const messages = {
@@ -46,12 +46,12 @@ const POST_REVISIONS_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 
 // `primary_tag` and `primary_author` name the slug of a post's first tag or author, when that tag
 // or author is public.
-const primaryTag = keyWithConditionStep({
+const primaryTag = aliasWith({
   key: 'primary_tag',
   replacement: 'tags.slug',
   condition: 'posts_tags.sort_order:0+tags.visibility:public',
 });
-const primaryAuthor = keyWithConditionStep({
+const primaryAuthor = aliasWith({
   key: 'primary_author',
   replacement: 'authors.slug',
   condition: 'posts_authors.sort_order:0+authors.visibility:public',
@@ -59,7 +59,7 @@ const primaryAuthor = keyWithConditionStep({
 
 // Posts filter keys that stand for a relation's column, as filterRelations() names them, including
 // each posts_meta column, such as `meta_title`.
-const relationKeys = renameStep({
+const relationKeys = alias({
   tag: 'tags.slug',
   tags: 'tags.slug',
   author: 'authors.slug',
@@ -1238,7 +1238,7 @@ Post = ghostBookshelf.Model.extend(
     resolveFilter(options) {
       return resolveFilterWithSteps(
         this,
-        [callerTransformerStep(options.mongoTransformer), primaryTag, primaryAuthor, relationKeys],
+        [callerTransform(options.mongoTransformer), primaryTag, primaryAuthor, relationKeys],
         options,
       );
     },
