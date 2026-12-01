@@ -39,10 +39,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
       return expansions;
     },
 
-    filterRelations(options) {
-      if (options && options.filterRelations === false) {
-        return {};
-      }
+    filterRelations() {
       return {
         link: {
           // Mongo-knex doesn't support belongsTo relations
@@ -68,7 +65,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     permittedOptions(methodName) {
       let options = ghostBookshelf.Model.permittedOptions.call(this, methodName);
       const validOptions = {
-        findPage: ['selectRaw', 'whereRaw', 'cte', 'from', 'filterRelations'],
+        findPage: ['selectRaw', 'whereRaw', 'cte', 'from'],
       };
 
       if (validOptions[methodName]) {
