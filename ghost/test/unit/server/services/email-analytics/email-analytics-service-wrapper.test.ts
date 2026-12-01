@@ -472,6 +472,26 @@ describe('EmailAnalyticsServiceWrapper', function () {
       sinon.assert.notCalled(fetch.latest);
     });
 
+    for (const pass of ['opened', 'latest', 'missing', 'scheduled'] as const) {
+      it(`starts no later pass once shutdown begins during the ${pass} pass`, async function () {
+        const wrapper = initWrapper('newsletters');
+        const fetch = stubFetch(wrapper);
+        const order = ['opened', 'latest', 'missing', 'scheduled'] as const;
+        // A count that would otherwise start another round
+        fetch[pass].callsFake(async () => {
+          wrapper.onPreStop();
+          return pass === 'scheduled' ? 1 : 0;
+        });
+
+        await wrapper.startFetch();
+
+        for (const other of order.slice(order.indexOf(pass) + 1)) {
+          sinon.assert.notCalled(fetch[other]);
+        }
+        sinon.assert.calledOnce(fetch[pass]);
+      });
+    }
+
     it('starts no fetch after shutdown and fetches again once re-armed', async function () {
       const wrapper = initWrapper('newsletters');
       const fetch = stubFetch(wrapper);
