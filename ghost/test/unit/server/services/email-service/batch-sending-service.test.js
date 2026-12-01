@@ -737,6 +737,24 @@ describe('Batch Sending Service', function () {
       assert.ok(message.includes(memberWithoutUuid.id));
       assert.ok(!message.includes('skipped@example.com'));
     });
+
+    it('names the fields a skipped member is missing', async function () {
+      const warnLog = sinon.stub(logging, 'warn');
+      const service = new BatchSendingService({
+        models: { EmailBatch: createModelClass({}) },
+        db: createDb({}),
+      });
+      const email = createModel({
+        status: 'submitting',
+        newsletter: createModel({}),
+        post: createModel({}),
+      });
+
+      await service.createBatch(email, null, [createModel({}).toJSON()], {});
+
+      sinon.assert.calledOnce(warnLog);
+      assert.ok(warnLog.firstCall.args[0].includes('missing: uuid, email'));
+    });
   });
 
   describe('getBatches', function () {
