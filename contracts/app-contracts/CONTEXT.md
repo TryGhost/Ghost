@@ -254,9 +254,10 @@ parser does. The checks are no list of what apps may call.
 _Avoid_: allowlist, blocklist, permissions
 
 **App routes**:
-The Admin API routes an app can call: by scope in `APP_ROUTES`, and for any
-app in `UNSCOPED_APP_ROUTES`. Ghost's server refuses an app's request to any
-other route.
+The Admin API routes an app can call: each route whose permission keys are all
+scopes the app was approved for, and each route Ghost declares `public`.
+Ghost's server works them out from what its routes declare and refuses an
+app's request to any other route. No list of them is written by hand.
 _Avoid_: route allowlist, open routes
 
 **Feature name**:

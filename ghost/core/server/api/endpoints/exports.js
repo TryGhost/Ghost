@@ -123,6 +123,7 @@ const controller = {
     permissions: {
       docName: 'db',
       method: 'export_content',
+      finerScope: 'db:export_site',
     },
     query(frame) {
       // Absent means everything; explicitly empty means nothing selected
@@ -179,6 +180,7 @@ const controller = {
     permissions: {
       docName: 'db',
       method: 'export_content',
+      finerScope: 'db:export_site',
     },
     async query(frame) {
       const components = {};

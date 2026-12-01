@@ -8,7 +8,7 @@ const auth = require('../../../../auth');
 const express = require('../../../../../shared/express');
 const sentry = require('../../../../../shared/sentry');
 const routes = require('./routes');
-const { gateAppRequests } = require('./gate-app-requests');
+const { refuseApps } = require('../../../../auth/app-token');
 
 /**
  * @returns {import('express').Application}
@@ -22,8 +22,9 @@ module.exports = function setupApiApp() {
   // Admin API shouldn't be cached
   apiApp.use(shared.middleware.cacheControl('private'));
 
-  // Ahead of Better Auth and every route, so an app reaches only the routes listed for apps
-  apiApp.use(gateAppRequests);
+  // Ahead of Better Auth and every route, so an app is known wherever its request goes. An app
+  // reaches only a declared route whose declaration allows it
+  apiApp.use(auth.authenticate.authenticateAppToken);
 
   // Before body parsing: Better Auth's routes read the body with their own limit
   if (auth.isBetterAuth) {
@@ -31,7 +32,7 @@ module.exports = function setupApiApp() {
     apiApp.use(betterAuthRouter(auth.betterAuth.service));
   }
 
-  // Bodies are parsed per route, after authentication (see middleware.js)
+  // Bodies are parsed per route, after authentication (see declared-routes.ts)
 
   // Query parsing
   apiApp.use(parseQueryBooleans);
@@ -42,6 +43,9 @@ module.exports = function setupApiApp() {
 
   // Routing
   apiApp.use(routes());
+
+  // No declared route matched, so nothing says an app may call
+  apiApp.use(refuseApps);
 
   // API error handling
   apiApp.use(errorHandler.resourceNotFound);

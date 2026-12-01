@@ -113,6 +113,13 @@ _Avoid_: type, role
 How a principal proved who it is, such as a session or a staff access token.
 _Avoid_: scheme, strategy
 
+**Caller kind**:
+One of the four sorts of principal the Admin API's routes tell apart: a staff
+session, a staff token, an integration key or an app. A principal's kind and
+method give it. Each caller kind may hold a set of permission keys, and
+reaches only the routes whose permission keys it may hold.
+_Avoid_: client type, credential type
+
 **View**:
 The read-only facts a principal carries about its user, API key, integration or
 session. A view never holds a password, an API key's secret or a session token.
@@ -280,9 +287,12 @@ _Avoid_: system context, admin context
 - How members sign in is in the
   [authentication guide](../../../../docs/codebase/authentication.md). A member
   is never a principal on the Admin API.
-- `authorizeAdminApi` only refuses an Admin API request with no staff user or
-  API key, or from an app with no staff user to act for. It doesn't authorize:
-  what the request may do is the policy's decision.
+- `accessRefusal` only refuses an Admin API request by what its route
+  declares and what the caller's kind may hold: one with no staff user or API
+  key, from an app with no staff user to act for, from a kind of caller that
+  may not hold a permission key the route needs, or from an app that wasn't
+  approved for one. What the request may do beyond that is the policy's
+  decision.
 - The Admin API accepts the `Bearer` scheme only for app tokens. No other
   credential here is sent with it.
 - Scopes narrower than a permission aren't built yet. They will have names of

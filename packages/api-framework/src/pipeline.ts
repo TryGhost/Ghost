@@ -54,14 +54,7 @@ export type Controller<TFrames extends ControllerFrameMap = ControllerFrameMap> 
   ? Record<string, ControllerMethod | string | undefined>
   : { [TMethod in keyof TFrames]: ControllerMethod<TFrames[TMethod]> });
 interface ApiUtils {
-  permissions?: {
-    handle(config: Dictionary, frame: Frame): AsyncResult;
-    /**
-     * Runs before a method whose `permissions` is `false` or its own function, or one written as a
-     * single function, which `handle` never sees; a rejection stops the method
-     */
-    handleUnchecked?(config: ApiConfiguration, frame: Frame): AsyncResult;
-  };
+  permissions?: { handle(config: Dictionary, frame: Frame): AsyncResult };
   serializers?: { input?: Dictionary; output?: Dictionary };
   validators?: { input?: Dictionary };
 }
@@ -95,6 +88,26 @@ function schemaCacheKeyReplacer(key: string, value: unknown) {
     });
   }
   return sortKeysReplacer(key, value);
+}
+
+/**
+ * What the permissions stage hands the standard check for a method: the method's docName and
+ * name, with whatever its `permissions` gives in their place or adds. Undefined for a method that
+ * checks its own permissions or none, which the standard check never sees.
+ */
+function standardPermissionCheck(
+  apiConfig: ApiConfiguration,
+  apiImpl: Pick<ControllerMethod, 'permissions'>,
+): ApiConfiguration | undefined {
+  const own = apiImpl.permissions;
+  if (
+    !Object.prototype.hasOwnProperty.call(apiImpl, 'permissions') ||
+    typeof own === 'function' ||
+    own === false
+  ) {
+    return undefined;
+  }
+  return Object.assign({}, apiConfig, own);
 }
 
 const STAGES = {
@@ -227,19 +240,17 @@ const STAGES = {
       return Promise.reject(new IncorrectUsageError());
     }
 
-    const ownCheck = apiImpl.permissions;
-    if (typeof ownCheck === 'function' || ownCheck === false) {
-      return Promise.resolve(apiUtils.permissions?.handleUnchecked?.(apiConfig, frame)).then(() => {
-        // CASE: handle permissions completely yourself
-        if (typeof ownCheck === 'function') {
-          debug('permissions function call');
-          return ownCheck(frame);
-        }
+    const standardCheck = standardPermissionCheck(apiConfig, apiImpl);
+    if (!standardCheck) {
+      // CASE: handle permissions completely yourself
+      if (typeof apiImpl.permissions === 'function') {
+        debug('permissions function call');
+        return Promise.resolve(apiImpl.permissions(frame));
+      }
 
-        // CASE: skip stage completely
-        debug('disabled permissions');
-        return undefined;
-      });
+      // CASE: skip stage completely
+      debug('disabled permissions');
+      return Promise.resolve();
     }
 
     const permissionConfig =
@@ -254,7 +265,7 @@ const STAGES = {
       if (!apiUtils.permissions) {
         return Promise.reject(new IncorrectUsageError());
       }
-      return apiUtils.permissions.handle(Object.assign({}, apiConfig, apiImpl.permissions), frame);
+      return apiUtils.permissions.handle(standardCheck, frame);
     });
 
     return promiseUtils.sequence(tasks);
@@ -288,10 +299,19 @@ const STAGES = {
 const controllerMap = new Map<object, Record<string, ControllerHandler>>();
 const apiConfigs = new WeakMap<object, Readonly<ApiConfiguration>>();
 
-/** The docName and method of a controller method the pipeline built, or undefined */
-export function apiConfigOf(controllerMethod: unknown): Readonly<ApiConfiguration> | undefined {
-  return typeof controllerMethod === 'function' ? apiConfigs.get(controllerMethod) : undefined;
+/**
+ * What the standard permission check is asked when the pipeline runs a controller method it
+ * built. Undefined for a method that checks its own permissions or none, and for any other
+ * function.
+ */
+export function standardPermissionCheckOf(
+  controllerMethod: unknown,
+): Readonly<ApiConfiguration> | undefined {
+  const apiConfig =
+    typeof controllerMethod === 'function' ? apiConfigs.get(controllerMethod) : undefined;
+  return apiConfig && standardPermissionCheck(apiConfig, controllerMethod as ControllerMethod);
 }
+
 type PipelineResult<T> = {
   [K in Exclude<keyof T, 'docName'>]: T[K] & ControllerCall;
 };
@@ -404,10 +424,8 @@ function pipeline(
       }
 
       // CASE: api controller *can* be a single function, but it's not recommended to disable the framework.
-      // It checks no permission, so it runs only once `handleUnchecked` allows the caller.
       if (typeof apiImpl === 'function') {
         debug('ctrl function call');
-        await apiUtils.permissions?.handleUnchecked?.(apiConfig, frame);
         return (apiImpl as ControllerHandler)(frame);
       }
 

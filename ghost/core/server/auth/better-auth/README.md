@@ -314,21 +314,21 @@ the installation's approved manifest at the time of the call.
 flowchart TD
     REQ["Admin API request"] --> CLAIM{"Authorization:<br/>Bearer ghost_app_…?"}
     CLAIM -- no --> OTHER["Key and staff session<br/>authentication, as before"]
-    CLAIM -- yes --> LISTED{"gateAppRequests:<br/>route listed for apps,<br/>on the better-auth engine?"}
-    LISTED -- no --> R403
-    LISTED -- "yes, but malformed" --> R401
-    LISTED -- yes --> FLAG{"apps flag on?"}
+    CLAIM -- yes --> ENGINE{"On the better-auth engine?"}
+    ENGINE -- no --> R403
+    ENGINE -- "yes, but malformed" --> R401
+    ENGINE -- yes --> FLAG{"apps flag on?"}
     FLAG -- no --> R401
     FLAG -- yes --> VALID{"AppTokens.validate:<br/>token active, client an app's,<br/>staff session the user's,<br/>verified and unexpired?"}
     VALID -- no --> R401["401 APP_TOKEN_INVALID<br/>never falls back to the cookie"]
     VALID -- yes --> READ{"Installation active<br/>and staff user active?"}
     READ -- no --> R401
     READ -- yes --> PRINCIPAL["Principal: kind 'app',<br/>acting for the staff user,<br/>with the installation's scopes"]
-    PRINCIPAL --> SCOPE{"Approved for the scope<br/>the route is listed under?"}
-    SCOPE -- no --> R403
-    SCOPE -- yes --> BLOCK{"On the staff token<br/>blocklist?"}
-    BLOCK -- yes --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
-    BLOCK -- no --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
+    PRINCIPAL --> DECLARED{"A declared route?"}
+    DECLARED -- "no: Better Auth's routes,<br/>unknown paths" --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
+    DECLARED -- yes --> EARLY{"The route's declaration:<br/>public, or permission keys<br/>the app was approved for?"}
+    EARLY -- no --> R403
+    EARLY -- yes --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
     ROUTE --> PIPE{"API pipeline permission stage:<br/>standard check, capped by<br/>the scopes and the user's role"}
     PIPE -- refused --> R403
     PIPE -- allowed --> OK["The controller runs<br/>as the app, for the user"]
@@ -337,14 +337,18 @@ flowchart TD
 ### How Ghost limits what an app can call
 
 An app's token carries the scopes an Administrator approved. Ghost checks an
-app's request twice:
+app's request three times:
 
-1. **Before any route runs** (`gateAppRequests` in
-   `web/api/endpoints/admin/gate-app-requests.ts`). Ghost refuses a route that
-   isn't listed for apps in the app contracts' `APP_ROUTES` or
-   `UNSCOPED_APP_ROUTES`, and a route listed under a scope the app wasn't
-   approved for.
-2. **In the API pipeline's permission check.** The app needs the scope for the
+1. **Before anything else in the Admin API runs**, Ghost authenticates the
+   token (`authenticateAppToken` in `auth/authenticate.ts`), so an app is known
+   wherever its request goes next. A token that is refused answers
+   `401 APP_TOKEN_INVALID`, whatever the route.
+2. **Before the route's middleware runs**, against what the route declares
+   (`accessRefusal` in `web/api/endpoints/admin/declared-routes.ts`). An app
+   reaches a route only when every permission key the route needs is a scope
+   the app was approved for, so a refused request doesn't use up the staff
+   user's rate limits or start an upload.
+3. **In the API pipeline's permission check.** The app needs the scope for the
    permission the route checks, and the staff user's role has to allow it too.
 
 Ghost refuses an app with one of two codes:
@@ -357,41 +361,50 @@ Ghost refuses an app with one of two codes:
 A refusal because of the staff user's role has no code, as for any staff
 request.
 
-A route that checks permissions itself, or checks none, is closed to apps
-unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.read`.
+A route's declaration is the one place that says whether an app may call it.
+A route whose method runs the standard permission check needs that permission
+key, and its finer scope when it has one. A route whose method checks
+permissions itself, or checks none, writes a permission key of its own. Either
+way an app reaches the route only when each of those is a scope in the app
+contracts' registry and the app was approved for it. A `public` route, of
+which `GET /site` is the only one, takes any app, whatever its scopes. The
+generated [route access list](../../web/api/endpoints/admin/route-access.md)
+shows, for every route, the scopes an app needs.
 
-**The gate refuses an unlisted route before anything else runs.** Signing in,
-password reset and Better Auth's own routes under `/auth/*` take anyone's
-request. The gate refuses an app's request to such a route before Ghost
-authenticates the token or counts the request against a rate limit. An app's
-wrong passwords then never count against the publisher, and an app can't send
-staff their reset emails. On the `legacy` engine the gate refuses every app
-token, as only Better Auth issues app tokens.
+**An app is refused everywhere else in the Admin API.** Signing in, setup,
+invitations and password reset are `anonymous` routes, which take anyone's
+request except an app's. Better Auth's own routes under `/auth/*` and paths no
+route matches aren't declared, so `refuseApps` (`auth/app-token.ts`) refuses
+an app there. Each of these refusals comes before Ghost counts the request
+against a rate limit. An app's wrong passwords then never count against the
+publisher, and an app can't send staff their reset emails. On the `legacy`
+engine every request with an app token is refused as `APP_NOT_ALLOWED`, as
+only Better Auth issues app tokens.
 
-Admin's bridge sends any Admin API path, so the gate decides which routes an
-app reaches. The bridge still makes a few checks the server doesn't make yet,
-in the app contracts' `src/bridge/server-gaps.ts`.
+Admin's bridge sends any Admin API path, so Ghost's server decides which
+routes an app reaches. The bridge still makes a few checks the server doesn't
+make yet, in the app contracts' `src/bridge/server-gaps.ts`.
 
 ### The types
 
-| Type                        | Where                                          | What it is                                                          |
-| --------------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
-| `AppTokens`                 | `app-tokens.ts`                                | The interface Ghost's code uses for app tokens                      |
-| `AppTokensAvailability`     | `app-tokens.ts`                                | `ready`, `legacy_engine` or `needs_restart`                         |
-| `AppTokenInstallation`      | `app-tokens.ts`                                | What a client is kept in step with: id, active, scopes              |
-| `AppTokenRequest`           | `app-tokens.ts`                                | Who a token is for: installation, user, staff session, scopes       |
-| `IssuedAppToken`            | `app-tokens.ts`                                | The token and how many seconds it lasts                             |
-| `AppTokenRefusal`           | `app-tokens.ts`                                | Why none was issued: client, user or session                        |
-| `ValidatedAppToken`         | `app-tokens.ts`                                | Who a valid token acts for, and its staff session                   |
-| `AppClientInstallation`     | `plugins/app-clients.ts`                       | `AppTokenInstallation` as `ghostApps`'s endpoint receives it        |
-| `AppClientOwner`            | `plugins/app-clients.ts`                       | Which installation a client belongs to, and which of its clients    |
-| `InstallationAccess`        | `services/app-installations`                   | An installation's id, status and approved scopes                    |
-| `Principal` (`kind: 'app'`) | `auth/principal.ts`                            | What the rest of the Admin API sees for an app's request            |
-| `AppSessionTokens`          | `services/app-installations/session-tokens.ts` | Issues and renews an app session's token, and keeps clients in step |
-| `StaffSession`              | `services/app-installations/staff-session.ts`  | The staff user and staff session an app session's tokens are for    |
-| `AppSessionToken`           | `services/app-installations/serializers.ts`    | What Admin gets: `access_token` and `expires_in`                    |
-| `RoutedMethod`              | `@tryghost/api-framework`                      | The controller method a route runs, which Ghost's tests read        |
-| `AppTokenHolder`            | `clients/admin/src/apps/lib/app-token.ts`      | Admin's holder of an app session's token, which renews it           |
+| Type                        | Where                                          | What it is                                                               |
+| --------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
+| `AppTokens`                 | `app-tokens.ts`                                | The interface Ghost's code uses for app tokens                           |
+| `AppTokensAvailability`     | `app-tokens.ts`                                | `ready`, `legacy_engine` or `needs_restart`                              |
+| `AppTokenInstallation`      | `app-tokens.ts`                                | What a client is kept in step with: id, active, scopes                   |
+| `AppTokenRequest`           | `app-tokens.ts`                                | Who a token is for: installation, user, staff session, scopes            |
+| `IssuedAppToken`            | `app-tokens.ts`                                | The token and how many seconds it lasts                                  |
+| `AppTokenRefusal`           | `app-tokens.ts`                                | Why none was issued: client, user or session                             |
+| `ValidatedAppToken`         | `app-tokens.ts`                                | Who a valid token acts for, and its staff session                        |
+| `AppClientInstallation`     | `plugins/app-clients.ts`                       | `AppTokenInstallation` as `ghostApps`'s endpoint receives it             |
+| `AppClientOwner`            | `plugins/app-clients.ts`                       | Which installation a client belongs to, and which of its clients         |
+| `InstallationAccess`        | `services/app-installations`                   | An installation's id, status and approved scopes                         |
+| `Principal` (`kind: 'app'`) | `auth/principal.ts`                            | What the rest of the Admin API sees for an app's request                 |
+| `AppSessionTokens`          | `services/app-installations/session-tokens.ts` | Issues and renews an app session's token, and keeps clients in step      |
+| `StaffSession`              | `services/app-installations/staff-session.ts`  | The staff user and staff session an app session's tokens are for         |
+| `AppSessionToken`           | `services/app-installations/serializers.ts`    | What Admin gets: `access_token` and `expires_in`                         |
+| `Declaration`               | `web/api/endpoints/admin/declared-routes.ts`   | What calling a route requires, which an app's scopes are checked against |
+| `AppTokenHolder`            | `clients/admin/src/apps/lib/app-token.ts`      | Admin's holder of an app session's token, which renews it                |
 
 ### Details
 
@@ -463,19 +476,23 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   acting for the staff user.
 - The scopes cap the standard permission checks a call meets, through the
   policy core, on top of the user's role. A method whose permission check is
-  its own or none would see the staff user the app acts for, so the API
-  pipeline refuses apps on every such method (403) unless it's on the
-  allowlist in `api/endpoints/utils/permissions.js`, which is for methods safe
-  for any app whatever its scopes and holds one, `site.read`. The session controller
-  runs through the pipeline for this alone: its methods are single functions,
-  which the pipeline runs with no other stage. A unit test lists every such
-  method the Admin API mounts, so a new one is refused until someone decides
-  otherwise.
-- A route ending in a controller outside the pipeline, which has no permission
-  stage and no name the allowlist could hold, refuses apps (403). That includes
-  a route whose `http()` mounts a method the API doesn't have. To let an app
-  call one, run it through `pipeline()` first. A unit test fails if a route
-  listed for apps doesn't check the scope the route is listed under.
+  its own or none would see only the staff user the app acts for, so an app
+  must be stopped before such a method runs. The route does that: its
+  declaration writes a permission key, and an app reaches the route only when
+  that permission key is a scope the app was approved for. An app principal
+  enters the API pipeline only through the Admin API's declared routes.
+- Every Admin API route declares what calling it requires, and Ghost won't
+  boot with a route that doesn't. A route whose method runs the standard
+  permission check needs that permission; any other must write a `permission`
+  or declare `access: 'public'` or `'anonymous'`. The Admin API refuses an app
+  on an `anonymous` route, and on a route whose permission or finer scope the
+  app wasn't approved for, before the route's own middleware runs
+  (`accessRefusal` in `web/api/endpoints/admin/declared-routes.ts`). A rate
+  limit keyed on the staff user the app acts for, or an upload being parsed
+  and stored, never acts for an app request that can't succeed, so an app
+  can't spend the user's budget. The error is the one the pipeline would give.
+  An app approved for the scope goes on to the route and spends the budget as
+  the user would.
 - Reconciling an installation that isn't active (suspension at session
   start, uninstall) disables its client and
   deletes its tokens, and enabling a disabled client again deletes its tokens

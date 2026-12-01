@@ -111,10 +111,10 @@ describe('Authorization policy', function () {
       );
     });
 
-    it('expands a wildcard scope to the finer scopes of its type too', function () {
+    it('expands a wildcard scope to the finer scopes of its type too, and of no other', function () {
       const { scopes } = capabilities(integration(null, ['post:*']));
       for (const key of FINER_SCOPES) {
-        assert(scopes !== 'unlimited' && scopes.has(key), key);
+        assert.equal(scopes !== 'unlimited' && scopes.has(key), key.startsWith('post:'), key);
       }
     });
 

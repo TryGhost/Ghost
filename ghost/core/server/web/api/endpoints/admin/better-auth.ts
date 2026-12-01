@@ -1,6 +1,7 @@
 import { text, type NextFunction, type Request, type Response, type Router } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import errors from '@tryghost/errors';
+import { refuseApps } from '../../../../auth/app-token';
 import type { GhostAuth } from '../../../../auth/better-auth';
 import { setClientIPHeader } from '../../../../auth/better-auth/client-ip';
 
@@ -32,9 +33,18 @@ function readBody(limit: number) {
   };
 }
 
-/** Serves Better Auth's native routes under `/auth/*`, which Better Auth rate limits itself. */
+/**
+ * Serves Better Auth's native routes under `/auth/*`, which Better Auth rate limits itself. They
+ * aren't declared routes, so an app is refused before Better Auth sees its request.
+ */
 export function betterAuthRouter(auth: GhostAuth): Router {
   const router: Router = express.Router('admin api better auth');
-  router.all('/auth/*', setClientIPHeader, readBody(BODY_SIZE_LIMIT), toNodeHandler(auth));
+  router.all(
+    '/auth/*',
+    refuseApps,
+    setClientIPHeader,
+    readBody(BODY_SIZE_LIMIT),
+    toNodeHandler(auth),
+  );
   return router;
 }

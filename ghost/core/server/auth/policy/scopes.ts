@@ -4,8 +4,9 @@ import type { Capabilities, Capability } from './capabilities';
 /**
  * The finer scopes. A finer scope splits an extra capability out of a permission.
  *
- * Only scoped principals, such as apps, need finer scopes. Roles hold permissions only, so staff
- * and unscoped integrations need just the route's permission.
+ * Roles hold permissions only, so a staff user needs just the route's permission. A caller that
+ * is held to a list of keys needs the finer scope as well: an app in its approved scopes, and an
+ * integration key in the keys `caller-kinds.ts` lists for it.
  *
  * A finer scope has no base permission of its own. Each route names its permission and its
  * finer scope side by side, in `permissions.finerScope`.
@@ -17,6 +18,31 @@ export const FINER_SCOPES = Object.freeze([
   'post:export',
   // Deleting every post or page a filter matches. Used with `post:destroy`.
   'post:bulk_destroy',
+  // `PUT /posts/bulk` and `PUT /pages/bulk`, which edit every post or page a filter matches. Used
+  // with `post:edit`. It keeps an app approved for `post:edit` to one post at a time, as before:
+  // integration keys hold it and no app can.
+  'post:bulk_edit',
+  // `POST /posts/:id/copy` and `POST /pages/:id/copy`. Used with `post:add`. It keeps an app
+  // approved for `post:add` from copying, as before: integration keys hold it and no app can.
+  'post:copy',
+  // The `/stats/comments*` routes, which check `comment:browse`. It keeps them from integration
+  // keys, as before, which hold `comment:browse` for the `/comments` routes.
+  'comment:read_stats',
+  // The `/stats/*` routes that check `member:browse`: member counts, MRR, subscriptions,
+  // referrers, sources and top posts. It keeps them from integration keys, as before, which hold
+  // `member:browse` for the `/members` routes, `/members/stats/*` included.
+  'member:read_stats',
+  // `GET /tinybird/token`, the token Admin reads web analytics from Tinybird with, which checks
+  // `member:browse`. It keeps the token from integration keys, as before.
+  'member:read_tinybird_token',
+  // The `/stripe/checkout/*` routes: configuration, preview and branding. Used with
+  // `product:read` and `product:edit`. It keeps them from integration keys, as before, which
+  // hold both permissions for the `/tiers` routes.
+  'product:stripe_checkout',
+  // `POST /exports` and `GET /exports/download`, the site export that is built in the background.
+  // Used with `db:export_content`. It keeps them from integration keys, as before, which hold
+  // `db:export_content` for `GET /db`.
+  'db:export_site',
 ] as const satisfies readonly Capability[]);
 
 export type FinerScope = (typeof FINER_SCOPES)[number];

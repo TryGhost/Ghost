@@ -34,7 +34,6 @@ export {
   type AppPermissionKey,
   type AppResourceName,
 } from './scopes.ts';
-export { APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from './app-routes.ts';
 export { approvedScopes, describeScopes, type ScopeLine } from './manifest/scopes.ts';
 export { isScopeChange, isFieldChange, splitChanges } from './manifest/changes.ts';
 export type {

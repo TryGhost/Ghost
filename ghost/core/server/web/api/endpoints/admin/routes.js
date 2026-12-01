@@ -1,9 +1,7 @@
-const express = require('../../../../../shared/express');
 const api = require('../../../../api').endpoints;
-const { http } = require('@tryghost/api-framework');
 const auth = require('../../../../auth');
 const apiMw = require('../../middleware');
-const mw = require('./middleware');
+const { declareRoutes } = require('./declared-routes');
 const labs = require('../../../../../shared/labs');
 
 // Better Auth loads only under its engine
@@ -25,651 +23,643 @@ const isBetterAuth = auth.isBetterAuth;
  * @returns {import('express').Router}
  */
 module.exports = function apiRoutes() {
-  const router = express.Router('admin api');
-
-  router.use(apiMw.cors);
-
-  // ## Public
-  router.get('/site', mw.publicAdminApi, http(api.site.read));
-
-  // ## Configuration
-  router.get('/config', mw.authAdminApi, http(api.config.read));
-  router.get('/config/featurebase', mw.authAdminApi, http(api.config.featurebase));
-
-  // ## Posts
-  router.get('/posts', mw.authAdminApi, http(api.posts.browse));
-  router.get('/posts/export', mw.authAdminApi, http(api.posts.exportCSV));
-
-  router.post('/posts', mw.authAdminApi, http(api.posts.add));
-  router.delete('/posts', mw.authAdminApi, http(api.posts.bulkDestroy));
-  router.put('/posts/bulk', mw.authAdminApi, http(api.posts.bulkEdit));
-  router.post(
-    '/posts/upload',
-    mw.authAdminApiUpload,
-    labs.enabledMiddleware('csvContentImporter'),
-    apiMw.upload.single('postsfile'),
-    apiMw.upload.validation({ type: 'posts' }),
-    http(api.posts.importCSV),
-  );
-  router.get('/posts/:id', mw.authAdminApi, http(api.posts.read));
-  router.get('/posts/slug/:slug', mw.authAdminApi, http(api.posts.read));
-  router.put('/posts/:id', mw.authAdminApi, http(api.posts.edit));
-  router.delete('/posts/:id', mw.authAdminApi, http(api.posts.destroy));
-  router.post('/posts/:id/copy', mw.authAdminApi, http(api.posts.copy));
-
-  router.get('/mentions', mw.authAdminApi, http(api.mentions.browse));
-
-  // Comments - browseAll must come before :id routes
-  router.get('/comments', mw.authAdminApi, http(api.comments.browseAll));
-  router.get('/comments/:id', mw.authAdminApi, http(api.commentReplies.read));
-  router.get('/comments/:id/replies', mw.authAdminApi, http(api.commentReplies.browse));
-  router.get('/comments/:id/reports', mw.authAdminApi, http(api.commentReports.browse));
-  router.get('/comments/:id/likes', mw.authAdminApi, http(api.commentLikes.browse));
-  router.get('/comments/:id/dislikes', mw.authAdminApi, http(api.commentDislikes.browse));
-  router.get('/comments/post/:post_id', mw.authAdminApi, http(api.comments.browse));
-  router.post('/comments', mw.authAdminApi, http(api.comments.add));
-  router.put('/comments/:id', mw.authAdminApi, http(api.comments.edit));
-
-  // ## Pages
-  router.get('/pages', mw.authAdminApi, http(api.pages.browse));
-  router.delete('/pages', mw.authAdminApi, http(api.pages.bulkDestroy));
-  router.put('/pages/bulk', mw.authAdminApi, http(api.pages.bulkEdit));
-  router.post('/pages', mw.authAdminApi, http(api.pages.add));
-  router.get('/pages/:id', mw.authAdminApi, http(api.pages.read));
-  router.get('/pages/slug/:slug', mw.authAdminApi, http(api.pages.read));
-  router.put('/pages/:id', mw.authAdminApi, http(api.pages.edit));
-  router.delete('/pages/:id', mw.authAdminApi, http(api.pages.destroy));
-  router.post('/pages/:id/copy', mw.authAdminApi, http(api.pages.copy));
-
-  // Gift links
-  router.get('/posts/:id/gift_links', mw.authAdminApi, http(api.giftLinks.browse));
-  router.put('/posts/:id/gift_links', mw.authAdminApi, http(api.giftLinks.ensure));
-  router.post('/posts/:id/gift_links', mw.authAdminApi, http(api.giftLinks.create));
-  router.get('/pages/:id/gift_links', mw.authAdminApi, http(api.giftLinks.browse));
-  router.put('/pages/:id/gift_links', mw.authAdminApi, http(api.giftLinks.ensure));
-  router.post('/pages/:id/gift_links', mw.authAdminApi, http(api.giftLinks.create));
-  router.put('/gift_links/remove_all', mw.authAdminApi, http(api.giftLinks.removeAll));
-
-  // # Integrations
-
-  router.get('/integrations', mw.authAdminApi, http(api.integrations.browse));
-  router.get('/integrations/:id', mw.authAdminApi, http(api.integrations.read));
-  router.post('/integrations', mw.authAdminApi, http(api.integrations.add));
-  router.post(
-    '/integrations/:id/api_key/:keyid/refresh',
-    mw.authAdminApi,
-    http(api.integrations.edit),
-  );
-  router.put('/integrations/:id', mw.authAdminApi, http(api.integrations.edit));
-  router.delete('/integrations/:id', mw.authAdminApi, http(api.integrations.destroy));
-
-  // ## Schedules
-  router.put('/schedules/:resource/:id', mw.authAdminApiWithUrl, http(api.schedules.publish));
-
-  // ## Gifts
-  router.put('/gifts/flush_reminders', mw.authAdminApiWithUrl, http(api.gifts.flushReminders));
-  router.put('/gifts/flush_deliveries', mw.authAdminApiWithUrl, http(api.gifts.flushDeliveries));
-
-  // ## Segments
-  router.get('/segments', mw.authAdminApi, http(api.segments.browse));
-  router.post('/segments', mw.authAdminApi, http(api.segments.add));
-  router.put('/segments', mw.authAdminApi, http(api.segments.reorder));
-  router.get('/segments/:id', mw.authAdminApi, http(api.segments.read));
-  router.put('/segments/:id', mw.authAdminApi, http(api.segments.edit));
-  router.delete('/segments/:id', mw.authAdminApi, http(api.segments.destroy));
-
-  // ## Settings
-  router.get('/settings/routes/yaml', mw.authAdminApi, http(api.settings.download));
-  router.post(
-    '/settings/routes/yaml',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('routes'),
-    apiMw.upload.validation({ type: 'routes' }),
-    http(api.settings.upload),
-  );
-
-  router.get('/settings', mw.authAdminApi, http(api.settings.browse));
-  router.put('/settings', mw.authAdminApi, http(api.settings.edit));
-  router.post(
-    '/settings/access_code/regenerate',
-    mw.authAdminApi,
-    http(api.settings.regenerateAccessCode),
-  );
-  router.put('/settings/verifications/', mw.authAdminApi, http(api.settings.verifyKeyUpdate));
-  router.delete(
-    '/settings/stripe/connect',
-    mw.authAdminApi,
-    http(api.settings.disconnectStripeConnectIntegration),
-  );
-
-  // ## Users
-  router.get('/users', mw.authAdminApi, http(api.users.browse));
-  router.get('/users/:id', mw.authAdminApi, http(api.users.read));
-  router.get('/users/slug/:slug', mw.authAdminApi, http(api.users.read));
-  // NOTE: We don't expose any email addresses via the public api.
-  router.get('/users/email/:email', mw.authAdminApi, http(api.users.read));
-  router.get('/users/:id/token', mw.authAdminApi, http(api.users.readStaffToken));
-
-  router.put('/users/password', mw.authAdminApi, http(api.users.changePassword));
-  router.put('/users/owner', mw.authAdminApi, http(api.users.transferOwnership));
-  router.put('/users/:id', mw.authAdminApi, http(api.users.edit));
-  router.put('/users/:id/token', mw.authAdminApi, http(api.users.regenerateStaffToken));
-  router.delete('/users/:id', mw.authAdminApi, http(api.users.destroy));
-
-  // ## Tags
-  router.get('/tags', mw.authAdminApi, http(api.tags.browse));
-  router.get('/tags/:id', mw.authAdminApi, http(api.tags.read));
-  router.get('/tags/slug/:slug', mw.authAdminApi, http(api.tags.read));
-  router.post('/tags', mw.authAdminApi, http(api.tags.add));
-  router.put('/tags/:id', mw.authAdminApi, http(api.tags.edit));
-  router.delete('/tags/:id', mw.authAdminApi, http(api.tags.destroy));
-
-  // Tiers
-  router.get('/tiers', mw.authAdminApi, http(api.tiers.browse));
-  router.post('/tiers', mw.authAdminApi, http(api.tiers.add));
-  router.get('/tiers/:id', mw.authAdminApi, http(api.tiers.read));
-  router.put('/tiers/:id', mw.authAdminApi, http(api.tiers.edit));
-
-  // ## Stripe Checkout
-  router.get('/stripe/checkout/config', mw.authAdminApi, http(api.stripeCheckoutConfig.read));
-  router.put('/stripe/checkout/config', mw.authAdminApi, http(api.stripeCheckoutConfig.edit));
-  router.post('/stripe/checkout/preview', mw.authAdminApi, http(api.stripeCheckoutPreview.add));
-  router.get('/stripe/checkout/branding', mw.authAdminApi, http(api.stripeCheckoutBranding.read));
-
-  // ## Members
-  router.get('/members', mw.authAdminApi, http(api.members.browse));
-  router.post('/members', mw.authAdminApi, http(api.members.add));
-  router.delete('/members', mw.authAdminApi, http(api.members.bulkDestroy));
-  router.put('/members/bulk', mw.authAdminApi, http(api.members.bulkEdit));
-
-  router.get('/offers', mw.authAdminApi, http(api.offers.browse));
-  router.post('/offers', mw.authAdminApi, http(api.offers.add));
-  router.get('/offers/:id', mw.authAdminApi, http(api.offers.read));
-  router.put('/offers/:id', mw.authAdminApi, http(api.offers.edit));
-
-  router.get('/members/stats/count', mw.authAdminApi, http(api.members.memberStats));
-  router.get('/members/stats/mrr', mw.authAdminApi, http(api.members.mrrStats));
-
-  router.get(
-    '/members/:id/automation-enrollments',
-    mw.authAdminApi,
-    http(api.automationEnrollments.browse),
-  );
-
-  router.get('/members/events', mw.authAdminApi, http(api.members.activityFeed));
-
-  router.get('/members/upload', mw.authAdminApi, http(api.members.exportCSV));
-  router.post(
-    '/members/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('membersfile'),
-    apiMw.upload.validation({ type: 'members' }),
-    http(api.members.importCSV),
-  );
-
-  router.get('/members/stripe_connect', mw.authAdminApi, http(api.membersStripeConnect.auth));
-
-  // Custom field definitions, listed before /members/:id so the literal path is not captured
-  // as an id. A site with no fields answers a read with an empty list. Who may change a
-  // namespace's fields, and whether its limits let them, is the namespace's own policy, which
-  // the endpoints and the service apply.
-  router.get('/members/metafields/:namespace', mw.authAdminApi, http(api.membersMetafields.browse));
-  router.get(
-    '/members/metafields/:namespace/:key',
-    mw.authAdminApi,
-    http(api.membersMetafields.read),
-  );
-  router.get(
-    '/members/metafields/:namespace/:key/values',
-    mw.authAdminApi,
-    http(api.membersMetafields.browseValues),
-  );
-  router.post('/members/metafields/:namespace', mw.authAdminApi, http(api.membersMetafields.add));
-  router.put(
-    '/members/metafields/:namespace',
-    mw.authAdminApi,
-    http(api.membersMetafields.reorder),
-  );
-  router.put(
-    '/members/metafields/:namespace/:key',
-    mw.authAdminApi,
-    http(api.membersMetafields.edit),
-  );
-  router.delete(
-    '/members/metafields/:namespace/:key',
-    mw.authAdminApi,
-    http(api.membersMetafields.destroy),
-  );
-
-  // ## Apps
-  // Everything about apps sits behind the private `apps` flag, asked once here so a route
-  // added below is guarded by being there.
-  //
-  // Authenticated as a route here rather than inside the mount: mounting strips the path
-  // from req.url, and the check on integration keys names the resource from its first
-  // segment, so inside it would see "installations" instead of "apps" and refuse them.
-  const appsRouter = express.Router('admin api apps');
-  router.all(['/apps', '/apps/*'], mw.authAdminApi);
-  router.use('/apps', appsRouter);
-  appsRouter.use(labs.enabledMiddleware('apps'));
-
-  appsRouter.post('/installations/preview', http(api.appInstallationPreviews.add));
-  appsRouter.get('/installations', http(api.appInstallations.browse));
-  appsRouter.post('/installations', http(api.appInstallations.add));
-  appsRouter.get('/installations/:id', http(api.appInstallations.read));
-  appsRouter.put('/installations/:id', http(api.appInstallations.edit));
-  appsRouter.post('/installations/:id/sessions', http(api.appSessions.start));
-  appsRouter.post('/installations/:id/tokens', http(api.appTokens.add));
-  appsRouter.delete('/installations/:id', http(api.appInstallations.destroy));
-
-  router.get('/members/:id', mw.authAdminApi, http(api.members.read));
-  router.put('/members/:id', mw.authAdminApi, http(api.members.edit));
-  router.delete('/members/:id', mw.authAdminApi, http(api.members.destroy));
-  router.delete('/members/:id/sessions', mw.authAdminApi, http(api.members.logout));
-  router.delete(
-    '/members/:id/suppression',
-    mw.authAdminApi,
-    http(api.members.deleteEmailSuppression),
-  );
-
-  router.post('/members/:id/subscriptions/', mw.authAdminApi, http(api.members.createSubscription));
-  router.put(
-    '/members/:id/subscriptions/:subscription_id',
-    mw.authAdminApi,
-    http(api.members.editSubscription),
-  );
-
-  router.get('/members/:id/signin_urls', mw.authAdminApi, http(api.memberSigninUrls.read));
-
-  router.post(
-    '/members/:id/commenting/disable',
-    mw.authAdminApi,
-    http(api.memberCommenting.disable),
-  );
-  router.post('/members/:id/commenting/enable', mw.authAdminApi, http(api.memberCommenting.enable));
-
-  // ## Stats
-  router.get('/stats/member_count', mw.authAdminApi, http(api.stats.memberCountHistory));
-  router.get('/stats/mrr', mw.authAdminApi, http(api.stats.mrr));
-  router.get('/stats/subscriptions', mw.authAdminApi, http(api.stats.subscriptions));
-  router.get('/stats/referrers', mw.authAdminApi, http(api.stats.referrersHistory));
-  router.get('/stats/posts/:id/stats', mw.authAdminApi, http(api.stats.postStats));
-  const commentsStats = [mw.authAdminApi, labs.enabledMiddleware('commentsAnalytics')];
-  router.get('/stats/comments', commentsStats, http(api.stats.commentsOverview));
-  router.get('/stats/comments/top-posts', commentsStats, http(api.stats.commentsTopPosts));
-  router.get(
-    '/stats/comments/top-commenters',
-    commentsStats,
-    http(api.stats.commentsTopCommenters),
-  );
-  router.get('/stats/top-posts', mw.authAdminApi, http(api.stats.topPosts));
-  router.get('/stats/top-posts-views', mw.authAdminApi, http(api.stats.topPostsViews));
-  router.get('/stats/top-content', mw.authAdminApi, http(api.stats.topContent));
-  router.get('/stats/newsletter-stats', mw.authAdminApi, http(api.stats.newsletterStats));
-  router.get(
-    '/stats/newsletter-basic-stats',
-    mw.authAdminApi,
-    http(api.stats.newsletterBasicStats),
-  );
-  router.get(
-    '/stats/newsletter-click-stats',
-    mw.authAdminApi,
-    http(api.stats.newsletterClickStats),
-  );
-  router.get('/stats/subscriber-count', mw.authAdminApi, http(api.stats.subscriberCount));
-  router.get('/stats/posts/:id/top-referrers', mw.authAdminApi, http(api.stats.postReferrers));
-  router.get('/stats/posts/:id/growth', mw.authAdminApi, http(api.stats.postGrowthStats));
-  router.get('/stats/top-sources-growth', mw.authAdminApi, http(api.stats.topSourcesGrowth));
-  router.post('/stats/posts-visitor-counts', mw.authAdminApi, http(api.stats.postsVisitorCounts));
-  router.post('/stats/posts-member-counts', mw.authAdminApi, http(api.stats.postsMemberCounts));
-
-  // ## Labels
-  router.get('/labels', mw.authAdminApi, http(api.labels.browse));
-  router.get('/labels/:id', mw.authAdminApi, http(api.labels.read));
-  router.get('/labels/slug/:slug', mw.authAdminApi, http(api.labels.read));
-  router.post('/labels', mw.authAdminApi, http(api.labels.add));
-  router.put('/labels/:id', mw.authAdminApi, http(api.labels.edit));
-  router.delete('/labels/:id', mw.authAdminApi, http(api.labels.destroy));
-
-  // ## Automations
-  router.get('/automations', mw.authAdminApi, http(api.automations.browse));
-  router.get(
-    '/automations/:automation_id/actions/:action_id/links',
-    mw.authAdminApi,
-    http(api.automationActionLinks.browse),
-  );
-  router.get('/automations/:id', mw.authAdminApi, http(api.automations.read));
-  router.get(
-    '/automations/:id/performance-stats',
-    mw.authAdminApi,
-    http(api.automationPerformanceStats.read),
-  );
-  router.get('/automations/:id/runs', mw.authAdminApi, http(api.automationRuns.browse));
-  router.get('/automations/:id/runs/:run_id', mw.authAdminApi, http(api.automationRunHistory.read));
-  router.post(
-    '/automations/:id/email_preview',
-    mw.authAdminApi,
-    http(api.automationEmailPreviews.preview),
-  );
-  router.post(
-    '/automations/:id/email_test',
-    shared.middleware.rateLimiting.previewEmailLimiter,
-    mw.authAdminApi,
-    http(api.automationEmailPreviews.sendTestEmail),
-  );
-  router.put('/automations/poll', mw.authAdminApiWithUrl, http(api.automations.poll));
-  router.post('/automations', mw.authAdminApi, http(api.automations.add));
-  router.put('/automations/:id', mw.authAdminApi, http(api.automations.edit));
-
-  // ## Automated Emails
-  router.get('/automated_emails', mw.authAdminApi, http(api.automatedEmails.browse));
-  router.get('/automated_emails/design', mw.authAdminApi, http(api.automatedEmailDesign.read));
-  router.put('/automated_emails/senders', mw.authAdminApi, http(api.automatedEmails.editSenders));
-  router.put(
-    '/automated_emails/verifications',
-    mw.authAdminApi,
-    http(api.automatedEmails.verifySenderUpdate),
-  );
-  router.get('/automated_emails/:id', mw.authAdminApi, http(api.automatedEmails.read));
-  router.post('/automated_emails', mw.authAdminApi, http(api.automatedEmails.add));
-  router.put('/automated_emails/design', mw.authAdminApi, http(api.automatedEmailDesign.edit));
-  router.put('/automated_emails/:id', mw.authAdminApi, http(api.automatedEmails.edit));
-  router.post('/automated_emails/:id/preview', mw.authAdminApi, http(api.automatedEmails.preview));
-  router.post(
-    '/automated_emails/:id/test',
-    shared.middleware.rateLimiting.previewEmailLimiter,
-    mw.authAdminApi,
-    http(api.automatedEmails.sendTestEmail),
-  );
-
-  // ## Roles
-  router.get('/roles/', mw.authAdminApi, http(api.roles.browse));
-
-  // ## Slugs
-  router.get('/slugs/:type/:name', mw.authAdminApi, http(api.slugs.generate));
-  router.get('/slugs/:type/:name/:id', mw.authAdminApi, http(api.slugs.generate));
-
-  // ## Themes
-  router.get('/themes/', mw.authAdminApi, http(api.themes.browse));
-
-  router.get('/themes/:name/download', mw.authAdminApi, http(api.themes.download));
-
-  router.get('/themes/active', mw.authAdminApi, http(api.themes.readActive));
-
-  router.post(
-    '/themes/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.themeZip('file'),
-    apiMw.upload.validation({ type: 'themes' }),
-    http(api.themes.upload),
-  );
-
-  router.post('/themes/install', mw.authAdminApi, http(api.themes.install));
-
-  router.put('/themes/:name/activate', mw.authAdminApi, http(api.themes.activate));
-
-  router.delete('/themes/:name', mw.authAdminApi, http(api.themes.destroy));
-
-  // ## Notifications
-  router.get('/notifications', mw.authAdminApi, http(api.notifications.browse));
-  router.post('/notifications', mw.authAdminApi, http(api.notifications.add));
-  router.delete(
-    '/notifications/:notification_id',
-    mw.authAdminApi,
-    http(api.notifications.destroy),
-  );
-
-  // ## DB
-  router.get('/db', mw.authAdminApi, http(api.db.exportContent));
-  router.post(
-    '/db',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('importfile'),
-    apiMw.upload.validation({ type: 'db' }),
-    http(api.db.importContent),
-  );
-  router.delete('/db', mw.authAdminApi, http(api.db.deleteAllContent));
-  router.post('/db/backup', mw.authAdminApi, http(api.db.backupContent));
-
-  router.post('/db/media/inline', mw.authAdminApi, http(api.db.inlineMedia));
-
-  // ## Exports
-  router.get('/exports/download', mw.authAdminApi, http(api.exports.download));
-  router.post('/exports', mw.authAdminApi, http(api.exports.add));
-
-  // ## Slack
-  router.post('/slack/test', mw.authAdminApi, http(api.slack.sendTest));
-
-  // ## Presence
-  router.post(
-    '/presence',
-    mw.authAdminApi,
-    shared.middleware.rateLimiting.presenceLimiter,
-    http(api.presence.poll),
-  );
-  router.post(
-    '/presence/leave',
-    mw.authAdminApi,
-    shared.middleware.rateLimiting.presenceLimiter,
-    http(api.presence.leave),
-  );
-
-  // ## Tinybird
-  router.get('/tinybird/token', mw.authAdminApi, http(api.tinybird.token));
-
-  // ## Featurebase
-  router.get('/featurebase/token', mw.authAdminApi, http(api.featurebase.token));
-
-  // ## Sessions
-  // Anonymous routes parse before their rate limiters, which key on the body
-  // We don't need auth when creating a new session (logging in)
-  router.post(
-    '/session',
-    mw.parseAnonymousBody,
-    shared.middleware.rateLimiting.globalBlock,
-    shared.middleware.rateLimiting.userLogin,
-    http(api.session.add),
-  );
-  router.delete('/session', mw.authAdminApi, http(api.session.delete));
-  router.post(
-    '/session/verify',
-    mw.parseAnonymousBody,
-    shared.middleware.rateLimiting.sendVerificationCode,
-    http(api.session.sendVerification),
-  );
-  router.put(
-    '/session/verify',
-    mw.parseAnonymousBody,
-    shared.middleware.rateLimiting.userVerification,
-    http(api.session.verify),
-  );
-
-  // ## Identity
-  router.get('/identities', mw.authAdminApi, http(api.identities.read));
-
-  // ## Authentication
-  router.post(
-    '/authentication/password_reset',
-    mw.parseAnonymousBody,
-    shared.middleware.rateLimiting.globalReset,
-    shared.middleware.rateLimiting.userReset,
-    http(api.authentication.generateResetToken),
-  );
-  router.put(
-    '/authentication/password_reset',
-    mw.parseAnonymousBody,
-    shared.middleware.rateLimiting.globalBlock,
-    // Better Auth sets its own session cookie in the controller, which can't
-    // check the origin as the legacy session does
-    ...(isBetterAuth ? [betterAuthAdminOrigin()] : [auth.session.initSession]),
-    http(api.authentication.resetPassword),
-  );
-  router.post(
-    '/authentication/invitation',
-    mw.parseAnonymousBody,
-    http(api.authentication.acceptInvitation),
-  );
-  router.get('/authentication/invitation', http(api.authentication.isInvitation));
-  router.post('/authentication/setup', mw.parseAnonymousBody, http(api.authentication.setup));
-  router.put('/authentication/setup', mw.authAdminApi, http(api.authentication.updateSetup));
-  router.get('/authentication/setup', http(api.authentication.isSetup));
-  router.post('/authentication/reset', mw.authAdminApi, http(api.authentication.reset));
-
-  // ## Images
-  router.post(
-    '/images/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('file'),
-    apiMw.upload.validation({ type: 'images' }),
-    http(api.images.upload),
-  );
-
-  // ## media
-  router.post(
-    '/media/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.media('file', 'thumbnail'),
-    apiMw.upload.mediaValidation({ type: 'media' }),
-    http(api.media.upload),
-  );
-  router.put(
-    '/media/thumbnail/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('file'),
-    apiMw.upload.validation({ type: 'images' }),
-    http(api.media.uploadThumbnail),
-  );
-
-  // ## files
-  router.post(
-    '/files/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('file'),
-    apiMw.upload.fileValidation({ type: 'files' }),
-    http(api.files.upload),
-  );
-
-  // ## Invites
-  router.get('/invites', mw.authAdminApi, http(api.invites.browse));
-  router.get('/invites/:id', mw.authAdminApi, http(api.invites.read));
-  router.post(
-    '/invites',
-    mw.authAdminApi,
-    shared.middleware.rateLimiting.staffInviteLimiter,
-    http(api.invites.add),
-  );
-  router.delete('/invites/:id', mw.authAdminApi, http(api.invites.destroy));
-
-  // ## Redirects
-  router.get('/redirects/download', mw.authAdminApi, http(api.redirects.download));
-  router.post(
-    '/redirects/upload',
-    mw.authAdminApiUpload,
-    apiMw.upload.single('redirects'),
-    apiMw.upload.validation({ type: 'redirects' }),
-    http(api.redirects.upload),
-  );
-
-  // ## Host-managed upgrades
-  router.get(
-    '/upgrades/',
-    shared.middleware.rateLimiting.upgradeApiLimiter,
-    mw.authAdminApi,
-    http(api.upgrades.browse),
-  );
-  router.post(
-    '/upgrades/',
-    shared.middleware.rateLimiting.upgradeApiLimiter,
-    mw.authAdminApi,
-    shared.middleware.rateLimiting.upgradeLimiter,
-    http(api.upgrades.add),
-  );
-  router.get(
-    '/upgrades/:id/',
-    shared.middleware.rateLimiting.upgradeApiLimiter,
-    mw.authAdminApi,
-    http(api.upgrades.read),
-  );
-
-  // ## Webhooks (RESTHooks)
-  router.post('/webhooks', mw.authAdminApi, http(api.webhooks.add));
-  router.put('/webhooks/:id', mw.authAdminApi, http(api.webhooks.edit));
-  router.delete('/webhooks/:id', mw.authAdminApi, http(api.webhooks.destroy));
-
-  // ## Oembed (fetch response from oembed provider)
-  router.get('/oembed', mw.authAdminApi, http(api.oembed.read));
-
-  // ## Actions
-  router.get('/actions', mw.authAdminApi, http(api.actions.browse));
-
-  // ## Email Preview
-  router.get('/email_previews/posts/:id', mw.authAdminApi, http(api.email_previews.read));
-  // preview sending have an additional rate limiter to prevent abuse
-  router.post(
-    '/email_previews/posts/:id',
-    shared.middleware.rateLimiting.previewEmailLimiter,
-    mw.authAdminApi,
-    http(api.email_previews.sendTestEmail),
-  );
-
-  // ## Emails
-  router.get('/emails', mw.authAdminApi, http(api.emails.browse));
-  router.get('/emails/:id', mw.authAdminApi, http(api.emails.read));
-  router.get('/emails/:id/status', mw.authAdminApi, http(api.emails.sendingStatus));
-  router.put('/emails/:id/retry', mw.authAdminApi, http(api.emails.retry));
-  router.get('/emails/:id/batches', mw.authAdminApi, http(api.emails.browseBatches));
-  router.get('/emails/:id/recipient-failures', mw.authAdminApi, http(api.emails.browseFailures));
-  router.get('/emails/:id/analytics', mw.authAdminApi, http(api.emails.analyticsStatus));
-  router.put('/emails/:id/analytics', mw.authAdminApi, http(api.emails.scheduleAnalytics));
-  router.delete('/emails/analytics', mw.authAdminApi, http(api.emails.cancelScheduledAnalytics));
-
-  // ## Snippets
-  router.get('/snippets', mw.authAdminApi, http(api.snippets.browse));
-  router.get('/snippets/:id', mw.authAdminApi, http(api.snippets.read));
-  router.post('/snippets', mw.authAdminApi, http(api.snippets.add));
-  router.put('/snippets/:id', mw.authAdminApi, http(api.snippets.edit));
-  router.delete('/snippets/:id', mw.authAdminApi, http(api.snippets.destroy));
-
-  // ## Custom theme settings
-  router.get('/custom_theme_settings', mw.authAdminApi, http(api.customThemeSettings.browse));
-  router.put('/custom_theme_settings', mw.authAdminApi, http(api.customThemeSettings.edit));
-
-  router.get('/newsletters', mw.authAdminApi, http(api.newsletters.browse));
-  router.get('/newsletters/:id', mw.authAdminApi, http(api.newsletters.read));
-  router.post('/newsletters', mw.authAdminApi, http(api.newsletters.add));
-  router.put(
-    '/newsletters/verifications/',
-    mw.authAdminApi,
-    http(api.newsletters.verifyPropertyUpdate),
-  );
-  router.put('/newsletters/:id', mw.authAdminApi, http(api.newsletters.edit));
-
-  router.get('/links', mw.authAdminApi, http(api.links.browse));
-  router.put('/links/bulk', mw.authAdminApi, http(api.links.bulkEdit));
-
-  // Recommendations
-  router.get('/recommendations', mw.authAdminApi, http(api.recommendations.browse));
-  router.get('/recommendations/:id', mw.authAdminApi, http(api.recommendations.read));
-  router.post('/recommendations', mw.authAdminApi, http(api.recommendations.add));
-  router.post('/recommendations/check', mw.authAdminApi, http(api.recommendations.check));
-  router.put('/recommendations/:id', mw.authAdminApi, http(api.recommendations.edit));
-  router.delete('/recommendations/:id', mw.authAdminApi, http(api.recommendations.destroy));
-
-  // Incoming recommendations
-  router.get(
-    '/incoming_recommendations',
-    mw.authAdminApi,
-    http(api.incomingRecommendations.browse),
-  );
-
-  // Feedback
-  router.get('/feedback/:id', mw.authAdminApi, http(api.feedbackMembers.browse));
-
-  // Search index
-  router.get('/search-index/posts', mw.authAdminApi, http(api.searchIndex.fetchPosts));
-  router.get('/search-index/pages', mw.authAdminApi, http(api.searchIndex.fetchPages));
-  router.get('/search-index/tags', mw.authAdminApi, http(api.searchIndex.fetchTags));
-  router.get('/search-index/users', mw.authAdminApi, http(api.searchIndex.fetchUsers));
-
-  return router;
+  return declarations().router;
 };
+
+/**
+ * The routes as declared, without the router, so a list of them comes from the same source
+ */
+module.exports.declarations = () => declarations().declarations;
+
+// Every route states what calling it requires. With no `permission` or `access`, the caller needs
+// the permission its controller method asks for. Which kinds of caller may hold a permission is
+// said in auth/policy/caller-kinds.ts, and route-access.md lists the outcome for every route
+function declarations() {
+  return declareRoutes((route) => {
+    // ## Public
+    route('GET /site', {
+      handler: api.site.read,
+      access: 'public',
+      middleware: [
+        shared.middleware.urlRedirects.adminSSLAndHostRedirect,
+        shared.middleware.prettyUrls,
+      ],
+    });
+
+    // ## Configuration
+    route('GET /config', { handler: api.config.read, permission: 'config:read' });
+
+    // ## Posts
+    route('GET /posts', { handler: api.posts.browse });
+    route('GET /posts/export', { handler: api.posts.exportCSV });
+
+    route('POST /posts', { handler: api.posts.add });
+    route('DELETE /posts', { handler: api.posts.bulkDestroy });
+    route('PUT /posts/bulk', { handler: api.posts.bulkEdit });
+    route('POST /posts/upload', {
+      handler: api.posts.importCSV,
+      middleware: [labs.enabledMiddleware('csvContentImporter')],
+      upload: [apiMw.upload.single('postsfile'), apiMw.upload.validation({ type: 'posts' })],
+    });
+    route('GET /posts/:id', { handler: api.posts.read });
+    route('GET /posts/slug/:slug', { handler: api.posts.read });
+    route('PUT /posts/:id', { handler: api.posts.edit });
+    route('DELETE /posts/:id', { handler: api.posts.destroy });
+    route('POST /posts/:id/copy', { handler: api.posts.copy });
+
+    route('GET /mentions', { handler: api.mentions.browse });
+
+    // Comments - browseAll must come before :id routes
+    route('GET /comments', { handler: api.comments.browseAll });
+    route('GET /comments/:id', { handler: api.commentReplies.read });
+    route('GET /comments/:id/replies', { handler: api.commentReplies.browse });
+    route('GET /comments/:id/reports', { handler: api.commentReports.browse });
+    route('GET /comments/:id/likes', { handler: api.commentLikes.browse });
+    route('GET /comments/:id/dislikes', { handler: api.commentDislikes.browse });
+    route('GET /comments/post/:post_id', { handler: api.comments.browse });
+    route('POST /comments', { handler: api.comments.add });
+    route('PUT /comments/:id', { handler: api.comments.edit });
+
+    // ## Pages
+    route('GET /pages', { handler: api.pages.browse });
+    route('DELETE /pages', { handler: api.pages.bulkDestroy });
+    route('PUT /pages/bulk', { handler: api.pages.bulkEdit });
+    route('POST /pages', { handler: api.pages.add });
+    route('GET /pages/:id', { handler: api.pages.read });
+    route('GET /pages/slug/:slug', { handler: api.pages.read });
+    route('PUT /pages/:id', { handler: api.pages.edit });
+    route('DELETE /pages/:id', { handler: api.pages.destroy });
+    route('POST /pages/:id/copy', { handler: api.pages.copy });
+
+    // Gift links
+    route('GET /posts/:id/gift_links', {
+      handler: api.giftLinks.browse,
+      permission: 'gift_link:manage',
+    });
+    route('PUT /posts/:id/gift_links', {
+      handler: api.giftLinks.ensure,
+      permission: 'gift_link:manage',
+    });
+    route('POST /posts/:id/gift_links', {
+      handler: api.giftLinks.create,
+      permission: 'gift_link:manage',
+    });
+    route('GET /pages/:id/gift_links', {
+      handler: api.giftLinks.browse,
+      permission: 'gift_link:manage',
+    });
+    route('PUT /pages/:id/gift_links', {
+      handler: api.giftLinks.ensure,
+      permission: 'gift_link:manage',
+    });
+    route('POST /pages/:id/gift_links', {
+      handler: api.giftLinks.create,
+      permission: 'gift_link:manage',
+    });
+    route('PUT /gift_links/remove_all', {
+      handler: api.giftLinks.removeAll,
+      permission: 'gift_link:remove_all',
+    });
+
+    // # Integrations
+
+    route('GET /integrations', { handler: api.integrations.browse });
+    route('GET /integrations/:id', { handler: api.integrations.read });
+    route('POST /integrations', { handler: api.integrations.add });
+    route('POST /integrations/:id/api_key/:keyid/refresh', { handler: api.integrations.edit });
+    route('PUT /integrations/:id', { handler: api.integrations.edit });
+    route('DELETE /integrations/:id', { handler: api.integrations.destroy });
+
+    // ## Schedules
+    route('PUT /schedules/:resource/:id', {
+      handler: api.schedules.publish,
+      permission: 'post:publish',
+      urlToken: true,
+    });
+
+    // ## Gifts
+    route('PUT /gifts/flush_reminders', { handler: api.gifts.flushReminders, urlToken: true });
+    route('PUT /gifts/flush_deliveries', { handler: api.gifts.flushDeliveries, urlToken: true });
+
+    // ## Segments
+    route('GET /segments', { handler: api.segments.browse });
+    route('POST /segments', { handler: api.segments.add });
+    route('PUT /segments', { handler: api.segments.reorder });
+    route('GET /segments/:id', { handler: api.segments.read });
+    route('PUT /segments/:id', { handler: api.segments.edit });
+    route('DELETE /segments/:id', { handler: api.segments.destroy });
+
+    // ## Settings
+    route('GET /settings/routes/yaml', { handler: api.settings.download });
+    route('POST /settings/routes/yaml', {
+      handler: api.settings.upload,
+      upload: [apiMw.upload.single('routes'), apiMw.upload.validation({ type: 'routes' })],
+    });
+
+    route('GET /settings', { handler: api.settings.browse });
+    route('PUT /settings', { handler: api.settings.edit });
+    route('POST /settings/access_code/regenerate', { handler: api.settings.regenerateAccessCode });
+    route('PUT /settings/verifications/', { handler: api.settings.verifyKeyUpdate });
+    route('DELETE /settings/stripe/connect', {
+      handler: api.settings.disconnectStripeConnectIntegration,
+    });
+
+    // ## Users
+    route('GET /users', { handler: api.users.browse });
+    route('GET /users/:id', { handler: api.users.read });
+    route('GET /users/slug/:slug', { handler: api.users.read });
+    // NOTE: We don't expose any email addresses via the public api.
+    route('GET /users/email/:email', { handler: api.users.read });
+    route('GET /users/:id/token', {
+      handler: api.users.readStaffToken,
+      permission: 'user:read_staff_token',
+    });
+
+    route('PUT /users/password', { handler: api.users.changePassword });
+    route('PUT /users/owner', {
+      handler: api.users.transferOwnership,
+      permission: 'user:transfer_ownership',
+    });
+    route('PUT /users/:id', { handler: api.users.edit });
+    route('PUT /users/:id/token', {
+      handler: api.users.regenerateStaffToken,
+      permission: 'user:regenerate_staff_token',
+    });
+    route('DELETE /users/:id', { handler: api.users.destroy });
+
+    // ## Tags
+    route('GET /tags', { handler: api.tags.browse });
+    route('GET /tags/:id', { handler: api.tags.read });
+    route('GET /tags/slug/:slug', { handler: api.tags.read });
+    route('POST /tags', { handler: api.tags.add });
+    route('PUT /tags/:id', { handler: api.tags.edit });
+    route('DELETE /tags/:id', { handler: api.tags.destroy });
+
+    // Tiers
+    route('GET /tiers', { handler: api.tiers.browse });
+    route('POST /tiers', { handler: api.tiers.add });
+    route('GET /tiers/:id', { handler: api.tiers.read });
+    route('PUT /tiers/:id', { handler: api.tiers.edit });
+
+    // ## Stripe Checkout
+    route('GET /stripe/checkout/config', { handler: api.stripeCheckoutConfig.read });
+    route('PUT /stripe/checkout/config', { handler: api.stripeCheckoutConfig.edit });
+    route('POST /stripe/checkout/preview', { handler: api.stripeCheckoutPreview.add });
+    route('GET /stripe/checkout/branding', { handler: api.stripeCheckoutBranding.read });
+
+    // ## Members
+    route('GET /members', { handler: api.members.browse });
+    route('POST /members', { handler: api.members.add });
+    route('DELETE /members', { handler: api.members.bulkDestroy });
+    route('PUT /members/bulk', { handler: api.members.bulkEdit });
+
+    route('GET /offers', { handler: api.offers.browse });
+    route('POST /offers', { handler: api.offers.add });
+    route('GET /offers/:id', { handler: api.offers.read });
+    route('PUT /offers/:id', { handler: api.offers.edit });
+
+    route('GET /members/stats/count', { handler: api.members.memberStats });
+    route('GET /members/stats/mrr', { handler: api.members.mrrStats });
+
+    route('GET /members/:id/automation-enrollments', {
+      handler: api.automationEnrollments.browse,
+    });
+
+    route('GET /members/events', { handler: api.members.activityFeed });
+
+    route('GET /members/upload', { handler: api.members.exportCSV });
+    route('POST /members/upload', {
+      handler: api.members.importCSV,
+      upload: [apiMw.upload.single('membersfile'), apiMw.upload.validation({ type: 'members' })],
+    });
+
+    route('GET /members/stripe_connect', { handler: api.membersStripeConnect.auth });
+
+    // Custom field definitions, listed before /members/:id so the literal path is not captured
+    // as an id. A site with no fields answers a read with an empty list. Who may change a
+    // namespace's fields, and whether its limits let them, is the namespace's own policy, which
+    // the endpoints and the service apply.
+    route('GET /members/metafields/:namespace', {
+      handler: api.membersMetafields.browse,
+      permission: 'member_custom_field:browse',
+    });
+    route('GET /members/metafields/:namespace/:key', {
+      handler: api.membersMetafields.read,
+      permission: 'member_custom_field:read',
+    });
+    route('GET /members/metafields/:namespace/:key/values', {
+      handler: api.membersMetafields.browseValues,
+    });
+    route('POST /members/metafields/:namespace', {
+      handler: api.membersMetafields.add,
+      permission: 'member_custom_field:add',
+    });
+    route('PUT /members/metafields/:namespace', {
+      handler: api.membersMetafields.reorder,
+      permission: 'member_custom_field:edit',
+    });
+    route('PUT /members/metafields/:namespace/:key', {
+      handler: api.membersMetafields.edit,
+      permission: 'member_custom_field:edit',
+    });
+    route('DELETE /members/metafields/:namespace/:key', {
+      handler: api.membersMetafields.destroy,
+      permission: 'member_custom_field:destroy',
+    });
+
+    // ## Apps
+    // Everything about apps sits behind the private `apps` flag, which each route asks first
+    const appsFlag = labs.enabledMiddleware('apps');
+
+    route('POST /apps/installations/preview', {
+      handler: api.appInstallationPreviews.add,
+      middleware: [appsFlag],
+    });
+    route('GET /apps/installations', {
+      handler: api.appInstallations.browse,
+      middleware: [appsFlag],
+    });
+    route('POST /apps/installations', {
+      handler: api.appInstallations.add,
+      middleware: [appsFlag],
+    });
+    route('GET /apps/installations/:id', {
+      handler: api.appInstallations.read,
+      middleware: [appsFlag],
+    });
+    route('PUT /apps/installations/:id', {
+      handler: api.appInstallations.edit,
+      middleware: [appsFlag],
+    });
+    route('POST /apps/installations/:id/sessions', {
+      handler: api.appSessions.start,
+      middleware: [appsFlag],
+    });
+    route('POST /apps/installations/:id/tokens', {
+      handler: api.appTokens.add,
+      middleware: [appsFlag],
+    });
+    route('DELETE /apps/installations/:id', {
+      handler: api.appInstallations.destroy,
+      middleware: [appsFlag],
+    });
+
+    route('GET /members/:id', { handler: api.members.read });
+    route('PUT /members/:id', { handler: api.members.edit });
+    route('DELETE /members/:id', { handler: api.members.destroy });
+    route('DELETE /members/:id/sessions', { handler: api.members.logout });
+    route('DELETE /members/:id/suppression', { handler: api.members.deleteEmailSuppression });
+
+    route('POST /members/:id/subscriptions/', { handler: api.members.createSubscription });
+    route('PUT /members/:id/subscriptions/:subscription_id', {
+      handler: api.members.editSubscription,
+    });
+
+    route('GET /members/:id/signin_urls', { handler: api.memberSigninUrls.read });
+
+    route('POST /members/:id/commenting/disable', { handler: api.memberCommenting.disable });
+    route('POST /members/:id/commenting/enable', { handler: api.memberCommenting.enable });
+
+    // ## Stats
+    route('GET /stats/member_count', { handler: api.stats.memberCountHistory });
+    route('GET /stats/mrr', { handler: api.stats.mrr });
+    route('GET /stats/subscriptions', { handler: api.stats.subscriptions });
+    route('GET /stats/referrers', { handler: api.stats.referrersHistory });
+    route('GET /stats/posts/:id/stats', { handler: api.stats.postStats });
+    const commentsAnalyticsFlag = labs.enabledMiddleware('commentsAnalytics');
+    route('GET /stats/comments', {
+      handler: api.stats.commentsOverview,
+      middleware: [commentsAnalyticsFlag],
+    });
+    route('GET /stats/comments/top-posts', {
+      handler: api.stats.commentsTopPosts,
+      middleware: [commentsAnalyticsFlag],
+    });
+    route('GET /stats/comments/top-commenters', {
+      handler: api.stats.commentsTopCommenters,
+      middleware: [commentsAnalyticsFlag],
+    });
+    route('GET /stats/top-posts', { handler: api.stats.topPosts });
+    route('GET /stats/top-posts-views', { handler: api.stats.topPostsViews });
+    route('GET /stats/top-content', { handler: api.stats.topContent });
+    route('GET /stats/newsletter-stats', { handler: api.stats.newsletterStats });
+    route('GET /stats/newsletter-basic-stats', { handler: api.stats.newsletterBasicStats });
+    route('GET /stats/newsletter-click-stats', { handler: api.stats.newsletterClickStats });
+    route('GET /stats/subscriber-count', { handler: api.stats.subscriberCount });
+    route('GET /stats/posts/:id/top-referrers', { handler: api.stats.postReferrers });
+    route('GET /stats/posts/:id/growth', { handler: api.stats.postGrowthStats });
+    route('GET /stats/top-sources-growth', { handler: api.stats.topSourcesGrowth });
+    route('POST /stats/posts-visitor-counts', { handler: api.stats.postsVisitorCounts });
+    route('POST /stats/posts-member-counts', { handler: api.stats.postsMemberCounts });
+
+    // ## Labels
+    route('GET /labels', { handler: api.labels.browse });
+    route('GET /labels/:id', { handler: api.labels.read });
+    route('GET /labels/slug/:slug', { handler: api.labels.read });
+    route('POST /labels', { handler: api.labels.add });
+    route('PUT /labels/:id', { handler: api.labels.edit });
+    route('DELETE /labels/:id', { handler: api.labels.destroy });
+
+    // ## Automations
+    route('GET /automations', { handler: api.automations.browse });
+    route('GET /automations/:automation_id/actions/:action_id/links', {
+      handler: api.automationActionLinks.browse,
+    });
+    route('GET /automations/:id', { handler: api.automations.read });
+    route('GET /automations/:id/performance-stats', {
+      handler: api.automationPerformanceStats.read,
+    });
+    route('GET /automations/:id/runs', { handler: api.automationRuns.browse });
+    route('GET /automations/:id/runs/:run_id', { handler: api.automationRunHistory.read });
+    route('POST /automations/:id/email_preview', { handler: api.automationEmailPreviews.preview });
+    route('POST /automations/:id/email_test', {
+      handler: api.automationEmailPreviews.sendTestEmail,
+      middleware: [shared.middleware.rateLimiting.previewEmailLimiter],
+    });
+    route('PUT /automations/poll', { handler: api.automations.poll, urlToken: true });
+    route('POST /automations', { handler: api.automations.add });
+    route('PUT /automations/:id', { handler: api.automations.edit });
+
+    // ## Automated Emails
+    route('GET /automated_emails', { handler: api.automatedEmails.browse });
+    route('GET /automated_emails/design', { handler: api.automatedEmailDesign.read });
+    route('PUT /automated_emails/senders', { handler: api.automatedEmails.editSenders });
+    route('PUT /automated_emails/verifications', {
+      handler: api.automatedEmails.verifySenderUpdate,
+    });
+    route('GET /automated_emails/:id', { handler: api.automatedEmails.read });
+    route('POST /automated_emails', { handler: api.automatedEmails.add });
+    route('PUT /automated_emails/design', { handler: api.automatedEmailDesign.edit });
+    route('PUT /automated_emails/:id', { handler: api.automatedEmails.edit });
+    route('POST /automated_emails/:id/preview', { handler: api.automatedEmails.preview });
+    route('POST /automated_emails/:id/test', {
+      handler: api.automatedEmails.sendTestEmail,
+      middleware: [shared.middleware.rateLimiting.previewEmailLimiter],
+    });
+
+    // ## Roles
+    route('GET /roles/', { handler: api.roles.browse });
+
+    // ## Slugs
+    route('GET /slugs/:type/:name', { handler: api.slugs.generate });
+    route('GET /slugs/:type/:name/:id', { handler: api.slugs.generate });
+
+    // ## Themes
+    route('GET /themes/', { handler: api.themes.browse });
+
+    route('GET /themes/:name/download', { handler: api.themes.download });
+
+    route('GET /themes/active', { handler: api.themes.readActive });
+
+    route('POST /themes/upload', {
+      handler: api.themes.upload,
+      upload: [apiMw.upload.themeZip('file'), apiMw.upload.validation({ type: 'themes' })],
+    });
+
+    route('POST /themes/install', { handler: api.themes.install });
+
+    route('PUT /themes/:name/activate', { handler: api.themes.activate });
+
+    route('DELETE /themes/:name', { handler: api.themes.destroy });
+
+    // ## Notifications
+    route('GET /notifications', { handler: api.notifications.browse });
+    route('POST /notifications', { handler: api.notifications.add });
+    route('DELETE /notifications/:notification_id', { handler: api.notifications.destroy });
+
+    // ## DB
+    route('GET /db', { handler: api.db.exportContent });
+    route('POST /db', {
+      handler: api.db.importContent,
+      upload: [apiMw.upload.single('importfile'), apiMw.upload.validation({ type: 'db' })],
+    });
+    route('DELETE /db', { handler: api.db.deleteAllContent });
+    route('POST /db/backup', { handler: api.db.backupContent });
+
+    route('POST /db/media/inline', { handler: api.db.inlineMedia });
+
+    // ## Exports
+    route('GET /exports/download', { handler: api.exports.download });
+    route('POST /exports', { handler: api.exports.add });
+
+    // ## Slack
+    route('POST /slack/test', { handler: api.slack.sendTest, permission: 'slack:send_test' });
+
+    // ## Presence
+    route('POST /presence', {
+      handler: api.presence.poll,
+      permission: 'presence:poll',
+      middleware: [shared.middleware.rateLimiting.presenceLimiter],
+    });
+    route('POST /presence/leave', {
+      handler: api.presence.leave,
+      permission: 'presence:leave',
+      middleware: [shared.middleware.rateLimiting.presenceLimiter],
+    });
+
+    // ## Tinybird
+    route('GET /tinybird/token', { handler: api.tinybird.token });
+
+    // ## Featurebase
+    route('GET /featurebase/token', {
+      handler: api.featurebase.token,
+      permission: 'featurebase:read_token',
+    });
+
+    // ## Sessions
+    // Anonymous routes parse before their rate limiters, which key on the body
+    // We don't need auth when creating a new session (logging in)
+    route('POST /session', {
+      handler: api.session.add,
+      access: 'anonymous',
+      middleware: [
+        shared.middleware.rateLimiting.globalBlock,
+        shared.middleware.rateLimiting.userLogin,
+      ],
+    });
+    route('DELETE /session', { handler: api.session.delete, permission: 'session:destroy' });
+    route('POST /session/verify', {
+      handler: api.session.sendVerification,
+      access: 'anonymous',
+      middleware: [shared.middleware.rateLimiting.sendVerificationCode],
+    });
+    route('PUT /session/verify', {
+      handler: api.session.verify,
+      access: 'anonymous',
+      middleware: [shared.middleware.rateLimiting.userVerification],
+    });
+
+    // ## Identity
+    route('GET /identities', { handler: api.identities.read });
+
+    // ## Authentication
+    route('POST /authentication/password_reset', {
+      handler: api.authentication.generateResetToken,
+      access: 'anonymous',
+      middleware: [
+        shared.middleware.rateLimiting.globalReset,
+        shared.middleware.rateLimiting.userReset,
+      ],
+    });
+    route('PUT /authentication/password_reset', {
+      handler: api.authentication.resetPassword,
+      access: 'anonymous',
+      middleware: [
+        shared.middleware.rateLimiting.globalBlock,
+        // Better Auth sets its own session cookie in the controller, which can't
+        // check the origin as the legacy session does
+        ...(isBetterAuth ? [betterAuthAdminOrigin()] : [auth.session.initSession]),
+      ],
+    });
+    route('POST /authentication/invitation', {
+      handler: api.authentication.acceptInvitation,
+      access: 'anonymous',
+    });
+    route('GET /authentication/invitation', {
+      handler: api.authentication.isInvitation,
+      access: 'anonymous',
+    });
+    route('POST /authentication/setup', { handler: api.authentication.setup, access: 'anonymous' });
+    route('PUT /authentication/setup', {
+      handler: api.authentication.updateSetup,
+      permission: 'authentication:update_setup',
+    });
+    route('GET /authentication/setup', {
+      handler: api.authentication.isSetup,
+      access: 'anonymous',
+    });
+    route('POST /authentication/reset', { handler: api.authentication.reset });
+
+    // ## Images
+    route('POST /images/upload', {
+      handler: api.images.upload,
+      permission: 'image:upload',
+      upload: [apiMw.upload.single('file'), apiMw.upload.validation({ type: 'images' })],
+    });
+
+    // ## media
+    route('POST /media/upload', {
+      handler: api.media.upload,
+      permission: 'media:upload',
+      upload: [
+        apiMw.upload.media('file', 'thumbnail'),
+        apiMw.upload.mediaValidation({ type: 'media' }),
+      ],
+    });
+    route('PUT /media/thumbnail/upload', {
+      handler: api.media.uploadThumbnail,
+      permission: 'media:upload_thumbnail',
+      upload: [apiMw.upload.single('file'), apiMw.upload.validation({ type: 'images' })],
+    });
+
+    // ## files
+    route('POST /files/upload', {
+      handler: api.files.upload,
+      permission: 'file:upload',
+      upload: [apiMw.upload.single('file'), apiMw.upload.fileValidation({ type: 'files' })],
+    });
+
+    // ## Invites
+    route('GET /invites', { handler: api.invites.browse });
+    route('GET /invites/:id', { handler: api.invites.read });
+    route('POST /invites', {
+      handler: api.invites.add,
+      middleware: [shared.middleware.rateLimiting.staffInviteLimiter],
+    });
+    route('DELETE /invites/:id', { handler: api.invites.destroy });
+
+    // ## Redirects
+    route('GET /redirects/download', { handler: api.redirects.download });
+    route('POST /redirects/upload', {
+      handler: api.redirects.upload,
+      upload: [apiMw.upload.single('redirects'), apiMw.upload.validation({ type: 'redirects' })],
+    });
+
+    // ## Host-managed upgrades
+    route('GET /upgrades/', {
+      handler: api.upgrades.browse,
+      middleware: [shared.middleware.rateLimiting.upgradeApiLimiter],
+    });
+    route('POST /upgrades/', {
+      handler: api.upgrades.add,
+      middleware: [
+        shared.middleware.rateLimiting.upgradeApiLimiter,
+        shared.middleware.rateLimiting.upgradeLimiter,
+      ],
+    });
+    route('GET /upgrades/:id/', {
+      handler: api.upgrades.read,
+      middleware: [shared.middleware.rateLimiting.upgradeApiLimiter],
+    });
+
+    // ## Webhooks (RESTHooks)
+    route('POST /webhooks', { handler: api.webhooks.add });
+    route('PUT /webhooks/:id', { handler: api.webhooks.edit });
+    route('DELETE /webhooks/:id', { handler: api.webhooks.destroy });
+
+    // ## Oembed (fetch response from oembed provider)
+    route('GET /oembed', { handler: api.oembed.read, permission: 'oembed:read' });
+
+    // ## Actions
+    route('GET /actions', { handler: api.actions.browse });
+
+    // ## Email Preview
+    route('GET /email_previews/posts/:id', { handler: api.email_previews.read });
+    // preview sending have an additional rate limiter to prevent abuse
+    route('POST /email_previews/posts/:id', {
+      handler: api.email_previews.sendTestEmail,
+      middleware: [shared.middleware.rateLimiting.previewEmailLimiter],
+    });
+
+    // ## Emails
+    route('GET /emails', { handler: api.emails.browse });
+    route('GET /emails/:id', { handler: api.emails.read });
+    route('GET /emails/:id/status', { handler: api.emails.sendingStatus });
+    route('PUT /emails/:id/retry', { handler: api.emails.retry });
+    route('GET /emails/:id/batches', { handler: api.emails.browseBatches });
+    route('GET /emails/:id/recipient-failures', { handler: api.emails.browseFailures });
+    route('GET /emails/:id/analytics', { handler: api.emails.analyticsStatus });
+    route('PUT /emails/:id/analytics', { handler: api.emails.scheduleAnalytics });
+    route('DELETE /emails/analytics', { handler: api.emails.cancelScheduledAnalytics });
+
+    // ## Snippets
+    route('GET /snippets', { handler: api.snippets.browse });
+    route('GET /snippets/:id', { handler: api.snippets.read });
+    route('POST /snippets', { handler: api.snippets.add });
+    route('PUT /snippets/:id', { handler: api.snippets.edit });
+    route('DELETE /snippets/:id', { handler: api.snippets.destroy });
+
+    // ## Custom theme settings
+    route('GET /custom_theme_settings', { handler: api.customThemeSettings.browse });
+    route('PUT /custom_theme_settings', { handler: api.customThemeSettings.edit });
+
+    route('GET /newsletters', { handler: api.newsletters.browse });
+    route('GET /newsletters/:id', { handler: api.newsletters.read });
+    route('POST /newsletters', { handler: api.newsletters.add });
+    route('PUT /newsletters/verifications/', { handler: api.newsletters.verifyPropertyUpdate });
+    route('PUT /newsletters/:id', { handler: api.newsletters.edit });
+
+    route('GET /links', { handler: api.links.browse });
+    route('PUT /links/bulk', { handler: api.links.bulkEdit });
+
+    // Recommendations
+    route('GET /recommendations', { handler: api.recommendations.browse });
+    route('GET /recommendations/:id', { handler: api.recommendations.read });
+    route('POST /recommendations', { handler: api.recommendations.add });
+    route('POST /recommendations/check', { handler: api.recommendations.check });
+    route('PUT /recommendations/:id', { handler: api.recommendations.edit });
+    route('DELETE /recommendations/:id', { handler: api.recommendations.destroy });
+
+    // Incoming recommendations
+    route('GET /incoming_recommendations', { handler: api.incomingRecommendations.browse });
+
+    // Feedback
+    route('GET /feedback/:id', { handler: api.feedbackMembers.browse });
+
+    // Search index
+    route('GET /search-index/posts', { handler: api.searchIndex.fetchPosts });
+    route('GET /search-index/pages', { handler: api.searchIndex.fetchPages });
+    route('GET /search-index/tags', { handler: api.searchIndex.fetchTags });
+    route('GET /search-index/users', { handler: api.searchIndex.fetchUsers });
+  });
+}

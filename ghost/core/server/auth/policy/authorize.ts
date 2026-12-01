@@ -39,7 +39,7 @@ export function outOfScope(principal: Principal, key: Capability) {
 /**
  * The refusal of a principal whose scopes don't allow `key`, or the route's finer scope when it
  * has one, naming the first it lacks. `undefined` when the scopes allow both. The permission
- * stage, the permission hooks and the gate on app requests all use it, so they refuse alike.
+ * stage, the permission hooks and the Admin API's route check all use it, so they refuse alike.
  */
 export function scopeRefusal(principal: Principal, key: Capability, finerScope?: string) {
   const missing = missingScope(capabilities(principal).scopes, scopesNeeded(key, finerScope));

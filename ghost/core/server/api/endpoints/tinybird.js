@@ -11,6 +11,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_tinybird_token',
     },
     async query() {
       TinybirdServiceWrapper.init();

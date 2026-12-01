@@ -342,8 +342,8 @@ sides read a path, a header or a refusal the same way.
 `fetch` takes an Admin API path, never a URL, and Admin sends it with the app
 session's token. Ghost's server decides what an app may call, so Admin sends
 any path within the API and the app gets the server's answer. Ghost refuses a
-route that isn't one of the [app routes](#app-routes), and a listed route the
-app's scopes don't cover.
+route whose permission no app scope names, and a route the app's scopes don't
+cover.
 
 Ghost refuses an app with a 403 whose first error has a code of its own:
 
@@ -400,14 +400,15 @@ checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codei
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```
 
-## App routes
+## The routes an app can call
 
-`APP_ROUTES` lists the Admin API routes an app can call with each scope.
-`UNSCOPED_APP_ROUTES` lists the routes any app can call, whatever its scopes.
-Ghost's server refuses an app's request to any other route as
-`403 APP_NOT_ALLOWED`. Ghost's server and Admin's bridge both match a request
-to a route with `isRoute`. The root entry point exports all three, so Ghost's
-server can read them without loading the bridge's schemas.
+This package keeps no list of routes. An app can call an Admin API route when
+every permission key the route needs is a scope in the registry
+(`src/scopes.ts`) that the app was approved for, and any app can call a route
+Ghost declares `public`. Ghost's server refuses an app's request anywhere else
+as `403 APP_NOT_ALLOWED`. Ghost generates the list of routes with the scopes
+each needs, as the Apps column of
+[`route-access.md`](../../ghost/core/server/web/api/endpoints/admin/route-access.md).
 
 ## Develop
 

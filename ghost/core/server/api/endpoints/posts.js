@@ -268,6 +268,7 @@ const controller = {
     },
     permissions: {
       method: 'edit',
+      finerScope: 'post:bulk_edit',
     },
     async query(frame) {
       return await postsService.bulkEdit(frame.data.bulk, frame.options);
@@ -346,6 +347,7 @@ const controller = {
     },
     permissions: {
       method: 'add',
+      finerScope: 'post:copy',
     },
     async query(frame) {
       return postsService.copyPost(frame);
