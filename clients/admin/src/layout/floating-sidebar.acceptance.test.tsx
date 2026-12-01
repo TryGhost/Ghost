@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@tryghost/shade/components';
 
 import {
   allowUnhandledRequests,
@@ -365,6 +367,36 @@ describe('Floating sidebar (admin7Design)', () => {
     await userEvent.hover(sidebarScreen.shellMain());
     await moveTo(x, circle.bottom + 160);
     await expect.poll(sidebarScreen.floatingState).toBe('open');
+  });
+
+  it('stays closed beneath a dialog, though the pointer crosses where it opens', async () => {
+    fakeTags([]);
+    const moveTo = (x: number, y: number) =>
+      userEvent.hover(page.elementLocator(document.documentElement), { position: { x, y } });
+    await renderAdminApp('/tags', floatingSidebar({ mode: 'compact' }));
+    await expect.poll(sidebarScreen.floatingState).toBe('closed');
+    await userEvent.hover(sidebarScreen.shellMain());
+    const circle = sidebarScreen
+      .shellNav()
+      .element()
+      .querySelector('[data-slot=floating-sidebar]')!
+      .getBoundingClientRect();
+    const x = circle.left + circle.width / 2;
+    await render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Title</DialogTitle>
+          <DialogDescription>Description</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    await expect.element(page.getByRole('dialog')).toBeVisible();
+
+    await moveTo(x, circle.bottom + 160);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+    expect(sidebarScreen.floatingState()).toBe('closed');
   });
 
   it('waits for the pointer to move and come to rest before opening under it, back from the editor', async () => {
