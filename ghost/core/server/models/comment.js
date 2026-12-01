@@ -4,9 +4,9 @@ const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
 const { rejectStatements } = require('@tryghost/mongo-utils');
 const { callerTransform } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
-const rejectParentId = (filter) => rejectStatements(filter, (key) => key === 'parent_id');
+const rejectParentId = (filter, options) =>
+  options.parentId === undefined ? filter : rejectStatements(filter, (key) => key === 'parent_id');
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -224,13 +224,7 @@ const Comment = ghostBookshelf.Model.extend(
       return softDelete();
     },
 
-    resolveFilter(options) {
-      const steps = [callerTransform];
-      if (options.parentId !== undefined) {
-        steps.push(rejectParentId);
-      }
-      return resolveFilterWithSteps(this, steps, options);
-    },
+    filterTransforms: [callerTransform, rejectParentId],
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
       // we want to apply filters when fetching replies so we don't expose data that should be hidden
