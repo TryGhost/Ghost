@@ -80,8 +80,6 @@ export {
   normaliseAppPath,
 } from './bridge/rules.ts';
 export type {
-  AdminApiResource,
-  AdminApiRouteGroup,
   AppErrorCode,
   AppExports,
   AppPath,
