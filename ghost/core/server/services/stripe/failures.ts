@@ -1,29 +1,21 @@
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
-import type { Failure as SpanFailure, Owner } from '../../lib/tracing/outcome';
-import { StripeRefusal, UNREADABLE_RESPONSE } from './stripe-api-responses';
-import { stripeRefusalOf, type StripeRefusalKind } from './stripe-refusals';
+import type { FailureOwner, Failure as SpanFailure } from '../../lib/tracing/outcome';
+import { UNREADABLE_RESPONSE } from './stripe-api-responses';
 
 /**
  * The reasons an error can fail a webhook event or a buyer's Checkout session, each with who can
- * fix it (see `Owner`). Stripe returning an object Ghost can't read is Ghost's, as it means
+ * fix it (see `FailureOwner`). Stripe returning an object Ghost can't read is Ghost's, as it means
  * Ghost's expectations of Stripe are wrong. Stripe being unavailable, rate limiting Ghost, or
  * returning a lock timeout is the dependency's. The webhook reports its refusals as outcomes
  * instead (see `WebhookOutcome`), so an error fails an event only when Ghost didn't expect it.
  */
 export const FAILURES = {
-  stripe_access_revoked: 'site',
   stripe_unavailable: 'dependency',
-  // Stripe refusing a request because of the publisher's Stripe account, or what the buyer typed
-  // (see `REFUSALS`).
-  customer_currency_mismatch: 'site',
-  payment_methods_unavailable: 'site',
-  live_charges_disabled: 'site',
-  buyer_email_invalid: 'buyer',
   unreadable_stripe_response: 'ghost',
   unreadable_stripe_event: 'ghost',
   unclassified: 'ghost',
-} as const satisfies Record<string, Owner>;
+} as const satisfies Record<string, FailureOwner>;
 
 export type FailureReason = keyof typeof FAILURES;
 
@@ -49,18 +41,9 @@ const REASON_OF_CODE: ReadonlyMap<string, FailureReason> = new Map([
 ]);
 
 /**
- * The reason for each of Stripe's refusals that Ghost recognises as a value (see
- * `stripeRefusalOf`), for a Checkout session, which still throws them.
- */
-const REASON_OF_REFUSAL: Record<StripeRefusalKind, FailureReason> = {
-  access_revoked: 'stripe_access_revoked',
-};
-
-/**
  * The reason for each Stripe error class that means Stripe is unavailable. Stripe's client sets
  * an error's `type` to its class name. Any other class, such as an invalid request error, means
- * Ghost sent Stripe a bad request, unless it's one of Stripe's refusals (see `stripeRefusalOf`
- * and `REFUSALS`).
+ * Ghost sent Stripe a bad request, unless it's one of Stripe's refusals (see `stripeRefusalOf`).
  */
 const REASON_OF_STRIPE_ERROR: ReadonlyMap<string, FailureReason> = new Map([
   ['StripeRateLimitError', 'stripe_unavailable'],
@@ -68,77 +51,21 @@ const REASON_OF_STRIPE_ERROR: ReadonlyMap<string, FailureReason> = new Map([
   ['StripeAPIError', 'stripe_unavailable'],
 ]);
 
-/**
- * One of Stripe's refusals, told apart by the code Stripe sets on it or, for a refusal without a
- * code, by the start of its message.
- */
-type RefusalMatch =
-  | { reason: FailureReason; code: string }
-  | { reason: FailureReason; message: RegExp };
-
-/**
- * Stripe's refusals of a buyer's Checkout session that Ghost can't fix, as Stripe sends them at
- * Ghost's pinned API version. Stripe sets a code only on the buyer's email, as measured in
- * Stripe's test mode, and production recorded the refusals about the publisher's Stripe account,
- * which test mode can't produce, without a code either. So those are told apart by the start of
- * their message. A refusal that Stripe rewords stops matching and counts as Ghost's again, so a
- * change in Stripe's wording shows on the objectives as Ghost's failures rather than hiding any.
- *
- * A price or product archived in Stripe isn't here: Ghost replaces a tier's archived price or
- * product before it creates a session, and could do the same for the donation price, so Stripe
- * refusing one is Ghost's to fix.
- */
-const REFUSALS: readonly RefusalMatch[] = [
-  { reason: 'buyer_email_invalid', code: 'email_invalid' },
-  {
-    // A buyer whose Stripe customer has paid in another currency than the price's, which Stripe
-    // never changes, such as after the publisher changed a tier's currency.
-    reason: 'customer_currency_mismatch',
-    message: /^The currency of the selected prices \(\w+\) does not match the customer currency\b/,
-  },
-  {
-    // No payment method the publisher has activated in Stripe takes the price's currency.
-    reason: 'payment_methods_unavailable',
-    message: /^No valid payment method types for this Checkout Session\b/,
-  },
-  {
-    // A Stripe account that Stripe hasn't activated for live payments yet.
-    reason: 'live_charges_disabled',
-    message: /^Your account cannot currently make live charges\b/,
-  },
-];
-
-/** The reason for Stripe's refusal of a request, when it's one of the refusals in `REFUSALS`. */
-function refusalReason(err: unknown): FailureReason | undefined {
-  const refusal = StripeRefusal.safeParse(err);
-  if (!refusal.success) {
-    return undefined;
-  }
-  const { code, message } = refusal.data;
-  return REFUSALS.find((match) =>
-    'code' in match ? match.code === code : !code && match.message.test(message ?? ''),
-  )?.reason;
-}
-
 const Coded = z.object({ code: z.string() });
 const StripeTyped = z.object({ type: z.string() });
 
 /**
  * Classifies a failed webhook event or Checkout session by the error Ghost reads from what was
- * thrown (see `firstError`): by its code, which Ghost sets when it knows the reason, by Stripe's
- * refusal of the request (see `stripeRefusalOf` and `REFUSALS`), or by Stripe's error class. Any
- * other error is `unclassified` and counts as Ghost's, so a failure only stops counting against
- * Ghost once the code that throws it sets a reason, or its refusal is listed.
+ * thrown (see `firstError`): by its code, which Ghost sets when it knows the reason, or by Stripe's
+ * error class. Any other error is `unclassified` and counts as Ghost's, so a failure only stops
+ * counting against Ghost once the code that throws it sets a reason.
  */
 export function classifyFailure(thrown: unknown): Failure {
   const err = firstError(thrown);
   const code = Coded.safeParse(err);
   const stripeError = StripeTyped.safeParse(err);
-  const recognised = stripeRefusalOf(err);
   const reason =
     (code.success ? REASON_OF_CODE.get(code.data.code) : undefined) ??
-    (recognised ? REASON_OF_REFUSAL[recognised] : undefined) ??
-    refusalReason(err) ??
     (stripeError.success ? REASON_OF_STRIPE_ERROR.get(stripeError.data.type) : undefined) ??
     'unclassified';
   return { reason, owner: FAILURES[reason] };

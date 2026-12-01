@@ -1,12 +1,4 @@
-import type { Owner } from '../../../../lib/tracing/outcome';
-import { classifyFailure } from '../../../stripe/failures';
-
-const REPORTED: Record<Owner, boolean> = {
-  ghost: true,
-  dependency: true,
-  site: false,
-  buyer: false,
-};
+import { checkoutSessionRefusalOf } from '../../../stripe/tracking';
 
 interface StripeError {
   type: string;
@@ -19,7 +11,7 @@ interface Sentry {
 }
 
 export function reportUnexpectedFailure(sentry: Sentry, err: StripeError): void {
-  if (REPORTED[classifyFailure(err).owner]) {
+  if (checkoutSessionRefusalOf(err) === undefined) {
     sentry.captureException(err, {
       fingerprint: ['stripe_checkout', err.type, err.code ?? '', err.param ?? ''],
     });

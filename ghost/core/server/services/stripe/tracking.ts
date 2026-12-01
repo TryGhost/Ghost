@@ -1,6 +1,6 @@
 import { COLLECTED_PARTS, portsOf, type CollectedPart } from '@tryghost/checkout';
 import type { Meter } from '../../lib/tracing/meter';
-import { recordingFailure, trackOutcome } from '../../lib/tracing/outcome';
+import { recordingFailure, trackOutcome, type RefusalOwner } from '../../lib/tracing/outcome';
 import type { Tracer } from '../../lib/tracing/tracer';
 import { SECTION_OF } from '../stripe-checkout-config/models';
 import type { StripeWallet } from './stripe-api-responses';
@@ -13,6 +13,7 @@ import {
   type Refusal,
 } from './checkout-session-params';
 import { classifyFailure } from './failures';
+import { stripeRefusalOf, type StripeRefusalKind } from './stripe-refusals';
 import type { WebhookOutcome } from './webhook/outcome';
 import type { StripeEventEnvelope, WebhookEventKind } from './webhook/webhook-event';
 
@@ -157,6 +158,38 @@ export interface WebhookAttempt {
   matching(kind: WebhookEventKind): void;
   atUnexpectedApiVersion(apiVersion: string): void;
 }
+
+export type CheckoutSessionRefusalReason =
+  | 'stripe_access_revoked'
+  | 'customer_currency_mismatch'
+  | 'payment_methods_unavailable'
+  | 'live_charges_disabled'
+  | 'buyer_email_invalid';
+
+interface CheckoutSessionRefusal {
+  result: 'refused';
+  reason: CheckoutSessionRefusalReason;
+  owner: RefusalOwner;
+}
+
+const CHECKOUT_SESSION_REFUSAL_OF: Record<StripeRefusalKind, CheckoutSessionRefusal> = {
+  access_revoked: { result: 'refused', reason: 'stripe_access_revoked', owner: 'site' },
+  customer_currency_mismatch: {
+    result: 'refused',
+    reason: 'customer_currency_mismatch',
+    owner: 'site',
+  },
+  payment_methods_unavailable: {
+    result: 'refused',
+    reason: 'payment_methods_unavailable',
+    owner: 'site',
+  },
+  live_charges_disabled: { result: 'refused', reason: 'live_charges_disabled', owner: 'site' },
+  email_invalid: { result: 'refused', reason: 'buyer_email_invalid', owner: 'buyer' },
+};
+
+export const checkoutSessionRefusalOf = (err: unknown) =>
+  stripeRefusalOf(err, CHECKOUT_SESSION_REFUSAL_OF);
 
 /** A collected part's name on a span, the same name the `stripe_checkout.session` span gives it. */
 const collectedPartName = (part: CollectedPart) => partName(SECTION_OF[part]);
@@ -332,34 +365,42 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * Stripe failed the request for a reason other than refusing that part. When no part is
      * `applied`, the failed request carried none of the publisher's checkout settings, so those
      * settings weren't the reason it failed.
-     *
-     * A failed session also records `result: failed`, a `reason` and an `owner`, the same as the
-     * `stripe.webhook` span, so the objective can leave out the failures only the publisher's
-     * Stripe account or the buyer can fix, such as an account Stripe hasn't activated for live
-     * payments, or a mistyped email address.
      */
-    checkoutSession<Session>(
+    async checkoutSession<Session>(
       parts: CheckoutSessionParts,
       create: (attempt: CheckoutSessionAttempt) => Promise<Session>,
     ): Promise<Session> {
-      return tracer.track('stripe_checkout.session', (span) => {
+      const reported = await trackOutcome(tracer, 'stripe_checkout.session', (span) => {
         const record = (part: CheckoutPart, outcome: PartOutcome) =>
           span.setAttribute(partName(part), outcome);
         for (const part of CHECKOUT_PARTS) {
           record(part, parts[part] ? 'applied' : 'none');
         }
-        return recordingFailure(span, classifyFailure, () =>
-          create({
-            refused(refusal) {
-              if (refusal.named) {
-                record(refusal.part, 'refused');
-              } else {
-                refusal.parts.forEach((part) => record(part, 'dropped'));
-              }
-            },
-          }),
-        );
+        return recordingFailure(span, classifyFailure, async () => {
+          try {
+            const session = await create({
+              refused(refusal) {
+                if (refusal.named) {
+                  record(refusal.part, 'refused');
+                } else {
+                  refusal.parts.forEach((part) => record(part, 'dropped'));
+                }
+              },
+            });
+            return { result: 'handled', session } as const;
+          } catch (err) {
+            const refusal = checkoutSessionRefusalOf(err);
+            if (refusal === undefined) {
+              throw err;
+            }
+            return { ...refusal, error: err };
+          }
+        });
       });
+      if (reported.result === 'refused') {
+        throw reported.error;
+      }
+      return reported.session;
     },
 
     /**

@@ -57,13 +57,17 @@ export type WebhookOutcome =
  * - `access_revoked`: Stripe is asked to send the event again, as it can succeed once the
  *   publisher connects Ghost to their Stripe account again.
  */
-const REFUSAL_OF: Record<StripeRefusalKind, WebhookRefusal> = {
+const REFUSAL_OF: Record<StripeRefusalKind, WebhookRefusal | 'unexpected'> = {
   access_revoked: {
     result: 'refused',
     reason: 'stripe_access_revoked',
     owner: 'site',
     retry: true,
   },
+  customer_currency_mismatch: 'unexpected',
+  payment_methods_unavailable: 'unexpected',
+  live_charges_disabled: 'unexpected',
+  email_invalid: 'unexpected',
 };
 
 /**
@@ -78,11 +82,11 @@ export async function answeringStripeRefusals(
   try {
     return await handle();
   } catch (err) {
-    const refusal = stripeRefusalOf(err);
+    const refusal = stripeRefusalOf(err, REFUSAL_OF);
     if (refusal === undefined) {
       throw err;
     }
-    return REFUSAL_OF[refusal];
+    return refusal;
   }
 }
 
