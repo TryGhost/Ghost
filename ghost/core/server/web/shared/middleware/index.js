@@ -11,6 +11,10 @@ module.exports = {
     return require('./max-limit-cap');
   },
 
+  get parseJsonBody() {
+    return require('./parse-json-body').parseJsonBody;
+  },
+
   get prettyUrls() {
     return require('./pretty-urls');
   },

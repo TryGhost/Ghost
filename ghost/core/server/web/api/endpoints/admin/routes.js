@@ -45,7 +45,7 @@ module.exports = function apiRoutes() {
   router.put('/posts/bulk', mw.authAdminApi, http(api.posts.bulkEdit));
   router.post(
     '/posts/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     labs.enabledMiddleware('csvContentImporter'),
     apiMw.upload.single('postsfile'),
     apiMw.upload.validation({ type: 'posts' }),
@@ -113,6 +113,7 @@ module.exports = function apiRoutes() {
   // ## Segments
   router.get('/segments', mw.authAdminApi, http(api.segments.browse));
   router.post('/segments', mw.authAdminApi, http(api.segments.add));
+  router.put('/segments', mw.authAdminApi, http(api.segments.reorder));
   router.get('/segments/:id', mw.authAdminApi, http(api.segments.read));
   router.put('/segments/:id', mw.authAdminApi, http(api.segments.edit));
   router.delete('/segments/:id', mw.authAdminApi, http(api.segments.destroy));
@@ -121,7 +122,7 @@ module.exports = function apiRoutes() {
   router.get('/settings/routes/yaml', mw.authAdminApi, http(api.settings.download));
   router.post(
     '/settings/routes/yaml',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('routes'),
     apiMw.upload.validation({ type: 'routes' }),
     http(api.settings.upload),
@@ -189,12 +190,18 @@ module.exports = function apiRoutes() {
   router.get('/members/stats/count', mw.authAdminApi, http(api.members.memberStats));
   router.get('/members/stats/mrr', mw.authAdminApi, http(api.members.mrrStats));
 
+  router.get(
+    '/members/:id/automation-enrollments',
+    mw.authAdminApi,
+    http(api.automationEnrollments.browse),
+  );
+
   router.get('/members/events', mw.authAdminApi, http(api.members.activityFeed));
 
   router.get('/members/upload', mw.authAdminApi, http(api.members.exportCSV));
   router.post(
     '/members/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('membersfile'),
     apiMw.upload.validation({ type: 'members' }),
     http(api.members.importCSV),
@@ -255,6 +262,7 @@ module.exports = function apiRoutes() {
   appsRouter.get('/installations/:id', http(api.appInstallations.read));
   appsRouter.put('/installations/:id', http(api.appInstallations.edit));
   appsRouter.post('/installations/:id/sessions', http(api.appSessions.start));
+  appsRouter.post('/installations/:id/tokens', http(api.appTokens.add));
   appsRouter.delete('/installations/:id', http(api.appInstallations.destroy));
 
   router.get('/members/:id', mw.authAdminApi, http(api.members.read));
@@ -393,7 +401,7 @@ module.exports = function apiRoutes() {
 
   router.post(
     '/themes/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.themeZip('file'),
     apiMw.upload.validation({ type: 'themes' }),
     http(api.themes.upload),
@@ -418,7 +426,7 @@ module.exports = function apiRoutes() {
   router.get('/db', mw.authAdminApi, http(api.db.exportContent));
   router.post(
     '/db',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('importfile'),
     apiMw.upload.validation({ type: 'db' }),
     http(api.db.importContent),
@@ -456,9 +464,11 @@ module.exports = function apiRoutes() {
   router.get('/featurebase/token', mw.authAdminApi, http(api.featurebase.token));
 
   // ## Sessions
+  // Anonymous routes parse before their rate limiters, which key on the body
   // We don't need auth when creating a new session (logging in)
   router.post(
     '/session',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalBlock,
     shared.middleware.rateLimiting.userLogin,
     http(api.session.add),
@@ -466,11 +476,13 @@ module.exports = function apiRoutes() {
   router.delete('/session', mw.authAdminApi, http(api.session.delete));
   router.post(
     '/session/verify',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.sendVerificationCode,
     http(api.session.sendVerification),
   );
   router.put(
     '/session/verify',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.userVerification,
     http(api.session.verify),
   );
@@ -481,21 +493,27 @@ module.exports = function apiRoutes() {
   // ## Authentication
   router.post(
     '/authentication/password_reset',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalReset,
     shared.middleware.rateLimiting.userReset,
     http(api.authentication.generateResetToken),
   );
   router.put(
     '/authentication/password_reset',
+    mw.parseAnonymousBody,
     shared.middleware.rateLimiting.globalBlock,
     // Better Auth sets its own session cookie in the controller, which can't
     // check the origin as the legacy session does
     ...(isBetterAuth ? [betterAuthAdminOrigin()] : [auth.session.initSession]),
     http(api.authentication.resetPassword),
   );
-  router.post('/authentication/invitation', http(api.authentication.acceptInvitation));
+  router.post(
+    '/authentication/invitation',
+    mw.parseAnonymousBody,
+    http(api.authentication.acceptInvitation),
+  );
   router.get('/authentication/invitation', http(api.authentication.isInvitation));
-  router.post('/authentication/setup', http(api.authentication.setup));
+  router.post('/authentication/setup', mw.parseAnonymousBody, http(api.authentication.setup));
   router.put('/authentication/setup', mw.authAdminApi, http(api.authentication.updateSetup));
   router.get('/authentication/setup', http(api.authentication.isSetup));
   router.post('/authentication/reset', mw.authAdminApi, http(api.authentication.reset));
@@ -503,7 +521,7 @@ module.exports = function apiRoutes() {
   // ## Images
   router.post(
     '/images/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.images.upload),
@@ -512,14 +530,14 @@ module.exports = function apiRoutes() {
   // ## media
   router.post(
     '/media/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.media('file', 'thumbnail'),
     apiMw.upload.mediaValidation({ type: 'media' }),
     http(api.media.upload),
   );
   router.put(
     '/media/thumbnail/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.media.uploadThumbnail),
@@ -528,7 +546,7 @@ module.exports = function apiRoutes() {
   // ## files
   router.post(
     '/files/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.fileValidation({ type: 'files' }),
     http(api.files.upload),
@@ -549,7 +567,7 @@ module.exports = function apiRoutes() {
   router.get('/redirects/download', mw.authAdminApi, http(api.redirects.download));
   router.post(
     '/redirects/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('redirects'),
     apiMw.upload.validation({ type: 'redirects' }),
     http(api.redirects.upload),

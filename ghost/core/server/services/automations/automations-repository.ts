@@ -101,6 +101,7 @@ type AutomationStepBase = {
   action_id: string;
   automation_action_revision_id: string;
   ready_at: Date;
+  priority: number;
   step_attempts: number;
 };
 
@@ -126,6 +127,7 @@ export const AUTOMATION_STEP_TERMINAL_STATUSES = [
   'finished',
   'member changed status',
   'member changed tier',
+  'member label removed',
   'member unsubscribed',
 ] as const;
 
@@ -207,7 +209,10 @@ export type AutomationsRepository = {
    * Returns the next step's ready time, or null if no next step was created.
    */
   finishStepAndEnqueueNext(
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by' | 'action_id' | 'automation_run_id'>,
+    step: Pick<
+      AutomationStepToRun,
+      'id' | 'locked_by' | 'action_id' | 'automation_run_id' | 'priority'
+    >,
   ): Promise<Date | null>;
   /**
    * Stop a locked step without continuing the automation, preserving the

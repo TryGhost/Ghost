@@ -609,6 +609,8 @@ describe('StripeAPI', function () {
   describe('cancelSubscriptionTrial', function () {
     const mockSubscription = {
       id: 'sub_123',
+      customer: 'cus_123',
+      status: 'active',
     };
     beforeEach(function () {
       mockStripe = {
@@ -638,49 +640,11 @@ describe('StripeAPI', function () {
     });
   });
 
-  describe('addCouponToSubscription', function () {
-    const mockSubscription = {
-      id: 'sub_123',
-      status: 'active',
-      discount: {
-        coupon: {
-          id: 'coupon_abc',
-        },
-      },
-    };
-
-    beforeEach(function () {
-      mockStripe = {
-        subscriptions: {
-          update: sinon.stub().resolves(mockSubscription),
-        },
-      };
-      sinon.stub(stripe, 'Stripe').returns(mockStripe);
-      api.configure({
-        secretKey: '',
-      });
-    });
-
-    afterEach(function () {
-      sinon.restore();
-    });
-
-    it('adds a coupon to a subscription', async function () {
-      const result = await api.addCouponToSubscription('sub_123', 'coupon_abc');
-
-      sinon.assert.calledOnce(mockStripe.subscriptions.update);
-      assert.equal(mockStripe.subscriptions.update.args[0][0], 'sub_123');
-      assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { coupon: 'coupon_abc' });
-
-      assert.deepEqual(result, mockSubscription);
-    });
-  });
-
   describe('updateSubscriptionItemPrice', function () {
     beforeEach(function () {
       mockStripe = {
         subscriptions: {
-          update: sinon.stub().resolves({ id: 'sub_123' }),
+          update: sinon.stub().resolves({ id: 'sub_123', customer: 'cus_123', status: 'active' }),
         },
       };
       sinon.stub(stripe, 'Stripe').returns(mockStripe);

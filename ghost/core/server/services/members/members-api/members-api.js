@@ -1,5 +1,4 @@
 const { Router } = require('express');
-const body = require('body-parser');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 
@@ -474,39 +473,28 @@ module.exports = function MembersAPI({
 
   const middleware = {
     sendMagicLink: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.sendMagicLink(req, res)),
     ),
-    verifyOTC: Router().use(
-      body.json(),
-      forwardError((req, res) => routerController.verifyOTC(req, res)),
-    ),
+    verifyOTC: Router().use(forwardError((req, res) => routerController.verifyOTC(req, res))),
     createCheckoutSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createCheckoutSession(req, res)),
     ),
     createCheckoutSetupSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createCheckoutSetupSession(req, res)),
     ),
     createBillingPortalSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createBillingPortalSession(req, res)),
     ),
     updateEmailAddress: Router().use(
-      body.json(),
       forwardError((req, res) => memberController.updateEmailAddress(req, res)),
     ),
     updateSubscription: Router({ mergeParams: true }).use(
-      body.json(),
       forwardError((req, res) => memberController.updateSubscription(req, res)),
     ),
     applyOfferToSubscription: Router({ mergeParams: true }).use(
-      body.json(),
       forwardError((req, res) => memberController.applyOfferToSubscription(req, res)),
     ),
     getMemberOffers: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.getMemberOffers(req, res)),
     ),
     wellKnown: Router().get('/jwks.json', (req, res) =>

@@ -97,10 +97,9 @@ describe('Commands and transactions', function () {
     const key = await createField('Nickname');
     const memberId = await createMember();
     const { values } = metafields.booted();
-    const planned = await values.planWrite(
-      values.unwrapWire({ custom: { [key]: 'Bex' } }),
-      'admin',
-    );
+    const planned = await values.planWrite(values.unwrapWire({ custom: { [key]: 'Bex' } }), {
+      kind: 'staff',
+    });
     return { memberId, planned };
   }
 
@@ -112,6 +111,21 @@ describe('Commands and transactions', function () {
   /** Adds a segment in a transaction of its own, and returns its id. */
   async function addSegment(): Promise<string> {
     return (await segments.default.service.add(context, newSegment())).id;
+  }
+
+  /** A segment of paid members, a free member, and a change that makes the member paid. */
+  async function memberJoiningSegment() {
+    const memberId = await createMember();
+    const { id } = await segments.default.service.add(context, {
+      name: SegmentName.parse('Paid'),
+      filter: SegmentFilter.parse('status:paid'),
+    });
+    return {
+      id,
+      memberId,
+      change: (trx: Knex.Transaction) =>
+        trx('members').where({ id: memberId }).update({ status: 'paid' }),
+    };
   }
 
   // Every row of each table, in an order that doesn't depend on how the database returns them.
@@ -321,6 +335,19 @@ describe('Commands and transactions', function () {
       },
     },
     {
+      name: 'segments: reorder',
+      tables: ['segments'],
+      recorded: false,
+      arrange: async () => {
+        const first = await addSegment();
+        const { id: second } = await segments.default.service.add(context, {
+          name: SegmentName.parse('Gold'),
+          filter: SegmentFilter.parse('label:gold'),
+        });
+        return (executor) => segments.default.service.reorder([second, first], executor);
+      },
+    },
+    {
       name: 'segments: destroy',
       tables: ['segments'],
       recorded: true,
@@ -440,7 +467,7 @@ describe('Commands and transactions', function () {
         read: (executor) =>
           metafields
             .booted()
-            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, 'admin', executor),
+            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, { kind: 'staff' }, executor),
       }),
     },
     {
@@ -451,7 +478,7 @@ describe('Commands and transactions', function () {
         return {
           change: (trx) =>
             definitions.edit(context, CUSTOM_NAMESPACE, key, { name: 'Employer' }, trx),
-          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, 'admin', executor),
+          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, { kind: 'staff' }, executor),
         };
       },
     },
@@ -462,7 +489,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesFor(memberId, 'admin', executor),
+          read: (executor) => values.getValuesFor(memberId, { kind: 'staff' }, executor),
         };
       },
     },
@@ -473,7 +500,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesForMany([memberId], 'admin', executor),
+          read: (executor) => values.getValuesForMany([memberId], { kind: 'staff' }, executor),
         };
       },
     },
@@ -505,7 +532,7 @@ describe('Commands and transactions', function () {
           read: async (executor) => {
             const { writes } = await values.planOrRefuse(
               values.unwrapWire({ custom: { nickname: 'Bex' } }),
-              'admin',
+              { kind: 'staff' },
               undefined,
               executor,
             );
@@ -528,7 +555,11 @@ describe('Commands and transactions', function () {
             ),
           read: (executor) =>
             values
-              .planWrite(values.unwrapWire({ custom: { nickname: 'Bex' } }), 'admin', executor)
+              .planWrite(
+                values.unwrapWire({ custom: { nickname: 'Bex' } }),
+                { kind: 'staff' },
+                executor,
+              )
               .then(
                 (writes) => writes.length,
                 () => 'refused',
@@ -545,7 +576,7 @@ describe('Commands and transactions', function () {
           change: (trx) =>
             bindings.bind(PHONE_PORT, { namespace: CUSTOM_NAMESPACE, key }, new Date(), trx),
           read: async (executor) => [
-            ...(await bindings.boundPorts([PHONE_PORT], 'members', executor)).keys(),
+            ...(await bindings.boundPorts([PHONE_PORT], { kind: 'member' }, executor)).keys(),
           ],
         };
       },
@@ -644,7 +675,7 @@ describe('Commands and transactions', function () {
       name: 'segments: browse',
       arrange: async () => ({
         change: (trx) => segments.default.service.add(context, newSegment(), trx),
-        read: (executor) => segments.default.service.browse(executor),
+        read: (executor) => segments.default.service.browse({}, executor),
       }),
     },
     {
@@ -656,10 +687,31 @@ describe('Commands and transactions', function () {
             id = (await segments.default.service.add(context, newSegment(), trx)).id;
           },
           read: (executor) =>
-            segments.default.service.read(id, executor).then(
+            segments.default.service.read(id, {}, executor).then(
               (segment) => segment.name,
               () => 'not found',
             ),
+        };
+      },
+    },
+    {
+      name: 'segments: members',
+      arrange: async () => {
+        const { id, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: async (executor) =>
+            (await segments.default.service.members(id, executor)).memberIds,
+        };
+      },
+    },
+    {
+      name: 'segments: hasMember',
+      arrange: async () => {
+        const { id, memberId, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: (executor) => segments.default.service.hasMember(id, memberId, executor),
         };
       },
     },
@@ -723,6 +775,7 @@ describe('Commands and transactions', function () {
         onSegmentUpdated: async () => {
           throw new Error('Reporting the change failed');
         },
+        resolveMembersFilter: () => Promise.reject(new Error('This test reads no members')),
       });
 
       await assert.rejects(failing.add(context, newSegment()), /Reporting the change failed/);

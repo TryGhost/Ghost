@@ -8,9 +8,13 @@
  * Text = length 65535 (64 KiB)
  * Long text = length 1,000,000,000
  */
+import { slugPattern } from '../../lib/slug';
 import { sortableBy } from './lib/sortable';
 import type { TableDefinition } from './types';
 
+// Declared `as const`, below, so every value keeps its literal type, such as a column's type,
+// whether it is nullable and the values its `isIn` lists. Types can then be derived from the
+// definitions.
 const schema = {
   newsletters: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
@@ -607,8 +611,8 @@ const schema = {
     failed_verification_count: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
     locked_until: { type: 'dateTime', precision: 3, nullable: true },
   },
-  // Better Auth's OAuth provider and jwt plugin models (in development), which
-  // issue app tokens. Lists and JSON are stored as JSON text.
+  // Better Auth's OAuth provider and jwt plugin models, which issue app tokens.
+  // Lists and JSON are stored as JSON text.
   oauth_clients: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     // MySQL compares these case-insensitively, so Ghost's client ids are lowercase
@@ -1134,6 +1138,7 @@ const schema = {
     },
     sort_order: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
     expiry_at: { type: 'dateTime', nullable: true },
+    '@@INDEXES@@': [['expiry_at']],
   },
   posts_products: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
@@ -1396,12 +1401,23 @@ const schema = {
     // Unique as the database's collation compares names, so the database decides which
     // names clash.
     name: { type: 'string', maxlength: 191, nullable: false, unique: true },
+    // How a members filter names the segment, as in `segment:all-paid`: words of lowercase
+    // letters and digits joined by single hyphens. The segments service mints it from the name
+    // when the segment is added, and it doesn't change.
+    slug: {
+      type: 'string',
+      maxlength: 191,
+      nullable: false,
+      unique: true,
+      pattern: slugPattern('-'),
+    },
     // An NQL filter. Not validated against the members' fields.
     filter: { type: 'text', maxlength: 65535, nullable: false },
     // Segments are listed in the order they were added.
     ...sortableBy({ tieBreak: ['created_at'] }),
     created_at: { type: 'dateTime', nullable: false },
-    updated_at: { type: 'dateTime', nullable: true },
+    // The time the segment was added until it is first edited.
+    updated_at: { type: 'dateTime', nullable: false },
   },
   members_metafields: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
@@ -2702,6 +2718,7 @@ const schema = {
       references: 'automation_action_revisions.id',
       restrictDelete: true,
     },
+    priority: { type: 'integer', nullable: false, unsigned: true, defaultTo: 10 },
     ready_at: { type: 'dateTime', nullable: false },
     step_attempts: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
     started_at: { type: 'dateTime', nullable: true },
@@ -2720,6 +2737,7 @@ const schema = {
             'finished',
             'member changed status',
             'member changed tier',
+            'member label removed',
             'member unsubscribed',
           ],
         ],
@@ -2727,7 +2745,14 @@ const schema = {
     },
     locked_by: { type: 'string', maxlength: 191, nullable: true },
     locked_at: { type: 'dateTime', nullable: true },
-    '@@INDEXES@@': [['status', 'ready_at', 'created_at', 'id'], ['updated_at']],
+    '@@INDEXES@@': [
+      ['status', 'ready_at', 'created_at', 'id'],
+      {
+        columns: ['status', 'priority', 'ready_at', 'created_at', 'id'],
+        indexName: 'automation_run_steps_status_priority_ready_at_index',
+      },
+      ['updated_at'],
+    ],
   },
   welcome_email_automated_emails: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
@@ -3084,7 +3109,7 @@ const schema = {
     submitted_at: { type: 'dateTime', nullable: true },
     '@@INDEXES@@': [['submitted_at', 'available_at']],
   },
-} satisfies Record<string, TableDefinition>;
+} as const satisfies Record<string, TableDefinition>;
 
 export default schema;
 

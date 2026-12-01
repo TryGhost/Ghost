@@ -317,12 +317,14 @@ function prefixIndexColumns(knex: Knex, columns: string | string[], length: numb
  * @param columns - column(s) to add indexes for
  * @param [transaction] - connection object containing knex reference
  * @param [options.length] - MySQL only: create a prefix index of this many characters
+ * @param [options.indexName] - name for the index; knex derives one from the table
+ * and every column when omitted, which can overrun MySQL's 64-character limit
  */
 async function addIndex(
   tableName: string,
   columns: string | string[],
   transaction: Knex = db.knex,
-  options: { length?: number } = {},
+  options: { length?: number; indexName?: string } = {},
 ) {
   try {
     logging.info(`Adding index for '${columns}' in table '${tableName}'`);
@@ -331,10 +333,10 @@ async function addIndex(
       if (options.length && DatabaseInfo.isMySQL(transaction)) {
         table.index(
           prefixIndexColumns(transaction, columns, options.length),
-          defaultIndexName(tableName, columns),
+          options.indexName ?? defaultIndexName(tableName, columns),
         );
       } else {
-        table.index(columns);
+        table.index(columns, options.indexName);
       }
     });
   } catch (err) {
@@ -356,17 +358,19 @@ async function addIndex(
  * @param tableName - name of the table to remove indexes from
  * @param columns - column(s) to remove indexes for
  * @param [transaction] - connection object containing knex reference
+ * @param [indexName] - name the index was created with, if not the one knex derives
  */
 async function dropIndex(
   tableName: string,
   columns: string | string[],
   transaction: Knex = db.knex,
+  indexName?: string,
 ) {
   try {
     logging.info(`Dropping index for '${columns}' in table '${tableName}'`);
 
     return await transaction.schema.table(tableName, function (table) {
-      table.dropIndex(columns);
+      table.dropIndex(columns, indexName);
     });
   } catch (err) {
     if (errorCode(err) === 'SQLITE_ERROR') {

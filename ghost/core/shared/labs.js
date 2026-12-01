@@ -51,6 +51,7 @@ const PUBLIC_BETA_FEATURES = [
 const PRIVATE_FEATURES = [
   'automations',
   'automationsLeadMagnets',
+  'automationsSegments',
   'stripeAutomaticTax',
   'importMemberTier',
   'csvContentImporter',
@@ -69,7 +70,8 @@ const PRIVATE_FEATURES = [
   'editorLease',
   'commentsAnalytics',
   'oauthBridge',
-  'segmentEmails',
+  'memberSegments',
+  'settingsGroupedNav',
 ];
 
 module.exports.GA_KEYS = [...GA_FEATURES];

@@ -1,4 +1,5 @@
 import ObjectId from 'bson-objectid';
+import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
@@ -74,6 +75,7 @@ describe('database automations repository', function () {
     created_at: createdAt,
     updated_at: updatedAt,
     ready_at: readyAt,
+    priority: 10,
   });
 
   const useEmailClickFixture = () => {
@@ -796,6 +798,37 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('getMemberEnrollments', function () {
+    it('returns automation enrollments for the requested member', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automations = [createAutomation(), createAutomation(), createAutomation()];
+      automations[1].status = 'archived';
+      const automationIds = automations.map(({ id }) => id);
+      const memberId = ObjectId().toHexString();
+      const otherMemberId = ObjectId().toHexString();
+      const memberIds = [memberId, otherMemberId];
+      onTestFinished(async () => {
+        await knex('automation_runs').whereIn('automation_id', automationIds).delete();
+        await knex('automations').whereIn('id', automationIds).delete();
+        await knex('members').whereIn('id', memberIds).delete();
+      });
+      await knex('automations').insert(automations);
+      await knex('members').insert(memberIds.map(createMember));
+      await knex('automation_runs').insert([
+        createRun(automationIds[0], memberId),
+        createRun(automationIds[0], memberId),
+        createRun(automationIds[1], memberId),
+        createRun(automationIds[2], otherMemberId),
+      ]);
+
+      assert.deepEqual(
+        (await repository.getMemberEnrollments(knex, memberId)).sort(),
+        automationIds.slice(0, 2).sort(),
+      );
+      assert.deepEqual(await repository.getMemberEnrollments(knex, ObjectId().toHexString()), []);
+    });
+  });
+
   alphabeticalDescribe('getNumberOfAutomations', function () {
     it('returns the number of automations', async function () {
       const repository = createDatabaseAutomationsRepository2({ knex });
@@ -1042,6 +1075,7 @@ describe('database automations repository', function () {
           'created_at',
           'updated_at',
           'ready_at',
+          'priority',
         )
         .where('automation_run_id', runId)
         .orderBy('id');

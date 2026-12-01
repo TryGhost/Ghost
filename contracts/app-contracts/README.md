@@ -330,7 +330,9 @@ the root entry point exports them as well:
   `BRIDGE_ERROR_CODES` all of them;
 - the shapes Admin sends the page, `Theme`, `StartContext`, `ConnectMessage`
   and `FetchResponse`, with a guard for each (`isTheme`, `isStartContext`,
-  `isConnectMessage`, `isFetchResponse`).
+  `isConnectMessage`, `isFetchResponse`). The start context carries the
+  installation's approved `scopes`, so an app knows what Ghost will let it
+  call.
 
 The SDK checks what it sends and what Admin sends it with these, without zod.
 What Admin sends has no schema, because Admin builds it and never parses it;
@@ -342,10 +344,11 @@ sides read a path, a header or a refusal the same way.
 returns the URL to request, or the reason it refused. An app can only reach
 the routes in `ADMIN_API_ALLOWLIST`, and only the routes, includes and sorts
 its installation's approved scopes cover. Writes of posts, pages and tags are
-also checked for code injection and mobiledoc (`content.ts`). It all stands in
-for apps' own token until the server checks what an app does. The exact rules,
-and what the security review must look at, are in the header of
-`src/bridge/allowlist.ts` and in `src/bridge/resolve.ts`.
+also checked for code injection and mobiledoc (`content.ts`). The server also
+holds the app user token Admin sends the calls with to the approved scopes;
+these checks filter more finely than a scope. The exact rules, and what the
+security review must look at, are in the header of `src/bridge/allowlist.ts`
+and in `src/bridge/resolve.ts`.
 
 ```ts
 import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';

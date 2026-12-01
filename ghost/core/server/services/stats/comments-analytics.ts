@@ -7,7 +7,7 @@ import {
   localDateOf,
   resolveTimeZone,
   startOfLocalDay,
-} from '../../../kernel/clock';
+} from '../../../support/clock';
 const nql = require('@tryghost/nql');
 
 export type CommentsInterval = 'day' | 'week' | 'month';
@@ -83,8 +83,8 @@ const timezoneSchema = z
 // MAX_RANGE_DAYS before date_to
 const rangeSchema = z
   .object({
-    date_from: z.iso.date().optional(),
-    date_to: z.iso.date(),
+    date_from: z.iso.date({ abort: true }).optional(),
+    date_to: z.iso.date({ abort: true }),
     timezone: timezoneSchema,
   })
   .superRefine((options, context) => {

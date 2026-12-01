@@ -105,7 +105,11 @@ describe('automations service', function () {
         .find((call: sinon.SinonSpyCall) => call.args[0] === LabelAddedToMembersEvent);
       assert.ok(subscription);
 
-      const event = new LabelAddedToMembersEvent('label', ['member-1', 'member-2']);
+      const event = new LabelAddedToMembersEvent({
+        labelId: 'label',
+        memberIds: ['member-1', 'member-2'],
+        isBulk: false,
+      });
       await subscription.args[1](event);
 
       expect(notify).toHaveBeenCalledExactlyOnceWith({ eventName: 'label_added', ...event.data });

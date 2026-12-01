@@ -1,6 +1,6 @@
 /**
  * Apps screen selector strings, consumed by the admin screen helpers and the
- * e2e page objects. Source of truth: apps/admin/src/apps.
+ * e2e page objects. Source of truth: clients/admin/src/apps.
  */
 
 // testids
@@ -47,7 +47,6 @@ export const installButton = 'Install';
 export const approveChangesButton = 'Approve changes';
 export const tryAgainButton = 'Try again';
 export const okButton = 'OK';
-export const doneButton = 'Done';
 export const cancelButton = 'Cancel';
 export const uninstallButton = 'Uninstall';
 export const reviewChangesLink = 'Review changes';

@@ -1,9 +1,9 @@
-import type Stripe from 'stripe';
 import { COLLECTED_PARTS, portsOf, type CollectedPart } from '@tryghost/checkout';
 import type { Meter } from '../../lib/tracing/meter';
 import type { Span, Tracer } from '../../lib/tracing/tracer';
 import { SECTION_OF } from '../stripe-checkout-config/models';
-import type { CollectedPhone } from './services/checkout/completed-session';
+import type { StripeWallet } from './stripe-api-responses';
+import type { CollectedPhone } from './webhook/completed-session';
 import {
   CHECKOUT_PARTS,
   type CheckoutPart,
@@ -11,7 +11,7 @@ import {
   partName,
   type Refusal,
 } from './checkout-session-params';
-import { classifyFailure } from './webhook/failures';
+import { classifyFailure } from './failures';
 import type { IgnoreReason, WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what
@@ -197,9 +197,10 @@ export type CollectedPhoneOutcome = 'saved' | 'refused' | 'no_destination';
 
 /**
  * The wallet a buyer paid with, as Stripe names it, such as `apple_pay`: `none` for a card or
- * another method, and `unknown` when the checkout's subscription couldn't be found to tell.
+ * another method, and `unknown` when the checkout's subscription couldn't be found to tell. A
+ * wallet's name is counted as Stripe sends it, so a wallet Stripe adds is counted under its own.
  */
-export type CheckoutWallet = Stripe.PaymentMethod.Card.Wallet.Type | 'none' | 'unknown';
+export type CheckoutWallet = StripeWallet | 'none' | 'unknown';
 
 export type StripeTracking = ReturnType<typeof stripeTracking>;
 
@@ -320,6 +321,11 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * Stripe failed the request for a reason other than refusing that part. When no part is
      * `applied`, the failed request carried none of the publisher's checkout settings, so those
      * settings weren't the reason it failed.
+     *
+     * A failed session also records `result: failed`, a `reason` and an `owner`, the same as the
+     * `stripe.webhook` span, so the objective can leave out the failures only the publisher's
+     * Stripe account or the buyer can fix, such as an account Stripe hasn't activated for live
+     * payments, or a mistyped email address.
      */
     checkoutSession<Session>(
       parts: CheckoutSessionParts,
@@ -331,15 +337,17 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         for (const part of CHECKOUT_PARTS) {
           record(part, parts[part] ? 'applied' : 'none');
         }
-        return create({
-          refused(refusal) {
-            if (refusal.named) {
-              record(refusal.part, 'refused');
-            } else {
-              refusal.parts.forEach((part) => record(part, 'dropped'));
-            }
-          },
-        });
+        return recordingFailure(span, () =>
+          create({
+            refused(refusal) {
+              if (refusal.named) {
+                record(refusal.part, 'refused');
+              } else {
+                refusal.parts.forEach((part) => record(part, 'dropped'));
+              }
+            },
+          }),
+        );
       });
     },
 

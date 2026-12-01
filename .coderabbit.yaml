@@ -1,6 +1,37 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 reviews:
   profile: quiet
+  merge_risk_instructions: |
+    Critical risk:
+    - Concrete evidence of severe impact: exploitable security holes, data loss/corruption, a broad outage, or immediate harm to multiple customers' businesses through broken payments, broken post publishing, rendering or sending newsletters, member login. Touching these systems alone is High, not Critical.
+
+    High risk:
+    - Database migrations, schema, backfills, indexes, constraints, execution/rollback; consider locks and existing data.
+    - Tinybird queries, pipes, endpoints, datasources, ingestion, especially materialized views: query fixes may not repair historical data.
+    - Stripe, Mailgun, scheduler or other external interactions: webhooks, retries, idempotency, timeouts, execution order.
+    - Boot/shutdown, service initialization/dependencies, readiness, job startup, interrupted-work recovery.
+    - Authentication, sessions, staff permissions, paid/private content access.
+    - Who is charged, which members receive email, whether posts are published/sent.
+    - Email rendering: newsletter/automation templates, personalization, link rewriting, unsubscribe links, tracking pixels, HTML/plaintext, member-specific content/access. Reverting cannot correct sent emails.
+    - Large PRs combining multiple behavior changes across multiple domains or apps, especially coordinated deployment/rollback.
+    - Releases/deployment affecting published packages, CDN assets, production configuration or deployment gates.
+
+    Moderate risk:
+    - State-mutating queries, bulk updates/deletes, relation writes, transactions, locking order; consider concurrency and partial failure.
+    - Incidental loss/weakening of logging, Sentry, tracing, metrics or production observability.
+    - Read-only database queries, pagination or caching affecting results or large-site performance.
+    - Weakened regression tests, compatibility checks or CI gates without equivalent protection.
+
+    Low risk:
+    - Behavior-preserving JavaScript-to-TypeScript conversions and contained backend refactors: extraction, equivalent conditionals, deduplication.
+    - Internal renames; verified unused code/import removal, checking dynamic callers/exports.
+    - Test improvements, fixed clocks, seeded fixtures, isolation fixes preserving assertions/edge cases.
+    - Trivial frontend styling/copy (not email output); type corrections.
+
+    Minimal risk:
+    - No risk remains after review: e.g. docs/comment/formatting-only corrections without executable configuration or operational policy changes. Low examples can be Minimal when no residual risk remains; otherwise at least Low.
+
+    Changes that preserve behavior can be Low or Minimal even in High-risk areas. Verify that behavior is unchanged rather than relying on the PR description.
   request_changes_workflow: false
   review_details: true
   review_status: true
@@ -19,7 +50,7 @@ reviews:
       - dependabot[bot]
   path_filters:
     - '!**/dist/**'
-    - '!apps/**/build/**'
+    - '!clients/**/build/**'
     - '!ghost/**/build/**'
     - '!koenig/**/build/**'
     - '!packages/**/build/**'
@@ -165,7 +196,7 @@ reviews:
         copied runtime assets, ESM/NodeNext compatibility, and consumer-facing release
         impact. Respect ghostPackage migration/exempt metadata and public/browser/test-
         only exceptions. Do not repeat fields enforced by lint:packages or changeset CI.
-    - path: 'apps/{admin,activitypub,admin-x-framework,shade}/**/*.{ts,tsx}'
+    - path: 'clients/{admin,activitypub,admin-x-framework,shade}/**/*.{ts,tsx}'
       instructions: |
         Review Admin UI for existing Shade reuse, correct component layer, semantic
         tokens, and accessible interaction states. New UI that depends on backend
@@ -173,7 +204,7 @@ reviews:
         the not-yet-deployed backend case. Admin UI copy is not translated, so do not ask
         for translations. Do not apply these rules to independent public UMD apps. Do not
         repeat ESLint/Tailwind findings.
-    - path: 'apps/{portal,comments-ui,signup-form,sodo-search,announcement-bar}/**/*.{js,jsx,ts,tsx}'
+    - path: 'clients/{portal,comments-ui,signup-form,sodo-search,announcement-bar}/**/*.{js,jsx,ts,tsx}'
       instructions: |
         These are independent public UMD/CDN surfaces, not embedded Shade apps. Review
         backwards-compatible browser behaviour, bundle/runtime assumptions, accessible
@@ -254,13 +285,13 @@ knowledge_base:
       - files: 'docs/practices/database-migrations.md'
         applyTo: 'ghost/core/server/data/migrations/**,ghost/core/server/data/schema/**'
       - files: 'docs/practices/error-handling.md'
-        applyTo: 'ghost/core/server/**,apps/**/*.{js,jsx,ts,tsx}'
+        applyTo: 'ghost/core/server/**,clients/**/*.{js,jsx,ts,tsx}'
       - files: 'docs/practices/internationalization.md'
-        applyTo: 'apps/**/*.{js,jsx,ts,tsx},packages/i18n/**'
+        applyTo: 'clients/**/*.{js,jsx,ts,tsx},packages/i18n/**'
       - files: 'docs/contributing/testing.md'
         applyTo: '**/{test,tests}/**,**/*{.,-}{test,spec}.{js,jsx,ts,tsx}'
       - files: 'docs/codebase/monorepo-structure.md'
-        applyTo: 'package.json,pnpm-workspace.yaml,nx.json,apps/**,packages/**,contracts/**,ghost/**,koenig/**'
+        applyTo: 'package.json,pnpm-workspace.yaml,nx.json,clients/**,packages/**,contracts/**,ghost/**,koenig/**'
       - files: 'docs/codebase/configuration.md'
         applyTo: 'ghost/core/shared/config/**,ghost/config*.json*'
       - files: 'docs/codebase/internal-caching.md'
@@ -273,7 +304,7 @@ knowledge_base:
         applyTo: 'packages/**,contracts/**'
       - files: 'contracts/README.md'
         applyTo: 'contracts/**'
-      - files: 'apps/shade/AGENTS.md'
-        applyTo: 'apps/admin/**,apps/activitypub/**,apps/admin-x-framework/**,apps/shade/**'
+      - files: 'clients/shade/AGENTS.md'
+        applyTo: 'clients/admin/**,clients/activitypub/**,clients/admin-x-framework/**,clients/shade/**'
       - files: 'e2e/README.md,e2e/AGENTS.md'
         applyTo: 'e2e/**'

@@ -31,8 +31,17 @@ import {
   type FieldIdentity,
   type FieldSource,
 } from './queries';
-import { mintableKey } from './key';
+import type { FieldKey } from './key';
 import type { RequestContext } from '../../../lib/actor';
+import {
+  isSlug,
+  mintSlug,
+  numberedSlugs,
+  type Numbering,
+  type Slug,
+  slugSchema,
+  withRoomForNumber,
+} from '../../../lib/slug';
 import {
   DefinitionAdded,
   DefinitionDeleted,
@@ -43,7 +52,7 @@ import {
 } from './changes';
 import type { MetafieldsTracking } from './tracking';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
-import type { ResourceKind } from './resource';
+import type { Asking, ResourceKind } from './resource';
 
 const MAX_KEY_ITERATIONS = 1000;
 
@@ -52,13 +61,10 @@ const MAX_KEY_ITERATIONS = 1000;
 // object from JSON.parse. A key naming a member of Object.prototype reads back as
 // inherited rather than absent wherever one of those objects is indexed.
 //
-// Derived rather than listed, from the format a key may take rather than from how one
-// is minted: a caller can state a key instead of deriving it from a name, so what has
-// to be reserved is every prototype name a well-formed key could spell. The ones that
-// carry a capital cannot be spelled at all and need no reserving; `constructor` and
-// `__proto__` can.
-const RESERVED_KEYS = Object.getOwnPropertyNames(Object.prototype).filter(
-  (name) => KeySchema.safeParse(name).success,
+// Derived rather than listed, from the format of a key being written, minted or given: an
+// underscore slug. The only prototype name an underscore slug can spell is `constructor`.
+const RESERVED_KEYS = Object.getOwnPropertyNames(Object.prototype).filter((name) =>
+  isSlug(name, '_'),
 );
 
 const FieldAccess = z.object({ member: MemberAccessSchema });
@@ -93,11 +99,14 @@ function definitionInputs(maxLength: { name: number; key: number }) {
     .min(1, { message: 'Custom field name is required.' })
     .max(maxLength.name, { message: 'Custom field name is too long.' });
 
-  // A key as it is given, rather than derived from the name: one the fields table can store.
-  const key = z
+  // A key a caller gives with a new definition, rather than one derived from the name: an
+  // underscore slug, as a minted key is, that the fields table can store. Only a key written is
+  // held to the slug's format. A key that is read or addressed is held to `KeySchema`, which also
+  // accepts keys such as `a__b` that a field created before this rule can have.
+  const givenKey = z
     .string()
     .max(maxLength.key, { message: 'Custom field key is too long.' })
-    .pipe(KeySchema);
+    .pipe(slugSchema('_', 'A custom field key'));
 
   return {
     // A key is optional: without one, it is derived from the name. The type is checked with the
@@ -107,7 +116,7 @@ function definitionInputs(maxLength: { name: number; key: number }) {
     add: z
       .array(
         withTypedSettings(
-          { name, key: key.optional(), access: FieldAccess.optional() },
+          { name, key: givenKey.optional(), access: FieldAccess.optional() },
           WRITTEN_SETTINGS,
         ),
       )
@@ -126,14 +135,21 @@ function definitionInputs(maxLength: { name: number; key: number }) {
       key: z.optional(KeySchema),
       type: FieldTypeSchema.optional(),
     }),
-    // Leaves room for a `_<n>` suffix, with n up to MAX_KEY_ITERATIONS, so even the longest
-    // minted key fits the column.
-    maxKeyBase: maxLength.key - (String(MAX_KEY_ITERATIONS).length + 1),
+    // A minted key's base leaves room for a `_<n>` suffix, with n up to MAX_KEY_ITERATIONS, so
+    // even the longest minted key fits the column.
+    keyNumbering: {
+      separator: '_',
+      maxLength: maxLength.key,
+      lastNumber: MAX_KEY_ITERATIONS,
+    } satisfies Numbering<'_'>,
   };
 }
 
-/** The key a definition was given, or the base to mint one from when it was given none. */
-type KeyToTake = { given: Key } | { base: Key };
+/**
+ * The key a definition was given, or, when it was given none, the base to mint one from: its
+ * name minted. Both are underscore slugs, as every key written is.
+ */
+type KeyToTake = { given: Slug<'_'> } | { base: Slug<'_'> };
 
 /** A definition as it was before an edit, and as the edit left it. */
 export interface EditedDefinition {
@@ -184,7 +200,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
 
   async browse(
     options: { namespace: Namespace; filter?: string },
-    caller: R['Caller'],
+    caller: Asking<R>,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     // Whichever set comes back, it comes back in the publisher's order: filtering
@@ -225,7 +241,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
   async read(
     namespace: Namespace,
     key: Key,
-    caller: R['Caller'],
+    caller: Asking<R>,
     executor: Knex = this.knex,
   ): Promise<Definition> {
     const [field] = await this.list(
@@ -288,7 +304,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
         if (field.key !== undefined) {
           return { given: field.key };
         }
-        const base = mintableKey(field.name);
+        const base = mintSlug(field.name, '_');
         if (!base) {
           throw new errors.ValidationError({
             message: 'Custom field name must contain at least one usable character.',
@@ -309,7 +325,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
           // them rather than all sharing the end of the list.
           const firstSortOrder = await this.nextSortOrder(trx, namespace);
 
-          const keys: Key[] = [];
+          const keys: Slug<'_'>[] = [];
           for (const [index, field] of fields.entries()) {
             await this.assertNameAvailable(trx, namespace, field.name);
             const key = await this.takeKey(
@@ -371,7 +387,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
     db: Knex,
     field: {
       namespace: Namespace;
-      key: Key;
+      key: Slug<'_'>;
       name: string;
       typed: TypedSettings;
       memberAccess: MemberAccess;
@@ -509,7 +525,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
   }
 
   /** Read back a batch in the order its keys were created, not the table's order. */
-  private async readMany(db: Knex, namespace: Namespace, keys: Key[]): Promise<Definition[]> {
+  private async readMany(db: Knex, namespace: Namespace, keys: FieldKey[]): Promise<Definition[]> {
     const rows = await this.fields
       .table(db)
       .where('namespace', namespace)
@@ -537,7 +553,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
     namespace: Namespace,
     keyed: KeyToTake,
     context?: string,
-  ): Promise<Key> {
+  ): Promise<Slug<'_'>> {
     if ('base' in keyed) {
       return this.mintKey(db, namespace, keyed.base);
     }
@@ -559,26 +575,19 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
    * Reads the keys the namespace has already taken by that base, archived fields
    * included, so a key is never reused once minted.
    */
-  private async mintKey(db: Knex, namespace: Namespace, base: Key): Promise<Key> {
-    // Trimmed again after cutting, because the cut can land mid-separator and
-    // a key that ends in one is not a shape minting is allowed to produce. The
-    // base starts with an alphanumeric, so something always survives.
-    const safeBase = base.slice(0, this.inputs.maxKeyBase).replace(/_+$/, '');
-    const taken = new Set([
+  private async mintKey(db: Knex, namespace: Namespace, base: Slug<'_'>): Promise<Slug<'_'>> {
+    const { keyNumbering } = this.inputs;
+    const taken = new Set<string>([
       ...RESERVED_KEYS,
       ...(await this.fields
         .table(db)
         .where('namespace', namespace)
-        .where('key', 'like', `${safeBase}%`)
+        .where('key', 'like', `${withRoomForNumber(base, keyNumbering)}%`)
         .pluck('key')),
     ]);
-    if (!taken.has(safeBase)) {
-      return KeySchema.parse(safeBase);
-    }
-    for (let suffix = 2; suffix <= MAX_KEY_ITERATIONS; suffix += 1) {
-      const candidate = `${safeBase}_${suffix}`;
+    for (const candidate of numberedSlugs(base, keyNumbering)) {
       if (!taken.has(candidate)) {
-        return KeySchema.parse(candidate);
+        return candidate;
       }
     }
     throw new errors.ValidationError({

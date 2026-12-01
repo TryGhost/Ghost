@@ -9,7 +9,7 @@ export interface AppTokenInstallation {
   scopes: readonly string[];
 }
 
-/** A user token for an app, bound to the staff session it is issued in. */
+/** An app user token for an app session, bound to the staff session it was issued in. */
 export const appTokenRequestSchema = z.object({
   installationId: z.string(),
   userId: z.string(),
@@ -20,7 +20,7 @@ export const appTokenRequestSchema = z.object({
 
 export type AppTokenRequest = z.infer<typeof appTokenRequestSchema>;
 
-/** A user token, as issued. */
+/** An app user token issued at app session start or renewal. */
 export interface IssuedAppToken {
   accessToken: string;
   /** Seconds from when it was issued; never past the end of the staff session */
@@ -35,8 +35,8 @@ export type AppTokenRefusal = 'client_unavailable' | 'user_not_found' | 'session
 
 /**
  * Whether app tokens can be issued here. The legacy engine runs no OAuth provider. Under
- * Better Auth the provider is registered at boot, only when the `apps` flag is on and its
- * tables exist, so turning the flag on needs a restart.
+ * Better Auth the provider is registered at boot, only when the `apps` flag is on, so
+ * turning the flag on needs a restart.
  */
 export type AppTokensAvailability = 'ready' | 'legacy_engine' | 'needs_restart';
 
@@ -49,7 +49,7 @@ export interface ValidatedAppToken {
 }
 
 /**
- * App tokens, for Ghost's own code to keep clients for, issue and validate. Nothing here names
+ * App tokens, as the app installations service and the Admin API use them. Nothing here names
  * an OAuth client: which client a token belongs to stays inside the provider's plugin.
  */
 export interface AppTokens {
@@ -63,8 +63,8 @@ export interface AppTokens {
   reconcileClient(installation: AppTokenInstallation): Promise<void>;
   issue(request: AppTokenRequest): Promise<IssuedAppToken | { refused: AppTokenRefusal }>;
   /**
-   * Null unless the token is an active user token of an app's, issued in a staff session that
-   * still exists, is verified and hasn't expired
+   * Null unless the token is an active app user token, issued in a staff session that still
+   * exists, is verified and hasn't expired
    */
   validate(token: string): Promise<ValidatedAppToken | null>;
 }
