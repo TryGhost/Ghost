@@ -1,3 +1,4 @@
+import ShadeApp from '@/shade-app';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { Button } from '@/components/ui/button';
@@ -141,5 +142,35 @@ export const Plain: Story = {
     <SettingGroup className="max-w-3xl" variant="plain">
       <Values />
     </SettingGroup>
+  ),
+};
+
+export const MobileHeader: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'With admin7Mobile, descriptions span the full header width below 640px while the title and action share the first row. Desktop keeps its existing layout.',
+      },
+    },
+  },
+  render: () => (
+    <ShadeApp darkMode={false} admin7Mobile>
+      <SettingGroup className="max-w-sm">
+        <SettingGroupHeader>
+          <SettingGroupDetails>
+            <SettingGroupTitle>Custom fields</SettingGroupTitle>
+            <SettingGroupDescription>
+              Create and manage custom fields to store extra information about your members
+            </SettingGroupDescription>
+          </SettingGroupDetails>
+          <SettingGroupActions>
+            <Button size="sm" variant="ghost">
+              Add custom field
+            </Button>
+          </SettingGroupActions>
+        </SettingGroupHeader>
+      </SettingGroup>
+    </ShadeApp>
   ),
 };
