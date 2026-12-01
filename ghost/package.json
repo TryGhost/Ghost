@@ -36,6 +36,9 @@
     "nodemon.json",
     "tsconfig.json"
   ],
+  "imports": {
+    "#support/*": "@tryghost/support/*"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -136,6 +139,7 @@
     "@tryghost/security": "catalog:",
     "@tryghost/social-urls": "0.1.68",
     "@tryghost/string": "catalog:",
+    "@tryghost/support": "workspace:*",
     "@tryghost/tpl": "catalog:",
     "@tryghost/url-utils": "catalog:",
     "@tryghost/validator": "catalog:",

@@ -6,6 +6,7 @@ packages:
   - 'packages/**'
   - '!packages/_template'
   - 'contracts/*'
+  - 'framework/*'
   - 'tools/*'
   - 'tools/configs/*'
 

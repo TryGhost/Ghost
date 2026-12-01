@@ -6,7 +6,7 @@ const urlUtils = require('../../../../shared/url-utils').default;
 const adapterManager = require('../../../services/adapter-manager').default;
 const { isAllowedImageContent, isSvgExtension } = require('../../../lib/image/image-content');
 const { sanitizeSvgFile } = require('../../../lib/image/svg-sanitizer');
-const { promisePool } = require('../../../lib/promise-pool');
+const { promisePool } = require('#support/async');
 
 // Imports can hold thousands of images, so bound the number of open files
 const VALIDATION_CONCURRENCY = 10;

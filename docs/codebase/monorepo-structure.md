@@ -12,6 +12,7 @@ across the workspace dependency graph.
 | `koenig/`        | The Koenig editor and packages for storing, converting, and rendering content |
 | `packages/`      | Shared libraries, schemas, translations, test data, and adapter contracts     |
 | `contracts/`     | Packages that define the shape of data crossing a boundary                    |
+| `framework/`     | Application-independent framework code that Ghost builds on                   |
 | `tools/configs/` | Shared ESLint, TypeScript, Vite, and Vitest configuration                     |
 | `e2e/`           | Playwright tests for complete Admin and public-site journeys                  |
 | `docker/`        | Containers and supporting services for local development and CI               |
@@ -89,6 +90,12 @@ other replaceable services.
 boundary, such as member custom field types or the formats Ghost and installed
 apps exchange. Ghost Core may import them anywhere through their public entry
 points. See [`contracts/README.md`](../../contracts/README.md).
+
+`framework/` contains framework code that does not depend on Ghost application
+code. [`framework/support/`](../../framework/support/README.md) is code Ghost
+imports and uses directly through its `#support/*` import alias.
+[`framework/foundation/`](../../framework/foundation/README.md) is reserved for
+mechanisms that construct runtime dependencies for injection.
 
 Read [`packages/README.md`](../../packages/README.md) before adding or
 modernizing an internal package. New internal packages start from
