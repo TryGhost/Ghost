@@ -1,3 +1,4 @@
+import { required } from '../../../utils/assertions';
 import { render, fireEvent } from '@testing-library/react';
 import ActionButton from '../../../../src/components/common/action-button';
 
@@ -27,7 +28,7 @@ describe('ActionButton', () => {
   test('fires onClick', () => {
     const { buttonEl, mockOnClickFn } = setup();
 
-    fireEvent.click(buttonEl);
+    fireEvent.click(required(buttonEl));
     expect(mockOnClickFn).toHaveBeenCalled();
   });
 });
