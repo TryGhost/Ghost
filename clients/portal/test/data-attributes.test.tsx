@@ -1,4 +1,6 @@
 import { mockResponse } from './utils/mock-response';
+import { iframeDocument, requestBody, required } from './utils/assertions';
+import type { SiteFixture, MemberFixture, OfferFixture } from './utils/test-fixtures';
 import App from '../src/app';
 import {
   offer as FixtureOffer,
@@ -13,9 +15,15 @@ import { getOfferData } from '../src/utils/fixtures-generator';
 import { vi } from 'vitest';
 
 // Mock data
-function getMockData({ newsletterQuerySelectorResult = null } = {}) {
+function getMockData({
+  newsletterQuerySelectorResult = null,
+  loggedInMember,
+}: {
+  newsletterQuerySelectorResult?: { value: string }[] | null;
+  loggedInMember?: MemberFixture;
+} = {}) {
   const site = FixturesSite.singleTier.basic;
-  const member = null;
+  const member = loggedInMember ?? null;
 
   const errorEl = {
     innerText: '',
@@ -24,10 +32,11 @@ function getMockData({ newsletterQuerySelectorResult = null } = {}) {
   const submitHandler = () => {};
   const clickHandler = () => {};
 
+  const dataset: { membersForm: string; membersOtc?: string } = { membersForm: 'signup' };
   const form = {
     removeEventListener: vi.fn(),
     classList: { remove: vi.fn(), add: vi.fn() },
-    dataset: { membersForm: 'signup' },
+    dataset,
     addEventListener: vi.fn(),
   };
   vi.spyOn(form.classList, 'add');
@@ -49,7 +58,7 @@ function getMockData({ newsletterQuerySelectorResult = null } = {}) {
   const event = {
     preventDefault: () => {},
     target: {
-      querySelector: (elem) => {
+      querySelector: (elem: string) => {
         if (elem === 'input[data-members-email]') {
           return {
             value: 'jamie@example.com',
@@ -60,8 +69,9 @@ function getMockData({ newsletterQuerySelectorResult = null } = {}) {
             value: 'Jamie Larsen',
           };
         }
+        return undefined;
       },
-      querySelectorAll: (elem) => {
+      querySelectorAll: (elem: string) => {
         if (elem === 'input[data-members-label]') {
           return [
             {
@@ -76,6 +86,7 @@ function getMockData({ newsletterQuerySelectorResult = null } = {}) {
         ) {
           return newsletterQuerySelectorResult;
         }
+        return undefined;
       },
     },
   };
@@ -181,7 +192,13 @@ describe('Member Data attributes:', () => {
     test('allows free signup', async () => {
       const { event, form, errorEl, siteUrl, submitHandler } = getMockData();
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(window.fetch).toHaveBeenCalledTimes(2);
       const expectedBody = JSON.stringify({
@@ -219,10 +236,10 @@ describe('Member Data attributes:', () => {
       });
 
       // Capture the request body sent to the API
-      let capturedRequestBody;
+      let capturedRequestBody: { name: string } | undefined;
       vi.mocked(window.fetch).mockImplementation((url, options) => {
         if (String(url).includes('send-magic-link')) {
-          capturedRequestBody = JSON.parse(options.body);
+          capturedRequestBody = JSON.parse(requestBody(required(options)));
           return Promise.resolve(mockResponse({ ok: true, json: async () => ({ success: true }) }));
         }
         if (String(url).includes('integrity-token')) {
@@ -231,9 +248,15 @@ describe('Member Data attributes:', () => {
         return Promise.resolve(mockResponse({}));
       });
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
-      expect(capturedRequestBody.name).toBe('Jamie Larsen');
+      expect(capturedRequestBody?.name).toBe('Jamie Larsen');
     });
 
     test('requests OTC magic link and opens Portal when flagged with data-members-otc=true', async () => {
@@ -275,13 +298,20 @@ describe('Member Data attributes:', () => {
         return Promise.resolve(mockResponse({ ok: true }));
       });
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler, doAction });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+        doAction,
+      });
 
-      const magicLinkCall = window.fetch.mock.calls.find(([fetchUrl]) =>
-        fetchUrl.includes('send-magic-link'),
-      );
-      const requestBody = JSON.parse(magicLinkCall[1].body);
-      expect(requestBody.includeOTC).toBe(true);
+      const magicLinkCall = vi
+        .mocked(window.fetch)
+        .mock.calls.find(([fetchUrl]) => String(fetchUrl).includes('send-magic-link'));
+      const capturedBody = JSON.parse(requestBody(required(magicLinkCall)[1]));
+      expect(capturedBody.includeOTC).toBe(true);
       expect(doAction).toHaveBeenCalledWith('startSigninOTCFromCustomForm', {
         email: 'jamie@example.com',
         otcRef: 'otc_test_ref',
@@ -371,7 +401,7 @@ describe('Member Data attributes:', () => {
       );
       const expectedBody = {
         cadence: 'month',
-        tierId: paidTier.id,
+        tierId: required(paidTier).id,
         identity: 'session-identity',
         successUrl: 'https://portal.localhost/success',
         cancelUrl: 'https://portal.localhost/cancel',
@@ -401,8 +431,9 @@ describe('Member Data attributes:', () => {
     });
 
     test('allows free member upgrade via direct checkout', async () => {
-      let { event, errorEl, siteUrl, clickHandler, site, member, element } = getMockData();
-      member = FixtureMember.free;
+      const { event, errorEl, siteUrl, clickHandler, site, member, element } = getMockData({
+        loggedInMember: FixtureMember.free,
+      });
       const paidTier = site.products.find((p) => p.type === 'paid');
 
       await planClickHandler({ event, errorEl, siteUrl, clickHandler, site, member, el: element });
@@ -415,7 +446,7 @@ describe('Member Data attributes:', () => {
       );
       const expectedBody = {
         cadence: 'month',
-        tierId: paidTier.id,
+        tierId: required(paidTier).id,
         identity: 'session-identity',
         successUrl: 'https://portal.localhost/success',
         cancelUrl: 'https://portal.localhost/cancel',
@@ -460,8 +491,8 @@ describe('Member Data attributes:', () => {
 
       await planClickHandler({ event, errorEl, siteUrl, clickHandler, site, member, el: element });
 
-      const [, checkoutOptions] = window.fetch.mock.calls[1];
-      expect(JSON.parse(checkoutOptions.body)).not.toHaveProperty('tierId');
+      const [, checkoutOptions] = required(vi.mocked(window.fetch).mock.calls[1]);
+      expect(JSON.parse(requestBody(checkoutOptions))).not.toHaveProperty('tierId');
       expect(errorEl.innerText).toBe('Could not create Stripe checkout session');
       expect(element.addEventListener).toHaveBeenCalledWith('click', clickHandler);
     });
@@ -501,7 +532,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl });
 
       const button = document.querySelector('[data-members-manage-billing]');
-      button.click();
+      fireEvent.click(required(button));
 
       // Wait for promises to resolve
       await new Promise((resolve) => {
@@ -556,7 +587,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl });
 
       const button = document.querySelector('[data-members-manage-billing]');
-      button.click();
+      fireEvent.click(required(button));
 
       await new Promise((resolve) => {
         setTimeout(resolve, 0);
@@ -600,9 +631,9 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl });
 
       const button = document.querySelector('[data-members-manage-billing]');
-      button.click();
+      fireEvent.click(required(button));
 
-      expect(button.classList.contains('loading')).toBe(true);
+      expect(button?.classList.contains('loading')).toBe(true);
     });
 
     test('shows error and re-enables click handler on API failure', async () => {
@@ -639,17 +670,17 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl });
 
       const button = document.querySelector('[data-members-manage-billing]');
-      button.click();
+      fireEvent.click(required(button));
 
       await new Promise((resolve) => {
         setTimeout(resolve, 0);
       });
 
-      expect(button.classList.contains('error')).toBe(true);
-      expect(button.classList.contains('loading')).toBe(false);
+      expect(button?.classList.contains('error')).toBe(true);
+      expect(button?.classList.contains('loading')).toBe(false);
 
-      const errorEl = button.querySelector('[data-members-error]');
-      expect(errorEl.innerText).toBe('Could not create Stripe billing portal session');
+      const errorEl = button?.querySelector<HTMLElement>('[data-members-error]');
+      expect(errorEl?.innerText).toBe('Could not create Stripe billing portal session');
 
       consoleSpy.mockRestore();
     });
@@ -684,7 +715,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl });
 
       const button = document.querySelector('[data-members-manage-billing]');
-      button.click();
+      fireEvent.click(required(button));
 
       await new Promise((resolve) => {
         setTimeout(resolve, 0);
@@ -715,7 +746,13 @@ describe('Member Data attributes:', () => {
         ],
       });
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(window.fetch).toHaveBeenCalledTimes(2);
       const expectedBody = JSON.stringify({
@@ -747,7 +784,13 @@ describe('Member Data attributes:', () => {
         newsletterQuerySelectorResult: [],
       });
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(window.fetch).toHaveBeenCalledTimes(2);
       const expectedBody = JSON.stringify({
@@ -787,7 +830,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl, offers: [retentionOffer], doAction });
 
       const button = document.querySelector('[data-members-cancel-subscription]');
-      button.click();
+      fireEvent.click(required(button));
 
       expect(doAction).toHaveBeenCalledWith('openPopup', {
         page: 'accountPlan',
@@ -810,7 +853,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl, offers: [], doAction });
 
       const button = document.querySelector('[data-members-cancel-subscription]');
-      button.click();
+      fireEvent.click(required(button));
 
       await waitFor(() => {
         expect(window.fetch).toHaveBeenCalled();
@@ -834,7 +877,7 @@ describe('Member Data attributes:', () => {
       handleDataAttributes({ siteUrl, offers: [signupOffer], doAction });
 
       const button = document.querySelector('[data-members-cancel-subscription]');
-      button.click();
+      fireEvent.click(required(button));
 
       await waitFor(() => {
         expect(window.fetch).toHaveBeenCalled();
@@ -853,6 +896,13 @@ const setup = async ({
   waitForTrigger = true,
   offer = null,
   checkoutPlan = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  offer?: OfferFixture | null;
+  showPopup?: boolean;
+  waitForTrigger?: boolean;
+  checkoutPlan?: ReturnType<typeof setupGhostApi>['member']['checkoutPlan'] | null;
 }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
@@ -969,7 +1019,7 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
     });
@@ -987,10 +1037,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const loginTitle = within(popupFrame.contentDocument).queryByText(/sign in/i);
+      const loginTitle = within(iframeDocument(popupFrame)).queryByText(/sign in/i);
       expect(loginTitle).toBeInTheDocument();
     });
   });
@@ -1007,10 +1057,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const loginTitle = within(popupFrame.contentDocument).queryByText(/already a member/i);
+      const loginTitle = within(iframeDocument(popupFrame)).queryByText(/already a member/i);
       expect(loginTitle).toBeInTheDocument();
     });
   });
@@ -1021,7 +1071,7 @@ describe('Portal Data attributes:', () => {
       const paidTier = siteData.products.find((p) => p.type === 'paid');
 
       document.body.innerHTML = `
-                <div data-portal="signup/${paidTier.id}/monthly"> </div>
+                <div data-portal="signup/${required(paidTier).id}/monthly"> </div>
             `;
       let { popupFrame, triggerButtonFrame, ...utils } = await setup({
         site: FixturesSite.singleTier.basic,
@@ -1030,7 +1080,7 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
     });
@@ -1059,14 +1109,14 @@ describe('Portal Data attributes:', () => {
       await waitFor(() => {
         expect(portalElement).toHaveClass('gh-portal-close');
       });
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
 
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
       // The offer page renders only after the async site.offer() request resolves.
       await waitFor(() => {
         expect(
-          within(popupFrame.contentDocument).queryByText(FixtureOffer.display_title),
+          within(iframeDocument(popupFrame)).queryByText(FixtureOffer.display_title),
         ).toBeInTheDocument();
       });
       expect(ghostApi.member.checkoutPlan).not.toHaveBeenCalled();
@@ -1091,14 +1141,14 @@ describe('Portal Data attributes:', () => {
         expect(offerElement).toHaveClass('gh-portal-close');
       });
 
-      fireEvent.click(offerElement);
+      fireEvent.click(required(offerElement));
 
       await waitFor(() => {
         expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
       });
       const notificationFrame = await utils.findByTitle(/portal-notification/i);
       expect(
-        within(notificationFrame.contentDocument).queryByText(
+        within(iframeDocument(notificationFrame)).queryByText(
           /You already have an active subscription\./i,
         ),
       ).toBeInTheDocument();
@@ -1113,7 +1163,7 @@ describe('Portal Data attributes:', () => {
       });
 
       document.body.innerHTML = `
-                <button data-portal="signup/${paidTier.id}/monthly">Checkout</button>
+                <button data-portal="signup/${required(paidTier).id}/monthly">Checkout</button>
                 <button data-portal="offers/${FixtureOffer.id}">Offer</button>
             `;
 
@@ -1134,21 +1184,21 @@ describe('Portal Data attributes:', () => {
         expect(offerElement).toHaveClass('gh-portal-close');
       });
 
-      fireEvent.click(checkoutElement);
+      fireEvent.click(required(checkoutElement));
 
       popupFrame = await utils.findByTitle(/portal-popup/i);
       await waitFor(() => {
-        expect(within(popupFrame.contentDocument).queryByTestId('loaderIcon')).toBeInTheDocument();
+        expect(within(iframeDocument(popupFrame)).queryByTestId('loaderIcon')).toBeInTheDocument();
       });
 
-      fireEvent.click(offerElement);
+      fireEvent.click(required(offerElement));
 
       await waitFor(() => {
         expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
       });
       const notificationFrame = await utils.findByTitle(/portal-notification/i);
       expect(
-        within(notificationFrame.contentDocument).queryByText(
+        within(iframeDocument(notificationFrame)).queryByText(
           /You already have an active subscription\./i,
         ),
       ).toBeInTheDocument();
@@ -1169,10 +1219,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const shareTitle = within(popupFrame.contentDocument).queryByText(/^Share$/i);
+      const shareTitle = within(iframeDocument(popupFrame)).queryByText(/^Share$/i);
       expect(shareTitle).toBeInTheDocument();
     });
   });
@@ -1190,10 +1240,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountHomeTitle = within(popupFrame.contentDocument).queryByText(/your account/i);
+      const accountHomeTitle = within(iframeDocument(popupFrame)).queryByText(/your account/i);
       expect(accountHomeTitle).toBeInTheDocument();
     });
   });
@@ -1211,10 +1261,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountPlanTitle = within(popupFrame.contentDocument).queryByText(/choose a plan/i);
+      const accountPlanTitle = within(iframeDocument(popupFrame)).queryByText(/choose a plan/i);
       expect(accountPlanTitle).toBeInTheDocument();
     });
   });
@@ -1232,10 +1282,10 @@ describe('Portal Data attributes:', () => {
       expect(popupFrame).not.toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
       const portalElement = document.querySelector('[data-portal]');
-      fireEvent.click(portalElement);
+      fireEvent.click(required(portalElement));
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountProfileTitle = within(popupFrame.contentDocument).queryByText(
+      const accountProfileTitle = within(iframeDocument(popupFrame)).queryByText(
         /account settings/i,
       );
       expect(accountProfileTitle).toBeInTheDocument();
@@ -1251,7 +1301,13 @@ describe('Portal Data attributes:', () => {
         Promise.reject(new Error('Network error')),
       );
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(errorEl.innerText).toBe('There was an error sending the email, please try again');
       expect(form.classList.add).toHaveBeenCalledWith('error');
@@ -1265,7 +1321,13 @@ describe('Portal Data attributes:', () => {
         Promise.reject(new Error('Network error')),
       );
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(form.addEventListener).toHaveBeenCalledWith('submit', submitHandler);
       expect(form.classList.remove).toHaveBeenCalledWith('loading');
@@ -1276,7 +1338,13 @@ describe('Portal Data attributes:', () => {
 
       vi.mocked(window.fetch).mockResolvedValueOnce(new Response('', { status: 449 }));
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(errorEl.innerText).toBe('Unable to verify your request, please try again');
       expect(form.classList.add).toHaveBeenCalledWith('error');
@@ -1292,7 +1360,13 @@ describe('Portal Data attributes:', () => {
       );
 
       await expect(
-        formSubmitHandler({ event, form, errorEl: null, siteUrl, submitHandler }),
+        formSubmitHandler({
+          event,
+          form,
+          errorEl: null,
+          siteUrl,
+          submitHandler,
+        }),
       ).resolves.not.toThrow();
       expect(form.classList.add).toHaveBeenCalledWith('error');
       expect(window.fetch).toHaveBeenCalledTimes(1);
@@ -1316,7 +1390,13 @@ describe('Portal Data attributes:', () => {
           }),
         );
 
-      await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
+      await formSubmitHandler({
+        event,
+        form,
+        errorEl,
+        siteUrl,
+        submitHandler,
+      });
 
       expect(window.fetch).toHaveBeenCalledTimes(2);
       expect(form.classList.add).toHaveBeenCalledWith('error');
