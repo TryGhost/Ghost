@@ -1,9 +1,8 @@
 import errors from '@tryghost/errors';
 import { actionsMap, forRoles, type Permission } from './role-permissions';
 import { ANONYMOUS, type Principal, type RoleView, type UserView } from '../principal';
-import { authorize, noPermission, type Allowed } from '../policy/authorize';
+import { authorize, noPermission, scopeRefusal, type Allowed } from '../policy/authorize';
 import { capabilities, capabilityKey } from '../policy/capabilities';
-import { missingScope, scopesNeeded } from '../policy/scopes';
 import parseContext, { type ParsedContext } from './parse-context';
 
 const models = require('../../models');
@@ -173,9 +172,9 @@ class CanThisResultBuilder {
 
         return Promise.resolve(actors).then(function (loadedPermissions) {
           // Scopes cap the hooks as they will cap row rules; unscoped principals pass
-          const { scopes } = capabilities(principal);
-          if (missingScope(scopes, scopesNeeded(key, finerScope))) {
-            return Promise.reject(noPermission());
+          const refusal = scopeRefusal(principal, key, finerScope);
+          if (refusal) {
+            return Promise.reject(refusal);
           }
 
           // Offer a chance for the TargetModel to override the results

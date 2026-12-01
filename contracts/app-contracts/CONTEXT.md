@@ -228,6 +228,9 @@ _Avoid_: route, link, URL
 The bridge's `fetch`, which calls the Admin API on the app's behalf with the
 app user token from its session, acting for the signed-in staff user. It takes
 an Admin API path, never a URL.
+Ghost refuses an app with a 403 and a code of its own: `APP_SCOPE_REQUIRED`
+when the app wasn't approved for a scope the call needs, and `APP_NOT_ALLOWED`
+when no app may call the endpoint whatever its scopes.
 _Avoid_: proxy, API access, app token
 
 **Allowlist**:

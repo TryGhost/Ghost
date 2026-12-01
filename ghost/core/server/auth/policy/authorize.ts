@@ -1,7 +1,8 @@
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import type { Principal } from '../principal';
-import { capabilities, capabilityKey } from './capabilities';
+import { appOutOfScope } from './app-refusals';
+import { capabilities, capabilityKey, type Capability } from './capabilities';
 import { rowRules } from './rules';
 import { missingScope, scopesNeeded } from './scopes';
 
@@ -28,6 +29,24 @@ export function noPermission() {
 }
 
 /**
+ * The refusal of a key the principal's scopes don't allow. An app gets one of the refusals in
+ * `app-refusals.ts`, with a code of its own. Any other principal gets the generic refusal.
+ */
+export function outOfScope(principal: Principal, key: Capability) {
+  return principal.kind === 'app' ? appOutOfScope(key) : noPermission();
+}
+
+/**
+ * The refusal of a principal whose scopes don't allow `key`, or the route's finer scope when it
+ * has one, naming the first it lacks. `undefined` when the scopes allow both. The permission
+ * stage, the permission hooks and the early refusal of an app all use it, so they refuse alike.
+ */
+export function scopeRefusal(principal: Principal, key: Capability, finerScope?: string) {
+  const missing = missingScope(capabilities(principal).scopes, scopesNeeded(key, finerScope));
+  return missing === undefined ? undefined : outOfScope(principal, missing);
+}
+
+/**
  * Resolves when the principal may take the action, and throws otherwise. A
  * row rule for the type decides, and can narrow or widen the grant, but is
  * only reached when the scopes allow the key and the route's finer scope, if
@@ -43,11 +62,12 @@ export async function authorize(
     return {};
   }
 
-  const { granted, scopes } = capabilities(principal);
+  const { granted } = capabilities(principal);
   const key = capabilityKey(objectType, action);
 
-  if (missingScope(scopes, scopesNeeded(key, finerScope))) {
-    throw noPermission();
+  const refusal = scopeRefusal(principal, key, finerScope);
+  if (refusal) {
+    throw refusal;
   }
 
   if (Object.hasOwn(rowRules, objectType)) {

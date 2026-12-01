@@ -44,8 +44,11 @@ the `object_type:action` keys its roles grant and the keys its token or app
 scopes allow, and `authorize` checks one, then any row rule in
 `policy/rules/`, throwing when it is refused. `canThis` refuses a key the
 scopes lack, then passes the grant to the model `permissible` hooks as flags
-until each hook becomes a row rule. A principal of a kind the policy doesn't
-know is granted nothing and its scopes allow nothing.
+until each hook becomes a row rule. When either refuses an app for its
+scopes, the refusal is `403 APP_SCOPE_REQUIRED`, naming the scope the app
+lacks, or `403 APP_NOT_ALLOWED` for a key no scope names. Every other refusal
+is the generic one. A principal of a kind the policy doesn't know is granted
+nothing and its scopes allow nothing.
 
 Where one permission covers more than one capability, a finer scope splits
 the extra one out of it. `policy/scopes.ts` lists them: `post:read_stats` (how
