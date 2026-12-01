@@ -17,10 +17,12 @@ import { isRecord, type FetchMethod } from './rules.ts';
  *   scheduled post that already has a newsletter sends its email then, with no parameter.
  * - Staff emails: `GET /users/` returns every staff user's email, and so does every post's
  *   `authors`, which are full user records on the Admin API, with `status` and `last_seen`.
- *   Reading posts includes them, so every app with `post:browse` gets them.
+ *   The bridge names `authors` on every post and page request that names no `include`, one
+ *   that asks for some `fields` included, so a post comes with them unless the app names
+ *   includes without them.
  * - Filters: `filter` is passed to Ghost as it is, and can reach a post's related objects that
  *   `include` needs a scope for, such as `tags.visibility:internal` without `tag:browse`, or test
- *   guesses at `authors.email`. No filter reaches how a post performed.
+ *   guesses at `authors.email`.
  * - Content: a write can put HTML and script in a post or page, in a Lexical card or a caption
  *   for one, which Ghost serves on the site's own origin, and on Admin's where the two share
  *   one. Only code injection and a mobiledoc that isn't `null` are refused.
@@ -48,10 +50,13 @@ export function coverServerGaps(
 ): { refused: string } | { include?: string | undefined } {
   let include: string | undefined;
   for (const check of [
-    onlyKnownParameters,
+    emailOrHtmlSource,
+    rerenderOrConvert,
+    codeInjectionOrMobiledoc,
     postIncludes,
     newsletterIncludes,
-    codeInjectionOrMobiledoc,
+    bulkEdit,
+    copy,
   ]) {
     const outcome = check(request);
     if (typeof outcome === 'string') {
@@ -66,53 +71,28 @@ const POST_OR_PAGE_WRITE = ['POST /posts', 'POST /pages', 'PUT /posts/:id', 'PUT
 
 const where = ({ method, pathname }: AppRequest) => `${method} ${pathname}`;
 
-// What Ghost reads on a list of tags, tiers, newsletters or staff users, minus `debug`.
-const LIST = ['include', 'filter', 'fields', 'limit', 'order', 'page'];
-
-// The query parameters each route takes from an app: what Ghost reads there that apps need.
-const PARAMETERS: ReadonlyArray<[routes: readonly string[], parameters: readonly string[]]> = [
-  // Minus `debug` and `collection`
-  [
-    ['GET /posts', 'GET /pages', 'GET /search-index/posts', 'GET /search-index/pages'],
-    [...LIST, 'formats', 'absolute_urls'],
-  ],
-  [
-    ['GET /posts/:id', 'GET /posts/slug/:slug', 'GET /pages/:id', 'GET /pages/slug/:slug'],
-    ['include', 'fields', 'formats', 'absolute_urls'],
-  ],
-  // Minus `newsletter` and `email_segment`, which send the post as email, `source=html`, which
-  // turns HTML into the post's content as it is, and the rest of what only Admin's editor needs
-  [POST_OR_PAGE_WRITE, ['include', 'formats', 'save_revision']],
-  [['GET /tags', 'GET /search-index/tags', 'GET /tiers', 'GET /newsletters', 'GET /users'], LIST],
-  [
-    ['GET /tags/:id', 'GET /tags/slug/:slug'],
-    ['include', 'filter', 'fields'],
-  ],
-  [['POST /tags', 'PUT /tags/:id'], ['include']],
-  // A delete sends nothing and answers with nothing, and slug generation and the site's public
-  // details read nothing more
-  [
-    [
-      'DELETE /posts/:id',
-      'DELETE /pages/:id',
-      'DELETE /tags/:id',
-      'GET /slugs/:type/:name',
-      'GET /slugs/:type/:name/:id',
-      'GET /site',
-    ],
-    [],
-  ],
-];
-
-// Ghost reads query parameters apps shouldn't send, such as those that email a post. A request
-// may carry only those Ghost reads on its route that apps need, by exact name. The next change in
-// this issue refuses the parameters that do harm by name instead. BER-4140.
-function onlyKnownParameters(request: AppRequest) {
-  const known = PARAMETERS.find(([routes]) => isRoute(request, ...routes))?.[1] ?? [];
-  const unknown = [...request.query.keys()].find((name) => !known.includes(name));
-  return unknown === undefined
+/** Refuses a request that names any of these query parameters. */
+function refuseParameters(request: AppRequest, parameters: readonly string[]) {
+  const named = parameters.find((parameter) => request.query.has(parameter));
+  return named === undefined
     ? undefined
-    : `Apps can't use the ${unknown} parameter on ${where(request)}`;
+    : `Apps can't use the ${named} parameter on ${where(request)}`;
+}
+
+// A post or page write can send the post as email, or take HTML as its content as it is.
+// BER-4142.
+function emailOrHtmlSource(request: AppRequest) {
+  return isRoute(request, ...POST_OR_PAGE_WRITE)
+    ? refuseParameters(request, ['newsletter', 'email_segment', 'source'])
+    : undefined;
+}
+
+// A post or page write can re-render the post's HTML from its content, or convert a mobiledoc
+// post's stored content to Lexical, which can't be undone. BER-4142.
+function rerenderOrConvert(request: AppRequest) {
+  return isRoute(request, ...POST_OR_PAGE_WRITE)
+    ? refuseParameters(request, ['force_rerender', 'convert_to_lexical'])
+    : undefined;
 }
 
 // A post, page or tag write can set code injection, which Ghost outputs as it is on every page
@@ -167,10 +147,6 @@ function postIncludes(request: AppRequest) {
   if (isRoute(request, ...routes('pages'))) {
     return holdIncludesToScopes(request, POST_FIELD_SCOPES, DEFAULT_INCLUDES.pages);
   }
-  // Ghost reads no query on the search index, so the next change in this issue drops this
-  if (isRoute(request, 'GET /search-index/posts', 'GET /search-index/pages')) {
-    return holdIncludesToScopes(request, POST_FIELD_SCOPES);
-  }
   return undefined;
 }
 
@@ -179,6 +155,22 @@ function postIncludes(request: AppRequest) {
 function newsletterIncludes(request: AppRequest) {
   return isRoute(request, 'GET /newsletters')
     ? holdIncludesToScopes(request, { 'count.posts': null })
+    : undefined;
+}
+
+// Bulk edit of posts and pages writes to the database directly, without the checks a single
+// edit gets. BER-4142.
+function bulkEdit(request: AppRequest) {
+  return isRoute(request, 'PUT /posts/bulk', 'PUT /pages/bulk')
+    ? `Apps can't use ${where(request)}`
+    : undefined;
+}
+
+// Copying a post or page answers with the copy, so with everything the original holds, under
+// `post:add` alone, without `post:read`. BER-4141.
+function copy(request: AppRequest) {
+  return isRoute(request, 'POST /posts/:id/copy', 'POST /pages/:id/copy')
+    ? `Apps can't use ${where(request)}`
     : undefined;
 }
 
@@ -235,11 +227,13 @@ export function scopeForField(
  * name is refused, one it names needs its scope, and so does an `order` field it names.
  *
  * Given `defaultIncludes`, what Ghost includes when a request names nothing, a request that
- * names no `include` and no `fields` is sent with those of them the app may have, so what's
- * named is what the server acts on and its own defaults, which hold how a post performed, never
- * apply. Ghost leaves its defaults out when a request asks for some `fields`, so such a request
- * is left alone and isn't sent relations it never asked for. One of the defaults should need no
- * scope, so what's named is never empty, which Ghost would refuse.
+ * names no `include` is sent with those of them the app may have, so what's named is what the
+ * server acts on and its own defaults, which hold how a post performed, never apply. That goes
+ * for a request that asks for some `fields` too. Ghost adds no defaults to a read that does,
+ * but it honours `fields` only on a read, and only when it reads it as a list, so a write with
+ * `fields` gets its defaults; naming them whatever `fields` says is what keeps them off every
+ * request. A read that asks for some fields comes back with what's named as well. One of them
+ * should need no scope, so what's named is never empty, which Ghost would refuse.
  */
 function holdIncludesToScopes(
   request: AppRequest,
@@ -273,8 +267,7 @@ function holdIncludesToScopes(
       return needs(scope, `ordering by ${field}`);
     }
   }
-  const asksForFields = (query.get('fields') ?? '') !== '';
-  if (included.length > 0 || asksForFields || defaultIncludes.length === 0) {
+  if (included.length > 0 || defaultIncludes.length === 0) {
     return undefined;
   }
   const allowed = defaultIncludes.filter((relation) => {

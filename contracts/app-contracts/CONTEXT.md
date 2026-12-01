@@ -137,10 +137,10 @@ _Avoid_: permission list, scope list
 **App routes**:
 The reviewed list of the Admin API routes each scope opens to an app
 (`APP_ROUTES`). A test in Ghost holds it to the routes the server opens under
-each scope's key, naming the few the bridge doesn't send yet, so opening a
-route to apps is one edit here. The bridge sends only the routes it lists, and
-the site's public details, and only for an installation approved for the scope
-a route is listed under.
+each scope's key, in both directions, so opening a route to apps is one edit
+here. The bridge sends only the routes it lists, and the site's public
+details, and only for an installation approved for the scope a route is listed
+under.
 _Avoid_: allowlist, route table
 
 **Scopes field**:
@@ -246,15 +246,17 @@ _Avoid_: proxy, API access, app token
 Something Ghost's server doesn't check yet in an app's request, which the
 bridge refuses or rewrites meanwhile, with a plain check in `server-gaps.ts`
 that names the issue moving it to the server and is deleted when that lands.
-They are the query parameters each route takes, by exact name, which leave out
-those that email a post or take HTML as its content; the scopes a post's
-includes and sorts need; and code injection and mobiledoc in a post, page or
-tag write. A related object needs its own scope, and how a post performed
-needs `post:read_stats`; when an app names no `include` and no `fields` on a
-post or page request, the bridge names the includes it may have, as Ghost's
-defaults include how a post performed. Each check tells which route a request
-is for itself, and reads the query as a URL parser does. The checks are no list
-of what apps may call.
+They are the parameters that email a post or take HTML as its content, those
+that re-render a post or convert it to Lexical, code injection and mobiledoc
+in a post, page or tag write, the scopes a post's includes and sorts need,
+bulk edit of posts and pages, and copying a post or page. A related object
+needs its own scope, and how a post performed needs `post:read_stats`; when an
+app names no `include` on a post or page request, the bridge names the
+includes it may have, as Ghost's defaults include how a post performed. It
+does so whatever `fields` says, as Ghost honours `fields` only on a read, and
+only when it reads it as a list, so a write that sends it gets Ghost's
+defaults. Each check tells which route a request is for itself, and reads the
+query as a URL parser does. The checks are no list of what apps may call.
 _Avoid_: allowlist, blocklist, permissions
 
 **Feature name**:

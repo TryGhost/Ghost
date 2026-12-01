@@ -351,27 +351,28 @@ returns the URL to request, or the reason it refused. It sends only a route
 `APP_ROUTES` lists, under a scope the installation was approved for, and the
 site's public details. What the server doesn't check yet within such a route,
 it covers with plain checks in `src/bridge/server-gaps.ts`, each with the issue
-that moves it to the server: the query parameters each route takes, by exact
-name, which leave out those that email a post or take HTML as its content; the
-scopes a post's includes and sorts need; and code injection and mobiledoc in a
-write. When the server takes a check over, the check and its tests are
-deleted.
+that moves it to the server: the parameters that email a post or take HTML as
+its content, those that re-render a post or convert it to Lexical, code
+injection and mobiledoc in a write, the scopes a post's includes and sorts
+need, bulk edit of posts and pages, and copying a post or page. When the server
+takes a check over, the check and its tests are deleted.
 
 The checks read the query as a URL parser does, which isn't always how Ghost
 reads it, so an unusual spelling can get past them. They mark what the server
 must check, and the issue each names is what makes it safe before apps open to
 outside developers. The bridge sends the query as the app wrote it, except
-that on a post or page request that names no `include` and no `fields`, it
-names the includes the app may have, as Ghost's own defaults include how a
-post performed. Ghost adds no defaults to a request that asks for some
-`fields`, so the bridge leaves such a request alone.
+that on a post or page request that names no `include`, it names the includes
+the app may have, as Ghost's own defaults include how a post performed. It
+does so whatever `fields` says: Ghost honours `fields` only on a read, and only
+when it reads it as a list, so a write that sends it gets Ghost's defaults. A
+read that asks for some `fields` comes back with those fields and the
+relations the bridge named.
 
 Tests in Ghost keep this honest. Those in `ghost/test/unit/server/app-bridge/`
 hold the bridge to the server:
 
 - `routes.test.ts` holds `APP_ROUTES` to the routes Ghost opens under each
-  scope's key, naming the few the bridge doesn't send yet, and to how Ghost's
-  router reads a path.
+  scope's key, in both directions, and to how Ghost's router reads a path.
 - `fields.test.ts` holds the includes and sorts the bridge knows, and the
   includes it names by default, to Ghost's.
 

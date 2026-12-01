@@ -444,10 +444,10 @@ upload then never runs for an app request that can't succeed.
   app's scopes (`APP_ROUTES` in
   `contracts/app-contracts/src/bridge/app-routes.ts`), which
   `test/unit/server/app-bridge/routes.test.ts` holds to the routes the Admin
-  API mounts under each scope's key, naming the few it doesn't send yet, and
-  refuses or rewrites what the server doesn't check yet within them, with the
-  checks in `contracts/app-contracts/src/bridge/server-gaps.ts`, each deleted
-  when the server takes it over.
+  API mounts under each scope's key, in both directions, and refuses or
+  rewrites what the server doesn't check yet within them, with the checks in
+  `contracts/app-contracts/src/bridge/server-gaps.ts`, each deleted when the
+  server takes it over.
 - A route ending in a controller outside the pipeline, which has no permission
   stage and no name the allowlist could hold, refuses apps (403). That includes
   a route whose `http()` mounts a method the API doesn't have. To let an app
