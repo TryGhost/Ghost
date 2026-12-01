@@ -70,8 +70,6 @@ const messages = {
  */
 const inactiveStates = ['inactive', 'locked'];
 
-const allStates = activeStates.concat(inactiveStates);
-
 const User = ghostBookshelf.Model.extend(
   {
     tableName: 'users',
@@ -409,26 +407,6 @@ const User = ghostBookshelf.Model.extend(
 
     hasLoggedIn: function hasLoggedIn() {
       return Boolean(this.get('last_seen'));
-    },
-
-    enforcedFilters: function enforcedFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public
-        ? 'status:[' + allStates.join(',') + ']'
-        : null;
-    },
-
-    defaultFilters: function defaultFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public
-        ? null
-        : 'status:[' + allStates.join(',') + ']';
     },
   },
   {
