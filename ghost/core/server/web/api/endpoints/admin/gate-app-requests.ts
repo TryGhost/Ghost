@@ -1,0 +1,61 @@
+import { APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '@tryghost/app-contracts';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { appTokenAuthentication, appTokenOf } from '../../../../auth/app-token';
+import type { AuthenticatedRequest } from '../../../../auth/principal';
+import { appNotAllowed } from '../../../../auth/policy/app-refusals';
+import { scopeRefusal } from '../../../../auth/policy/authorize';
+import type { Capability } from '../../../../auth/policy/capabilities';
+
+const SCOPED_ROUTES = Object.entries(APP_ROUTES) as [Capability, readonly string[]][];
+
+/**
+ * The scope an app needs for a request: `null` for a route any app can call, and `undefined`
+ * for a route no app can call.
+ */
+function scopeFor(request: { method: string; pathname: string }) {
+  if (isRoute(request, ...UNSCOPED_APP_ROUTES)) {
+    return null;
+  }
+  return SCOPED_ROUTES.find(([, routes]) => isRoute(request, ...routes))?.[0];
+}
+
+export interface AppRequestGateDeps {
+  /** App token authentication. Absent on the `legacy` engine, which issues apps no tokens. */
+  authenticateAppToken?: RequestHandler;
+}
+
+/**
+ * The Admin API's gate for requests that carry an app token.
+ *
+ * Admin attaches an app token to every call an app makes. The gate lets an app call only the
+ * routes in the app contracts' `APP_ROUTES` and `UNSCOPED_APP_ROUTES`, and only with the scope
+ * each route is listed under. The gate refuses any other route before authenticating the
+ * token. A route that serves anyone, such as signing in, then never counts an app's request
+ * against the publisher's rate limits. The API pipeline's permission check runs after the gate,
+ * as for any request.
+ */
+export function createAppRequestGate({ authenticateAppToken }: AppRequestGateDeps): RequestHandler {
+  return function gateAppRequests(req: Request, res: Response, next: NextFunction) {
+    if (!appTokenOf(req.headers.authorization)) {
+      return next();
+    }
+    const scope = scopeFor({ method: req.method, pathname: req.path });
+    if (scope === undefined || !authenticateAppToken) {
+      return next(appNotAllowed());
+    }
+    authenticateAppToken(req, res, (err?: unknown) => {
+      if (err || scope === null) {
+        return next(err);
+      }
+      const { auth } = req as Request & AuthenticatedRequest;
+      return next(auth?.kind === 'app' ? scopeRefusal(auth, scope) : appNotAllowed());
+    });
+  };
+}
+
+// Chosen once at load, as in `auth/authenticate.ts`
+const isBetterAuth: boolean = require('../../../../auth').isBetterAuth;
+
+export const gateAppRequests = createAppRequestGate({
+  authenticateAppToken: isBetterAuth ? appTokenAuthentication() : undefined,
+});

@@ -19,7 +19,7 @@ import type { InstallationAccess } from '../services/app-installations';
  * the key check and the cookie. The scheme is case-insensitive; a valid token is
  * `Bearer ghost_app_…` with one space and nothing after it.
  */
-function appTokenOf(header: string | undefined): { token: string } | 'malformed' | null {
+export function appTokenOf(header: string | undefined): { token: string } | 'malformed' | null {
   const bearer = /^bearer\s+(.*)$/is.exec(header ?? '');
   if (!bearer || !bearer[1].trimStart().toLowerCase().startsWith(APP_TOKEN_PREFIX)) {
     return null;
@@ -44,9 +44,9 @@ function refused(message: string) {
 }
 
 /**
- * Admin API authentication for app tokens, ahead of the key check. It acts only on
- * `Authorization: Bearer ghost_app_…`; every other request passes untouched. A token that
- * is refused for any reason is an error here, never a fall back to the staff cookie.
+ * Admin API authentication for app tokens, which `gateAppRequests` runs ahead of every route.
+ * It acts only on `Authorization: Bearer ghost_app_…`; every other request passes untouched. A
+ * token that is refused for any reason is an error here, never a fall back to the staff cookie.
  *
  * The installation, the user and the staff session are read on every call, and the scopes
  * come from the installation's approved manifest, so a suspension, an uninstall or an
@@ -107,7 +107,7 @@ export function createAppTokenAuthentication(deps: AppTokenDeps): RequestHandler
 }
 
 /**
- * The middleware as the Admin API mounts it under the `better-auth` engine. Every dependency is
+ * The middleware as `gateAppRequests` runs it under the `better-auth` engine. Every dependency is
  * read per call: the app installations service and Better Auth are built by boot.
  */
 export function appTokenAuthentication(): RequestHandler {

@@ -8,6 +8,7 @@ const auth = require('../../../../auth');
 const express = require('../../../../../shared/express');
 const sentry = require('../../../../../shared/sentry');
 const routes = require('./routes');
+const { gateAppRequests } = require('./gate-app-requests');
 
 /**
  * @returns {import('express').Application}
@@ -20,6 +21,9 @@ module.exports = function setupApiApp() {
 
   // Admin API shouldn't be cached
   apiApp.use(shared.middleware.cacheControl('private'));
+
+  // Ahead of Better Auth and every route, so an app reaches only the routes listed for apps
+  apiApp.use(gateAppRequests);
 
   // Before body parsing: Better Auth's routes read the body with their own limit
   if (auth.isBetterAuth) {

@@ -49,7 +49,6 @@ const REFUSED_FOR_APPS = [
   'session.delete',
   'session.sendVerification',
   'session.verify',
-  'site.read',
   'slack.sendTest',
   'users.readStaffToken',
   'users.regenerateStaffToken',

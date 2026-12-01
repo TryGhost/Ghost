@@ -6,7 +6,7 @@ import {
   unlessKeyed,
 } from './resolve-principal';
 import session from './session';
-import { appTokenAuthentication, unlessAppToken } from './app-token';
+import { unlessAppToken } from './app-token';
 import { findActiveStaffUser } from './staff-users';
 import apiKeyAuth from './api-key';
 import * as members from './members';
@@ -55,9 +55,9 @@ function createBetterAuth(): Authenticate {
   });
 
   return {
-    // An app token authenticates on its own; the key check and the cookie never see it
+    // `gateAppRequests` authenticates an app's token before any route runs, so the key check
+    // and the staff session skip an app's request
     authenticateAdminApi: [
-      appTokenAuthentication(),
       unlessAppToken(apiKeyAuth.admin.authenticate),
       unlessAppToken(resolver.adminApi),
     ],

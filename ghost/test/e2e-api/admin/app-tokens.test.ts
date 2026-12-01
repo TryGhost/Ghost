@@ -239,18 +239,12 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     await agent.get('tags/').header('Authorization', bearer(token)).expectStatus(403);
   });
 
-  it('leaves an app on a router mounted behind authentication to the API pipeline’s check', async function () {
+  it('refuses an app on a router mounted behind authentication, as no route there is listed for apps', async function () {
     const id = await installation(['post:browse']);
     const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });
 
-    // No scope lets an app call these, so the API pipeline refuses them as APP_NOT_ALLOWED. The
-    // first checks its own permissions, and the second needs `member:browse`, which no scope names
     for (const [path, message, code] of [
-      [
-        'apps/installations/',
-        'Permission error, cannot list app_installations.',
-        'APP_NOT_ALLOWED',
-      ],
+      ['apps/installations/', 'Apps are not allowed to access this endpoint', 'APP_NOT_ALLOWED'],
       [
         'members/metafields/custom/favourite/values/',
         'Apps are not allowed to access this endpoint',
@@ -285,21 +279,21 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
   });
 
-  // The app's scopes allow the call, but the Editor's role doesn't
+  // The app's scopes allow the call, but the Contributor's role doesn't
   it('refuses a call the staff user’s role doesn’t allow with the generic refusal, without a code', async function () {
-    const editor = await knex()('users')
+    const contributor = await knex()('users')
       .join('roles_users', 'users.id', 'roles_users.user_id')
       .join('roles', 'roles.id', 'roles_users.role_id')
-      .where('roles.name', 'Editor')
+      .where('roles.name', 'Contributor')
       .first('users.id');
-    assert.ok(editor, 'the fixtures have no Editor');
-    const scopes = ['integration:browse', 'post:browse'];
+    assert.ok(contributor, 'the fixtures have no Contributor');
+    const scopes = ['newsletter:browse', 'post:browse'];
     const id = await installation(scopes);
-    const { token } = await tokenFor(id, { clientScopes: scopes, userId: editor.id });
+    const { token } = await tokenFor(id, { clientScopes: scopes, userId: contributor.id });
 
     await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
     const { body } = await agent
-      .get('integrations/')
+      .get('newsletters/')
       .header('Authorization', bearer(token))
       .expectStatus(403);
     assert.equal(body.errors[0].type, 'NoPermissionError');
@@ -394,30 +388,30 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
 
     it('holds the app to the user’s role from the next request once the user is demoted', async function () {
-      const scopes = ['post:browse', 'member:browse'];
+      const scopes = ['post:browse', 'newsletter:browse'];
       const id = await installation(scopes);
       const { token } = await tokenFor(id, { clientScopes: scopes, userId: administrator().id });
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(200);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(200);
 
       await ownerEdits({ roles: [{ id: await roleId('Contributor') }] });
 
-      // A Contributor may browse posts but not members, whatever the app's scopes
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(403);
+      // A Contributor may browse posts but not newsletters, whatever the app's scopes
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(403);
       await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
     });
 
     it('holds the app to the user’s role when the role changes with the session intact', async function () {
-      const scopes = ['post:browse', 'member:browse'];
+      const scopes = ['post:browse', 'newsletter:browse'];
       const id = await installation(scopes);
       const { token } = await tokenFor(id, { clientScopes: scopes, userId: administrator().id });
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(200);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(200);
 
       // Directly, so nothing else the API does on a role change refuses the token first
       await knex()('roles_users')
         .where({ user_id: administrator().id })
         .update({ role_id: await roleId('Contributor') });
 
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(403);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(403);
       await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
     });
 
@@ -666,16 +660,16 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
 
     it('lets an app with the scope through to the route', async function () {
-      const id = await installation(['member:add']);
-      const { token } = await tokenFor(id, { clientScopes: ['member:add'] });
+      const id = await installation(['post:add']);
+      const { token } = await tokenFor(id, { clientScopes: ['post:add'] });
 
-      // The upload's own check now answers
+      // The route's own validation answers
       const { body } = await agent
-        .post('members/upload/')
+        .post('posts/')
         .header('Authorization', bearer(token))
-        .attach('membersfile', notAnUpload('members/upload/'))
-        .expectStatus(415);
-      assert.equal(body.errors[0].type, 'UnsupportedMediaTypeError');
+        .body({})
+        .expectStatus(422);
+      assert.equal(body.errors[0].type, 'ValidationError');
     });
   });
 
