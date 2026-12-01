@@ -4,15 +4,15 @@ import { SERVER_GAPS, scopeForField } from '@tryghost/app-contracts/bridge';
 import { serializers } from '@tryghost/api-framework';
 
 // @ts-expect-error This module lacks type definitions.
-import postsInput from '../../../../../../core/server/api/endpoints/utils/serializers/input/posts';
+import postsInput from '../../../../core/server/api/endpoints/utils/serializers/input/posts';
 // @ts-expect-error This module lacks type definitions.
-import pagesInput from '../../../../../../core/server/api/endpoints/utils/serializers/input/pages';
+import pagesInput from '../../../../core/server/api/endpoints/utils/serializers/input/pages';
 // @ts-expect-error This module lacks type definitions.
-import posts from '../../../../../../core/server/api/endpoints/posts';
+import posts from '../../../../core/server/api/endpoints/posts';
 // @ts-expect-error This module lacks type definitions.
-import pages from '../../../../../../core/server/api/endpoints/pages';
+import pages from '../../../../core/server/api/endpoints/pages';
 // @ts-expect-error This module lacks type definitions.
-import models from '../../../../../../core/server/models';
+import models from '../../../../core/server/models';
 
 type Serializer = { browse(apiConfig: unknown, frame: unknown): void };
 type Controller = Record<string, { validation?: { options?: { include?: { values: string[] } } } }>;

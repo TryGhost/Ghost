@@ -3,7 +3,7 @@ import request from 'supertest';
 
 import { checkAdminApiRequest, readQuery } from '@tryghost/app-contracts/bridge';
 
-import { parseQueryBooleans } from '../../../../../../core/server/web/api/middleware/parse-query-booleans';
+import { parseQueryBooleans } from '../../../../core/server/web/api/middleware/parse-query-booleans';
 
 const ROOT = new URL('https://site.example/ghost/api/admin/');
 
@@ -13,7 +13,7 @@ const ROOT = new URL('https://site.example/ghost/api/admin/');
  * result (`web/api/endpoints/admin/app.js`). It answers with the query it read.
  */
 function queryEcho() {
-  const app = require('../../../../../../core/shared/express')('query echo');
+  const app = require('../../../../core/shared/express')('query echo');
   app.use(parseQueryBooleans);
   app.get('*', (req: { query: unknown }, res: { json(body: unknown): void }) =>
     res.json(req.query),

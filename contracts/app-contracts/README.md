@@ -383,10 +383,10 @@ post performed. Ghost adds no defaults to a request that asks for some
 
 Three tests in Ghost keep this honest:
 
-- `ghost/test/unit/server/web/api/admin/app-routes.test.ts` holds `APP_ROUTES`
+- `ghost/test/unit/server/app-bridge/routes.test.ts` holds `APP_ROUTES`
   to the routes Ghost opens under each scope's key, naming the few the bridge
   doesn't send yet, and to how Ghost's router matches a path.
-- `ghost/test/unit/server/web/api/admin/app-bridge-query.test.ts` shows every
+- `ghost/test/unit/server/app-bridge/query.test.ts` shows every
   spelling of a query is either refused by the bridge or read by the parser
   Ghost's Express apps are set up with as exactly the parameters the bridge
   held.

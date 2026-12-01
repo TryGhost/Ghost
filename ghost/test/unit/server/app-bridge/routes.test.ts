@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { APP_PERMISSION_KEYS, isAppPermissionKey } from '@tryghost/app-contracts';
 import { APP_ROUTES, checkAdminApiRequest, scopesOpening } from '@tryghost/app-contracts/bridge';
 
-import { adminApiRouter, adminApiRoutes, examplePath } from '../../../../../utils/admin-api-routes';
+import { adminApiRouter, adminApiRoutes, examplePath } from '../../../utils/admin-api-routes';
 
 const ROUTES: Record<string, Record<string, readonly string[]>> = APP_ROUTES;
 
