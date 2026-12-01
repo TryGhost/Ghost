@@ -23,17 +23,17 @@ export const EditRow: React.FC<EditRowProps> = ({
   onDeletionWarningOpenChange,
 }) => {
   const [name, setName] = useState(label.name);
-  const [deleteRequested, setDeleteRequested] = useState(false);
+  const [isDeletionRequested, setDeletionRequested] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [isChecking, setChecking] = useState(false);
   const handleError = useHandleError();
-  const lookup = useLabelAutomations({ labels: [label], enabled: deleteRequested });
+  const lookup = useLabelAutomations({ labels: [label], enabled: isDeletionRequested });
   const automations = lookup.matches.flatMap((match) => match.automations);
-  const blocked = deleteRequested && automations.length > 0;
-  const isBusy = isSaving || isDeleting || isChecking || (deleteRequested && lookup.isLoading);
+  const blocked = isDeletionRequested && !isChecking && automations.length > 0;
+  const isBusy = isSaving || isDeleting || isChecking || (isDeletionRequested && lookup.isLoading);
 
   // Keep the label picker open while its deletion warning is open.
   useEffect(() => {
@@ -46,24 +46,25 @@ export const EditRow: React.FC<EditRowProps> = ({
     inputRef.current?.select();
   }, []);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) {
       setError('Name is required');
       return;
     }
     setIsSaving(true);
-    onSave(label.id, name.trim())
-      .then(onCancel)
-      .catch((saveError: unknown) => {
-        setError(getErrorMessage(saveError, 'Failed to save label, please try again.'));
-        setIsSaving(false);
-      });
+    try {
+      await onSave(label.id, name.trim());
+      onCancel();
+    } catch (saveError) {
+      setError(getErrorMessage(saveError, 'Failed to save label, please try again.'));
+      setIsSaving(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleSave();
+      void handleSave();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (!isBusy) {
@@ -72,94 +73,34 @@ export const EditRow: React.FC<EditRowProps> = ({
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (isBusy || lookup.isError || automations.length > 0) {
       return;
     }
     setIsDeleting(true);
-    onDelete(label.id).catch(() => {
+    try {
+      await onDelete(label.id);
+    } catch {
       setIsDeleting(false);
-      setDeleteRequested(false);
-    });
+      setDeletionRequested(false);
+    }
   };
 
-  const requestDelete = () => {
+  const requestDelete = async () => {
     if (isBusy) {
       return;
     }
     setChecking(true);
-    setDeleteRequested(true);
-    lookup
-      .check()
-      .catch((checkError: unknown) => {
-        setDeleteRequested(false);
-        handleError(checkError);
-      })
-      .finally(() => setChecking(false));
+    setDeletionRequested(true);
+    try {
+      await lookup.check();
+    } catch (checkError) {
+      setDeletionRequested(false);
+      handleError(checkError);
+    } finally {
+      setChecking(false);
+    }
   };
-
-  let deleteControls: React.ReactNode;
-  if (deleteRequested && !blocked && !isChecking) {
-    deleteControls = (
-      <Inline className="text-sm" gap="xs">
-        <span className="flex-1 font-semibold">Delete label?</span>
-        <Button
-          className="h-6 px-2 text-xs"
-          disabled={isBusy}
-          size="sm"
-          variant="outline"
-          onClick={() => setDeleteRequested(false)}
-        >
-          Cancel
-        </Button>
-        <Button
-          className="h-6 px-2 text-xs"
-          disabled={isBusy}
-          loading={isDeleting || lookup.isLoading}
-          size="sm"
-          variant="destructive"
-          onClick={handleDelete}
-        >
-          Delete
-        </Button>
-      </Inline>
-    );
-  } else {
-    deleteControls = (
-      <Inline justify="between">
-        <Button
-          className="h-6 gap-1 px-1.5 text-xs text-destructive hover:bg-destructive/5 hover:text-destructive"
-          disabled={isBusy}
-          loading={isChecking}
-          size="sm"
-          variant="ghost"
-          onClick={requestDelete}
-        >
-          Delete
-        </Button>
-        <Inline gap="xs">
-          <Button
-            className="h-6 px-2 text-xs"
-            disabled={isBusy}
-            size="sm"
-            variant="outline"
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="h-6 px-2 text-xs"
-            disabled={isBusy}
-            loading={isSaving}
-            size="sm"
-            onClick={handleSave}
-          >
-            Save
-          </Button>
-        </Inline>
-      </Inline>
-    );
-  }
 
   return (
     <Stack className="pt-1 pb-2" gap="sm" data-edit-row>
@@ -177,7 +118,63 @@ export const EditRow: React.FC<EditRowProps> = ({
         onKeyDown={handleKeyDown}
       />
       {error && <span className="text-xs text-destructive">{error}</span>}
-      {deleteControls}
+      {isDeletionRequested && !blocked && !isChecking ? (
+        <Inline className="text-sm" gap="xs">
+          <span className="flex-1 font-semibold">Delete label?</span>
+          <Button
+            className="h-6 px-2 text-xs"
+            disabled={isBusy}
+            size="sm"
+            variant="outline"
+            onClick={() => setDeletionRequested(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="h-6 px-2 text-xs"
+            disabled={isBusy}
+            loading={isDeleting || lookup.isLoading}
+            size="sm"
+            variant="destructive"
+            onClick={() => void handleDelete()}
+          >
+            Delete
+          </Button>
+        </Inline>
+      ) : (
+        <Inline justify="between">
+          <Button
+            className="h-6 gap-1 px-1.5 text-xs text-destructive hover:bg-destructive/5 hover:text-destructive"
+            disabled={isBusy}
+            loading={isChecking}
+            size="sm"
+            variant="ghost"
+            onClick={() => void requestDelete()}
+          >
+            Delete
+          </Button>
+          <Inline gap="xs">
+            <Button
+              className="h-6 px-2 text-xs"
+              disabled={isBusy}
+              size="sm"
+              variant="outline"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="h-6 px-2 text-xs"
+              disabled={isBusy}
+              loading={isSaving}
+              size="sm"
+              onClick={() => void handleSave()}
+            >
+              Save
+            </Button>
+          </Inline>
+        </Inline>
+      )}
       <LabelDeletionWarning
         automations={automations}
         label={label}
@@ -188,7 +185,7 @@ export const EditRow: React.FC<EditRowProps> = ({
         }}
         onOpenChange={(open) => {
           if (!open) {
-            setDeleteRequested(false);
+            setDeletionRequested(false);
           }
         }}
       />

@@ -81,7 +81,7 @@ async function openFilter() {
 }
 
 describe('Label deletion automation guard', () => {
-  it('keeps the warning and focus while its trigger references refresh', async () => {
+  it('waits for deletion checks and keeps warning focus during background refreshes', async () => {
     const { m, active, activeDetail, remove } = setup();
     const { queryClient } = await openProfile(m.id);
     await editLabel('VIP');
@@ -102,6 +102,28 @@ describe('Label deletion automation guard', () => {
     }
     await checking;
     await expect.element(close).toHaveFocus();
+
+    await close.click();
+    const input = page.getByRole('textbox', { name: 'Label name', exact: true });
+    await expect.element(input).toHaveFocus();
+    const recheckResponse = deferred<Response>();
+    const recheck = fakeAdminEndpoint(
+      'GET',
+      `/automations/${active.id}/`,
+      () => recheckResponse.promise,
+    );
+    await requestDelete();
+    try {
+      await expect.poll(() => recheck.requests.length).toBe(1);
+      await expect.element(warning()).not.toBeInTheDocument();
+      await expect.element(button('Delete')).toBeDisabled();
+    } finally {
+      recheckResponse.resolve(HttpResponse.json({ automations: [activeDetail] }));
+    }
+    await expect.element(close).toBeVisible();
+    await close.click();
+    await expect.element(input).toBeEnabled();
+    await expect.element(input).toHaveFocus();
     expect(remove.requests).toHaveLength(0);
   });
 
