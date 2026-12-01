@@ -73,7 +73,8 @@ export default function usePinturaEditor({
         allowClose.current = false;
 
         trackEvent('Image Edit Button Clicked', {location: 'editor'});
-        if (image && isEnabled) {
+        const pintura = window.pintura;
+        if (image && isEnabled && pintura) {
             // add a timestamp to the image src to bypass cache
             // avoids cors issues with cached images
             const imageUrl = new URL(image);
@@ -82,7 +83,7 @@ export default function usePinturaEditor({
             }
 
             const imageSrc = imageUrl.href;
-            const editor = window.pintura!.openDefaultEditor({
+            const editor = pintura.openDefaultEditor({
                 src: imageSrc,
                 enableTransparencyGrid: true,
                 util: 'crop',
