@@ -7,7 +7,7 @@ import {
 } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { useRef, useState } from 'react';
-import { SegmentBuilderPopover } from './segment-builder';
+import { SegmentBuilderDialog } from './segment-builder';
 import { SegmentList } from './segment-list';
 import type { SegmentSuggestion } from './segment-suggestions';
 
@@ -19,7 +19,7 @@ interface SegmentPickerProps {
   disabled?: boolean;
   /** Segments the builder offers to start from. */
   suggestions?: SegmentSuggestion[];
-  /** Classes for the list and the builder, such as those a canvas needs. */
+  /** Classes for the list, such as those a canvas needs. */
   contentClassName?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: true;
@@ -38,6 +38,8 @@ export function SegmentPicker({
   const { data, isLoading, isError, refetch } = useBrowseSegments({ defaultErrorHandler: false });
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  // Each new segment starts from an empty builder.
+  const [builderKey, setBuilderKey] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const segments = data?.segments ?? [];
 
@@ -68,6 +70,7 @@ export function SegmentPicker({
             onNewSegment={() => {
               setOpen(false);
               setCreating(true);
+              setBuilderKey((key) => key + 1);
             }}
             onRetry={isError ? () => void refetch() : undefined}
             onSelect={(segment) => {
@@ -77,14 +80,16 @@ export function SegmentPicker({
           />
         </ComboboxContent>
       </Combobox>
-      <SegmentBuilderPopover
-        anchorRef={triggerRef}
-        className={contentClassName}
-        open={!disabled && creating}
-        suggestions={suggestions}
-        onCreated={(segment) => onChange(segment.id)}
-        onOpenChange={setCreating}
-      />
+      {builderKey > 0 && (
+        <SegmentBuilderDialog
+          key={builderKey}
+          open={!disabled && creating}
+          returnFocusRef={triggerRef}
+          suggestions={suggestions}
+          onCreated={(segment) => onChange(segment.id)}
+          onOpenChange={setCreating}
+        />
+      )}
     </>
   );
 }

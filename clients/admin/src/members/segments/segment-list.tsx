@@ -7,6 +7,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from '@tryghost/shade/components';
 import { Text } from '@tryghost/shade/primitives';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
@@ -29,7 +30,10 @@ interface SegmentListProps {
   onNewSegment: () => void;
 }
 
-/** A search, each segment with its member count, and a last row that starts a new one. */
+/**
+ * A search, each segment with its member count, and a last row that starts a new one. With no
+ * segments, there is nothing to search.
+ */
 export function SegmentList({
   segments,
   isLoading,
@@ -38,9 +42,12 @@ export function SegmentList({
   onSelect,
   onNewSegment,
 }: SegmentListProps) {
+  const isEmpty = segments.length === 0 && !isLoading && !onRetry;
+
   return (
-    <Command>
-      <CommandInput aria-label="Search segments" placeholder="Search segments..." />
+    // Without the search to focus, the list itself takes the keys.
+    <Command className="outline-hidden" tabIndex={isEmpty ? 0 : -1}>
+      {!isEmpty && <CommandInput aria-label="Search segments" placeholder="Search segments..." />}
       <CommandList>
         {segments.length > 0 && (
           <CommandGroup className="p-0">
@@ -58,20 +65,21 @@ export function SegmentList({
             Loading segments...
           </Text>
         )}
+        {isEmpty && (
+          <p className="px-2 py-1.5 text-(length:--text-control) text-muted-foreground">
+            No segments yet
+          </p>
+        )}
+        {(isEmpty || segments.length > 0) && <CommandSeparator className="-mx-1 my-1" />}
         <CommandGroup className="p-0" forceMount>
           {onRetry && (
             <CommandItem value="__retry-segments__" forceMount onSelect={onRetry}>
               Retry loading segments
             </CommandItem>
           )}
-          <CommandItem
-            className="font-semibold text-green"
-            value="__new-segment__"
-            forceMount
-            onSelect={onNewSegment}
-          >
-            <LucideIcon.Plus className="size-4" />
-            <span>New segment</span>
+          <CommandItem value="__new-segment__" forceMount onSelect={onNewSegment}>
+            <LucideIcon.Plus className="size-4 shrink-0" />
+            New segment
           </CommandItem>
         </CommandGroup>
       </CommandList>

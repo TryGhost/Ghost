@@ -659,26 +659,39 @@ describe('New automation', () => {
       name: 'Triggered when a member enters this segment:',
     });
     await picker.click();
+    await expect.element(page.getByText('No segments yet')).toBeVisible();
+    await expect
+      .element(page.getByRole('combobox', { name: 'Search segments' }))
+      .not.toBeInTheDocument();
     await page.getByRole('option', { name: 'New segment' }).click();
 
-    const builder = page.getByRole('dialog', { name: 'New segment' });
+    const builder = page.getByRole('dialog', { name: 'Create new segment' });
     const name = builder.getByRole('textbox', { name: 'Name', exact: true });
     await expect.element(builder).toBeVisible();
-    await expect.element(name).not.toBeInTheDocument();
-    await builder.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.element(name).toHaveValue('');
+    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
+    expect(members.requests.at(-1)?.filter).toBeFalsy();
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
     await expect
       .element(builder.getByText('Add a filter to choose who is in the segment'))
       .toBeVisible();
     expect(segmentWrites.requests).toHaveLength(0);
 
-    await builder.getByRole('button', { name: 'Active in the last 30 days' }).click();
-    await expect.element(builder.getByText('2 members match')).toBeVisible();
-    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
-    await expect.element(builder.getByText('andres@example.com')).toBeVisible();
+    const suggestions = builder.getByRole('group', { name: 'Suggested filters' });
+    await suggestions.getByRole('button', { name: 'New in the last 30 days' }).click();
+    await expect.element(name).toHaveValue('New in the last 30 days');
+    await expect.element(suggestions).not.toBeInTheDocument();
+    await builder.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.element(name).toHaveValue('');
+
+    await suggestions.getByRole('button', { name: 'Active in the last 30 days' }).click();
+    await expect.element(builder.getByText('Matching members')).toBeVisible();
+    await expect.element(builder.getByText('Andres Lebsack')).toBeVisible();
     expect(members.requests.at(-1)?.filter).toBe('last_seen_at:>=now-30d');
     await expect.element(name).toHaveValue('Active in the last 30 days');
     await name.fill('Active readers');
-    await builder.getByRole('button', { name: 'Save', exact: true }).click();
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
 
     await expect.element(builder).not.toBeInTheDocument();
     await expect.element(picker).toHaveTextContent('Active readers');

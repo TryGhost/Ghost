@@ -16,21 +16,27 @@ import { keepPreviousData } from '@tanstack/react-query';
 import {
   Avatar,
   Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  EmptyIndicator,
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   Input,
-  List,
-  ListItem,
-  ListItemContent,
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
   Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@tryghost/shade/components';
 import { type Filter, FilterBar } from '@tryghost/shade/patterns';
-import { Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { Inline, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { type RefObject, useId, useMemo, useState } from 'react';
 import { formatMemberName, memberAvatarProps } from '@/members/member-format';
@@ -84,21 +90,14 @@ const STATUS_LABELS: Record<Member['status'], string> = {
   gift: 'Gift',
 };
 
-function PreviewMessage({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <Stack align="center" className="py-8 text-center" gap="sm" justify="center">
-      {icon}
-      <Text size="sm" tone="secondary">
-        {children}
-      </Text>
-    </Stack>
-  );
-}
-
-/** The count of members the filter matches, and the first of them. */
-function MatchingMembersPreview({ filter }: { filter: string }) {
+/** The count of members the filter matches, and the newest of them. Without one, of all members. */
+function MembersPreview({ filter }: { filter?: string }) {
   const { data, isLoading } = useBrowseMembers({
-    searchParams: { filter, limit: String(PREVIEW_SIZE), order: 'created_at desc' },
+    searchParams: {
+      ...(filter ? { filter } : {}),
+      limit: String(PREVIEW_SIZE),
+      order: 'created_at desc',
+    },
     placeholderData: keepPreviousData,
     defaultErrorHandler: false,
   });
@@ -106,77 +105,85 @@ function MatchingMembersPreview({ filter }: { filter: string }) {
   const total = data?.meta?.pagination.total ?? members.length;
 
   return (
-    <Stack gap="sm">
-      <Text size="sm" tone="secondary">
-        {isLoading ? (
-          'Matching members'
-        ) : (
-          <>
-            <Text as="span" size="sm" weight="semibold">
-              {formatNumber(total)}
-            </Text>{' '}
-            {total === 1 ? 'member matches' : 'members match'}
-          </>
-        )}
-      </Text>
-      <div
-        className="max-h-44 overflow-y-auto rounded-md border border-border"
-        data-testid="segment-builder-preview"
-      >
-        {isLoading ? (
-          <Stack className="px-4 py-3" gap="md">
-            {Array.from({ length: 4 }, (_, index) => (
-              <Inline key={index} gap="md">
-                <Skeleton className="size-8 rounded-full" />
-                <Skeleton className="h-3 w-40" />
+    <div
+      className="flex min-h-40 grow basis-0 flex-col overflow-x-hidden overflow-y-auto border-b border-border"
+      data-testid="segment-builder-preview"
+    >
+      <Table className="table-fixed">
+        <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
+          <TableRow className="border-b-0" interactive={false}>
+            <TableHead className="pl-0" scope="col">
+              <Inline gap="sm">
+                <FieldLabel
+                  className="text-md! font-semibold tracking-normal text-foreground normal-case"
+                  asChild
+                >
+                  <span>{filter ? 'Matching members' : 'Members'}</span>
+                </FieldLabel>
+                {!isLoading && (
+                  <span className="font-mono text-[length:var(--text-control)] font-normal tracking-normal text-muted-foreground tabular-nums">
+                    {formatNumber(total)}
+                  </span>
+                )}
               </Inline>
+            </TableHead>
+            <TableHead className="w-28 pr-0" scope="col">
+              <span className="sr-only">Status</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading &&
+            Array.from({ length: 4 }, (_, index) => (
+              <TableRow key={index} className="border-b-0" interactive={false}>
+                <TableCell className="py-1.5 pl-0">
+                  <Inline gap="sm">
+                    <Skeleton className="size-8 rounded-full" />
+                    <Skeleton className="h-3 w-40" />
+                  </Inline>
+                </TableCell>
+                <TableCell className="py-1.5 pr-0">
+                  <Skeleton className="ml-auto h-3 w-12" />
+                </TableCell>
+              </TableRow>
             ))}
-          </Stack>
-        ) : members.length === 0 ? (
-          <PreviewMessage icon={<LucideIcon.Users className="size-5 text-muted-foreground" />}>
-            No members match these filters.
-          </PreviewMessage>
-        ) : (
-          // A row's highlight layer reaches 16px past it, so without the gutter the box scrolls
-          // sideways.
-          <List className="px-4">
-            {members.map((member) => (
-              <ListItem key={member.id} hover={false}>
-                <ListItemContent className="flex items-center gap-3 py-2">
+          {members.map((member) => (
+            <TableRow key={member.id} className="border-b-0" interactive={false}>
+              <TableCell className="py-1.5 pl-0">
+                <Inline gap="sm">
                   <Avatar
                     className="size-8 min-w-8"
                     {...memberAvatarProps(member)}
                     src={member.avatar_image}
                   />
-                  <Stack className="min-w-0 grow" gap="none">
-                    <Text as="span" className="truncate" size="sm" weight="medium">
-                      {formatMemberName(member)}
-                    </Text>
-                    {member.name && member.email && (
-                      <Text as="span" className="truncate" size="sm" tone="secondary">
-                        {member.email}
-                      </Text>
-                    )}
-                  </Stack>
-                  <Text as="span" className="shrink-0" size="sm" tone="secondary">
-                    {STATUS_LABELS[member.status]}
-                  </Text>
-                </ListItemContent>
-              </ListItem>
-            ))}
-            {total > members.length && (
-              <ListItem hover={false}>
-                <ListItemContent className="py-2">
-                  <Text as="span" size="sm" tone="secondary">
-                    and {formatNumber(total - members.length)} more
-                  </Text>
-                </ListItemContent>
-              </ListItem>
-            )}
-          </List>
-        )}
-      </div>
-    </Stack>
+                  <span className="min-w-0 truncate font-medium">{formatMemberName(member)}</span>
+                </Inline>
+              </TableCell>
+              <TableCell className="py-1.5 pr-0 text-right">
+                {STATUS_LABELS[member.status]}
+              </TableCell>
+            </TableRow>
+          ))}
+          {total > members.length && (
+            <TableRow className="border-b-0" interactive={false}>
+              <TableCell className="px-0" colSpan={2}>
+                <Text as="span" size="sm" tone="secondary">
+                  and {formatNumber(total - members.length)} more
+                </Text>
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      {!isLoading && members.length === 0 && (
+        <EmptyIndicator
+          className="grow"
+          title={filter ? 'No members match these filters' : 'No members yet'}
+        >
+          <LucideIcon.Users />
+        </EmptyIndicator>
+      )}
+    </div>
   );
 }
 
@@ -203,7 +210,6 @@ function useSegmentBuilder({ onCreated, onDone }: SegmentBuilderOptions) {
     conditions,
     draft,
     filterError,
-    hasFilters: conditions.filters.length > 0,
     hasError: Boolean(draft.error || filterError),
     isDirty: Boolean(draft.name) || conditions.filters.length > 0,
     save,
@@ -241,167 +247,163 @@ function SegmentBuilderForm({
 }: SegmentBuilderFormProps) {
   const suggestions = useNewSuggestions(offered);
   const nameId = useId();
-  const { conditions, draft, filterError, hasFilters, save } = builder;
-  // The name is asked for once there is a filter, or once a save finds it missing.
-  const showName = Boolean(conditions.filter) || Boolean(draft.error);
+  const filtersId = useId();
+  const { conditions, draft, filterError, save } = builder;
+  const hasFilters = conditions.filters.length > 0;
 
   return (
-    <FieldGroup className="gap-5">
-      {suggestions.length > 0 && !hasFilters && (
-        <SuggestionChips suggestions={suggestions} onPick={builder.pick} />
-      )}
-      <Field data-invalid={Boolean(filterError) || undefined}>
-        <FilterBar
-          className={cn('mt-0 transition-[padding] duration-200 ease-out', !hasFilters && 'p-1!')}
-        >
-          <MembersFilters
-            filters={conditions.filters}
-            multipleActiveSubscriptionsCount={0}
-            embedded
-            onFiltersChange={builder.setFilters}
-          />
-        </FilterBar>
-        {filterError && <FieldError>{filterError}</FieldError>}
+    <FieldGroup className="shrink-0 grow gap-6">
+      <Field data-invalid={Boolean(draft.error) || undefined}>
+        <FieldLabel className="text-md! font-semibold" htmlFor={nameId}>
+          Name
+        </FieldLabel>
+        <Input
+          aria-invalid={Boolean(draft.error) || undefined}
+          autoComplete="off"
+          id={nameId}
+          maxLength={MEMBER_VIEW_NAME_MAX_LENGTH}
+          value={draft.name}
+          onChange={(event) => draft.setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void save();
+            }
+          }}
+        />
+        {draft.error && <FieldError>{draft.error}</FieldError>}
       </Field>
-      {/* Each row opens downwards. Closed, it gives back the gap the group puts above it. */}
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,margin] duration-200 ease-out',
-          conditions.filter ? 'grid-rows-[1fr]' : '-mt-5 grid-rows-[0fr]',
-        )}
-      >
-        <div className="overflow-hidden">
-          {conditions.filter && <MatchingMembersPreview filter={conditions.filter} />}
-        </div>
-      </div>
-      <div
-        className={cn(
-          'grid transition-[grid-template-rows,margin] duration-200 ease-out',
-          showName ? 'grid-rows-[1fr]' : '-mt-5 grid-rows-[0fr]',
-        )}
-      >
-        <div className="-m-1 overflow-hidden p-1">
-          {/* Padded so the closing row doesn't clip the field's focus ring. */}
-          {showName && (
-            <Field data-invalid={Boolean(draft.error) || undefined}>
-              <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-              <Input
-                aria-invalid={Boolean(draft.error) || undefined}
-                autoComplete="off"
-                id={nameId}
-                maxLength={MEMBER_VIEW_NAME_MAX_LENGTH}
-                placeholder="Enter segment name"
-                value={draft.name}
-                onChange={(event) => draft.setName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void save();
+      <Field aria-labelledby={filtersId} data-invalid={Boolean(filterError) || undefined}>
+        <FieldLabel className="text-md! font-semibold" id={filtersId}>
+          Who to include
+        </FieldLabel>
+        <div>
+          <Inline
+            className={cn(
+              'relative',
+              // Padded so the scrolling row doesn't clip a focused button's ring.
+              !hasFilters &&
+                '-m-1 [scrollbar-width:none] overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden',
+            )}
+            gap={hasFilters ? 'none' : 'sm'}
+          >
+            {suggestions.length > 0 && (
+              <div
+                ref={(element) => {
+                  if (element) {
+                    element.inert = hasFilters;
                   }
                 }}
+                aria-hidden={hasFilters}
+                className={cn(
+                  'shrink-0 transition-opacity duration-200 ease-out motion-reduce:transition-none',
+                  hasFilters &&
+                    'pointer-events-none absolute inset-y-0 left-0 max-w-full overflow-hidden opacity-0',
+                )}
+              >
+                <SuggestionChips suggestions={suggestions} onPick={builder.pick} />
+              </div>
+            )}
+            {/* One bar throughout, so the filters keep their place as the first is added. */}
+            <FilterBar
+              className={cn(
+                'mt-0 transition-[padding,background-color] duration-200 ease-out motion-reduce:transition-none',
+                !hasFilters && 'w-auto shrink-0 bg-transparent p-0',
+              )}
+            >
+              <MembersFilters
+                addFilterLabel={suggestions.length > 0 ? 'More filters' : 'Add filter'}
+                filters={conditions.filters}
+                multipleActiveSubscriptionsCount={0}
+                clearable
+                embedded
+                onFiltersChange={builder.setFilters}
               />
-              {draft.error && <FieldError>{draft.error}</FieldError>}
-            </Field>
-          )}
+            </FilterBar>
+          </Inline>
         </div>
-      </div>
+        {filterError && <FieldError>{filterError}</FieldError>}
+      </Field>
+      <MembersPreview filter={conditions.filter} />
     </FieldGroup>
   );
 }
 
-interface SegmentBuilderActionsProps {
-  builder: SegmentBuilder;
-  onCancel: () => void;
-}
-
-function SegmentBuilderActions({ builder, onCancel }: SegmentBuilderActionsProps) {
-  const { draft, hasError, save } = builder;
-
-  return (
-    <Inline gap="sm" justify="end">
-      <Button disabled={draft.isPending} size="sm" variant="outline" onClick={onCancel}>
-        Cancel
-      </Button>
-      <Button
-        disabled={draft.isPending}
-        size="sm"
-        variant={hasError ? 'destructive' : 'default'}
-        onClick={() => void save()}
-      >
-        {draft.isPending ? 'Saving…' : hasError ? 'Retry' : 'Save'}
-      </Button>
-    </Inline>
-  );
-}
-
-interface SegmentBuilderPopoverProps {
+interface SegmentBuilderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What the popover hangs from, and what has focus once it closes. */
-  anchorRef: RefObject<HTMLElement>;
-  className?: string;
+  /** What has focus once the dialog closes. */
+  returnFocusRef: RefObject<HTMLElement>;
   /** Segments to start from, offered while there is no filter. */
   suggestions?: SegmentSuggestion[];
   onCreated?: (segment: Segment) => void;
-}
-
-function SegmentBuilderPopoverContent({
-  anchorRef,
-  className,
-  onOpenChange,
-  suggestions,
-  onCreated,
-}: Omit<SegmentBuilderPopoverProps, 'open'>) {
-  const builder = useSegmentBuilder({ onCreated, onDone: () => onOpenChange(false) });
-  // A click outside or Escape would throw the segment away. Cancel is the one way to do that.
-  const keepOpen = builder.isDirty || builder.draft.isPending;
-
-  return (
-    <PopoverContent
-      aria-label="New segment"
-      className={cn(
-        'max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-32px)] overflow-y-auto transition-[width] duration-200 ease-out',
-        builder.hasFilters ? 'w-[600px]' : 'w-[360px]',
-        className,
-      )}
-      collisionPadding={16}
-      data-testid="segment-builder-popover"
-      sideOffset={8}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        anchorRef.current?.focus();
-      }}
-      onEscapeKeyDown={(event) => {
-        if (keepOpen) {
-          event.preventDefault();
-        }
-      }}
-      // Opened as a picker closes, which hands focus back to its own button.
-      onFocusOutside={(event) => event.preventDefault()}
-      onPointerDownOutside={(event) => {
-        if (keepOpen) {
-          event.preventDefault();
-        }
-      }}
-    >
-      <Stack gap="lg">
-        <SegmentBuilderForm builder={builder} suggestions={suggestions} />
-        <SegmentBuilderActions builder={builder} onCancel={() => onOpenChange(false)} />
-      </Stack>
-    </PopoverContent>
-  );
 }
 
 /**
  * Where a segment is made away from the members screen: its filters, the members they match, and
  * its name.
  */
-export function SegmentBuilderPopover({ open, anchorRef, ...props }: SegmentBuilderPopoverProps) {
+export function SegmentBuilderDialog({
+  open,
+  onOpenChange,
+  returnFocusRef,
+  suggestions,
+  onCreated,
+}: SegmentBuilderDialogProps) {
+  const builder = useSegmentBuilder({ onCreated, onDone: () => onOpenChange(false) });
+  const { draft, hasError, save } = builder;
+  // A click outside or Escape would throw the segment away. Cancel is the one way to do that.
+  const keepOpen = builder.isDirty || draft.isPending;
+
   return (
-    // Modal, so it can't be scrolled away from the control it belongs to.
-    <Popover open={open} modal onOpenChange={props.onOpenChange}>
-      <PopoverAnchor virtualRef={anchorRef} />
-      {open && <SegmentBuilderPopoverContent anchorRef={anchorRef} {...props} />}
-    </Popover>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex h-[84vh] max-h-[calc(100vh-16vmin)] flex-col"
+        data-testid="segment-builder-dialog"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (keepOpen) {
+            event.preventDefault();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (keepOpen) {
+            event.preventDefault();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          // The dialog itself, rather than the first suggestion.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        // The filter menu opens outside the dialog, whose scroll lock would block its scrolling.
+        onTouchMove={(event) => event.stopPropagation()}
+        onWheel={(event) => event.stopPropagation()}
+      >
+        <DialogHeader>
+          <DialogTitle>Create new segment</DialogTitle>
+        </DialogHeader>
+        {/* Padded so scrolling doesn't clip a focused control's ring. */}
+        <div className="-mx-6 -my-1 flex min-h-0 grow flex-col overflow-y-auto px-6 py-1">
+          <SegmentBuilderForm builder={builder} suggestions={suggestions} />
+        </div>
+        <DialogFooter>
+          <Button disabled={draft.isPending} variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={draft.isPending}
+            variant={hasError ? 'destructive' : 'default'}
+            onClick={() => void save()}
+          >
+            {draft.isPending ? 'Creating…' : hasError ? 'Retry' : 'Create'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

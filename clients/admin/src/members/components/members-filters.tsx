@@ -3,8 +3,9 @@ import { METAFIELDS_FIELD_PREFIX } from '@/members/member-fields';
 import { keyBelow } from '@/shared/filters';
 import ManageViewPopover from './manage-view-popover';
 import React, { useCallback, useMemo } from 'react';
+import { Button } from '@tryghost/shade/components';
 import { type Filter, FilterBar, Filters } from '@tryghost/shade/patterns';
-import { cn } from '@tryghost/shade/utils';
+import { LucideIcon, cn } from '@tryghost/shade/utils';
 import {
   buildOfferOptions,
   fromOfferFilterDisplayValues,
@@ -43,6 +44,10 @@ interface MembersFiltersProps {
   activeView?: Segment | null;
   /** Inside another control: no keyboard shortcut, and no page actions. */
   embedded?: boolean;
+  /** Names the trigger while there is no filter. */
+  addFilterLabel?: string;
+  /** Shows Clear while embedded. */
+  clearable?: boolean;
 }
 
 const EMPTY_OFFERS: typeof buildOfferOptions extends (offers: infer T) => unknown ? T : never = [];
@@ -95,6 +100,8 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   savedViews = [],
   activeView,
   embedded = false,
+  addFilterLabel,
+  clearable = false,
 }) => {
   const { data: offersData } = useBrowseOffers({});
   const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
@@ -210,17 +217,34 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
     </FilterBar.Actions>
   ) : undefined;
 
+  const clearOnly = (
+    <FilterBar.Actions>
+      <FilterBar.Action type="button" variant="ghost" onClick={() => onFiltersChange([])}>
+        Clear
+      </FilterBar.Action>
+    </FilterBar.Actions>
+  );
+
   return (
     <Filters
-      addButton={<Filters.Trigger />}
+      addButton={
+        addFilterLabel && !hasFilters ? (
+          <Button data-slot="filters-add" size="sm" type="button" variant="outline">
+            <LucideIcon.ListFilter />
+            {addFilterLabel}
+          </Button>
+        ) : (
+          <Filters.Trigger />
+        )
+      }
       barContainer={mobileBarContainer}
       className={
         mobile || embedded
-          ? undefined
+          ? cn(clearable && '[&>button]:order-last')
           : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
       }
 
-      clearButton={clearAndSaveButtons}
+      clearButton={clearable ? clearOnly : clearAndSaveButtons}
       fields={filterFields}
       filters={displayFilters}
       inlineActions={
@@ -236,7 +260,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
       keyboardShortcut={embedded ? undefined : 'f'}
       popoverAlign="start"
       popoverContentClassName="z-[80] w-[280px] [&_[data-slot=command-list]]:max-h-[450px]"
-      showClearButton={hasFilters && !embedded}
+      showClearButton={hasFilters && (!embedded || clearable)}
       allowMultiple
       showSearchInput
       onChange={handleFiltersChange}
