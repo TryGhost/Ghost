@@ -305,6 +305,10 @@
     - media-card-visibility-rendering
     - revert-partial-card-visibility
     - typed-card-visibility
+"@tryghost/kg-default-nodes@2.4.1":
+  dir: koenig/kg-default-nodes
+  intents:
+    - typed-shared-leaf-hooks
 "@tryghost/kg-default-transforms@1.3.10":
   dir: koenig/kg-default-transforms
   intents:
@@ -638,6 +642,14 @@
     - media-card-visibility
     - media-card-visibility-rendering
     - wet-pigs-rule
+"@tryghost/koenig-lexical@2.5.0":
+  dir: koenig/koenig-lexical
+  intents:
+    - cta-card-headings
+    - empty-heading-paste
+    - heading-start-paste
+    - safari-toolbar-tooltip-stuck
+    - wide-card-panel-centring
 "@tryghost/metafield-types@0.1.1":
   dir: packages/metafield-types
   intents:
@@ -690,6 +702,10 @@
     - phone-flag-removed
     - phone-refusals-by-country
     - text-leaf-format
+"@tryghost/metafield-types@0.7.0":
+  dir: contracts/metafield-types
+  intents:
+    - phone-field-type-released
 ghost-storage-base@3.0.0:
   dir: packages/adapters/storage-base
   intents:
