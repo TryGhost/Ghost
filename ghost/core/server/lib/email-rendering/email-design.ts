@@ -1,74 +1,35 @@
-// @ts-check
-const { textColorForBackgroundColor } = require('@tryghost/color-utils');
+import { textColorForBackgroundColor } from '@tryghost/color-utils';
 
 const DEFAULT_ACCENT_COLOR = '#15212A';
 const DEFAULT_DIVIDER_COLOR = '#e0e7eb';
 const VALID_HEX_REGEX = /^#([0-9a-f]{3}){1,2}$/i;
 
-/**
- * @param {unknown} value
- * @returns {value is string}
- */
-const isValidHexColor = (value) => typeof value === 'string' && VALID_HEX_REGEX.test(value);
+const isValidHexColor = (value: unknown): value is string =>
+  typeof value === 'string' && VALID_HEX_REGEX.test(value);
 
-/**
- * @param {unknown} value
- * @param {string} fallback
- * @returns {string}
- */
-const getHexColor = (value, fallback) => (isValidHexColor(value) ? value : fallback);
+const getHexColor = (value: unknown, fallback: string): string =>
+  isValidHexColor(value) ? value : fallback;
 
-/**
- * @param {string} color
- * @returns {boolean}
- */
-const isDark = (color) => textColorForBackgroundColor(color).hex().toLowerCase() === '#ffffff';
+const isDark = (color: string): boolean =>
+  textColorForBackgroundColor(color).hex().toLowerCase() === '#ffffff';
 
-/**
- * @typedef {object} EmailDesign
- * @prop {string} accentColor
- * @prop {string} accentContrastColor
- * @prop {string} backgroundColor
- * @prop {boolean} backgroundIsDark
- * @prop {string} buttonBorderRadius
- * @prop {string} buttonColor
- * @prop {string} buttonTextColor
- * @prop {string} dividerColor
- * @prop {boolean} hasOutlineButtons
- * @prop {null | string} buttonCorners
- * @prop {null | string} buttonStyle
- * @prop {null | string} imageCorners
- * @prop {boolean} hasRoundedImageCorners
- * @prop {null | string} headerBackgroundColor
- * @prop {boolean} headerBackgroundIsDark
- * @prop {string} linkColor
- * @prop {string} linkStyle
- * @prop {string} postTitleColor
- * @prop {null | string} sectionTitleColor
- * @prop {string} textColor
- * @prop {string} titleFontWeight
- * @prop {string} titleStrongWeight
- * @prop {string} titleWeight
- */
+type EmailDesignSettings = {
+  accentColor?: unknown;
+  backgroundColor?: unknown;
+  buttonColor?: unknown;
+  buttonCorners?: unknown;
+  buttonStyle?: unknown;
+  dividerColor?: unknown;
+  headerBackgroundColor?: unknown;
+  imageCorners?: unknown;
+  linkColor?: unknown;
+  linkStyle?: unknown;
+  postTitleColor?: unknown;
+  sectionTitleColor?: unknown;
+  titleFontWeight?: unknown;
+};
 
-/**
- * @param {object} settings
- * @param {unknown} settings.accentColor
- * @param {unknown} settings.backgroundColor
- * @param {unknown} settings.buttonColor
- * @param {unknown} settings.buttonCorners
- * @param {unknown} settings.buttonStyle
- * @param {unknown} settings.dividerColor
- * @param {unknown} settings.headerBackgroundColor
- * @param {unknown} settings.imageCorners
- * @param {unknown} settings.linkColor
- * @param {unknown} settings.linkStyle
- * @param {unknown} settings.postTitleColor
- * @param {unknown} settings.sectionTitleColor
- * @param {unknown} settings.titleFontWeight
- * @returns {EmailDesign}
- */
-exports.getEmailDesign = (settings) => {
+export const getEmailDesign = (settings: EmailDesignSettings) => {
   const accentColor = getHexColor(settings.accentColor, DEFAULT_ACCENT_COLOR);
 
   const accentContrastColor = textColorForBackgroundColor(accentColor).hex();

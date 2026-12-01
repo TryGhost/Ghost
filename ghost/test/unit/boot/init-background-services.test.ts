@@ -18,6 +18,7 @@ function createBackgroundHarness(
   const milestones = { initAndRun: sinon.stub() };
   const signingKeys = { extras: { scheduleCheckJob: sinon.stub().resolves() } };
   const authCleanup = { scheduleClearExpiredJob: sinon.stub().resolves() };
+  const stripeJobs = { schedulePendingCheckoutsCleanupJob: sinon.stub().resolves() };
   const giftJobs = {
     scheduleGiftCleanupJob: sinon.stub().resolves(),
     scheduleGiftReminderJob: sinon.stub().resolves(),
@@ -41,6 +42,7 @@ function createBackgroundHarness(
       './server/services/members/jobs': memberJobs,
       './server/services/signing-keys': { default: signingKeys },
       './server/auth/better-auth/cleanup': authCleanup,
+      './server/services/stripe/jobs': stripeJobs,
       './server/services/jobs-service': { getInstance: () => jobsInstance },
       './server/services/activitypub': { init: activity },
       './server/services/tinybird-sync': tinybirdSync,
@@ -63,6 +65,7 @@ function createBackgroundHarness(
     milestones,
     signingKeys,
     authCleanup,
+    stripeJobs,
     giftJobs,
     memberJobs,
     remoteFlags,
@@ -85,6 +88,10 @@ const isolatedSteps: [string, (boot: BackgroundHarness) => sinon.SinonStub][] = 
   ],
   ['expired auth row cleanup scheduling', (boot) => boot.authCleanup.scheduleClearExpiredJob],
   ['signing-key check scheduling', (boot) => boot.signingKeys.extras.scheduleCheckJob],
+  [
+    'pending checkout cleanup scheduling',
+    (boot) => boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
+  ],
   ['email analytics scheduling', (boot) => boot.emailAnalyticsJobs.scheduleRecurringJobs],
   ['social web (ActivityPub) start', (boot) => boot.activity],
   ['Tinybird sync scheduling', (boot) => boot.tinybirdSync.scheduleJob],
@@ -103,6 +110,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.memberJobs.scheduleExpiredCompCleanupJob,
     boot.signingKeys.extras.scheduleCheckJob,
     boot.authCleanup.scheduleClearExpiredJob,
+    boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
     boot.emailAnalyticsJobs.scheduleRecurringJobs,
     boot.activity,
     boot.tinybirdSync.scheduleJob,

@@ -54,6 +54,14 @@ Each command reports one change: `SegmentAdded`, `SegmentEdited` or `SegmentDele
 
 A read of a segment with `include=history` returns the segment's history, as a read of an app installation does: the `added` and `edited` actions History holds for it, newest first, each with the staff user who made it as their id and name. A user who has since been deleted keeps their id, with no name. Who added a segment is the actor of its `added` entry and who last edited it the actor of its newest `edited` entry, so nothing about who changed a segment is stored on it. A segment added by an import, which has nobody acting, or before History recorded segments, which includes every segment moved from the saved views setting, has no `added` entry. Every staff user who can read segments can read this, while only Owners and Administrators can read History itself.
 
+## Reading a segment's members
+
+Code inside Ghost reads a segment's members through the service, by the segment's id, which a later segment never reuses as it can a slug. There are two reads. `members` returns the segment as it read it and the ids of the members its filter selects. `membersAmong` returns which of a list of member ids the segment selects, and `hasMember` is `membersAmong` for one id, so it reads and fails as `membersAmong` does. There is no API route for either: the members list answers the one-member question with `filter=id:'<member>'+segment:<slug>&limit=1`.
+
+Both compile the segment's own filter through the members model, as the members list does, so they select the members `segment:<slug>` selects there. Each selects only `members.id` in one statement, without the members list's pages, count or relations, which is what makes reading a large segment cheap, and joins a caller's transaction. `members` reads every id of the segment into one array, in whatever order the database returns them, so it holds the whole segment's ids in memory, and either returns every id or throws. `membersAmong` checks its whole list in one statement, so the caller chooses its size; 1,000 ids per statement has been measured.
+
+An id no segment has fails either read with `SegmentNotFoundError`, and a stored filter that fails the check expansion makes, because it isn't valid NQL or names a segment, fails it with `SegmentFilterInvalidError`, as it fails on the members list. Neither read checks the memberSegments flag, as browse and read don't: they run the segment's own filter, which can't name a segment, so the flag changes nothing in them.
+
 ## Not this
 
 `email_batches.member_segment`, `email_segment` and the `data-gh-segment` attribute are an older, unrelated use of the word: they choose which members see parts of an email.

@@ -2415,9 +2415,6 @@ importers:
       better-auth:
         specifier: 'catalog:'
         version: 1.7.25(@opentelemetry/api@1.9.1)
-      body-parser:
-        specifier: 1.20.9
-        version: 1.20.9(supports-color@10.2.2)
       bookshelf:
         specifier: 1.2.0
         version: 1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.5))(supports-color@10.2.2))

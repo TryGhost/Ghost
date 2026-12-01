@@ -24,8 +24,17 @@ interface FilterableModel extends FilterTarget {
   applySearchQuery(options: Readonly<FilterOptions>): void;
   /** How the relations the model's filter keys name join its table. None by default. */
   filterRelations(): FilterRelations | undefined;
-  /** A filter every query of the model has, which overrides the caller's. None by default. */
-  enforcedFilters(options: Readonly<FilterOptions>): unknown;
+  /**
+   * Keys the filter plugin rewrites into others, such as `post_id` into `link.post_id`. None by
+   * default. The filter steps don't read them: a model whose filter is resolved by steps writes
+   * these keys as steps instead.
+   */
+  filterExpansions(): readonly object[] | undefined;
+  /**
+   * Filter text for conditions every query of the model has, in place of the caller's conditions
+   * on the same keys. None by default.
+   */
+  enforcedFilters(options: Readonly<FilterOptions>): string | null | undefined;
   /**
    * Filter text for conditions the model's queries have unless the caller's filter names their
    * keys. None by default.
@@ -106,31 +115,30 @@ function filterQueries(
 }
 
 /**
- * Throws when `model` or `options` ask for something the filter steps have no stage for: a
- * model's enforced or extra filters, or a query that asks for `useCTE`. The filter plugin applies
- * those, so ignoring them would query without a filter the model relies on.
+ * Throws when `model` has something the filter steps have no stage for: extra filters, or filter
+ * expansions. The filter plugin applies those, so ignoring them would query without a filter the
+ * model relies on, or with a key the model renames left as it is.
  */
 function rejectUnsupported(model: FilterableModel, options: Readonly<FilterOptions>): void {
   const unsupported = [
-    model.enforcedFilters(options) ? 'enforcedFilters' : undefined,
     model.extraFilters(options) ? 'extraFilters' : undefined,
-    options.useCTE ? 'the useCTE option' : undefined,
+    model.filterExpansions()?.length ? 'filterExpansions' : undefined,
   ].filter((name) => name !== undefined);
   if (unsupported.length > 0) {
     throw new errors.IncorrectUsageError({
       message: `The ${model.tableName} model's filter is resolved by steps, which don't support ${unsupported.join(', ')}.`,
-      help: 'Express the filter as a filter step, or resolve this model through the filter plugin.',
+      help: 'Express the filter as a filter step, such as a rename step for a key that stands for another, or resolve this model through the filter plugin.',
     });
   }
 }
 
 /**
  * Resolves the filter in `options` for `Model` through `steps`: parses it once, runs each step on
- * it in order with `options` as the context, adds the model's default filters, and returns the
- * resolved filter, whose queries compile the result with the model's filter relations. A model
- * whose filter is read this way calls this from its resolveFilter, and its steps map the filter's
- * keys onto the keys its relations name. Throws when the model has enforced or extra filters, or
- * the query asks for `useCTE`, which the steps don't apply.
+ * it in order with `options` as the context, merges in the model's enforced and default filters,
+ * and returns the resolved filter, whose queries compile the result with the model's filter
+ * relations. A model whose filter is read this way calls this from its resolveFilter, and its
+ * steps map the filter's keys onto the keys its relations name. Throws when the model has extra
+ * filters or filter expansions, which the steps don't apply.
  */
 export async function resolveFilterWithSteps(
   Model: FilterableModelClass,
@@ -139,12 +147,10 @@ export async function resolveFilterWithSteps(
 ): Promise<ResolvedFilter<FilterableModel>> {
   const model = Model.forge();
   rejectUnsupported(model, options);
-  const filter = await Filter.resolve(
-    options.filter,
-    steps,
-    options,
-    model.defaultFilters(options) || undefined,
-  );
+  const filter = await Filter.resolve(options.filter, steps, options, {
+    enforced: model.enforcedFilters(options) || undefined,
+    defaults: model.defaultFilters(options) || undefined,
+  });
   return new ResolvedFilter(
     { ...options },
     filterQueries(Model, (target) => {

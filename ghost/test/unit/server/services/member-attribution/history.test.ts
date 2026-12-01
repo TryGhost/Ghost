@@ -74,6 +74,20 @@ describe('UrlHistory', function () {
           id: 123,
         },
       ],
+      [
+        {
+          time: Date.now(),
+          path: '/test',
+          utmSource: 1,
+        },
+      ],
+      [
+        {
+          time: Date.now(),
+          referrerSource: 'ghost-explore',
+          referrerUrl: { href: 'https://ghost.org' },
+        },
+      ],
     ];
 
     for (const input of inputs) {
@@ -114,6 +128,14 @@ describe('UrlHistory', function () {
           referrerSource: 'ghost-explore',
           referrerMedium: null,
           referrerUrl: 'https://ghost.org',
+        },
+      ],
+      [
+        {
+          time: Date.now(),
+          path: '/test',
+          utmSource: 'newsletter',
+          utmMedium: null,
         },
       ],
     ];

@@ -101,6 +101,13 @@ export type AutomationTriggerRule =
       scope: null;
       product_id: null;
       direction: null;
+    }
+  | {
+      trigger_type: 'segment_entered';
+      segment_id: string;
+      scope: null;
+      product_id: null;
+      direction: null;
     };
 
 export type AutomationTrigger = { trigger_rules: readonly AutomationTriggerRule[] };
@@ -159,6 +166,10 @@ export const AutomationTriggerReferencesResponseSchema = z.object({
       trigger_rules: z.array(AutomationTriggerReferenceSchema),
     }),
   ),
+});
+
+export const AutomationEnrollmentsResponseSchema = z.object({
+  automation_enrollments: z.array(z.object({ automation_id: z.string().min(1) })),
 });
 
 export type AutomationEmailPreview = {

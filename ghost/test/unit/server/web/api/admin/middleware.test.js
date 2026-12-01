@@ -264,7 +264,7 @@ describe('Admin API Middleware', function () {
         browse: { permissions: true, query: () => ({ ran: true }) },
         upload: { permissions: false, query: () => ({ ran: true }) },
         importCSV: {
-          permissions: { docName: 'content_imports', method: 'importContent' },
+          permissions: { docName: 'content_imports', method: 'import_content' },
           query: () => ({ ran: true }),
         },
         bare: () => ({ ran: true }),
@@ -321,7 +321,7 @@ describe('Admin API Middleware', function () {
       });
       await request(routes).post('/import').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'You do not have permission to importContent content_imports',
+        message: 'You do not have permission to import_content content_imports',
       });
       assert.deepEqual(ran, []);
     });
@@ -338,7 +338,7 @@ describe('Admin API Middleware', function () {
 
     it('lets an app with the scope through to the route', async function () {
       const { app: routes, ran } = createRoutes(
-        app(['post:browse', 'content_import:importContent']),
+        app(['post:browse', 'content_import:import_content']),
       );
 
       await request(routes).get('/posts').expect(200);

@@ -12,8 +12,11 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import Stripe from 'stripe';
+import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
-import type { FailureReason, Owner } from '../../../core/server/services/stripe/failures';
+import type { Owner } from '../../../core/server/lib/tracing/outcome';
+import type { FailureReason } from '../../../core/server/services/stripe/failures';
+import type { WebhookRefusalReason } from '../../../core/server/services/stripe/webhook/outcome';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -25,6 +28,21 @@ const { tables } = require('../../../core/server/data/schema');
 const config = require('../../../core/shared/config');
 const StripeAPI = require('../../../core/server/services/stripe/stripe-api');
 const DomainEvents = require('@tryghost/domain-events');
+const sinon = require('sinon');
+const logging = require('@tryghost/logging');
+const sentry = require('../../../core/shared/sentry');
+
+/** The line Ghost logs for each delivery the webhook refuses. */
+const RefusalLine = z.object({ event: z.object({ name: z.literal('stripe.webhook.refused') }) });
+
+/** The line Ghost logs for an event Stripe sent at another API version than Ghost's endpoint's. */
+const VersionMismatchLine = z
+  .object({
+    event: z.object({ name: z.literal('stripe.webhook.api_version_mismatch') }),
+    api_version: z.string(),
+    expected_api_version: z.string(),
+  })
+  .transform(({ api_version, expected_api_version }) => ({ api_version, expected_api_version }));
 
 type Agents = Awaited<ReturnType<typeof Framework.agentProvider.getAgentsForMembers>>;
 
@@ -60,7 +78,11 @@ interface Delivery {
 
 /** Everything a delivery of an event does that a caller depends on. */
 interface Outcome {
-  /** The HTTP status Ghost responds with to each delivery, which decides whether Stripe retries. */
+  /**
+   * The HTTP status Ghost responds with to each delivery, which decides whether Stripe retries.
+   * Ghost passes a delivery's error to Sentry only when its `stripe.webhook` span fails, and logs
+   * a delivery it refuses.
+   */
   status: number;
   /**
    * What Ghost writes: `'nothing'`, checked against every table and every object Stripe holds
@@ -94,7 +116,7 @@ const LONG_NAME = `${'x'.repeat(190)}${'🙂'.repeat(10)}`;
 const FITTED_NAME = `${'x'.repeat(190)}🙂`;
 
 /** Stripe's error responses, as Stripe returns them for each failure seen in production. */
-const STRIPE: Record<'accessRevoked' | 'locked', StripeFailure> = {
+const STRIPE: Record<'accessRevoked' | 'permissionRevoked' | 'locked', StripeFailure> = {
   accessRevoked: [
     401,
     {
@@ -102,6 +124,16 @@ const STRIPE: Record<'accessRevoked' | 'locked', StripeFailure> = {
         type: 'invalid_request_error',
         code: 'platform_api_key_expired',
         message: 'Expired API Key provided: sk_live_***. Platform access may have been revoked.',
+      },
+    },
+  ],
+  permissionRevoked: [
+    403,
+    {
+      error: {
+        type: 'invalid_request_error',
+        message:
+          'The provided key does not have access to account acct_*** (or that account does not exist). Application access may have been revoked.',
       },
     },
   ],
@@ -144,6 +176,19 @@ function failedBecause(reason: FailureReason, owner: Owner): Span {
   return { result: 'failed', reason, owner };
 }
 
+/**
+ * What a span records about the webhook refusing an event, which the publisher's setup caused:
+ * why, and on the `stripe.webhook` span, whether Ghost asked Stripe to send the event again.
+ */
+function refusedBecause(reason: WebhookRefusalReason, retry?: boolean): Span {
+  return {
+    result: 'refused',
+    reason,
+    owner: 'site',
+    ...(retry === undefined ? {} : { retry }),
+  };
+}
+
 function spansOf(metrics: MockedMetrics, name: string): Span[] {
   return metrics.tracked(name).map(({ event, error, labels }) => ({
     outcome: event.outcome,
@@ -157,6 +202,15 @@ describe('Stripe webhook outcomes', function () {
   let membersAgent: Agents['membersAgent'];
   let metrics: MockedMetrics;
   let mail: { getSentEmail(index: number): { to?: string; subject?: string } | undefined };
+  /** What the webhook passes to Sentry. */
+  let reported: { callCount: number; args: unknown[][] };
+  /** What Ghost logs as warnings. */
+  let warned: { args: unknown[][] };
+
+  /** The lines Ghost logged for the webhook refusing a delivery. */
+  function refusalLines() {
+    return warned.args.filter(([fields]) => RefusalLine.safeParse(fields).success);
+  }
 
   /** Makes Stripe fail every request, or only those for one object, with `reply`. */
   function stripeFails(reply: StripeFailure, only?: { resource: string; id: string }) {
@@ -438,11 +492,15 @@ describe('Stripe webhook outcomes', function () {
 
   /**
    * An invoice paid for less than the 500 price, as after a discount, so a test can tell which of
-   * the two Ghost records.
+   * the two Ghost records. It's a renewal's invoice unless `billingReason` says otherwise, such as
+   * `subscription_create` for a subscription's first invoice.
    */
   function invoiceFor(
     subscription: { id: string; customer: string },
-    { amountPaid = 375 }: { amountPaid?: number } = {},
+    {
+      amountPaid = 375,
+      billingReason = 'subscription_cycle',
+    }: { amountPaid?: number; billingReason?: string } = {},
   ) {
     return {
       id: stripeId('in'),
@@ -451,7 +509,7 @@ describe('Stripe webhook outcomes', function () {
       subscription: subscription.id,
       paid: true,
       status: 'paid',
-      billing_reason: 'subscription_cycle',
+      billing_reason: billingReason,
       amount_due: amountPaid,
       amount_paid: amountPaid,
       currency: 'usd',
@@ -544,6 +602,8 @@ describe('Stripe webhook outcomes', function () {
     const before = outcome.writes === 'nothing' ? await everythingWritten() : null;
     const earlierWebhookSpans = spansOf(metrics, 'stripe.webhook').length;
     const earlierCheckoutSpans = spansOf(metrics, 'stripe_checkout.complete').length;
+    const earlierReports = reported.callCount;
+    const earlierRefusalLines = refusalLines().length;
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
       assert.equal(await deliver(payload, { secret }), outcome.status, `attempt ${attempt}`);
@@ -561,6 +621,19 @@ describe('Stripe webhook outcomes', function () {
     assert.deepEqual(
       spansOf(metrics, 'stripe_checkout.complete').slice(earlierCheckoutSpans),
       outcome.checkout ? Array(attempts).fill(outcome.checkout) : [],
+    );
+    const reports = reported.args.slice(earlierReports);
+    assert.equal(
+      reports.length,
+      outcome.webhook.outcome === 'failure' ? attempts : 0,
+      'deliveries passed to Sentry',
+    );
+    // Each one the error Ghost reads from what was thrown, such as a model's first validation error.
+    assert.ok(reports.every(([err]) => err instanceof Error));
+    assert.equal(
+      refusalLines().length - earlierRefusalLines,
+      outcome.webhook.result === 'refused' ? attempts : 0,
+      'refusals logged',
     );
   }
 
@@ -699,6 +772,8 @@ describe('Stripe webhook outcomes', function () {
     mail = mockManager.mockMail();
     metrics = mockManager.mockMetrics();
     mockManager.mockStripe();
+    reported = sinon.stub(sentry, 'captureException');
+    warned = sinon.spy(logging, 'warn');
   });
 
   afterEach(async function () {
@@ -724,7 +799,7 @@ describe('Stripe webhook outcomes', function () {
       },
     );
 
-    it('responds with 401 when the signature header is malformed', async function () {
+    it('responds with 401 when the signature header is malformed, and records it as refused', async function () {
       await membersAgent
         .post('/webhooks/stripe/')
         .body({ fake: 'data' })
@@ -732,26 +807,41 @@ describe('Stripe webhook outcomes', function () {
         .expectStatus(401);
 
       assert.deepEqual(spansOf(metrics, 'stripe.webhook'), [
-        span(failedBecause('signature_mismatch', 'site'), 'STRIPE_WEBHOOK_SIGNATURE_MISMATCH'),
+        span(refusedBecause('signature_mismatch', true)),
       ]);
     });
 
     itWritesNothing([
       {
-        name: 'responds with 401 when the signature does not match the site’s webhook secret',
+        name: 'responds with 401 when the signature does not match the site’s webhook secret, so Stripe retries, as the site’s secret can be put right',
         event: () => ({
           type: 'checkout.session.completed',
           object: subscriptionCheckout(stripeCustomer()),
           secret: 'whsec_of_another_endpoint',
         }),
         status: 401,
-        webhook: span(
-          failedBecause('signature_mismatch', 'site'),
-          'STRIPE_WEBHOOK_SIGNATURE_MISMATCH',
-        ),
+        webhook: span(refusedBecause('signature_mismatch', true)),
         checkout: null,
       },
     ]);
+
+    it('responds with 401 and passes the error to Sentry when Ghost can’t check the signature', async function () {
+      // As when Ghost clears its Stripe client while disconnecting from Stripe.
+      const stripeService = require('../../../core/server/services/stripe');
+      sinon
+        .stub(stripeService.webhookManager, 'parseWebhook')
+        .rejects(new TypeError("Cannot read properties of null (reading 'webhooks')"));
+
+      await pinOutcome(
+        { type: 'customer.subscription.updated', object: subscriptionFor(stripeId('cus')) },
+        {
+          status: 401,
+          writes: 'nothing',
+          webhook: span(failedBecause('unclassified', 'ghost'), 'UnauthorizedError'),
+          checkout: null,
+        },
+      );
+    });
 
     it('responds with 401 and writes nothing when the site has no webhook secret', async function () {
       // There's no way to remove the secret from a running site but to clear it on the service.
@@ -764,10 +854,7 @@ describe('Stripe webhook outcomes', function () {
           {
             status: 401,
             writes: 'nothing',
-            webhook: span(
-              failedBecause('webhook_secret_missing', 'site'),
-              'STRIPE_WEBHOOK_SECRET_MISSING',
-            ),
+            webhook: span(refusedBecause('webhook_secret_missing', true)),
             checkout: null,
           },
         );
@@ -865,7 +952,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1011,7 +1103,12 @@ describe('Stripe webhook outcomes', function () {
           'ValidationError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            ...failedBecause('unclassified', 'ghost'),
+          },
           'ValidationError',
         ),
       },
@@ -1031,23 +1128,30 @@ describe('Stripe webhook outcomes', function () {
           'ValidationError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            ...failedBecause('unclassified', 'ghost'),
+          },
           'ValidationError',
         ),
       },
       ...(
         [
           [
-            'Stripe no longer has the buyer’s customer, as when it was deleted after the checkout',
+            'responds with 200 when Stripe no longer has the buyer’s customer, as when it was deleted after the checkout, as a deleted customer never comes back',
             ({ id }: { id: string }) => ({ id, object: 'customer', deleted: true }),
+            { status: 200, attempts: 1, retry: false },
           ],
           [
-            'the buyer’s customer no longer has an email address',
+            'responds with 422 on every attempt when the buyer’s customer no longer has an email address, as the publisher can give it one in Stripe',
             (customer: object) => ({ ...customer, email: null }),
+            { status: 422, attempts: 2, retry: true },
           ],
         ] as const
-      ).map(([which, heldAs]): NothingWritten => ({
-        name: `responds with 422 on every attempt when ${which}`,
+      ).map(([name, heldAs, { status, attempts, retry }]): NothingWritten => ({
+        name,
         event: () => {
           const bought = stripeCustomer();
           const held = stripeMocker.customers.findIndex(
@@ -1056,20 +1160,18 @@ describe('Stripe webhook outcomes', function () {
           stripeMocker.customers[held] = heldAs(stripeMocker.customers[held]);
           return { type: completed, object: subscriptionCheckout(bought) };
         },
-        attempts: 2,
-        status: 422,
-        webhook: span(
-          {
-            type: completed,
-            kind: 'subscription_checkout',
-            ...failedBecause('unusable_customer', 'site'),
-          },
-          'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
-        ),
-        checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('unusable_customer', 'site') },
-          'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
-        ),
+        attempts,
+        status,
+        webhook: span({
+          type: completed,
+          kind: 'subscription_checkout',
+          ...refusedBecause('unusable_customer', retry),
+        }),
+        checkout: checkoutSpan({
+          type: 'subscription',
+          signup: 'none',
+          ...refusedBecause('unusable_customer'),
+        }),
       })),
       {
         name: 'responds with 429 when Stripe returns a lock timeout for the customer',
@@ -1088,30 +1190,32 @@ describe('Stripe webhook outcomes', function () {
           'lock_timeout',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_unavailable', 'dependency') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('stripe_unavailable', 'dependency'),
+          },
           'lock_timeout',
         ),
       },
       {
-        name: 'responds with 401 when the publisher has revoked Ghost’s access to their Stripe account',
+        name: 'responds with 401 when the publisher has revoked Ghost’s access to their Stripe account, so Stripe retries, as the publisher can connect Stripe again',
         event: () => {
           const object = subscriptionCheckout(stripeCustomer());
           stripeFails(STRIPE.accessRevoked);
           return { type: completed, object };
         },
         status: 401,
-        webhook: span(
-          {
-            type: completed,
-            kind: 'subscription_checkout',
-            ...failedBecause('stripe_access_revoked', 'site'),
-          },
-          'platform_api_key_expired',
-        ),
-        checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_access_revoked', 'site') },
-          'platform_api_key_expired',
-        ),
+        webhook: span({
+          type: completed,
+          kind: 'subscription_checkout',
+          ...refusedBecause('stripe_access_revoked', true),
+        }),
+        checkout: checkoutSpan({
+          type: 'subscription',
+          signup: 'none',
+          ...refusedBecause('stripe_access_revoked'),
+        }),
       },
       {
         name: 'responds with 500 when Ghost cannot reach Stripe',
@@ -1130,7 +1234,11 @@ describe('Stripe webhook outcomes', function () {
           'StripeConnectionError',
         ),
         checkout: checkoutSpan(
-          { type: 'subscription', ...failedBecause('stripe_unavailable', 'dependency') },
+          {
+            type: 'subscription',
+            signup: 'none',
+            ...failedBecause('stripe_unavailable', 'dependency'),
+          },
           'StripeConnectionError',
         ),
       },
@@ -1180,7 +1288,7 @@ describe('Stripe webhook outcomes', function () {
         event: () => ({ type: completed, object: cardUpdateCheckout(stripeId('cus')).session }),
         status: 200,
         webhook: span({ type: completed, kind: 'card_update_checkout', result: 'handled' }),
-        checkout: checkoutSpan({ type: 'setup' }),
+        checkout: checkoutSpan({ type: 'setup', result: 'handled' }),
       },
       {
         name: 'responds with 200 to a card update whose setup intent Ghost didn’t create, such as another app’s on the same Stripe account, and records it as ignored rather than as a completed checkout',
@@ -1192,7 +1300,7 @@ describe('Stripe webhook outcomes', function () {
           result: 'ignored',
           reason: 'not_a_ghost_checkout',
         }),
-        checkout: checkoutSpan({}),
+        checkout: checkoutSpan({ result: 'ignored', reason: 'not_a_ghost_checkout' }),
       },
       ...(
         [
@@ -1200,7 +1308,7 @@ describe('Stripe webhook outcomes', function () {
           ['whose donor’s email is blank', '  '],
         ] as const
       ).map(([which, email]): NothingWritten => ({
-        name: `responds with 422 on every attempt to a donation ${which}`,
+        name: `responds with 200 to a donation ${which} and without a Stripe customer, as the donor’s email comes from the event, which a retry sends unchanged`,
         event: () => {
           const object = paymentCheckout({ metadata: { ghost_donation: 'true' } });
           return {
@@ -1208,21 +1316,35 @@ describe('Stripe webhook outcomes', function () {
             object: { ...object, customer_details: { ...object.customer_details, email } },
           };
         },
+        status: 200,
+        webhook: span({
+          type: completed,
+          kind: 'donation_checkout',
+          ...refusedBecause('unusable_customer', false),
+        }),
+        checkout: checkoutSpan({ type: 'donation', ...refusedBecause('unusable_customer') }),
+      })),
+      {
+        name: 'responds with 422 on every attempt to a donation without the donor’s email from a Stripe customer no member has yet, as the member whose email Ghost would use can arrive',
+        event: () => {
+          const object = paymentCheckout({
+            metadata: { ghost_donation: 'true' },
+            customer: stripeId('cus'),
+          });
+          return {
+            type: completed,
+            object: { ...object, customer_details: { ...object.customer_details, email: null } },
+          };
+        },
         attempts: 2,
         status: 422,
-        webhook: span(
-          {
-            type: completed,
-            kind: 'donation_checkout',
-            ...failedBecause('unusable_customer', 'site'),
-          },
-          'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
-        ),
-        checkout: checkoutSpan(
-          { type: 'donation', ...failedBecause('unusable_customer', 'site') },
-          'STRIPE_WEBHOOK_UNUSABLE_CUSTOMER',
-        ),
-      })),
+        webhook: span({
+          type: completed,
+          kind: 'donation_checkout',
+          ...refusedBecause('unusable_customer', true),
+        }),
+        checkout: checkoutSpan({ type: 'donation', ...refusedBecause('unusable_customer') }),
+      },
       {
         name: 'responds with 500 on every attempt to a donation without fields Ghost reads',
         event: () => {
@@ -1299,7 +1421,12 @@ describe('Stripe webhook outcomes', function () {
             'ER_NO_REFERENCED_ROW_2',
           ),
           checkout: checkoutSpan(
-            { type: 'subscription', member: 'new', ...failedBecause('unclassified', 'ghost') },
+            {
+              type: 'subscription',
+              signup: 'none',
+              member: 'new',
+              ...failedBecause('unclassified', 'ghost'),
+            },
             'ER_NO_REFERENCED_ROW_2',
           ),
         },
@@ -1330,7 +1457,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'none',
+            member: 'new',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1364,7 +1496,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(bought.subscription.id)).status, 'active');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'signed_in' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'metadata',
+            member: 'signed_in',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1419,7 +1556,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal(member.get('name'), 'Card Holder');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'metadata',
+            member: 'new',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1445,7 +1587,7 @@ describe('Stripe webhook outcomes', function () {
             }
           },
           webhook: span({ type: completed, kind: 'card_update_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'setup' }),
+          checkout: checkoutSpan({ type: 'setup', result: 'handled' }),
         },
       );
     });
@@ -1470,7 +1612,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await linkedSubscription(canceled.id)).default_payment_card_last4, null);
           },
           webhook: span({ type: completed, kind: 'card_update_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'setup' }),
+          checkout: checkoutSpan({ type: 'setup', result: 'handled' }),
         },
       );
     });
@@ -1499,7 +1641,7 @@ describe('Stripe webhook outcomes', function () {
             );
           },
           webhook: span({ type: completed, kind: 'card_update_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'setup' }),
+          checkout: checkoutSpan({ type: 'setup', result: 'handled' }),
         },
       );
     });
@@ -1519,7 +1661,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal(donation.name, FITTED_NAME);
           },
           webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'donation' }),
+          checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
         },
       );
     });
@@ -1546,7 +1688,7 @@ describe('Stripe webhook outcomes', function () {
             assert.equal(donation.donation_message, saved);
           },
           webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'donation' }),
+          checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
         },
       );
     });
@@ -1578,7 +1720,7 @@ describe('Stripe webhook outcomes', function () {
             );
           },
           webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'donation' }),
+          checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
         },
       );
     });
@@ -1601,7 +1743,7 @@ describe('Stripe webhook outcomes', function () {
               ]);
             },
             webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-            checkout: checkoutSpan({ type: 'donation' }),
+            checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
           },
         );
       },
@@ -1629,7 +1771,7 @@ describe('Stripe webhook outcomes', function () {
               assert.equal(await giftStatus(giftId), 'purchased');
             },
             webhook: span({ type, kind: 'gift_checkout', result: 'handled' }),
-            checkout: checkoutSpan({ type: 'gift' }),
+            checkout: checkoutSpan({ type: 'gift', result: 'handled' }),
           },
         );
       },
@@ -1659,7 +1801,7 @@ describe('Stripe webhook outcomes', function () {
             kind: 'gift_checkout',
             result: 'handled',
           }),
-          checkout: checkoutSpan({ type: 'gift' }),
+          checkout: checkoutSpan({ type: 'gift', result: 'handled' }),
         },
       );
     });
@@ -1795,7 +1937,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await memberByEmail(bought.customer.email)).get('status'), 'paid');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'pending_checkout',
+            member: 'new',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1820,7 +1967,12 @@ describe('Stripe webhook outcomes', function () {
             assert.equal((await memberByEmail(bought.customer.email)).get('status'), 'paid');
           },
           webhook: span({ type: completed, kind: 'subscription_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'subscription', member: 'new' }),
+          checkout: checkoutSpan({
+            type: 'subscription',
+            signup: 'pending_checkout',
+            member: 'new',
+            result: 'handled',
+          }),
         },
       );
     });
@@ -1842,7 +1994,7 @@ describe('Stripe webhook outcomes', function () {
             ]);
           },
           webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-          checkout: checkoutSpan({ type: 'donation' }),
+          checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
         },
       );
     });
@@ -1894,7 +2046,19 @@ describe('Stripe webhook outcomes', function () {
         checkout: null,
       },
       {
-        name: 'responds with 400 on every attempt to a subscription with more than one price, such as one created in the Stripe dashboard',
+        name: 'responds with 200 to a subscription with more than one price when no member has its Stripe customer, as it isn’t the site’s',
+        event: () => ({
+          type: updated,
+          object: subscriptionFor(stripeId('cus'), {
+            prices: [priceFor(FIXTURE_PRODUCT, 'price_a'), priceFor(FIXTURE_PRODUCT, 'price_b')],
+          }),
+        }),
+        status: 200,
+        webhook: span({ type: updated, kind: 'subscription', result: 'handled' }),
+        checkout: null,
+      },
+      {
+        name: 'responds with 200 to a member’s subscription with more than one price, such as one created in the Stripe dashboard, as the event says how many prices it has, which a retry sends unchanged',
         event: async () => {
           const { customer } = await paidMember();
           const prices = [
@@ -1903,16 +2067,12 @@ describe('Stripe webhook outcomes', function () {
           ];
           return { type: updated, object: addSubscription(customer, { prices }) };
         },
-        attempts: 2,
-        status: 400,
-        webhook: span(
-          {
-            type: updated,
-            kind: 'subscription',
-            ...failedBecause('unsupported_subscription', 'site'),
-          },
-          'STRIPE_WEBHOOK_UNSUPPORTED_SUBSCRIPTION',
-        ),
+        status: 200,
+        webhook: span({
+          type: updated,
+          kind: 'subscription',
+          ...refusedBecause('unsupported_subscription', false),
+        }),
         checkout: null,
       },
     ]);
@@ -2059,10 +2219,11 @@ describe('Stripe webhook outcomes', function () {
       ['Ghost’s', undefined],
       ['a different', '2099-01-01'],
     ])(
-      'records the amount paid for a member’s invoice sent at %s Stripe API version',
+      'records the amount paid for a member’s invoice sent at %s Stripe API version, and logs an error for a version Ghost doesn’t expect',
       async (_version, apiVersion) => {
         const { customer, subscription } = await paidMember();
         const before = await paymentsOf(customer.id);
+        const errored: { args: unknown[][] } = sinon.spy(logging, 'error');
 
         await pinOutcome(
           { type: paid, object: invoiceFor(subscription), apiVersion },
@@ -2076,6 +2237,16 @@ describe('Stripe webhook outcomes', function () {
             webhook: span({ type: paid, kind: 'invoice', result: 'handled' }),
             checkout: null,
           },
+        );
+
+        const mismatches = errored.args
+          .map(([fields]) => VersionMismatchLine.safeParse(fields))
+          .flatMap((line) => (line.success ? [line.data] : []));
+        assert.deepEqual(
+          mismatches,
+          apiVersion
+            ? [{ api_version: apiVersion, expected_api_version: StripeAPI.API_VERSION }]
+            : [],
         );
       },
     );
@@ -2135,30 +2306,59 @@ describe('Stripe webhook outcomes', function () {
         checkout: null,
       },
       {
-        name: 'responds with 404 on every attempt to an invoice for one of the site’s tiers when no member has the Stripe customer',
-        event: () => ({ type: paid, object: invoiceFor(subscriptionFor(stripeId('cus'))) }),
+        name: 'responds with 404 on every attempt to a subscription’s first invoice for one of the site’s tiers when no member has the Stripe customer, as the checkout that makes the buyer a member can arrive after it',
+        event: () => ({
+          type: paid,
+          object: invoiceFor(subscriptionFor(stripeId('cus')), {
+            billingReason: 'subscription_create',
+          }),
+        }),
         attempts: 2,
         status: 404,
-        webhook: span(
-          { type: paid, kind: 'invoice', ...failedBecause('no_member_for_customer', 'site') },
-          'STRIPE_WEBHOOK_NO_MEMBER_FOR_CUSTOMER',
-        ),
+        webhook: span({
+          type: paid,
+          kind: 'invoice',
+          ...refusedBecause('no_member_for_customer', true),
+        }),
         checkout: null,
       },
       {
-        name: 'responds with 401 when the publisher has revoked Ghost’s access to their Stripe account',
+        name: 'responds with 200 to a renewal’s invoice for one of the site’s tiers when no member has the Stripe customer, as no checkout is coming to make them one',
+        event: () => ({ type: paid, object: invoiceFor(subscriptionFor(stripeId('cus'))) }),
+        status: 200,
+        webhook: span({
+          type: paid,
+          kind: 'invoice',
+          ...refusedBecause('no_member_for_customer', false),
+        }),
+        checkout: null,
+      },
+      ...(
+        [
+          [
+            'the publisher has revoked Ghost’s access to their Stripe account',
+            STRIPE.accessRevoked,
+          ],
+          [
+            'Ghost’s key has lost its access to the publisher’s Stripe account',
+            STRIPE.permissionRevoked,
+          ],
+        ] as const
+      ).map(([which, reply]): NothingWritten => ({
+        name: `responds with 401 when ${which}`,
         event: async () => {
           const { subscription } = await paidMember();
-          stripeFails(STRIPE.accessRevoked);
+          stripeFails(reply);
           return { type: paid, object: invoiceFor(subscription) };
         },
         status: 401,
-        webhook: span(
-          { type: paid, kind: 'invoice', ...failedBecause('stripe_access_revoked', 'site') },
-          'platform_api_key_expired',
-        ),
+        webhook: span({
+          type: paid,
+          kind: 'invoice',
+          ...refusedBecause('stripe_access_revoked', true),
+        }),
         checkout: null,
-      },
+      })),
       {
         name: 'responds with 500 on every attempt when Stripe returns the invoice’s subscription without fields Ghost reads',
         event: async () => {
@@ -2242,6 +2442,38 @@ describe('Stripe webhook outcomes', function () {
         }),
         status: 200,
         webhook: span({ type: 'charge.refunded', kind: 'refund', result: 'handled' }),
+        checkout: null,
+      },
+      {
+        name: 'responds with 200 and leaves the gift purchased when its payment is refunded in part',
+        event: async () => {
+          const { sessionId, giftId } = await startGiftCheckout();
+          const bought = paymentCheckout({
+            id: sessionId,
+            metadata: { ghost_gift_id: giftId },
+            amount: 500,
+          });
+          assert.equal(await send('checkout.session.completed', bought), 200);
+          return {
+            type: 'charge.refunded',
+            object: {
+              id: stripeId('ch'),
+              object: 'charge',
+              payment_intent: bought.payment_intent,
+              invoice: null,
+              amount: 500,
+              amount_refunded: 100,
+              refunded: false,
+            },
+          };
+        },
+        status: 200,
+        webhook: span({
+          type: 'charge.refunded',
+          kind: 'ignored',
+          result: 'ignored',
+          reason: 'partial_refund',
+        }),
         checkout: null,
       },
       {

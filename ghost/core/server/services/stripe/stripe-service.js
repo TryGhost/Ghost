@@ -44,6 +44,7 @@ module.exports = class StripeService {
    * @param {object} deps.settingsCache
    * @param {() => string} deps.siteUuid This site's uuid, which tells the Checkout sessions it
    *   created from other sites' (see `CheckoutSession` in `webhook/webhook-event.ts`).
+   * @param {import('./pending-checkouts/repository').PendingCheckoutRepository} deps.pendingCheckouts
    * @param {object} deps.models
    * @param {object} deps.models.Product
    * @param {object} deps.models.StripePrice
@@ -63,6 +64,7 @@ module.exports = class StripeService {
     StripeWebhook,
     settingsCache,
     siteUuid,
+    pendingCheckouts,
     models,
   }) {
     const api = new StripeAPI({ labs, tracking, siteUuid });
@@ -119,7 +121,6 @@ module.exports = class StripeService {
       async isPaidWelcomeEmailActive() {
         return memberWelcomeEmails.service.isMemberWelcomeEmailActive('paid');
       },
-      labs,
       // Getters, because these services are built later in boot than this one.
       get metafieldBindings() {
         return metafields.bindings;
@@ -127,6 +128,7 @@ module.exports = class StripeService {
       get memberBREADService() {
         return membersService.api.memberBREADService;
       },
+      pendingCheckouts,
     };
 
     const cardUpdateCheckoutDeps = {
@@ -184,6 +186,7 @@ module.exports = class StripeService {
 
     this.models = models;
     this.api = api;
+    this.pendingCheckouts = pendingCheckouts;
     this.webhookManager = webhookManager;
     this.webhookController = webhookController;
     this.webhookCommands = commands;

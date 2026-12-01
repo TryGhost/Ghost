@@ -22,13 +22,23 @@
         "src/components/ui/CardVisibilityMessage.tsx",
         "src/components/ui/cards/PaywallCard.tsx",
         "src/hooks/useCardDragAndDrop.ts",
+        "src/hooks/useClickOutside.ts",
+        "src/hooks/useFileDragAndDrop.ts",
+        "src/hooks/useInputSelection.ts",
+        "src/hooks/useKoenigTextEntity.ts",
+        "src/hooks/usePinturaEditor.ts",
+        "src/hooks/usePreviousFocus.ts",
+        "src/hooks/useSearchLinks.ts",
+        "src/hooks/useTypeaheadTriggerMatch.ts",
         "src/hooks/useVisibilityToggle.ts",
         "src/utils/$getSelectionRangeRect.ts",
         "src/utils/$insertAndSelectNode.ts",
         "src/utils/$isAtStartOfDocument.ts",
         "src/utils/$isAtTopOfNode.ts",
         "src/utils/$selectDecoratorNode.ts",
+        "src/utils/analytics.ts",
         "src/utils/audioUploadHandler.ts",
+        "src/utils/autoExpandTextArea.ts",
         "src/utils/dataSrcToFile.ts",
         "src/utils/draggable/DragDropContainer.ts",
         "src/utils/draggable/DragDropHandler.tsx",
@@ -55,6 +65,7 @@
         "src/utils/storybook/populate-storybook-editor.ts",
         "src/utils/thumbnailUploadHandler.ts",
         "src/utils/videoFrames.ts",
-        "src/utils/visibility.ts"
+        "src/utils/visibility.ts",
+        "src/vite-env.d.ts"
     ]
 }

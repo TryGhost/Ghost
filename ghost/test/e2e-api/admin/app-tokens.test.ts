@@ -533,7 +533,7 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     // The permissions the Owner's role holds for each route, which would otherwise let it through
     const scopeSets = [
       ['post:browse'],
-      ['db:deleteAllContent', 'authentication:reset', 'role:assign'],
+      ['db:delete_all_content', 'authentication:reset', 'role:assign'],
     ];
 
     for (const scopes of scopeSets) {

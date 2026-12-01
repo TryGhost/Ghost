@@ -13,10 +13,7 @@ const controller = {
     headers: {
       cacheInvalidate: false,
     },
-    permissions: {
-      docName: 'gifts',
-      method: 'flushReminders',
-    },
+    permissions: true,
     query() {
       domainEvents.dispatch(StartGiftReminderFlushEvent.create());
     },
@@ -27,10 +24,7 @@ const controller = {
     headers: {
       cacheInvalidate: false,
     },
-    permissions: {
-      docName: 'gifts',
-      method: 'flushDeliveries',
-    },
+    permissions: true,
     query() {
       domainEvents.dispatch(StartGiftDeliveryFlushEvent.create());
     },

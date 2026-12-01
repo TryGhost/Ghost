@@ -521,6 +521,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     jobsService,
     memberJobs,
     giftService: giftService.service,
+    pendingCheckouts: stripe.pendingCheckouts,
     mediaInliner: mediaInliner.service,
     mentionsController: mentionsService.service.controller,
     mentionsSendingService: mentionsService.service.sendingService,
@@ -612,9 +613,9 @@ async function initBackgroundServices({ config }) {
   );
 
   // These run before activitypub.init for the same reason as the send recovery above: gifts,
-  // reminders, tokens, expired comped subscriptions, signing keys, expired auth rows and email
-  // analytics would otherwise go unhandled for the life of the process if an unrelated background
-  // service fails.
+  // reminders, tokens, expired comped subscriptions, signing keys, expired auth rows, pending
+  // checkouts and email analytics would otherwise go unhandled for the life of the process if an
+  // unrelated background service fails.
   // Each is scheduled in turn and isolated from the others.
   const jobsBeforeActivityPub = [
     () => require('./server/services/gifts/jobs').scheduleGiftCleanupJob(jobsService),
@@ -623,6 +624,7 @@ async function initBackgroundServices({ config }) {
     () => require('./server/services/members/jobs').scheduleExpiredCompCleanupJob(jobsService),
     () => require('./server/services/signing-keys').default.extras.scheduleCheckJob(jobsService),
     () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
+    () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
     () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),
   ];
   for (const scheduleJob of jobsBeforeActivityPub) {

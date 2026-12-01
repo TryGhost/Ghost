@@ -1,9 +1,11 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { SIGNUP_CONTEXTS } from '../../../lib/member-signup-contexts';
+import { DbJson } from '../../../lib/db-types/json';
+import { SIGNUP_CONTEXTS, type SignupContext } from '../../../lib/member-signup-contexts';
 import { StripeBuyerEmail } from '../../gifts/gift-service';
-import { AttributionMetadata, attributionOf } from '../attribution-metadata';
+import { AttributionMetadata, StripeAttribution } from '../attribution-metadata';
 import { StripeName } from '../codecs';
+import { PENDING_CHECKOUT_KEY, PendingCheckout } from '../pending-checkouts/models';
 import { CompletedSession } from './completed-session';
 import { FAILURE_CODES } from '../failures';
 
@@ -39,6 +41,9 @@ export type SubscriptionEventType =
  *   update whose setup intent Ghost didn't create, such as another app's on the same Stripe
  *   account, as its metadata names no Stripe customer.
  * - `conflicting_checkout_markers`: a Checkout session marked as both a gift and a donation.
+ * - `partial_refund`: a charge was refunded in part. Stripe sends `charge.refunded` for each
+ *   refund, but only marks the charge refunded once its whole amount is, so Ghost refunds a gift
+ *   only then.
  */
 export type IgnoreReason =
   | 'unhandled_type'
@@ -48,7 +53,8 @@ export type IgnoreReason =
   | 'gift_not_paid'
   | 'not_a_gift'
   | 'not_a_ghost_checkout'
-  | 'conflicting_checkout_markers';
+  | 'conflicting_checkout_markers'
+  | 'partial_refund';
 
 /**
  * An event Ghost doesn't act on, with the reason. An event ignored for its customer being on the
@@ -156,20 +162,26 @@ export type Subscription = z.output<typeof SubscriptionPayload>;
 
 /**
  * A paid invoice: the subscription it's for, or null for a one-off payment such as a donation or a
- * gift, and what was paid. Stripe sends `invoice.payment_succeeded` only once an invoice is paid.
+ * gift, what was paid, and whether it renews the subscription, which Stripe bills as
+ * `subscription_cycle`, as opposed to its first invoice or one for a change to it. Stripe sends
+ * `invoice.payment_succeeded` only once an invoice is paid.
  */
 const InvoicePayload = z
   .object({
     subscription: z.string().nullable(),
     amount_paid: z.number(),
     currency: z.string(),
+    billing_reason: z.string().nullable(),
   })
   .loose()
-  .transform(({ subscription, amount_paid: amountPaid, currency }) => ({
-    subscriptionId: subscription,
-    amountPaid,
-    currency,
-  }));
+  .transform(
+    ({ subscription, amount_paid: amountPaid, currency, billing_reason: billingReason }) => ({
+      subscriptionId: subscription,
+      amountPaid,
+      currency,
+      renewal: billingReason === 'subscription_cycle',
+    }),
+  );
 
 export type Invoice = z.output<typeof InvoicePayload>;
 
@@ -183,6 +195,22 @@ const RefundPayload = z
   .transform(({ payment_intent: paymentIntentId }) => ({ paymentIntentId }));
 
 export type Refund = z.output<typeof RefundPayload>;
+
+/** Whether a charge's whole amount has been refunded, which Stripe marks as `refunded`. */
+const ChargeRefundedPayload = z.object({ refunded: z.boolean() }).loose();
+
+/**
+ * The webhook event for a `charge.refunded` event. Stripe sends one for each refund of a charge,
+ * partial or full, so a charge that is only partly refunded is ignored: Ghost acts on a refund
+ * once the charge's whole amount is refunded.
+ */
+function refundEvent(charge: StripeObject): WebhookEvent {
+  const { refunded } = readPayload(ChargeRefundedPayload, charge, 'charge.refunded');
+  if (!refunded) {
+    return ignored('partial_refund');
+  }
+  return { kind: 'refund', ...readPayload(RefundPayload, charge, 'charge.refunded') };
+}
 
 /**
  * The webhook event for a subscription event of `type`. An update to the subscription of a
@@ -330,96 +358,67 @@ const DonationCheckoutPayload = z
       customerId: customer,
       donor: { name: donor?.name ?? null, email: nonBlank(donor?.email) },
       message: fields?.find(({ key }) => key === DONATION_MESSAGE)?.text?.value || null,
-      attribution: attributionOf(metadata),
+      attribution: z.decode(StripeAttribution, metadata),
     }),
   );
 
 export type DonationCheckout = z.output<typeof DonationCheckoutPayload>;
 
-/**
- * The newsletters a new member signs up to, from the checkout that makes them one:
- *
- * - `absent`: the checkout names none, as when the buyer's signup form offered no choice, so the
- *   member gets the site's default newsletters.
- * - `chosen`: the newsletters the buyer chose, which may be none.
- * - `unreadable`: the checkout names newsletters Ghost can't read, as `given`. The member gets the
- *   site's default newsletters, and Ghost logs what it couldn't read.
- */
-type SignupNewsletters =
-  | { state: 'absent' }
-  | { state: 'chosen'; newsletters: { id: string }[] }
-  | { state: 'unreadable'; given: string };
-
-/** The newsletters a buyer chose, as Ghost writes them into a checkout's metadata: a JSON list. */
-const ChosenNewsletters = z.array(z.object({ id: z.string() }));
-
-/** `text` read as JSON, or undefined when it isn't JSON. */
-function fromJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-/** The newsletters a checkout's metadata names, from the JSON Ghost wrote there. */
-function newslettersOf(given: string | undefined): SignupNewsletters {
-  if (!given) {
-    return { state: 'absent' };
-  }
-  const chosen = ChosenNewsletters.safeParse(fromJson(given));
-  return chosen.success
-    ? { state: 'chosen', newsletters: chosen.data }
-    : { state: 'unreadable', given };
-}
+/** What a paid signup acts on, with `signupContext` null when the session doesn't say. */
+export type Signup = Omit<PendingCheckout, 'signupContext'> & {
+  signupContext: SignupContext | null;
+};
 
 /**
- * What Ghost writes into the metadata of a paid signup or upgrade's Checkout session, besides
- * where the buyer came from:
- *
- * - `checkoutType` is `upgrade` when a member upgrades. Portal sets it, not Ghost.
- * - `ghostSignupContext` is how the buyer can sign in once they've paid (see `SIGNUP_CONTEXTS`),
- *   which Ghost sets when it creates the session. A value Ghost doesn't know reads as none.
- * - `name` is the name the buyer gave the site's signup form, shortened to fit what Ghost stores.
- * - `newsletters` are the newsletters they chose on it (see `SignupNewsletters`).
- * - `offer` is the id of the offer they took.
+ * A paid signup's session names its pending checkout by id. A session opened before Ghost kept
+ * pending checkouts carries the signup in its metadata instead, marked with `ghostSignupContext`,
+ * and is read for as long as Stripe can still send its events. A session Ghost didn't open, such as
+ * a Payment Link's, is read the same way.
  */
-const SubscriptionCheckoutMetadata = AttributionMetadata.extend({
+export type SignupSource = { checkoutId: string } | { read: 'metadata' | 'none'; signup: Signup };
+
+const SignupMetadata = AttributionMetadata.extend({
+  [PENDING_CHECKOUT_KEY]: z.string().optional(),
   checkoutType: z.string().optional(),
   ghostSignupContext: z.enum(SIGNUP_CONTEXTS).optional().catch(undefined),
   name: StripeName.optional(),
-  newsletters: z.string().optional(),
+  newsletters: DbJson(PendingCheckout.shape.newsletters).optional().catch(undefined),
   offer: z.string().optional(),
-});
+}).transform((metadata): SignupSource =>
+  metadata[PENDING_CHECKOUT_KEY]
+    ? { checkoutId: metadata[PENDING_CHECKOUT_KEY] }
+    : {
+        read: metadata.ghostSignupContext ? 'metadata' : 'none',
+        signup: {
+          upgrade: metadata.checkoutType === 'upgrade',
+          signupContext: metadata.ghostSignupContext ?? null,
+          // An empty name leaves room for the cardholder's.
+          name: metadata.name || null,
+          newsletters: metadata.newsletters ?? null,
+          offerId: metadata.offer ?? null,
+          attribution: z.decode(StripeAttribution, metadata),
+        },
+      },
+);
 
 /**
- * A paid signup or upgrade: the session, when it was created, in seconds, the buyer's Stripe
- * customer and the subscription they bought, what Ghost wrote into the session's metadata, and
- * the rest of the session, which says what the checkout collected (see `CompletedSession`).
- * Ghost fetches the customer, with its subscriptions, to make the buyer a member, and reads what
- * the checkout collected only when it saves it. A name left empty is no name, so the
- * cardholder's name can take its place. A session without metadata carries none of Ghost's.
+ * A paid signup or upgrade. Ghost fetches the customer, with its subscriptions, to make the buyer a
+ * member, and reads what the checkout collected only when it saves it.
  */
 const SubscriptionCheckoutPayload = CompletedSession.extend({
   id: z.string(),
   created: z.number(),
   customer: z.string(),
   subscription: z.string().nullable(),
-  metadata: SubscriptionCheckoutMetadata.nullish(),
-}).transform(({ id, created, customer, subscription, metadata: written, ...rest }) => {
-  const metadata: z.output<typeof SubscriptionCheckoutMetadata> = written ?? {};
+  metadata: z.preprocess((metadata) => metadata ?? {}, SignupMetadata),
+}).transform(({ id, created, customer, subscription, metadata: signup, ...rest }) => {
   const collected: CompletedSession = rest;
   return {
     sessionId: id,
     customerId: customer,
     subscriptionId: subscription,
     createdAt: created,
-    upgrade: metadata.checkoutType === 'upgrade',
-    signupContext: metadata.ghostSignupContext,
-    name: metadata.name || undefined,
-    newsletters: newslettersOf(metadata.newsletters),
-    attribution: attributionOf(metadata),
-    offerId: metadata.offer,
+    signup,
     collected,
   };
 });
@@ -516,10 +515,7 @@ const KINDS = new Map<string, (object: StripeObject, site: WebhookSite) => Webho
       ...readPayload(InvoicePayload, invoice, 'invoice.payment_succeeded'),
     }),
   ],
-  [
-    'charge.refunded',
-    (charge) => ({ kind: 'refund', ...readPayload(RefundPayload, charge, 'charge.refunded') }),
-  ],
+  ['charge.refunded', refundEvent],
 ]);
 
 /** Reads the envelope of a Stripe event whose signature Ghost has verified. */

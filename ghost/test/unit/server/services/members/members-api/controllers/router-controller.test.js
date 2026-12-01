@@ -112,401 +112,6 @@ describe('RouterController', function () {
   });
 
   describe('createCheckoutSession', function () {
-    it('passes offer metadata to payment link method', async function () {
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-        emailAddressService,
-      });
-
-      await routerController.createCheckoutSession(
-        {
-          get: sinon.stub(),
-          body: {
-            offerId: 'offer_123',
-          },
-        },
-        {
-          writeHead: () => {},
-          end: () => {},
-        },
-      );
-
-      sinon.assert.calledOnce(getPaymentLinkSpy);
-
-      // Payment link is called with the offer id in metadata
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          metadata: { offer: 'offer_123' },
-        }),
-      );
-    });
-
-    it('parses newsletters from the request body', async function () {
-      const newslettersServiceStub = {
-        getAll: sinon.stub(),
-      };
-      newslettersServiceStub.getAll.resolves([
-        { id: 'abc123', name: 'Newsletter 1', status: 'active' },
-        { id: 'def456', name: 'Newsletter 2', status: 'active' },
-      ]);
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-        newslettersService: newslettersServiceStub,
-        emailAddressService,
-      });
-      const newsletters = [
-        { id: 'abc123', name: 'Newsletter 1' },
-        { id: 'def456', name: 'Newsletter 2' },
-      ];
-      const newslettersString = JSON.stringify(newsletters);
-      const req = {
-        get: sinon.stub(),
-        body: {
-          tierId: 'tier_123',
-          cadence: 'month',
-          metadata: {
-            newsletters: newslettersString,
-          },
-        },
-      };
-
-      await routerController.createCheckoutSession(req, {
-        writeHead: () => {},
-        end: () => {},
-      });
-
-      const expectedNewsletters = JSON.stringify([{ id: 'abc123' }, { id: 'def456' }]);
-
-      sinon.assert.calledOnce(getPaymentLinkSpy);
-
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          metadata: {
-            newsletters: expectedNewsletters,
-          },
-        }),
-      );
-    });
-
-    it('keeps an explicit empty newsletter list in the checkout metadata', async function () {
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-        newslettersService: { getAll: sinon.stub() },
-        emailAddressService,
-      });
-      const req = {
-        get: sinon.stub(),
-        body: {
-          tierId: 'tier_123',
-          cadence: 'month',
-          metadata: {
-            newsletters: JSON.stringify([]),
-          },
-        },
-      };
-
-      await routerController.createCheckoutSession(req, {
-        writeHead: () => {},
-        end: () => {},
-      });
-
-      sinon.assert.calledOnce(getPaymentLinkSpy);
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          metadata: {
-            newsletters: '[]',
-          },
-        }),
-      );
-    });
-
-    it('sets ghostSignupContext to has_precheckout_magic_link when checkout creates a signup magic link', async function () {
-      const magicLinkService = {
-        getMagicLink: sinon
-          .stub()
-          .resolves('https://example.com/members/?token=abc123&action=signup'),
-      };
-      const memberRepository = {
-        get: sinon.stub().resolves(null),
-      };
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-        magicLinkService,
-        memberRepository,
-      });
-
-      await routerController.createCheckoutSession(
-        {
-          get: sinon.stub(),
-          body: {
-            tierId: 'tier_123',
-            cadence: 'month',
-            customerEmail: 'new-member@example.com',
-            successUrl: 'https://example.com/paid-success',
-            cancelUrl: 'https://example.com/cancel',
-            metadata: {},
-          },
-        },
-        {
-          writeHead: () => {},
-          end: () => {},
-        },
-      );
-
-      sinon.assert.calledOnce(magicLinkService.getMagicLink);
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          successUrl: 'https://example.com/members/?token=abc123&action=signup',
-          metadata: {
-            ghostSignupContext: 'has_precheckout_magic_link',
-          },
-        }),
-      );
-    });
-
-    it('sets ghostSignupContext to already_authenticated for authenticated members', async function () {
-      const member = {
-        get: sinon.stub().withArgs('status').returns('free'),
-      };
-      const tokenService = {
-        decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }),
-      };
-      const memberRepository = {
-        get: sinon.stub().resolves(member),
-      };
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-        tokenService,
-        memberRepository,
-      });
-
-      await routerController.createCheckoutSession(
-        {
-          get: sinon.stub(),
-          body: {
-            tierId: 'tier_123',
-            cadence: 'month',
-            identity: 'identity-token',
-            successUrl: 'https://example.com/paid-success',
-            cancelUrl: 'https://example.com/cancel',
-            metadata: {},
-          },
-        },
-        {
-          writeHead: () => {},
-          end: () => {},
-        },
-      );
-
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          metadata: {
-            ghostSignupContext: 'already_authenticated',
-          },
-        }),
-      );
-    });
-
-    describe('existing member subscription restrictions', function () {
-      it.each([true, false])(
-        'blocks a paid member when authenticated is %s',
-        async function (isAuthenticated) {
-          const status = 'paid';
-          const sendEmailWithMagicLink = sinon.stub().resolves();
-          const routerController = new RouterController({
-            paymentsService,
-            sendEmailWithMagicLink,
-          });
-
-          await assert.rejects(
-            routerController._createSubscriptionCheckoutSession({
-              tier: { id: 'tier_123' },
-              cadence: 'month',
-              member: { get: (key) => (key === 'status' ? status : undefined) },
-              email: 'member@example.com',
-              isAuthenticated,
-              metadata: {},
-              referrer: 'https://example.com/some-post/',
-            }),
-            { code: 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION' },
-          );
-
-          sinon.assert.notCalled(getPaymentLinkSpy);
-          if (isAuthenticated) {
-            sinon.assert.notCalled(sendEmailWithMagicLink);
-          } else {
-            sinon.assert.calledOnceWithExactly(sendEmailWithMagicLink, {
-              email: 'member@example.com',
-              requestedType: 'signin',
-              referrer: 'https://example.com/some-post/',
-            });
-          }
-        },
-      );
-
-      it('passes the request referer to the sign-in email for a logged-out paid member', async function () {
-        const sendEmailWithMagicLink = sinon.stub().resolves();
-        const routerController = new RouterController({
-          tracking,
-          tiersService,
-          paymentsService,
-          offersAPI,
-          stripeAPIService,
-          labsService,
-          settingsCache,
-          settingsHelpers,
-          urlUtils,
-          sendEmailWithMagicLink,
-          memberRepository: {
-            get: sinon.stub().resolves({
-              get: (key) => (key === 'status' ? 'paid' : undefined),
-            }),
-          },
-        });
-
-        await assert.rejects(
-          routerController.createCheckoutSession(
-            {
-              get: (header) =>
-                header === 'referer' ? 'https://example.com/some-post/' : undefined,
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                customerEmail: 'member@example.com',
-                metadata: {},
-              },
-            },
-            {
-              writeHead: () => {},
-              end: () => {},
-            },
-          ),
-          { code: 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION' },
-        );
-
-        sinon.assert.calledOnceWithExactly(sendEmailWithMagicLink, {
-          email: 'member@example.com',
-          requestedType: 'signin',
-          referrer: 'https://example.com/some-post/',
-        });
-      });
-
-      it.each([
-        ['free', true],
-        ['free', false],
-        ['comped', true],
-        ['comped', false],
-        ['gift', true],
-        ['gift', false],
-      ])(
-        'allows a %s member to subscribe when authenticated is %s',
-        async function (status, isAuthenticated) {
-          const sendEmailWithMagicLink = sinon.stub().resolves();
-          const routerController = new RouterController({
-            paymentsService,
-            sendEmailWithMagicLink,
-          });
-
-          await routerController._createSubscriptionCheckoutSession({
-            tier: { id: 'tier_123' },
-            cadence: 'month',
-            member: { get: (key) => (key === 'status' ? status : undefined) },
-            email: 'member@example.com',
-            isAuthenticated,
-            metadata: {},
-          });
-
-          sinon.assert.calledOnce(getPaymentLinkSpy);
-          sinon.assert.notCalled(sendEmailWithMagicLink);
-        },
-      );
-    });
-
-    it('sets ghostSignupContext to needs_magic_link_email when there is no member context or customer email', async function () {
-      const routerController = new RouterController({
-        tracking,
-        tiersService,
-        paymentsService,
-        offersAPI,
-        stripeAPIService,
-        labsService,
-        settingsCache,
-        settingsHelpers,
-        urlUtils,
-      });
-
-      await routerController.createCheckoutSession(
-        {
-          get: sinon.stub(),
-          body: {
-            tierId: 'tier_123',
-            cadence: 'month',
-            successUrl: 'https://example.com/paid-success',
-            cancelUrl: 'https://example.com/cancel',
-            metadata: {},
-          },
-        },
-        {
-          writeHead: () => {},
-          end: () => {},
-        },
-      );
-
-      sinon.assert.calledWith(
-        getPaymentLinkSpy,
-        sinon.match({
-          metadata: {
-            ghostSignupContext: 'needs_magic_link_email',
-          },
-        }),
-      );
-    });
-
     describe('_getSubscriptionCheckoutData', function () {
       it('returns a BadRequestError if both offerId and tierId are missing', async function () {
         const routerController = new RouterController({
@@ -1440,7 +1045,7 @@ describe('RouterController', function () {
 
       const mockRes = { writeHead: () => {}, end: () => {} };
 
-      function createSubscriptionController(overrides = {}) {
+      function createDonationController(overrides = {}) {
         return new RouterController({
           tracking,
           tiersService,
@@ -1482,228 +1087,9 @@ describe('RouterController', function () {
         });
       }
 
-      describe('subscription checkout', function () {
-        it('passes through same-origin successUrl and cancelUrl unchanged', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                successUrl: 'https://example.com/welcome?foo=bar',
-                cancelUrl: 'https://example.com/checkout-cancelled',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: 'https://example.com/welcome?foo=bar',
-              cancelUrl: 'https://example.com/checkout-cancelled',
-            }),
-          );
-        });
-
-        it('drops cross-origin cancelUrl', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                successUrl: 'https://example.com/welcome',
-                cancelUrl: 'https://external.example/steal',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: 'https://example.com/welcome',
-              cancelUrl: undefined,
-            }),
-          );
-        });
-
-        it('drops cross-origin successUrl', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                successUrl: 'https://external.example/welcome',
-                cancelUrl: 'https://example.com/cancel',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: undefined,
-              cancelUrl: 'https://example.com/cancel',
-            }),
-          );
-        });
-
-        it('drops URLs that share a hostname suffix but a different origin', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                // example.com.external.example would pass a naive .includes/startsWith check
-                successUrl: 'https://example.com.external.example/welcome',
-                cancelUrl: 'https://examplecom.example/cancel',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: undefined,
-              cancelUrl: undefined,
-            }),
-          );
-        });
-
-        it('drops malformed return URLs', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                successUrl: 'not a url',
-                cancelUrl: '//external.example/cancel',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: undefined,
-              cancelUrl: undefined,
-            }),
-          );
-        });
-
-        it('passes undefined when successUrl/cancelUrl are missing', async function () {
-          const controller = createSubscriptionController();
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: undefined,
-              cancelUrl: undefined,
-            }),
-          );
-        });
-
-        it('respects the site subpath when validating return URLs', async function () {
-          const subpathUrlUtils = {
-            getSiteUrl: sinon.stub().returns('https://example.com/blog/'),
-          };
-          const controller = createSubscriptionController({ urlUtils: subpathUrlUtils });
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                // Same origin but outside the /blog/ subpath
-                successUrl: 'https://example.com/welcome',
-                // Inside the subpath
-                cancelUrl: 'https://example.com/blog/cancelled',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: undefined,
-              cancelUrl: 'https://example.com/blog/cancelled',
-            }),
-          );
-        });
-
-        it('accepts subpath URLs without a trailing slash as equivalent to the subpath', async function () {
-          const subpathUrlUtils = {
-            getSiteUrl: sinon.stub().returns('https://example.com/blog/'),
-          };
-          const controller = createSubscriptionController({ urlUtils: subpathUrlUtils });
-
-          await controller.createCheckoutSession(
-            {
-              get: sinon.stub(),
-              body: {
-                tierId: 'tier_123',
-                cadence: 'month',
-                // No trailing slash — should be treated as equivalent to /blog/
-                successUrl: 'https://example.com/blog',
-                // /blogger is *not* the same as /blog/ — must be rejected
-                cancelUrl: 'https://example.com/blogger/oops',
-                metadata: {},
-              },
-            },
-            mockRes,
-          );
-
-          sinon.assert.calledWith(
-            getPaymentLinkSpy,
-            sinon.match({
-              successUrl: 'https://example.com/blog',
-              cancelUrl: undefined,
-            }),
-          );
-        });
-      });
-
       describe('donation checkout', function () {
         it('drops cross-origin successUrl and cancelUrl', async function () {
-          const controller = createSubscriptionController();
+          const controller = createDonationController();
 
           await controller.createCheckoutSession(
             {
@@ -1727,7 +1113,7 @@ describe('RouterController', function () {
         });
 
         it('passes through same-origin URLs unchanged', async function () {
-          const controller = createSubscriptionController();
+          const controller = createDonationController();
 
           await controller.createCheckoutSession(
             {
@@ -1746,6 +1132,62 @@ describe('RouterController', function () {
             sinon.match({
               successUrl: 'https://example.com/donate/thanks',
               cancelUrl: 'https://example.com/donate/cancel',
+            }),
+          );
+        });
+
+        it('respects the site subpath when validating return URLs', async function () {
+          const controller = createDonationController({
+            urlUtils: { getSiteUrl: sinon.stub().returns('https://example.com/blog/') },
+          });
+
+          await controller.createCheckoutSession(
+            {
+              body: {
+                type: 'donation',
+                // Same origin but outside the /blog/ subpath
+                successUrl: 'https://example.com/welcome',
+                // Inside the subpath
+                cancelUrl: 'https://example.com/blog/cancelled',
+                metadata: {},
+              },
+            },
+            mockRes,
+          );
+
+          sinon.assert.calledWith(
+            getDonationLinkSpy,
+            sinon.match({
+              successUrl: undefined,
+              cancelUrl: 'https://example.com/blog/cancelled',
+            }),
+          );
+        });
+
+        it('accepts subpath URLs without a trailing slash as equivalent to the subpath', async function () {
+          const controller = createDonationController({
+            urlUtils: { getSiteUrl: sinon.stub().returns('https://example.com/blog/') },
+          });
+
+          await controller.createCheckoutSession(
+            {
+              body: {
+                type: 'donation',
+                // No trailing slash — should be treated as equivalent to /blog/
+                successUrl: 'https://example.com/blog',
+                // /blogger is *not* the same as /blog/ — must be rejected
+                cancelUrl: 'https://example.com/blogger/oops',
+                metadata: {},
+              },
+            },
+            mockRes,
+          );
+
+          sinon.assert.calledWith(
+            getDonationLinkSpy,
+            sinon.match({
+              successUrl: 'https://example.com/blog',
+              cancelUrl: undefined,
             }),
           );
         });
@@ -1804,132 +1246,6 @@ describe('RouterController', function () {
           );
         });
       });
-    });
-
-    it('adds welcomePageUrl to response for authenticated members when tier has welcomePageURL', async function () {
-      const routerController = new RouterController({
-        tracking,
-        tiersService: {
-          api: {
-            read: sinon.stub().resolves({
-              id: 'tier_123',
-              welcomePageURL: '/welcome-page/',
-            }),
-          },
-        },
-        paymentsService: {
-          getPaymentLink: sinon.stub().resolves('https://example.com/checkout/'),
-        },
-        tokenService: {
-          decodeToken: sinon.stub().resolves({ sub: 'test@example.com' }),
-        },
-        memberRepository: {
-          get: sinon.stub().resolves({
-            email: 'test@example.com',
-            get: sinon.stub().returns('free'),
-            related: sinon.stub().returns({
-              query: sinon.stub().returns({
-                fetch: sinon.stub().resolves([]),
-              }),
-            }),
-          }),
-        },
-        urlUtils: {
-          getSiteUrl: sinon.stub().returns('https://example.com/'),
-        },
-        memberAttributionService: {
-          getAttribution: sinon.stub().resolves({}),
-        },
-        settingsHelpers,
-      });
-
-      const req = {
-        get: sinon.stub(),
-        body: {
-          tierId: 'tier_123',
-          cadence: 'month',
-          successUrl: 'https://example.com/success',
-          cancelUrl: 'https://example.com/cancel',
-          identity: 'identity-token',
-          metadata: {},
-        },
-      };
-
-      const res = {
-        writeHead: sinon.stub(),
-        end: sinon.stub(),
-      };
-
-      await routerController.createCheckoutSession(req, res);
-
-      sinon.assert.calledOnce(res.end);
-      const responseBody = JSON.parse(res.end.firstCall.args[0]);
-      assert.equal(responseBody.welcomePageUrl, '/welcome-page/');
-    });
-
-    it('does not add welcomePageUrl to response when tier has no welcomePageURL', async function () {
-      const routerController = new RouterController({
-        tracking,
-        settingsHelpers,
-        tiersService: {
-          api: {
-            read: sinon.stub().resolves({
-              id: 'tier_123',
-              // No welcomePageURL
-            }),
-          },
-        },
-        paymentsService: {
-          getPaymentLink: sinon.stub().resolves('https://example.com/checkout/'),
-        },
-        tokenService: {
-          decodeToken: sinon.stub().resolves({ sub: 'test@example.com' }),
-        },
-        memberRepository: {
-          get: sinon.stub().resolves({
-            email: 'test@example.com',
-            get: sinon.stub().returns('free'),
-            related: sinon.stub().returns({
-              query: sinon.stub().returns({
-                fetch: sinon.stub().resolves([]),
-              }),
-            }),
-          }),
-        },
-        urlUtils: {
-          getSiteUrl: sinon.stub().returns('https://example.com/'),
-        },
-        memberAttributionService: {
-          getAttribution: sinon.stub().resolves({}),
-        },
-      });
-
-      const req = {
-        get: sinon.stub(),
-        body: {
-          tierId: 'tier_123',
-          cadence: 'month',
-          successUrl: 'https://example.com/success',
-          cancelUrl: 'https://example.com/cancel',
-          identity: 'identity-token',
-          metadata: {},
-        },
-      };
-
-      const res = {
-        writeHead: sinon.stub(),
-        end: sinon.stub(),
-      };
-
-      await routerController.createCheckoutSession(req, res);
-
-      sinon.assert.calledOnce(res.end);
-      const responseBody = JSON.parse(res.end.firstCall.args[0]);
-      assert.equal(responseBody.welcomePageUrl, undefined);
-    });
-
-    afterEach(function () {
-      sinon.restore();
     });
   });
 

@@ -272,6 +272,14 @@ export const createDatabaseAutomationsRepository2 = ({
       return rows.map((row) => nextActionRevisionRowSchema.parse(row));
     },
 
+    async getMemberEnrollments(connection, memberId) {
+      const ids = await connection('automation_runs')
+        .distinct()
+        .where('member_id', memberId)
+        .pluck('automation_id');
+      return z.array(z.string()).parse(ids);
+    },
+
     async getNumberOfAutomations(connection) {
       const result = await connection('automations').count({ count: '*' }).first();
       return Number(result?.count ?? 0);

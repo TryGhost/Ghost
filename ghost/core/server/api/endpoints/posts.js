@@ -118,7 +118,7 @@ const controller = {
     },
     permissions: {
       docName: 'content_imports',
-      method: 'importContent',
+      method: 'import_content',
     },
     async query(frame) {
       // The content-import service stages and validates the upload before this response;
