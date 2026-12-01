@@ -364,6 +364,119 @@ describe('the overlay', () => {
     );
   });
 
+  it('moves focus to the dialog’s first control that isn’t a link as it opens', async () => {
+    const { root, window: overlayWindow } = overlay();
+    const { ghost } = await started({ siblings: [overlayWindow] });
+    const element = dialogIn(root, 'Save');
+    const link = overlayWindow.document.createElement('a');
+    link.setAttribute('href', '/help');
+    element.prepend(link);
+    const OverlayElement = (overlayWindow as unknown as typeof globalThis).HTMLElement;
+    vi.spyOn(OverlayElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList);
+
+    ghost.overlay.hold('dialog', element).setOpen(true);
+
+    await vi.waitFor(() =>
+      expect(overlayWindow.document.activeElement).toBe(element.querySelector('button')),
+    );
+  });
+
+  it('moves focus back to the dialog’s last focused control when Admin focuses the overlay’s frame', async () => {
+    const { root, window: overlayWindow } = overlay();
+    const { ghost } = await started({ siblings: [overlayWindow] });
+    const element = dialogIn(root, 'First', 'Last');
+    const OverlayElement = (overlayWindow as unknown as typeof globalThis).HTMLElement;
+    vi.spyOn(OverlayElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList);
+    // Only the focus event may move focus back, not the retry after the opening's paint.
+    vi.spyOn(overlayWindow, 'requestAnimationFrame').mockReturnValue(0);
+    const hold = ghost.overlay.hold('dialog', element);
+    hold.setOpen(true);
+    const [first, last] = [...element.querySelectorAll('button')];
+    await vi.waitFor(() => expect(overlayWindow.document.activeElement).toBe(first));
+    last?.focus();
+
+    // Focus left the overlay, and Admin focusing its frame leaves focus on its body.
+    last?.blur();
+    overlayWindow.dispatchEvent(new FocusEvent('focus'));
+
+    await vi.waitFor(() => expect(overlayWindow.document.activeElement).toBe(last));
+    hold.setOpen(false);
+    hold.release();
+  });
+
+  it('moves focus back to the dialog’s last focused control as it opens again, over one focused while it was closed', async () => {
+    const { root, window: overlayWindow } = overlay();
+    const { ghost } = await started({ siblings: [overlayWindow] });
+    const element = dialogIn(root, 'First', 'Last');
+    const OverlayElement = (overlayWindow as unknown as typeof globalThis).HTMLElement;
+    vi.spyOn(OverlayElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList);
+    const hold = ghost.overlay.hold('dialog', element);
+    hold.setOpen(true);
+    const [first, last] = [...element.querySelectorAll('button')];
+    await vi.waitFor(() => expect(overlayWindow.document.activeElement).toBe(first));
+    last?.focus();
+
+    hold.setOpen(false);
+    first?.focus();
+    hold.setOpen(true);
+
+    await vi.waitFor(() => expect(overlayWindow.document.activeElement).toBe(last));
+    hold.setOpen(false);
+    hold.release();
+  });
+
+  it('leaves focus alone once Admin has been asked to hide it', async () => {
+    const { root, window: overlayWindow } = overlay();
+    const { ghost, host } = await started({ siblings: [overlayWindow] });
+    const element = dialogIn(root, 'First');
+    const OverlayElement = (overlayWindow as unknown as typeof globalThis).HTMLElement;
+    vi.spyOn(OverlayElement.prototype, 'getClientRects').mockReturnValue([
+      {},
+    ] as unknown as DOMRectList);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(overlayWindow, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const hold = ghost.overlay.hold('dialog', element);
+
+    // The page goes before the dialog’s focus moves into it.
+    hold.setOpen(true);
+    window.dispatchEvent(new Event('pagehide'));
+    await settle();
+    frames.shift()?.(0);
+    frames.shift()?.(0);
+
+    expect(host.overlayHidden).toHaveBeenCalledOnce();
+    expect(overlayWindow.document.activeElement).toBe(overlayWindow.document.body);
+    hold.setOpen(false);
+    hold.release();
+  });
+
+  it('gives focus back to where it was in the page once no dialog holds it', async () => {
+    const { root, window: overlayWindow } = overlay();
+    const { ghost } = await started({ siblings: [overlayWindow] });
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const hold = ghost.overlay.hold('dialog', dialogIn(root, 'First'));
+    hold.setOpen(true);
+    // As a browser does once focus moves into the overlay’s frame.
+    opener.blur();
+
+    hold.setOpen(false);
+    hold.release();
+
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
   it('moves focus into the dialog again once the overlay’s frame has painted', async () => {
     const { root, window: overlayWindow } = overlay();
     const { ghost } = await started({ siblings: [overlayWindow] });
@@ -476,6 +589,18 @@ describe('the overlay', () => {
 
     expect(overlayWindow.document.documentElement.className).toBe('dark');
     expect(overlayWindow.document.documentElement.style.colorScheme).toBe('light');
+    hold.release();
+    document.documentElement.className = '';
+  });
+
+  it('follows the page’s theme classes as they change while a dialog holds it', async () => {
+    const { window: overlayWindow, root } = overlay();
+    const { ghost } = await started({ siblings: [overlayWindow] });
+    const hold = ghost.overlay.hold('dialog', dialogIn(root));
+
+    document.documentElement.className = 'dark';
+
+    await vi.waitFor(() => expect(overlayWindow.document.documentElement.className).toBe('dark'));
     hold.release();
     document.documentElement.className = '';
   });
