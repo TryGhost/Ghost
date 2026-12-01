@@ -130,7 +130,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
             </SidebarMenuLink>
           </div>
           <NewNoteModal>
-            <Button className="h-9 rounded-full bg-purple-500 px-3 text-white hover:bg-purple-600 dark:hover:bg-purple-600">
+            <Button className="h-9 rounded-full bg-action-accent px-3 text-action-accent-foreground hover:bg-action-accent-hover">
               <LucideIcon.FilePen />
               New note
             </Button>

@@ -19,6 +19,11 @@
   --secondary-foreground: var(--color-black);
   --accent: var(--color-gray-100);
   --accent-foreground: var(--color-black);
+  --action-accent: var(--color-purple-600);
+  --action-accent-hover: var(--color-purple-700);
+  --action-accent-foreground: var(--color-white);
+  --reaction-foreground: var(--color-gray-900);
+  --reaction-liked: var(--color-pink-600);
   --destructive: var(--color-red-600);
   --destructive-foreground: var(--color-white);
   --ring: var(--color-gray-600);
@@ -306,6 +311,8 @@
   --muted-foreground: var(--color-gray-600);
   --accent: var(--color-gray-900);
   --accent-foreground: var(--color-gray-100);
+  --reaction-foreground: var(--color-gray-600);
+  --reaction-liked: var(--color-pink-500);
   --popover: var(--color-sidebar-bg);
   --popover-foreground: var(--color-gray-400);
   --border: color-mix(in oklab, var(--color-gray-900) 50%, transparent);

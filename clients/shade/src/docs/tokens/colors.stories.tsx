@@ -391,6 +391,30 @@ export const State: Story = {
   ),
 };
 
+export const ActionsAndReactions: Story = {
+  render: () => (
+    <ColorPalette
+      description="Accent action fills and labels, plus shared reaction colors for icons and counts."
+      swatches={[
+        { name: 'action', cssVar: '--action-accent' },
+        { name: 'action hover', cssVar: '--action-accent-hover' },
+        { name: 'action label', cssVar: '--action-accent-foreground' },
+        { name: 'reaction', cssVar: '--reaction-foreground' },
+        { name: 'liked reaction', cssVar: '--reaction-liked' },
+      ]}
+      title="Actions and reactions"
+    />
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Use accent tokens for prominent colored actions and reaction tokens for icons and counts in either theme.',
+      },
+    },
+  },
+};
+
 export const ChartColors: Story = {
   render: () => (
     <ColorPalette

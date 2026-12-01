@@ -296,6 +296,11 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-action-accent: var(--action-accent);
+  --color-action-accent-hover: var(--action-accent-hover);
+  --color-action-accent-foreground: var(--action-accent-foreground);
+  --color-reaction-foreground: var(--reaction-foreground);
+  --color-reaction-liked: var(--reaction-liked);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
