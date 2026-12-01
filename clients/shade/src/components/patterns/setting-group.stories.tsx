@@ -146,6 +146,9 @@ export const Plain: Story = {
 };
 
 export const MobileHeader: Story = {
+  globals: {
+    viewport: { value: '390-844', isRotated: false },
+  },
   parameters: {
     docs: {
       description: {
