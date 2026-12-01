@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 export const SEGMENT_VERSIONS = [
   { id: 'v1', label: 'V1. Renato’s original' },
   { id: 'v2', label: 'V2. Simplified' },
+  { id: 'v3', label: 'V3. Two columns' },
 ] as const;
 
 export type SegmentVersion = (typeof SEGMENT_VERSIONS)[number]['id'];
@@ -12,7 +13,8 @@ const listeners = new Set<() => void>();
 
 const readStored = (): SegmentVersion => {
   try {
-    return localStorage.getItem(VERSION_KEY) === 'v1' ? 'v1' : 'v2';
+    const stored = localStorage.getItem(VERSION_KEY);
+    return SEGMENT_VERSIONS.find(({ id }) => id === stored)?.id ?? 'v2';
   } catch {
     return 'v2';
   }

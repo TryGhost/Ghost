@@ -10,10 +10,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { useEffect, useState } from 'react';
+import { setFakeResults, useFakeResults } from './fake-results';
 import {
   SEGMENT_VERSIONS,
   type SegmentVersion,
@@ -25,6 +27,7 @@ import {
 export function SegmentVersionMenu() {
   const [open, setOpen] = useState(false);
   const version = useSegmentVersion();
+  const fakeResults = useFakeResults();
 
   // The canvas stops pointer events before Radix sees them, so outside presses are caught here.
   useEffect(() => {
@@ -83,6 +86,14 @@ export function SegmentVersionMenu() {
                   ))}
                 </SelectContent>
               </Select>
+            </Field>
+            <Field className="justify-between" orientation="horizontal">
+              <FieldLabel htmlFor="prototype-fake-results">Fake filter results</FieldLabel>
+              <Switch
+                checked={fakeResults}
+                id="prototype-fake-results"
+                onCheckedChange={setFakeResults}
+              />
             </Field>
           </Stack>
         </PopoverContent>

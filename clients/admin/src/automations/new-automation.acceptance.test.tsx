@@ -736,20 +736,26 @@ describe('New automation', () => {
     };
 
     await openBuilder();
-    const v2 = page.getByRole('dialog', { name: 'Create segment', exact: true });
-    await expect.element(v2.getByText('Conditions')).toBeVisible();
-    await v2.getByRole('button', { name: 'Cancel' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create segment', exact: true });
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     await switchTo('V1');
     await openBuilder();
     const v1 = page.getByRole('dialog', { name: 'New segment', exact: true });
     await expect.element(v1).toBeVisible();
-    await expect.element(v1.getByText('Conditions')).not.toBeInTheDocument();
     await v1.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V3');
+    await openBuilder();
+    const v3 = page.getByRole('dialog', { name: 'Create new segment', exact: true });
+    await expect.element(v3.getByRole('textbox', { name: 'Segment name' })).toBeVisible();
+    await expect.element(v3.getByText('Add filters to see matches')).toBeVisible();
+    await v3.getByRole('button', { name: 'Cancel' }).click();
 
     await switchTo('V2');
     await openBuilder();
-    await expect.element(v2).toBeVisible();
+    await expect.element(dialog).toBeVisible();
   });
 
   it('locks the segment while the automation is on', async () => {

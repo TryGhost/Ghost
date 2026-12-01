@@ -39,7 +39,7 @@ import { type RefObject, useId, useMemo, useState } from 'react';
 import { formatMemberName } from '@/members/member-format';
 import { type SegmentSuggestion, useNewSuggestions } from './segment-suggestions';
 import { SuggestionChips } from './suggestion-chips';
-import { useMatchingMembers } from './use-matching-members';
+import { useMatchingMembers } from './prototype/fake-results';
 import { useSaveSegment } from './use-save-segment';
 
 /** The members screen's filters, kept in the component's own state rather than the URL. */
