@@ -28,6 +28,7 @@ const signingKeys = require('../signing-keys').default;
 const { t } = require('../../../shared/i18n');
 const sentry = require('../../../shared/sentry');
 const { tracer, meter } = require('../../lib/tracing');
+const { stripeRefusalOf } = require('../stripe/stripe-refusals');
 const { stripeTracking } = require('../stripe/tracking');
 const { membersTracking } = require('./tracking');
 
@@ -301,7 +302,7 @@ function createApiInstance(config) {
     checkouts: stripeCheckoutConfig.service.checkouts,
     pendingCheckouts: stripeService.pendingCheckouts,
     tracking: stripeTracking({ tracer, meter }),
-    membersTracking: membersTracking({ tracer }),
+    membersTracking: membersTracking({ tracer, stripeRefusalOf }),
   });
 
   return membersApiInstance;
