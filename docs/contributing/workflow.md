@@ -163,8 +163,9 @@ request should explain:
 Link the issue when one exists and include screenshots for visible UI changes.
 
 A draft pull request is fine for unfinished or experimental work, but it cannot
-be verified: CodeRabbit, the automated reviewer, does not review drafts. Mark
-it ready for review when you want it verified.
+be verified: CodeRabbit, the automated reviewer, does not review drafts
+automatically, and a draft is never verified even if you ask it for a review.
+Mark it ready for review when you want it verified.
 
 ## Get the pull request verified
 
@@ -178,8 +179,9 @@ A pull request is verified, and ready for a maintainer to review, when:
 
 Address every CodeRabbit comment. Either fix it with a new commit, or reply
 explaining why you are not changing the code. Then resolve the conversation.
-CodeRabbit reviews new pushes itself. To ask for a fresh review, comment
-`@coderabbitai review`.
+CodeRabbit usually reviews new pushes itself, but it can pause automatic
+reviews on a pull request after several reviewed commits. If no review starts
+after a push, comment `@coderabbitai review`.
 
 Coding agents follow the same steps. They may open drafts, but they report a
 pull request as verified only when it meets every condition above, and they
