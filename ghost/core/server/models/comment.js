@@ -2,6 +2,13 @@ const ghostBookshelf = require('./base');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
+const { rejectStatements } = require('@tryghost/mongo-utils');
+const { callerTransformerStep, transformerStep } = require('../lib/filters');
+const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+
+const rejectParentId = transformerStep((filter) =>
+  rejectStatements(filter, (key) => key === 'parent_id'),
+);
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -123,6 +130,10 @@ const Comment = ghostBookshelf.Model.extend(
           );
         }
 
+        if (options.parentId !== undefined) {
+          qb.where('comments.parent_id', options.parentId);
+        }
+
         // Filter by report count (extracted from filter in controller)
         if (options.reportCount !== undefined) {
           const subquery =
@@ -194,18 +205,6 @@ const Comment = ghostBookshelf.Model.extend(
 
       return result;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      // Convenience option to merge all filters with parent_id:null filter
-      if (options.parentId !== undefined) {
-        if (options.parentId === null) {
-          return 'parent_id:null';
-        }
-        return "parent_id:'" + options.parentId + "'";
-      }
-
-      return null;
-    },
   },
   {
     destroy: function destroy(unfilteredOptions) {
@@ -225,6 +224,14 @@ const Comment = ghostBookshelf.Model.extend(
       }
 
       return softDelete();
+    },
+
+    resolveFilter(options) {
+      const steps = [callerTransformerStep(options.mongoTransformer)];
+      if (options.parentId !== undefined) {
+        steps.push(rejectParentId);
+      }
+      return resolveFilterWithSteps(this, steps, options);
     },
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
