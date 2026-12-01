@@ -51,7 +51,7 @@ function registerExtendedTextEntity(
 
         const prevSibling = node.getPreviousSibling();
         let text = node.getTextContent();
-        let currentNode: TextNode | null = node;
+        let currentNode: TextNode | undefined = node;
         let match: EntityMatch | null;
 
         if ($isTextNode(prevSibling)) {
@@ -95,7 +95,7 @@ function registerExtendedTextEntity(
             text = nextText;
 
             if (nextText === '') {
-                const nextSibling = currentNode?.getNextSibling();
+                const nextSibling = currentNode.getNextSibling();
 
                 if ($isTextNode(nextSibling)) {
                     nextText = currentNode.getTextContent() + nextSibling.getTextContent();
@@ -135,20 +135,21 @@ function registerExtendedTextEntity(
 
             let nodeToReplace: TextNode;
 
+            // splitText() omits the trailing node when the match ends at the end of the text
             if (match.start === 0) {
-                [nodeToReplace, currentNode] = currentNode.splitText(match.end);
+                [nodeToReplace, currentNode] = currentNode.splitText(match.end) as [TextNode, TextNode | undefined];
             } else {
                 [, nodeToReplace, currentNode] = currentNode.splitText(
                     match.start,
                     match.end,
-                );
+                ) as [TextNode, TextNode, TextNode | undefined];
             }
 
             const replacementNode = createNode(nodeToReplace);
             replacementNode.setFormat(nodeToReplace.getFormat());
             nodeToReplace.replace(replacementNode);
 
-            if (currentNode === null) {
+            if (!currentNode) {
                 return;
             }
         }
