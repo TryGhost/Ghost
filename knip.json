@@ -21,7 +21,10 @@
       ]
     },
     "ghost": {
-      "ignoreDependencies": ["cssnano", "mysql"]
+      "ignoreDependencies": ["cssnano", "mysql"],
+      "paths": {
+        "#support/*": ["../framework/support/src/*/index.ts"]
+      }
     },
     "clients/admin": {
       "entry": ["src/members/detail/map-data/generate-map.mjs"]

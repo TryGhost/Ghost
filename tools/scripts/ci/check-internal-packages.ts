@@ -344,14 +344,8 @@ async function validateCompliantPackage({
     }
 
     const rootExport = (exports as JsonObject)['.'] as JsonObject | undefined;
-    if (Object.keys(exports).length === 0) {
-      errors.push(`${manifestPath}: exports must define at least one entry point`);
-    } else if (!rootExport) {
-      // A package of named entry points only, such as Support's categories, has
-      // no root for main or types to describe.
-      if (manifest.main !== undefined || manifest.types !== undefined) {
-        errors.push(`${manifestPath}: main and types must be omitted without a "." export`);
-      }
+    if (!rootExport) {
+      errors.push(`${manifestPath}: exports must define the "." entry point`);
     } else {
       if (typeof rootExport.default === 'string') {
         addExactValueError(
@@ -432,13 +426,8 @@ async function validateCompliantPackage({
 export async function checkInternalPackages(rootDirectory: string): Promise<string[]> {
   rootDirectory = await realpath(rootDirectory);
   const packagesDirectory = path.join(rootDirectory, 'packages');
-  // Contracts and framework packages are internal packages too; they live apart
-  // only to mark their role.
-  const packageRoots = [
-    packagesDirectory,
-    path.join(rootDirectory, 'contracts'),
-    path.join(rootDirectory, 'framework'),
-  ];
+  // Contracts are internal packages too; they live apart only to mark their role.
+  const packageRoots = [packagesDirectory, path.join(rootDirectory, 'contracts')];
   let workspacePackages;
   try {
     workspacePackages = await listWorkspacePackages(rootDirectory);

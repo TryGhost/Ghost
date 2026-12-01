@@ -91,8 +91,9 @@ boundary, such as member custom field types or the formats Ghost and installed
 apps exchange. Ghost Core may import them anywhere through their public entry
 points. See [`contracts/README.md`](../../contracts/README.md).
 
-`framework/` contains framework code that does not depend on Ghost application
-code. [`framework/support/`](../../framework/support/README.md) is code Ghost
+[`framework/`](../../framework/README.md) contains framework code that does not
+depend on Ghost application code, with its own package rules.
+[`framework/support/`](../../framework/support/README.md) is code Ghost
 imports and uses directly through its `#support/*` import alias.
 [`framework/foundation/`](../../framework/foundation/README.md) is reserved for
 mechanisms that construct runtime dependencies for injection.

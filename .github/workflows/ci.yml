@@ -179,7 +179,6 @@ jobs:
             package-standards:
               - 'packages/**'
               - 'contracts/**'
-              - 'framework/**'
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'tools/scripts/ci/check-internal-packages.ts'

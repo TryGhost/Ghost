@@ -16,8 +16,8 @@ interface TestManifest {
   author: string;
   license: string;
   exports: Record<string, Record<string, unknown>>;
-  main?: string;
-  types?: string;
+  main: string;
+  types: string;
   scripts: Partial<Record<string, string>>;
   files: string[];
   dependencies?: Record<string, string>;
@@ -43,7 +43,7 @@ async function createRepository() {
   });
   await writeFile(
     path.join(rootDirectory, 'pnpm-workspace.yaml'),
-    "packages:\n  - 'packages/**'\n  - '!packages/_template'\n  - 'contracts/*'\n  - 'framework/*'\n  - 'koenig/*'\n",
+    "packages:\n  - 'packages/**'\n  - '!packages/_template'\n  - 'contracts/*'\n  - 'koenig/*'\n",
   );
   const templateManifest = compliantManifest('packages/template');
   templateManifest.name = '@tryghost/{{NAME}}';
@@ -156,52 +156,6 @@ test('applies the golden path to packages under contracts/', async () => {
 
   assert.deepEqual(await checkInternalPackages(rootDirectory), [
     'contracts/example/package.json: ghostPackage.goldenPath must be one of compliant, migration, exempt',
-  ]);
-});
-
-test('applies the golden path to packages under framework/', async () => {
-  const rootDirectory = await createRepository();
-  const manifest = compliantManifest('framework/example');
-  manifest.version = '1.0.0';
-  await createCompliantPackage(rootDirectory, 'framework/example', manifest);
-
-  assert.deepEqual(await checkInternalPackages(rootDirectory), [
-    'framework/example/package.json: version must be "private"',
-  ]);
-});
-
-test('accepts named entry points without a root export only when main and types are omitted', async () => {
-  const rootDirectory = await createRepository();
-  const manifest = compliantManifest('framework/example');
-  manifest.exports = {
-    './async': {
-      source: './src/async/index.ts',
-      types: './build/async/index.d.ts',
-      default: './build/async/index.js',
-    },
-  };
-  delete manifest.main;
-  delete manifest.types;
-  const packageDirectory = await createCompliantPackage(
-    rootDirectory,
-    'framework/example',
-    manifest,
-  );
-  await mkdir(path.join(packageDirectory, 'src', 'async'), { recursive: true });
-  await writeFile(path.join(packageDirectory, 'src', 'async', 'index.ts'), 'export {};\n');
-  assert.deepEqual(await checkInternalPackages(rootDirectory), []);
-
-  await writeJson(path.join(packageDirectory, 'package.json'), {
-    ...manifest,
-    main: 'build/async/index.js',
-  });
-  assert.deepEqual(await checkInternalPackages(rootDirectory), [
-    'framework/example/package.json: main and types must be omitted without a "." export',
-  ]);
-
-  await writeJson(path.join(packageDirectory, 'package.json'), { ...manifest, exports: {} });
-  assert.deepEqual(await checkInternalPackages(rootDirectory), [
-    'framework/example/package.json: exports must define at least one entry point',
   ]);
 });
 

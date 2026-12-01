@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import path from 'node:path';
 import type { ICruiseResult, IViolation } from 'dependency-cruiser';
@@ -184,7 +184,14 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      ...(files.length ? files : ['ghost/core', 'clients', 'framework']),
+      // A checkout without framework/, such as a test fixture, has none to scan.
+      ...(files.length
+        ? files
+        : [
+            'ghost/core',
+            'clients',
+            ...(existsSync(path.join(repository, 'framework')) ? ['framework'] : []),
+          ]),
       '--config',
       '.dependency-cruiser.cjs',
       '--output-type',

@@ -4,8 +4,8 @@ Application-independent code that Ghost imports and uses directly. Support holds
 no configured application instances or site-specific state, and it does not
 depend on Ghost application code or on [Foundation](../foundation/README.md).
 
-This is an internal workspace package. See the
-[internal package golden path](../../packages/README.md) for its standing
+This is a framework workspace package. See the
+[framework package rules](../README.md#package-rules) for its standing
 architecture and maintenance rules.
 
 ## Use
@@ -29,18 +29,9 @@ same package exports.
 
 `promisePool(tasks, maxConcurrency)` runs promise-returning tasks with at most
 `maxConcurrency` running at once and resolves with nothing once all have
-finished. It rejects with the first task error and starts no further tasks; it
-does not wait for tasks already running. `validateMaxConcurrency(value, name)`
+finished. It rejects with the first task error without waiting for the other
+workers, which keep running the remaining tasks. `validateMaxConcurrency(value, name)`
 throws an `IncorrectUsageError` unless `value` is a positive safe integer.
-
-## Package shape
-
-Each category is one explicit package export, such as `./async` for
-`src/async/index.ts`. The package has no root export, no `./*` wildcard and no
-default exports, so it declares no `main` or `types` field either.
-
-The package is ESM only. CommonJS callers load the build with `require(esm)`, so
-the module graph must not use top-level `await`.
 
 ## Develop
 
