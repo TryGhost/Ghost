@@ -699,7 +699,6 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filterRelations: false,
       filter: 'custom:true',
       useBasicCount: true,
       mongoTransformer: chainTransformers(
