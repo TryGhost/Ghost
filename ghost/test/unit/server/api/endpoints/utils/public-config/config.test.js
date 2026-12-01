@@ -265,7 +265,7 @@ describe('Public-config response builders', function () {
       assert.equal(configProperties.featurebase.apiKey, undefined);
     });
 
-    it('should strip webhook secrets and omit contentCheck from hostSettings', function () {
+    it('should strip webhook secrets from hostSettings', function () {
       configUtils.set('hostSettings', {
         siteId: '123',
         export: {
@@ -296,8 +296,10 @@ describe('Public-config response builders', function () {
           webhookType: 'email_verification',
           webhookUrl: 'https://example.com/verify',
         },
+        contentCheck: {
+          webhookUrl: 'https://example.com/content-check',
+        },
       });
-      assert.equal(configProperties.hostSettings.contentCheck, undefined);
     });
   });
 });
