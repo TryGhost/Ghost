@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import type { Transform } from '../lib/filters';
-import { expandSegments, namesSegment } from '../services/segments/expansion';
+import { expandSegments, namesSegment, type SegmentSource } from '../services/segments/expansion';
 import type { SegmentsService } from '../services/segments/service';
 
 // A members filter names a saved segment by its slug with the `segment` key. The members model's
@@ -22,13 +22,24 @@ export function readSegmentsWith(source: FilterSegments): void {
   segments = source;
 }
 
+type SegmentStepContext = Parameters<Transform>[1] & {
+  readonly segmentSource?: SegmentSource;
+};
+
 /**
- * The step that puts each segment a members filter names in its place. While segments are off,
- * or before boot supplies them, `segment` isn't a members filter key and a filter that names a
- * segment is rejected. Otherwise the segments are read, in the query's transaction when it runs
- * in one; see `expandSegments` for the errors a filter that names them can fail with.
+ * The step that puts each segment a members filter names in its place. Given a `segmentSource`,
+ * the segments are read from it alone. Otherwise, while segments are off, or before boot supplies
+ * them, `segment` isn't a members filter key and a filter that names a segment is rejected, and
+ * while they are on the segments are read, in the query's transaction when it runs in one; see
+ * `expandSegments` for the errors a filter that names them can fail with.
  */
-export const segmentStep: Transform = async (filter, { transacting }) => {
+export const segmentStep: Transform = async (
+  filter,
+  { transacting, segmentSource }: SegmentStepContext,
+) => {
+  if (segmentSource !== undefined) {
+    return expandSegments(filter, segmentSource);
+  }
   const source = segments;
   if (!source?.isEnabled()) {
     if (namesSegment(filter)) {

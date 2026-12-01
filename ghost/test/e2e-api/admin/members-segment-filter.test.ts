@@ -521,44 +521,6 @@ describe('Members filtered by segment', function () {
       return body.posts[0];
     }
 
-    it('rejects scheduling an email to a filter that names a segment', async function () {
-      const draft = await addDraft();
-      const { body: newsletters } = await agent.get('newsletters/?limit=1').expectStatus(200);
-      const filter = encodeURIComponent(`segment:${segments.vip}`);
-
-      const { body } = await agent
-        .put(
-          `posts/${draft.id}/?newsletter=${newsletters.newsletters[0].slug}&email_segment=${filter}`,
-        )
-        .body({
-          posts: [
-            {
-              status: 'scheduled',
-              published_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-              updated_at: draft.updated_at,
-            },
-          ],
-        })
-        .expectStatus(400);
-      assert.match(body.errors[0].context, /Emails cannot be sent to a segment yet/);
-    });
-
-    it('rejects publishing an email to a filter that names a segment', async function () {
-      const draft = await addDraft();
-      const { body: newsletters } = await agent.get('newsletters/?limit=1').expectStatus(200);
-      const filter = encodeURIComponent(`segment:${segments.vip}`);
-
-      const { body: rejected } = await agent
-        .put(
-          `posts/${draft.id}/?newsletter=${newsletters.newsletters[0].slug}&email_segment=${filter}`,
-        )
-        .body({ posts: [{ status: 'published', updated_at: draft.updated_at }] })
-        .expectStatus(400);
-      assert.match(rejected.errors[0].context, /Emails cannot be sent to a segment yet/);
-      const { body } = await agent.get(`posts/${draft.id}/`).expectStatus(200);
-      assert.equal(body.posts[0].status, 'draft');
-    });
-
     it('rejects a visibility that names a segment', async function () {
       const draft = await addDraft();
       await agent

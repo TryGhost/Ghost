@@ -456,7 +456,15 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     indexnow.init(),
     upgrades.init(),
     slack.init(),
-    emailService.init({ ghostServer, jobsService }),
+    emailService.init({
+      ghostServer,
+      jobsService,
+      emailSegments: {
+        copy: (emailId, recipientFilter, transacting) =>
+          segments.service.copyForEmail(emailId, recipientFilter, transacting),
+        of: (emailId) => segments.service.copiesOfEmail(emailId),
+      },
+    }),
     emailAnalytics.init({
       automationsApi,
       config,

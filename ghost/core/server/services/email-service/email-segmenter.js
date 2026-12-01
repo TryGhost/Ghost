@@ -75,13 +75,13 @@ class EmailSegmenter {
     }
   }
 
-  async getMembersCount(newsletter, emailRecipientFilter, segment) {
+  async getMembersCount(newsletter, emailRecipientFilter, segment, segmentSource) {
     const filter = this.getMemberFilterForSegment(newsletter, emailRecipientFilter, segment);
     const {
       meta: {
         pagination: { total: membersCount },
       },
-    } = await this.#membersRepository.list({ filter });
+    } = await this.#membersRepository.list({ filter, segmentSource });
 
     return membersCount;
   }

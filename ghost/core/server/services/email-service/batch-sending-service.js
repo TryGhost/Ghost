@@ -49,6 +49,7 @@ class BatchSendingService {
   #emailRenderer;
   #sendingService;
   #emailSegmenter;
+  #emailSegments;
   #domainWarmingService;
   #jobsService;
   #models;
@@ -97,6 +98,7 @@ class BatchSendingService {
     sendingService,
     jobsService,
     emailSegmenter,
+    emailSegments,
     domainWarmingService,
     models,
     db,
@@ -112,6 +114,7 @@ class BatchSendingService {
     this.#sendingService = sendingService;
     this.#jobsService = jobsService;
     this.#emailSegmenter = emailSegmenter;
+    this.#emailSegments = emailSegments;
     this.#domainWarmingService = domainWarmingService;
     this.#models = models;
     this.#db = db;
@@ -589,6 +592,7 @@ class BatchSendingService {
         // Members who join after the email was created don't receive it
         return this.#models.Member.resolveFilter({
           filter: allOf(filter, `id:<'${email.id}'`),
+          segmentSource: this.#emailSegments.of(email.id),
         });
       }),
     );

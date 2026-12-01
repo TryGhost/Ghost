@@ -454,6 +454,7 @@ describe('Batch Sending Service', function () {
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments },
         emailSegmenter: { getMemberFilterForSegment: () => '' },
+        emailSegments: { of: () => async () => [] },
         sendingService: {
           getMaximumRecipients: () => 5,
           getTargetDeliveryWindow: () => 0,
@@ -640,6 +641,7 @@ describe('Batch Sending Service', function () {
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments: async () => [null] },
         emailSegmenter: { getMemberFilterForSegment: () => '' },
+        emailSegments: { of: () => async () => [] },
         sendingService: { getMaximumRecipients: () => 5 },
       });
       const email = createModel({

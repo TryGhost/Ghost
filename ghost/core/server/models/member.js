@@ -658,7 +658,7 @@ const Member = ghostBookshelf.Model.extend(
       }
 
       if (methodName === 'findPage') {
-        options.push('activeNewsletterIds');
+        options.push('activeNewsletterIds', 'segmentSource');
       }
 
       return options;

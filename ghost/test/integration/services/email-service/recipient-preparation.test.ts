@@ -69,6 +69,7 @@ describe('Upfront recipient preparation through MySQL', () => {
       db,
       sentry,
       emailRenderer: { getSegments: async () => segments },
+      emailSegments: { of: () => async () => [] },
       emailSegmenter: {
         getMemberFilterForSegment: (
           _newsletter: unknown,

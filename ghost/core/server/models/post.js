@@ -9,6 +9,7 @@ const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const ghostBookshelf = require('./base');
 const config = require('../../shared/config');
 const settingsCache = require('../../shared/settings-cache');
+const labs = require('../../shared/labs');
 const { limitService } = require('../services/limits');
 const { mobiledoc: mobiledocLib } = require('../lib/mobiledoc');
 const lexicalLib = require('../lib/lexical');
@@ -597,8 +598,8 @@ Post = ghostBookshelf.Model.extend(
 
       // A members filter that names a segment only works where the segments are read when the
       // query runs. Post access is checked in memory against one member, without reading
-      // segments, and an email's recipient filter is stored and run when the email is sent, with
-      // segments that may have changed since, so both reject a filter that names a segment.
+      // segments, so visibility rejects a filter that names a segment. An email's recipients
+      // reject one only while the memberSegments flag is off.
       if (this.hasChanged('visibility') && filterNamesSegment(this.get('visibility'))) {
         return Promise.reject(
           new errors.ValidationError({
@@ -1274,15 +1275,14 @@ Post = ghostBookshelf.Model.extend(
     },
 
     /**
-     * Throws a BadRequestError for an email recipient filter that names a segment. The filter is
-     * stored and run when the email is sent, and an email doesn't store a copy of its segments
-     * yet, so the send would read segments that may have changed since. Saving a post and the
-     * check before an email is sent both call this.
+     * Throws a BadRequestError for an email recipient filter that names a segment while the
+     * memberSegments flag is off. Saving a post and the check before an email is sent both call
+     * this.
      *
      * @param {string} emailRecipientFilter
      */
     rejectSegmentRecipients(emailRecipientFilter) {
-      if (filterNamesSegment(emailRecipientFilter)) {
+      if (!labs.isSet('memberSegments') && filterNamesSegment(emailRecipientFilter)) {
         throw new BadRequestError({ message: tpl(messages.emailToSegment) });
       }
     },

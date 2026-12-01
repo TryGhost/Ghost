@@ -10,7 +10,8 @@ import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
-import { definitionOf, filterNamesSegment } from './expansion';
+import { copiedSegments, copySegments } from './email-copies';
+import { definitionOf, filterNamesSegment, type SegmentSource } from './expansion';
 import {
   FilterNamesSegmentError,
   FilterUnparseableError,
@@ -288,6 +289,14 @@ export class SegmentsService {
    */
   async hasMember(id: SegmentId, memberId: string, executor: Knex = this.knex): Promise<boolean> {
     return (await this.membersAmong(id, [memberId], executor)).has(memberId);
+  }
+
+  copyForEmail(emailId: string, recipientFilter: string, trx: Knex.Transaction): Promise<void> {
+    return copySegments(trx, emailId, recipientFilter, (slugs) => this.browse({ slugs }, trx));
+  }
+
+  copiesOfEmail(emailId: string, executor: Knex = this.knex): SegmentSource {
+    return copiedSegments(executor, emailId);
   }
 
   /**

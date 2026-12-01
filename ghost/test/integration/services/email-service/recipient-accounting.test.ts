@@ -46,6 +46,7 @@ function verificationDetails(error: unknown) {
 }
 
 describe('Recipient accounting through MySQL and Bookshelf', function () {
+  const emailSegments = { of: () => async () => [] };
   let email: Email;
   let fixtureEmailIds: string[];
   let addedMemberIds: string[];
@@ -161,6 +162,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
       sentry,
       emailRenderer: renderer,
       emailSegmenter: segmenter,
+      emailSegments,
       domainWarmingService: { isEnabled: () => true },
       sendingService: new SendingService({
         emailProvider: sender,
@@ -957,6 +959,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
         sentry,
         emailRenderer: renderer,
         emailSegmenter: segmenter,
+        emailSegments,
         domainWarmingService: { isEnabled: () => enabled },
         sendingService: sender,
       });

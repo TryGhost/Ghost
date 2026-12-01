@@ -11,11 +11,15 @@ import { SEGMENT_KEY, type Segment, SegmentSlug } from './models';
 // segment by a `$nor` of it, which matches every member the segment doesn't, including a member
 // with no value in a field the segment tests.
 
+export type SegmentDefinition = Pick<Segment, 'slug' | 'filter'>;
+
 /**
  * Reads the segments with any of `slugs`, from the segments table or from a copy of them, such as
- * the one an email will keep of the segments it was sent to.
+ * the one an email keeps of the segments it names.
  */
-export type SegmentSource = (slugs: readonly SegmentSlug[]) => Promise<readonly Segment[]>;
+export type SegmentSource<Found extends SegmentDefinition = SegmentDefinition> = (
+  slugs: readonly SegmentSlug[],
+) => Promise<readonly Found[]>;
 
 type ParsedNode = Record<string, unknown>;
 
@@ -119,7 +123,7 @@ function statementOf(value: unknown) {
  * A segment's own filter, parsed. Fails with a SegmentFilterInvalidError for a filter that isn't
  * valid or names a segment, which every members query that uses the segment checks.
  */
-export function definitionOf(segment: Segment): ParsedFilter {
+export function definitionOf(segment: SegmentDefinition): ParsedFilter {
   let parsed: ParsedFilter;
   try {
     parsed = parseFilter(segment.filter);
@@ -196,22 +200,14 @@ function expandStatement(
   return match === 'every' ? { $and: filters } : { $or: filters };
 }
 
-/**
- * Reads the segments `filter` names from `source` and returns the filter with each `segment`
- * statement replaced by the segment's own filter. Throws a ValidationError when a text value is no
- * stored segment's slug, as a segment's id in quotes isn't, so a filter never runs without a
- * segment it names. Throws a BadRequestError for a value that isn't text, such as an unquoted
- * value the filter parser reads as a number, or an operator `segment` doesn't support, and a
- * SegmentFilterInvalidError for a segment whose own filter is invalid or names another segment.
- */
-export async function expandSegments(
+export async function segmentsNamedIn<Found extends SegmentDefinition>(
   filter: ParsedFilter,
-  source: SegmentSource,
-): Promise<ParsedFilter> {
+  source: SegmentSource<Found>,
+): Promise<Found[]> {
   const named: string[] = [];
   eachSegmentStatement(filter, (value) => named.push(...statementOf(value).slugs));
   if (named.length === 0) {
-    return filter;
+    return [];
   }
   const unique = [...new Set(named)];
   const invalid = unique.filter((slug) => !SegmentSlug.safeParse(slug).success);
@@ -225,10 +221,25 @@ export async function expandSegments(
   if (missing.length > 0) {
     throw notFoundError(missing);
   }
-  const definitions = new Map(
-    slugs
-      .flatMap((slug) => found.get(slug) ?? [])
-      .map((segment) => [segment.slug, definitionOf(segment)]),
-  );
+  return slugs.flatMap((slug) => found.get(slug) ?? []);
+}
+
+/**
+ * Reads the segments `filter` names from `source` and returns the filter with each `segment`
+ * statement replaced by the segment's own filter. Throws a ValidationError when a text value is no
+ * stored segment's slug, as a segment's id in quotes isn't, so a filter never runs without a
+ * segment it names. Throws a BadRequestError for a value that isn't text, such as an unquoted
+ * value the filter parser reads as a number, or an operator `segment` doesn't support, and a
+ * SegmentFilterInvalidError for a segment whose own filter is invalid or names another segment.
+ */
+export async function expandSegments(
+  filter: ParsedFilter,
+  source: SegmentSource,
+): Promise<ParsedFilter> {
+  const named = await segmentsNamedIn(filter, source);
+  if (named.length === 0) {
+    return filter;
+  }
+  const definitions = new Map(named.map((segment) => [segment.slug, definitionOf(segment)]));
   return expandObject(filter, definitions);
 }

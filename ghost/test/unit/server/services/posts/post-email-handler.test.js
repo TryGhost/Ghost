@@ -6,6 +6,7 @@ describe('PostEmailHandler', function () {
   let postEmailHandler;
   let mockModels;
   let mockEmailService;
+  const emailCopy = async () => [];
 
   beforeEach(function () {
     mockModels = {
@@ -26,6 +27,7 @@ describe('PostEmailHandler', function () {
       createEmail: sinon.stub(),
       scheduleEmail: sinon.stub().resolves(),
       retryEmail: sinon.stub(),
+      segmentsOf: sinon.stub().returns(emailCopy),
     };
 
     postEmailHandler = new PostEmailHandler({
@@ -155,7 +157,9 @@ describe('PostEmailHandler', function () {
           transacting: undefined,
         },
       );
-      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all');
+      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all', {
+        segmentSource: undefined,
+      });
       assert.deepEqual(result, {
         newsletter,
         emailRecipientFilter: 'all',
@@ -204,7 +208,9 @@ describe('PostEmailHandler', function () {
 
       await postEmailHandler.validateBeforeSave(createFrame('published'));
 
-      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all');
+      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all', {
+        segmentSource: emailCopy,
+      });
     });
 
     it('skips validation when no newsletter specified', async function () {
@@ -236,11 +242,13 @@ describe('PostEmailHandler', function () {
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
         filter: 'status:paid',
         limit: 1,
+        segmentSource: undefined,
       });
       sinon.assert.calledOnceWithExactly(
         mockEmailService.checkCanSendEmail,
         newsletter,
         'status:paid',
+        { segmentSource: undefined },
       );
     });
 
@@ -256,11 +264,13 @@ describe('PostEmailHandler', function () {
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
         filter: 'status:free',
         limit: 1,
+        segmentSource: undefined,
       });
       sinon.assert.calledOnceWithExactly(
         mockEmailService.checkCanSendEmail,
         newsletter,
         'status:free',
+        { segmentSource: undefined },
       );
     });
 
@@ -271,7 +281,9 @@ describe('PostEmailHandler', function () {
       await postEmailHandler.validateBeforeSave(createFrame('published', { newsletter: 'weekly' }));
 
       sinon.assert.notCalled(mockModels.Member.findPage);
-      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all');
+      sinon.assert.calledOnceWithExactly(mockEmailService.checkCanSendEmail, newsletter, 'all', {
+        segmentSource: undefined,
+      });
     });
 
     it('propagates filter validation errors', async function () {
@@ -316,6 +328,7 @@ describe('PostEmailHandler', function () {
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
         filter: 'status:free',
         limit: 1,
+        segmentSource: undefined,
       });
     });
 

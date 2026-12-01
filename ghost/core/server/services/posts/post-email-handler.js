@@ -66,13 +66,18 @@ class PostEmailHandler {
       ? existingPost.get('email_recipient_filter')
       : frame.options.email_segment || 'all';
 
-    await this.validateEmailRecipientFilter(emailRecipientFilter);
+    const segmentSource = existingEmail
+      ? this.emailService.segmentsOf(existingEmail.id)
+      : undefined;
+
+    await this.validateEmailRecipientFilter(emailRecipientFilter, { segmentSource });
 
     const newsletter = await this.getNewsletter(frame, existingPost);
 
     const { emailCount, csdEmailCount } = await this.emailService.checkCanSendEmail(
       newsletter,
       emailRecipientFilter,
+      { segmentSource },
     );
 
     return { newsletter, emailRecipientFilter, emailCount, csdEmailCount };
@@ -84,14 +89,16 @@ class PostEmailHandler {
    * @param {string} emailRecipientFilter
    * @returns {Promise<void>}
    */
-  async validateEmailRecipientFilter(emailRecipientFilter) {
+  async validateEmailRecipientFilter(emailRecipientFilter, { segmentSource } = {}) {
     if (!emailRecipientFilter || emailRecipientFilter === 'all') {
       return;
     }
-    this.models.Post.rejectSegmentRecipients(emailRecipientFilter);
+    if (!segmentSource) {
+      this.models.Post.rejectSegmentRecipients(emailRecipientFilter);
+    }
 
     try {
-      await this.models.Member.findPage({ filter: emailRecipientFilter, limit: 1 });
+      await this.models.Member.findPage({ filter: emailRecipientFilter, limit: 1, segmentSource });
     } catch (err) {
       throw new BadRequestError({
         message: tpl(messages.invalidEmailSegment),

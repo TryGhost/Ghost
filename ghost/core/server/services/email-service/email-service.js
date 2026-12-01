@@ -47,6 +47,7 @@ class EmailService {
   #settingsCache;
   #emailRenderer;
   #emailSegmenter;
+  #emailSegments;
   #limitService;
   #membersRepository;
   #verificationTrigger;
@@ -81,6 +82,7 @@ class EmailService {
     settingsCache,
     emailRenderer,
     emailSegmenter,
+    emailSegments,
     limitService,
     membersRepository,
     verificationTrigger,
@@ -93,6 +95,7 @@ class EmailService {
     this.#settingsCache = settingsCache;
     this.#emailRenderer = emailRenderer;
     this.#emailSegmenter = emailSegmenter;
+    this.#emailSegments = emailSegments;
     this.#limitService = limitService;
     this.#membersRepository = membersRepository;
     this.#sendingService = sendingService;
@@ -139,7 +142,7 @@ class EmailService {
    * @param {string} emailRecipientFilter - The recipient filter for the email
    * @returns {Promise<{emailCount: number, csdEmailCount?: number}>} The recipient counts if checks pass, throws if email cannot be sent
    */
-  async checkCanSendEmail(newsletter, emailRecipientFilter) {
+  async checkCanSendEmail(newsletter, emailRecipientFilter, { segmentSource } = {}) {
     if (!newsletter) {
       throw new errors.EmailError({
         message: tpl(messages.missingNewsletterError),
@@ -154,7 +157,12 @@ class EmailService {
       });
     }
 
-    const emailCount = await this.#emailSegmenter.getMembersCount(newsletter, emailRecipientFilter);
+    const emailCount = await this.#emailSegmenter.getMembersCount(
+      newsletter,
+      emailRecipientFilter,
+      undefined,
+      segmentSource,
+    );
     await this.checkLimits(emailCount);
 
     const csdEmailCount = this.#domainWarmingService.isEnabled()
@@ -168,8 +176,8 @@ class EmailService {
    * Creates the pending email for a post being published, from the checks `checkCanSendEmail`
    * ran before the save. Schedule it with `scheduleEmail` once the post and email have committed.
    *
-   * It runs no other queries, because the transaction saving the post holds a connection, and
-   * on SQLite the only one.
+   * Every query it runs is in `transacting`, because the transaction saving the post holds a
+   * connection, and on SQLite the only one.
    *
    * @param {Post} post
    * @param {object} options
@@ -191,7 +199,7 @@ class EmailService {
       });
     }
 
-    return this.#models.Email.add(
+    const email = await this.#models.Email.add(
       {
         post_id: post.id,
         newsletter_id: newsletter.id,
@@ -212,6 +220,12 @@ class EmailService {
       },
       { transacting },
     );
+    await this.#emailSegments.copy(email.id, emailRecipientFilter, transacting);
+    return email;
+  }
+
+  segmentsOf(emailId) {
+    return this.#emailSegments.of(emailId);
   }
 
   /**

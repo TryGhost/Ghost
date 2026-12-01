@@ -36,6 +36,14 @@ _Avoid_: Bounced, rejected
 The sending phase a failed newsletter email was in when sending stopped.
 _Avoid_: Failure step
 
+**Recipient filter**:
+The members filter a newsletter email is for, as its post had it when the email was created. Its candidates are the members it selects who subscribe to the newsletter and can be emailed. It can name segments by their slugs, to send to and to leave out.
+_Avoid_: Email segment, audience
+
+**Segment copy**:
+A newsletter email's own copy of a segment its recipient filter names, with the name and filter the segment had when the email was created. The recipient filter is always resolved with the email's copies, so the segments as they are now never decide who an existing email goes to. The Segments context describes it.
+_Avoid_: Live segment, snapshot
+
 **Candidate recipient**:
 A member selected for a newsletter email's audience before preparation exclusions. Selection does not mean the member has been prepared or submitted.
 _Avoid_: Subscriber count, delivered recipient

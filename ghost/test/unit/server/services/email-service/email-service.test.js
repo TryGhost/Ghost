@@ -93,6 +93,7 @@ describe('Email Service', function () {
       emailSegmenter: {
         getMembersCount,
       },
+      emailSegments: { copy: async () => {} },
       limitService: {
         isLimited: (type) => {
           return typeof limited[type] === 'boolean';
