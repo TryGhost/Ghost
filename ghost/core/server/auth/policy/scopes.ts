@@ -55,8 +55,3 @@ export function missingScope(
   }
   return keys.find((needed) => !scopes.has(needed));
 }
-
-/** Whether the scopes allow the key. */
-export function scopesAllow(scopes: Capabilities['scopes'], key: Capability): boolean {
-  return missingScope(scopes, [key]) === undefined;
-}

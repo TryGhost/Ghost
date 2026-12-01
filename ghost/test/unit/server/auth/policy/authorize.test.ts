@@ -5,7 +5,6 @@ import { rowRules } from '../../../../../core/server/auth/policy/rules';
 import {
   FINER_SCOPES,
   missingScope,
-  scopesAllow,
   scopesNeeded,
 } from '../../../../../core/server/auth/policy/scopes';
 import { permissions as permissionData } from '../../../../../core/server/auth/permissions/permissions-data';
@@ -122,7 +121,7 @@ describe('Authorization policy', function () {
     it('gives a whole wildcard only; extra fields grant nothing', function () {
       const { scopes } = capabilities(integration(null, ['post:*:extra', 'post:edit:extra']));
       assert.deepEqual(scopes, new Set(['post:*:extra', 'post:edit:extra']));
-      assert.equal(scopesAllow(scopes, 'post:edit'), false);
+      assert.equal(missingScope(scopes, ['post:edit']), 'post:edit');
     });
 
     it('allows an app nothing when its scopes are missing', function () {
@@ -144,12 +143,12 @@ describe('Authorization policy', function () {
 
   describe('scopes', function () {
     it('allows everything when unlimited', function () {
-      assert.equal(scopesAllow('unlimited', 'db:delete_all_content'), true);
+      assert.equal(missingScope('unlimited', ['db:delete_all_content']), undefined);
     });
 
     it('allows only listed keys when scoped', function () {
-      assert.equal(scopesAllow(new Set(['post:read']), 'post:read'), true);
-      assert.equal(scopesAllow(new Set(['post:read']), 'post:edit'), false);
+      assert.equal(missingScope(new Set(['post:read']), ['post:read']), undefined);
+      assert.equal(missingScope(new Set(['post:read']), ['post:edit']), 'post:edit');
     });
 
     it('has no finer scope that is a permission, as roles hold none', function () {
@@ -186,7 +185,7 @@ describe('Authorization policy', function () {
       assert.equal(missingScope(new Set(['post:read_stats']), needed), 'post:read');
       assert.equal(missingScope(new Set([]), needed), 'post:read_stats');
       // A finer scope adds nothing to the permission it goes with
-      assert.equal(scopesAllow(new Set(['post:read_stats']), 'post:browse'), false);
+      assert.equal(missingScope(new Set(['post:read_stats']), ['post:browse']), 'post:browse');
     });
   });
 
