@@ -267,8 +267,12 @@ describe('Content Check service root', function () {
     const send = sandbox.stub(service, 'sendTitleChanged').rejects(new Error('boom'));
 
     assert.doesNotThrow(() => events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE)));
-    await send.lastCall.returnValue.catch(() => {});
     sinon.assert.calledOnce(send);
+    // Let rejection handlers run without attaching one in the test: Vitest
+    // reports an unhandled rejection if the listener loses its catch.
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
   });
 
   it('skips empty, null, and whitespace-only titles', async function () {
