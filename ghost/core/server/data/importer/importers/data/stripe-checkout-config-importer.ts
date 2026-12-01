@@ -4,9 +4,6 @@ import { z } from 'zod';
 import { CHECKOUT_PORT, COLLECTED_PARTS, type CheckoutPartSettings } from '@tryghost/checkout';
 import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
 import stripeCheckoutConfig from '../../../../services/stripe-checkout-config';
-import { COLLECTION_FLAG } from '../../../../services/stripe-checkout-config/models';
-
-const labs = require('../../../../../shared/labs');
 
 // Imports a site's Stripe Checkout settings: the design checkout pages are shown in, and what
 // checkout asks buyers for on which paid tiers, with the custom field each answer is saved into.
@@ -183,16 +180,6 @@ export class StripeCheckoutConfigImporter {
   private async collectedParts(transacting: Knex.Transaction): Promise<Array<[string, unknown]>> {
     const requirements = this.readableRows(RequirementRow, this.data.tier_requirements);
     if (requirements.length === 0) {
-      return [];
-    }
-    if (!labs.isSet(COLLECTION_FLAG)) {
-      for (const requirement of requirements) {
-        this.skipped(
-          requirement.requirement,
-          requirement,
-          'Checkout setting was not imported because this site does not collect anything at checkout.',
-        );
-      }
       return [];
     }
     const requirementTiers = this.readableRows(

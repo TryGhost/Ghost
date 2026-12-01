@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
 
-const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const { knex } = require('../../../core/server/data/db');
 
 type Tier = { id: string; slug: string; name: string; type: string };
@@ -137,7 +137,6 @@ describe('Stripe Checkout settings in a site export and import', function () {
   });
 
   afterEach(async function () {
-    mockManager.restore();
     await removeCheckout();
     await knex('actions')
       .whereIn('resource_type', ['stripe_checkout_config', 'member_custom_field'])
@@ -337,32 +336,6 @@ describe('Stripe Checkout settings in a site export and import', function () {
     assert.deepEqual(
       problems.map(({ message }) => message),
       ['Checkout setting was not imported because it could not be read.'],
-    );
-  });
-
-  it('reports what checkout collects when the site collects nothing at checkout', async function () {
-    mockManager.mockLabsDisabled('stripeCheckoutCollection');
-    const file = await withFields({
-      stripe_checkout_config: [
-        { slug: 'default', design: JSON.stringify({ ...DESIGN, customize: undefined }) },
-      ],
-      tier_requirements: [{ requirement: 'phone', tier_scope: 'all_paid', countries: null }],
-      members_metafield_bindings: [
-        { port: 'checkout.phone', metafield_namespace: 'custom', metafield_key: 'phone' },
-      ],
-    });
-
-    const problems = await importData(file);
-
-    mockManager.restore();
-    const saved = await readCheckout();
-    assert.deepEqual(saved.design, DESIGN);
-    assert.deepEqual(saved.phone, { collect: false });
-    assert.deepEqual(
-      problems.map(({ message }) => message),
-      [
-        'Checkout setting was not imported because this site does not collect anything at checkout.',
-      ],
     );
   });
 
