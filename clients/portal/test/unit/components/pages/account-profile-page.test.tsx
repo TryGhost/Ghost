@@ -1,3 +1,4 @@
+import { required, selectElement } from '../../../utils/assertions';
 import { render, fireEvent, within } from '../../../utils/test-utils';
 import { getSiteData, getMemberData } from '../../../../src/utils/fixtures-generator';
 import { COUNTRY_CODES } from '@tryghost/metafield-types/countries';
@@ -34,8 +35,8 @@ describe('Account Profile Page', () => {
   test('can call save', () => {
     const { mockDoActionFn, saveBtn, context } = setup();
 
-    fireEvent.click(saveBtn);
-    const { email, name } = context.member;
+    fireEvent.click(required(saveBtn));
+    const { email, name } = required(context.member);
     expect(mockDoActionFn).toHaveBeenCalledWith('updateProfile', { email, name });
   });
 
@@ -75,17 +76,21 @@ describe('Account Profile Page', () => {
 
     afterEach(() => {
       vi.unstubAllGlobals();
-      delete Element.prototype.scrollIntoView;
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     });
 
     // The button that opens the list and, while a long list is open, its search box are both
     // comboboxes named after the field. The button is the one that isn't a text box.
-    const picker = (utils, name) =>
-      utils
-        .getAllByRole('combobox', { name: new RegExp(`^${name}`) })
-        .find((element) => element.tagName === 'BUTTON');
-    const searchBox = (utils, name) =>
-      utils.getAllByRole('combobox', { name }).find((element) => element.tagName === 'INPUT');
+    const picker = (utils: ReturnType<typeof setup>, name: string) =>
+      required(
+        utils
+          .getAllByRole('combobox', { name: new RegExp(`^${name}`) })
+          .find((element) => element.tagName === 'BUTTON'),
+      );
+    const searchBox = (utils: ReturnType<typeof setup>, name: string) =>
+      required(
+        utils.getAllByRole('combobox', { name }).find((element) => element.tagName === 'INPUT'),
+      );
 
     const nickname = {
       key: 'nickname',
@@ -180,7 +185,7 @@ describe('Account Profile Page', () => {
         fireEvent.keyDown(searchBox(utils, 'Country code'), { key: 'Enter' });
 
         expect(picker(utils, 'Country code')).toHaveTextContent(/^\+33$/);
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
           expect.objectContaining({ metafields: { custom: { mobile: '+33 2079460000' } } }),
@@ -194,7 +199,7 @@ describe('Account Profile Page', () => {
 
         fireEvent.click(picker(utils, 'Country code'));
         fireEvent.keyDown(searchBox(utils, 'Country code'), { key: 'Enter' });
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.getByLabelText('Mobile')).toHaveValue('2079460000');
         expect(utils.mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
@@ -215,17 +220,17 @@ describe('Account Profile Page', () => {
       // The flags are files published beside Portal's script, so a reader downloads only the flag
       // they are shown, from wherever the site loads Portal.
       describe('flag', () => {
-        let script;
+        let script: HTMLScriptElement | undefined;
 
         beforeEach(() => {
           script = document.createElement('script');
-          script.dataset.ghost = 'https://portal.localhost';
+          script.setAttribute('data-ghost', 'https://portal.localhost');
           script.src = 'https://cdn.example.com/portal@~2.72/umd/portal.min.js?v=1';
           document.head.appendChild(script);
         });
 
         afterEach(() => {
-          script.remove();
+          required(script).remove();
         });
 
         const flags = 'https://cdn.example.com/portal@~2.72/umd/flags';
@@ -313,10 +318,10 @@ describe('Account Profile Page', () => {
         // With no script, or one loaded from a URL with no folder beside it, there is nowhere
         // to load a flag from.
         test.each([
-          ['has no Portal script', () => script.remove()],
+          ['has no Portal script', () => required(script).remove()],
           [
             "loads Portal's script from a URL with no folder beside it",
-            () => (script.src = 'data:text/javascript,'),
+            () => (required(script).src = 'data:text/javascript,'),
           ],
         ])('is left out where the page %s', (_page, arrange) => {
           arrange();
@@ -346,12 +351,14 @@ describe('Account Profile Page', () => {
       const input = getByLabelText('Mobile');
       const reason = getByText(message).closest('ul');
       expect(input).toHaveAttribute('aria-invalid', 'true');
-      expect(input).toHaveAttribute('aria-describedby', reason.id);
-      expect(input.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(input.getAttribute('aria-describedby')).toBe(reason?.id);
+      expect(
+        input.compareDocumentPosition(required(reason)) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       // A phone number is refused as a whole, and its country is often what puts it right.
       const country = getByLabelText('Country code');
       expect(country).toHaveAttribute('aria-invalid', 'true');
-      expect(country).toHaveAttribute('aria-describedby', reason.id);
+      expect(country.getAttribute('aria-describedby')).toBe(reason?.id);
     });
 
     // A letter is never valid in a phone number, so the member sees the error while typing, in
@@ -371,7 +378,10 @@ describe('Account Profile Page', () => {
       fireEvent.change(input, { target: { value: '+44 20 7946 000o' } });
       expect(input).toHaveValue('+44 20 7946 000o');
       expect(input).toHaveAttribute('aria-invalid', 'true');
-      expect(input).toHaveAttribute('aria-describedby', getByText(mistyped).closest('ul').id);
+      expect(input).toHaveAttribute(
+        'aria-describedby',
+        required(getByText(mistyped).closest('ul')).id,
+      );
       // Focus is in the input, so only a live region gets the error announced.
       expect(getByText(mistyped).closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
       expect(queryByText(refused)).not.toBeInTheDocument();
@@ -386,7 +396,7 @@ describe('Account Profile Page', () => {
       const { getByLabelText, saveBtn, mockDoActionFn } = setup({ site, member, customFields });
 
       fireEvent.change(getByLabelText('Nickname'), { target: { value: 'Jamie' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
         email: member.email,
@@ -403,7 +413,7 @@ describe('Account Profile Page', () => {
       });
 
       fireEvent.change(getByLabelText('Bio'), { target: { value: 'Runs. Eats rice.' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'updateProfile',
@@ -458,7 +468,7 @@ describe('Account Profile Page', () => {
       });
 
       fireEvent.change(getByLabelText('City'), { target: { value: 'Munich' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
         email: member.email,
@@ -476,7 +486,7 @@ describe('Account Profile Page', () => {
 
       const country = getByLabelText('Country');
       expect(country.tagName).toBe('SELECT');
-      const labels = Array.from(country.options).map((option) => option.textContent);
+      const labels = Array.from(selectElement(country).options).map((option) => option.textContent);
       expect(labels).toContain('Finland');
       expect(labels).toContain('Germany');
       expect(labels).toContain('Iran');
@@ -484,7 +494,7 @@ describe('Account Profile Page', () => {
       expect(labels).toHaveLength(COUNTRY_CODES.length + 1);
 
       fireEvent.change(country, { target: { value: 'FI' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'updateProfile',
@@ -507,8 +517,10 @@ describe('Account Profile Page', () => {
       const country = getByLabelText('Country');
       expect(country).toHaveValue('ZZ');
       // Named the way Admin names it, rather than shown as the bare code.
-      expect(country.options[country.selectedIndex]).toHaveTextContent('Unknown Region');
-      fireEvent.click(saveBtn);
+      expect(
+        selectElement(country).options[selectElement(country).selectedIndex],
+      ).toHaveTextContent('Unknown Region');
+      fireEvent.click(required(saveBtn));
       expect(mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
         email: stored.email,
         name: stored.name,
@@ -537,10 +549,10 @@ describe('Account Profile Page', () => {
 
       const country = getByLabelText('Country');
       // With a country chosen the empty option is offered as the way to clear it.
-      expect(country.options[0]).toHaveTextContent('(None)');
-      expect(country.options[0]).not.toBeDisabled();
+      expect(selectElement(country).options[0]).toHaveTextContent('(None)');
+      expect(selectElement(country).options[0]).not.toBeDisabled();
       fireEvent.change(country, { target: { value: '' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'updateProfile',
@@ -559,7 +571,7 @@ describe('Account Profile Page', () => {
       });
 
       fireEvent.change(getByLabelText('Postal code'), { target: { value: '10115' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'updateProfile',
@@ -582,7 +594,7 @@ describe('Account Profile Page', () => {
       });
 
       fireEvent.change(getByLabelText('City'), { target: { value: '' } });
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'updateProfile',
@@ -604,7 +616,7 @@ describe('Account Profile Page', () => {
         name: 'Favourite animal',
         settings: { ...animals.settings, multiple: false },
       };
-      const holding = (custom) => ({ ...member, metafields: { custom } });
+      const holding = (custom: object) => ({ ...member, metafields: { custom } });
 
       test('shows the options a member picked as chips, and saves every option picked', () => {
         const utils = setup({
@@ -620,7 +632,7 @@ describe('Account Profile Page', () => {
           'true',
         );
         fireEvent.click(utils.getByRole('option', { name: 'Dog' }));
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -638,7 +650,7 @@ describe('Account Profile Page', () => {
         });
 
         fireEvent.click(utils.getByRole('button', { name: 'Remove Fish' }));
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -654,7 +666,7 @@ describe('Account Profile Page', () => {
 
         expect(utils.queryByRole('listbox')).not.toBeInTheDocument();
         expect(picker(utils, 'Favourite animal')).toHaveTextContent('Cat');
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
           expect.objectContaining({ metafields: { custom: { favourite_animal: ['Cat'] } } }),
@@ -667,7 +679,7 @@ describe('Account Profile Page', () => {
         fireEvent.keyDown(picker(utils, 'Favourite animal'), { key: 'ArrowDown' });
         fireEvent.keyDown(utils.getByRole('listbox'), { key: 'c' });
         fireEvent.keyDown(utils.getByRole('listbox'), { key: 'Enter' });
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -685,7 +697,7 @@ describe('Account Profile Page', () => {
         });
 
         expect(picker(utils, 'Favourite animal')).toHaveTextContent('Choose an option');
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -703,7 +715,7 @@ describe('Account Profile Page', () => {
         expect(utils.queryByText('Dolphin')).not.toBeInTheDocument();
         fireEvent.click(picker(utils, 'Favourite animals'));
         expect(utils.queryByRole('option', { name: 'Dolphin' })).not.toBeInTheDocument();
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -718,7 +730,7 @@ describe('Account Profile Page', () => {
           customFields: [animals],
         });
 
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -733,7 +745,7 @@ describe('Account Profile Page', () => {
           customFields: [animals],
         });
 
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
           email: member.email,
@@ -822,7 +834,7 @@ describe('Account Profile Page', () => {
 
         fireEvent.click(picker(utils, 'Favourite animal'));
         fireEvent.click(utils.getByRole('option', { name: '(None)' }));
-        fireEvent.click(utils.saveBtn);
+        fireEvent.click(required(utils.saveBtn));
 
         expect(utils.mockDoActionFn).toHaveBeenCalledWith(
           'updateProfile',
@@ -906,9 +918,9 @@ describe('Account Profile Page', () => {
         expect(utils.queryByRole('listbox')).not.toBeInTheDocument();
         expect(picker(utils, 'Favourite animals')).toHaveFocus();
 
-        fireEvent.click(field);
+        fireEvent.click(required(field));
         expect(utils.getByRole('listbox')).toHaveFocus();
-        fireEvent.click(field);
+        fireEvent.click(required(field));
 
         expect(utils.queryByRole('listbox')).not.toBeInTheDocument();
         expect(picker(utils, 'Favourite animals')).toHaveFocus();
@@ -1076,7 +1088,7 @@ describe('Account Profile Page', () => {
           fireEvent.click(picker(utils, 'Favourite animals'));
           const sheet = utils.getByRole('dialog', { name: 'Favourite animals' });
           fireEvent.click(within(sheet).getByRole('option', { name: 'Cat' }));
-          fireEvent.click(utils.saveBtn);
+          fireEvent.click(required(utils.saveBtn));
 
           expect(utils.mockDoActionFn).toHaveBeenCalledWith(
             'updateProfile',
@@ -1105,15 +1117,15 @@ describe('Account Profile Page', () => {
             fireEvent.click(picker(utils, 'Favourite animals'));
             const sheet = utils.getByRole('dialog', { name: 'Favourite animals' });
             const header = sheet.querySelector('.gh-portal-sheet-header');
-            fireEvent.pointerDown(header, { clientY: 100, pointerId: 1 });
-            fireEvent.pointerMove(header, { clientY: 600, pointerId: 1 });
-            fireEvent.pointerCancel(header, { pointerId: 1 });
+            fireEvent.pointerDown(required(header), { clientY: 100, pointerId: 1 });
+            fireEvent.pointerMove(required(header), { clientY: 600, pointerId: 1 });
+            fireEvent.pointerCancel(required(header), { pointerId: 1 });
             vi.runAllTimers();
 
             expect(utils.getByRole('dialog', { name: 'Favourite animals' })).toBe(sheet);
             expect(sheet.style.transform).toBe('');
           } finally {
-            delete Element.prototype.setPointerCapture;
+            Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
             vi.useRealTimers();
           }
         });
@@ -1123,7 +1135,7 @@ describe('Account Profile Page', () => {
           const utils = setup({ site, member, customFields: [animals] });
 
           fireEvent.click(picker(utils, 'Favourite animals'));
-          fireEvent.click(document.querySelector('.gh-portal-sheet-backdrop'));
+          fireEvent.click(required(document.querySelector('.gh-portal-sheet-backdrop')));
 
           expect(utils.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -1137,11 +1149,11 @@ describe('Account Profile Page', () => {
           const list = within(sheet).getByRole('listbox');
           expect(list).toHaveFocus();
 
-          fireEvent.keyDown(document.activeElement, { key: 'Tab' });
+          fireEvent.keyDown(required(document.activeElement), { key: 'Tab' });
           expect(close).toHaveFocus();
-          fireEvent.keyDown(document.activeElement, { key: 'Tab' });
+          fireEvent.keyDown(required(document.activeElement), { key: 'Tab' });
           expect(list).toHaveFocus();
-          fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true });
+          fireEvent.keyDown(required(document.activeElement), { key: 'Tab', shiftKey: true });
           expect(close).toHaveFocus();
         });
       });
@@ -1164,7 +1176,7 @@ describe('Account Profile Page', () => {
       const customFields = [nickname, address];
       const { saveBtn, mockDoActionFn } = setup({ site, member, customFields });
 
-      fireEvent.click(saveBtn);
+      fireEvent.click(required(saveBtn));
 
       expect(mockDoActionFn).toHaveBeenCalledWith('updateProfile', {
         email: member.email,
