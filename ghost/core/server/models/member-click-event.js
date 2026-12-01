@@ -13,6 +13,21 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
       return this.belongsTo('Member', 'member_id', 'id');
     },
 
+    /**
+     * Adds the common table expressions in `options.cte` to the query and selects from
+     * `options.from` in place of the click events table, as the activity feed's aggregated clicks
+     * do. The custom query runs before the filter compiles, so the filter names its columns by the
+     * table the query selects from.
+     */
+    customQuery(qb, options) {
+      for (const { name, query } of options.cte ?? []) {
+        qb.with(name, qb.client.raw(query));
+      }
+      if (options.from) {
+        qb.from(options.from);
+      }
+    },
+
     filterExpansions: function filterExpansions() {
       const expansions = [
         {
@@ -53,7 +68,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     permittedOptions(methodName) {
       let options = ghostBookshelf.Model.permittedOptions.call(this, methodName);
       const validOptions = {
-        findPage: ['selectRaw', 'whereRaw', 'cte', 'from', 'useCTE', 'filterRelations'],
+        findPage: ['selectRaw', 'whereRaw', 'cte', 'from', 'filterRelations'],
       };
 
       if (validOptions[methodName]) {
