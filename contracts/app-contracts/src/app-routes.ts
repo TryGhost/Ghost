@@ -39,8 +39,8 @@ export const APP_ROUTES = {
 /**
  * The Admin API routes any app can call, whatever its scopes.
  *
- * Each route here returns only what Ghost shows to anyone who isn't signed in, so no scope
- * guards the route. Add a route here only if the same holds for the new route.
+ * Each route here returns only what Ghost shows to anyone who isn't signed in. Only add a
+ * route that does the same.
  */
 export const UNSCOPED_APP_ROUTES = ['GET /site'] as const;
 
@@ -63,8 +63,8 @@ function matchesSegment(part: string, segment: string): boolean {
  * Ghost's server and Admin's bridge both use this matcher, so both pick the same route for a
  * request. `pathname` is the path within the Admin API, such as `/posts/`, without the query.
  *
- * - `:id` matches only a Ghost object id: 24 lowercase hexadecimal characters. A listed route
- *   then matches no other route Ghost mounts, such as `GET /posts/export`.
+ * - `:id` matches only a Ghost object id: 24 lowercase hexadecimal characters. So
+ *   `GET /posts/:id` doesn't also match `GET /posts/export`.
  * - Any other `:name` matches one segment that isn't empty.
  * - Fixed segments match in any case.
  * - One trailing `/` is optional.

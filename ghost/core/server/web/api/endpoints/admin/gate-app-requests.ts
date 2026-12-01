@@ -27,12 +27,13 @@ export interface AppRequestGateDeps {
 /**
  * The Admin API's gate for requests that carry an app token.
  *
- * Admin attaches an app token to every call an app makes. The gate lets an app call only the
- * routes in the app contracts' `APP_ROUTES` and `UNSCOPED_APP_ROUTES`, and only with the scope
- * each route is listed under. The gate refuses any other route before authenticating the
- * token. A route that serves anyone, such as signing in, then never counts an app's request
- * against the publisher's rate limits. The API pipeline's permission check runs after the gate,
- * as for any request.
+ * Admin attaches an app token to every call an app makes. The gate refuses the request unless
+ * its route is listed for apps in `APP_ROUTES` or `UNSCOPED_APP_ROUTES`, and the app was
+ * approved for the scope the route is listed under.
+ *
+ * The gate runs before every route. A route that needs no sign-in, such as the sign-in route,
+ * never sees an app's request, so the request can't count against the publisher's rate limits.
+ * The API pipeline's permission check still runs after the gate.
  */
 export function createAppRequestGate({ authenticateAppToken }: AppRequestGateDeps): RequestHandler {
   return function gateAppRequests(req: Request, res: Response, next: NextFunction) {
