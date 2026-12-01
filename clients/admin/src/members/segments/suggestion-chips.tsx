@@ -12,15 +12,15 @@ export function SuggestionChips({
   return (
     <Inline
       aria-label="Suggested filters"
-      className="gap-1.5"
+      // Padded so the scrolling row doesn't clip a chip's outline.
+      className="-m-1 [scrollbar-width:none] gap-1.5 overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden"
       data-testid="segment-suggestions"
       role="group"
-      wrap
     >
       {suggestions.map((suggestion) => (
         <Button
           key={suggestion.name}
-          className="text-muted-foreground"
+          className="shrink-0 text-muted-foreground"
           size="sm"
           type="button"
           variant="outline"

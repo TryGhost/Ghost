@@ -92,7 +92,7 @@ function MembersPreview({ filter }: { filter?: string }) {
           <TableRow className="border-b-0" interactive={false}>
             <TableHead className="h-auto p-0 pb-2" scope="col">
               <Inline gap="sm">
-                <span className="text-(length:--text-section-heading) leading-[1.35] font-semibold tracking-section-heading text-foreground normal-case">
+                <span className="text-md leading-[1.35] font-medium tracking-section-heading text-foreground normal-case">
                   Matching members
                 </span>
                 {filter && !isLoading && (
@@ -116,7 +116,7 @@ function MembersPreview({ filter }: { filter?: string }) {
           {members.map((member) => (
             <TableRow key={member.id} className="border-b-0" interactive={false}>
               <TableCell className="py-2 pl-0">
-                <span className="block truncate font-medium">{formatMemberName(member)}</span>
+                <span className="block truncate">{formatMemberName(member)}</span>
               </TableCell>
             </TableRow>
           ))}
@@ -206,16 +206,25 @@ function SegmentBuilderForm({
   const filtersId = useId();
   const { conditions, draft, filterError, save } = builder;
   const hasFilters = conditions.filters.length > 0;
-  // Shown from the first filter on, even once it is cleared.
+  // Shown once a filter is complete, until they are all cleared.
   const [showMembers, setShowMembers] = useState(false);
   if (conditions.filter && !showMembers) {
     setShowMembers(true);
+  } else if (!hasFilters && showMembers) {
+    setShowMembers(false);
+  }
+  // What the members are of while they close.
+  const [lastFilter, setLastFilter] = useState<string>();
+  if (conditions.filter && conditions.filter !== lastFilter) {
+    setLastFilter(conditions.filter);
   }
 
   return (
     <FieldGroup className="shrink-0 gap-8">
       <Field data-invalid={Boolean(draft.error) || undefined}>
-        <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+        <FieldLabel className="text-md! leading-[1.35]! tracking-section-heading" htmlFor={nameId}>
+          Name
+        </FieldLabel>
         <Input
           aria-invalid={Boolean(draft.error) || undefined}
           autoComplete="off"
@@ -237,12 +246,9 @@ function SegmentBuilderForm({
         className="gap-3"
         data-invalid={Boolean(filterError) || undefined}
       >
-        <h3
-          className="text-(length:--text-section-heading) leading-[1.35] font-semibold tracking-section-heading"
-          id={filtersId}
-        >
+        <FieldLabel className="text-md! leading-[1.35]! tracking-section-heading" id={filtersId}>
           Conditions
-        </h3>
+        </FieldLabel>
         <FilterBar className="mt-0">
           <MembersFilters
             addButton={
@@ -274,7 +280,7 @@ function SegmentBuilderForm({
             )}
           >
             {/* Padded so it doesn't clip a focused chip's ring. */}
-            <div className="-m-1 overflow-hidden p-1">
+            <div className="-m-1 min-w-0 overflow-hidden p-1">
               <SuggestionChips suggestions={suggestions} onPick={builder.pick} />
             </div>
           </div>
@@ -282,13 +288,21 @@ function SegmentBuilderForm({
       </Field>
       {/* Closed, it gives back the gap the group puts above it. */}
       <div
+        aria-hidden={!showMembers}
         className={cn(
           'grid transition-[grid-template-rows,margin,opacity] duration-200 ease-out motion-reduce:transition-none',
           showMembers ? 'grid-rows-[1fr]' : '-mt-8 grid-rows-[0fr] opacity-0',
         )}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget && !showMembers) {
+            setLastFilter(undefined);
+          }
+        }}
       >
         <div className="min-h-0 overflow-hidden">
-          {showMembers && <MembersPreview filter={conditions.filter} />}
+          {(showMembers || lastFilter) && (
+            <MembersPreview filter={showMembers ? conditions.filter : lastFilter} />
+          )}
         </div>
       </div>
     </FieldGroup>

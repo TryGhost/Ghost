@@ -684,7 +684,7 @@ describe('New automation', () => {
     await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
     await builder.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.element(name).toHaveValue('');
-    await expect.element(builder.getByText('Add filters to see matches')).toBeVisible();
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
     await expect.element(builder.getByText('Noah Bennett')).not.toBeInTheDocument();
 
     await suggestions.getByRole('button', { name: 'Active in the last 30 days' }).click();
