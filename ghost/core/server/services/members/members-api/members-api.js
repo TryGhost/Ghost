@@ -1,4 +1,4 @@
-const { Router, json } = require('express');
+const { Router } = require('express');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 
@@ -20,8 +20,6 @@ const { EmailSuppressedEvent } = require('../../email-suppression-list/email-sup
 const MagicLink = require('../../../lib/magic-link/magic-link');
 const DomainEvents = require('@tryghost/domain-events');
 const automationsApi = require('../../automations/automations-api');
-
-const parseJson = json({ limit: '100kb' });
 
 // The geolocation stored on a member: country and region of the IP they signed up from
 async function getGeolocationFromIP(ip) {
@@ -475,39 +473,28 @@ module.exports = function MembersAPI({
 
   const middleware = {
     sendMagicLink: Router().use(
-      parseJson,
       forwardError((req, res) => routerController.sendMagicLink(req, res)),
     ),
-    verifyOTC: Router().use(
-      parseJson,
-      forwardError((req, res) => routerController.verifyOTC(req, res)),
-    ),
+    verifyOTC: Router().use(forwardError((req, res) => routerController.verifyOTC(req, res))),
     createCheckoutSession: Router().use(
-      parseJson,
       forwardError((req, res) => routerController.createCheckoutSession(req, res)),
     ),
     createCheckoutSetupSession: Router().use(
-      parseJson,
       forwardError((req, res) => routerController.createCheckoutSetupSession(req, res)),
     ),
     createBillingPortalSession: Router().use(
-      parseJson,
       forwardError((req, res) => routerController.createBillingPortalSession(req, res)),
     ),
     updateEmailAddress: Router().use(
-      parseJson,
       forwardError((req, res) => memberController.updateEmailAddress(req, res)),
     ),
     updateSubscription: Router({ mergeParams: true }).use(
-      parseJson,
       forwardError((req, res) => memberController.updateSubscription(req, res)),
     ),
     applyOfferToSubscription: Router({ mergeParams: true }).use(
-      parseJson,
       forwardError((req, res) => memberController.applyOfferToSubscription(req, res)),
     ),
     getMemberOffers: Router().use(
-      parseJson,
       forwardError((req, res) => routerController.getMemberOffers(req, res)),
     ),
     wellKnown: Router().get('/jwks.json', (req, res) =>

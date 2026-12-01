@@ -1,5 +1,5 @@
 const debug = require('@tryghost/debug')('members');
-const { json, raw } = require('express');
+const { raw } = require('express');
 const express = require('../../../shared/express');
 const sentry = require('../../../shared/sentry');
 const membersService = require('../../services/members');
@@ -16,7 +16,7 @@ const commentRouter = require('../comments');
 const announcementRouter = require('../announcement');
 const corsMiddleware = require('./middleware/cors');
 
-const parseJson = json({ limit: '100kb' });
+const parseJson = shared.middleware.parseJsonBody({ limit: '100kb' });
 
 /**
  * @returns {import('express').Application}
@@ -118,22 +118,32 @@ module.exports = function setupMembersApp() {
   );
   membersApp.post(
     '/api/create-stripe-update-session',
+    parseJson,
     function lazyCreateCheckoutSetupSessionMw(req, res, next) {
       return membersService.api.middleware.createCheckoutSetupSession(req, res, next);
     },
   );
   membersApp.post(
     '/api/create-stripe-billing-portal-session',
+    parseJson,
     function lazyCreateBillingPortalSessionMw(req, res, next) {
       return membersService.api.middleware.createBillingPortalSession(req, res, next);
     },
   );
-  membersApp.put('/api/subscriptions/:id', function lazyUpdateSubscriptionMw(req, res, next) {
-    return membersService.api.middleware.updateSubscription(req, res, next);
-  });
-  membersApp.post('/api/subscriptions/:id/apply-offer', function lazyApplyOfferMw(req, res, next) {
-    return membersService.api.middleware.applyOfferToSubscription(req, res, next);
-  });
+  membersApp.put(
+    '/api/subscriptions/:id',
+    parseJson,
+    function lazyUpdateSubscriptionMw(req, res, next) {
+      return membersService.api.middleware.updateSubscription(req, res, next);
+    },
+  );
+  membersApp.post(
+    '/api/subscriptions/:id/apply-offer',
+    parseJson,
+    function lazyApplyOfferMw(req, res, next) {
+      return membersService.api.middleware.applyOfferToSubscription(req, res, next);
+    },
+  );
 
   // Comments
   membersApp.use('/api/comments', commentRouter());

@@ -45,7 +45,7 @@ module.exports = function apiRoutes() {
   router.put('/posts/bulk', mw.authAdminApi, http(api.posts.bulkEdit));
   router.post(
     '/posts/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     labs.enabledMiddleware('csvContentImporter'),
     apiMw.upload.single('postsfile'),
     apiMw.upload.validation({ type: 'posts' }),
@@ -122,7 +122,7 @@ module.exports = function apiRoutes() {
   router.get('/settings/routes/yaml', mw.authAdminApi, http(api.settings.download));
   router.post(
     '/settings/routes/yaml',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('routes'),
     apiMw.upload.validation({ type: 'routes' }),
     http(api.settings.upload),
@@ -201,7 +201,7 @@ module.exports = function apiRoutes() {
   router.get('/members/upload', mw.authAdminApi, http(api.members.exportCSV));
   router.post(
     '/members/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('membersfile'),
     apiMw.upload.validation({ type: 'members' }),
     http(api.members.importCSV),
@@ -401,7 +401,7 @@ module.exports = function apiRoutes() {
 
   router.post(
     '/themes/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.themeZip('file'),
     apiMw.upload.validation({ type: 'themes' }),
     http(api.themes.upload),
@@ -426,7 +426,7 @@ module.exports = function apiRoutes() {
   router.get('/db', mw.authAdminApi, http(api.db.exportContent));
   router.post(
     '/db',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('importfile'),
     apiMw.upload.validation({ type: 'db' }),
     http(api.db.importContent),
@@ -521,7 +521,7 @@ module.exports = function apiRoutes() {
   // ## Images
   router.post(
     '/images/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.images.upload),
@@ -530,14 +530,14 @@ module.exports = function apiRoutes() {
   // ## media
   router.post(
     '/media/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.media('file', 'thumbnail'),
     apiMw.upload.mediaValidation({ type: 'media' }),
     http(api.media.upload),
   );
   router.put(
     '/media/thumbnail/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.media.uploadThumbnail),
@@ -546,7 +546,7 @@ module.exports = function apiRoutes() {
   // ## files
   router.post(
     '/files/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.fileValidation({ type: 'files' }),
     http(api.files.upload),
@@ -567,7 +567,7 @@ module.exports = function apiRoutes() {
   router.get('/redirects/download', mw.authAdminApi, http(api.redirects.download));
   router.post(
     '/redirects/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('redirects'),
     apiMw.upload.validation({ type: 'redirects' }),
     http(api.redirects.upload),

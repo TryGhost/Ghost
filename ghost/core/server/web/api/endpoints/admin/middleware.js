@@ -1,16 +1,33 @@
-const { json } = require('express');
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const auth = require('../../../../auth');
 const shared = require('../../../shared');
 const apiMw = require('../../middleware');
+const { hasBody } = require('../../../shared/middleware/parse-json-body');
 const { routedMethod } = require('@tryghost/api-framework');
 const apiPermissions = require('../../../../api/endpoints/utils/permissions');
 
 // Parsing waits until the caller is known, so only staff and integrations get the
 // large limit that post content needs. JSON only, which a cross-site form can't send
-const parseAuthenticatedBody = json({ limit: '50mb' });
-const parseAnonymousBody = json({ limit: '100kb' });
+const parseAuthenticatedBody = shared.middleware.parseJsonBody({ limit: '50mb' });
+const parseAnonymousBody = shared.middleware.parseJsonBody({ limit: '100kb' });
+
+/**
+ * Upload routes take multipart only, which their upload middleware parses. An
+ * empty request passes on to upload validation, which reports the missing file
+ *
+ * @type {RequestHandler}
+ */
+function requireMultipartBody(req, res, next) {
+  if (!hasBody(req) || req.is('multipart/form-data')) {
+    return next();
+  }
+  return next(
+    new errors.UnsupportedMediaTypeError({
+      message: 'Request body must be sent with a Content-Type of multipart/form-data.',
+    }),
+  );
+}
 
 const messages = {
   apiTokenBlocked: 'API tokens do not have permission to access this endpoint',
@@ -183,6 +200,24 @@ module.exports.authAdminApi = [
   auth.authenticate.authenticateAdminApi,
   auth.authorize.authorizeAdminApi,
   parseAuthenticatedBody,
+  apiMw.updateUserLastSeen,
+  apiMw.cors,
+  shared.middleware.urlRedirects.adminSSLAndHostRedirect,
+  shared.middleware.prettyUrls,
+  tokenPermissionCheck,
+  refuseAppEarly,
+];
+
+/**
+ * Authentication for private endpoints that take a file upload. Follow it with
+ * an `apiMw.upload` middleware, which parses the multipart body
+ *
+ * @type {RequestHandler[]}
+ */
+module.exports.authAdminApiUpload = [
+  auth.authenticate.authenticateAdminApi,
+  auth.authorize.authorizeAdminApi,
+  requireMultipartBody,
   apiMw.updateUserLastSeen,
   apiMw.cors,
   shared.middleware.urlRedirects.adminSSLAndHostRedirect,
