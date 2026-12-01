@@ -323,7 +323,7 @@ flowchart TD
     READ -- no --> R401
     READ -- yes --> PRINCIPAL["Principal: kind 'app',<br/>acting for the staff user,<br/>with the installation's scopes"]
     PRINCIPAL --> BLOCK{"On the staff token<br/>blocklist?"}
-    BLOCK -- yes --> R403["403 no permission"]
+    BLOCK -- yes --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
     BLOCK -- no --> EARLY{"refuseAppEarly:<br/>is the route's method in the pipeline,<br/>and could its permission check<br/>ever allow this app?"}
     EARLY -- no --> R403
     EARLY -- yes --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
@@ -332,14 +332,29 @@ flowchart TD
     PIPE -- allowed --> OK["The controller runs<br/>as the app, for the user"]
 ```
 
-The scopes only cap the standard permission check. A method whose check is
-its own, or that has none, would see only the staff user. So apps are refused
-there unless the method is on the allowlist in
-`api/endpoints/utils/permissions.js`, which is empty. A controller outside the
-pipeline has no permission stage at all, so apps are refused there too.
-`refuseAppEarly` makes those refusals, and the one for a scope the app wasn't
-approved for, before the route's own middleware runs. A rate limit or an
-upload then never runs for an app request that can't succeed.
+### How Ghost limits what an app can call
+
+An app's token carries the scopes an Administrator approved. Ghost checks them
+twice:
+
+1. **Before the route's middleware runs** (`refuseAppEarly`). A call the app
+   could never be allowed is refused here, so it doesn't use up the staff
+   user's rate limits or start an upload.
+2. **In the API pipeline's permission check.** The app needs the scope for the
+   permission the route checks, and the staff user's role has to allow it too.
+
+Ghost refuses an app with one of two codes:
+
+| Code                 | Meaning                                                                          |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `APP_SCOPE_REQUIRED` | The app wasn't approved for a scope the call needs. The message names the scope. |
+| `APP_NOT_ALLOWED`    | No app may make this call, whatever its scopes.                                  |
+
+A refusal because of the staff user's role has no code, as for any staff
+request.
+
+A route that checks permissions itself, or checks none, is closed to apps
+unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which is empty.
 
 ### The types
 
@@ -430,48 +445,34 @@ upload then never runs for an app request that can't succeed.
   cookie; a failure to read the installation or the user is an error, not a
   refusal. The principal is `kind: 'app'` with method `app_user_token`,
   acting for the staff user.
-- Ghost refuses an app in two ways of its own, both 403s with a code, built in
-  `auth/policy/app-refusals.ts`: `APP_SCOPE_REQUIRED` when the app wasn't
-  approved for a scope the call needs, and `APP_NOT_ALLOWED` when no app may
-  call the endpoint whatever its scopes. A refusal because of the staff user's
-  role is Ghost's generic one, without a code. The message names the scope,
-  but when the pipeline refuses a standard action (browse, read, add, edit,
-  destroy), Ghost's error handler rewords the message and keeps the reason as
-  the error's `context`. Read the code, not the message.
 - The scopes cap the standard permission checks a call meets, through the
-  policy core, on top of the user's role: `canThis` and `authorize` refuse a
-  key the scopes don't allow as `APP_SCOPE_REQUIRED`, naming the scope, or as
-  `APP_NOT_ALLOWED` for a key the scope registry doesn't list, which no
-  approval can grant. A method whose permission check is its own or none would
-  see the staff user the app acts for, so the API pipeline refuses apps on
-  every such method (`APP_NOT_ALLOWED`) unless it's on the allowlist in
-  `api/endpoints/utils/permissions.js`, which is for methods safe for any app
-  whatever its scopes and holds none yet. The session controller runs through
-  the pipeline for this alone: its methods are single functions, which the
-  pipeline runs with no other stage. A unit test lists every such method the
-  Admin API mounts, so a new one is refused until someone decides otherwise.
-  Admin's bridge allowlist still filters what an app can send.
+  policy core, on top of the user's role. A method whose permission check is
+  its own or none would see the staff user the app acts for, so the API
+  pipeline refuses apps on every such method (403) unless it's on the
+  allowlist in `api/endpoints/utils/permissions.js`, which is for methods safe
+  for any app whatever its scopes and holds none yet. The session controller
+  runs through the pipeline for this alone: its methods are single functions,
+  which the pipeline runs with no other stage. A unit test lists every such
+  method the Admin API mounts, so a new one is refused until someone decides
+  otherwise. Admin's bridge allowlist still filters what an app can send.
 - A route ending in a controller outside the pipeline, which has no permission
-  stage and no name the allowlist could hold, refuses apps
-  (`APP_NOT_ALLOWED`). That includes a route whose `http()` mounts a method
-  the API doesn't have. To let an app call one, run it through `pipeline()`
-  first. A unit test drives the refusal over every route the Admin API mounts,
-  and fails on a route in a mounted router that ends outside the pipeline,
-  which nothing could refuse.
+  stage and no name the allowlist could hold, refuses apps (403). That includes
+  a route whose `http()` mounts a method the API doesn't have. To let an app
+  call one, run it through `pipeline()` first. A unit test drives the refusal
+  over every route the Admin API mounts, and fails on a route in a mounted
+  router that ends outside the pipeline, which nothing could refuse.
 - The Admin API refuses an app on those methods and routes, and on a method
-  whose standard check needs a scope the app wasn't approved for
-  (`APP_SCOPE_REQUIRED`, or `APP_NOT_ALLOWED` for a key no scope names),
-  before the route's own middleware runs (`refuseAppEarly` in the Admin API's
-  `authAdminApi`). It finds the method from the route's last handler, which
+  whose standard check needs a scope the app wasn't approved for, before the
+  route's own middleware runs (`refuseAppEarly` in the Admin API's
+  `authAdminApi`). It reads the method from the route's last handler, which
   `routedMethod` recognises for every handler `http()` returns. A route ending
   in anything else is a `router.all` that authenticates a router mounted after
   it; the app goes on, and the mounted route's method decides. A rate limit
   keyed on the staff user the app acts for, or an upload being parsed and
   stored, never acts for an app request that can't succeed, so an app can't
-  spend the user's budget. The code is the one the pipeline would give, but
-  the message may not be, as the pipeline rewords a refusal of a standard
-  action. An app approved for the scope goes on to the route and spends the
-  budget as the user would.
+  spend the user's budget. The error is the one the pipeline would give. An
+  app approved for the scope goes on to the route and spends the budget as
+  the user would.
 - Reconciling an installation that isn't active (suspension at session
   start, uninstall) disables its client and
   deletes its tokens, and enabling a disabled client again deletes its tokens
