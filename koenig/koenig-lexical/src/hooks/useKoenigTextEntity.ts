@@ -102,7 +102,7 @@ function registerExtendedTextEntity(
                 const nextSibling = currentNode?.getNextSibling();
 
                 if ($isTextNode(nextSibling)) {
-                    nextText = currentNode!.getTextContent() + nextSibling.getTextContent();
+                    nextText = currentNode.getTextContent() + nextSibling.getTextContent();
                     const nextMatch = getMatch(nextText);
 
                     if (nextMatch === null) {
@@ -140,12 +140,12 @@ function registerExtendedTextEntity(
             let nodeToReplace: TextNode;
 
             if (match.start === 0) {
-                [nodeToReplace, currentNode] = currentNode!.splitText(match.end) as [TextNode, TextNode];
+                [nodeToReplace, currentNode] = currentNode.splitText(match.end);
             } else {
-                [, nodeToReplace, currentNode] = currentNode!.splitText(
+                [, nodeToReplace, currentNode] = currentNode.splitText(
                     match.start,
                     match.end,
-                ) as [TextNode, TextNode, TextNode];
+                );
             }
 
             const replacementNode = createNode(nodeToReplace);
