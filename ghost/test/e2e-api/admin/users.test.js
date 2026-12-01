@@ -153,6 +153,18 @@ describe('User API', function () {
     }
   });
 
+  it('Can filter users by role', async function () {
+    await agent
+      .get(`users/?filter=${encodeURIComponent("roles.name:'Owner'")}&include=roles`)
+      .expectStatus(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.users.map((user) => [user.id, user.roles.map((role) => role.name)]),
+          [[fixtureManager.get('users', 0).id, ['Owner']]],
+        );
+      });
+  });
+
   it('Can not order users by password', async function () {
     await agent
       .get('users/?order=password%20ASC')
