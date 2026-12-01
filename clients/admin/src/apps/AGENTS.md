@@ -16,19 +16,15 @@ there, for an installation approved for the scope. A new scope goes in the
 scope registry (`contracts/app-contracts/src/scopes.ts`) with its review
 wording.
 
-The bridge also covers what the server doesn't check yet: `SERVER_GAPS` in
-`contracts/app-contracts/src/bridge/server-gaps.ts`, each one unit that names
-the issue that moves it to the server and holds its own check or rewrite of
-the request. A route's entry in `APP_ROUTES` names the gaps the bridge applies
-on it, or none, so opening a route means deciding that in the same edit. Add a
-gap only for something that would let an app do lasting harm until the server
-checks it, give it a test in `ghost/test/e2e-api/admin/app-server-gaps.test.ts`
-(it doesn't compile without one), and delete it as soon as the server checks
-for itself.
+The bridge also covers what the server doesn't check yet, with plain checks
+in `contracts/app-contracts/src/bridge/server-gaps.ts`, each naming the issue
+that moves it to the server. Add a check only for something that would let an
+app do lasting harm until the server checks it, and delete it, with its tests,
+as soon as the server checks for itself.
 
 The bridge never sends an app's query as the app spelled it. `readQuery` reads
 it strictly (plain parameter names, each once) and the bridge writes its own,
-so a gap acts on the parameters the server reads; a gap reads the `query` it is
-given and never parses one itself. Don't loosen what `readQuery` takes to
+so a check acts on the parameters the server reads; a check reads the `query`
+it is given and never parses one itself. Don't loosen what `readQuery` takes to
 match what Ghost's parser happens to accept: the two parsers disagreeing is
 what let requests walk past a rule.

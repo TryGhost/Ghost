@@ -1,40 +1,19 @@
 import type { AppPermissionKey } from '../scopes.ts';
+import { isRoute } from './app-routes.ts';
 import type { Query } from './query.ts';
 import { isRecord, type FetchMethod } from './rules.ts';
 
 /**
- * What the bridge still refuses or rewrites in an app's Admin API request, because Ghost's
- * server doesn't yet. It is a list of gaps in the server, not a list of what apps may call.
+ * What the bridge still refuses or rewrites in an app's Admin API request, only because Ghost's
+ * server doesn't check it yet. The server holds every call to the installation's approved scopes;
+ * these checks cover what a request carries within a route. Each one says which requests it
+ * applies to and which issue moves it to the server. When the server checks it, delete the check,
+ * its call in `coverServerGaps` and its tests.
  *
- * Apps call the Admin API with their session's token, and Ghost's server holds every call to
- * the installation's approved scopes. What the server doesn't check yet is what a request
- * carries within a route it allows, and each gap here covers one such thing until the issue it
- * names moves the check to the server:
- *
- * - Query parameters: a request may carry only those Ghost reads on its route that apps need,
- *   by exact name. On a post or page write that leaves out `newsletter` and `email_segment`,
- *   which send the post as email, and `source=html`, which turns HTML into its content as it is
- *   (BER-4140).
- * - Script in a write: code injection at any depth and a `mobiledoc` that isn't `null`, in the
- *   body of a post, page or tag write (BER-4142).
- * - What reading a post returns beyond the post: a related object needs its own scope, and how
- *   a post performed needs `post:read_stats`, through the includes and sort fields that reach
- *   them. Ghost includes some of both by default, so a request that names no `include` and no
- *   `fields` is sent with the defaults the app may have (BER-4141, BER-4143).
- *
- * A gap is one unit: the issues that retire it, and what it does to a request, built by one of
- * the constructors below. Retiring a gap is deleting its entry in `SERVER_GAPS`, the
- * constructor nothing else uses, and its test in Ghost. `APP_ROUTES` (`app-routes.ts`) says
- * which gaps apply on which route, and the bridge applies every one of them, in order.
- *
- * A gap reads the query the bridge read strictly and writes itself (`query.ts`), so it acts
+ * The checks read the query the bridge read strictly and writes itself (`query.ts`), so they act
  * on the parameters the server will read.
  *
- * A test in Ghost shows, for each gap, that the bridge acts on a request by that gap and that
- * the server still accepts the same request; when the server starts refusing it, that test
- * fails and the gap is deleted.
- *
- * What the server and these gaps both still let through, for the security review before apps
+ * What the server and these checks both still let through, for the security review before apps
  * open to outside developers:
  *
  * - Publishing and unpublishing: a write can change a post's status, schedule it, or change who
@@ -51,8 +30,8 @@ import { isRecord, type FetchMethod } from './rules.ts';
  *   one. Only code injection and a mobiledoc that isn't `null` are refused.
  */
 
-/** The request a gap is applied to, as the bridge resolved and read it. */
-export interface GapRequest {
+/** An app's request, as the bridge resolved and read it. */
+interface AppRequest {
   readonly method: FetchMethod;
   /** The path within the Admin API, such as `/posts/` */
   readonly pathname: string;
@@ -63,82 +42,147 @@ export interface GapRequest {
   readonly approvedScopes: ReadonlySet<AppPermissionKey>;
 }
 
-/** What a gap makes of a request: why it is refused, or the query to send it with. */
-export type GapOutcome = { readonly refused: string } | { readonly query: Query };
-
-/** One thing the server doesn't check yet, and what the bridge does about it meanwhile. */
-export interface ServerGap {
-  /** The Linear issues that move this check to the server. When they land, the gap goes. */
-  readonly retiredBy: readonly string[];
-  /** Refuses the request, or passes it on with the query it should be sent with. */
-  apply(request: GapRequest): GapOutcome;
+/**
+ * Runs every check below on a request, in order. A check refuses the request with the reason
+ * why, gives the query to send in place of the one it was given, or leaves the request alone.
+ * The first refusal ends it.
+ */
+export function coverServerGaps(request: AppRequest): { refused: string } | { query: Query } {
+  let { query } = request;
+  for (const check of [
+    onlyKnownParameters,
+    postIncludes,
+    newsletterIncludes,
+    codeInjectionOrMobiledoc,
+  ]) {
+    const outcome = check({ ...request, query });
+    if (typeof outcome === 'string') {
+      return { refused: outcome };
+    }
+    query = outcome ?? query;
+  }
+  return { query };
 }
 
-const where = ({ method, pathname }: GapRequest) => `${method} ${pathname}`;
+const POST_OR_PAGE_WRITE = ['POST /posts', 'POST /pages', 'PUT /posts/:id', 'PUT /pages/:id'];
 
-/**
- * Refuses a request that names any query parameter but these, by exact name. The bridge's
- * strict reading of a query already keeps a spelling such as `include[]` from slipping past a
- * check, so the next change in this issue replaces these lists with refusals of the parameters
- * that do harm, by name, and removes this constructor.
- */
-function allowsOnlyParameters(
-  retiredBy: readonly string[],
-  parameters: readonly string[],
-): ServerGap & { readonly parameters: readonly string[] } {
-  return {
-    retiredBy,
-    parameters,
-    apply(request) {
-      for (const name of request.query.keys()) {
-        if (!parameters.includes(name)) {
-          return { refused: `Apps can't use the ${name} parameter on ${where(request)}` };
-        }
-      }
-      return { query: request.query };
-    },
-  };
+const where = ({ method, pathname }: AppRequest) => `${method} ${pathname}`;
+
+// What Ghost reads on a list of tags, tiers, newsletters or staff users, minus `debug`.
+const LIST = ['include', 'filter', 'fields', 'limit', 'order', 'page'];
+
+// The query parameters each route takes from an app: what Ghost reads there that apps need.
+const PARAMETERS: ReadonlyArray<[routes: readonly string[], parameters: readonly string[]]> = [
+  // Minus `debug` and `collection`
+  [
+    ['GET /posts', 'GET /pages', 'GET /search-index/posts', 'GET /search-index/pages'],
+    [...LIST, 'formats', 'absolute_urls'],
+  ],
+  [
+    ['GET /posts/:id', 'GET /posts/slug/:slug', 'GET /pages/:id', 'GET /pages/slug/:slug'],
+    ['include', 'fields', 'formats', 'absolute_urls'],
+  ],
+  // Minus `newsletter` and `email_segment`, which send the post as email, `source=html`, which
+  // turns HTML into the post's content as it is, and the rest of what only Admin's editor needs
+  [POST_OR_PAGE_WRITE, ['include', 'formats', 'save_revision']],
+  [['GET /tags', 'GET /search-index/tags', 'GET /tiers', 'GET /newsletters', 'GET /users'], LIST],
+  [
+    ['GET /tags/:id', 'GET /tags/slug/:slug'],
+    ['include', 'filter', 'fields'],
+  ],
+  [['POST /tags', 'PUT /tags/:id'], ['include']],
+  // A delete sends nothing and answers with nothing, and slug generation and the site's public
+  // details read nothing more
+  [
+    [
+      'DELETE /posts/:id',
+      'DELETE /pages/:id',
+      'DELETE /tags/:id',
+      'GET /slugs/:type/:name',
+      'GET /slugs/:type/:name/:id',
+      'GET /site',
+    ],
+    [],
+  ],
+];
+
+// Ghost reads query parameters apps shouldn't send, such as those that email a post. A request
+// may carry only those Ghost reads on its route that apps need, by exact name. The bridge's
+// strict reading of a query already keeps a spelling such as `include[]` from slipping past, so
+// the next change in this issue refuses the parameters that do harm by name instead. BER-4140.
+function onlyKnownParameters(request: AppRequest) {
+  const known = PARAMETERS.find(([routes]) => isRoute(request, ...routes))?.[1] ?? [];
+  const unknown = [...request.query.keys()].find((name) => !known.includes(name));
+  return unknown === undefined
+    ? undefined
+    : `Apps can't use the ${unknown} parameter on ${where(request)}`;
 }
 
-// Ghost outputs code injection as it is on every page that shows the post or tag, so it is
-// refused with any value, `null` included: an app leaves it out of the body.
-const CODE_INJECTION = ['codeinjection_head', 'codeinjection_foot'];
+// A post, page or tag write can set code injection, which Ghost outputs as it is on every page
+// that shows the post or tag, or mobiledoc, which is deprecated and which Ghost converts cards and
+// all. Code injection is refused with any value, `null` included, and mobiledoc unless it is
+// `null`. The whole body is checked, at any depth, so neither can hide in a nested object, such
+// as a tag in a post's `tags`. BER-4142.
+function codeInjectionOrMobiledoc(request: AppRequest) {
+  if (!isRoute(request, ...POST_OR_PAGE_WRITE, 'POST /tags', 'PUT /tags/:id')) {
+    return undefined;
+  }
+  if (request.body === undefined) {
+    return undefined;
+  }
+  let content: unknown;
+  try {
+    content = JSON.parse(request.body);
+  } catch {
+    return `Apps can only send JSON to ${where(request)}`;
+  }
+  const values: unknown[] = [content];
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index];
+    if (!isRecord(value)) {
+      continue;
+    }
+    for (const [key, field] of Object.entries(value)) {
+      const codeInjection = key === 'codeinjection_head' || key === 'codeinjection_foot';
+      if (codeInjection || (key === 'mobiledoc' && field !== null)) {
+        return `Apps can't send ${key} to ${where(request)}`;
+      }
+      values.push(field);
+    }
+  }
+  return undefined;
+}
 
-/**
- * Refuses a write whose body isn't JSON, or holds code injection, or a `mobiledoc` that isn't
- * `null`: mobiledoc is deprecated and Ghost converts it cards and all, so apps write `lexical`
- * from the start. The whole body is checked, at any depth, so a field can't hide in a nested
- * object, such as a tag in a post's `tags`.
- */
-function refusesScriptInContent(retiredBy: readonly string[]): ServerGap {
-  return {
-    retiredBy,
-    apply(request) {
-      if (request.body === undefined) {
-        return { query: request.query };
-      }
-      let content: unknown;
-      try {
-        content = JSON.parse(request.body);
-      } catch {
-        return { refused: `Apps can only send JSON to ${where(request)}` };
-      }
-      const values: unknown[] = [content];
-      for (let index = 0; index < values.length; index += 1) {
-        const value = values[index];
-        if (!isRecord(value)) {
-          continue;
-        }
-        for (const [key, field] of Object.entries(value)) {
-          if (CODE_INJECTION.includes(key) || (key === 'mobiledoc' && field !== null)) {
-            return { refused: `Apps can't send ${key} to ${where(request)}` };
-          }
-          values.push(field);
-        }
-      }
-      return { query: request.query };
-    },
-  };
+// Reading or writing a post or page answers with related objects and how the post performed,
+// through `include`, and can sort by how it performed, through `order`. A related object needs
+// its own scope, and how a post performed needs `post:read_stats`. BER-4141, BER-4143.
+function postIncludes(request: AppRequest) {
+  const routes = (type: string) => [
+    `GET /${type}`,
+    `GET /${type}/:id`,
+    `GET /${type}/slug/:slug`,
+    `POST /${type}`,
+    `PUT /${type}/:id`,
+  ];
+  if (isRoute(request, ...routes('posts'))) {
+    return holdIncludesToScopes(request, POST_FIELD_SCOPES, DEFAULT_INCLUDES.posts);
+  }
+  if (isRoute(request, ...routes('pages'))) {
+    return holdIncludesToScopes(request, POST_FIELD_SCOPES, DEFAULT_INCLUDES.pages);
+  }
+  // Ghost reads no query on the search index, so the next change in this issue drops this
+  if (isRoute(request, 'GET /search-index/posts', 'GET /search-index/pages')) {
+    return holdIncludesToScopes(request, POST_FIELD_SCOPES);
+  }
+  return undefined;
+}
+
+// Listing newsletters can include how many members subscribe, which is member data no scope
+// grants yet. How many posts a newsletter sent comes with listing it. BER-4141.
+function newsletterIncludes(request: AppRequest) {
+  return isRoute(request, 'GET /newsletters')
+    ? holdIncludesToScopes(request, { 'count.posts': null })
+    : undefined;
 }
 
 /**
@@ -147,6 +191,29 @@ function refusesScriptInContent(retiredBy: readonly string[]): ServerGap {
  * name under it.
  */
 export type FieldScopes = Readonly<Record<string, AppPermissionKey | null>>;
+
+// A related object needs its own scope, other than a post's authors, which come with reading
+// posts, as full user records with their emails. How a post performed by email, in signups and
+// conversions, and in feedback is `post:read_stats`'s. Authors' roles and revisions' authors
+// aren't for apps.
+export const POST_FIELD_SCOPES: FieldScopes = {
+  tags: 'tag:browse',
+  authors: null,
+  tiers: 'product:browse',
+  newsletter: 'newsletter:browse',
+  post_revisions: null,
+  email: 'post:read_stats',
+  'email.*': 'post:read_stats',
+  'count.*': 'post:read_stats',
+  sentiment: 'post:read_stats',
+};
+
+// What Ghost includes on a post or page request that names no `include`, less authors' roles. A
+// test in Ghost holds them to its serializers.
+export const DEFAULT_INCLUDES = {
+  posts: ['tags', 'authors', 'email', 'tiers', 'newsletter', 'count.clicks'],
+  pages: ['tags', 'authors', 'tiers', 'count.signups', 'count.paid_conversions'],
+} as const;
 
 /**
  * The scope a field in `fieldScopes` needs: `null` when reaching the route is enough, and
@@ -165,13 +232,6 @@ export function scopeForField(
   return undefined;
 }
 
-/** A gap that holds what a read returns beyond its own resource to the app's scopes. */
-export interface FieldsGap extends ServerGap {
-  readonly fieldScopes: FieldScopes;
-  /** What Ghost includes when a request names no `include`, less what apps can't have */
-  readonly defaultIncludes: readonly string[];
-}
-
 /**
  * Holds a request's `include` and `order` to the app's scopes. Ghost splits both on commas and
  * trims each part, and reads a sort as a field and a direction. An `include` the map doesn't
@@ -184,135 +244,43 @@ export interface FieldsGap extends ServerGap {
  * is left alone and isn't sent relations it never asked for. One of the defaults should need no
  * scope, so what's named is never empty, which Ghost would refuse.
  */
-function holdsFieldsToScopes(
-  retiredBy: readonly string[],
+function holdIncludesToScopes(
+  request: AppRequest,
   fieldScopes: FieldScopes,
   defaultIncludes: readonly string[] = [],
-): FieldsGap {
-  const lacks = (scope: AppPermissionKey | null, { approvedScopes }: GapRequest) =>
-    scope !== null && !approvedScopes.has(scope);
-  const needs = (scope: AppPermissionKey | null, what: string) => ({
-    refused: `This app wasn't approved for ${scope}, which ${what} needs`,
+): string | Query | undefined {
+  const { query, approvedScopes } = request;
+  const lacks = (scope: AppPermissionKey | null) => scope !== null && !approvedScopes.has(scope);
+  const needs = (scope: AppPermissionKey | null, what: string) =>
+    `This app wasn't approved for ${scope}, which ${what} needs`;
+
+  const included = (query.get('include') ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const relation of included) {
+    const scope = scopeForField(fieldScopes, relation);
+    if (scope === undefined) {
+      return `Apps can't include ${relation} on ${where(request)}`;
+    }
+    if (lacks(scope)) {
+      return needs(scope, `including ${relation}`);
+    }
+  }
+  for (const part of (query.get('order') ?? '').split(',')) {
+    const [field = ''] = part.trim().split(/\s+/);
+    const scope = scopeForField(fieldScopes, field) ?? null;
+    if (lacks(scope)) {
+      return needs(scope, `ordering by ${field}`);
+    }
+  }
+  const asksForFields = (query.get('fields') ?? '') !== '';
+  if (included.length > 0 || asksForFields || defaultIncludes.length === 0) {
+    return undefined;
+  }
+  const allowed = defaultIncludes.filter((relation) => {
+    const scope = scopeForField(fieldScopes, relation);
+    return scope !== undefined && !lacks(scope);
   });
-
-  return {
-    retiredBy,
-    fieldScopes,
-    defaultIncludes,
-    apply(request) {
-      const { query } = request;
-      const included = (query.get('include') ?? '')
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean);
-      for (const relation of included) {
-        const scope = scopeForField(fieldScopes, relation);
-        if (scope === undefined) {
-          return { refused: `Apps can't include ${relation} on ${where(request)}` };
-        }
-        if (lacks(scope, request)) {
-          return needs(scope, `including ${relation}`);
-        }
-      }
-      for (const part of (query.get('order') ?? '').split(',')) {
-        const [field = ''] = part.trim().split(/\s+/);
-        const scope = scopeForField(fieldScopes, field) ?? null;
-        if (lacks(scope, request)) {
-          return needs(scope, `ordering by ${field}`);
-        }
-      }
-      const asksForFields = (query.get('fields') ?? '') !== '';
-      if (included.length > 0 || asksForFields || defaultIncludes.length === 0) {
-        return { query };
-      }
-      const allowed = defaultIncludes.filter((relation) => {
-        const scope = scopeForField(fieldScopes, relation);
-        return scope !== undefined && !lacks(scope, request);
-      });
-      return { query: new Map(query).set('include', allowed.join(',')) };
-    },
-  };
+  return new Map(query).set('include', allowed.join(','));
 }
-
-// A related object needs its own scope, other than a post's authors, which come with reading
-// posts, as full user records with their emails. How a post performed by email, in signups and
-// conversions, and in feedback is `post:read_stats`'s. Authors' roles and revisions' authors
-// aren't for apps.
-const POST_FIELD_SCOPES: FieldScopes = {
-  tags: 'tag:browse',
-  authors: null,
-  tiers: 'product:browse',
-  newsletter: 'newsletter:browse',
-  post_revisions: null,
-  email: 'post:read_stats',
-  'email.*': 'post:read_stats',
-  'count.*': 'post:read_stats',
-  sentiment: 'post:read_stats',
-};
-
-const READS = ['BER-4141', 'BER-4143'] as const;
-const WRITES = ['BER-4142'] as const;
-const PARAMETERS = ['BER-4140'] as const;
-
-// What Ghost reads on a list of tags, tiers, newsletters or staff users, minus `debug`.
-const LIST_PARAMETERS = ['include', 'filter', 'fields', 'limit', 'order', 'page'];
-
-export const SERVER_GAPS = {
-  /** What Ghost's post and page lists read, minus `debug` and `collection`. */
-  postListParameters: allowsOnlyParameters(PARAMETERS, [
-    ...LIST_PARAMETERS,
-    'formats',
-    'absolute_urls',
-  ]),
-  postReadParameters: allowsOnlyParameters(PARAMETERS, [
-    'include',
-    'fields',
-    'formats',
-    'absolute_urls',
-  ]),
-  /**
-   * What Ghost reads on a post or page write, minus `newsletter` and `email_segment`, which send
-   * the post as email, `source=html`, which turns HTML into the post's content as it is, and the
-   * rest of what only Admin's editor needs.
-   */
-  postWriteParameters: allowsOnlyParameters(PARAMETERS, ['include', 'formats', 'save_revision']),
-  listParameters: allowsOnlyParameters(PARAMETERS, LIST_PARAMETERS),
-  tagReadParameters: allowsOnlyParameters(PARAMETERS, ['include', 'filter', 'fields']),
-  tagWriteParameters: allowsOnlyParameters(PARAMETERS, ['include']),
-  /**
-   * A delete sends nothing and answers with nothing, and slug generation and the site's public
-   * details read nothing more.
-   */
-  noParameters: allowsOnlyParameters(PARAMETERS, []),
-  /**
-   * Code injection, which Ghost outputs as it is, and mobiledoc, which it converts cards and all.
-   */
-  scriptInContent: refusesScriptInContent(WRITES),
-  // Ghost's own defaults for posts and for pages, less authors' roles; a test in Ghost holds
-  // them to its serializers.
-  postFields: holdsFieldsToScopes(READS, POST_FIELD_SCOPES, [
-    'tags',
-    'authors',
-    'email',
-    'tiers',
-    'newsletter',
-    'count.clicks',
-  ]),
-  pageFields: holdsFieldsToScopes(READS, POST_FIELD_SCOPES, [
-    'tags',
-    'authors',
-    'tiers',
-    'count.signups',
-    'count.paid_conversions',
-  ]),
-  // The search index of posts and pages is held to the same includes and sorts as listing them,
-  // and names no defaults. Ghost reads no query there, so the next change in this issue drops it.
-  searchIndexFields: holdsFieldsToScopes(READS, POST_FIELD_SCOPES),
-  /**
-   * How many posts a newsletter sent comes with listing it. How many members subscribe is member
-   * data, which no scope grants yet.
-   */
-  newsletterFields: holdsFieldsToScopes(['BER-4141'], { 'count.posts': null }),
-} as const satisfies Record<string, ServerGap>;
-
-export type ServerGapName = keyof typeof SERVER_GAPS;

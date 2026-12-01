@@ -24,7 +24,8 @@ export interface HostExports {
   /**
    * Calls the Admin API on the app's behalf, with the app session's token. A request whose path
    * escapes the Admin API root, that the app routes don't list for the installation's scopes,
-   * or that a server gap refuses, never reaches the network.
+   * or that Admin refuses because the server doesn't check something in it yet, never reaches
+   * the network.
    */
   fetch(request: FetchRequest): Promise<FetchResponse>;
   /** Reports a new page title. Admin shows it as its own title while the page is open. */

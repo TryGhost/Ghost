@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { APP_ROUTES, scopesOpening, serverGapsFor } from '../../src/bridge/app-routes.ts';
+import { APP_ROUTES, scopesOpening } from '../../src/bridge/app-routes.ts';
 import { FETCH_METHODS, type FetchMethod } from '../../src/bridge/rules.ts';
-import { SERVER_GAPS } from '../../src/bridge/server-gaps.ts';
+import { POST_FIELD_SCOPES } from '../../src/bridge/server-gaps.ts';
 import { APP_PERMISSION_KEYS } from '../../src/scopes.ts';
 
 const ID = '5ddc9141c35e7700383b2937';
 
-const ROUTES: Record<string, Record<string, readonly string[]>> = APP_ROUTES;
+const ROUTES: Record<string, readonly string[]> = APP_ROUTES;
 
 // That these are the routes Ghost's server opens under each scope is a test in Ghost.
 describe('the routes each scope opens to an app', () => {
@@ -16,7 +16,7 @@ describe('the routes each scope opens to an app', () => {
   });
 
   it('writes each route as a method and a path, as Ghost’s router mounts them, once', () => {
-    const routes = Object.values(ROUTES).flatMap((opened) => Object.keys(opened));
+    const routes = Object.values(ROUTES).flat();
     for (const route of routes) {
       const [method, path] = route.split(' ');
       expect(FETCH_METHODS, route).toContain(method);
@@ -28,12 +28,8 @@ describe('the routes each scope opens to an app', () => {
   // Otherwise a scope could be declared and approved, and grant nothing.
   it('opens something for every scope in the registry: a route, an include or a sort', () => {
     const opened = new Set([
-      ...Object.entries(ROUTES).flatMap(([scope, routes]) =>
-        Object.keys(routes).length > 0 ? [scope] : [],
-      ),
-      ...[SERVER_GAPS.postFields, SERVER_GAPS.pageFields, SERVER_GAPS.newsletterFields].flatMap(
-        (gap) => Object.values(gap.fieldScopes),
-      ),
+      ...Object.entries(ROUTES).flatMap(([scope, routes]) => (routes.length > 0 ? [scope] : [])),
+      ...Object.values(POST_FIELD_SCOPES),
     ]);
     for (const name of APP_PERMISSION_KEYS) {
       expect(opened.has(name), name).toBe(true);
@@ -50,62 +46,10 @@ describe('the routes each scope opens to an app', () => {
       destroy: 'DELETE',
     };
     for (const [scope, routes] of Object.entries(ROUTES)) {
-      for (const route of Object.keys(routes)) {
+      for (const route of routes) {
         expect(route.split(' ')[0], route).toBe(METHOD_OF[scope.split(':')[1] as string]);
       }
     }
-  });
-
-  it('names only gaps there are, and uses every one', () => {
-    const named = new Set(Object.values(ROUTES).flatMap((opened) => Object.values(opened).flat()));
-    expect([...named].sort()).toEqual(Object.keys(SERVER_GAPS).sort());
-  });
-});
-
-describe('finding the gaps on a request', () => {
-  const gaps = (method: FetchMethod, path: string) => serverGapsFor(path, method);
-
-  it('finds a route’s gaps, for its method only', () => {
-    expect(gaps('GET', '/posts/')).toEqual(['postListParameters', 'postFields']);
-    expect(gaps('GET', `/pages/${ID}/`)).toEqual(['postReadParameters', 'pageFields']);
-    expect(gaps('GET', '/posts/slug/welcome/')).toEqual(['postReadParameters', 'postFields']);
-    expect(gaps('GET', '/search-index/posts/')).toEqual([
-      'postListParameters',
-      'searchIndexFields',
-    ]);
-    expect(gaps('POST', '/posts/')).toEqual([
-      'postWriteParameters',
-      'postFields',
-      'scriptInContent',
-    ]);
-    expect(gaps('PUT', `/pages/${ID}/`)).toEqual([
-      'postWriteParameters',
-      'pageFields',
-      'scriptInContent',
-    ]);
-    expect(gaps('PUT', `/tags/${ID}/`)).toEqual(['tagWriteParameters', 'scriptInContent']);
-    expect(gaps('GET', '/newsletters/')).toEqual(['listParameters', 'newsletterFields']);
-    expect(gaps('DELETE', `/posts/${ID}/`)).toEqual(['noParameters']);
-    expect(gaps('GET', '/tags/')).toEqual(['listParameters']);
-  });
-
-  it('finds none on a route it doesn’t name', () => {
-    for (const [method, path] of [
-      ['GET', '/db/'],
-      ['DELETE', '/posts/'],
-      ['GET', '/settings/'],
-      ['GET', '/site/'],
-      ['GET', '/'],
-    ] as const) {
-      expect(gaps(method, path), `${method} ${path}`).toEqual([]);
-    }
-  });
-
-  it('reads paths the way the router does: fixed segments in any case, with or without a trailing slash', () => {
-    for (const path of ['/posts', '/posts/', '/POSTS/', '/Posts']) {
-      expect(gaps('POST', path), path).toContain('scriptInContent');
-    }
-    expect(gaps('GET', `/Posts/SLUG/welcome`)).toEqual(['postReadParameters', 'postFields']);
   });
 });
 

@@ -13,6 +13,7 @@ describe('the bridge entry point', () => {
       'AppPathSchema',
       'BRIDGE_ERROR_CODES',
       'CONNECT_MESSAGE_TYPE',
+      'DEFAULT_INCLUDES',
       'FETCH_BODY_MAX_BYTES',
       'FETCH_METHODS',
       'FETCH_PATH_MAX_LENGTH',
@@ -25,10 +26,10 @@ describe('the bridge entry point', () => {
       'OVERLAY_FRAME_NAME',
       'OVERLAY_TINTS',
       'OverlayOptionsSchema',
+      'POST_FIELD_SCOPES',
       'PathMoveSchema',
       'PlaceSchema',
       'QUERY_PARAMETER_LIMIT',
-      'SERVER_GAPS',
       'START_TIMEOUT_MS',
       'TITLE_MAX_LENGTH',
       'TitleSchema',
@@ -41,6 +42,7 @@ describe('the bridge entry point', () => {
       'isLayout',
       'isRecord',
       'isReservedRequestHeader',
+      'isRoute',
       'isSafeArea',
       'isStartContext',
       'isTheme',
@@ -49,7 +51,6 @@ describe('the bridge entry point', () => {
       'readQuery',
       'scopeForField',
       'scopesOpening',
-      'serverGapsFor',
     ]);
   });
 

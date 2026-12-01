@@ -2,29 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { checkAdminApiRequest } from '../../src/bridge/resolve.ts';
 import type { FetchMethod } from '../../src/bridge/rules.ts';
-import {
-  SERVER_GAPS,
-  scopeForField,
-  type FieldsGap,
-  type ServerGap,
-  type ServerGapName,
-} from '../../src/bridge/server-gaps.ts';
-import {
-  APP_PERMISSION_KEYS,
-  isAppPermissionKey,
-  type AppPermissionKey,
-} from '../../src/scopes.ts';
+import { APP_PERMISSION_KEYS, type AppPermissionKey } from '../../src/scopes.ts';
 
 const ID = '5ddc9141c35e7700383b2937';
 const root = new URL('https://site.example/ghost/api/admin/');
-
-const GAPS: Record<string, ServerGap> = SERVER_GAPS;
-const FIELD_GAPS: FieldsGap[] = [
-  SERVER_GAPS.postFields,
-  SERVER_GAPS.pageFields,
-  SERVER_GAPS.searchIndexFields,
-  SERVER_GAPS.newsletterFields,
-];
 
 // Every scope but the stats one, unless a test says otherwise.
 const APPROVED = new Set(APP_PERMISSION_KEYS.filter((name) => name !== 'post:read_stats'));
@@ -35,51 +16,31 @@ interface Sent {
   approved?: ReadonlySet<AppPermissionKey>;
 }
 
-/** What the bridge makes of a request: the query it sends, or the gap and reason it refused by. */
+/** What the bridge makes of a request: the query it sends, or why it refused it. */
 function sent(path: string, { method = 'GET', body, approved = APPROVED }: Sent = {}) {
   const result = checkAdminApiRequest({ path, method, body }, root, approved);
   if (result.problem === 'blocked') {
-    return { gap: result.gap, detail: result.detail };
+    return { refused: result.detail };
   }
   expect(result.problem, path).toBeUndefined();
   return (result as { url: URL }).url.search;
 }
 
-const refusedBy = (gap: ServerGapName, detail: string | RegExp) => ({
-  gap,
-  detail: typeof detail === 'string' ? detail : expect.stringMatching(detail),
+const refused = (detail: string | RegExp) => ({
+  refused: typeof detail === 'string' ? detail : expect.stringMatching(detail),
 });
 
-describe('the gaps in what Ghost’s server checks', () => {
-  it('names the issue that retires each gap', () => {
-    for (const [name, gap] of Object.entries(GAPS)) {
-      expect(gap.retiredBy.length, name).toBeGreaterThan(0);
-      for (const issue of gap.retiredBy) {
-        expect(issue, name).toMatch(/^BER-\d+$/);
-      }
+// Ghost's router reads a path this way, so a check has to as well.
+describe('the route a check reads a request as', () => {
+  it('takes fixed segments in any case, with or without a trailing slash', () => {
+    for (const path of ['/posts', '/posts/', '/POSTS/', '/Posts']) {
+      expect(sent(path, { method: 'POST', body: '{"posts":[{"mobiledoc":"{}"}]}' }), path).toEqual(
+        refused(`Apps can't send mobiledoc to POST ${path}`),
+      );
     }
-  });
-
-  it('maps fields only to scopes in the registry', () => {
-    for (const { fieldScopes, defaultIncludes } of FIELD_GAPS) {
-      for (const scope of Object.values(fieldScopes)) {
-        expect(scope === null || isAppPermissionKey(scope), String(scope)).toBe(true);
-      }
-      // A default the map didn't name could never be sent
-      for (const relation of defaultIncludes) {
-        expect(scopeForField(fieldScopes, relation), relation).not.toBeUndefined();
-      }
-    }
-  });
-
-  it('finds the scope a field needs: its own, one for everything under it, or none', () => {
-    const { fieldScopes } = SERVER_GAPS.postFields;
-    expect(scopeForField(fieldScopes, 'tags')).toBe('tag:browse');
-    expect(scopeForField(fieldScopes, 'Count.Clicks')).toBe('post:read_stats');
-    expect(scopeForField(fieldScopes, 'email.open_rate')).toBe('post:read_stats');
-    expect(scopeForField(fieldScopes, 'authors')).toBeNull();
-    expect(scopeForField(fieldScopes, 'authors.roles')).toBeUndefined();
-    expect(scopeForField(fieldScopes, 'counts')).toBeUndefined();
+    expect(sent('/Posts/SLUG/welcome?include=sentiment')).toMatchObject({
+      refused: expect.any(String),
+    });
   });
 });
 
@@ -92,7 +53,7 @@ describe('script in a write', () => {
       for (const field of ['codeinjection_head', 'codeinjection_foot']) {
         for (const value of ['<script></script>', '', null]) {
           expect(write(`/${kind}/`, { [kind]: [{ [field]: value }] }), `${kind} ${field}`).toEqual(
-            refusedBy('scriptInContent', `Apps can't send ${field} to POST /${kind}/`),
+            refused(`Apps can't send ${field} to POST /${kind}/`),
           );
         }
       }
@@ -103,15 +64,13 @@ describe('script in a write', () => {
         { posts: [{ tags: [{ name: 'x', codeinjection_foot: '<script>' }] }] },
         'PUT',
       ),
-    ).toEqual(
-      refusedBy('scriptInContent', `Apps can't send codeinjection_foot to PUT /posts/${ID}/`),
-    );
+    ).toEqual(refused(`Apps can't send codeinjection_foot to PUT /posts/${ID}/`));
   });
 
   it('refuses mobiledoc unless it is null', () => {
     for (const mobiledoc of ['{"cards":[]}', {}, '']) {
       expect(write('/posts/', { posts: [{ mobiledoc }] })).toEqual(
-        refusedBy('scriptInContent', "Apps can't send mobiledoc to POST /posts/"),
+        refused("Apps can't send mobiledoc to POST /posts/"),
       );
     }
     expect(write('/posts/', { posts: [{ title: 'x', mobiledoc: null }] })).toBeTypeOf('string');
@@ -119,7 +78,7 @@ describe('script in a write', () => {
 
   it('refuses a body that isn’t JSON, and takes a write with none', () => {
     expect(write(`/tags/${ID}/`, '{"tags":', 'PUT')).toEqual(
-      refusedBy('scriptInContent', `Apps can only send JSON to PUT /tags/${ID}/`),
+      refused(`Apps can only send JSON to PUT /tags/${ID}/`),
     );
     expect(sent('/tags/', { method: 'POST' })).toBe('');
   });
@@ -187,7 +146,7 @@ describe('what a post, page or newsletter comes with', () => {
     const body = '{"posts":[{"title":"Hi"}]}';
     // A write can't ask for fields, which Ghost honours only on a read
     expect(included('/posts/?fields=id', { method: 'POST', body })).toEqual(
-      refusedBy('postWriteParameters', "Apps can't use the fields parameter on POST /posts/"),
+      refused("Apps can't use the fields parameter on POST /posts/"),
     );
     expect(included('/posts/', { method: 'POST', body })).toBe('tags,authors,tiers,newsletter');
   });
@@ -195,14 +154,11 @@ describe('what a post, page or newsletter comes with', () => {
   it('holds the search index of posts and pages to the same includes and sorts, naming none', () => {
     expect(included('/search-index/posts/')).toBeNull();
     expect(included('/search-index/pages/?include=email')).toEqual(
-      refusedBy(
-        'searchIndexFields',
-        "This app wasn't approved for post:read_stats, which including email needs",
-      ),
+      refused("This app wasn't approved for post:read_stats, which including email needs"),
     );
-    expect(sent('/search-index/posts/?order=sentiment%20desc')).toMatchObject({
-      gap: 'searchIndexFields',
-    });
+    expect(sent('/search-index/posts/?order=sentiment%20desc')).toEqual(
+      refused("This app wasn't approved for post:read_stats, which ordering by sentiment needs"),
+    );
   });
 
   it('leaves an include the app named as it is, once it is allowed', () => {
@@ -215,22 +171,13 @@ describe('what a post, page or newsletter comes with', () => {
   it('needs the related object’s scope to include it', () => {
     const only = (scope: AppPermissionKey) => ({ approved: new Set<AppPermissionKey>([scope]) });
     expect(included('/posts/?include=tags', only('post:browse'))).toEqual(
-      refusedBy(
-        'postFields',
-        "This app wasn't approved for tag:browse, which including tags needs",
-      ),
+      refused("This app wasn't approved for tag:browse, which including tags needs"),
     );
     expect(included('/pages/?include=authors,tiers', only('post:browse'))).toEqual(
-      refusedBy(
-        'pageFields',
-        "This app wasn't approved for product:browse, which including tiers needs",
-      ),
+      refused("This app wasn't approved for product:browse, which including tiers needs"),
     );
     expect(included(`/posts/${ID}/?include=newsletter`, only('post:read'))).toEqual(
-      refusedBy(
-        'postFields',
-        "This app wasn't approved for newsletter:browse, which including newsletter needs",
-      ),
+      refused("This app wasn't approved for newsletter:browse, which including newsletter needs"),
     );
     expect(included('/posts/?include=authors,post_revisions', only('post:browse'))).toBe(
       'authors,post_revisions',
@@ -239,15 +186,18 @@ describe('what a post, page or newsletter comes with', () => {
 
   it('refuses a relation apps can’t include', () => {
     expect(included('/posts/?include=authors.roles')).toEqual(
-      refusedBy('postFields', "Apps can't include authors.roles on GET /posts/"),
+      refused("Apps can't include authors.roles on GET /posts/"),
+    );
+    expect(included('/posts/?include=counts')).toEqual(
+      refused("Apps can't include counts on GET /posts/"),
     );
     expect(included('/pages/?include=tags,post_revisions.author')).toEqual(
-      refusedBy('pageFields', "Apps can't include post_revisions.author on GET /pages/"),
+      refused("Apps can't include post_revisions.author on GET /pages/"),
     );
     // How many members subscribe is member data, which no scope grants yet
     for (const count of ['count.members', 'count.active_members', 'count.posts,count.members']) {
       expect(included(`/newsletters/?include=${count}`), count).toEqual(
-        refusedBy('newsletterFields', /^Apps can't include count\.(active_)?members on GET /),
+        refused(/^Apps can't include count\.(active_)?members on GET /),
       );
     }
   });
@@ -262,20 +212,14 @@ describe('what a post, page or newsletter comes with', () => {
       'sentiment',
     ]) {
       expect(included(`/posts/?include=${include}`), include).toEqual(
-        refusedBy(
-          'postFields',
-          `This app wasn't approved for post:read_stats, which including ${include} needs`,
-        ),
+        refused(`This app wasn't approved for post:read_stats, which including ${include} needs`),
       );
       expect(included(`/posts/?include=${include}`, stats), include).toBe(include);
     }
     for (const order of ['sentiment desc', 'title asc, count.clicks DESC', 'email.open_rate']) {
       const field = order.includes('count') ? 'count.clicks' : order.split(' ')[0];
       expect(sent(`/posts/?order=${order}`), order).toEqual(
-        refusedBy(
-          'postFields',
-          `This app wasn't approved for post:read_stats, which ordering by ${field} needs`,
-        ),
+        refused(`This app wasn't approved for post:read_stats, which ordering by ${field} needs`),
       );
       expect(sent(`/posts/?order=${order}`, stats), order).toBeTypeOf('string');
     }
@@ -286,11 +230,11 @@ describe('what a post, page or newsletter comes with', () => {
 
   it('holds a write’s include and order to the same rules', () => {
     const body = '{"posts":[{"title":"Hi"}]}';
-    expect(sent('/posts/?include=sentiment', { method: 'POST', body })).toMatchObject({
-      gap: 'postFields',
-    });
-    expect(sent(`/pages/${ID}/?include=email`, { method: 'PUT', body })).toMatchObject({
-      gap: 'pageFields',
-    });
+    expect(sent('/posts/?include=sentiment', { method: 'POST', body })).toEqual(
+      refused("This app wasn't approved for post:read_stats, which including sentiment needs"),
+    );
+    expect(sent(`/pages/${ID}/?include=email`, { method: 'PUT', body })).toEqual(
+      refused("This app wasn't approved for post:read_stats, which including email needs"),
+    );
   });
 });

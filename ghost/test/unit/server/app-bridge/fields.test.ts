@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { SERVER_GAPS, scopeForField } from '@tryghost/app-contracts/bridge';
+import { DEFAULT_INCLUDES, POST_FIELD_SCOPES, scopeForField } from '@tryghost/app-contracts/bridge';
 import { serializers } from '@tryghost/api-framework';
 
 // @ts-expect-error This module lacks type definitions.
@@ -37,16 +37,8 @@ const includesOf = (controller: Controller) => [
   ),
 ];
 
-// The bridge's field rules for posts and pages: one map of includes and sort fields to the scope
-// each needs, and Ghost's defaults for each.
-const { fieldScopes } = SERVER_GAPS.postFields;
-const defaultIncludes = {
-  posts: SERVER_GAPS.postFields.defaultIncludes,
-  pages: SERVER_GAPS.pageFields.defaultIncludes,
-};
-
 /** The scope a field needs, as the bridge reads its map, or undefined when apps can't have it. */
-const scopeOf = (field: string) => scopeForField(fieldScopes, field);
+const scopeOf = (field: string) => scopeForField(POST_FIELD_SCOPES, field);
 
 // Relations apps can't include at all.
 const REFUSED = new Set(['authors.roles', 'post_revisions.author']);
@@ -63,14 +55,10 @@ describe('the app bridge’s post and page fields', function () {
     it(`names Ghost's own default includes for ${resource}, less what apps can't have`, function () {
       assert.deepEqual(
         defaultsOf(serializer).filter((relation) => !REFUSED.has(relation)),
-        defaultIncludes[resource],
+        DEFAULT_INCLUDES[resource],
       );
     });
   }
-
-  it('holds pages to the same map as posts', function () {
-    assert.equal(SERVER_GAPS.pageFields.fieldScopes, fieldScopes);
-  });
 
   it('knows every relation Ghost lets posts and pages include', function () {
     for (const relation of new Set([...includesOf(posts), ...includesOf(pages)])) {

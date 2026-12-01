@@ -168,7 +168,7 @@ none refuses apps, unless it's safe for any app. Admin's bridge still sends
 only the routes the app contracts list for the approved scopes, and the site's
 public details, which need no approved scope. Within those routes it refuses
 what the server doesn't check yet, such as script in a write; the app
-contracts list those server gaps. Only Admin holds the token; the app's
+contracts hold those checks. Only Admin holds the token; the app's
 frame never sees it. App tokens and their other kinds are defined in
 [Authentication and Authorization](../../auth/CONTEXT.md).
 _Avoid_: user token, app backend token (an app backend's own), access token

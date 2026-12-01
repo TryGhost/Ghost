@@ -1,9 +1,9 @@
 import type { AppPermissionKey } from '../scopes.ts';
-import { scopesOpening, serverGapsFor } from './app-routes.ts';
+import { scopesOpening } from './app-routes.ts';
 import { FETCH_PATH_MAX_LENGTH } from './fetch.ts';
 import { readQuery, writeQuery } from './query.ts';
 import { isContainedPath, type FetchMethod } from './rules.ts';
-import { SERVER_GAPS, type ServerGap, type ServerGapName } from './server-gaps.ts';
+import { coverServerGaps } from './server-gaps.ts';
 
 // The URL parser reads an escaped separator as part of one segment, but whatever decodes the
 // path next may read it as two segments.
@@ -32,29 +32,18 @@ export interface AdminApiRequest {
 }
 
 /**
- * The result of `checkAdminApiRequest`: the URL to request, the path within the API it reaches
- * and the server gaps the bridge covered on it, or the code Admin refuses the request with. A
- * refusal as `blocked` says why in `detail`, naming the method and path, or what in the request
- * was refused, and names the server gap that refused it in `gap`, when one did.
+ * The result of `checkAdminApiRequest`: the URL to request and the path within the API it
+ * reaches, or the code Admin refuses the request with. A refusal as `blocked` says why in
+ * `detail`, naming the method and path, or what in the request was refused.
  */
 export type AdminApiRequestCheck =
-  | {
-      readonly url: URL;
-      readonly pathname: string;
-      readonly gaps: readonly ServerGapName[];
-      readonly problem?: undefined;
-    }
+  | { readonly url: URL; readonly pathname: string; readonly problem?: undefined }
   | { readonly problem: 'invalid_path' }
-  | {
-      readonly problem: 'blocked';
-      readonly pathname: string;
-      readonly detail: string;
-      readonly gap?: ServerGapName;
-    };
+  | { readonly problem: 'blocked'; readonly pathname: string; readonly detail: string };
 
 /**
  * Resolves a request an app asks Admin to make against the Admin API root, such as
- * `https://site.example/ghost/api/admin/`, and covers the gaps in what Ghost's server checks.
+ * `https://site.example/ghost/api/admin/`, and covers what Ghost's server doesn't check yet.
  *
  * A leading `/` means the API root, not the origin, so `/posts/?limit=5` is
  * `https://site.example/ghost/api/admin/posts/?limit=5`. The root may be written with or
@@ -68,16 +57,15 @@ export type AdminApiRequestCheck =
  * or its first segment is an old API version (`v4`); when its query isn't one every parser reads
  * alike (`readQuery`); when `APP_ROUTES` lists no route for it with this method, unless it reads
  * the site's public details; when the installation wasn't approved for the scope its route is
- * listed under; or when a server gap on the route refuses it.
+ * listed under; or when one of the checks of what the server doesn't check yet refuses it
+ * (`coverServerGaps`).
  *
  * The query is never sent as the app spelled it. The bridge reads it strictly and writes its
- * own, one `name=value` for each parameter, so the parameters the gaps acted on are exactly the
- * ones the server reads.
+ * own, one `name=value` for each parameter, so the parameters the checks acted on are exactly
+ * the ones the server reads.
  *
  * `approvedScopes` are those of the installation the app runs as, which the route's scope
- * check and the include and sort gaps read. Every gap `APP_ROUTES` names for the route is
- * applied, in order: the first to refuse the request ends it, and each of the others may
- * rewrite its query.
+ * check and the include and sort checks read.
  */
 export function checkAdminApiRequest(
   request: AdminApiRequest,
@@ -112,8 +100,7 @@ export function checkAdminApiRequest(
   // Slice against the root as normalised above, so a root written without its trailing `/`
   // can't shift the slice.
   const pathname = url.pathname.slice(root.pathname.length - 1);
-  const blocked = (detail: string, gap?: ServerGapName) =>
-    ({ problem: 'blocked', pathname, detail, ...(gap && { gap }) }) as const;
+  const blocked = (detail: string) => ({ problem: 'blocked', pathname, detail }) as const;
 
   const address = `${pathname}${url.search}`;
   const [first = ''] = decodeEscapes(pathname).split('/').filter(Boolean);
@@ -130,8 +117,7 @@ export function checkAdminApiRequest(
   }
 
   const scopes = scopesOpening(pathname, method);
-  const site = method === 'GET' && SITE.test(pathname);
-  if (scopes.length === 0 && !site) {
+  if (scopes.length === 0 && !(method === 'GET' && SITE.test(pathname))) {
     return blocked(`Apps can't use ${method} ${pathname}`);
   }
   const unapproved = scopes.find((scope) => !approvedScopes.has(scope));
@@ -139,17 +125,17 @@ export function checkAdminApiRequest(
     return blocked(`This app wasn't approved for ${unapproved}, which ${method} ${pathname} needs`);
   }
 
-  let query = read.parameters;
-  const gaps: readonly ServerGapName[] = site ? ['noParameters'] : serverGapsFor(pathname, method);
-  for (const name of gaps) {
-    const gap: ServerGap = SERVER_GAPS[name];
-    const outcome = gap.apply({ method, pathname, query, body, approvedScopes });
-    if ('refused' in outcome) {
-      return blocked(outcome.refused, name);
-    }
-    ({ query } = outcome);
+  const covered = coverServerGaps({
+    method,
+    pathname,
+    query: read.parameters,
+    body,
+    approvedScopes,
+  });
+  if ('refused' in covered) {
+    return blocked(covered.refused);
   }
 
-  url.search = writeQuery(query);
-  return { url, pathname, gaps };
+  url.search = writeQuery(covered.query);
+  return { url, pathname };
 }

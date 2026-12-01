@@ -443,21 +443,16 @@ upload then never runs for an app request that can't succeed.
   no approved scope, and otherwise only the routes the app contracts list for an
   app's scopes (`APP_ROUTES` in
   `contracts/app-contracts/src/bridge/app-routes.ts`), which
-  `test/unit/server/app-bridge/routes.test.ts` holds to the routes the
-  Admin API mounts under each scope's key, naming the few it doesn't send yet,
-  and refuses or rewrites what the server doesn't check yet within them (the
-  server gaps in `contracts/app-contracts/src/bridge/server-gaps.ts`).
-  `test/e2e-api/admin/app-server-gaps.test.ts` sends what each gap acts on
-  twice, through the bridge's check and as written to the server, and fails
-  when the bridge no longer acts on it by that gap or the server stops
-  accepting it, which is when the gap goes. The bridge doesn't copy how Ghost
-  parses a query: it reads an app's query strictly and sends one it wrote
-  itself, and
-  `test/unit/server/app-bridge/query.test.ts` shows the parser
-  Ghost's Express apps are set up with reads back exactly what the bridge
-  held. A change to that parser (its options in `shared/express.js`, the
-  Admin API's query middleware, or an Express or `qs` upgrade) has to keep it
-  passing.
+  `test/unit/server/app-bridge/routes.test.ts` holds to the routes the Admin
+  API mounts under each scope's key, naming the few it doesn't send yet, and
+  refuses or rewrites what the server doesn't check yet within them, with the
+  checks in `contracts/app-contracts/src/bridge/server-gaps.ts`, each deleted
+  when the server takes it over. The bridge doesn't copy how Ghost parses a
+  query: it reads an app's query strictly and sends one it wrote itself, and
+  `test/unit/server/app-bridge/query.test.ts` shows the parser Ghost's Express
+  apps are set up with reads back exactly what the bridge held. A change to
+  that parser (its options in `shared/express.js`, the Admin API's query
+  middleware, or an Express or `qs` upgrade) has to keep it passing.
 - A route ending in a controller outside the pipeline, which has no permission
   stage and no name the allowlist could hold, refuses apps (403). That includes
   a route whose `http()` mounts a method the API doesn't have. To let an app
