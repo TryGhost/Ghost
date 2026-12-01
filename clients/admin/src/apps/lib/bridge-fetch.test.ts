@@ -246,6 +246,20 @@ describe('createAdminApiFetch', () => {
     );
   });
 
+  // Ghost refuses an app's call with these codes. The answer is the app's, and the session goes on.
+  it.each(['APP_NOT_ALLOWED', 'APP_SCOPE_REQUIRED'])(
+    'returns Ghost’s %s refusal to the app unchanged',
+    async (code) => {
+      const body = JSON.stringify({ errors: [{ type: 'NoPermissionError', code, message: 'No' }] });
+      fetchMock.mockResolvedValue(new Response(body, { status: 403 }));
+
+      const answer = await adminApiFetch({ path: '/posts/' }, session.signal);
+
+      expect(answer).toMatchObject({ status: 403, body });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    },
+  );
+
   it('gives the app the response its token source settled on', async () => {
     token.send.mockImplementation(async (call) => {
       await call('ghost_app_expired');
