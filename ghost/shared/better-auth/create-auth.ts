@@ -17,6 +17,13 @@ import {
 import { ghostSessionGate } from './plugins/session-gate';
 import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
 import { ghostStaffLifecycle, type StaffStatuses } from './plugins/staff-lifecycle';
+import {
+  ghostTeamSso,
+  TEAM_SSO_METHOD,
+  TEAM_SSO_PROVIDER_ID,
+  TEAM_SSO_SESSION_MAX_AGE_MS,
+  type TeamSsoDeps,
+} from './plugins/team-sso';
 import { ROUTES } from './routes';
 import {
   generateGhostId,
@@ -74,9 +81,30 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
+  /** Team SSO from `auth:sso`, built at boot; omitted, it is off and its package isn't loaded */
+  teamSso?: TeamSsoDeps;
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
+
+// The plugin's provider management and SAML routes; Team SSO is OIDC with one provider from config
+const TEAM_SSO_DISABLED_PATHS = [
+  '/sso/register',
+  '/sso/providers',
+  '/sso/get-provider',
+  '/sso/update-provider',
+  '/sso/delete-provider',
+  '/sso/request-domain-verification',
+  '/sso/verify-domain',
+  '/sso/callback',
+  '/sso/saml2/sp/metadata',
+  `/sso/saml2/sp/acs/${TEAM_SSO_PROVIDER_ID}`,
+  `/sso/saml2/sp/slo/${TEAM_SSO_PROVIDER_ID}`,
+  `/sso/saml2/logout/${TEAM_SSO_PROVIDER_ID}`,
+];
+
+const TEAM_SSO_CALLBACK = '/sso/callback/';
+const isTeamSsoSignIn = (path: string | undefined) => !!path?.startsWith(TEAM_SSO_CALLBACK);
 
 const CLEARS_FAILED_SIGN_INS: string[] = [ROUTES.signInEmail, ROUTES.resetPassword];
 
@@ -154,6 +182,8 @@ export function createAuth(deps: CreateAuthDeps) {
     // Also Better Auth's only trusted origin, matching the legacy login-CSRF check
     baseURL: adminOrigin,
     basePath: `${urlUtils.getSubdir()}${BASE_PATH}`,
+    // Better Auth trusts baseURL itself; a private Team SSO provider is trusted for its fetches
+    trustedOrigins: deps.teamSso?.trustedOrigins ?? [],
     // `secrets` stops Better Auth reading BETTER_AUTH_SECRETS from the environment,
     // and `secret` keeps its legacy fallback off BETTER_AUTH_SECRET and AUTH_SECRET
     secret: deps.secret,
@@ -206,12 +236,28 @@ export function createAuth(deps: CreateAuthDeps) {
       ROUTES.deleteUser,
       ROUTES.signInSocial,
       ...appOAuthDisabledPaths(appPlugins),
+      ...(deps.teamSso ? TEAM_SSO_DISABLED_PATHS : []),
     ],
     hooks: {
       // A password change ends every other session, as PUT /users/password does
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === ROUTES.changePassword) {
           return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+        }
+        // Always the configured provider: an email, domain or provider id from the client would
+        // look up provider rows Ghost doesn't have. Only where to come back to is the client's.
+        if (ctx.path === ROUTES.signInSso) {
+          const { callbackURL, errorCallbackURL } = (ctx.body ?? {}) as Record<string, unknown>;
+          return {
+            context: {
+              body: {
+                providerId: TEAM_SSO_PROVIDER_ID,
+                providerType: 'oidc',
+                callbackURL,
+                errorCallbackURL,
+              },
+            },
+          };
         }
         return undefined;
       }),
@@ -250,7 +296,16 @@ export function createAuth(deps: CreateAuthDeps) {
       session: {
         create: {
           async before(session, ctx) {
-            const data: { verified?: boolean; origin?: string } = {};
+            const data: { verified?: boolean; origin?: string; method?: string; expiresAt?: Date } =
+              {};
+            // Team SSO sessions go back through the identity provider after at most 7 days
+            if (isTeamSsoSignIn(ctx?.path)) {
+              data.method = TEAM_SSO_METHOD;
+              const cap = new Date(Date.now() + TEAM_SSO_SESSION_MAX_AGE_MS);
+              if (session.expiresAt > cap) {
+                data.expiresAt = cap;
+              }
+            }
             // A rotation (`/change-password` revoking others) replaces the current session
             const replaced = ctx?.context.session?.session as SessionPins | undefined;
             const rotated = replaced?.userId === session.userId ? replaced : undefined;
@@ -290,8 +345,13 @@ export function createAuth(deps: CreateAuthDeps) {
         sendCode: deps.sendDeviceVerificationCode,
       }),
       ghostApps(appProvider?.options ?? null),
+      // Only when configured, so @better-auth/sso is never loaded otherwise
+      ...(deps.teamSso ? [ghostTeamSso(deps.teamSso)] : []),
       ...appPlugins,
     ],
+    // Errors Better Auth redirects with (a Team SSO callback whose state cookie is gone) land on
+    // Admin's sign-in screen, which reads `?error=`, not Better Auth's own /error page
+    onAPIError: { errorURL: `${adminOrigin}${urlUtils.getSubdir()}/ghost/#/signin` },
     telemetry: { enabled: false },
     logger: {
       log: (level, message, ...args) => deps.logger[level](message, ...args),

@@ -16,6 +16,15 @@ export const record = z.strictObject({
   sentry_dsn: z.string().optional(),
   sentry_env: z.string().optional(),
   site_uuid: z.string(),
+  /** How staff sign in. The Admin API's alone: the Members API doesn't return it. */
+  auth: z
+    .strictObject({
+      engine: z.enum(['legacy', 'better-auth']),
+      methods: z.strictObject({
+        sso: z.strictObject({ enabled: z.boolean() }),
+      }),
+    })
+    .optional(),
 });
 
 export const responses = {

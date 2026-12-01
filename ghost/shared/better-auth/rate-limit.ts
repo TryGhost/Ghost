@@ -43,6 +43,8 @@ const ROUTE_LIMITERS: Record<string, { route: string; limiters: LimiterName[] }>
   // Check the current password; PUT /users/password has no limit, so these get their own
   [ROUTES.changePassword]: { route: ROUTES.changePassword, limiters: ['globalBlock'] },
   [ROUTES.verifyPassword]: { route: ROUTES.verifyPassword, limiters: ['globalBlock'] },
+  // Writes a state row and redirects to the provider; it takes no credential, so its own key
+  [ROUTES.signInSso]: { route: ROUTES.signInSso, limiters: ['globalBlock'] },
   // POST and PUT /session/verify
   [ROUTES.deviceVerificationSend]: { route: SESSION_VERIFY, limiters: ['sendVerificationCode'] },
   [ROUTES.deviceVerificationVerify]: { route: SESSION_VERIFY, limiters: ['userVerification'] },

@@ -136,8 +136,8 @@ _Avoid_: email 2FA, forced MFA
 
 **Passwordless sign-in**:
 Signing in without a password. The session is verified from the start, and
-required email verification doesn't apply. Only the SSO adapter signs anyone
-in this way today.
+required email verification doesn't apply. The SSO adapter and Team SSO
+sign staff in this way today.
 _Avoid_: social login
 
 ### Staff status
@@ -181,6 +181,23 @@ _Avoid_: SSO plugin, SSO provider
 **SSO session**:
 A verified session created for the user the SSO adapter resolved.
 
+**Team SSO**:
+Staff signing in through their own organization's identity provider, which
+is configured in `auth:sso`. Only existing staff and invited emails can sign
+in this way.
+_Avoid_: SSO (which means the SSO adapter), social login
+
+**Identity provider**:
+The organization's OIDC service that Team SSO sends staff to, such as Google
+Workspace or Microsoft Entra ID.
+_Avoid_: IdP in prose, SSO provider
+
+**Binding**:
+The account row that ties a staff user to their subject at the identity
+provider. It is made on the first Team SSO sign-in and cleared when the
+provider changes.
+_Avoid_: link, connection
+
 ### Mapping onto Ghost's tables
 
 **Virtual column**:
@@ -200,9 +217,8 @@ user.
 - **Active** and **Suspended** here are staff statuses. An installation's are
   defined in [App Installations](../../core/server/services/app-installations/CONTEXT.md),
   and so is an **app session**, which is not a session here.
-- Magic links, passkeys and **Team SSO** (staff signing in through their own
-  organization's identity provider) aren't built yet. Plain "SSO" means the
-  SSO adapter.
+- Magic links and passkeys aren't built yet. Plain "SSO" means the SSO
+  adapter; staff signing in through their organization is **Team SSO**.
 - **Members** sign in to a site through Portal with their own tokens. Nothing
   here covers them, and "user" here always means a staff user.
 - **Two-factor** means authenticator apps and backup codes, which aren't

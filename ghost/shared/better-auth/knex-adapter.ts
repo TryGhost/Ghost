@@ -333,6 +333,18 @@ function createCustomAdapter(
   };
 }
 
+// Transaction adapters Better Auth hands to hooks, mapped to their Knex transaction
+const knexTransactions = new WeakMap<object, Knex.Transaction>();
+
+/**
+ * The Knex transaction behind a Better Auth transaction adapter (for example
+ * `getCurrentAdapter()` inside `runWithTransaction`), so Bookshelf writes can
+ * join it with `transacting`. Undefined outside a transaction.
+ */
+export function getKnexTransaction(adapter: object): Knex.Transaction | undefined {
+  return knexTransactions.get(adapter);
+}
+
 export function createKnexAdapter(options: KnexAdapterOptions) {
   const { db } = options;
   let lazyOptions: BetterAuthOptions | null = null;
@@ -359,14 +371,14 @@ export function createKnexAdapter(options: KnexAdapterOptions) {
     config: {
       ...config,
       transaction: (cb) =>
-        db.transaction((trx) =>
-          cb(
-            createAdapterFactory({
-              adapter: createCustomAdapter(trx, options, true),
-              config: { ...config, transaction: false },
-            })(lazyOptions!),
-          ),
-        ),
+        db.transaction((trx) => {
+          const transactionAdapter = createAdapterFactory({
+            adapter: createCustomAdapter(trx, options, true),
+            config: { ...config, transaction: false },
+          })(lazyOptions!);
+          knexTransactions.set(transactionAdapter, trx);
+          return cb(transactionAdapter);
+        }),
     },
   });
 

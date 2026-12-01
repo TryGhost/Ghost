@@ -1,5 +1,6 @@
 import { defineModule } from '#support/module';
 import { createAuth, type CreateAuthDeps, type GhostAuth } from './create-auth';
+import { clearStaleTeamSsoAccounts } from './team-sso-bindings';
 import type { DEVICE_VERIFICATION_ERROR_CODES } from './plugins/device-verification';
 import type { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
 
@@ -7,6 +8,7 @@ export type { CreateAuthDeps, GhostAuth } from './create-auth';
 export type { DeviceVerificationCode } from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
+export type { TeamSsoDeps, TeamSsoProvider } from './plugins/team-sso';
 
 /** The error codes device verification throws, which Ghost's session controller maps */
 export type DeviceVerificationErrorCodes = typeof DEVICE_VERIFICATION_ERROR_CODES;
@@ -23,7 +25,10 @@ export type StaffLifecycleErrorCodes = typeof STAFF_LIFECYCLE_ERROR_CODES;
  */
 export const betterAuth = defineModule<CreateAuthDeps, GhostAuth>('Better Auth', {
   create: createAuth,
-  start: async (auth: GhostAuth) => {
+  start: async (auth: GhostAuth, deps) => {
     await auth.$context;
+    if (deps.teamSso) {
+      await clearStaleTeamSsoAccounts(deps.db, deps.teamSso.provider, deps.logger);
+    }
   },
 });

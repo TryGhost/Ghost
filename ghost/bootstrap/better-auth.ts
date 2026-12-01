@@ -1,6 +1,7 @@
 import * as security from '@tryghost/security';
 import type { CreateAuthDeps, GhostAuth } from '../shared/better-auth';
 import { provideLogger } from './logging';
+import { buildTeamSso } from './team-sso';
 
 type BetterAuthModule = typeof import('../shared/better-auth').betterAuth;
 
@@ -95,9 +96,22 @@ function betterAuthDependencies(): CreateAuthDeps {
  * Ghost boots more than once in one test process, and a later boot reuses it.
  * A failed setup fails boot.
  */
-export function startBetterAuth(): Promise<GhostAuth> {
+export async function startBetterAuth(): Promise<GhostAuth> {
   // Required here, not imported, so that under legacy nothing loads Better Auth
   const module = ((globalThis as ModuleSlot)[moduleKey] ??= require('../shared/better-auth')
     .betterAuth as BetterAuthModule);
-  return module.start(betterAuthDependencies());
+  return module.start({ ...betterAuthDependencies(), teamSso: await teamSso() });
+}
+
+/** Team SSO from `auth:sso`; the module clears stale bindings when it starts. */
+function teamSso() {
+  const config = require('../core/shared/config');
+  const {
+    acceptInviteForTeamSso,
+  }: typeof import('../core/server/auth/better-auth/team-sso-invites') = require('../core/server/auth/better-auth/team-sso-invites');
+  return buildTeamSso({
+    sso: config.get('auth:sso'),
+    logger: provideLogger(),
+    acceptInvite: acceptInviteForTeamSso,
+  });
 }

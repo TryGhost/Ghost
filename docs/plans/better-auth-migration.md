@@ -581,9 +581,10 @@ Better Auth's user model expects `emailVerified` (and `twoFactorEnabled` with
 option, since `user.fields` only renames core fields). Invited staff proved their address by accepting the
 invitation, but the owner's address at setup is never verified, so
 `emailVerified` is not proof. It is safe only while no enabled flow trusts it:
-sign-up is disabled and `requireEmailVerification` is off. Before anything
-does (account linking with SSO in Phase 8), store real per-user verification
-(§10). The Phase 0 adapter suite found the virtual fields cost only tests that
+sign-up is disabled and `requireEmailVerification` is off. Team SSO doesn't
+trust it either: its `resolveUser` hook picks the user itself and checks the
+provider's own verified-email claim, which bypasses Better Auth's
+email-based account linking (Phase 8). The Phase 0 adapter suite found the virtual fields cost only tests that
 store `emailVerified: false`, so they stay.
 
 ### 4.4 Credential seeding
@@ -929,12 +930,53 @@ integration API responses.
    `clients/admin/src/auth/client/better-auth-client.ts` implements `AuthClient`
    and is chosen when `config.auth.engine` allows, keeping
    `ghost-auth-client.ts` for older servers.
-2. Team SSO with `@better-auth/sso` (OIDC and SAML), provisioning only existing
-   staff or invited emails, with an Administrator settings UI. Account linking
-   must not rely on the virtual `emailVerified` (§4.3); store real per-user
-   verification first (§10).
+2. Team SSO with `@better-auth/sso`, OIDC only. The first slice is
+   configured from config alone (below). Who configures it in Admin, Require
+   SSO and its recovery path, domain verification, and accounts created on
+   first sign-in wait for the January design. Account linking never relies
+   on the virtual `emailVerified` (§4.3).
 3. Session management UI from `listSessions` and a Ghost endpoint that
    revokes one session by id, checking it belongs to the user (§10).
+
+#### Team SSO from config
+
+Under `auth:engine` `better-auth`, `auth:sso` turns Team SSO on. Without it
+the plugin isn't loaded at all.
+
+```json
+{
+  "auth": {
+    "engine": "better-auth",
+    "sso": {
+      "issuer": "https://accounts.google.com",
+      "clientId": "…",
+      "clientSecret": "…",
+      "domain": "example.com"
+    }
+  }
+}
+```
+
+- `issuer`: the provider's OIDC issuer. Ghost reads
+  `<issuer>/.well-known/openid-configuration` at boot. If it can't, Team SSO
+  stays off until the next boot, and boot logs an error.
+- `domain`: staff must have an email in this domain, exactly (no
+  subdomains).
+- `emailVerifiedClaim` (default `email_verified`): the claim that says the
+  provider verified the email. Microsoft Entra ID doesn't send
+  `email_verified`; enable its `xms_edov` optional claim and set this to
+  `xms_edov`.
+- `allowPrivateIssuer` (default `false`): lets Ghost call a provider on a
+  private network or localhost.
+
+Register `<admin URL>/ghost/api/admin/auth/sso/callback/ghost` (with the
+subdirectory, if any) as the redirect URI at the provider, with the `openid`,
+`email` and `profile` scopes. If the admin URL changes, update it there.
+
+Only existing staff and pending invites can sign in; an invite keeps its
+role. Sessions from Team SSO skip the emailed code and last at most 7 days.
+Changing `issuer` or `clientId` clears every staff user's link to the old
+provider at the next boot, so they link again on their next sign-in.
 
 ### Phase 9: Default flip and hardening (M, across releases)
 

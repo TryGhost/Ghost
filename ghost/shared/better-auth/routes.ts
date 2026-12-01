@@ -19,6 +19,8 @@ export const ROUTES = {
   // magicLink plugin
   signInMagicLink: '/sign-in/magic-link',
   magicLinkVerify: '/magic-link/verify',
+  // @better-auth/sso (Team SSO)
+  signInSso: '/sign-in/sso',
   // passkey plugin
   passkeyVerifyAuthentication: '/passkey/verify-authentication',
   // ghostDeviceVerification plugin

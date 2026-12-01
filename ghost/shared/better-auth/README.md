@@ -695,6 +695,48 @@ cookie instead of creating a legacy session; the engine is chosen when the
 backend app mounts the hook. A refused user gets no cookie, and the request
 carries on, as under `legacy`.
 
+## Team SSO
+
+Staff sign in through their organization's identity provider (OIDC) with
+`@better-auth/sso`. For now the one provider comes from `auth:sso` in config
+only, under the `better-auth` engine; the plan has the config keys
+([Team SSO from config](../../../docs/plans/better-auth-migration.md#team-sso-from-config)).
+
+- `team-sso-boot.ts`: `buildTeamSso`, which bootstrap calls before starting
+  the module (`ghost/bootstrap/better-auth.ts`), reads the provider's
+  discovery document. Ghost does this, not the plugin, which only trusts discovery from
+  `trustedOrigins`. If the provider can't be reached, Team SSO is off until
+  the next boot. Then the package is imported, so a site without `auth:sso`
+  never loads it or the SAML libraries it brings. A changed issuer or client ID
+  deletes the `user_accounts` rows bound to the old provider; a
+  `team-sso:provider-fingerprint` row in `verifications` remembers the last
+  one.
+- `plugins/team-sso.ts`: the plugin with `defaultSSO` and Ghost's
+  `resolveUser`. The resolver requires the configured verified-email claim
+  (`email_verified`, or `xms_edov` for Microsoft Entra ID) and an email in the
+  configured domain, then links an existing staff user or accepts a pending
+  invite. It never answers `continue`, so Better Auth's email-based account
+  linking, which would trust the virtual `emailVerified`, never runs, and
+  nothing signs up. A user already bound to a different subject is refused
+  (`SSO_ACCOUNT_MISMATCH`), so an email recycled at the provider can't take the
+  account over.
+- Core's `server/auth/better-auth/team-sso-invites.ts`, which bootstrap
+  passes in as `acceptInvite`: accepts the invite with Bookshelf inside Better
+  Auth's transaction, through `getKnexTransaction` from the Knex adapter, so
+  the invite and the session commit or roll back together.
+- `create-auth.ts`: `/sign-in/sso` always uses the configured provider and
+  counts against `globalBlock`. The plugin's provider-management and SAML
+  routes are disabled. A session created by the callback
+  (`/sso/callback/ghost`) gets `method` `team_sso` and expires after at most
+  7 days. `ghostStaffLifecycle` and `ghostDeviceVerification` already treat
+  `/sso/` paths as passwordless: no emailed code, a suspended user is
+  refused, and a locked one is unlocked. Errors Better Auth redirects with
+  land on Admin's sign-in screen as `?error=`.
+- The Admin API's `/site/` publishes `auth.methods.sso.enabled` (Core's
+  `server/auth/public-auth.ts`), which the signed-out Admin reads to offer
+  "Sign in with SSO". It follows config, not the instance, so it stays true
+  when the provider was unreachable at boot; the sign-in then answers 404.
+
 ## Tables
 
 `user_accounts`, `user_sessions` and `verifications` are created by the 6.79

@@ -342,12 +342,56 @@ describe('Config Schema', function () {
       assert.deepEqual(result.error?.issues[0]?.path, ['auth', 'engine']);
     });
 
-    // main has no Better Auth key yet, so any key stands in for one
+    const sso = {
+      issuer: 'https://accounts.example.com',
+      clientId: 'client',
+      clientSecret: 'secret',
+      domain: 'Example.com',
+    };
+
+    describe('Team SSO', function () {
+      it('fills its defaults and lowercases the domain under better-auth', function () {
+        const parsed = configSchema.parse({
+          ...configSources(),
+          database: mysql,
+          auth: { engine: 'better-auth', sso },
+        });
+
+        assert.ok(parsed.auth.engine === 'better-auth');
+        assert.deepEqual(parsed.auth.sso, {
+          ...sso,
+          domain: 'example.com',
+          emailVerifiedClaim: 'email_verified',
+          allowPrivateIssuer: false,
+        });
+      });
+
+      it('is absent unless configured', function () {
+        const parsed = configSchema.parse({
+          ...configSources(),
+          database: mysql,
+          auth: { engine: 'better-auth' },
+        });
+
+        assert.ok(parsed.auth.engine === 'better-auth');
+        assert.equal(parsed.auth.sso, undefined);
+      });
+
+      it('rejects a domain with a scheme or path', function () {
+        const result = configSchema.safeParse({
+          ...configSources(),
+          database: mysql,
+          auth: { engine: 'better-auth', sso: { ...sso, domain: 'https://example.com/' } },
+        });
+
+        assert.deepEqual(result.error?.issues[0]?.path, ['auth', 'sso', 'domain']);
+      });
+    });
+
     describe('a key the engine does not read', function () {
       it('fails the parse under test', function () {
-        const issues = configSchema.safeParse(
-          configSources({ auth: { engine: 'legacy', sso: { enabled: true } } }),
-        ).error?.issues;
+        const issues = configSchema.safeParse(configSources({ auth: { engine: 'legacy', sso } }))
+          .error?.issues;
 
         assert.deepEqual(
           issues?.map((issue) => ({ code: issue.code, path: issue.path })),
@@ -359,9 +403,7 @@ describe('Config Schema', function () {
         vi.stubEnv('NODE_ENV', 'production');
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-        const parsed = configSchema.parse(
-          configSources({ auth: { engine: 'legacy', sso: { enabled: true } } }),
-        );
+        const parsed = configSchema.parse(configSources({ auth: { engine: 'legacy', sso } }));
 
         assert.deepEqual(parsed.auth, { engine: 'legacy' });
         assert.match(String(warn.mock.calls[0]?.[0]), /auth:sso/);
@@ -374,7 +416,7 @@ describe('Config Schema', function () {
         const parsed = configSchema.parse(
           configSources({
             database: { client: 'sqlite3', connection: { filename: '/a.db' } },
-            auth: { engine: 'better-auth', sso: { enabled: true } },
+            auth: { engine: 'better-auth', sso },
           }),
         );
 
@@ -391,7 +433,7 @@ describe('Config Schema', function () {
         configSources({
           env: 'production',
           database: { client: 'sqlite3', connection: { filename: '/a.db' } },
-          auth: { engine: 'better-auth', sso: { enabled: true } },
+          auth: { engine: 'better-auth', sso },
         }),
       );
 

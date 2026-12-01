@@ -30,7 +30,7 @@ module.exports = function apiRoutes() {
   router.use(apiMw.cors);
 
   // ## Public
-  router.get('/site', mw.publicAdminApi, http(api.site.read));
+  router.get('/site', mw.publicAdminApi, http(api.site.readAdmin));
 
   // ## Configuration
   router.get('/config', mw.authAdminApi, http(api.config.read));
