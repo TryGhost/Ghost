@@ -956,7 +956,12 @@ class StripeMocker {
     // Stripe sends every event at the webhook's API version. An event that names none is sent at
     // Ghost's, so only an event that names another version reaches Ghost as a mismatch.
     const { API_VERSION } = require('../../core/server/services/stripe/stripe-api');
-    const payload = JSON.stringify({ api_version: API_VERSION, ...event });
+    const payload = JSON.stringify({
+      id: `evt_${this.#generateRandomId()}`,
+      created: Math.floor(Date.now() / 1000),
+      api_version: API_VERSION,
+      ...event,
+    });
     const req = {
       body: payload,
       headers: {

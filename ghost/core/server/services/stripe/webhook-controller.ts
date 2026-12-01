@@ -3,7 +3,7 @@ import logging from '@tryghost/logging';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
-import type { StripeTracking } from './tracking';
+import type { StripeTracking, WebhookAttempt } from './tracking';
 import { FAILURE_CODES } from './failures';
 import {
   answeringStripeRefusals,
@@ -155,10 +155,10 @@ export class WebhookController {
         }
         const { verified } = verification;
         const envelope = readEnvelope(verified);
-        attempt.receiving(envelope.type);
+        attempt.receiving(envelope);
         // Before the event is parsed into its kind, so a mismatch is still logged when it's the
         // reason the event doesn't parse.
-        this.#checkApiVersion(envelope);
+        this.#checkApiVersion(envelope, attempt);
         const event = toWebhookEvent(envelope.type, verified, {
           siteUuid: this.#deps.siteUuid(),
           listedCustomers: this.#listedCustomers,
@@ -238,8 +238,9 @@ export class WebhookController {
    * version means the event didn't come through the endpoint Ghost registered, so fields may not be
    * where Ghost expects them.
    */
-  #checkApiVersion(envelope: StripeEventEnvelope): void {
+  #checkApiVersion(envelope: StripeEventEnvelope, attempt: WebhookAttempt): void {
     if (envelope.api_version !== this.#deps.apiVersion) {
+      attempt.atUnexpectedApiVersion(envelope.api_version);
       logging.error(
         {
           event: { name: 'stripe.webhook.api_version_mismatch' },
