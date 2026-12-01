@@ -89,6 +89,12 @@ DESCRIPTION >
 
 SQL >
     %
+    {% set audience_only = (
+        defined(date_from) and defined(date_to) and defined(member_status)
+        and not (defined(location) or defined(pathname) or defined(post_uuid) or defined(gift_link)
+            or defined(source) or defined(device) or defined(utm_source) or defined(utm_medium)
+            or defined(utm_campaign) or defined(utm_term) or defined(utm_content))
+    ) %}
     select
         site_uuid,
         {% if defined(date_from) and defined(date_to) and day_diff(date_from, date_to) == 0 %}
@@ -110,9 +116,34 @@ SQL >
         pageviews,
         is_bounce,
         duration as session_sec
-    from mv_session_data sd
-    inner join filtered_sessions fs on fs.session_id = sd.session_id
-    where site_uuid = {{ String(site_uuid, 'mock_site_uuid', description="Tenant ID", required=True) }}
+    {% if audience_only %}
+        {# Qualify each session using any matching hit, while retaining all its hits for KPIs. #}
+        from (
+            select
+                site_uuid,
+                session_id,
+                count() as pageviews,
+                min(timestamp) as first_pageview,
+                max(timestamp) - min(timestamp) as duration,
+                count() = 1 as is_bounce
+            from _mv_hits
+            where
+                site_uuid = {{ String(site_uuid, 'mock_site_uuid', description="Tenant ID", required=True) }}
+                and timestamp >= toDateTime({{ Date(date_from) }}, {{ String(timezone, 'Etc/UTC') }})
+                and timestamp < toDateTime({{ Date(date_to) }}, {{ String(timezone, 'Etc/UTC') }}) + interval 1 day
+            group by site_uuid, session_id
+            having countIf(member_status in (
+                select arrayJoin(
+                    {{ Array(member_status, "'undefined', 'free', 'paid'", description="Member status to filter on", required=False) }}
+                    || if('paid' IN {{ Array(member_status) }}, ['comped', 'gift'], [])
+                )
+            )) > 0
+        )
+    {% else %}
+        from mv_session_data sd
+        inner join filtered_sessions fs on fs.session_id = sd.session_id
+        where site_uuid = {{ String(site_uuid, 'mock_site_uuid', description="Tenant ID", required=True) }}
+    {% end %}
 
 NODE data
 DESCRIPTION >
