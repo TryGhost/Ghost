@@ -2,8 +2,6 @@ const validator = require('@tryghost/validator');
 const ObjectId = require('bson-objectid').default;
 const ghostBookshelf = require('./base');
 const baseUtils = require('./base/utils');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
-const { callerTransformerStep } = require('../lib/filters');
 const { limitService } = require('../services/limits');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
@@ -434,20 +432,6 @@ const User = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A users or authors filter is parsed once and rewritten by the caller's own rewrite, such as
-     * the Content API's check for the fields authors expose, then has the conditions of
-     * enforcedFilters() in place of its own on the same keys, and those of defaultFilters() on
-     * keys neither names.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer)],
-        options,
-      );
-    },
-
     orderDefaultOptions: function orderDefaultOptions() {
       return {
         last_seen: 'DESC',
