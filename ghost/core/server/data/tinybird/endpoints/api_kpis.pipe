@@ -89,6 +89,7 @@ DESCRIPTION >
 
 SQL >
     %
+    {# Keep the extra filters in sync with hit_filtered_sessions and filtered_sessions. #}
     {% set audience_only = (
         defined(date_from) and defined(date_to) and defined(member_status)
         and not (defined(location) or defined(pathname) or defined(post_uuid) or defined(gift_link)
