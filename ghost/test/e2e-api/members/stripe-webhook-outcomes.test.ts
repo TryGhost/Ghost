@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import Stripe from 'stripe';
 import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
+import { mockSystemTime } from '../../utils/clock-utils';
 import type { Owner } from '../../../core/server/lib/tracing/outcome';
 import type { FailureReason } from '../../../core/server/services/stripe/failures';
 import type { WebhookRefusalReason } from '../../../core/server/services/stripe/webhook/outcome';
@@ -50,6 +51,7 @@ interface TrackedSpan {
   event: { outcome: string };
   error?: { type: string };
   labels?: Record<string, unknown>;
+  numeric_labels?: Record<string, unknown>;
 }
 
 interface MockedMetrics {
@@ -520,14 +522,18 @@ describe('Stripe webhook outcomes', function () {
   function eventOf(
     type: string,
     object: object,
-    { apiVersion = StripeAPI.API_VERSION }: { apiVersion?: string } = {},
+    {
+      apiVersion = StripeAPI.API_VERSION,
+      id = stripeId('evt'),
+      created = now(),
+    }: { apiVersion?: string; id?: string; created?: number } = {},
   ) {
     return JSON.stringify({
-      id: stripeId('evt'),
+      id,
       object: 'event',
       type,
       api_version: apiVersion,
-      created: now(),
+      created,
       data: { object },
     });
   }
@@ -615,7 +621,9 @@ describe('Stripe webhook outcomes', function () {
     }
 
     assert.deepEqual(
-      spansOf(metrics, 'stripe.webhook').slice(earlierWebhookSpans),
+      spansOf(metrics, 'stripe.webhook')
+        .slice(earlierWebhookSpans)
+        .map(({ event_id: _eventId, ...recorded }) => recorded),
       Array(attempts).fill(outcome.webhook),
     );
     assert.deepEqual(
@@ -623,9 +631,12 @@ describe('Stripe webhook outcomes', function () {
       outcome.checkout ? Array(attempts).fill(outcome.checkout) : [],
     );
     const reports = reported.args.slice(earlierReports);
-    assert.equal(
-      reports.length,
-      outcome.webhook.outcome === 'failure' ? attempts : 0,
+    const { reason, owner } = outcome.webhook;
+    assert.deepEqual(
+      reports.map(([, context]) => context),
+      outcome.webhook.outcome === 'failure'
+        ? Array(attempts).fill({ tags: { reason, owner } })
+        : [],
       'deliveries passed to Sentry',
     );
     // Each one the error Ghost reads from what was thrown, such as a model's first validation error.
@@ -1386,52 +1397,63 @@ describe('Stripe webhook outcomes', function () {
       },
     ]);
 
-    it('responds with 500 on every attempt when the checkout’s metadata has an offer this site doesn’t have, as a checkout another site created before sites recorded their checkouts can, and leaves a free member with a Stripe customer but no subscription', async function () {
-      const bought = stripeCustomer();
-      let memberId: string | undefined;
+    it.each([
+      [
+        500,
+        'an offer this site doesn’t have, as a checkout another site created before sites recorded their checkouts can',
+        'a00000000000000000000002',
+        'ER_NO_REFERENCED_ROW_2',
+      ],
+      [422, 'an offer longer than an offer id', 'a'.repeat(25), 'ValidationError'],
+    ])(
+      'responds with %i on every attempt when the checkout’s metadata has %s, and leaves a free member with a Stripe customer but no subscription',
+      async function (status, _metadata, offer, error) {
+        const bought = stripeCustomer();
+        let memberId: string | undefined;
 
-      await pinOutcome(
-        {
-          type: completed,
-          object: subscriptionCheckout(bought, { offer: 'a00000000000000000000002' }),
-        },
-        {
-          attempts: 2,
-          status: 500,
-          writes: async () => {
-            const member = await memberByEmail(bought.customer.email);
-            assert.equal(member.get('status'), 'free');
-            assert.deepEqual(
-              member
-                .related('stripeCustomers')
-                .toJSON()
-                .map(({ customer_id }: { customer_id: string }) => customer_id),
-              [bought.customer.id],
-            );
-            assert.equal(await linkedSubscription(bought.subscription.id), undefined);
-            memberId ??= member.id;
-            assert.equal(member.id, memberId);
+        await pinOutcome(
+          {
+            type: completed,
+            object: subscriptionCheckout(bought, { offer }),
           },
-          webhook: span(
-            {
-              type: completed,
-              kind: 'subscription_checkout',
-              ...failedBecause('unclassified', 'ghost'),
+          {
+            attempts: 2,
+            status,
+            writes: async () => {
+              const member = await memberByEmail(bought.customer.email);
+              assert.equal(member.get('status'), 'free');
+              assert.deepEqual(
+                member
+                  .related('stripeCustomers')
+                  .toJSON()
+                  .map(({ customer_id }: { customer_id: string }) => customer_id),
+                [bought.customer.id],
+              );
+              assert.equal(await linkedSubscription(bought.subscription.id), undefined);
+              memberId ??= member.id;
+              assert.equal(member.id, memberId);
             },
-            'ER_NO_REFERENCED_ROW_2',
-          ),
-          checkout: checkoutSpan(
-            {
-              type: 'subscription',
-              signup: 'none',
-              member: 'new',
-              ...failedBecause('unclassified', 'ghost'),
-            },
-            'ER_NO_REFERENCED_ROW_2',
-          ),
-        },
-      );
-    });
+            webhook: span(
+              {
+                type: completed,
+                kind: 'subscription_checkout',
+                ...failedBecause('unclassified', 'ghost'),
+              },
+              error,
+            ),
+            checkout: checkoutSpan(
+              {
+                type: 'subscription',
+                signup: 'none',
+                member: 'new',
+                ...failedBecause('unclassified', 'ghost'),
+              },
+              error,
+            ),
+          },
+        );
+      },
+    );
 
     it('completes the checkout with the buyer’s names shortened to fit when they’re longer than Ghost stores', async function () {
       const bought = stripeCustomer({ name: LONG_NAME });
@@ -2216,11 +2238,11 @@ describe('Stripe webhook outcomes', function () {
     const paid = 'invoice.payment_succeeded';
 
     it.each([
-      ['Ghost’s', undefined],
-      ['a different', '2099-01-01'],
+      ['Ghost’s', undefined, {}],
+      ['a different', '2099-01-01', { unexpected_api_version: '2099-01-01' }],
     ])(
       'records the amount paid for a member’s invoice sent at %s Stripe API version, and logs an error for a version Ghost doesn’t expect',
-      async (_version, apiVersion) => {
+      async (_version, apiVersion, versionLabels) => {
         const { customer, subscription } = await paidMember();
         const before = await paymentsOf(customer.id);
         const errored: { args: unknown[][] } = sinon.spy(logging, 'error');
@@ -2234,7 +2256,7 @@ describe('Stripe webhook outcomes', function () {
                 { amount: 375, currency: 'usd' },
               ]);
             },
-            webhook: span({ type: paid, kind: 'invoice', result: 'handled' }),
+            webhook: span({ type: paid, kind: 'invoice', result: 'handled', ...versionLabels }),
             checkout: null,
           },
         );
@@ -2392,6 +2414,26 @@ describe('Stripe webhook outcomes', function () {
         ),
         checkout: null,
       },
+      {
+        name: 'responds with 500 to an invoice at a Stripe API version that moved its subscription, and records that version',
+        event: () => {
+          const { subscription: _moved, ...invoice } = invoiceFor({
+            id: stripeId('sub'),
+            customer: stripeId('cus'),
+          });
+          return { type: paid, object: invoice, apiVersion: '2025-03-31.basil' };
+        },
+        status: 500,
+        webhook: span(
+          {
+            type: paid,
+            unexpected_api_version: '2025-03-31.basil',
+            ...failedBecause('unreadable_stripe_event', 'ghost'),
+          },
+          'STRIPE_WEBHOOK_UNREADABLE_EVENT',
+        ),
+        checkout: null,
+      },
     ]);
   });
 
@@ -2493,5 +2535,58 @@ describe('Stripe webhook outcomes', function () {
         checkout: null,
       },
     ]);
+  });
+
+  describe('The event each delivery records', function () {
+    const paid = 'invoice.payment_succeeded';
+
+    it('records the same event id, and the age of the event, on every attempt to deliver it', async function () {
+      const id = stripeId('evt');
+      const twoDays = 2 * 24 * 60 * 60;
+      const anHour = 60 * 60;
+      const { currency: _currency, ...unreadable } = invoiceFor({
+        id: stripeId('sub'),
+        customer: stripeId('cus'),
+      });
+      const clock = mockSystemTime();
+      try {
+        const payload = eventOf(paid, unreadable, { id, created: now() - twoDays });
+
+        assert.equal(await deliver(payload), 500);
+        clock.tick(anHour * 1000);
+        assert.equal(await deliver(payload), 500);
+
+        assert.deepEqual(
+          metrics
+            .tracked('stripe.webhook')
+            .map(({ labels, numeric_labels: numeric }) => [
+              labels?.event_id,
+              numeric?.event_age_seconds,
+            ]),
+          [
+            [id, twoDays],
+            [id, twoDays + anHour],
+          ],
+        );
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('responds with 500 and records the failure as Ghost’s when the event has no id', async function () {
+      const payload = JSON.stringify({
+        object: 'event',
+        type: paid,
+        api_version: StripeAPI.API_VERSION,
+        created: now(),
+        data: { object: invoiceFor({ id: stripeId('sub'), customer: stripeId('cus') }) },
+      });
+
+      assert.equal(await deliver(payload), 500);
+
+      assert.deepEqual(spansOf(metrics, 'stripe.webhook'), [
+        span(failedBecause('unreadable_stripe_event', 'ghost'), 'STRIPE_WEBHOOK_UNREADABLE_EVENT'),
+      ]);
+    });
   });
 });

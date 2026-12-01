@@ -2,6 +2,8 @@ const validator = require('@tryghost/validator');
 const ObjectId = require('bson-objectid').default;
 const ghostBookshelf = require('./base');
 const baseUtils = require('./base/utils');
+const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { callerTransformerStep } = require('../lib/filters');
 const { limitService } = require('../services/limits');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
@@ -430,37 +432,22 @@ const User = ghostBookshelf.Model.extend(
         ? null
         : 'status:[' + allStates.join(',') + ']';
     },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: Check if the incoming status value is valid, otherwise fallback to "active"
-      if (options.status !== 'all') {
-        options.status = allStates.indexOf(options.status) > -1 ? options.status : 'active';
-      }
-
-      if (options.status === 'active') {
-        filter = `status:[${activeStates}]`;
-      } else if (options.status === 'all') {
-        filter = `status:[${allStates}]`;
-      } else {
-        filter = `status:${options.status}`;
-      }
-
-      delete options.status;
-
-      return filter;
-    },
   },
   {
+    /**
+     * A users or authors filter is parsed once and rewritten by the caller's own rewrite, such as
+     * the Content API's check for the fields authors expose, then has the conditions of
+     * enforcedFilters() in place of its own on the same keys, and those of defaultFilters() on
+     * keys neither names.
+     */
+    resolveFilter(options) {
+      return resolveFilterWithSteps(
+        this,
+        [callerTransformerStep(options.mongoTransformer)],
+        options,
+      );
+    },
+
     orderDefaultOptions: function orderDefaultOptions() {
       return {
         last_seen: 'DESC',
@@ -484,7 +471,6 @@ const User = ghostBookshelf.Model.extend(
         setup: ['id'],
         edit: ['withRelated', 'importPersistUser'],
         add: ['importPersistUser'],
-        findPage: ['status'],
         findAll: ['filter'],
       };
 

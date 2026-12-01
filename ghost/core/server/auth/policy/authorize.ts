@@ -3,7 +3,7 @@ import tpl from '@tryghost/tpl';
 import type { Principal } from '../principal';
 import { capabilities, capabilityKey } from './capabilities';
 import { rowRules } from './rules';
-import { scopesAllow } from './scopes';
+import { missingScope, scopesNeeded } from './scopes';
 
 const messages = {
   noPermissionToAction: 'You do not have permission to perform this action',
@@ -14,6 +14,8 @@ export interface AuthorizeOptions {
   resource?: unknown;
   /** The request's `unsafeAttrs` */
   attrs?: Record<string, unknown>;
+  /** The route's finer scope. Only scoped principals need it. */
+  finerScope?: string;
 }
 
 /** An allowed request; the endpoint strips `excludedAttrs` before the write. */
@@ -28,13 +30,14 @@ export function noPermission() {
 /**
  * Resolves when the principal may take the action, and throws otherwise. A
  * row rule for the type decides, and can narrow or widen the grant, but is
- * only reached when the scopes allow the key.
+ * only reached when the scopes allow the key and the route's finer scope, if
+ * any. Roles hold no finer scopes, so the grant is checked for the key alone.
  */
 export async function authorize(
   principal: Principal,
   action: string,
   objectType: string,
-  { resource, attrs = {} }: AuthorizeOptions = {},
+  { resource, attrs = {}, finerScope }: AuthorizeOptions = {},
 ): Promise<Allowed> {
   if (principal.kind === 'internal') {
     return {};
@@ -43,7 +46,7 @@ export async function authorize(
   const { granted, scopes } = capabilities(principal);
   const key = capabilityKey(objectType, action);
 
-  if (!scopesAllow(scopes, key)) {
+  if (missingScope(scopes, scopesNeeded(key, finerScope))) {
     throw noPermission();
   }
 

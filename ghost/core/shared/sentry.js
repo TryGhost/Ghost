@@ -55,6 +55,10 @@ const beforeSend = function (event, hint) {
       event.tags.id = id;
       event.tags.status_code = statusCode;
 
+      if (event.tags.owner === 'ghost') {
+        return event;
+      }
+
       // Only handle 500 errors for now
       // This is because the only other 5XX error should be 503, which are deliberate maintenance/boot errors
       if (statusCode === 500) {

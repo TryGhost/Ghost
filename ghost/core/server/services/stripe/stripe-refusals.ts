@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
+import { StripeRefusal } from './stripe-api-responses';
 
 /**
  * Each of Stripe's refusals that Ghost handles as a value, with the error Stripe's client throws
@@ -17,6 +18,29 @@ const RECOGNISED = [
     kind: 'access_revoked',
     error: z.object({ type: z.enum(['StripeAuthenticationError', 'StripePermissionError']) }),
   },
+  {
+    kind: 'customer_currency_mismatch',
+    error: StripeRefusal.extend({
+      message: z
+        .string()
+        .regex(
+          /^The currency of the selected prices \(\w+\) does not match the customer currency\b/,
+        ),
+    }),
+  },
+  {
+    kind: 'payment_methods_unavailable',
+    error: StripeRefusal.extend({
+      message: z.string().regex(/^No valid payment method types for this Checkout Session\b/),
+    }),
+  },
+  {
+    kind: 'live_charges_disabled',
+    error: StripeRefusal.extend({
+      message: z.string().regex(/^Your account cannot currently make live charges\b/),
+    }),
+  },
+  { kind: 'email_invalid', error: StripeRefusal.extend({ code: z.literal('email_invalid') }) },
 ] as const;
 
 /**
@@ -27,10 +51,16 @@ const RECOGNISED = [
 export type StripeRefusalKind = (typeof RECOGNISED)[number]['kind'];
 
 /**
- * Which of Stripe's refusals the error Ghost reads from what was thrown is (see `firstError`), or
- * undefined for any other error, such as Stripe being unavailable, which stays an error.
+ * The flow's refusal in `refusals` for the one of Stripe's refusals the error Ghost reads from what
+ * was thrown is (see `firstError`), or undefined for any other error, such as Stripe being
+ * unavailable, which stays an error.
  */
-export function stripeRefusalOf(thrown: unknown): StripeRefusalKind | undefined {
+export function stripeRefusalOf<Refusal>(
+  thrown: unknown,
+  refusals: Record<StripeRefusalKind, Refusal | 'unexpected'>,
+): Refusal | undefined {
   const err = firstError(thrown);
-  return RECOGNISED.find(({ error }) => error.safeParse(err).success)?.kind;
+  const kind = RECOGNISED.find(({ error }) => error.safeParse(err).success)?.kind;
+  const refusal = kind === undefined ? 'unexpected' : refusals[kind];
+  return refusal === 'unexpected' ? undefined : refusal;
 }

@@ -146,6 +146,32 @@ describe('sentry', function () {
       assert.deepEqual(result, event);
     });
 
+    it('drops a Ghost error whose status isn’t 500', function () {
+      const exception = new errors.ValidationError({ message: 'Value is too long' });
+
+      assert.equal(sentry.beforeSend({ tags: {} }, { originalException: exception }), null);
+    });
+
+    it('returns a Ghost error whatever its status when it’s tagged as owned by Ghost', function () {
+      const exception = new errors.ValidationError({ message: 'Value is too long' });
+
+      const result = sentry.beforeSend(
+        { tags: { reason: 'unclassified', owner: 'ghost' } },
+        { originalException: exception },
+      );
+
+      assert.deepEqual(result, {
+        tags: {
+          reason: 'unclassified',
+          owner: 'ghost',
+          type: 'ValidationError',
+          code: null,
+          id: exception.id,
+          status_code: 422,
+        },
+      });
+    });
+
     it('sets sql context for mysql2 errors', function () {
       sinon.stub(errors.utils, 'isGhostError').returns(true);
       const beforeSend = sentry.beforeSend;

@@ -3,8 +3,8 @@ import logging from '@tryghost/logging';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
-import type { StripeTracking } from './tracking';
-import { FAILURE_CODES } from './failures';
+import type { StripeTracking, WebhookAttempt } from './tracking';
+import { classifyFailure, FAILURE_CODES, type Failure } from './failures';
 import {
   answeringStripeRefusals,
   type RetriedReason,
@@ -30,7 +30,7 @@ export interface WebhookControllerDeps {
   };
   commands: WebhookCommands;
   tracking: Pick<StripeTracking, 'webhook'>;
-  sentry: { captureException(err: unknown): unknown };
+  sentry: { captureException(err: unknown, context: { tags: Failure }): unknown };
 }
 
 /** The command that handles each kind of webhook event, which takes the kind's input. */
@@ -155,10 +155,10 @@ export class WebhookController {
         }
         const { verified } = verification;
         const envelope = readEnvelope(verified);
-        attempt.receiving(envelope.type);
+        attempt.receiving(envelope);
         // Before the event is parsed into its kind, so a mismatch is still logged when it's the
         // reason the event doesn't parse.
-        this.#checkApiVersion(envelope);
+        this.#checkApiVersion(envelope, attempt);
         const event = toWebhookEvent(envelope.type, verified, {
           siteUuid: this.#deps.siteUuid(),
           listedCustomers: this.#listedCustomers,
@@ -193,11 +193,10 @@ export class WebhookController {
     } catch (thrown) {
       // The span has already recorded the failure and logged the error. The webhook reports its
       // refusals as outcomes, so only an error Ghost didn't expect gets here, and every one is
-      // passed to Sentry, whose setup in Ghost drops Ghost's own errors with any status but 500.
-      // It's passed on and answered as the error Ghost reads from what was thrown (see
-      // `firstError`).
+      // passed to Sentry. It's passed on and answered as the error Ghost reads from what was
+      // thrown (see `firstError`).
       const err = firstError(thrown);
-      this.#deps.sentry.captureException(err);
+      this.#deps.sentry.captureException(err, { tags: classifyFailure(err) });
       res.writeHead(statusOfFailure(err));
       res.end();
     }
@@ -238,8 +237,9 @@ export class WebhookController {
    * version means the event didn't come through the endpoint Ghost registered, so fields may not be
    * where Ghost expects them.
    */
-  #checkApiVersion(envelope: StripeEventEnvelope): void {
+  #checkApiVersion(envelope: StripeEventEnvelope, attempt: WebhookAttempt): void {
     if (envelope.api_version !== this.#deps.apiVersion) {
+      attempt.atUnexpectedApiVersion(envelope.api_version);
       logging.error(
         {
           event: { name: 'stripe.webhook.api_version_mismatch' },

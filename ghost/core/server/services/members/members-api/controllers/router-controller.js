@@ -24,6 +24,7 @@ const {
   readCheckoutRequest,
   startSubscriptionCheckout,
 } = require('./checkout-request');
+const { reportUnexpectedFailure } = require('./checkout-sentry');
 
 /** @import { CheckoutService } from '../../../stripe-checkout-config' */
 /** @import { PendingCheckoutRepository } from '../../../stripe/pending-checkouts/repository' */
@@ -896,7 +897,7 @@ module.exports = class RouterController {
       // else is a bug or an outage, which the members API's error handler answers with a 500 and
       // reports to Sentry.
       if (err instanceof stripeErrors.StripeError) {
-        this._sentry?.captureException?.(err);
+        reportUnexpectedFailure(this._sentry, err);
         throw new BadRequestError({ err, message: tpl(messages.unableToCheckout) });
       }
       throw err;

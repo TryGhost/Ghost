@@ -4,7 +4,7 @@ const permissions = require('../../../auth/permissions');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const { capabilities, capabilityKey } = require('../../../auth/policy/capabilities');
-const { scopesAllow } = require('../../../auth/policy/scopes');
+const { missingScope, scopesNeeded } = require('../../../auth/policy/scopes');
 const { noPermission } = require('../../../auth/policy/authorize');
 
 const messages = {
@@ -62,7 +62,12 @@ const nonePublicAuth = async (apiConfig, frame) => {
 
   try {
     const permissionCheck = permissions.canThis(frame.options.context)[action][singular];
-    const result = await permissionCheck(permissionIdentifier, unsafeAttrObject);
+    // Scoped principals also need the route's finer scope, if it has one
+    const result = await permissionCheck(
+      permissionIdentifier,
+      unsafeAttrObject,
+      apiConfig.finerScope,
+    );
 
     /*
      * Allow the permissions function to return a list of excluded attributes.
@@ -175,7 +180,8 @@ module.exports = {
     const config = Object.assign({ docName, method }, typeof own === 'object' ? own : {});
     const action = actionOf(config.method);
     const key = capabilityKey(singularOf(config.docName), action);
-    if (!scopesAllow(capabilities(principal).scopes, key)) {
+    const needed = scopesNeeded(key, config.finerScope);
+    if (missingScope(capabilities(principal).scopes, needed)) {
       const err = noPermission();
       err.message = tpl(messages.noPermissionToCall, {
         method: action,

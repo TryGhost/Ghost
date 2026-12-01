@@ -3,7 +3,7 @@ import { actionsMap, forRoles, type Permission } from './role-permissions';
 import { ANONYMOUS, type Principal, type RoleView, type UserView } from '../principal';
 import { authorize, noPermission, type Allowed } from '../policy/authorize';
 import { capabilities, capabilityKey } from '../policy/capabilities';
-import { scopesAllow } from '../policy/scopes';
+import { missingScope, scopesNeeded } from '../policy/scopes';
 import parseContext, { type ParsedContext } from './parse-context';
 
 const models = require('../../models');
@@ -20,10 +20,14 @@ interface LoadedActors {
   apiKey: LoadedPermissions | null;
 }
 
-/** canThis(context).edit.post(idOrModel, unsafeAttrs) */
+/**
+ * canThis(context).edit.post(idOrModel, unsafeAttrs, finerScope). A route with a finer scope
+ * passes it, and scoped principals then need it as well as the action.
+ */
 type ObjectTypeHandler = (
   modelOrId?: string | number | { id: string } | null,
   unsafeAttrs?: Record<string, unknown>,
+  finerScope?: string,
 ) => Promise<unknown>;
 
 export type CanThisResult = Record<string, Record<string, ObjectTypeHandler>>;
@@ -128,12 +132,14 @@ class CanThisResultBuilder {
 
     // Iterate through the object types, i.e. ['post', 'tag', 'user']
     return objTypes.reduce(function (objTypeHandlers: Record<string, ObjectTypeHandler>, objType) {
+      const key = capabilityKey(objType, actType);
+
       // Grab the TargetModel through the objectTypeModelMap
       const TargetModel = objectTypeModelMap[objType];
 
       // Create the 'handler' for the object type;
       // the '.post()' in canThis(user).edit.post()
-      objTypeHandlers[objType] = function (modelOrId, unsafeAttrs) {
+      objTypeHandlers[objType] = function (modelOrId, unsafeAttrs, finerScope) {
         let modelId: string | number | undefined;
         unsafeAttrs = unsafeAttrs || {};
 
@@ -168,7 +174,7 @@ class CanThisResultBuilder {
         return Promise.resolve(actors).then(function (loadedPermissions) {
           // Scopes cap the hooks as they will cap row rules; unscoped principals pass
           const { scopes } = capabilities(principal);
-          if (!scopesAllow(scopes, capabilityKey(objType, actType))) {
+          if (missingScope(scopes, scopesNeeded(key, finerScope))) {
             return Promise.reject(noPermission());
           }
 
@@ -194,6 +200,7 @@ class CanThisResultBuilder {
           return authorize(principal, actType, objType, {
             resource: modelId,
             attrs: unsafeAttrs,
+            finerScope,
           }).then(toCheckResult);
         });
       };
