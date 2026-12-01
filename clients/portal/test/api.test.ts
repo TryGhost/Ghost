@@ -1,3 +1,4 @@
+import { requestBody, required } from './utils/assertions';
 import setupGhostApi from '../src/utils/api';
 import { HumanReadableError } from '../src/utils/errors';
 import { vi } from 'vitest';
@@ -192,27 +193,29 @@ describe('Portal API gift redemption', () => {
 });
 
 describe('Portal API gift checkout', () => {
-  let originalLocation;
+  let originalLocation: Location;
 
   beforeEach(() => {
     vi.restoreAllMocks();
     originalLocation = window.location;
-    delete window.location;
-    window.location = {
-      href: 'https://example.com/#/portal/gift',
-      assign: vi.fn(),
-    };
+    Object.defineProperty(window, 'location', {
+      value: {
+        href: 'https://example.com/#/portal/gift',
+        assign: vi.fn(),
+      },
+      writable: true,
+    });
   });
 
   afterEach(() => {
-    window.location = originalLocation;
+    Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
   });
 
   test('passes customer email when creating a gift checkout session', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -263,7 +266,7 @@ describe('Portal API gift checkout', () => {
   test('sends duration without cadence for customized gift checkout', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
     const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -287,8 +290,8 @@ describe('Portal API gift checkout', () => {
       duration: 3,
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    const body = JSON.parse(request.body);
+    const [, request] = required(requestSpy.mock.calls.at(-1));
+    const body = JSON.parse(requestBody(required(request)));
 
     expect(body).toMatchObject({
       type: 'gift',
@@ -302,7 +305,7 @@ describe('Portal API gift checkout', () => {
   test('sends immediate gift delivery details', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
     const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -326,8 +329,8 @@ describe('Portal API gift checkout', () => {
       personalMessage: 'Enjoy!',
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    expect(JSON.parse(request.body)).toMatchObject({
+    const [, request] = required(requestSpy.mock.calls.at(-1));
+    expect(JSON.parse(requestBody(request))).toMatchObject({
       type: 'gift',
       tierId: 'tier_123',
       duration: 3,
@@ -342,7 +345,7 @@ describe('Portal API gift checkout', () => {
   test('sends a scheduled gift delivery date', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
     const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -364,33 +367,35 @@ describe('Portal API gift checkout', () => {
       deliveryDate: '2026-12-25',
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    expect(JSON.parse(request.body)).toMatchObject({ deliveryDate: '2026-12-25' });
+    const [, request] = required(requestSpy.mock.calls.at(-1));
+    expect(JSON.parse(requestBody(request))).toMatchObject({ deliveryDate: '2026-12-25' });
   });
 });
 
 describe('Portal API member checkout', () => {
-  let originalLocation;
+  let originalLocation: Location;
 
   beforeEach(() => {
     vi.restoreAllMocks();
     originalLocation = window.location;
-    delete window.location;
-    window.location = {
-      href: 'https://example.com/#/portal/offers/offer_123',
-      assign: vi.fn(),
-    };
+    Object.defineProperty(window, 'location', {
+      value: {
+        href: 'https://example.com/#/portal/offers/offer_123',
+        assign: vi.fn(),
+      },
+      writable: true,
+    });
   });
 
   afterEach(() => {
-    window.location = originalLocation;
+    Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
   });
 
   test('preserves checkout session error code', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -430,11 +435,11 @@ describe('Portal API member checkout', () => {
 });
 
 describe('Portal API plan checkout', () => {
-  let originalLocation;
+  let originalLocation: Location;
 
   const mockCheckoutFetch = () => {
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
@@ -455,24 +460,28 @@ describe('Portal API plan checkout', () => {
   };
 
   const lastCheckoutBody = () => {
-    const call = window.fetch.mock.calls.find(([url]) =>
-      url.includes('/members/api/create-stripe-checkout-session/'),
-    );
-    return JSON.parse(call[1].body);
+    const call = vi
+      .mocked(window.fetch)
+      .mock.calls.find(([url]) =>
+        String(url).includes('/members/api/create-stripe-checkout-session/'),
+      );
+    return JSON.parse(requestBody(required(call)[1]));
   };
 
   beforeEach(() => {
     vi.restoreAllMocks();
     originalLocation = window.location;
-    delete window.location;
-    window.location = {
-      href: 'https://example.com/paid-article/',
-      assign: vi.fn(),
-    };
+    Object.defineProperty(window, 'location', {
+      value: {
+        href: 'https://example.com/paid-article/',
+        assign: vi.fn(),
+      },
+      writable: true,
+    });
   });
 
   afterEach(() => {
-    window.location = originalLocation;
+    Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
   });
 
   test('derives a contextual successUrl from the current page when none is supplied', async () => {
@@ -528,9 +537,9 @@ describe('Portal API plan checkout', () => {
 // caller only awaits it reads every refusal as success. This one matters more than most:
 // a member is told their plan changed and sent back to their account.
 describe('Portal API subscription update', () => {
-  const mockSubscriptionFetch = (response) => {
+  const mockSubscriptionFetch = (response: Response) => {
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('/members/api/session/')) {
+      if (String(url).includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
 
