@@ -280,7 +280,7 @@ jobs:
           FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
           if [ "$FULL_MATRIX" = "true" ]; then
-            echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\"]" >> "$GITHUB_OUTPUT"
+            echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\", \"26.13.1\"]" >> "$GITHUB_OUTPUT"
           else
             echo "matrix=[\"${NODE_VERSION}\"]" >> "$GITHUB_OUTPUT"
           fi
