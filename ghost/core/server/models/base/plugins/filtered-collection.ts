@@ -148,7 +148,7 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        return resolveFilterWithSteps(this, [callerTransform(options.mongoTransformer)], options);
+        return resolveFilterWithSteps(this, [callerTransform], options);
       },
     },
   );

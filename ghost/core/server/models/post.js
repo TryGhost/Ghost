@@ -1238,7 +1238,7 @@ Post = ghostBookshelf.Model.extend(
     resolveFilter(options) {
       return resolveFilterWithSteps(
         this,
-        [callerTransform(options.mongoTransformer), primaryTag, primaryAuthor, relationKeys],
+        [callerTransform, primaryTag, primaryAuthor, relationKeys],
         options,
       );
     },
