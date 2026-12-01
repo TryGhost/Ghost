@@ -67,20 +67,8 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   const [open, setOpen] = useState(false);
   const openCustomRangeOnClose = useRef(false);
   const focusPresetsAfterClear = useRef(false);
-  const [from, setFromState] = useState('');
-  const [to, setToState] = useState('');
-  // Submit reads the latest dates from refs: a typed date commits when its
-  // input blurs, which happens inside submit()
-  const fromRef = useRef('');
-  const toRef = useRef('');
-  const setFrom = (value: string) => {
-    fromRef.current = value;
-    setFromState(value);
-  };
-  const setTo = (value: string) => {
-    toRef.current = value;
-    setToState(value);
-  };
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const today = getTodayInTimezone(timezone);
   const parsedRange = parseCommentsCustomRange(from, to, timezone);
   const rangeError = from && to && !parsedRange ? getRangeError(from, to, today) : undefined;
@@ -94,10 +82,8 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   }, [customRange]);
 
   const submit = () => {
-    (document.activeElement as HTMLElement | null)?.blur();
-    const submitted = parseCommentsCustomRange(fromRef.current, toRef.current, timezone);
-    if (submitted) {
-      onCustomRangeChange(submitted);
+    if (parsedRange) {
+      onCustomRangeChange(parsedRange);
       setOpen(false);
     }
   };
@@ -227,8 +213,6 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
         }}
       >
         <form
-          // Enter in a field submits here: implicit submission does nothing
-          // while Apply is disabled, before the typed date has committed.
           // An Enter that confirms IME composition only ends the composition.
           onKeyDown={(event) => {
             if (

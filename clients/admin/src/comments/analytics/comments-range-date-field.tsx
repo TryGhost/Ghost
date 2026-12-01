@@ -28,13 +28,12 @@ export function CommentsRangeDateField({
   value,
   onChange,
 }: CommentsRangeDateFieldProps) {
-  const [draft, setDraft] = useState(value);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarFrom, setCalendarFrom] = useState<'field' | 'button'>('button');
   const inputRef = useRef<HTMLInputElement>(null);
   const interactedOutside = useRef(false);
   const restoringFocus = useRef(false);
-  const date = moment(draft, DATE_FORMAT, true);
+  const date = moment(value, DATE_FORMAT, true);
   const selected = date.isValid() ? date.toDate() : undefined;
 
   const openFromField = () => {
@@ -72,13 +71,11 @@ export function CommentsRangeDateField({
             autoComplete="off"
             className="min-w-0"
             id={id}
-            inputMode="numeric"
             placeholder={DATE_FORMAT}
             type="text"
-            value={draft}
-            onBlur={(event) => onChange(event.currentTarget.value)}
+            value={value}
             onChange={(event) => {
-              setDraft(event.currentTarget.value);
+              onChange(event.currentTarget.value);
               setCalendarFrom('field');
               setCalendarOpen(false);
             }}
@@ -127,9 +124,7 @@ export function CommentsRangeDateField({
           mode="single"
           selected={selected}
           onSelect={(day) => {
-            const next = day ? moment(day).format(DATE_FORMAT) : '';
-            setDraft(next);
-            onChange(next);
+            onChange(day ? moment(day).format(DATE_FORMAT) : '');
             setCalendarOpen(false);
           }}
         />

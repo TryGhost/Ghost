@@ -390,7 +390,7 @@ describe('Comments analytics', () => {
     await expect.poll(currentRoute).toContain('date_to=2026-03-05');
   });
 
-  it('applies a corrected date with Enter while Apply is disabled', async () => {
+  it('enables Apply as soon as the typed date corrects an invalid range', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
     await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
@@ -398,11 +398,16 @@ describe('Comments analytics', () => {
     });
 
     await commentsScreen.customDateRangeButton().click();
-    await commentsScreen.customDateRangeEnd().fill('2026-02-20');
-    await commentsScreen.customDateRangeStart().click();
+    const end = commentsScreen.customDateRangeEnd();
+    const error = commentsScreen.customDateRangePopover().getByRole('alert');
+    await end.fill('2026-02-20');
     await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();
-    await commentsScreen.customDateRangeEnd().fill('2026-03-05');
-    await userEvent.keyboard('{Enter}');
+    await expect.element(error).toHaveTextContent('Start date must be on or before end date.');
+    await end.fill('2026-03-05');
+    await expect.element(end).toHaveFocus();
+    await expect.element(error).not.toBeInTheDocument();
+    await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeEnabled();
+    await commentsScreen.applyCustomDateRangeButton().click();
 
     await expect.element(commentsScreen.customDateRangePopover()).not.toBeInTheDocument();
     await expect.poll(currentRoute).toContain('date_to=2026-03-05');
