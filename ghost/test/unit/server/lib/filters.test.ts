@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import knex from 'knex';
-import { Filter, type ParsedFilter } from '../../../../core/server/lib/filters';
+import { Filter, type ParsedFilter, defaultTo } from '../../../../core/server/lib/filters';
 import { combineNeFilters } from '../../../../core/server/lib/filters/nql-utils';
 
 const noFilters: ParsedFilter[] = [];
@@ -22,7 +22,7 @@ describe('Unit: lib/filters', function () {
   it('adds the default filter when there is no filter text', async function () {
     const db = knex({ client: 'mysql2' });
     try {
-      const filter = await Filter.resolve(undefined, [], {}, { defaults: 'deleted:false' });
+      const filter = await Filter.resolve(undefined, [defaultTo({ deleted: false })], {});
       const qb = db('mentions');
       filter.querySQL(qb, { relations: {} });
       const { sql, bindings } = qb.toSQL();

@@ -6,6 +6,7 @@ const sinon = require('sinon');
 const testUtils = require('../../../utils');
 const knex = require('../../../../core/server/data/db').knex;
 const { Post } = require('../../../../core/server/models/post');
+const { Filter } = require('../../../../core/server/lib/filters');
 const security = require('@tryghost/security');
 
 describe('Unit: models/post', function () {
@@ -306,73 +307,39 @@ describe('Unit: models/post', function () {
     });
   });
 
-  describe('enforcedFilters', function () {
-    const enforcedFilters = function enforcedFilters(model, options) {
-      return new Post(model).enforcedFilters(options);
-    };
+  describe('filter for each audience', function () {
+    async function sqlFor(options) {
+      const filter = await Filter.resolve(undefined, Post.filterTransforms, options);
+      const qb = knex('posts');
+      filter.querySQL(qb, { relations: {} });
+      return qb.toSQL();
+    }
 
-    it('returns published status filter for public context', function () {
-      const options = {
-        context: {
-          public: true,
-        },
-      };
+    it('selects published posts for public context', async function () {
+      const { sql, bindings } = await sqlFor({ context: { public: true } });
 
-      const filter = enforcedFilters({}, options);
-
-      assert.equal(filter, 'status:published');
+      assert.equal(
+        sql,
+        'select * from `posts` where (`posts`.`status` = ? and `posts`.`type` = ?)',
+      );
+      assert.deepEqual(bindings, ['published', 'post']);
     });
 
-    it('returns no status filter for non public context', function () {
-      const options = {
-        context: {
-          internal: true,
-        },
-      };
+    it('selects every row for internal context', async function () {
+      const { sql, bindings } = await sqlFor({ context: { internal: true } });
 
-      const filter = enforcedFilters({}, options);
-
-      assert.equal(filter, null);
-    });
-  });
-
-  describe('defaultFilters', function () {
-    const defaultFilters = function defaultFilters(model, options) {
-      return new Post(model).defaultFilters(options);
-    };
-
-    it('returns no default filter for internal context', function () {
-      const options = {
-        context: {
-          internal: true,
-        },
-      };
-
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, null);
+      assert.equal(sql, 'select * from `posts`');
+      assert.deepEqual(bindings, []);
     });
 
-    it('returns type:post filter for public context', function () {
-      const options = {
-        context: {
-          public: true,
-        },
-      };
+    it('selects published posts for non public context', async function () {
+      const { sql, bindings } = await sqlFor({ context: 'user' });
 
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, 'type:post');
-    });
-
-    it('returns type:post+status:published filter for non public context', function () {
-      const options = {
-        context: 'user',
-      };
-
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, 'type:post+status:published');
+      assert.equal(
+        sql,
+        'select * from `posts` where (`posts`.`type` = ? and `posts`.`status` = ?)',
+      );
+      assert.deepEqual(bindings, ['post', 'published']);
     });
   });
 

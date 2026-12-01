@@ -23,16 +23,6 @@ interface FilterableModel extends FilterTarget {
   applySearchQuery(options: Readonly<FilterOptions>): void;
   /** How the relations the model's filter keys name join its table. None by default. */
   filterRelations?(): FilterRelations;
-  /**
-   * Filter text for conditions every query of the model has, in place of the caller's conditions
-   * on the same keys. None by default.
-   */
-  enforcedFilters?(options: Readonly<FilterOptions>): string | null | undefined;
-  /**
-   * Filter text for conditions the model's queries have unless the caller's filter names their
-   * keys. None by default.
-   */
-  defaultFilters?(options: Readonly<FilterOptions>): string | null | undefined;
 }
 
 /** Applies a resolved filter to a model's query. */
@@ -118,11 +108,7 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        const model = this.forge();
-        const filter = await Filter.resolve(options.filter, this.filterTransforms, options, {
-          enforced: model.enforcedFilters?.(options) || undefined,
-          defaults: model.defaultFilters?.(options) || undefined,
-        });
+        const filter = await Filter.resolve(options.filter, this.filterTransforms, options);
         return new ResolvedFilter(
           { ...options },
           filterQueries(this, (target) => {
