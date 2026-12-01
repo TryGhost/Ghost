@@ -46,7 +46,7 @@ describe('Authorization policy', function () {
   describe('capabilities', function () {
     it('grants Owner every key, unscoped', function () {
       const owner = capabilities(user(['Owner']));
-      assert(owner.granted.has('db:deleteAllContent'));
+      assert(owner.granted.has('db:delete_all_content'));
       assert(owner.granted.has('upgrade:add'));
       assert.equal(owner.granted, capabilities({ kind: 'internal' }).granted);
       assert.equal(owner.scopes, 'unlimited');
@@ -118,6 +118,11 @@ describe('Authorization policy', function () {
       assert.deepEqual(capabilities(appPrincipal(null, undefined)).granted, new Set());
     });
 
+    it('grants and allows nothing to a principal of a kind it does not know', function () {
+      const unknown = { kind: 'service', user: userView(['Owner']) } as unknown as Principal;
+      assert.deepEqual(capabilities(unknown), { granted: new Set(), scopes: new Set() });
+    });
+
     it('scopes a token principal by its scopes', function () {
       assert.deepEqual(capabilities(user(['Owner'], ['tag:edit'])).scopes, new Set(['tag:edit']));
       assert.deepEqual(capabilities(integration(null, [])).scopes, new Set());
@@ -126,7 +131,7 @@ describe('Authorization policy', function () {
 
   describe('scopes', function () {
     it('allows everything when unlimited', function () {
-      assert.equal(scopesAllow('unlimited', 'db:deleteAllContent'), true);
+      assert.equal(scopesAllow('unlimited', 'db:delete_all_content'), true);
     });
 
     it('allows only listed keys when scoped', function () {
@@ -160,6 +165,11 @@ describe('Authorization policy', function () {
         authorize(appPrincipal(['Owner'], undefined), 'read', 'tag'),
         noPermission,
       );
+    });
+
+    it('refuses a principal of a kind it does not know', async function () {
+      const unknown = { kind: 'service', user: userView(['Owner']) } as unknown as Principal;
+      await assert.rejects(authorize(unknown, 'browse', 'post'), noPermission);
     });
 
     it('has no row rules yet', function () {

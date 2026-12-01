@@ -25,6 +25,7 @@ export type RunStepToInsert = {
   automation_run_id: string;
   automation_action_revision_id: string;
   ready_at: Date;
+  priority: number;
 };
 
 export type RunToInsert = {
@@ -139,6 +140,9 @@ export type AutomationsRepository2<Connection> = {
         }
     >,
   ) => Promisable<NextActionRevisionRow[]>;
+
+  /** Find every automation a member has entered, regardless of run progress. */
+  getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
 
   /** Get the count of all automations. */
   getNumberOfAutomations: (connection: Connection) => Promisable<number>;

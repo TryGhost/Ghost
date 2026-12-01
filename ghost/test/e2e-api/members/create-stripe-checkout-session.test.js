@@ -13,6 +13,7 @@ const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
 const urlServiceUtils = require('../../utils/url-service-utils');
+const urlUtils = require('../../../core/shared/url-utils').default;
 
 let membersAgent, adminAgent;
 
@@ -375,7 +376,7 @@ describe('Create Stripe Checkout Session', function () {
    * attribution and check if that is set in the metadata of the stripe session
    */
   describe('Member attribution', function () {
-    it('Does pass url attribution source to session metadata', async function () {
+    it('Does pass url attribution source to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -422,9 +423,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), '/test');
-            assert.equal(parsed.get('metadata[attribution_type]'), 'url');
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), '/test');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'url');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -468,7 +469,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass post attribution source to session metadata', async function () {
+    it('Does pass post attribution source to the subscription metadata', async function () {
       const post = await getPost(fixtureManager.get('posts', 0).id);
       const url = urlServiceUtils.urlFor(post, 'posts', { absolute: false });
 
@@ -518,9 +519,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), url);
-            assert.equal(parsed.get('metadata[attribution_type]'), 'post');
-            assert.equal(parsed.get('metadata[attribution_id]'), post.id);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), url);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'post');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), post.id);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -611,9 +612,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), null);
-            assert.equal(parsed.get('metadata[attribution_type]'), null);
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -654,7 +655,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass UTM parameters to session metadata', async function () {
+    it('Does pass UTM parameters to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -757,6 +758,142 @@ describe('Create Stripe Checkout Session', function () {
         .matchHeaderSnapshot();
 
       assert.equal(scope.isDone(), true);
+    });
+  });
+
+  describe('Who can start a paid subscription', function () {
+    let paidTier;
+    const onSite = (path) => new URL(path, urlUtils.getSiteUrl()).href;
+
+    beforeEach(async function () {
+      mockManager.mockStripe();
+      const {
+        body: { tiers },
+      } = await adminAgent.get('/tiers/');
+      paidTier = tiers.find((tier) => tier.type === 'paid');
+    });
+
+    const startCheckout = (body) =>
+      membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTier.id, cadence: 'month', ...body });
+
+    async function identityOf(email) {
+      const member = await models.Member.findOne({ email }, { require: true });
+      return membersService.api.getMemberIdentityToken(member.get('transient_id'));
+    }
+
+    it('emails a paid member who isn’t signed in a link to sign in, back to the page they were on', async function () {
+      const page = `${urlUtils.getSiteUrl()}some-post/`;
+
+      await startCheckout({ customerEmail: 'paid@test.com' })
+        .header('Referer', page)
+        .expectStatus(403);
+
+      const email = mockManager.assert.sentEmail({ to: 'paid@test.com' });
+      assert.ok(email.html.includes(`r=${encodeURIComponent(page)}`));
+    });
+
+    for (const status of ['free', 'comped', 'gift']) {
+      for (const signedIn of [true, false]) {
+        it(`lets a ${status} member subscribe ${signedIn ? 'signed in' : 'by email'}`, async function () {
+          const email = `${status}-${signedIn ? 'signed-in' : 'by-email'}@example.com`;
+          await models.Member.add({ email, status, email_disabled: false });
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout(
+            signedIn ? { identity: await identityOf(email) } : { customerEmail: email },
+          ).expectStatus(200);
+
+          assert.equal(stripeMocker.checkoutSessions.length, sessions + 1);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+    }
+
+    describe('return URLs', function () {
+      const site = () => new URL(urlUtils.getSiteUrl());
+
+      it.each([
+        {
+          given: 'same-origin URLs',
+          successUrl: () => onSite('welcome?foo=bar'),
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: true, cancel: true },
+        },
+        {
+          given: 'a cross-origin cancel URL',
+          successUrl: () => onSite('welcome'),
+          cancelUrl: () => 'https://external.example/steal',
+          kept: { success: true, cancel: false },
+        },
+        {
+          given: 'a cross-origin success URL',
+          successUrl: () => 'https://external.example/steal',
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: false, cancel: true },
+        },
+        {
+          given: 'a host that only ends with the site’s',
+          successUrl: () => `${site().protocol}//evil${site().host}/welcome`,
+          cancelUrl: () => `${site().protocol}//evil${site().host}/cancel`,
+          kept: { success: false, cancel: false },
+        },
+        {
+          given: 'malformed URLs',
+          successUrl: () => 'not a url',
+          cancelUrl: () => 'javascript:alert(1)',
+          kept: { success: false, cancel: false },
+        },
+      ])(
+        'sends Stripe only the return URLs on the site, given $given',
+        async function ({ successUrl, cancelUrl, kept }) {
+          await startCheckout({ successUrl: successUrl(), cancelUrl: cancelUrl() }).expectStatus(
+            200,
+          );
+
+          const session = stripeMocker.checkoutSessions.at(-1);
+          assert.equal(
+            session.success_url,
+            kept.success ? successUrl() : onSite('?stripe=success'),
+          );
+          assert.equal(session.cancel_url, kept.cancel ? cancelUrl() : onSite('?stripe=cancel'));
+        },
+      );
+    });
+
+    describe('a tier with a welcome page', function () {
+      afterEach(async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: null }] })
+          .expectStatus(200);
+      });
+
+      it('sends a signed-in member to the tier’s welcome page, and tells Portal where it is', async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: '/welcome-page/' }] })
+          .expectStatus(200);
+
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, '/welcome-page/');
+        assert.equal(
+          stripeMocker.checkoutSessions.at(-1).success_url,
+          onSite('/welcome-page/?success=true&action=signup'),
+        );
+      });
+
+      it('leaves Portal’s own success page for a tier without one', async function () {
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, undefined);
+      });
     });
   });
 

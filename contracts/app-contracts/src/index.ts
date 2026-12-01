@@ -28,19 +28,11 @@ export { URL_MAX_LENGTH } from './manifest/limits.ts';
 export { isLocalhost } from './manifest/localhost.ts';
 export { isPlainText, toPlainText } from './plain-text.ts';
 export { appPageUrl, servedFrom } from './manifest/served-from.ts';
-export {
-  APP_RESOURCES,
-  APP_SCOPES,
-  APP_PERMISSION_KEYS,
-  isAppPermissionKey,
-  type AppResource,
-  type AppResourceName,
-  type AppScope,
-  type AppPermissionKey,
-  type AppPermissionKeyOf,
-} from './scopes.ts';
-export { describeScopes, type AccessLine } from './manifest/access.ts';
+export type { AppPermissionKey, AppResourceName } from './scopes.ts';
+export { approvedScopes, describeScopes, type ScopeLine } from './manifest/scopes.ts';
+export { isScopeChange, isFieldChange, splitChanges } from './manifest/changes.ts';
 export type {
+  ScopeChange,
   AppIcon,
   AppManifest,
   AppSurface,
@@ -63,6 +55,8 @@ export {
   FETCH_RESPONSE_STATUS_MIN,
   HELLO_MESSAGE_TYPE,
   HOST_ERROR_CODES,
+  OVERLAY_FRAME_NAME,
+  OVERLAY_TINTS,
   START_TIMEOUT_MS,
   TITLE_MAX_LENGTH,
   decodeBridgeError,
@@ -70,8 +64,10 @@ export {
   isConnectMessage,
   isContainedPath,
   isFetchResponse,
+  isLayout,
   isRecord,
   isReservedRequestHeader,
+  isSafeArea,
   isStartContext,
   isTheme,
   methodAllowsBody,
@@ -91,8 +87,12 @@ export type {
   HelloMessage,
   HostErrorCode,
   HostExports,
+  Layout,
+  OverlayOptions,
+  OverlayTint,
   PathMove,
   Place,
+  SafeArea,
   StartContext,
   Theme,
 } from './bridge/index.ts';

@@ -1,17 +1,13 @@
-import { runWithTransaction } from '@better-auth/core/context';
-import { APIError, BASE_ERROR_CODES, defineErrorCodes, getCurrentAdapter } from 'better-auth';
+import { getCurrentAdapter, runWithTransaction } from '@better-auth/core/context';
+import { APIError, BASE_ERROR_CODES } from '@better-auth/core/error';
+import { defineErrorCodes } from '@better-auth/core/utils/error-codes';
 import type { AuthContext, BetterAuthPlugin, User } from 'better-auth';
 import { createAuthEndpoint, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { ROUTES, SSO_PREFIX } from '../routes';
-
-// Legacy user model statuses; `warn-*` users can still sign in
-const WARN_STATUSES = ['warn-1', 'warn-2', 'warn-3', 'warn-4'];
-const ACTIVE_STATUSES = ['active', ...WARN_STATUSES];
-
-export const isActiveStatus = (status: unknown): boolean =>
-  typeof status === 'string' && ACTIVE_STATUSES.includes(status);
+import { deleteAppTokens } from './app-clients';
+import { isActiveStaffStatus, WARN_STAFF_STATUSES } from '../../../../shared/staff-status';
 
 /**
  * A user row's `status`, which Better Auth's internal adapter returns but
@@ -56,12 +52,12 @@ const refusal = (status: unknown) =>
     : APIError.from('FORBIDDEN', ERRORS.ACCOUNT_SUSPENDED);
 
 // Matches the status read earlier, so a lock or suspension committed since stands
-const setStatus = (adapter: Adapter, userId: string, from: string[], to: string) =>
+const setStatus = (adapter: Adapter, userId: string, from: readonly string[], to: string) =>
   adapter.updateMany({
     model: 'user',
     where: [
       { field: 'id', value: userId },
-      { field: 'status', operator: 'in', value: from },
+      { field: 'status', operator: 'in', value: [...from] },
     ],
     update: { status: to },
   });
@@ -76,7 +72,7 @@ export async function admitStaffUser(
   { passwordless }: { passwordless: boolean },
 ): Promise<void> {
   const status = staffStatus(user);
-  if (isActiveStatus(status)) {
+  if (isActiveStaffStatus(status)) {
     return;
   }
   if (status === 'locked' && passwordless) {
@@ -143,7 +139,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
                       where: [{ field: 'id', value: session.userId }],
                       update: { last_seen: new Date() },
                     });
-                    await setStatus(adapter, session.userId, WARN_STATUSES, 'active');
+                    await setStatus(adapter, session.userId, WARN_STAFF_STATUSES, 'active');
                   } catch (err) {
                     authContext.logger.error('Updating the user after sign-in failed', err);
                   }
@@ -244,10 +240,16 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
         },
       ),
 
+      /**
+       * Every security event that signs a user out comes through here or `revokeAllSessions`
+       * (native `/change-password` through the instance's own hook). Both also delete the app
+       * tokens, which don't rely on cascading with the session: either may be stored apart.
+       */
       revokeUserSessions: createAuthEndpoint.serverOnly(
         { method: 'POST', body: z.object({ userId: z.string() }) },
         async (ctx) => {
           await ctx.context.internalAdapter.deleteUserSessions(ctx.body.userId);
+          await deleteAppTokens(ctx.context, { userId: ctx.body.userId });
           return ctx.json({ status: true });
         },
       ),
@@ -255,6 +257,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
       revokeAllSessions: createAuthEndpoint.serverOnly({ method: 'POST' }, async (ctx) => {
         const adapter = await getCurrentAdapter(ctx.context.adapter);
         const count = await adapter.deleteMany({ model: 'session', where: [] });
+        await deleteAppTokens(ctx.context, { all: true });
         return ctx.json({ count });
       }),
     },

@@ -3,12 +3,10 @@
 
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const logging = require('@tryghost/logging');
-const _ = require('lodash');
+const pickBy = require('lodash/pickBy');
 const iconv = require('iconv-lite');
 const path = require('path');
 const crypto = require('crypto');
-const imageTransform = require('@tryghost/image-transform');
 const {
   detectFileExtension,
   isAllowedImageExtension,
@@ -171,7 +169,7 @@ const withYouTubeThumbnail = (youtubeUrl, oembed) => {
  * @returns {{url: string, provider: boolean}}
  */
 const findUrlWithProvider = (url) => {
-  const { hasProvider } = require('@extractus/oembed-extractor');
+  const { hasProvider } = require('./extract-oembed');
 
   let provider;
 
@@ -230,10 +228,14 @@ class OEmbedService {
    * @param {IConfig} dependencies.config
    * @param {IImageStore} dependencies.imageStore
    * @param {IExternalRequest} dependencies.externalRequest
+   * @param {Pick<typeof import('@tryghost/image-transform'), 'resizeFromBuffer'>} dependencies.imageTransform
+   * @param {Pick<import('@tryghost/logging').GhostLogger, 'error'>} dependencies.logging
    */
-  constructor({ config, externalRequest, imageStore }) {
+  constructor({ config, externalRequest, imageStore, imageTransform, logging }) {
     this.config = config;
     this.imageStore = imageStore;
+    this.imageTransform = imageTransform;
+    this.logging = logging;
 
     /** @type {IExternalRequest} */
     this.externalRequest = externalRequest;
@@ -291,8 +293,8 @@ class OEmbedService {
   }
 
   /**
-   * Fetches an embed from an allowlisted provider, filling in a YouTube
-   * thumbnail the provider left out
+   * Fetches an embed from the provider the extractor's provider list maps the
+   * URL to, filling in a YouTube thumbnail the provider left out
    *
    * @param {string} url
    */
@@ -338,7 +340,7 @@ class OEmbedService {
         });
       }
 
-      imageBuffer = await imageTransform.resizeFromBuffer(imageBuffer, {
+      imageBuffer = await this.imageTransform.resizeFromBuffer(imageBuffer, {
         // without `format` this returns the original bytes whenever they
         // are smaller, storing the SVG under a .png name
         format: 'png',
@@ -398,14 +400,14 @@ class OEmbedService {
         url: await this.processImageFromUrl(thumbnail.url, 'thumbnail'),
       };
     } catch (err) {
-      logging.error(err);
+      this.logging.error(err);
       return thumbnail;
     }
   }
 
   /**
-   * Fetch bookmark enrichment from an allowlisted oEmbed provider without
-   * exposing provider-supplied HTML.
+   * Fetch bookmark enrichment for a URL in the extractor's provider list
+   * without exposing provider-supplied HTML.
    *
    * @param {string} url
    * @param {Object} [options]
@@ -433,7 +435,7 @@ class OEmbedService {
       return;
     }
 
-    return _.pickBy(
+    return pickBy(
       {
         title: oembed.title,
         author: oembed.author_name,
@@ -505,7 +507,7 @@ class OEmbedService {
         contentType: headers['content-type'],
       };
     } catch (err) {
-      logging.error(err);
+      this.logging.error(err);
       //return non decoded body anyway
       return {
         body: body.toString(),
@@ -513,21 +515,6 @@ class OEmbedService {
         contentType: headers['content-type'],
       };
     }
-  }
-
-  /**
-   * @param {string} url
-   *
-   * @returns {Promise<{url: string, body: Object}>}
-   */
-  async fetchPageJson(url) {
-    const res = await this.fetchPage(url, { responseType: 'json' });
-    const body = res.body;
-    const pageUrl = res.url;
-    return {
-      body,
-      url: pageUrl,
-    };
   }
 
   /**
@@ -651,7 +638,7 @@ class OEmbedService {
       page = extractMetadata(html, url);
     } catch (err) {
       // Log to avoid being blind to errors happening in extraction
-      logging.error(err);
+      this.logging.error(err);
       return this.unknownProvider(url);
     }
 
@@ -694,7 +681,7 @@ class OEmbedService {
           await this.externalRequest.head(metadata.icon);
         } catch (err) {
           metadata.icon = DEFAULT_BOOKMARK_ICON;
-          logging.error(err);
+          this.logging.error(err);
         }
       }
     } else {
@@ -705,7 +692,7 @@ class OEmbedService {
           })
           .catch((err) => {
             metadata.icon = DEFAULT_BOOKMARK_ICON;
-            logging.error(err);
+            this.logging.error(err);
           });
       } else {
         metadata.icon = DEFAULT_BOOKMARK_ICON;
@@ -717,7 +704,7 @@ class OEmbedService {
             metadata.thumbnail = processedImageUrl;
           })
           .catch((err) => {
-            logging.error(err);
+            this.logging.error(err);
           });
       }
     }
@@ -728,94 +715,6 @@ class OEmbedService {
       url,
       metadata,
     };
-  }
-
-  /**
-   * @param {string} url
-   * @param {string} html
-   * @param {string} [cardType]
-   *
-   * @returns {Promise<Object>}
-   */
-  async fetchOembedData(url, html, cardType) {
-    // Lazy require the library to keep boot quick
-    const cheerio = require('cheerio/slim');
-
-    // check for <link rel="alternate" type="application/json+oembed"> element
-    let oembedUrl;
-    try {
-      oembedUrl = cheerio.load(html)('link[type="application/json+oembed"]').attr('href');
-    } catch (e) {
-      return this.unknownProvider(url);
-    }
-
-    if (oembedUrl) {
-      // for standard WP oembed's we want to insert a bookmark card rather than their blockquote+script
-      // which breaks in the editor and most Ghost themes. Only fallback if card type was not explicitly chosen
-      if (!cardType && oembedUrl.match(/wp-json\/oembed/)) {
-        return;
-      }
-
-      // fetch oembed response from embedded rel="alternate" url
-      const oembedResponse = await this.fetchPageJson(oembedUrl);
-      // validate the fetched json against the oembed spec to avoid
-      // leaking non-oembed responses
-      const body = oembedResponse.body;
-      const hasRequiredFields = body.type && body.version;
-      const hasValidType = ['photo', 'video', 'link', 'rich'].includes(body.type);
-
-      if (hasRequiredFields && hasValidType) {
-        // extract known oembed fields from the response to limit leaking of unrecognised data
-        const knownFields = [
-          'type',
-          'version',
-          'html',
-          'url',
-          'title',
-          'width',
-          'height',
-          'author_name',
-          'author_url',
-          'provider_name',
-          'provider_url',
-          'thumbnail_url',
-          'thumbnail_width',
-          'thumbnail_height',
-        ];
-        const oembed = _.pick(body, knownFields);
-
-        // Fallback to bookmark if it's a link type
-        if (oembed.type === 'link') {
-          return;
-        }
-
-        // ensure we have required data for certain types
-        if (oembed.type === 'photo' && !oembed.url) {
-          return;
-        }
-        if (
-          (oembed.type === 'video' || oembed.type === 'rich') &&
-          (!oembed.html || !oembed.width)
-        ) {
-          return;
-        }
-
-        // `rich`, `video` and `photo` responses can all ship provider-supplied
-        // HTML that gets stored in the post's Lexical payload and rendered
-        // into the admin editor preview (via srcdoc) and into public themes
-        // and emails (via innerHTML). Known providers (YouTube, Twitter, etc.)
-        // go through `knownProvider` with @extractus/oembed-extractor's
-        // allowlist — anything reaching here is an arbitrary site's
-        // self-declared oEmbed endpoint, which we must not trust. Drop the
-        // response and let the caller fall back to a bookmark card.
-        if (oembed.type === 'video' || oembed.type === 'rich' || oembed.type === 'photo') {
-          return;
-        }
-
-        // return the extracted object, don't pass through the response body
-        return oembed;
-      }
-    }
   }
 
   /**
@@ -893,7 +792,7 @@ class OEmbedService {
 
       if (type !== 'bookmark' && type !== 'mention') {
         // if not a bookmark request, first
-        // check against known oembed list
+        // check against the extractor's provider list
         const { url: providerUrl, provider } = findUrlWithProvider(url);
         if (provider) {
           return this.#knownProviderEmbed(providerUrl);
@@ -962,10 +861,8 @@ class OEmbedService {
         return { ...bookmark, body, contentType };
       }
 
-      // attempt to fetch oembed
-
       // In case response was a redirect, see if we were
-      // redirected to a known oembed
+      // redirected to a URL in the extractor's provider list
       if (pageUrl !== url) {
         const { url: providerUrl, provider } = findUrlWithProvider(pageUrl);
         if (provider) {
@@ -973,19 +870,15 @@ class OEmbedService {
         }
       }
 
-      let data = await this.fetchOembedData(url, body);
-
-      // fallback to bookmark when we can't get oembed
-      if (!data && !type) {
-        data = await this.fetchBookmarkData(url, body, 'bookmark');
+      // Embeds only come from the extractor's provider list. A page's own
+      // <link type="application/json+oembed"> endpoint is never requested,
+      // so the page falls back to a bookmark instead
+      if (!type) {
+        // awaited so unexpected failures reach the catch below
+        return await this.fetchBookmarkData(url, body, 'bookmark');
       }
 
-      // couldn't get anything, throw a validation error
-      if (!data) {
-        return this.unknownProvider(url);
-      }
-
-      return data;
+      return this.unknownProvider(url);
     } catch (err) {
       if (shouldRethrowFetchError?.(err)) {
         throw err;
@@ -997,7 +890,7 @@ class OEmbedService {
       }
 
       // log the real error because we're going to throw a generic "Unknown provider" error
-      logging.error(
+      this.logging.error(
         new errors.InternalServerError({
           message: 'Encountered error when fetching oembed',
           err,

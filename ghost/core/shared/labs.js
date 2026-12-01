@@ -35,6 +35,7 @@ const GA_FEATURES = [
   'membersCustomFields',
   'stripeCheckoutCollection',
   'customFieldTypePhone',
+  'inAppSupport',
 ];
 
 // These features are considered publicly available and can be enabled/disabled by users
@@ -50,6 +51,7 @@ const PUBLIC_BETA_FEATURES = [
 const PRIVATE_FEATURES = [
   'automations',
   'automationsLeadMagnets',
+  'automationsSegments',
   'stripeAutomaticTax',
   'importMemberTier',
   'csvContentImporter',
@@ -63,11 +65,13 @@ const PRIVATE_FEATURES = [
   'paywallImprovements',
   'machinePayments',
   'apps',
-  'inAppSupport',
   'editorPresencePolling',
   'editorPresence',
   'editorLease',
   'commentsAnalytics',
+  'oauthBridge',
+  'memberSegments',
+  'settingsGroupedNav',
 ];
 
 module.exports.GA_KEYS = [...GA_FEATURES];

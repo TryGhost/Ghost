@@ -12,7 +12,6 @@ const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-cl
 const lexicalLib = require('../../../../../core/server/lib/lexical');
 const emailAddressService = require('../../../../../core/server/services/email-address');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
-const StripeService = require('../../../../../core/server/services/stripe/stripe-service');
 const automatedEmails = require('../../../../../core/server/api/endpoints/automated-emails');
 const automationEmailPreviews = require('../../../../../core/server/api/endpoints/automation-email-previews');
 const constants = require('../../../../../core/server/services/member-welcome-emails/constants');
@@ -234,26 +233,6 @@ describe('Member welcome emails root', function () {
       };
       sinon.stub(sharedRoot, 'service').get(() => api);
       sinon.stub(models.EmailDesignSetting, 'findOne').resolves(designSettings);
-    });
-
-    it('lets Stripe ask the ready service whether the paid welcome email is active', async function () {
-      const stripe = new StripeService({
-        labs: {},
-        tracking: {},
-        membersService: {},
-        donationService: {},
-        giftService: {},
-        staffService: {},
-        StripeWebhook: {},
-        settingsCache: {},
-        models: { Settings: {} },
-      });
-
-      const active =
-        await stripe.webhookController.checkoutSessionEventService.deps.isPaidWelcomeEmailActive();
-
-      assert.equal(active, true);
-      sinon.assert.calledOnceWithExactly(api.isMemberWelcomeEmailActive, 'paid');
     });
 
     const frame = {
