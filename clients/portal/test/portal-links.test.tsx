@@ -1,3 +1,6 @@
+import { mockResponse } from './utils/mock-response';
+import type { SiteFixture, MemberFixture, OfferFixture } from './utils/test-fixtures';
+import { iframeDocument, required } from './utils/assertions';
 import App from '../src/app';
 import {
   offer as FixtureOffer,
@@ -34,6 +37,13 @@ const setup = async ({
   giftResponse = defaultGiftResponse,
   giftError = null,
   offer = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  offer?: OfferFixture | null;
+  showPopup?: boolean;
+  giftResponse?: typeof defaultGiftResponse;
+  giftError?: Error | null;
 }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
@@ -41,11 +51,12 @@ const setup = async ({
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.getIntegrityToken = vi.fn(() => {
@@ -72,7 +83,7 @@ const setup = async ({
     return Promise.resolve({
       gifts: [
         {
-          token: giftResponse.gifts[0].token,
+          token: required(giftResponse.gifts[0]).token,
           status: 'redeemed',
         },
       ],
@@ -102,52 +113,60 @@ describe('Portal Data links:', () => {
     window.sessionStorage.clear();
     // Mock global fetch
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('send-magic-link')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ success: true }),
-        });
+      if (String(url).includes('send-magic-link')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => ({ success: true }),
+          }),
+        );
       }
 
-      if (url.includes('api/session')) {
-        return Promise.resolve({
-          ok: true,
-          text: async () => {
-            return 'session-identity';
-          },
-        });
+      if (String(url).includes('api/session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            text: async () => {
+              return 'session-identity';
+            },
+          }),
+        );
       }
 
-      if (url.includes('create-stripe-checkout-session')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => {
-            return {
-              publicKey: 'key-xyz',
-            };
-          },
-        });
+      if (String(url).includes('create-stripe-checkout-session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => {
+              return {
+                publicKey: 'key-xyz',
+              };
+            },
+          }),
+        );
       }
-      return Promise.resolve({});
+      return Promise.resolve(mockResponse({}));
     });
 
     // Mock global Stripe
-    window.Stripe = () => {};
-    vi.spyOn(window, 'Stripe').mockImplementation(() => {
-      return {
-        redirectToCheckout: () => {
-          return Promise.resolve({});
-        },
-      };
-    });
+    vi.stubGlobal(
+      'Stripe',
+      vi.fn(() => {
+        return {
+          redirectToCheckout: () => {
+            return Promise.resolve({});
+          },
+        };
+      }),
+    );
 
     // Mock window.location
     const locationMock = vi.fn();
-    delete window.location;
-    window.location = { assign: locationMock };
+    Object.defineProperty(window, 'location', { value: { assign: locationMock }, writable: true });
     window.location.href = new URL('https://portal.localhost').href;
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.location.hash = '';
   });
@@ -161,7 +180,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const signupTitle = within(popupFrame.contentDocument).queryByText(/already a member/i);
+      const signupTitle = within(iframeDocument(popupFrame)).queryByText(/already a member/i);
       expect(signupTitle).toBeInTheDocument();
     });
   });
@@ -176,7 +195,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const loginTitle = within(popupFrame.contentDocument).queryByText(/sign in/i);
+      const loginTitle = within(iframeDocument(popupFrame)).queryByText(/sign in/i);
       expect(loginTitle).toBeInTheDocument();
     });
   });
@@ -191,7 +210,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const signupTitle = within(popupFrame.contentDocument).queryByText(/already a member/i);
+      const signupTitle = within(iframeDocument(popupFrame)).queryByText(/already a member/i);
       expect(signupTitle).toBeInTheDocument();
     });
 
@@ -206,7 +225,7 @@ describe('Portal Data links:', () => {
 
           expect(popupFrame).toBeInTheDocument();
 
-          const inviteOnlyMessage = within(popupFrame.contentDocument).queryByText(
+          const inviteOnlyMessage = within(iframeDocument(popupFrame)).queryByText(
             /This site is invite-only/i,
           );
           expect(inviteOnlyMessage).toBeInTheDocument();
@@ -225,9 +244,9 @@ describe('Portal Data links:', () => {
 
           expect(popupFrame).toBeInTheDocument();
 
-          const emailInput = within(popupFrame.contentDocument).getByLabelText(/email/i);
-          const nameInput = within(popupFrame.contentDocument).getByLabelText(/name/i);
-          const chooseBtns = within(popupFrame.contentDocument).queryAllByRole('button', {
+          const emailInput = within(iframeDocument(popupFrame)).getByLabelText(/email/i);
+          const nameInput = within(iframeDocument(popupFrame)).getByLabelText(/name/i);
+          const chooseBtns = within(iframeDocument(popupFrame)).queryAllByRole('button', {
             name: 'Choose',
           });
 
@@ -251,9 +270,9 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const shareTitle = within(popupFrame.contentDocument).queryByText(/^Share$/i);
+      const shareTitle = within(iframeDocument(popupFrame)).queryByText(/^Share$/i);
       expect(shareTitle).toBeInTheDocument();
-      const poweredBy = within(popupFrame.contentDocument).queryByText(/Powered by Ghost/i);
+      const poweredBy = within(iframeDocument(popupFrame)).queryByText(/Powered by Ghost/i);
       expect(poweredBy).not.toBeInTheDocument();
     });
   });
@@ -274,7 +293,7 @@ describe('Portal Data links:', () => {
       expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
       const notificationFrame = await utils.findByTitle(/portal-notification/i);
       expect(
-        within(notificationFrame.contentDocument).queryByText(
+        within(iframeDocument(notificationFrame)).queryByText(
           /You already have an active subscription\./i,
         ),
       ).toBeInTheDocument();
@@ -292,7 +311,7 @@ describe('Portal Data links:', () => {
       });
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popupIframeDocument = popupFrame.contentDocument;
+      const popupIframeDocument = iframeDocument(popupFrame);
       const emailInput = within(popupIframeDocument).getByLabelText(/email/i);
       const nameInput = within(popupIframeDocument).getByLabelText(/name/i);
       const submitButton = within(popupIframeDocument).getByRole('button', { name: 'Sign up' });
@@ -302,7 +321,7 @@ describe('Portal Data links:', () => {
       expect(nameInput).toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
       expect(signinButton).toBeInTheDocument();
-      const signupTitle = within(popupFrame.contentDocument).queryByText(/already a member/i);
+      const signupTitle = within(iframeDocument(popupFrame)).queryByText(/already a member/i);
       expect(signupTitle).toBeInTheDocument();
 
       // Fill out and submit the signup form
@@ -338,7 +357,7 @@ describe('Portal Data links:', () => {
 
         expect(popupFrame).toBeInTheDocument();
 
-        const paidMembersOnlyMessage = within(popupFrame.contentDocument).queryByText(
+        const paidMembersOnlyMessage = within(iframeDocument(popupFrame)).queryByText(
           /This site only accepts paid members/i,
         );
         expect(paidMembersOnlyMessage).toBeInTheDocument();
@@ -357,7 +376,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountHomeTitle = within(popupFrame.contentDocument).queryByText(/your account/i);
+      const accountHomeTitle = within(iframeDocument(popupFrame)).queryByText(/your account/i);
       expect(accountHomeTitle).toBeInTheDocument();
     });
   });
@@ -373,7 +392,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountPlanTitle = within(popupFrame.contentDocument).queryByText(/choose a plan/i);
+      const accountPlanTitle = within(iframeDocument(popupFrame)).queryByText(/choose a plan/i);
       expect(accountPlanTitle).toBeInTheDocument();
     });
   });
@@ -389,7 +408,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const accountProfileTitle = within(popupFrame.contentDocument).queryByText(
+      const accountProfileTitle = within(iframeDocument(popupFrame)).queryByText(
         /account settings/i,
       );
       expect(accountProfileTitle).toBeInTheDocument();
@@ -407,7 +426,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const helpPageTitle = within(popupFrame.contentDocument).queryByText(
+      const helpPageTitle = within(iframeDocument(popupFrame)).queryByText(
         /help! i'm not receiving emails/i,
       );
       expect(helpPageTitle).toBeInTheDocument();
@@ -425,7 +444,7 @@ describe('Portal Data links:', () => {
       expect(triggerButtonFrame).toBeInTheDocument();
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
-      const helpPageTitle = within(popupFrame.contentDocument).queryByText(
+      const helpPageTitle = within(iframeDocument(popupFrame)).queryByText(
         /why has my email been disabled/i,
       );
       expect(helpPageTitle).toBeInTheDocument();
@@ -446,7 +465,7 @@ describe('Portal Data links:', () => {
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
 
-      const giftSubtitle = within(popupFrame.contentDocument).queryByText(
+      const giftSubtitle = within(iframeDocument(popupFrame)).queryByText(
         /share a full membership.*with a friend or colleague/i,
       );
       expect(giftSubtitle).toBeInTheDocument();
@@ -454,10 +473,10 @@ describe('Portal Data links:', () => {
 
     test('opens the small invite-only popup without loading the gift card on invite-only sites', async () => {
       window.location.hash = '#/portal/gift';
-      const loadedImages = [];
+      const loadedImages: string[] = [];
       vi.spyOn(window, 'Image').mockImplementation(function () {
         return {
-          set src(url) {
+          set src(url: string) {
             loadedImages.push(url);
           },
         };
@@ -467,14 +486,14 @@ describe('Portal Data links:', () => {
       let { popupFrame, ...utils } = await setup({ site, showPopup: false });
 
       popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popup = within(popupFrame.contentDocument);
+      const popup = within(iframeDocument(popupFrame));
       expect(
         popup.getByText('This site is invite-only, contact the owner for access.'),
       ).toBeInTheDocument();
       expect(
-        popupFrame.contentDocument.querySelector('.gh-portal-popup-container.full-size'),
+        iframeDocument(popupFrame).querySelector('.gh-portal-popup-container.full-size'),
       ).toBeNull();
-      expect(loadedImages.filter((url) => url.includes('/gift/assets/'))).toEqual([]);
+      expect(loadedImages.filter((url) => String(url).includes('/gift/assets/'))).toEqual([]);
     });
 
     test('opens gift page when both promotion settings are disabled', async () => {
@@ -489,7 +508,7 @@ describe('Portal Data links:', () => {
 
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(
-        within(popupFrame.contentDocument).getByRole('heading', { name: 'Gift a membership' }),
+        within(iframeDocument(popupFrame)).getByRole('heading', { name: 'Gift a membership' }),
       ).toBeInTheDocument();
     });
 
@@ -497,7 +516,7 @@ describe('Portal Data links:', () => {
       const site = {
         ...FixtureSite.singleTier.basic,
       };
-      const productId = site.products.find((product) => product.type === 'paid').id;
+      const productId = required(site.products.find((product) => product.type === 'paid')).id;
       const draft = createGiftFormState({ buyerName: 'Jamie' });
       draft.plan.selectedDuration = 1;
       draft.plan.selectedProductId = productId;
@@ -510,7 +529,7 @@ describe('Portal Data links:', () => {
 
       let { popupFrame, ...utils } = await setup({ site, showPopup: false });
       popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popupDocument = popupFrame.contentDocument;
+      const popupDocument = iframeDocument(popupFrame);
 
       expect(within(popupDocument).getByLabelText("Recipient's email")).toHaveValue(
         'recipient@example.com',
@@ -526,7 +545,7 @@ describe('Portal Data links:', () => {
       };
       let { popupFrame, ...utils } = await setup({ site, showPopup: false });
       popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popupDocument = popupFrame.contentDocument;
+      const popupDocument = iframeDocument(popupFrame);
       fireEvent.change(within(popupDocument).getByLabelText('Your name'), {
         target: { value: 'Jamie' },
       });
@@ -560,7 +579,7 @@ describe('Portal Data links:', () => {
       };
       let { popupFrame, ...utils } = await setup({ site, showPopup: false });
       popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popup = within(popupFrame.contentDocument);
+      const popup = within(iframeDocument(popupFrame));
 
       fireEvent.change(popup.getByLabelText('Your name'), { target: { value: 'Jamie' } });
       expect(window.sessionStorage.getItem(GIFT_FORM_STATE_KEY)).not.toBeNull();
@@ -591,7 +610,7 @@ describe('Portal Data links:', () => {
     const setupGiftRedemption = async ({
       giftError = null,
       giftResponse = defaultGiftResponse,
-    } = {}) => {
+    }: { giftError?: Error | null; giftResponse?: typeof defaultGiftResponse } = {}) => {
       window.location.hash = giftRedemptionHash;
 
       return setup({
@@ -603,12 +622,21 @@ describe('Portal Data links:', () => {
       });
     };
 
-    const expectGiftRedemptionErrorToast = async ({ utils, subtitle }) => {
+    const expectGiftRedemptionErrorToast = async ({
+      utils,
+      subtitle,
+    }: {
+      utils: {
+        findByTitle: ReturnType<typeof appRender>['findByTitle'];
+        queryByTitle: ReturnType<typeof appRender>['queryByTitle'];
+      };
+      subtitle: string | RegExp;
+    }) => {
       const notificationFrame = await utils.findByTitle(/portal-notification/i);
       expect(notificationFrame).toBeInTheDocument();
       expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
 
-      const notificationIframeDocument = notificationFrame.contentDocument;
+      const notificationIframeDocument = iframeDocument(notificationFrame);
       expect(
         await within(notificationIframeDocument).findByText(/Gift could not be redeemed/i),
       ).toBeInTheDocument();
@@ -683,7 +711,7 @@ describe('Portal Data links:', () => {
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
 
-      const popupIframeDocument = popupFrame.contentDocument;
+      const popupIframeDocument = iframeDocument(popupFrame);
       expect(
         await within(popupIframeDocument).findByText(/You've been gifted a membership/i),
       ).toBeInTheDocument();
@@ -712,7 +740,7 @@ describe('Portal Data links:', () => {
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
 
-      const popupIframeDocument = popupFrame.contentDocument;
+      const popupIframeDocument = iframeDocument(popupFrame);
       expect(within(popupIframeDocument).getByLabelText(/your name/i)).toBeInTheDocument();
       expect(within(popupIframeDocument).getByLabelText(/your email/i)).toBeInTheDocument();
       expect(ghostApi.gift.fetchRedemptionData).toHaveBeenCalledWith({ token: 'gift-token-123' });
@@ -724,7 +752,7 @@ describe('Portal Data links:', () => {
       const site = {
         ...FixtureSite.singleTier.basic,
       };
-      const tierId = site.products.find((product) => product.type === 'paid').id;
+      const tierId = required(site.products.find((product) => product.type === 'paid')).id;
       window.location.href = `https://portal.localhost/?stripe=gift-purchase-success&gift_token=abc123&gift_tier=${tierId}&gift_cadence=year&gift_duration=12&gift_delivery=email`;
       window.location.search = `?stripe=gift-purchase-success&gift_token=abc123&gift_tier=${tierId}&gift_cadence=year&gift_duration=12&gift_delivery=email`;
       window.location.hash = '';
@@ -741,13 +769,13 @@ describe('Portal Data links:', () => {
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
 
-      const giftTitle = within(popupFrame.contentDocument).queryByText(/your gift is on its way/i);
+      const giftTitle = within(iframeDocument(popupFrame)).queryByText(/your gift is on its way/i);
       expect(giftTitle).toBeInTheDocument();
 
-      const redeemUrl = within(popupFrame.contentDocument).queryByText(/\/gift\/abc123$/);
+      const redeemUrl = within(iframeDocument(popupFrame)).queryByText(/\/gift\/abc123$/);
       expect(redeemUrl).toBeInTheDocument();
 
-      const duration = within(popupFrame.contentDocument).queryByText('1 year');
+      const duration = within(iframeDocument(popupFrame)).queryByText('1 year');
       expect(duration).toBeInTheDocument();
       expect(window.sessionStorage.getItem(GIFT_FORM_STATE_KEY)).toBeNull();
     });
@@ -756,7 +784,7 @@ describe('Portal Data links:', () => {
       const site = {
         ...FixtureSite.singleTier.basic,
       };
-      const tierId = site.products.find((product) => product.type === 'paid').id;
+      const tierId = required(site.products.find((product) => product.type === 'paid')).id;
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 60);
       const deliveryDateValue = toDateValue(futureDate);
@@ -781,18 +809,18 @@ describe('Portal Data links:', () => {
       popupFrame = await utils.findByTitle(/portal-popup/i);
       expect(popupFrame).toBeInTheDocument();
 
-      const giftTitle = within(popupFrame.contentDocument).queryByText(/your gift is scheduled/i);
+      const giftTitle = within(iframeDocument(popupFrame)).queryByText(/your gift is scheduled/i);
       expect(giftTitle).toBeInTheDocument();
 
-      const deliveryDate = within(popupFrame.contentDocument).queryByText(
+      const deliveryDate = within(iframeDocument(popupFrame)).queryByText(
         new RegExp(formattedDeliveryDate, 'i'),
       );
       expect(deliveryDate).toBeInTheDocument();
 
-      const redeemUrl = within(popupFrame.contentDocument).queryByText(/\/gift\/abc123$/);
+      const redeemUrl = within(iframeDocument(popupFrame)).queryByText(/\/gift\/abc123$/);
       expect(redeemUrl).toBeInTheDocument();
 
-      const duration = within(popupFrame.contentDocument).queryByText('1 year');
+      const duration = within(iframeDocument(popupFrame)).queryByText('1 year');
       expect(duration).toBeInTheDocument();
     });
 
@@ -834,7 +862,7 @@ describe('Portal Data links:', () => {
         expect(popupFrame).toBeInTheDocument();
 
         // Should show signin page instead of account page
-        const popupIframeDocument = popupFrame.contentDocument;
+        const popupIframeDocument = iframeDocument(popupFrame);
         const signinTitle = within(popupIframeDocument).queryByText(/sign in/i);
         expect(signinTitle).toBeInTheDocument();
 
@@ -881,7 +909,7 @@ describe('Portal Data links:', () => {
         popupFrame = await utils.findByTitle(/portal-popup/i);
         expect(popupFrame).toBeInTheDocument();
 
-        const pageTitle = within(popupFrame.contentDocument).queryByText(expectedText);
+        const pageTitle = within(iframeDocument(popupFrame)).queryByText(expectedText);
         expect(pageTitle).toBeInTheDocument();
       },
     );
@@ -911,7 +939,7 @@ describe('Portal Data links:', () => {
         expect(popupFrame).toBeInTheDocument();
 
         // Should show signin page instead of account page
-        const popupIframeDocument = popupFrame.contentDocument;
+        const popupIframeDocument = iframeDocument(popupFrame);
         const signinTitle = within(popupIframeDocument).queryByText(/sign in/i);
         expect(signinTitle).toBeInTheDocument();
 

@@ -1,29 +1,33 @@
+import { iframeDocument, required } from './utils/assertions';
 import App from '../src/app';
 import setupGhostApi from '../src/utils/api';
 import { appRender, within } from './utils/test-utils';
 import { getPriceData, getProductData, getSiteData } from '../src/utils/fixtures-generator';
 import { site as FixtureSite, member as FixtureMember } from './utils/test-fixtures';
-import i18n from '../src/utils/i18n';
 import { vi } from 'vitest';
+
+const { changeLanguage } = vi.hoisted(() => ({
+  changeLanguage: vi.fn<(locale: string) => void>(),
+}));
 
 vi.mock('../src/utils/i18n', () => ({
   default: {
-    changeLanguage: vi.fn(),
+    changeLanguage,
     dir: vi.fn(),
     t: vi.fn((str) => str),
   },
   t: vi.fn((str) => str),
 }));
 
-const createDeferred = () => {
-  let resolve;
-  const promise = new Promise((res) => {
+const createDeferred = <T,>() => {
+  let resolve: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((res) => {
     resolve = res;
   });
 
   return {
     promise,
-    resolve,
+    resolve: required(resolve),
   };
 };
 
@@ -31,8 +35,7 @@ describe('App', function () {
   beforeEach(function () {
     // Stub window.location with a URL object so we have an expected origin
     const location = new URL('http://example.com');
-    delete window.location;
-    window.location = location;
+    Object.defineProperty(window, 'location', { value: location, writable: true });
   });
 
   function setupApi({ site = {}, member = {} } = {}) {
@@ -54,6 +57,7 @@ describe('App', function () {
       return Promise.resolve({
         site: siteFixtures,
         member: memberFixtures,
+        offers: [],
       });
     });
 
@@ -70,7 +74,7 @@ describe('App', function () {
     });
     ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
 
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
     await utils.findByTitle(/portal-popup/i);
 
     expect(ghostApi.member.customFields).toHaveBeenCalledTimes(1);
@@ -78,7 +82,10 @@ describe('App', function () {
 
   // A site newer than this build can list a field of a type the build doesn't know.
   test('leaves out, and warns about, a custom field of a type it does not know', async () => {
-    window.location = new URL('http://example.com/#/portal/account/profile');
+    Object.defineProperty(window, 'location', {
+      value: new URL('http://example.com/#/portal/account/profile'),
+      writable: true,
+    });
     const basic = FixtureSite.singleTier.basic;
     const ghostApi = setupApi({
       site: { ...basic, labs: { ...basic.labs, membersCustomFields: true } },
@@ -91,9 +98,9 @@ describe('App', function () {
     );
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+      const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
       const popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popup = within(popupFrame.contentDocument);
+      const popup = within(iframeDocument(popupFrame));
 
       expect(await popup.findByLabelText('Nickname')).toBeInTheDocument();
       expect(popup.queryByText('Birthday')).not.toBeInTheDocument();
@@ -110,7 +117,7 @@ describe('App', function () {
     const ghostApi = setupApi();
     ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
 
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
     await utils.findByTitle(/portal-popup/i);
 
     expect(ghostApi.member.customFields).not.toHaveBeenCalled();
@@ -122,7 +129,7 @@ describe('App', function () {
     document.body.appendChild(link);
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
@@ -135,7 +142,7 @@ describe('App', function () {
     document.body.appendChild(link);
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
@@ -143,12 +150,15 @@ describe('App', function () {
   });
 
   test('shows gift redemption success notification when popup is open on load', async () => {
-    window.location = new URL(
-      'http://example.com/?action=subscribe&success=true#/portal/account?giftRedemption=true',
-    );
+    Object.defineProperty(window, 'location', {
+      value: new URL(
+        'http://example.com/?action=subscribe&success=true#/portal/account?giftRedemption=true',
+      ),
+      writable: true,
+    });
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     const popupFrame = await utils.findByTitle(/portal-popup/i);
     const notificationFrame = await utils.findByTitle(/portal-notification/i);
@@ -156,17 +166,20 @@ describe('App', function () {
     expect(popupFrame).toBeInTheDocument();
     expect(notificationFrame).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText("Gift redeemed! You're all set."),
+      within(iframeDocument(notificationFrame)).getByText("Gift redeemed! You're all set."),
     ).toBeInTheDocument();
   });
 
   test('shows gift redemption error notification when popup is open on load', async () => {
-    window.location = new URL(
-      'http://example.com/?action=subscribe&success=false#/portal/account?giftRedemption=true',
-    );
+    Object.defineProperty(window, 'location', {
+      value: new URL(
+        'http://example.com/?action=subscribe&success=false#/portal/account?giftRedemption=true',
+      ),
+      writable: true,
+    });
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     const popupFrame = await utils.findByTitle(/portal-popup/i);
     const notificationFrame = await utils.findByTitle(/portal-notification/i);
@@ -174,10 +187,10 @@ describe('App', function () {
     expect(popupFrame).toBeInTheDocument();
     expect(notificationFrame).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText('Gift could not be redeemed'),
+      within(iframeDocument(notificationFrame)).getByText('Gift could not be redeemed'),
     ).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText(
+      within(iframeDocument(notificationFrame)).getByText(
         'Something went wrong, please try again later.',
       ),
     ).toBeInTheDocument();
@@ -190,13 +203,14 @@ describe('App', function () {
       },
     });
 
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} locale="en" />);
+    const utils = appRender(<App api={ghostApi} locale="en" siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
-    i18n.changeLanguage.mock.calls.forEach((call) => {
-      expect(call[0]).toBe('en');
-    });
+    expect(changeLanguage).toHaveBeenCalled();
+    for (const [locale] of changeLanguage.mock.calls) {
+      expect(locale).toBe('en');
+    }
   });
 
   test('reloads page when popup closes with reloadOnPopupClose flag', () => {
@@ -247,15 +261,12 @@ describe('App', function () {
 
   test('maps customized gift routes to explicit form steps', () => {
     const app = new App({ siteUrl: 'http://example.com' });
-    const site = {
-      ...FixtureSite.singleTier.basic,
-    };
 
-    expect(app.getPageFromLinkPath('gift', site)).toEqual({
+    expect(app.getPageFromLinkPath('gift')).toEqual({
       page: 'gift',
       pageData: { giftStep: 'plan' },
     });
-    expect(app.getPageFromLinkPath('gift/delivery', site)).toEqual({
+    expect(app.getPageFromLinkPath('gift/delivery')).toEqual({
       page: 'gift',
       pageData: { giftStep: 'delivery' },
     });
@@ -271,7 +282,7 @@ describe('App', function () {
       site: FixtureSite.singleTier.basic,
     };
 
-    await app.clickHandler({
+    await required(app.clickHandler)({
       preventDefault: vi.fn(),
       currentTarget: {
         dataset: {
@@ -286,8 +297,8 @@ describe('App', function () {
 
   test('drops stale custom-trigger gift redemption responses', async () => {
     const app = new App({ siteUrl: 'http://example.com' });
-    const firstRequest = createDeferred();
-    const secondRequest = createDeferred();
+    const firstRequest = createDeferred<Awaited<ReturnType<App['fetchGiftRedemptionData']>>>();
+    const secondRequest = createDeferred<Awaited<ReturnType<App['fetchGiftRedemptionData']>>>();
 
     app.setState = vi.fn((updatedState) => {
       app.state = { ...app.state, ...updatedState };
@@ -301,7 +312,7 @@ describe('App', function () {
       return token === 'first-token' ? firstRequest.promise : secondRequest.promise;
     });
 
-    const firstClick = app.clickHandler({
+    const firstClick = required(app.clickHandler)({
       preventDefault: vi.fn(),
       currentTarget: {
         dataset: {
@@ -309,7 +320,7 @@ describe('App', function () {
         },
       },
     });
-    const secondClick = app.clickHandler({
+    const secondClick = required(app.clickHandler)({
       preventDefault: vi.fn(),
       currentTarget: {
         dataset: {
@@ -318,30 +329,36 @@ describe('App', function () {
       },
     });
 
-    secondRequest.resolve({
+    required(secondRequest.resolve)({
+      showPopup: true,
+      notification: null,
       page: 'giftRedemption',
       pageData: {
         token: 'second-token',
+        gift: undefined,
       },
     });
     await secondClick;
 
-    firstRequest.resolve({
+    required(firstRequest.resolve)({
+      showPopup: true,
+      notification: null,
       page: 'giftRedemption',
       pageData: {
         token: 'first-token',
+        gift: undefined,
       },
     });
     await firstClick;
 
     expect(app.setState).toHaveBeenCalledTimes(1);
-    expect(app.state.pageData.token).toBe('second-token');
+    expect(app.state.pageData).toHaveProperty('token', 'second-token');
   });
 
   test('drops stale hashchange gift redemption responses', async () => {
     const app = new App({ siteUrl: 'http://example.com' });
-    const firstRequest = createDeferred();
-    const secondRequest = createDeferred();
+    const firstRequest = createDeferred<Awaited<ReturnType<App['fetchGiftRedemptionData']>>>();
+    const secondRequest = createDeferred<Awaited<ReturnType<App['fetchGiftRedemptionData']>>>();
 
     app.setState = vi.fn((updatedState) => {
       app.state = { ...app.state, ...updatedState };
@@ -361,25 +378,29 @@ describe('App', function () {
     window.location.hash = '#/portal/gift/redeem/second-token';
     const secondUpdate = app.updateStateForPreviewLinks();
 
-    secondRequest.resolve({
+    required(secondRequest.resolve)({
       showPopup: true,
+      notification: null,
       page: 'giftRedemption',
       pageData: {
         token: 'second-token',
+        gift: undefined,
       },
     });
     await secondUpdate;
 
-    firstRequest.resolve({
+    required(firstRequest.resolve)({
       showPopup: true,
+      notification: null,
       page: 'giftRedemption',
       pageData: {
         token: 'first-token',
+        gift: undefined,
       },
     });
     await firstUpdate;
 
-    expect(app.state.pageData.token).toBe('second-token');
+    expect(app.state.pageData).toHaveProperty('token', 'second-token');
     expect(app.setState).toHaveBeenCalledTimes(1);
   });
 
@@ -394,7 +415,7 @@ describe('App', function () {
       action: 'cancel',
     });
     expect(previewData.offers).toHaveLength(1);
-    expect(previewData.offers[0]).toMatchObject({
+    expect(previewData.offers?.[0]).toMatchObject({
       display_title: 'Before you go',
       display_description: 'Please stay',
       redemption_type: 'retention',
@@ -404,7 +425,7 @@ describe('App', function () {
       duration_in_months: 2,
       cadence: 'month',
     });
-    expect(previewData.offers[0].tier).toMatchObject({ id: 'product_123' });
+    expect(previewData.offers?.[0]?.tier).toMatchObject({ id: 'product_123' });
   });
 
   test('uses the selected tier price for retention offer preview members', () => {
@@ -429,7 +450,7 @@ describe('App', function () {
       ...app.state,
       site,
       page: previewData.page,
-      offers: previewData.offers,
+      offers: required(previewData.offers),
       pageData: previewData.pageData,
     };
 
@@ -465,15 +486,15 @@ describe('App', function () {
     const app = new App({ siteUrl: 'http://example.com' });
     const data = app.fetchPreviewData();
 
-    expect(data.showPopup).toBe(true);
-    expect(data.site.portal_button).toBe(true);
-    expect(data.site.portal_plans).toContain('free');
-    expect(data.site.portal_plans).toContain('monthly');
-    expect(data.site.portal_plans).not.toContain('yearly');
-    expect(data.site.portal_signup_checkbox_required).toBe(false);
-    expect(data.site.portal_signup_gift_promotion).toBe(true);
-    expect(data.site.portal_account_gift_promotion).toBe(false);
-    expect(data.site.preview_theme).toBe('dark');
+    expect(data).toHaveProperty('showPopup', true);
+    expect(data).toHaveProperty('site.portal_button', true);
+    expect(data).toHaveProperty('site.portal_plans', expect.arrayContaining(['free']));
+    expect(data).toHaveProperty('site.portal_plans', expect.arrayContaining(['monthly']));
+    expect(data).not.toHaveProperty('site.portal_plans', expect.arrayContaining(['yearly']));
+    expect(data).toHaveProperty('site.portal_signup_checkbox_required', false);
+    expect(data).toHaveProperty('site.portal_signup_gift_promotion', true);
+    expect(data).toHaveProperty('site.portal_account_gift_promotion', false);
+    expect(data).toHaveProperty('site.preview_theme', 'dark');
   });
 
   test('ignores invalid gift promotion preview values without dropping other overrides', () => {
@@ -483,10 +504,10 @@ describe('App', function () {
     const app = new App({ siteUrl: 'http://example.com' });
     const data = app.fetchPreviewData();
 
-    expect(data.showPopup).toBe(true);
-    expect(data.site.portal_button).toBe(true);
-    expect(data.site.portal_signup_gift_promotion).toBeUndefined();
-    expect(data.site.portal_account_gift_promotion).toBeUndefined();
-    expect(data.site.preview_theme).toBe('dark');
+    expect(data).toHaveProperty('showPopup', true);
+    expect(data).toHaveProperty('site.portal_button', true);
+    expect(data).not.toHaveProperty('site.portal_signup_gift_promotion');
+    expect(data).not.toHaveProperty('site.portal_account_gift_promotion');
+    expect(data).toHaveProperty('site.preview_theme', 'dark');
   });
 });
