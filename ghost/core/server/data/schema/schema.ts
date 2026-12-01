@@ -1419,6 +1419,18 @@ const schema = {
     // The time the segment was added until it is first edited.
     updated_at: { type: 'dateTime', nullable: false },
   },
+  posts_segments: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    post_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: false,
+      references: 'posts.id',
+      cascadeDelete: true,
+    },
+    segment_id: { type: 'string', maxlength: 24, nullable: false, references: 'segments.id' },
+    '@@UNIQUE_CONSTRAINTS@@': [['post_id', 'segment_id']],
+  },
   members_metafields: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     // Who the field belongs to: `custom` for the fields a publisher defines, and whatever
@@ -1995,6 +2007,27 @@ const schema = {
     newsletter_id: { type: 'string', maxlength: 24, nullable: true, references: 'newsletters.id' },
     created_at: { type: 'dateTime', nullable: false },
     updated_at: { type: 'dateTime', nullable: true },
+  },
+  emails_segments: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    email_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: false,
+      references: 'emails.id',
+      cascadeDelete: true,
+    },
+    segment_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: true,
+      references: 'segments.id',
+      setNullDelete: true,
+    },
+    slug: { type: 'string', maxlength: 191, nullable: false },
+    name: { type: 'string', maxlength: 191, nullable: false },
+    filter: { type: 'text', maxlength: 65535, nullable: false },
+    '@@UNIQUE_CONSTRAINTS@@': [['email_id', 'slug']],
   },
   email_batches: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },

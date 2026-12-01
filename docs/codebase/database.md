@@ -90,6 +90,11 @@ This split answers three different questions: `emails` records what Ghost sent,
 Do not reconstruct a historical recipient list from current member or segment
 state; the recipient rows are the send-time record.
 
+An email's recipient filter can name [segments](#segments) by slug.
+`emails_segments` holds the email's own copy of each segment it names, as the
+segment was when the email was created, and the filter is resolved with those
+copies. Do not read the `segments` table to work out who an email was for.
+
 `posts.newsletter_id` and `emails.newsletter_id` associate the content and send
 with a newsletter. The `newsletters` table owns newsletter identity, sender
 configuration, subscription defaults, and presentation settings.
@@ -101,6 +106,19 @@ filtering; the per-send and per-recipient tables remain the detailed record.
 Automated emails use a separate set of `automation_*`,
 `welcome_email_automation_*`, and `automated_email_recipients` tables. They do
 not create newsletter `emails` and `email_recipients` rows.
+
+## Segments
+
+`segments` holds named filters over members, in the order the site arranges
+them. Two tables record where a segment is named by a post's email:
+
+| Table             | Purpose                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `posts_segments`  | The segments a post's pending send names, from when the post is scheduled until its email is created. A row keeps its segment from being deleted |
+| `emails_segments` | Each email's copy of the segments it names: the slug, name and filter the segment had when the email was created                                 |
+
+The [Segments context](../../ghost/core/server/services/segments/CONTEXT.md)
+describes when the rows are written and removed.
 
 ## Link redirects and clicks
 

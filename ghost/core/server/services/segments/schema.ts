@@ -21,5 +21,7 @@ declare module 'knex/types/tables' {
       'segments',
       { row: SegmentRow; insert: SortableInsert<NewSegmentRow>; update: SegmentUpdate }
     >;
+    posts_segments: SchemaTable<'posts_segments', { update: never }>;
+    emails_segments: SchemaTable<'emails_segments', { update: never }>;
   }
 }
