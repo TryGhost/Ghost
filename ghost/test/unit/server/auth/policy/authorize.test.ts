@@ -46,7 +46,7 @@ describe('Authorization policy', function () {
   describe('capabilities', function () {
     it('grants Owner every key, unscoped', function () {
       const owner = capabilities(user(['Owner']));
-      assert(owner.granted.has('db:deleteAllContent'));
+      assert(owner.granted.has('db:delete_all_content'));
       assert(owner.granted.has('upgrade:add'));
       assert.equal(owner.granted, capabilities({ kind: 'internal' }).granted);
       assert.equal(owner.scopes, 'unlimited');
@@ -131,7 +131,7 @@ describe('Authorization policy', function () {
 
   describe('scopes', function () {
     it('allows everything when unlimited', function () {
-      assert.equal(scopesAllow('unlimited', 'db:deleteAllContent'), true);
+      assert.equal(scopesAllow('unlimited', 'db:delete_all_content'), true);
     });
 
     it('allows only listed keys when scoped', function () {

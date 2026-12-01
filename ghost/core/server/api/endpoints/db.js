@@ -115,7 +115,7 @@ const controller = {
       cacheInvalidate: false,
     },
     permissions: {
-      method: 'importContent',
+      method: 'import_content',
     },
     validation: {
       options: {

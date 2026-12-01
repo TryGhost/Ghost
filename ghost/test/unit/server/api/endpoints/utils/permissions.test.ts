@@ -376,3 +376,45 @@ describe('API permissions for apps', function () {
     );
   });
 });
+
+describe('The action a method’s standard check asks for', function () {
+  const staff = (role: string) => ({
+    user: '1',
+    principal: {
+      kind: 'user',
+      method: 'session',
+      user: {
+        id: '1',
+        email: 'a@example.com',
+        name: 'A',
+        status: 'active',
+        roles: [{ id: `role-${role}`, name: role }],
+      },
+    },
+  });
+
+  it('is the method’s name in snake_case', function () {
+    for (const [method, action] of [
+      ['browse', 'browse'],
+      ['exportContent', 'export_content'],
+      ['deleteAllContent', 'delete_all_content'],
+      ['import_content', 'import_content'],
+      ['importCSV', 'import_csv'],
+    ]) {
+      assert.equal(permissions.actionOf(method), action);
+    }
+  });
+
+  it('is checked for a method of more than one word that names no action', async function () {
+    const exportContent = { docName: 'db', method: 'exportContent' };
+
+    await permissions.handle(exportContent, { options: { context: staff('Administrator') } });
+    await assert.rejects(
+      permissions.handle(exportContent, { options: { context: staff('Editor') } }),
+      {
+        errorType: 'NoPermissionError',
+        message: 'You do not have permission to export_content db',
+      },
+    );
+  });
+});
