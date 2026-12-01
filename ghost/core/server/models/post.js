@@ -21,7 +21,7 @@ const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const { alias, aliasWith, callerTransform } = require('../lib/filters');
+const { alias, aliasWith, callerTransform, defaultTo, enforce } = require('../lib/filters');
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -69,6 +69,17 @@ const relationKeys = alias({
       .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id')
       .map((key) => [key.split('.')[1], key]),
   ),
+});
+
+const publishedForPublic = enforce(({ context }) =>
+  context?.public ? { status: 'published' } : undefined,
+);
+
+const postsByDefault = defaultTo(({ context }) => {
+  if (context?.internal) {
+    return undefined;
+  }
+  return context?.public ? { type: 'post' } : { $and: [{ type: 'post' }, { status: 'published' }] };
 });
 
 let Post;
@@ -1207,21 +1218,16 @@ Post = ghostBookshelf.Model.extend(
 
       return true;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:published' : null;
-    },
-
-    defaultFilters: function defaultFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public ? 'type:post' : 'type:post+status:published';
-    },
   },
   {
-    filterTransforms: [callerTransform, primaryTag, primaryAuthor, relationKeys],
+    filterTransforms: [
+      callerTransform,
+      primaryTag,
+      primaryAuthor,
+      relationKeys,
+      publishedForPublic,
+      postsByDefault,
+    ],
 
     getBulkActionExtraContext: function (options) {
       if (options && options.filter && options.filter.includes('type:page')) {

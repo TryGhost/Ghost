@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { Transform } from '../../../lib/filters';
+import type { FilterContext, Transform } from '../../../lib/filters';
 
 // A model's filter is resolved before it builds a query, because resolving can be asynchronous,
 // such as reading records the filter names, and building a model's query is not.
@@ -18,6 +18,7 @@ export interface FilterOptions {
   transacting?: Knex.Transaction;
   /** Locks the rows the query selects, when it runs in a transaction. */
   forUpdate?: boolean;
+  context?: FilterContext['context'];
   [option: string]: unknown;
 }
 

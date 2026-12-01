@@ -1,4 +1,4 @@
-import { expandFilters } from '@tryghost/mongo-utils';
+import { expandFilters, mergeFilters } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { expandAllFilters } from './nql-utils';
 import { type ParsedFilter, parseFilter } from './parse';
@@ -6,6 +6,7 @@ import { type ParsedFilter, parseFilter } from './parse';
 export interface FilterContext {
   readonly transacting?: Knex.Transaction;
   readonly mongoTransformer?: Transform;
+  readonly context?: { readonly public?: boolean; readonly internal?: boolean };
 }
 
 export type Transform = (
@@ -34,4 +35,24 @@ export function aliasWith({ key, replacement, condition }: KeyWithCondition): Tr
   const expansions = [{ key, replacement, expansion: parseFilter(condition) }];
   const expandsKey = (name: string) => name === key;
   return (filter) => expandFilters(expandAllFilters(filter, expandsKey), expansions);
+}
+
+type Condition = ParsedFilter | ((context: FilterContext) => ParsedFilter | undefined);
+
+function conditionFor(condition: Condition, context: FilterContext): ParsedFilter | undefined {
+  return typeof condition === 'function' ? condition(context) : condition;
+}
+
+export function enforce(condition: Condition): Transform {
+  return (filter, context) => {
+    const enforced = conditionFor(condition, context);
+    return enforced ? mergeFilters(enforced, filter) : filter;
+  };
+}
+
+export function defaultTo(condition: Condition): Transform {
+  return (filter, context) => {
+    const fallback = conditionFor(condition, context);
+    return fallback ? mergeFilters(filter, fallback) : filter;
+  };
 }
