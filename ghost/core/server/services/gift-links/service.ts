@@ -11,7 +11,7 @@ import {
   GiftLinksRemoved,
   type OnGiftLinkUpdated,
 } from './changes';
-import { ensureTransaction } from '../../lib/ensure-transaction';
+import { withWriteHandle, type WriteHandle } from '../../lib/write-handle';
 
 // The LEFT JOIN leaves every link column nullable; the explicit generic names a row shape knex
 // can't infer from a dynamic column list.
@@ -93,13 +93,13 @@ export class GiftLinksService {
    * `executor` it joins that transaction; given a plain connection it opens its own.
    */
   async ensure(context: RequestContext, postId: string, executor: Knex = this.knex): Promise<Post> {
-    return ensureTransaction(executor, async (trx) => {
-      const existing = await this.lockedPost(trx, postId);
+    return withWriteHandle(executor, async (handle) => {
+      const existing = await this.lockedPost(handle.transaction, postId);
       if (existing.giftLinks.length) {
         return existing;
       }
-      const post = await this.mint(trx, existing);
-      await this.onGiftLinkUpdated(trx, context, new GiftLinkAdded(existing, post));
+      const post = await this.mint(handle, existing);
+      await this.onGiftLinkUpdated(handle.transaction, context, new GiftLinkAdded(existing, post));
       return post;
     });
   }
@@ -109,11 +109,11 @@ export class GiftLinksService {
    * transaction; given a plain connection it opens its own.
    */
   async create(context: RequestContext, postId: string, executor: Knex = this.knex): Promise<Post> {
-    return ensureTransaction(executor, async (trx) => {
-      const previous = await this.lockedPost(trx, postId);
-      const post = await this.mint(trx, previous);
+    return withWriteHandle(executor, async (handle) => {
+      const previous = await this.lockedPost(handle.transaction, postId);
+      const post = await this.mint(handle, previous);
       await this.onGiftLinkUpdated(
-        trx,
+        handle.transaction,
         context,
         // A post with no live link to replace is given its first one.
         previous.giftLinks.length
@@ -130,7 +130,8 @@ export class GiftLinksService {
    * plain connection it opens its own.
    */
   async removeAll(context: RequestContext, executor: Knex = this.knex): Promise<number> {
-    return ensureTransaction(executor, async (trx) => {
+    return withWriteHandle(executor, async (handle) => {
+      const trx = handle.transaction;
       // The links are read with a lock, so the ones reported are the ones the delete removes.
       // Their posts are not locked: adding or resetting a link locks the post and then its link,
       // so locking a post here, after its link, could deadlock with either.
@@ -155,7 +156,9 @@ export class GiftLinksService {
           .map((post) => [post.id, post.title]),
       );
       const rows = links.map((link) => ({ ...link, post_title: titles.get(link.post_id) }));
-      const removed = await trx('post_gift_links').del();
+      // Knex's types can't stop a delete outside a handle, so this one goes through the handle
+      // by choice rather than because the compiler requires it.
+      const removed = await handle.write('post_gift_links').del();
       if (rows.length > 0) {
         await this.onGiftLinkUpdated(
           trx,
@@ -186,19 +189,20 @@ export class GiftLinksService {
   }
 
   /** Gives the post a new live link, and returns the post as it is with that link. */
-  private async mint(trx: Knex.Transaction, post: Post): Promise<Post> {
+  private async mint(handle: WriteHandle, post: Post): Promise<Post> {
     const link: GiftLink = { token: generateGiftLinkToken(), createdAt: new Date() };
-    await this.addToHistory(trx, post.id, link);
-    await this.setLiveLink(trx, post.id, link);
+    await this.addToHistory(handle, post.id, link);
+    await this.setLiveLink(handle, post.id, link);
     return { ...post, giftLinks: [link] };
   }
 
-  private addToHistory(trx: Knex.Transaction, postId: string, link: GiftLink) {
-    return trx('gift_links').insert({ ...z.encode(giftLinkCodec, link), post_id: postId });
+  private addToHistory(handle: WriteHandle, postId: string, link: GiftLink) {
+    return handle.write('gift_links').insert({ ...z.encode(giftLinkCodec, link), post_id: postId });
   }
 
-  private setLiveLink(trx: Knex.Transaction, postId: string, link: GiftLink) {
-    return trx('post_gift_links')
+  private setLiveLink(handle: WriteHandle, postId: string, link: GiftLink) {
+    return handle
+      .write('post_gift_links')
       .insert({ post_id: postId, gift_link_token: link.token, created_at: link.createdAt })
       .onConflict('post_id')
       .merge({ gift_link_token: link.token, updated_at: link.createdAt });
