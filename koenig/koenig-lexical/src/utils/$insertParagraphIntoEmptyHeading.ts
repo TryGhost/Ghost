@@ -1,6 +1,6 @@
-import {$getPointBlock} from './$insertNodesAtHeadingStart';
-import {$isDecoratorNode, $isElementNode, $isParagraphNode} from 'lexical';
+import {$getNearestBlockElementAncestorOrThrow} from '@lexical/utils';
 import {$isHeadingNode} from '@lexical/rich-text';
+import {$isParagraphNode} from 'lexical';
 import type {LexicalNode, RangeSelection} from 'lexical';
 
 /**
@@ -19,16 +19,11 @@ export function $insertParagraphIntoEmptyHeading(selection: RangeSelection, node
         return false;
     }
 
-    const children = paragraph.getChildren();
-    if (children.some(child => ($isElementNode(child) || $isDecoratorNode(child)) && !child.isInline())) {
-        return false;
-    }
-
-    const block = $getPointBlock(selection.anchor);
+    const block = $getNearestBlockElementAncestorOrThrow(selection.anchor.getNode());
     if (!$isHeadingNode(block) || !block.isEmpty()) {
         return false;
     }
 
-    selection.insertNodes(children);
+    selection.insertNodes(paragraph.getChildren());
     return true;
 }
