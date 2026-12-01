@@ -64,7 +64,7 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'posts');
+    await fixtureManager.init('users', 'posts', 'members', 'feedback');
     postId = fixtureManager.get('posts', 0).id;
   });
 
@@ -136,6 +136,25 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
       ['post:read', 'post:read + post:read_stats'],
       await appToken(['post:read', 'post:read_stats']),
     );
+  });
+
+  it('leaves the members out of the feedback an app reads, which the Owner sees', async function () {
+    const header = await appToken(['post:read', 'post:read_stats']);
+    const { body: fromApp } = await agent
+      .get(`feedback/${postId}/`)
+      .header('Authorization', header)
+      .expectStatus(200);
+    assert.ok(fromApp.feedback.length > 0);
+    for (const row of fromApp.feedback) {
+      assert.equal(row.member, undefined);
+    }
+
+    await agent.loginAsOwner();
+    const { body: fromOwner } = await agent.get(`feedback/${postId}/`).expectStatus(200);
+    assert.equal(fromOwner.feedback.length, fromApp.feedback.length);
+    for (const row of fromOwner.feedback) {
+      assert.ok(row.member?.email, JSON.stringify(row));
+    }
   });
 
   it('refuses an app approved for post:browse and post:read_stats how posts performed', async function () {
