@@ -2033,6 +2033,12 @@ describe('Managing apps', () => {
         }),
       });
 
+    /**
+     * Ghost confirming the staff session still works. A refused call can ask before the session's
+     * end aborts it, depending on whether the browser reads the response first, as WebKit does.
+     */
+    const staffSessionWorks = () => fakeAdminEndpoint('GET', '/users/me/', currentUserResponse());
+
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
       // The app named no include, so Admin names the ones it may have.
@@ -2097,6 +2103,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2119,6 +2126,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(appsTurnedOff());
@@ -2149,6 +2157,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(staffSessionRequired);
