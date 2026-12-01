@@ -260,8 +260,8 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
   });
 
-  // The early refusal refuses both before the route runs, as the API pipeline would: a post read
-  // in its model's own hook, and tags in the policy core.
+  // The gate refuses both before the route runs, as the API pipeline would: a post read in its
+  // model's own hook, and tags in the policy core.
   it('refuses an app as APP_SCOPE_REQUIRED, naming the scope it lacks', async function () {
     const id = await installation(['post:browse']);
     const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });

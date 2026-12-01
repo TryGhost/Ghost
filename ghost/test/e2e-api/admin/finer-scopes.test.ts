@@ -179,9 +179,11 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     assert.deepEqual(await codeOf(statsOnly, 'stats/posts/:id/stats/'), scope('post:read'));
     // Listing posts doesn't stand in for reading them
     const browseAndStats = await appToken(['post:browse', 'post:read_stats']);
-    assert.deepEqual(await codeOf(browseAndStats, 'feedback/:id/'), scope('post:read'));
+    // The API pipeline refuses this call. Ghost's error handler rewords the message of a refused
+    // browse, so only the code names the refusal.
+    assert.equal((await codeOf(browseAndStats, 'feedback/:id/'))[0], 'APP_SCOPE_REQUIRED');
     assert.deepEqual(
-      await codeOf(browseAndStats, 'stats/posts-member-counts/', { postIds: [] }),
+      await codeOf(browseAndStats, 'stats/posts-member-counts/', { postIds: [postId] }),
       scope('post:read'),
     );
     for (const path of ['posts/export/', 'stats/top-content/']) {

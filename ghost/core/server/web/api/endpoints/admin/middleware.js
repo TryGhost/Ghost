@@ -4,8 +4,6 @@ const auth = require('../../../../auth');
 const shared = require('../../../shared');
 const apiMw = require('../../middleware');
 const { hasBody } = require('../../../shared/middleware/parse-json-body');
-const { routedMethod } = require('@tryghost/api-framework');
-const apiPermissions = require('../../../../api/endpoints/utils/permissions');
 const { appNotAllowed } = require('../../../../auth/policy/app-refusals');
 
 // Parsing waits until the caller is known, so only staff and integrations get the
@@ -145,46 +143,6 @@ const tokenPermissionCheck = function tokenPermissionCheck(req, res, next) {
   );
 };
 
-/**
- * The handlers a route runs for a request's method, picked as Express picks them: the layers for
- * that verb or for every verb, with HEAD served by GET when the route has no HEAD of its own
- *
- * @param {{stack: {method?: string, handle: Function}[], methods: Record<string, boolean>}} route
- * @param {string} method
- */
-const routeHandlers = (route, method) => {
-  let verb = method.toLowerCase();
-  if (verb === 'head' && !route.methods.head) {
-    verb = 'get';
-  }
-  return route.stack
-    .filter((layer) => !layer.method || layer.method === verb)
-    .map((layer) => layer.handle);
-};
-
-/**
- * Refuses an app the method its route ends in would refuse it on, before the route's own
- * middleware runs: a rate limit keyed on the staff user the app acts for, or an upload being
- * parsed and stored. The method is the last handler the route runs for the request's verb, from
- * `http()`; a route ending in a controller outside the pipeline refuses apps. A route ending in
- * anything else authenticates a router mounted after it, whose routes the pipeline guards, so
- * the app goes on to them.
- *
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
-const refuseAppEarly = function refuseAppEarly(req, res, next) {
-  if (req.auth?.kind !== 'app') {
-    return next();
-  }
-  const routed = req.route && routedMethod(routeHandlers(req.route, req.method).at(-1));
-  if (!routed) {
-    return next();
-  }
-  apiPermissions.refuseAppEarly(routed, req.auth).then(() => next(), next);
-};
-
 /** @typedef {import('express').RequestHandler} RequestHandler */
 
 /**
@@ -201,7 +159,6 @@ module.exports.authAdminApi = [
   shared.middleware.urlRedirects.adminSSLAndHostRedirect,
   shared.middleware.prettyUrls,
   tokenPermissionCheck,
-  refuseAppEarly,
 ];
 
 /**
@@ -219,7 +176,6 @@ module.exports.authAdminApiUpload = [
   shared.middleware.urlRedirects.adminSSLAndHostRedirect,
   shared.middleware.prettyUrls,
   tokenPermissionCheck,
-  refuseAppEarly,
 ];
 
 /**
@@ -258,5 +214,3 @@ module.exports.publicAdminApi = [
   shared.middleware.prettyUrls,
   tokenPermissionCheck,
 ];
-
-module.exports.routeHandlers = routeHandlers;

@@ -4,7 +4,6 @@ const permissions = require('../../../auth/permissions');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const { capabilityKey } = require('../../../auth/policy/capabilities');
-const { scopeRefusal } = require('../../../auth/policy/authorize');
 const { appNotAllowed } = require('../../../auth/policy/app-refusals');
 
 const messages = {
@@ -161,41 +160,6 @@ module.exports = {
       return;
     }
     throw appNotAllowed();
-  },
-
-  /**
-   * @description Refuses an app, ahead of the route's other middleware, on a method whose
-   * permission stage would refuse it whatever the request: one it may not call unchecked, or one
-   * whose standard check needs a scope the app wasn't approved for. Rate limits and uploads on
-   * the route then never act for a request that can't succeed. Its code is the one the stage
-   * would give; its message may not be, as the stage words some refusals itself. The role and
-   * row checks still run in the stage. A controller outside the pipeline has no permission stage
-   * and no name the allowlist could hold, so it refuses apps.
-   *
-   * @param {import('@tryghost/api-framework').RoutedMethod} routed
-   * @param {Object} principal - The request's principal
-   */
-  async refuseAppEarly(routed, principal) {
-    if (principal?.kind !== 'app') {
-      return;
-    }
-    if (!routed.docName || !routed.method) {
-      throw appNotAllowed();
-    }
-    const { permissions: own, docName, method } = routed;
-    // A method with no permissions of its own is written as a single function, which checks none
-    if (own === undefined || own === false || typeof own === 'function') {
-      return module.exports.handleUnchecked(
-        { docName, method },
-        { options: { context: { principal } } },
-      );
-    }
-    const config = Object.assign({ docName, method }, typeof own === 'object' ? own : {});
-    // A route with a finer scope needs two scopes. The refusal names the one the app lacks.
-    const refusal = scopeRefusal(principal, permissionKey(config), config.finerScope);
-    if (refusal) {
-      throw refusal;
-    }
   },
 
   APP_UNCHECKED_ALLOWLIST,

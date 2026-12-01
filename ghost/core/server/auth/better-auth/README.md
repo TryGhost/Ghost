@@ -328,9 +328,7 @@ flowchart TD
     SCOPE -- no --> R403
     SCOPE -- yes --> BLOCK{"On the staff token<br/>blocklist?"}
     BLOCK -- yes --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
-    BLOCK -- no --> EARLY{"refuseAppEarly:<br/>is the route's method in the pipeline,<br/>and could its permission check<br/>ever allow this app?"}
-    EARLY -- no --> R403
-    EARLY -- yes --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
+    BLOCK -- no --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
     ROUTE --> PIPE{"API pipeline permission stage:<br/>standard check, capped by<br/>the scopes and the user's role"}
     PIPE -- refused --> R403
     PIPE -- allowed --> OK["The controller runs<br/>as the app, for the user"]
@@ -339,17 +337,14 @@ flowchart TD
 ### How Ghost limits what an app can call
 
 An app's token carries the scopes an Administrator approved. Ghost checks an
-app's request three times:
+app's request twice:
 
 1. **Before any route runs** (`gateAppRequests` in
    `web/api/endpoints/admin/gate-app-requests.ts`). Ghost refuses a route that
    isn't listed for apps in the app contracts' `APP_ROUTES` or
    `UNSCOPED_APP_ROUTES`, and a route listed under a scope the app wasn't
    approved for.
-2. **Before the route's middleware runs** (`refuseAppEarly`). A call the app
-   could never be allowed is refused here, so it doesn't use up the staff
-   user's rate limits or start an upload.
-3. **In the API pipeline's permission check.** The app needs the scope for the
+2. **In the API pipeline's permission check.** The app needs the scope for the
    permission the route checks, and the staff user's role has to allow it too.
 
 Ghost refuses an app with one of two codes:
@@ -391,7 +386,7 @@ token, as only Better Auth issues app tokens.
 | `AppSessionTokens`          | `services/app-installations/session-tokens.ts` | Issues and renews an app session's token, and keeps clients in step |
 | `StaffSession`              | `services/app-installations/staff-session.ts`  | The staff user and staff session an app session's tokens are for    |
 | `AppSessionToken`           | `services/app-installations/serializers.ts`    | What Admin gets: `access_token` and `expires_in`                    |
-| `RoutedMethod`              | `@tryghost/api-framework`                      | The controller method a route runs, which `refuseAppEarly` checks   |
+| `RoutedMethod`              | `@tryghost/api-framework`                      | The controller method a route runs, which Ghost's tests read        |
 | `AppTokenHolder`            | `clients/admin/src/apps/lib/app-token.ts`      | Admin's holder of an app session's token, which renews it           |
 
 ### Details
@@ -475,21 +470,8 @@ token, as only Better Auth issues app tokens.
 - A route ending in a controller outside the pipeline, which has no permission
   stage and no name the allowlist could hold, refuses apps (403). That includes
   a route whose `http()` mounts a method the API doesn't have. To let an app
-  call one, run it through `pipeline()` first. A unit test drives the refusal
-  over every route the Admin API mounts, and fails on a route in a mounted
-  router that ends outside the pipeline, which nothing could refuse.
-- The Admin API refuses an app on those methods and routes, and on a method
-  whose standard check needs a scope the app wasn't approved for, before the
-  route's own middleware runs (`refuseAppEarly` in the Admin API's
-  `authAdminApi`). It reads the method from the route's last handler, which
-  `routedMethod` recognises for every handler `http()` returns. A route ending
-  in anything else is a `router.all` that authenticates a router mounted after
-  it; the app goes on, and the mounted route's method decides. A rate limit
-  keyed on the staff user the app acts for, or an upload being parsed and
-  stored, never acts for an app request that can't succeed, so an app can't
-  spend the user's budget. The error is the one the pipeline would give. An
-  app approved for the scope goes on to the route and spends the budget as
-  the user would.
+  call one, run it through `pipeline()` first. A unit test fails if a route
+  listed for apps doesn't check the scope the route is listed under.
 - Reconciling an installation that isn't active (suspension at session
   start, uninstall) disables its client and
   deletes its tokens, and enabling a disabled client again deletes its tokens
