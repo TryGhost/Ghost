@@ -16,12 +16,18 @@ import { LucideIcon } from '@tryghost/shade/utils';
 const DATE_FORMAT = 'YYYY-MM-DD';
 
 interface CommentsRangeDateFieldProps {
+  errorId?: string;
   id: string;
   value: string;
   onChange: (value: string) => void;
 }
 
-export function CommentsRangeDateField({ id, value, onChange }: CommentsRangeDateFieldProps) {
+export function CommentsRangeDateField({
+  errorId,
+  id,
+  value,
+  onChange,
+}: CommentsRangeDateFieldProps) {
   const [draft, setDraft] = useState(value);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarFrom, setCalendarFrom] = useState<'field' | 'button'>('button');
@@ -61,6 +67,8 @@ export function CommentsRangeDateField({ id, value, onChange }: CommentsRangeDat
           </InputGroupAddon>
           <InputGroupInput
             ref={inputRef}
+            aria-describedby={errorId}
+            aria-invalid={errorId ? true : undefined}
             autoComplete="off"
             className="min-w-0"
             id={id}

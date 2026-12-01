@@ -442,6 +442,13 @@ describe('Comments analytics', () => {
     await expect.element(commentsScreen.customDateRangePopover()).toBeVisible();
     await expect.element(commentsScreen.customDateRangeEnd()).toHaveValue('2026-02-30');
     await expect
+      .element(commentsScreen.customDateRangeEnd())
+      .toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(commentsScreen.customDateRangeEnd())
+      .toHaveAccessibleDescription('Enter valid dates as YYYY-MM-DD.');
+    await expect.element(commentsScreen.customDateRangeStart()).not.toHaveAttribute('aria-invalid');
+    await expect
       .element(commentsScreen.customDateRangePopover().getByRole('alert'))
       .toHaveTextContent('Enter valid dates as YYYY-MM-DD.');
     await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();

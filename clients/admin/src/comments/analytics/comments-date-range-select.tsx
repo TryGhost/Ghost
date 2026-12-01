@@ -31,6 +31,21 @@ import { CommentsRangeDateField } from './comments-range-date-field';
 const groupedActionClassName =
   'hover:bg-transparent enabled:active:bg-transparent enabled:active:shadow-none enabled:aria-expanded:bg-transparent enabled:aria-expanded:shadow-none';
 
+function getRangeError(from: string, to: string, today: string) {
+  const invalidFrom = !moment(from, 'YYYY-MM-DD', true).isValid();
+  const invalidTo = !moment(to, 'YYYY-MM-DD', true).isValid();
+  if (invalidFrom || invalidTo) {
+    return { message: 'Enter valid dates as YYYY-MM-DD.', from: invalidFrom, to: invalidTo };
+  }
+  if (from > to) {
+    return { message: 'Start date must be on or before end date.', from: true, to: false };
+  }
+  if (to > today) {
+    return { message: 'End date must be today or earlier.', from: false, to: true };
+  }
+  return { message: 'Choose a shorter date range.', from: true, to: true };
+}
+
 interface CommentsDateRangeSelectProps {
   range: number;
   customRange?: CommentsCustomRange;
@@ -68,8 +83,8 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
   };
   const today = getTodayInTimezone(timezone);
   const parsedRange = parseCommentsCustomRange(from, to, timezone);
-  const invalidRange = Boolean(from && to && !parsedRange);
-  const isDate = (value: string) => moment(value, 'YYYY-MM-DD', true).isValid();
+  const rangeError = from && to && !parsedRange ? getRangeError(from, to, today) : undefined;
+  const errorId = `${id}-error`;
 
   useEffect(() => {
     if (!customRange && focusPresetsAfterClear.current) {
@@ -233,21 +248,25 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
           <Stack gap="md">
             <Stack gap="xs">
               <Label htmlFor={`${id}-from`}>Start date</Label>
-              <CommentsRangeDateField id={`${id}-from`} value={from} onChange={setFrom} />
+              <CommentsRangeDateField
+                errorId={rangeError?.from ? errorId : undefined}
+                id={`${id}-from`}
+                value={from}
+                onChange={setFrom}
+              />
             </Stack>
             <Stack gap="xs">
               <Label htmlFor={`${id}-to`}>End date</Label>
-              <CommentsRangeDateField id={`${id}-to`} value={to} onChange={setTo} />
+              <CommentsRangeDateField
+                errorId={rangeError?.to ? errorId : undefined}
+                id={`${id}-to`}
+                value={to}
+                onChange={setTo}
+              />
             </Stack>
-            {invalidRange && (
-              <Text role="alert" size="sm" tone="secondary">
-                {!isDate(from) || !isDate(to)
-                  ? 'Enter valid dates as YYYY-MM-DD.'
-                  : from > to
-                    ? 'Start date must be on or before end date.'
-                    : to > today
-                      ? 'End date must be today or earlier.'
-                      : 'Choose a shorter date range.'}
+            {rangeError && (
+              <Text id={errorId} role="alert" size="sm" tone="secondary">
+                {rangeError.message}
               </Text>
             )}
             <Inline gap="sm" justify="end">
