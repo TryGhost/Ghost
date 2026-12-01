@@ -199,7 +199,6 @@ describe('Migration tools export', () => {
     await section.getByRole('button', { name: 'All data' }).click();
 
     const dialog = page.getByRole('dialog');
-    // The owner is the one who receives the email
     await expect
       .element(dialog.getByText('emailed to you as a download link', { exact: false }))
       .toBeVisible();
@@ -228,7 +227,10 @@ describe('Migration tools export', () => {
     expect(download.lastRequest).toBeUndefined();
   });
 
-  it('tells an administrator that the export is emailed to the site owner', async () => {
+  // The export email goes to whoever requested it while they are still an
+  // active Owner or Administrator (Daisy's `send-export-ready-email.js`), so
+  // an administrator is told it comes to them, never to the site owner.
+  it('tells an administrator that the export is emailed to them', async () => {
     fakeSettingsScreens();
     const exportsApi = fakeAdminEndpoint('POST', '/exports/', {}, { status: 202 });
     await renderWithExportHost({ as: 'Administrator' });
@@ -238,23 +240,17 @@ describe('Migration tools export', () => {
 
     const dialog = page.getByRole('dialog');
     await expect
-      .element(dialog.getByText('emailed to the site owner as a download link', { exact: false }))
+      .element(dialog.getByText('emailed to you as a download link', { exact: false }))
       .toBeVisible();
-    await expect
-      .element(dialog.getByText('emailed to you', { exact: false }))
-      .not.toBeInTheDocument();
+    await expect.element(dialog.getByText('site owner', { exact: false })).not.toBeInTheDocument();
 
     await dialog.getByText('Media files', { exact: true }).click();
-    await dialog.getByRole('button', { name: 'Email export to site owner' }).click();
+    await dialog.getByRole('button', { name: 'Email me the export' }).click();
 
     await expect
-      .element(
-        dialog.getByText('will be emailed to the site owner once the export', { exact: false }),
-      )
+      .element(dialog.getByText('will be emailed to you once the export', { exact: false }))
       .toBeVisible();
-    await expect
-      .element(dialog.getByText('emailed to you', { exact: false }))
-      .not.toBeInTheDocument();
+    await expect.element(dialog.getByText('site owner', { exact: false })).not.toBeInTheDocument();
     expect(exportsApi.lastRequest?.body).toMatchObject({ components: { media: true } });
   });
 
