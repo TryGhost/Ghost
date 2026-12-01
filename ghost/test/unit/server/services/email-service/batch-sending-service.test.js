@@ -716,6 +716,45 @@ describe('Batch Sending Service', function () {
       const insertedRecipients = calls.flatMap((call) => call.args[0]);
       assert.equal(insertedRecipients.length, 1);
     });
+
+    it("does not log a skipped member's email address", async function () {
+      const warnLog = sinon.stub(logging, 'warn');
+      const service = new BatchSendingService({
+        models: { EmailBatch: createModelClass({}) },
+        db: createDb({}),
+      });
+      const email = createModel({
+        status: 'submitting',
+        newsletter: createModel({}),
+        post: createModel({}),
+      });
+      const memberWithoutUuid = createModel({ email: 'skipped@example.com' }).toJSON();
+
+      await service.createBatch(email, null, [memberWithoutUuid], {});
+
+      sinon.assert.calledOnce(warnLog);
+      const message = warnLog.firstCall.args[0];
+      assert.ok(message.includes(memberWithoutUuid.id));
+      assert.ok(!message.includes('skipped@example.com'));
+    });
+
+    it('names the fields a skipped member is missing', async function () {
+      const warnLog = sinon.stub(logging, 'warn');
+      const service = new BatchSendingService({
+        models: { EmailBatch: createModelClass({}) },
+        db: createDb({}),
+      });
+      const email = createModel({
+        status: 'submitting',
+        newsletter: createModel({}),
+        post: createModel({}),
+      });
+
+      await service.createBatch(email, null, [createModel({}).toJSON()], {});
+
+      sinon.assert.calledOnce(warnLog);
+      assert.ok(warnLog.firstCall.args[0].includes('missing: uuid, email'));
+    });
   });
 
   describe('getBatches', function () {

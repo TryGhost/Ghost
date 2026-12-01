@@ -455,7 +455,6 @@ class MemberWelcomeEmailService {
       });
     }
 
-    const name = member?.name ? `${member.name} at ` : '';
     this.#logging.info(
       {
         system: {
@@ -465,7 +464,7 @@ class MemberWelcomeEmailService {
               : 'member_welcome_email.sending',
         },
       },
-      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending ${emailType} email to ${name}${member.email}`,
+      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending ${emailType} email to member ${member.uuid}`,
     );
 
     const rendered = await this.#renderer.render({

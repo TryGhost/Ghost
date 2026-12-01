@@ -1205,9 +1205,10 @@ class BatchSendingService {
     // Keep this safety net for all callers; accounted omissions are caught by
     // #verifyBatchRecipientCounts against the original snapshot size.
     members.forEach((memberRow) => {
-      if (missingRecipientFields(memberRow).length > 0) {
+      const missing = missingRecipientFields(memberRow);
+      if (missing.length > 0) {
         logging.warn(
-          `Member row not included as email recipient due to missing data - id: ${memberRow.id}, uuid: ${memberRow.uuid}, email: ${memberRow.email}`,
+          `Member row not included as email recipient due to missing data - id: ${memberRow.id}, uuid: ${memberRow.uuid}, missing: ${missing.join(', ')}`,
         );
         return;
       }
