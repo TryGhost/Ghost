@@ -71,14 +71,16 @@ describe('Deleting automation trigger labels', function () {
   async function configure({
     id,
     status,
+    labelId: triggerLabelId,
   }: {
     id: string;
     status: 'active' | 'inactive' | 'archived';
+    labelId: string;
   }) {
     await db('automations').where('id', id).update({ status });
     await db('automation_trigger_rules').where('automation_id', id).update({
       trigger_type: 'label_added',
-      label_id: labelId,
+      label_id: triggerLabelId,
       scope: null,
       product_id: null,
       direction: null,
@@ -103,7 +105,13 @@ describe('Deleting automation trigger labels', function () {
       .body({ automations: [{ status: 'active', actions, edges }] });
   }
 
-  function queryAttempt(predicate: (query: { sql: string; bindings?: unknown[] }) => boolean) {
+  function queryAttempt({
+    request,
+    predicate,
+  }: {
+    request: PromiseLike<unknown>;
+    predicate: (query: { sql: string; bindings?: unknown[] }) => boolean;
+  }) {
     const pending = Promise.withResolvers<void>();
     const timeout = setTimeout(
       () => pending.reject(new Error('Expected locking query was not attempted')),
@@ -115,10 +123,14 @@ describe('Deleting automation trigger labels', function () {
       }
     };
     db.on('query', listener);
-    return pending.promise.finally(() => {
-      clearTimeout(timeout);
-      db.removeListener('query', listener);
-    });
+    const response = Promise.resolve(request);
+    const attempted = Promise.race([pending.promise, response.then(() => pending.promise)]).finally(
+      () => {
+        clearTimeout(timeout);
+        db.removeListener('query', listener);
+      },
+    );
+    return { response, attempted };
   }
 
   async function settleTransaction({
@@ -131,13 +143,13 @@ describe('Deleting automation trigger labels', function () {
     if (!transaction.isCompleted()) {
       await transaction.rollback();
     }
-    await Promise.all(pending);
+    await Promise.allSettled(pending);
   }
 
   it('clears references from inactive and archived automations', async function () {
     const before = await Promise.all([
-      configure({ id: automationIds[0], status: 'inactive' }),
-      configure({ id: automationIds[1], status: 'archived' }),
+      configure({ id: automationIds[0], status: 'inactive', labelId }),
+      configure({ id: automationIds[1], status: 'archived', labelId }),
     ]);
     await agent.delete(`labels/${labelId}`).expectStatus(204);
     assert.equal(await db('labels').where('id', labelId).first(), undefined);
@@ -162,8 +174,8 @@ describe('Deleting automation trigger labels', function () {
   });
 
   it('rejects deletion when an active automation uses the label', async function () {
-    await configure({ id: automationIds[0], status: 'active' });
-    await configure({ id: automationIds[1], status: 'inactive' });
+    await configure({ id: automationIds[0], status: 'active', labelId });
+    await configure({ id: automationIds[1], status: 'inactive', labelId });
     const before = await state();
     const { body } = await agent.delete(`labels/${labelId}`).expectStatus(422);
     assert.equal(body.errors[0].code, 'LABEL_IN_ACTIVE_AUTOMATION');
@@ -171,9 +183,14 @@ describe('Deleting automation trigger labels', function () {
   });
 
   it('requires a replacement label before publishing', async function () {
-    const original = await configure({ id: automationIds[0], status: 'inactive' });
-    const unrelated = await read(automationIds[1]);
+    const original = await configure({ id: automationIds[0], status: 'inactive', labelId });
+    const unrelated = await configure({
+      id: automationIds[1],
+      status: 'inactive',
+      labelId: replacementId,
+    });
     await agent.delete(`labels/${labelId}`).expectStatus(204);
+    assert.deepEqual(await read(unrelated.id), unrelated);
     const deleted = await read(original.id);
     await activation(deleted).expectStatus(422);
     await agent
@@ -209,15 +226,27 @@ describe('Deleting automation trigger labels', function () {
     assert.equal(body.automations[0].trigger_rules[0].label_id, replacementId);
     assert.deepEqual(body.automations[0].actions, original.actions);
     assert.deepEqual(body.automations[0].edges, original.edges);
-    assert.deepEqual(await read(unrelated.id), unrelated);
   });
 
   it('rolls back label deletion with the caller transaction', async function () {
-    await configure({ id: automationIds[0], status: 'inactive' });
+    await configure({ id: automationIds[0], status: 'inactive', labelId });
     const before = await state();
     await assert.rejects(
       models.Base.transaction(async (transacting: Knex.Transaction) => {
         await models.Label.destroy({ id: labelId, transacting, context: { internal: true } });
+        assert.equal(await transacting('labels').where('id', labelId).first(), undefined);
+        assert.equal(
+          await transacting('members_labels').where('label_id', labelId).first(),
+          undefined,
+        );
+        assert.equal(
+          (
+            await transacting('automation_trigger_rules')
+              .where('automation_id', automationIds[0])
+              .first()
+          ).label_id,
+          null,
+        );
         throw new Error('Roll back deletion');
       }),
       /Roll back deletion/,
@@ -226,7 +255,7 @@ describe('Deleting automation trigger labels', function () {
   });
 
   it('rejects activation after label deletion', async function () {
-    const original = await configure({ id: automationIds[0], status: 'inactive' });
+    const original = await configure({ id: automationIds[0], status: 'inactive', labelId });
     const deletion = await db.transaction();
     let publish: Promise<unknown> | undefined;
     try {
@@ -236,14 +265,15 @@ describe('Deleting automation trigger labels', function () {
         context: { internal: true },
       });
       // Watch only the activation, after the deletion has acquired its lock.
-      const waiting = queryAttempt(
-        ({ sql, bindings }) =>
+      const activationAttempt = queryAttempt({
+        request: activation(original).expectStatus(422),
+        predicate: ({ sql, bindings }) =>
           sql.includes('from `settings`') &&
           sql.includes('for update') &&
           !!bindings?.includes('site_uuid'),
-      );
-      publish = Promise.resolve(activation(original).expectStatus(422));
-      await waiting;
+      });
+      publish = activationAttempt.response;
+      await activationAttempt.attempted;
       await deletion.commit();
       await publish;
       const saved = await read(original.id);
@@ -256,29 +286,31 @@ describe('Deleting automation trigger labels', function () {
   });
 
   it('rejects label deletion after activation', async function () {
-    const original = await configure({ id: automationIds[0], status: 'inactive' });
+    const original = await configure({ id: automationIds[0], status: 'inactive', labelId });
     const before = await state();
     const blocker = await db.transaction();
-    await blocker('labels').where('id', labelId).forUpdate().first();
-    const labelAttempt = queryAttempt(
-      ({ sql, bindings }) =>
-        sql.includes('from `labels`') &&
-        sql.includes('for update') &&
-        !!bindings?.includes(labelId),
-    );
     let publish: Promise<unknown> | undefined;
     let remove: Promise<unknown> | undefined;
     try {
-      publish = Promise.resolve(activation(original).expectStatus(200));
-      await labelAttempt;
-      const automationLockAttempt = queryAttempt(
-        ({ sql, bindings }) =>
+      await blocker('labels').where('id', labelId).forUpdate().first();
+      const activationAttempt = queryAttempt({
+        request: activation(original).expectStatus(200),
+        predicate: ({ sql, bindings }) =>
+          sql.includes('from `labels`') &&
+          sql.includes('for update') &&
+          !!bindings?.includes(labelId),
+      });
+      publish = activationAttempt.response;
+      await activationAttempt.attempted;
+      const deletionAttempt = queryAttempt({
+        request: agent.delete(`labels/${labelId}`).expectStatus(422),
+        predicate: ({ sql, bindings }) =>
           sql.includes('from `settings`') &&
           sql.includes('for update') &&
           !!bindings?.includes('site_uuid'),
-      );
-      remove = Promise.resolve(agent.delete(`labels/${labelId}`).expectStatus(422));
-      await automationLockAttempt;
+      });
+      remove = deletionAttempt.response;
+      await deletionAttempt.attempted;
       await blocker.commit();
       await Promise.all([publish, remove]);
       assert.equal((await read(original.id)).status, 'active');

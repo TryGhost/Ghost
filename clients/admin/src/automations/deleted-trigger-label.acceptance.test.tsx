@@ -83,5 +83,6 @@ describe('Deleted automation trigger label', () => {
     await expect.poll(() => update.requests.length).toBe(2);
     await expect.element(button('Published')).toBeVisible();
     expect(saved.status).toBe('active');
+    expect(saved.trigger_rules[0].label_id).toBe(replacement.id);
   });
 });
