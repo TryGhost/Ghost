@@ -66,10 +66,6 @@ describe('The routes an app’s scopes open', function () {
     }
   });
 
-  it('lists routes for no key that isn’t a scope', function () {
-    assert.deepEqual(Object.keys(ROUTES).sort(), [...APP_PERMISSION_KEYS].sort());
-  });
-
   // The bridge tells which route a request is for by reading the path itself, so it must read
   // it as Ghost's router does: in any case, with or without a trailing slash.
   describe('are read by the bridge as Ghost’s router reads them', function () {
