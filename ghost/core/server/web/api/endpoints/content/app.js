@@ -1,5 +1,4 @@
 const debug = require('@tryghost/debug')('web:api:endpoints:content:app');
-const { json } = require('express');
 const { parseQueryBooleans } = require('../../middleware/parse-query-booleans');
 const express = require('../../../../../shared/express');
 const sentry = require('../../../../../shared/sentry');
@@ -19,7 +18,7 @@ module.exports = function setupApiApp() {
 
   // @NOTE: req.body is undefined if we don't use this parser, this can trouble if components rely on req.body being present
   // Every route is a GET, so a small limit is ample
-  apiApp.use(json({ limit: '100kb' }));
+  apiApp.use(shared.middleware.parseJsonBody({ limit: '100kb' }));
 
   // Query parsing
   apiApp.use(parseQueryBooleans);

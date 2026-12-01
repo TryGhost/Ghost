@@ -1,6 +1,6 @@
 const express = require('../../../../shared/express');
-const { json } = require('express');
 const config = require('../../../../shared/config');
+const shared = require('../../shared');
 const { http } = require('@tryghost/api-framework');
 const api = require('../../../api').endpoints;
 const middleware = require('../../../services/members/middleware');
@@ -43,7 +43,7 @@ module.exports = function accountRoutes() {
 
   router.put(
     '/',
-    json({ limit: '100kb' }),
+    shared.middleware.parseJsonBody({ limit: '100kb' }),
     middleware.rejectWhenAnonymous,
     http(api.membersAccount.update),
   );

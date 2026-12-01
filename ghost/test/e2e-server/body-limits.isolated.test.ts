@@ -1,3 +1,4 @@
+import path from 'node:path';
 import request from 'supertest';
 
 const { startGhost, fixtureManager, resetRateLimits } = require('../utils/e2e-framework');
@@ -90,19 +91,19 @@ describe('Request body size limits', function () {
       await agent.post(`${ADMIN_API}/posts/`).set('Origin', origin).send(largePost()).expect(201);
     });
 
-    it('ignores a form-encoded sign-in', async function () {
+    it('refuses a form-encoded sign-in', async function () {
       const response = await request(app)
         .post(`${ADMIN_API}/session/`)
         .set('Origin', origin)
         .type('form')
         .send({ username: owner.email, password: owner.password });
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(415);
       expect(response.headers['set-cookie']).toBeUndefined();
     });
 
     // A clickjacked form can only send form encodings, never JSON
-    it('ignores a form-encoded body once authenticated', async function () {
+    it('refuses a form-encoded body once authenticated', async function () {
       const agent = request.agent(app);
       await agent
         .post(`${ADMIN_API}/session/`)
@@ -115,7 +116,7 @@ describe('Request body size limits', function () {
         .set('Origin', origin)
         .type('form')
         .send('notifications[0][type]=info&notifications[0][message]=From a form')
-        .expect(400);
+        .expect(415);
 
       const { body } = await agent
         .get(`${ADMIN_API}/notifications/`)
@@ -125,6 +126,58 @@ describe('Request body size limits', function () {
         'From a form',
       );
     });
+
+    it('refuses a JSON string sent as text', async function () {
+      await request(app)
+        .post(`${ADMIN_API}/session/`)
+        .set('Origin', origin)
+        .set('Content-Type', 'text/plain')
+        .send(JSON.stringify({ username: owner.email, password: owner.password }))
+        .expect(415);
+    });
+
+    describe('upload routes', function () {
+      const logo = path.join(__dirname, '../utils/fixtures/images/ghost-logo.png');
+      let agent: ReturnType<typeof request.agent>;
+
+      beforeAll(async function () {
+        agent = request.agent(app);
+        await agent
+          .post(`${ADMIN_API}/session/`)
+          .set('Origin', origin)
+          .send({ username: owner.email, password: owner.password })
+          .expect(201);
+      });
+
+      it('accepts a multipart upload', async function () {
+        await agent
+          .post(`${ADMIN_API}/images/upload/`)
+          .set('Origin', origin)
+          .attach('file', logo)
+          .expect(201);
+      });
+
+      it('refuses a JSON body', async function () {
+        await agent
+          .post(`${ADMIN_API}/images/upload/`)
+          .set('Origin', origin)
+          .send({ file: 'not a file' })
+          .expect(415);
+      });
+
+      // No content to refuse, so upload validation reports the missing file
+      it('leaves an empty upload to validation', async function () {
+        await agent.post(`${ADMIN_API}/images/upload/`).set('Origin', origin).expect(422);
+      });
+
+      it('refuses a multipart body on a JSON route', async function () {
+        await agent
+          .post(`${ADMIN_API}/tags/`)
+          .set('Origin', origin)
+          .field('name', 'From multipart')
+          .expect(415);
+      });
+    });
   });
 
   describe('Members API', function () {
@@ -133,6 +186,14 @@ describe('Request body size limits', function () {
         .post('/members/api/feedback/')
         .send({ feedback: [{ post_id: '1', score: 1, padding: padding(200 * 1024) }] })
         .expect(413);
+    });
+
+    it('refuses a body that is not JSON', async function () {
+      await request(app)
+        .post('/members/api/send-magic-link/')
+        .set('Content-Type', 'text/plain')
+        .send(JSON.stringify({ email: 'member@example.com' }))
+        .expect(415);
     });
   });
 });
