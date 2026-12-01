@@ -10,6 +10,7 @@ import type {
   AutomatedEmailRecipientTrackingData,
   EmailRecipientToInsert,
   LockedRunStep,
+  RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
   TrackEmailClickedOptions,
@@ -21,18 +22,6 @@ import { getReadyAtForAction } from './util/get-ready-at-for-action';
 type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
-
-type RecordEmailSentOptions = Readonly<{
-  automationActionRevisionId: string;
-  automationRunStepId: string;
-  mailgunMessageId?: string;
-  memberEmail: string;
-  memberId: string;
-  memberName: string | null;
-  memberUuid: string;
-  trackClicks: boolean;
-  trackOpens: boolean;
-}>;
 
 const hashEnrollment = (
   enrollment: Readonly<Pick<RunToInsert, 'automation_id' | 'member_id'>>,
