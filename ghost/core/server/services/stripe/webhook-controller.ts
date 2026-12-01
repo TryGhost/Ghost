@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
 import type { StripeTracking, WebhookAttempt } from './tracking';
-import { FAILURE_CODES } from './failures';
+import { classifyFailure, FAILURE_CODES, type Failure } from './failures';
 import {
   answeringStripeRefusals,
   type RetriedReason,
@@ -30,7 +30,7 @@ export interface WebhookControllerDeps {
   };
   commands: WebhookCommands;
   tracking: Pick<StripeTracking, 'webhook'>;
-  sentry: { captureException(err: unknown): unknown };
+  sentry: { captureException(err: unknown, context: { tags: Failure }): unknown };
 }
 
 /** The command that handles each kind of webhook event, which takes the kind's input. */
@@ -193,11 +193,10 @@ export class WebhookController {
     } catch (thrown) {
       // The span has already recorded the failure and logged the error. The webhook reports its
       // refusals as outcomes, so only an error Ghost didn't expect gets here, and every one is
-      // passed to Sentry, whose setup in Ghost drops Ghost's own errors with any status but 500.
-      // It's passed on and answered as the error Ghost reads from what was thrown (see
-      // `firstError`).
+      // passed to Sentry. It's passed on and answered as the error Ghost reads from what was
+      // thrown (see `firstError`).
       const err = firstError(thrown);
-      this.#deps.sentry.captureException(err);
+      this.#deps.sentry.captureException(err, { tags: classifyFailure(err) });
       res.writeHead(statusOfFailure(err));
       res.end();
     }
