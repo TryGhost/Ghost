@@ -18,9 +18,12 @@ const controller = {
         },
       },
     },
+    // One post's feedback. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
+      identifier: (frame) => frame.data.id,
     },
     query(frame) {
       return feedbackService.service.controller.browse(frame);

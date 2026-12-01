@@ -73,6 +73,8 @@ const GRANTS: [string, string, string[]][] = [
     'post',
     ['Administrator', 'Editor', 'Admin Integration', 'Scheduler Integration', 'Super Editor'],
   ],
+  // The site-wide stats, which every staff role reads and no integration role is given
+  ['browse', 'stat', ['Administrator', 'Editor', 'Author', 'Contributor', 'Super Editor']],
   ['flush_reminders', 'gift', ['Scheduler Integration']],
   ['flush_deliveries', 'gift', ['Scheduler Integration']],
   ['manage', 'gift_link', ['Administrator', 'Editor', 'Admin Integration', 'Super Editor']],
@@ -332,9 +334,9 @@ const holders = (actionType: string, objectType: string) =>
 
 describe('Permissions', function () {
   describe('role grants', function () {
-    it('defines 154 permissions', function () {
+    it('defines 155 permissions', function () {
       // If you have to change this number, add the relevant rows to GRANTS.
-      assert.equal(allPermissionKeys.length, 154);
+      assert.equal(allPermissionKeys.length, 155);
     });
 
     it('lists every permission exactly once in GRANTS', function () {

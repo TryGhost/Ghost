@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { authorize } from '../../../../../core/server/auth/policy/authorize';
 import { capabilities } from '../../../../../core/server/auth/policy/capabilities';
 import { rowRules } from '../../../../../core/server/auth/policy/rules';
-import { scopesAllow } from '../../../../../core/server/auth/policy/scopes';
+import {
+  FINER_SCOPES,
+  missingScope,
+  scopesNeeded,
+} from '../../../../../core/server/auth/policy/scopes';
+import { permissions as permissionData } from '../../../../../core/server/auth/permissions/permissions-data';
 import type { Principal } from '../../../../../core/server/auth/principal';
 
 const roleViews = (roles: string[]) => roles.map((name) => ({ id: `role-${name}`, name }));
@@ -106,10 +111,17 @@ describe('Authorization policy', function () {
       );
     });
 
+    it('expands a wildcard scope to the finer scopes of its type too', function () {
+      const { scopes } = capabilities(integration(null, ['post:*']));
+      for (const key of FINER_SCOPES) {
+        assert(scopes !== 'unlimited' && scopes.has(key), key);
+      }
+    });
+
     it('gives a whole wildcard only; extra fields grant nothing', function () {
       const { scopes } = capabilities(integration(null, ['post:*:extra', 'post:edit:extra']));
       assert.deepEqual(scopes, new Set(['post:*:extra', 'post:edit:extra']));
-      assert.equal(scopesAllow(scopes, 'post:edit'), false);
+      assert.equal(missingScope(scopes, ['post:edit']), 'post:edit');
     });
 
     it('allows an app nothing when its scopes are missing', function () {
@@ -131,12 +143,49 @@ describe('Authorization policy', function () {
 
   describe('scopes', function () {
     it('allows everything when unlimited', function () {
-      assert.equal(scopesAllow('unlimited', 'db:delete_all_content'), true);
+      assert.equal(missingScope('unlimited', ['db:delete_all_content']), undefined);
     });
 
     it('allows only listed keys when scoped', function () {
-      assert.equal(scopesAllow(new Set(['post:read']), 'post:read'), true);
-      assert.equal(scopesAllow(new Set(['post:read']), 'post:edit'), false);
+      assert.equal(missingScope(new Set(['post:read']), ['post:read']), undefined);
+      assert.equal(missingScope(new Set(['post:read']), ['post:edit']), 'post:edit');
+    });
+
+    it('has no finer scope that is a permission, as roles hold none', function () {
+      for (const finer of FINER_SCOPES) {
+        const [objectType, action] = finer.split(':') as [string, string];
+        const actions: readonly string[] = Object.hasOwn(permissionData, objectType)
+          ? permissionData[objectType as keyof typeof permissionData]
+          : [];
+        assert.ok(!actions.includes(action), finer);
+      }
+    });
+
+    it('needs the finer scope a route names before the action’s own key', function () {
+      assert.deepEqual(scopesNeeded('post:read'), ['post:read']);
+      assert.deepEqual(scopesNeeded('post:read', 'post:read_stats'), [
+        'post:read_stats',
+        'post:read',
+      ]);
+      // A finer scope has no base of its own: each route names the permission it goes with
+      assert.deepEqual(scopesNeeded('post:browse', 'post:read_stats'), [
+        'post:read_stats',
+        'post:browse',
+      ]);
+      assert.throws(() => scopesNeeded('post:read', 'post:read_stat'), {
+        errorType: 'IncorrectUsageError',
+      });
+    });
+
+    it('names the first key the scopes lack', function () {
+      const needed = scopesNeeded('post:read', 'post:read_stats');
+      assert.equal(missingScope('unlimited', needed), undefined);
+      assert.equal(missingScope(new Set(['post:read', 'post:read_stats']), needed), undefined);
+      assert.equal(missingScope(new Set(['post:read']), needed), 'post:read_stats');
+      assert.equal(missingScope(new Set(['post:read_stats']), needed), 'post:read');
+      assert.equal(missingScope(new Set([]), needed), 'post:read_stats');
+      // A finer scope adds nothing to the permission it goes with
+      assert.equal(missingScope(new Set(['post:read_stats']), ['post:browse']), 'post:browse');
     });
   });
 
@@ -170,6 +219,63 @@ describe('Authorization policy', function () {
     it('refuses a principal of a kind it does not know', async function () {
       const unknown = { kind: 'service', user: userView(['Owner']) } as unknown as Principal;
       await assert.rejects(authorize(unknown, 'browse', 'post'), noPermission);
+    });
+
+    it('decides a route that names a finer scope by its permission for a principal with no scopes', async function () {
+      // Roles hold no finer scope; whoever holds the route's permission takes the action
+      const stats = { finerScope: 'post:read_stats' };
+      assert.deepEqual(await authorize(user(['Contributor']), 'read', 'post', stats), {});
+      assert.deepEqual(
+        await authorize(integration('DB Backup Integration'), 'browse', 'post', {
+          finerScope: 'post:export',
+        }),
+        {},
+      );
+      assert.deepEqual(
+        await authorize(user(['Editor']), 'destroy', 'post', { finerScope: 'post:bulk_destroy' }),
+        {},
+      );
+      await assert.rejects(
+        authorize(integration('Scheduler Integration'), 'browse', 'post', stats),
+        noPermission,
+      );
+    });
+
+    it('needs the finer scope and the route’s permission from a scoped principal', async function () {
+      const owner = (scopes: string[]) => appPrincipal(['Owner'], scopes);
+      const stats = { finerScope: 'post:read_stats' };
+      assert.deepEqual(
+        await authorize(owner(['post:read', 'post:read_stats']), 'read', 'post', stats),
+        {},
+      );
+      assert.deepEqual(
+        await authorize(owner(['post:browse', 'post:read_stats']), 'browse', 'post', stats),
+        {},
+      );
+      // A permission the route doesn't check doesn't count
+      await assert.rejects(
+        authorize(owner(['post:browse', 'post:read_stats']), 'read', 'post', stats),
+        noPermission,
+      );
+      await assert.rejects(authorize(owner(['post:read']), 'read', 'post', stats), noPermission);
+      await assert.rejects(
+        authorize(owner(['post:read_stats']), 'read', 'post', stats),
+        noPermission,
+      );
+      await assert.rejects(
+        authorize(owner(['post:destroy']), 'destroy', 'post', { finerScope: 'post:bulk_destroy' }),
+        noPermission,
+      );
+      // With no user, an app is granted its scopes, so it needs the permission there too
+      assert.deepEqual(
+        await authorize(
+          appPrincipal(null, ['post:read', 'post:read_stats']),
+          'read',
+          'post',
+          stats,
+        ),
+        {},
+      );
     });
 
     it('has no row rules yet', function () {

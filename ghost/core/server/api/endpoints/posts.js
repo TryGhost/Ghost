@@ -101,6 +101,7 @@ const controller = {
     },
     permissions: {
       method: 'browse',
+      finerScope: 'post:export',
     },
     validation: {},
     async query(frame) {
@@ -281,6 +282,7 @@ const controller = {
     options: ['filter'],
     permissions: {
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
       const result = await postsService.bulkDestroy(frame.options);
