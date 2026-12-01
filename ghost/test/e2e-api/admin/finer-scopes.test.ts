@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { generateTestAppKeys } from '../../utils/app-identity';
-import { insertTestInstallation } from '../../utils/app-installations';
+import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
-import { SESSION_COOKIE_NAME } from '../../../core/server/auth/better-auth/create-auth';
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
@@ -60,7 +59,6 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
   let agent: Agent;
   let postId: string;
   const knex = () => models.Base.knex;
-  const auth = () => require('../../../core/server/auth');
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
@@ -88,22 +86,12 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     const keys = await generateTestAppKeys();
     const installationId = await insertTestInstallation(knex(), { scopes, keys });
     const userId = fixtureManager.get('users', 0).id;
-    const setCookies: string[] = await auth().staffSessions.createVerifiedSession(userId);
-    const cookie = setCookies.find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
-    assert.ok(cookie);
-    const value = cookie.split(';')[0].slice(SESSION_COOKIE_NAME.length + 1);
-    const token = decodeURIComponent(value).split('.')[0];
-    const session = await knex()('user_sessions').where({ token }).first();
-    assert.ok(session);
-    await auth().appTokens.reconcileClient({ id: installationId, active: true, scopes });
-    const issued = await auth().appTokens.issue({
+    const { token } = await issueTestAppToken(knex(), {
       installationId,
       userId,
-      sessionId: session.id,
-      scopes,
+      clientScopes: scopes,
     });
-    assert.ok('accessToken' in issued, `refused: ${JSON.stringify(issued)}`);
-    return `Bearer ${issued.accessToken}`;
+    return `Bearer ${token}`;
   }
 
   /** Which groups of routes the app reaches, against which it should. */
