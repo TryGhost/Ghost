@@ -268,8 +268,6 @@ describe('Content Check service root', function () {
 
     assert.doesNotThrow(() => events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE)));
     sinon.assert.calledOnce(send);
-    // Let rejection handlers run without attaching one in the test: Vitest
-    // reports an unhandled rejection if the listener loses its catch.
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
