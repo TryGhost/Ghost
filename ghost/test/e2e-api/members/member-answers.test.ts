@@ -506,15 +506,6 @@ describe('Member answers by port', function () {
       assert.deepEqual(await heldAsStaff(memberId), {});
     });
 
-    it('drops every answer while checkouts ask for nothing, and still changes tier', async function () {
-      mockManager.mockLabsDisabled('stripeCheckoutCollection');
-
-      await changeTier(toTierId, 204, { 'checkout.shipping.name': 'Ada Lovelace' });
-
-      assert.equal(await tierNow(), toTierId);
-      assert.deepEqual(await heldAsStaff(memberId), {});
-    });
-
     it('reports a change of tier as made when its answers fail to save, logging that they were lost', async function () {
       // Nothing a request can do fails the save once the answers are checked, so the member edit
       // that saves them fails here as a database write would.
@@ -553,7 +544,7 @@ describe('Member answers by port', function () {
         expect(tierChanges()).toEqual([
           expect.objectContaining({
             event: expect.objectContaining({ outcome: 'success' }),
-            labels: { answers: 'none' },
+            labels: { answers: 'none', result: 'handled' },
           }),
         ]);
       });
@@ -588,10 +579,56 @@ describe('Member answers by port', function () {
 
         expect(tierChanges()).toMatchObject([
           {
-            event: { outcome: 'failure' },
-            error: { type: 'AnswersRefused' },
-            labels: { answers: 'given', shipping: 'given', phone: 'given' },
+            event: { outcome: 'success' },
+            labels: {
+              answers: 'given',
+              shipping: 'given',
+              phone: 'given',
+              result: 'refused',
+              reason: 'answers_invalid',
+              owner: 'buyer',
+            },
           },
+        ]);
+      });
+
+      it('records a change Stripe refused as the publisher revoked Ghost’s access to their Stripe account', async function () {
+        stripeMocker.failures.push({
+          resource: 'subscriptions',
+          reply: [
+            401,
+            {
+              error: {
+                type: 'invalid_request_error',
+                code: 'platform_api_key_expired',
+                message:
+                  'Expired API Key provided: sk_live_***. Platform access may have been revoked.',
+              },
+            },
+          ],
+        });
+
+        await changeTier(toTierId, 401);
+
+        assert.equal(await tierNow(), fromTierId);
+        expect(tierChanges()).toMatchObject([
+          {
+            event: { outcome: 'success' },
+            labels: { result: 'refused', reason: 'stripe_access_revoked', owner: 'site' },
+          },
+        ]);
+      });
+
+      it('records a change that failed as Stripe was unavailable', async function () {
+        stripeMocker.failures.push({
+          resource: 'subscriptions',
+          reply: [500, { error: { type: 'api_error', message: 'Stripe is down' } }],
+        });
+
+        await changeTier(toTierId, 500);
+
+        expect(tierChanges()).toMatchObject([
+          { event: { outcome: 'failure' }, error: { type: 'StripeAPIError' } },
         ]);
       });
 

@@ -20,6 +20,9 @@ const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
+const { PostsMeta } = require('./posts-meta');
+const { callerTransformerStep, keyWithConditionStep, renameStep } = require('../lib/filters');
+const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -40,7 +43,34 @@ const messages = {
 
 const POST_REVISIONS_COUNT = 25;
 const POST_REVISIONS_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const ALL_STATUSES = ['published', 'draft', 'scheduled', 'sent'];
+
+// `primary_tag` and `primary_author` name the slug of a post's first tag or author, when that tag
+// or author is public.
+const primaryTag = keyWithConditionStep({
+  key: 'primary_tag',
+  replacement: 'tags.slug',
+  condition: 'posts_tags.sort_order:0+tags.visibility:public',
+});
+const primaryAuthor = keyWithConditionStep({
+  key: 'primary_author',
+  replacement: 'authors.slug',
+  condition: 'posts_authors.sort_order:0+authors.visibility:public',
+});
+
+// Posts filter keys that stand for a relation's column, as filterRelations() names them, including
+// each posts_meta column, such as `meta_title`.
+const relationKeys = renameStep({
+  tag: 'tags.slug',
+  tags: 'tags.slug',
+  author: 'authors.slug',
+  authors: 'authors.slug',
+  ...Object.fromEntries(
+    PostsMeta.prototype
+      .orderAttributes()
+      .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id')
+      .map((key) => [key.split('.')[1], key]),
+  ),
+});
 
 let Post;
 
@@ -304,51 +334,6 @@ Post = ghostBookshelf.Model.extend(
           eagerLoad: 'email.open_rate',
         };
       }
-    },
-
-    filterExpansions: function filterExpansions() {
-      const postsMetaKeys = ghostBookshelf
-        .model('PostsMeta')
-        .prototype.orderAttributes()
-        .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id');
-
-      const expansions = [
-        {
-          key: 'primary_tag',
-          replacement: 'tags.slug',
-          expansion: 'posts_tags.sort_order:0+tags.visibility:public',
-        },
-        {
-          key: 'primary_author',
-          replacement: 'authors.slug',
-          expansion: 'posts_authors.sort_order:0+authors.visibility:public',
-        },
-        {
-          key: 'authors',
-          replacement: 'authors.slug',
-        },
-        {
-          key: 'author',
-          replacement: 'authors.slug',
-        },
-        {
-          key: 'tag',
-          replacement: 'tags.slug',
-        },
-        {
-          key: 'tags',
-          replacement: 'tags.slug',
-        },
-      ];
-
-      const postMetaKeyExpansions = postsMetaKeys.map((pmk) => {
-        return {
-          key: pmk.split('.')[1],
-          replacement: pmk,
-        };
-      });
-
-      return expansions.concat(postMetaKeyExpansions);
     },
 
     filterRelations: function filterRelations() {
@@ -1235,40 +1220,29 @@ Post = ghostBookshelf.Model.extend(
 
       return options.context && options.context.public ? 'type:post' : 'type:post+status:published';
     },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: "status" is passed, combine filters
-      if (options.status && options.status !== 'all') {
-        options.status = ALL_STATUSES.includes(options.status) ? options.status : 'published';
-
-        if (!filter) {
-          filter = `status:${options.status}`;
-        } else {
-          filter = `${filter}+status:${options.status}`;
-        }
-      } else if (options.status === 'all') {
-        if (!filter) {
-          filter = `status:[${ALL_STATUSES}]`;
-        } else {
-          filter = `${filter}+status:[${ALL_STATUSES}]`;
-        }
-      }
-
-      delete options.status;
-      return filter;
-    },
   },
   {
+    /**
+     * A posts or pages filter is parsed once and rewritten by these steps, in this order:
+     *
+     * 1. The caller's own rewrite, such as the Content API's check for the fields posts expose,
+     *    which sees the keys not yet renamed.
+     * 2. `primary_tag` and `primary_author`.
+     * 3. The keys that only rename a relation's column, mapped onto the relation keys
+     *    filterRelations() names.
+     *
+     * Then it has the conditions of enforcedFilters() in place of its own on the same keys, and
+     * those of defaultFilters() on keys neither names. Both are merged after the steps, so they
+     * name only keys the query compiles, never a key a step renames.
+     */
+    resolveFilter(options) {
+      return resolveFilterWithSteps(
+        this,
+        [callerTransformerStep(options.mongoTransformer), primaryTag, primaryAuthor, relationKeys],
+        options,
+      );
+    },
+
     getBulkActionExtraContext: function (options) {
       if (options && options.filter && options.filter.includes('type:page')) {
         return {
@@ -1339,7 +1313,7 @@ Post = ghostBookshelf.Model.extend(
       // these are the only options that can be passed to Bookshelf / Knex.
       const validOptions = {
         findOne: ['columns', 'importing', 'withRelated', 'require', 'filter'],
-        findPage: ['status', 'selectRaw'],
+        findPage: ['selectRaw'],
 
         findAll: ['columns', 'filter'],
         destroy: ['destroyAll', 'destroyBy'],

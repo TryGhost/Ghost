@@ -192,8 +192,9 @@ _Avoid_: ack, handshake
 
 **Start**:
 Admin's first call over the bridge. It sends the page the site, the staff
-user's ID and role, the theme, the app session's revision and the app path. Admin
-shows the page once the page has responded.
+user's ID and role, the theme, the app session's revision, the installation's
+approved scopes and the app path. Admin shows the page once the page has
+responded.
 _Avoid_: init, boot, launch
 
 **App session**:
@@ -227,6 +228,9 @@ _Avoid_: route, link, URL
 The bridge's `fetch`, which calls the Admin API on the app's behalf with the
 app user token from its session, acting for the signed-in staff user. It takes
 an Admin API path, never a URL.
+Ghost refuses an app with a 403 and a code of its own: `APP_SCOPE_REQUIRED`
+when the app wasn't approved for a scope the call needs, and `APP_NOT_ALLOWED`
+when no app may call the endpoint whatever its scopes.
 _Avoid_: proxy, API access, app token
 
 **Allowlist**:

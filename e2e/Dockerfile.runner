@@ -20,7 +20,7 @@
 # version bump degrades gracefully until the workflow publishes the new tag.
 
 ARG NODE_VERSION=22.23.5
-FROM node:${NODE_VERSION}-slim
+FROM node:${NODE_VERSION}-trixie-slim
 
 # Must match the pinned @playwright/test version (pnpm-workspace.yaml catalog);
 # the publish workflow passes it as a build-arg.

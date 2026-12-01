@@ -242,7 +242,7 @@ describe('Unit: models/post', function () {
     });
 
     describe('bad behavior', function () {
-      it('generates correct query for - filter: status:[published,draft], limit of: all', function () {
+      it('generates correct query for - filter: status:[published,draft]+status:published, limit of: all', function () {
         const queries = [];
         tracker.install();
 
@@ -252,9 +252,8 @@ describe('Unit: models/post', function () {
         });
 
         return Post.findPage({
-          filter: 'status:[published,draft]',
+          filter: 'status:[published,draft]+status:published',
           limit: 'all',
-          status: 'published',
           where: {
             statements: [
               {
@@ -304,19 +303,6 @@ describe('Unit: models/post', function () {
 
       assertExists(json.post_revisions);
       assertExists(json.lexical);
-    });
-  });
-
-  describe('extraFilters', function () {
-    it('generates correct where statement when filter contains unpermitted values', function () {
-      const options = {
-        filter: 'status:[published,draft]',
-        limit: 'all',
-        status: 'published',
-      };
-
-      const filter = new Post().extraFilters(options);
-      assert.equal(filter, 'status:published');
     });
   });
 

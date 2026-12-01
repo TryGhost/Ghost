@@ -77,7 +77,11 @@ describe('Automation run history from the execution', function () {
       domainEvents: { dispatch: () => {} },
     });
     pollOptions = {
-      automationsApi: { ...repository, recordEmailSent: automationsApi2.recordEmailSent },
+      automationsApi: {
+        ...repository,
+        markStepTerminal: automationsApi2.markStepTerminal,
+        recordEmailSent: automationsApi2.recordEmailSent,
+      },
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
@@ -250,6 +254,7 @@ describe('Automation run history from the execution', function () {
       eventName: 'label_added',
       labelId: label.id,
       memberIds: [member.id],
+      isBulk: false,
     });
     await loadRun();
     const waiting = await readHistory();

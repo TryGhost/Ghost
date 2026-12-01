@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 const DomainEvents = require('@tryghost/domain-events');
@@ -273,19 +274,7 @@ describe('Staff service root', function () {
         customerId: null,
         donor: { name: 'A reader', email: 'reader@example.com' },
         message: null,
-        attribution: {
-          attributionId: null,
-          attributionUrl: null,
-          attributionType: null,
-          referrerSource: null,
-          referrerMedium: null,
-          referrerUrl: null,
-          utmSource: null,
-          utmMedium: null,
-          utmCampaign: null,
-          utmTerm: null,
-          utmContent: null,
-        },
+        attribution: Attribution.parse({}),
       };
       const recordDonation = () => stripe.webhookCommands.donation_checkout(donation);
 

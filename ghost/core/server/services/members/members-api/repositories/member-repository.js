@@ -25,8 +25,7 @@ const {
 } = require('../../../automations/events/start-automations-poll-event');
 const { MEMBER_WELCOME_EMAIL_SLUGS } = require('../../../member-welcome-emails/constants');
 const db = require('../../../../data/db');
-const { truncateCharacters } = require('../../../../lib/truncate-characters');
-const schema = require('../../../../data/schema');
+const { AttributionColumns } = require('../../../../lib/db-types/attribution');
 const labs = require('../../../../../shared/labs');
 const {
   cancellationDates,
@@ -95,37 +94,6 @@ const MEMBER_STATUSES = ['free', 'paid', 'comped', 'gift'];
  * @typedef {object} ITokenService
  * @prop {(token: string) => Promise<import('jsonwebtoken').JwtPayload>} decodeToken
  */
-
-/**
- * The attribution columns shared by the member and subscription created records.
- *
- * The URLs, referrer and UTM tags come from the visitor's browser and have no length
- * limit, so each is cut to its column's length: a value too long to store would
- * otherwise fail the signup or Stripe webhook it is recorded with.
- *
- * @param {'members_created_events' | 'members_subscription_created_events'} table
- * @param {Partial<import('../../../member-attribution/attribution-builder').Attribution> | undefined} attribution
- */
-function attributionColumns(table, attribution) {
-  const columns = schema.tables[table];
-  /** @param {'attribution_url' | 'referrer_source' | 'referrer_medium' | 'referrer_url' | 'utm_source' | 'utm_medium' | 'utm_campaign' | 'utm_term' | 'utm_content'} column */
-  const fitted = (column, /** @type {string | null | undefined} */ value) =>
-    value ? truncateCharacters(value, columns[column].maxlength) : null;
-
-  return {
-    attribution_id: attribution?.id ?? null,
-    attribution_url: fitted('attribution_url', attribution?.url),
-    attribution_type: attribution?.type ?? null,
-    referrer_source: fitted('referrer_source', attribution?.referrerSource),
-    referrer_medium: fitted('referrer_medium', attribution?.referrerMedium),
-    referrer_url: fitted('referrer_url', attribution?.referrerUrl),
-    utm_source: fitted('utm_source', attribution?.utmSource),
-    utm_medium: fitted('utm_medium', attribution?.utmMedium),
-    utm_campaign: fitted('utm_campaign', attribution?.utmCampaign),
-    utm_term: fitted('utm_term', attribution?.utmTerm),
-    utm_content: fitted('utm_content', attribution?.utmContent),
-  };
-}
 
 /**
  * @param {MemberModel} member
@@ -777,7 +745,7 @@ module.exports = class MemberRepository {
         created_at: eventData.created_at,
         source,
         batch_id: options.batch_id ?? null,
-        ...attributionColumns('members_created_events', data.attribution),
+        ...AttributionColumns.parse(data.attribution ?? {}),
       },
       options,
     );
@@ -1403,9 +1371,16 @@ module.exports = class MemberRepository {
       .filter((row) => !failedIds.has(row.member_id))
       .map((row) => row.member_id);
     if (addedMemberIds.length) {
-      this.dispatchEvent(new LabelAddedToMembersEvent(data.meta.label.id, addedMemberIds), {
-        transacting,
-      });
+      this.dispatchEvent(
+        new LabelAddedToMembersEvent({
+          labelId: data.meta.label.id,
+          memberIds: addedMemberIds,
+          isBulk: true,
+        }),
+        {
+          transacting,
+        },
+      );
     }
 
     return {
@@ -1853,7 +1828,7 @@ module.exports = class MemberRepository {
           subscription_id: subscriptionToRecord.get('id'),
           created_at: subscriptionCreatedEvent.timestamp,
           batch_id: options.batch_id ?? null,
-          ...attributionColumns('members_subscription_created_events', attribution),
+          ...AttributionColumns.parse(attribution),
         },
         options,
       );
@@ -2319,7 +2294,7 @@ module.exports = class MemberRepository {
 
       const subscriptionItem = subscription.items.data[0];
 
-      if (data.subscription.price !== subscription.price) {
+      if (data.subscription.price !== subscriptionItem.price.id) {
         updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
           subscription.id,
           subscriptionItem.id,

@@ -266,3 +266,27 @@ export const CountBackgrounds: Story = {
     },
   },
 };
+
+export const MobileOverflow: Story = {
+  render: () => (
+    <ShadeApp darkMode={false} admin7Mobile>
+      <Tabs className="max-w-80" defaultValue="administrators" variant="underline">
+        <TabsList>
+          <TabsTrigger value="administrators">Administrators</TabsTrigger>
+          <TabsTrigger value="editors">Editors</TabsTrigger>
+          <TabsTrigger value="authors">Authors</TabsTrigger>
+          <TabsTrigger value="contributors">Contributors</TabsTrigger>
+          <TabsTrigger value="invited">Invited</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </ShadeApp>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Below 1024px, admin7Mobile adds a 24px fade only at edges with more tabs to scroll to. Resize or scroll to compare the start, middle and end.',
+      },
+    },
+  },
+};

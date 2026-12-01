@@ -22,6 +22,7 @@ import {
   Recharts,
   formatDisplayDateWithRange,
   formatNumber,
+  useRootFlag,
 } from '@tryghost/shade/utils';
 import {
   type AggregationStrategy,
@@ -31,7 +32,6 @@ import {
   resolveEffectiveRangeDays,
   sanitizeChartData,
 } from '@/shared/analytics/chart-helpers';
-import { useShade } from '@tryghost/shade/app';
 
 type PaidMembersChangeChartProps = {
   dateFrom: string;
@@ -186,8 +186,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
   range,
   isLoading,
 }) => {
-  // admin7Design charts are flat: solid fills, no gradients.
-  const { admin7Design } = useShade();
+  // ANALYTICS PROTOTYPE: the prototype's flat, lighter fills. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
   // State for user-selected resolution
   const [selectedResolution, setSelectedResolution] = useState<ResolutionOption>(() =>
     getDefaultResolution(range),
@@ -436,30 +436,14 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
               <Recharts.BarChart data={paidChangeChartData} stackOffset="sign">
                 <defs>
                   <linearGradient id="tealGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={'var(--color-new)'}
-                      stopOpacity={admin7Design ? 1 : 0.8}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={'var(--color-new)'}
-                      stopOpacity={admin7Design ? 1 : 0.6}
-                    />
+                    <stop offset="0%" stopColor={'var(--color-new)'} stopOpacity={1} />
+                    <stop offset="100%" stopColor={'var(--color-new)'} stopOpacity={1} />
                   </linearGradient>
                 </defs>
                 <defs>
                   <linearGradient id="roseGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop
-                      offset="0%"
-                      stopColor={'var(--color-cancelled)'}
-                      stopOpacity={admin7Design ? 1 : 0.6}
-                    />
-                    <stop
-                      offset="100%"
-                      stopColor={'var(--color-cancelled)'}
-                      stopOpacity={admin7Design ? 1 : 0.8}
-                    />
+                    <stop offset="0%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
+                    <stop offset="100%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
                   </linearGradient>
                 </defs>
                 <Recharts.CartesianGrid stroke="var(--border)" vertical={false} />
@@ -570,8 +554,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 <Recharts.Bar
                   activeBar={{ fillOpacity: 1 }}
                   dataKey="new"
-                  fill={admin7Design ? 'var(--color-new)' : 'url(#tealGradient)'}
-                  fillOpacity={admin7Design ? 0.5 : 0.75}
+                  fill={proto ? 'var(--color-new)' : 'url(#tealGradient)'}
+                  fillOpacity={proto ? 0.5 : 0.75}
                   maxBarSize={32}
                   minPointSize={3}
                   radius={[4, 4, 0, 0]}
@@ -580,8 +564,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 <Recharts.Bar
                   activeBar={{ fillOpacity: 1 }}
                   dataKey="cancelled"
-                  fill={admin7Design ? 'var(--color-cancelled)' : 'url(#roseGradient)'}
-                  fillOpacity={admin7Design ? 0.5 : 0.75}
+                  fill={proto ? 'var(--color-cancelled)' : 'url(#roseGradient)'}
+                  fillOpacity={proto ? 0.5 : 0.75}
                   maxBarSize={32}
                   radius={[4, 4, 0, 0]}
                   stackId="a"

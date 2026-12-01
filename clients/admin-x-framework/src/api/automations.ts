@@ -97,7 +97,14 @@ export type AutomationTriggerRule =
     }
   | {
       trigger_type: 'label_added';
-      label_id: string;
+      label_id: string | null;
+      scope: null;
+      product_id: null;
+      direction: null;
+    }
+  | {
+      trigger_type: 'segment_entered';
+      segment_id: string;
       scope: null;
       product_id: null;
       direction: null;
@@ -132,6 +139,43 @@ export interface AutomationsResponseType {
 export interface AutomationDetailResponseType {
   automations: AutomationDetail[];
 }
+
+const AutomationReferenceSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  status: z.enum(['active', 'inactive', 'archived']),
+});
+
+export const AutomationReferencesResponseSchema = z.object({
+  automations: z.array(AutomationReferenceSchema),
+});
+
+const AutomationTriggerReferenceSchema = z.object({
+  trigger_type: z.string().min(1),
+  label_id: z.string().min(1).nullish(),
+});
+
+export const AutomationTriggerReferencesResponseSchema = z.object({
+  automations: z.array(
+    AutomationReferenceSchema.extend({
+      trigger_rules: z.array(AutomationTriggerReferenceSchema),
+    }).refine(
+      (automation) =>
+        automation.status !== 'active' ||
+        automation.trigger_rules.every(
+          (rule) => rule.trigger_type !== 'label_added' || typeof rule.label_id === 'string',
+        ),
+      {
+        message: 'Active label triggers require a label ID',
+        path: ['trigger_rules'],
+      },
+    ),
+  ),
+});
+
+export const AutomationEnrollmentsResponseSchema = z.object({
+  automation_enrollments: z.array(z.object({ automation_id: z.string().min(1) })),
+});
 
 export type AutomationEmailPreview = {
   html: string;

@@ -89,13 +89,13 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
     }
   };
 
-  const buttonClass = `px-2 gap-1.5 font-normal text-md [&_svg]:size-[18px] transition-color ap-action-button text-gray-900 hover:text-gray-900 hover:bg-black/[3%] dark:hover:bg-gray-950 dark:text-gray-600 ${layout === 'inbox' ? 'rounded-md' : ''} ${buttonClassName}`;
+  const buttonClass = `px-2 gap-1.5 font-normal text-md [&_svg]:size-[18px] transition-color ap-action-button text-reaction-foreground hover:text-reaction-foreground hover:bg-black/[3%] dark:hover:bg-gray-950 ${layout === 'inbox' ? 'rounded-md' : ''} ${buttonClassName}`;
 
   return (
     <>
       <div ref={statsRef} className={`flex ${layout !== 'inbox' && 'gap-1'}`}>
         <Button
-          className={`${buttonClass} ${isLiked && 'text-pink-500 hover:text-pink-500'}`}
+          className={`${buttonClass} ${isLiked && 'text-reaction-liked hover:text-reaction-liked'}`}
           data-testid="like-button"
           disabled={disabled}
           id="like"
@@ -108,7 +108,7 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
             }
           }}
         >
-          <LucideIcon.Heart className={`${isLiked && 'fill-pink-500 text-pink-500'}`} />
+          <LucideIcon.Heart className={isLiked ? 'fill-current' : undefined} />
           {layout !== 'inbox' && (
             <AnimatedNumber
               className={likeCount === 0 ? '-ml-1.5 w-0 overflow-hidden' : ''}

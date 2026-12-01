@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import type donationsRoot from '../../../../../core/server/services/donations';
 import type { DonationPaymentEvent } from '../../../../../core/server/services/donations/donation-payment-event';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 // Keep the real CommonJS identities used by the factory and Stripe's composition.
@@ -25,19 +26,7 @@ function donation(): DonationCheckout {
     customerId: null,
     donor: { name: 'A reader', email: 'reader@example.com' },
     message: 'Keep writing',
-    attribution: {
-      attributionId: null,
-      attributionUrl: null,
-      attributionType: null,
-      referrerSource: null,
-      referrerMedium: null,
-      referrerUrl: null,
-      utmSource: 'newsletter',
-      utmMedium: null,
-      utmCampaign: null,
-      utmTerm: null,
-      utmContent: null,
-    },
+    attribution: Attribution.parse({ utmSource: 'newsletter' }),
   };
 }
 

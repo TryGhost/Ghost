@@ -181,6 +181,7 @@ describe('Media inliner service root', function () {
       newsletters: { startFetch: sinon.stub().resolves() },
       memberJobs: { cleanTokens: sinon.stub().resolves(0), cleanExpiredComped: sinon.stub() },
       giftService: {} as never,
+      pendingCheckouts: { cleanUp: sinon.stub().resolves() },
       mediaInliner: first as never,
       mentionsController: {} as never,
       mentionsSendingService: {} as never,

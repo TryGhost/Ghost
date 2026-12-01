@@ -1236,12 +1236,12 @@ it('allows the Koenig default nodes entry required by Member welcome emails with
 });
 
 it('allows the email design computation required by Member welcome emails without allowing its siblings', (t) => {
-  const approved = 'ghost/core/server/lib/email-rendering/email-design.js';
+  const approved = 'ghost/core/server/lib/email-rendering/email-design.ts';
   const rejected = 'ghost/core/server/lib/email-rendering/email-design-extra.js';
   const f = fixture(t, {
     [`${alpha}/approved.js`]: "require('../../lib/email-rendering/email-design');",
     [`${alpha}/rejected.ts`]: "import '../../lib/email-rendering/email-design-extra';",
-    [approved]: 'module.exports = { getEmailDesign() {} };',
+    [approved]: 'export const getEmailDesign = () => ({});',
     [rejected]: 'module.exports = {};',
   });
   const graph = f.graph();

@@ -14,8 +14,8 @@ const {
   writePasswordHash,
 } = require('../auth/better-auth/credential-password');
 const urlUtils = require('../../shared/url-utils').default;
+const { ACTIVE_STAFF_STATUSES: activeStates } = require('../../shared/staff-status');
 const { ASSIGNABLE_ROLES, setIsRoles } = require('./role-utils');
-const activeStates = ['active', 'warn-1', 'warn-2', 'warn-3', 'warn-4'];
 const DEFAULT_ACCESSIBILITY_PREFERENCES = JSON.stringify({ nightShift: 'system' });
 
 /**
@@ -430,35 +430,6 @@ const User = ghostBookshelf.Model.extend(
         ? null
         : 'status:[' + allStates.join(',') + ']';
     },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: Check if the incoming status value is valid, otherwise fallback to "active"
-      if (options.status !== 'all') {
-        options.status = allStates.indexOf(options.status) > -1 ? options.status : 'active';
-      }
-
-      if (options.status === 'active') {
-        filter = `status:[${activeStates}]`;
-      } else if (options.status === 'all') {
-        filter = `status:[${allStates}]`;
-      } else {
-        filter = `status:${options.status}`;
-      }
-
-      delete options.status;
-
-      return filter;
-    },
   },
   {
     orderDefaultOptions: function orderDefaultOptions() {
@@ -484,7 +455,6 @@ const User = ghostBookshelf.Model.extend(
         setup: ['id'],
         edit: ['withRelated', 'importPersistUser'],
         add: ['importPersistUser'],
-        findPage: ['status'],
         findAll: ['filter'],
       };
 

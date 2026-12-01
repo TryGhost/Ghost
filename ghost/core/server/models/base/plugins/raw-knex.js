@@ -89,7 +89,7 @@ module.exports = function (Bookshelf) {
             query.select(toSelect);
           }
 
-          // @NOTE: We can't use the filter plugin, because we are not using bookshelf.
+          // @NOTE: Compiled with nql directly, because this query is built with knex, not a model.
           // Lazyloaded to keep boot fast
           const nql = require('@tryghost/nql');
           nql(filter).querySQL(query);

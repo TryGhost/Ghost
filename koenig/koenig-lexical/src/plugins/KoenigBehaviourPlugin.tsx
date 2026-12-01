@@ -41,9 +41,12 @@ import {
     KEY_MODIFIER_COMMAND,
     KEY_TAB_COMMAND,
     PASTE_COMMAND,
+    SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
     createCommand
 } from 'lexical';
 import {$insertAndSelectNode} from '../utils/$insertAndSelectNode';
+import {$insertNodesAtHeadingStart} from '../utils/$insertNodesAtHeadingStart';
+import {$insertParagraphIntoEmptyHeading} from '../utils/$insertParagraphIntoEmptyHeading';
 import {
     $isAtStartOfDocument,
     $isAtTopOfNode,
@@ -1587,6 +1590,17 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                     }
 
                     return false;
+                },
+                COMMAND_PRIORITY_LOW
+            ),
+            editor.registerCommand(
+                SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
+                ({nodes, selection}) => {
+                    if (!$isRangeSelection(selection)) {
+                        return false;
+                    }
+
+                    return $insertNodesAtHeadingStart(selection, nodes) || $insertParagraphIntoEmptyHeading(selection, nodes);
                 },
                 COMMAND_PRIORITY_LOW
             ),

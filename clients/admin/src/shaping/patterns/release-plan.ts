@@ -50,6 +50,7 @@ export const SLICES: ReleaseSlice[] = [
     notes: [
       'Area chart is a Shade change (GhAreaChart); value switches only, no structure.',
       'Bars, donut and rings are hand-built in Admin, so each file changes on its own.',
+      'Main released flat fills for everyone on 2026-12-01, with no flag (DES-1665, #33482). Left here: no gridlines, the smooth line, capitalised dates and the lighter fills (area 10%, bars 50%, donut 70%, rings 80%).',
     ],
     commits: ['98af0d1c1f'],
   },

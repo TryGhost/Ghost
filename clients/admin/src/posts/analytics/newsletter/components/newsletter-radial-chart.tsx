@@ -4,8 +4,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@tryghost/shade/components';
-import { Recharts, cn, formatPercentage } from '@tryghost/shade/utils';
-import { useShade } from '@tryghost/shade/app';
+import { Recharts, cn, formatPercentage, useRootFlag } from '@tryghost/shade/utils';
 
 export type NewsletterRadialChartData = {
   datatype: string;
@@ -33,8 +32,8 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   tooltip = true,
   size = 'responsive',
 }) => {
-  // admin7Design charts are flat: solid fills, no gradients.
-  const { admin7Design } = useShade();
+  // ANALYTICS PROTOTYPE: the prototype's flat, lighter fills. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
   const normalizePercentageValue = (value: unknown): number => {
     if (typeof value === 'number') {
       return value;
@@ -101,7 +100,7 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   return (
     <ChartContainer className={cn('mx-auto', className)} config={config}>
       <Recharts.RadialBarChart
-        data={admin7Design ? data.map((item) => ({ ...item, fill: item.color })) : data}
+        data={proto ? data.map((item) => ({ ...item, fill: item.color })) : data}
         endAngle={chartComponentConfig.endAngle}
         innerRadius={chartComponentConfig.innerRadius}
         outerRadius={chartComponentConfig.outerRadius}
@@ -110,35 +109,27 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
         <defs>
           {/* Define gradients for each data type */}
           <radialGradient cx="30%" cy="30%" id="gradientPurple" r="70%">
-            <stop
-              offset="0%"
-              stopColor="var(--chart-purple)"
-              stopOpacity={admin7Design ? 1 : 0.5}
-            />
-            <stop
-              offset="100%"
-              stopColor="var(--chart-purple)"
-              stopOpacity={admin7Design ? 1 : 1}
-            />
+            <stop offset="0%" stopColor="var(--chart-purple)" stopOpacity={1} />
+            <stop offset="100%" stopColor="var(--chart-purple)" stopOpacity={1} />
           </radialGradient>
           <radialGradient cx="30%" cy="30%" id="gradientBlue" r="70%">
-            <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={admin7Design ? 1 : 0.5} />
-            <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={admin7Design ? 1 : 1} />
+            <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={1} />
+            <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={1} />
           </radialGradient>
           <radialGradient cx="30%" cy="30%" id="gradientTeal" r="70%">
-            <stop offset="0%" stopColor="var(--chart-teal)" stopOpacity={admin7Design ? 1 : 0.5} />
-            <stop offset="100%" stopColor="var(--chart-teal)" stopOpacity={admin7Design ? 1 : 1} />
+            <stop offset="0%" stopColor="var(--chart-teal)" stopOpacity={1} />
+            <stop offset="100%" stopColor="var(--chart-teal)" stopOpacity={1} />
           </radialGradient>
           <radialGradient cx="30%" cy="30%" id="gradientGray" r="70%">
-            <stop offset="0%" stopColor="var(--chart-gray)" stopOpacity={admin7Design ? 1 : 0.5} />
-            <stop offset="100%" stopColor="var(--chart-gray)" stopOpacity={admin7Design ? 1 : 1} />
+            <stop offset="0%" stopColor="var(--chart-gray)" stopOpacity={1} />
+            <stop offset="100%" stopColor="var(--chart-gray)" stopOpacity={1} />
           </radialGradient>
         </defs>
         <Recharts.PolarAngleAxis angleAxisId={0} domain={[0, 1]} tick={false} type="number" />
         <Recharts.RadialBar
           cornerRadius={10}
           dataKey="value"
-          fillOpacity={admin7Design ? 0.8 : undefined}
+          fillOpacity={proto ? 0.8 : undefined}
           minPointSize={-2}
           background
         >

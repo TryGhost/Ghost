@@ -548,7 +548,7 @@ describe('MemberRepository', function () {
         .filter((event) => event instanceof LabelAddedToMembersEvent);
       assert.deepEqual(
         events.map((event) => event.data),
-        [{ labelId: 'label', memberIds: ['added'] }],
+        [{ labelId: 'label', memberIds: ['added'], isBulk: true }],
       );
     });
 

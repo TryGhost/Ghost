@@ -1,3 +1,4 @@
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
@@ -25,6 +26,7 @@ export type RunStepToInsert = {
   automation_run_id: string;
   automation_action_revision_id: string;
   ready_at: Date;
+  priority: number;
 };
 
 export type RunToInsert = {
@@ -69,6 +71,26 @@ export type EmailRecipientToInsert = {
   track_opens: boolean;
 };
 
+export type LockedRunStep = Readonly<{
+  id: string;
+  locked_by: string;
+}>;
+
+type LockedRunStepUpdate = ReadonlyDeep<
+  | {
+      status: AutomationStepTerminalStatus;
+      finished_at: Date;
+      updated_at: Date;
+    }
+  | {
+      status: 'pending';
+      started_at: null;
+      finished_at: null;
+      ready_at: Date;
+      updated_at: Date;
+    }
+>;
+
 export type TrackEmailClickedOptions = ReadonlyDeep<{
   automationActionRevisionId: string;
   automationRunStepId: string;
@@ -96,6 +118,9 @@ type NextActionRevisionRow = {
  * NOTE: `AutomationsRepository2` will soon subsume `AutomationsRepository`. See NY-1704.
  */
 export type AutomationsRepository2<Connection> = {
+  /** Clear deleted label references without losing the trigger type. */
+  clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
+
   /** Delete all trigger rules for an automation. */
   deleteTriggerRules: (connection: Connection, automationId: string) => Promisable<void>;
 
@@ -140,8 +165,14 @@ export type AutomationsRepository2<Connection> = {
     >,
   ) => Promisable<NextActionRevisionRow[]>;
 
+  /** Find every automation a member has entered, regardless of run progress. */
+  getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
+
   /** Get the count of all automations. */
   getNumberOfAutomations: (connection: Connection) => Promisable<number>;
+
+  /** Check for a current active automation referencing a label. */
+  hasActiveLabelAutomation: (connection: Connection, labelId: string) => Promisable<boolean>;
 
   /** Increment the number of recipients that clicked this revision. */
   incrementEmailClickedCount: (connection: Connection, revisionId: string) => Promisable<void>;
@@ -195,6 +226,9 @@ export type AutomationsRepository2<Connection> = {
    */
   lockActionRevisions: (connection: Connection, revisionIds: Iterable<string>) => Promisable<void>;
 
+  /** Prevent concurrent publication and deletion of an automation's trigger label. */
+  lockAutomationChanges: (connection: Connection) => Promisable<void>;
+
   /** Lock recipients whose first open has not yet been recorded. */
   lockNotYetOpenedEmailRecipients: (
     connection: Connection,
@@ -217,6 +251,20 @@ export type AutomationsRepository2<Connection> = {
     automatedEmailRecipientId: string,
     events: ReadonlyDeep<Pick<AutomatedEmailRecipientTrackingData, 'deliveredAt' | 'openedAt'>>,
   ) => Promisable<void>;
+
+  /**
+   * Update a step and clear its lock, but only if it is still pending and
+   * locked by this runner. Returns whether the step was updated.
+   *
+   * This stops a runner that lost its lock from changing the step. For
+   * example: runner A locks a step, the lock goes stale, runner B reclaims it,
+   * and then runner A finishes. Runner A must not update the step.
+   */
+  updateLockedRunStep: (
+    connection: Connection,
+    step: LockedRunStep,
+    changes: LockedRunStepUpdate,
+  ) => Promisable<boolean>;
 
   /** Run a function within a repository connection. */
   withConnection: <ReturnT>(fn: (connection: Connection) => ReturnT) => ReturnT;

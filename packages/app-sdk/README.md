@@ -31,6 +31,34 @@ const response = await ghost.fetch('/posts/?limit=5');
 const { posts } = await response.json();
 ```
 
+Your app's manifest lists the permissions it needs as `scopes`, and an
+Administrator approves them when installing it. Admin refuses any Admin API
+call they don't cover: `ghost.fetch` rejects with a `GhostAppError` whose code
+is `blocked`. `ghost.scopes` holds the permission keys your app was approved
+for on this site:
+
+```ts
+if (ghost.scopes.includes('post:edit')) {
+  // Offer editing
+}
+```
+
+A call Ghost refuses isn't an error: `fetch` resolves with Ghost's `403`
+response, and the first error in its body has a `code` that says why:
+
+| Code                 | Ghost refused the call because                                          |
+| -------------------- | ----------------------------------------------------------------------- |
+| `APP_SCOPE_REQUIRED` | your app wasn't approved for a scope the call needs; the error names it |
+| `APP_NOT_ALLOWED`    | no app may call that endpoint, whatever its scopes                      |
+
+```ts
+const response = await ghost.fetch('/tags/');
+if (response.status === 403) {
+  const { errors } = await response.json();
+  // errors[0].code is 'APP_SCOPE_REQUIRED' or 'APP_NOT_ALLOWED'
+}
+```
+
 ## Signing the manifest
 
 Use the Vite plugin (`@tryghost/app-sdk/vite`) to sign your app's manifest

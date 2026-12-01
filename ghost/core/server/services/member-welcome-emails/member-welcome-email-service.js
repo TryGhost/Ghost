@@ -75,7 +75,7 @@ class MemberWelcomeEmailService {
    * @param {object} deps.settingsHelpers
    * @param {{send: (message: object) => Promise<unknown>}} deps.transactionalMailer
    * @param {{send: (message: object, recipientData: object, replacements: unknown[]) => Promise<unknown>}} deps.bulkMailer
-   * @param {import('./member-welcome-email-renderer')} deps.renderer
+   * @param {import('./member-welcome-email-renderer').MemberWelcomeEmailRenderer} deps.renderer
    * @param {(options: {url: string, email: string}) => string} deps.verifyEmailTemplate
    * @param {object} deps.singleUseTokenProvider
    */
