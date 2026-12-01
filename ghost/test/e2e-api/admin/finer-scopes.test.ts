@@ -155,7 +155,7 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     }
   });
 
-  it('counts a batch only for the posts the app can see', async function () {
+  it('counts a batch only for the posts the app can read', async function () {
     const header = await appToken(['post:read', 'post:read_stats']);
     const post = await knex()('posts').where({ id: postId }).first('id', 'uuid');
     const memberCounts = sinon.spy(statsService.service.api, 'getPostsMemberCounts');
