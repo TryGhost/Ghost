@@ -679,6 +679,11 @@ describe('Comments analytics', () => {
     await expect
       .element(commentsScreen.analyticsTopCommenters().row('Regular Reader'))
       .toBeVisible();
+    // The rail re-anchors from a ResizeObserver, which runs after the frame
+    // that renders the last stats; scrolling first freezes it mid-travel.
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
 
     const scrollers = [];
     for (
