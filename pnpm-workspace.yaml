@@ -123,7 +123,7 @@ catalog:
   '@types/nconf': 0.10.7
   '@types/js-yaml': 4.0.9
   '@types/jsonwebtoken': 9.0.10
-  '@types/node': 22.20.5
+  '@types/node': 24.19.4
   '@types/picomatch': 4.0.3
   '@types/react': 18.3.31
   '@types/react-dom': 18.3.7
