@@ -4,7 +4,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import type {PinturaConfig} from '../context/KoenigComposerContext';
 
-export type OpenImageEditor = (options: {image: string; handleSave: (blob: Blob) => void}) => void;
+export type OpenImageEditor = (options: {image: string; handleSave: (file: File) => void}) => void;
 
 export default function usePinturaEditor({
     config, disabled = false

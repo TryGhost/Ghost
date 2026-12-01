@@ -14,7 +14,7 @@ interface ImportMetaEnv {
 declare const __APP_VERSION__: string;
 
 interface PinturaEditorInstance {
-    on(event: 'process', callback: (result: {dest: Blob}) => void): void;
+    on(event: 'process', callback: (result: {dest: File}) => void): void;
     on(event: 'loaderror', callback: () => void): void;
 }
 
