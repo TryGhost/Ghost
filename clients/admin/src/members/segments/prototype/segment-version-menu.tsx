@@ -15,7 +15,13 @@ import {
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { useEffect, useState } from 'react';
-import { setFakeResults, useFakeResults } from './fake-results';
+import {
+  type FakeLoading,
+  setFakeLoading,
+  setFakeResults,
+  useFakeLoading,
+  useFakeResults,
+} from './fake-results';
 import {
   SEGMENT_VERSIONS,
   type SegmentVersion,
@@ -28,6 +34,7 @@ export function SegmentVersionMenu() {
   const [open, setOpen] = useState(false);
   const version = useSegmentVersion();
   const fakeResults = useFakeResults();
+  const fakeLoading = useFakeLoading();
 
   // The canvas stops pointer events before Radix sees them, so outside presses are caught here.
   useEffect(() => {
@@ -94,6 +101,23 @@ export function SegmentVersionMenu() {
                 id="prototype-fake-results"
                 onCheckedChange={setFakeResults}
               />
+            </Field>
+            <Field data-disabled={!fakeResults || undefined}>
+              <FieldLabel htmlFor="prototype-fake-loading">Fake loading</FieldLabel>
+              <Select
+                disabled={!fakeResults}
+                value={fakeLoading}
+                onValueChange={(value) => setFakeLoading(value as FakeLoading)}
+              >
+                <SelectTrigger id="prototype-fake-loading">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="normal">Normal</SelectItem>
+                  <SelectItem value="slow">Slow</SelectItem>
+                  <SelectItem value="fails">Fails</SelectItem>
+                </SelectContent>
+              </Select>
             </Field>
           </Stack>
         </PopoverContent>

@@ -1,10 +1,16 @@
 import { type Member, useBrowseMembers } from '@tryghost/admin-x-framework/api/members';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useMatchingMembers as useRealMatchingMembers } from '@/members/segments/use-matching-members';
+import {
+  type MatchingMembersOptions,
+  useMatchingMembers as useRealMatchingMembers,
+} from '@/members/segments/use-matching-members';
+import type { SegmentSuggestion } from '@/members/segments/segment-suggestions';
+import { seededRandom, withFilteredValues } from './fake-values';
 
 const FAKE_KEY = 'prototype.fakeFilterResults';
-const LOADING_MS = 1200;
+const LOADING_MS = { normal: 1200, slow: 10_000, fails: 1200 };
 const SHOWN = 25;
+const LOAD_FAIL_MS = 8000;
 const listeners = new Set<() => void>();
 
 const readStored = () => {
@@ -39,20 +45,26 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export const useFakeResults = () => useSyncExternalStore(subscribe, getFakeResults);
+/** A suggestion whose results are slow, then fail, until they are retried. */
+export const LOAD_FAIL_SUGGESTION: SegmentSuggestion = {
+  name: 'Load fail',
+  filter: "name:~'load fail'",
+};
 
-/** Numbers from 0 to 1, the same ones each time for the same text. */
-function seededRandom(text: string) {
-  let state = 2166136261;
-  for (const character of text) {
-    state = Math.imul(state ^ character.charCodeAt(0), 16777619);
-  }
-  return () => {
-    state = Math.imul(state ^ (state >>> 15), 2246822507) + 0x6d2b79f5;
-    state = Math.imul(state ^ (state >>> 13), 3266489909);
-    return ((state ^ (state >>> 16)) >>> 0) / 4294967296;
-  };
-}
+/** How the made-up results load, to see each state. */
+export type FakeLoading = keyof typeof LOADING_MS;
+
+let currentLoading: FakeLoading = 'normal';
+const getFakeLoading = () => currentLoading;
+
+export const setFakeLoading = (loading: FakeLoading) => {
+  currentLoading = loading;
+  listeners.forEach((listener) => listener());
+};
+
+export const useFakeLoading = () => useSyncExternalStore(subscribe, getFakeLoading);
+
+export const useFakeResults = () => useSyncExternalStore(subscribe, getFakeResults);
 
 function shuffle(members: Member[], random: () => number): Member[] {
   const shuffled = [...members];
@@ -63,19 +75,25 @@ function shuffle(members: Member[], random: () => number): Member[] {
   return shuffled;
 }
 
-/** Made-up matches for a filter. Only a status in it is honoured, as the list shows it. */
+/** Made-up matches for a filter, with values that fit it. */
 function fakeMatches(pool: Member[], total: number, filter: string) {
   const random = seededRandom(filter);
   const status = /(?:^|[+(])status:(-?)(\w+)/.exec(filter);
-  const candidates = status
-    ? pool.filter((member) => (member.status === status[2]) === (status[1] === ''))
-    : pool;
+  const candidates = pool.filter((member) => {
+    if (status) {
+      return (member.status === status[2]) === (status[1] === '');
+    }
+    return filter.includes('subscriptions.') ? member.status === 'paid' : true;
+  });
   if (candidates.length === 0) {
     return { members: [], total: 0 };
   }
   const possible = total * (candidates.length / pool.length);
   const matched = Math.max(1, Math.round(possible * (0.08 + random() * 0.5)));
-  const members = shuffle(candidates, random).slice(0, Math.min(matched, SHOWN));
+  const members = shuffle(candidates, random)
+    .slice(0, Math.min(matched, SHOWN))
+    .map((member) => withFilteredValues(member, filter))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   return { members, total: Math.max(matched, members.length) };
 }
 
@@ -83,21 +101,33 @@ function fakeMatches(pool: Member[], total: number, filter: string) {
  * Prototype only: filters that visibly load and bring back other members, whatever the site's
  * data. The real results when switched off from the prototype menu.
  */
-export function useMatchingMembers(filter?: string, { allWithoutFilter = false } = {}) {
+export function useMatchingMembers(filter?: string, options: MatchingMembersOptions = {}) {
+  const { allWithoutFilter = false } = options;
   const isFake = useFakeResults();
-  const real = useRealMatchingMembers(filter, { allWithoutFilter });
+  const loading = useFakeLoading();
+  const real = useRealMatchingMembers(isFake ? undefined : filter, {
+    ...options,
+    allWithoutFilter: allWithoutFilter && !isFake,
+  });
+  const [attempts, setAttempts] = useState({ key: '', count: 0 });
   const { data, isLoading: isPoolLoading } = useBrowseMembers({
     searchParams: { limit: '100', order: 'created_at desc' },
     defaultErrorHandler: false,
     enabled: isFake,
   });
   const key = filter ?? '';
-  const [settledKey, setSettledKey] = useState('');
+  const attempt = attempts.key === key ? attempts.count : 0;
+  const attemptKey = `${key}#${attempt}`;
+  const isLoadFail = key.includes('load fail') && attempt === 0;
+  const [settledKey, setSettledKey] = useState('#0');
 
   useEffect(() => {
-    const timer = setTimeout(() => setSettledKey(key), LOADING_MS);
+    const timer = setTimeout(
+      () => setSettledKey(attemptKey),
+      isLoadFail ? LOAD_FAIL_MS : LOADING_MS[loading],
+    );
     return () => clearTimeout(timer);
-  }, [key]);
+  }, [attemptKey, isLoadFail, loading]);
 
   const fake = useMemo(() => {
     const pool = data?.members ?? [];
@@ -111,11 +141,15 @@ export function useMatchingMembers(filter?: string, { allWithoutFilter = false }
   if (!isFake) {
     return real;
   }
-  const isLoading = (key !== '' || allWithoutFilter) && (isPoolLoading || settledKey !== key);
+  const isLoading =
+    (key !== '' || allWithoutFilter) && (isPoolLoading || settledKey !== attemptKey);
+  const isError = key !== '' && !isLoading && (isLoadFail || loading === 'fails');
   return {
     ...fake,
-    members: isLoading ? [] : fake.members,
-    total: isLoading ? 0 : fake.total,
+    members: isLoading || isError ? [] : fake.members,
+    total: isLoading || isError ? 0 : fake.total,
     isLoading,
+    isError,
+    retry: () => setAttempts({ key, count: attempt + 1 }),
   };
 }
