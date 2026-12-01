@@ -155,6 +155,7 @@ module.exports = function apiRoutes() {
   router.put('/users/:id', mw.authAdminApi, http(api.users.edit));
   router.put('/users/:id/token', mw.authAdminApi, http(api.users.regenerateStaffToken));
   router.delete('/users/:id', mw.authAdminApi, http(api.users.destroy));
+  router.delete('/users/:id/two_factor', mw.authAdminApi, http(api.users.resetTwoFactor));
 
   // ## Tags
   router.get('/tags', mw.authAdminApi, http(api.tags.browse));

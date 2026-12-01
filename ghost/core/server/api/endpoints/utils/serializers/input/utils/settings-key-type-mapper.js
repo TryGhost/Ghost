@@ -63,6 +63,7 @@ const keyTypeMapping = {
   unsplash: 'object',
   bulk_email_settings: 'object',
   require_email_mfa: 'boolean',
+  require_two_factor: 'boolean',
   explore_ping: 'boolean',
   explore_ping_growth: 'boolean',
 };

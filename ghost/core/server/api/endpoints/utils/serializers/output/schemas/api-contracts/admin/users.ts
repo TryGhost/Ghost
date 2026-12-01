@@ -2,7 +2,13 @@ import { z } from 'zod';
 import * as authors from '../content/authors';
 import { browseResponse, datetime, id, resourceResponse } from '../response';
 
-export const INCLUDES = ['count.posts', 'permissions', 'roles', 'roles.permissions'] as const;
+export const INCLUDES = [
+  'count.posts',
+  'permissions',
+  'roles',
+  'roles.permissions',
+  'two_factor',
+] as const;
 
 const permission = z.strictObject({
   action_type: z.string(),
@@ -48,6 +54,8 @@ export const recordFor = (include: readonly string[]) => {
       roles: z.array(rolePermissions ? role.extend({ permissions: z.array(permission) }) : role),
     }),
     ...(include.includes('permissions') && { permissions: z.array(permission) }),
+    // Only for the Owner and Administrators while authenticator apps are on
+    ...(include.includes('two_factor') && { two_factor_enabled: z.boolean().optional() }),
   });
 };
 

@@ -9,6 +9,7 @@ export type {
   DeviceVerificationCode,
 } from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
+export type { StaffTwoFactorOptions, TwoFactorNoticeMessage } from './plugins/staff-two-factor';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
 
 /** The error codes device verification throws, which Ghost's session controller maps */

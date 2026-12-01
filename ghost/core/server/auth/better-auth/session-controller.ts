@@ -38,6 +38,10 @@ const messages = {
   noSessionUser: 'Could not fetch user from the session.',
   tooManyAttempts: 'Too many attempts.',
   verifySession: 'User must verify session to login.',
+  authenticatorAppRequired:
+    'Your account signs in with an authenticator app. Refresh Ghost Admin to sign in.',
+  authenticatorAppSetupRequired:
+    'This site requires two-step verification. Refresh Ghost Admin to set it up.',
 };
 
 // The legacy `/session` answer for each reason a sign-in needs a code
@@ -45,6 +49,16 @@ const NEEDS_2FA_CODES: Record<DeviceVerificationChallenge['twoFactorReason'], st
   required: '2FA_TOKEN_REQUIRED',
   'new-device': '2FA_NEW_DEVICE_DETECTED',
 };
+
+type SignInResponse = {
+  twoFactorRedirect?: boolean;
+  twoFactorMethods?: string[];
+  twoFactorSetupRequired?: boolean;
+} | null;
+
+// twoFactor's answer for a user with an authenticator app offers `totp`; device verification's offers `otp`
+const isAppChallenge = (response: unknown) =>
+  !!(response as SignInResponse)?.twoFactorMethods?.includes('totp');
 
 const isChallenge = (response: unknown): response is DeviceVerificationChallenge =>
   (response as Partial<DeviceVerificationChallenge> | null)?.twoFactorRedirect === true;
@@ -181,6 +195,16 @@ export function createSessionController(deps: SessionControllerDeps) {
         throw toGhostError(err);
       }
 
+      // A user with an authenticator app has no session yet, and this route has no step for
+      // its code, so an Admin older than the Better Auth client must not report success
+      if (isAppChallenge(result.response)) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppRequired });
+      }
+      // Likewise a session held back until its user adds an app
+      if ((result.response as SignInResponse)?.twoFactorSetupRequired) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppSetupRequired });
+      }
+
       // A correct password clears the count, as legacy sign-in does, even when it needs a code
       await deps.resetUserLogin(req);
       // An unverified session keeps its cookie, so the browser can verify it
@@ -239,11 +263,14 @@ export function createSessionController(deps: SessionControllerDeps) {
         return;
       }
 
-      const { headers } = await deps.getAuth().verifyDevice({
+      const { headers, response } = await deps.getAuth().verifyDevice({
         body: { code: token },
         headers: fromNodeHeaders(req.headers),
         returnHeaders: true,
       });
+      if ((response as SignInResponse)?.twoFactorSetupRequired) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppSetupRequired });
+      }
       // The device-trust cookie
       forwardSessionCookie(headers, res);
       res.sendStatus(200);
