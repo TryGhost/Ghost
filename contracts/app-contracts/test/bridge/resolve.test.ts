@@ -166,30 +166,6 @@ describe('checking an Admin API request', () => {
     }
   });
 
-  // Ghost's rewrite for the API's old versioned addresses looks for `ghost/api` anywhere in the
-  // address and removes the first `v4/` it finds, so both of these reached `/db/`.
-  it('blocks a request that names an old API address, wherever it does', () => {
-    for (const path of [
-      '/v4/db/?x=ghost/api/v4/admin/',
-      '/dbv4//?x=ghost/api/v4/admin/',
-      '/posts/?filter=ghost/api',
-      '/posts/?filter=GHOST/API',
-      '/posts/?filter=ghost%2Fapi',
-      '/posts/?filter=%67host%2fapi',
-      '/v4/posts/',
-      '/V3/posts/',
-      '/canary/posts/',
-      '/v2/',
-    ]) {
-      expect(check(path), path).toMatchObject({
-        problem: 'blocked',
-        detail: expect.stringMatching(/: it names an old API address$/),
-      });
-    }
-    expect(check('/posts/?filter=tag:v4').problem).toBeUndefined();
-    expect(check('/posts/slug/v4/').problem).toBeUndefined();
-  });
-
   it('allows only the query parameters Ghost reads on a route that apps need, by exact name', () => {
     const id = '5ddc9141c35e7700383b2937';
     for (const [method, path, parameter] of [

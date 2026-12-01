@@ -8,20 +8,9 @@ import { coverServerGaps } from './server-gaps.ts';
 // path next may read it as two segments.
 const ENCODED_SEPARATOR = /%2f|%5c/i;
 
-// Ghost still answers the API's old versioned addresses. Its rewrite looks for `ghost/api`
-// anywhere in the address, the query included, and removes a version from it, so a request
-// whose path or query mentions either could reach a route other than the one checked here.
-const GHOST_API = /ghost\/api/i;
-const VERSION_SEGMENT = /^(?:v2|v3|v4|canary)$/i;
-
 // The site's public details, for showing its branding. Ghost serves them without signing in, so
 // they need no scope, and reads no query parameters on them.
 const SITE = /^\/site\/?$/i;
-
-// Decodes every escape that's valid on its own, byte by byte, and leaves the rest. Only used
-// to look for the ASCII text above, so a byte of a longer character can decode to anything.
-const decodeEscapes = (text: string) =>
-  text.replace(/%[0-9a-f]{2}/gi, (escape) => String.fromCharCode(parseInt(escape.slice(1), 16)));
 
 /** What `checkAdminApiRequest` checks: an app's `fetch`, already validated by its schema. */
 export interface AdminApiRequest {
@@ -52,9 +41,8 @@ export type AdminApiRequestCheck =
  * Absolute and protocol-relative URLs, paths that don't start with `/`, backslashes, `..` in
  * any spelling the URL parser understands, and escaped separators are all `invalid_path`.
  *
- * A path that stays under the root is `blocked` when its path or query mentions `ghost/api`,
- * or its first segment is an old API version (`v4`); when `APP_ROUTES` lists no route for it
- * with this method, unless it reads the site's public details; when the installation wasn't approved
+ * A path that stays under the root is `blocked` when `APP_ROUTES` lists no route for it with
+ * this method, unless it reads the site's public details; when the installation wasn't approved
  * for the scope its route is listed under; or when one of the checks of what the server doesn't
  * check yet refuses it (`coverServerGaps`). The query is sent as the app wrote it, unless the
  * include check names the default includes.
@@ -96,16 +84,6 @@ export function checkAdminApiRequest(
   // can't shift the slice.
   const pathname = url.pathname.slice(root.pathname.length - 1);
   const blocked = (detail: string) => ({ problem: 'blocked', pathname, detail }) as const;
-
-  const address = `${pathname}${url.search}`;
-  const [first = ''] = decodeEscapes(pathname).split('/').filter(Boolean);
-  if (
-    GHOST_API.test(address) ||
-    GHOST_API.test(decodeEscapes(address)) ||
-    VERSION_SEGMENT.test(first)
-  ) {
-    return blocked(`Apps can't use ${method} ${pathname}: it names an old API address`);
-  }
 
   const scopes = scopesOpening(pathname, method);
   if (scopes.length === 0 && !(method === 'GET' && SITE.test(pathname))) {
