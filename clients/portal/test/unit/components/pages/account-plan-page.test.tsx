@@ -1,3 +1,5 @@
+import { pricedProduct, required, selectElement } from '../../../utils/assertions';
+import type { ContextOverrides } from '../../../utils/test-utils';
 import {
   generateAccountPlanFixture,
   getSiteData,
@@ -11,7 +13,7 @@ import {
 import { render, fireEvent } from '../../../utils/test-utils';
 import AccountPlanPage from '../../../../src/components/pages/account-plan-page';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, context, ...utils } = render(<AccountPlanPage />, {
     overrideContext: {
       ...overrides,
@@ -32,7 +34,7 @@ const setup = (overrides) => {
   };
 };
 
-const customSetup = (overrides) => {
+const customSetup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, context, ...utils } = render(<AccountPlanPage />, {
     overrideContext: {
       ...overrides,
@@ -128,9 +130,9 @@ describe('Account Plan Page', () => {
     expect(monthlyCheckboxEl.className).toEqual('gh-portal-btn active');
     fireEvent.click(yearlyCheckboxEl);
     expect(yearlyCheckboxEl.className).toEqual('gh-portal-btn active');
-    fireEvent.click(continueBtn[0]);
+    fireEvent.click(required(continueBtn[0]));
     expect(mockDoActionFn).toHaveBeenCalledWith('checkoutPlan', {
-      plan: siteData.products[0].yearlyPrice.id,
+      plan: pricedProduct(siteData.products[0]).yearlyPrice.id,
     });
   });
 
@@ -191,10 +193,13 @@ describe('Account Plan Page', () => {
    * A paid member on the first of two tiers, the second of which requires `requirements`, holding
    * `metafields` on their own record.
    */
-  const changingToRequiring = (requirements, { metafields = {}, ...overrides } = {}) => {
+  const changingToRequiring = (
+    requirements: unknown[],
+    { metafields = {}, ...overrides }: ContextOverrides & { metafields?: object } = {},
+  ) => {
     const products = getProductsData({ numOfProducts: 2 });
-    products[1].requirements = requirements;
-    const current = products[0].monthlyPrice;
+    Object.assign(required(products[1]), { requirements });
+    const current = pricedProduct(products[0]).monthlyPrice;
     const member = {
       ...getMemberData({
         paid: true,
@@ -211,7 +216,7 @@ describe('Account Plan Page', () => {
     };
     const utils = customSetup({ site: getSiteData({ products }), member, ...overrides });
     // The second tier, as the member is on the first.
-    fireEvent.click(utils.getAllByRole('button', { name: 'Choose' })[1]);
+    fireEvent.click(required(utils.getAllByRole('button', { name: 'Choose' })[1]));
     return utils;
   };
 
@@ -280,7 +285,7 @@ describe('Account Plan Page', () => {
     const { resolvedOptions } = Intl.DateTimeFormat.prototype;
     const timeZone = vi
       .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
-      .mockImplementation(function () {
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
         return { ...resolvedOptions.call(this), timeZone: 'Europe/London' };
       });
     try {
@@ -341,7 +346,7 @@ describe('Account Plan Page', () => {
     ]);
 
     await findByLabelText('Recipient name');
-    const offered = [...getByLabelText('Country').options].map(({ value }) => value);
+    const offered = [...selectElement(getByLabelText('Country')).options].map(({ value }) => value);
     expect(offered.filter(Boolean).sort()).toEqual(['GB', 'US']);
   });
 
@@ -360,7 +365,9 @@ describe('Account Plan Page', () => {
 
     await findByLabelText('Recipient name');
     const country = getByLabelText('Country');
-    expect([...country.options].map(({ value }) => value).filter(Boolean)).not.toContain('FR');
+    expect(
+      [...selectElement(country).options].map(({ value }) => value).filter(Boolean),
+    ).not.toContain('FR');
     expect(country).toHaveValue('');
     expect(getByLabelText('Address line 1')).toHaveValue('1 Rue Haute');
     const confirm = getByRole('button', { name: 'Confirm' });
@@ -384,7 +391,7 @@ describe('Account Plan Page', () => {
     const { findByLabelText, getByLabelText } = changingToRequiring([SHIPPING_AND_PHONE[1]]);
 
     await findByLabelText('Recipient name');
-    const offered = [...getByLabelText('Country').options].map(({ value }) => value);
+    const offered = [...selectElement(getByLabelText('Country')).options].map(({ value }) => value);
     expect(offered).toContain('GB');
     // Somewhere Stripe Checkout won't ship, which Ghost's list of countries holds.
     expect(offered).toContain('CU');
@@ -398,7 +405,7 @@ describe('Account Plan Page', () => {
         {
           ...SHIPPING_AND_PHONE[1],
           ports: {
-            ...SHIPPING_AND_PHONE[1].ports,
+            ...required(SHIPPING_AND_PHONE[1]).ports,
             instructions: { port: 'checkout.shipping.instructions' },
           },
         },
@@ -446,8 +453,8 @@ describe('Account Plan Page', () => {
 
   test('asks nothing more when only the billing period changes, as the tier stays the same', async () => {
     const products = getProductsData({ numOfProducts: 2 });
-    products[1].requirements = SHIPPING_AND_PHONE;
-    const current = products[1].monthlyPrice;
+    Object.assign(required(products[1]), { requirements: SHIPPING_AND_PHONE });
+    const current = pricedProduct(products[1]).monthlyPrice;
     const member = getMemberData({
       paid: true,
       subscriptions: [
@@ -466,7 +473,7 @@ describe('Account Plan Page', () => {
 
     fireEvent.click(getByTestId('yearly-switch'));
     // The same tier, yearly.
-    fireEvent.click(getAllByRole('button', { name: 'Choose' })[1]);
+    fireEvent.click(required(getAllByRole('button', { name: 'Choose' })[1]));
 
     expect(queryByLabelText('Phone number')).not.toBeInTheDocument();
     fireEvent.click(getByRole('button', { name: 'Confirm' }));
@@ -478,7 +485,7 @@ describe('Account Plan Page', () => {
 
   test('asks nothing more when the new tier requires nothing', async () => {
     const products = getProductsData({ numOfProducts: 2 });
-    const current = products[0].monthlyPrice;
+    const current = pricedProduct(products[0]).monthlyPrice;
     const member = getMemberData({
       paid: true,
       subscriptions: [
@@ -496,7 +503,7 @@ describe('Account Plan Page', () => {
     });
 
     // The second tier, as the member is on the first.
-    fireEvent.click(getAllByRole('button', { name: 'Choose' })[1]);
+    fireEvent.click(required(getAllByRole('button', { name: 'Choose' })[1]));
 
     expect(queryByLabelText('Recipient name')).not.toBeInTheDocument();
     fireEvent.click(getByRole('button', { name: 'Confirm' }));
@@ -511,7 +518,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup(overrides);
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
     expect(cancelButton).toBeInTheDocument();
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     // Check that the cancellation message is present
     const cancellationMessage = queryByText(
@@ -520,7 +527,7 @@ describe('Account Plan Page', () => {
     expect(cancellationMessage).toBeInTheDocument();
 
     // Ensure the message doesn't contain the raw interpolation placeholder
-    expect(cancellationMessage.textContent).not.toContain('{periodEnd}');
+    expect(cancellationMessage).not.toHaveTextContent('{periodEnd}');
 
     const confirmCancelButton = queryByRole('button', { name: 'Confirm cancellation' });
     expect(confirmCancelButton).toBeInTheDocument();
@@ -528,7 +535,7 @@ describe('Account Plan Page', () => {
 
   test('triggers cancellation flow when opened with cancel pageData', () => {
     const overrides = generateAccountPlanFixture();
-    const subscriptionId = overrides.member.subscriptions[0].id;
+    const subscriptionId = required(overrides.member.subscriptions[0]).id;
     const { queryByText, queryByRole } = customSetup({
       ...overrides,
       pageData: { action: 'cancel', subscriptionId },
@@ -561,13 +568,13 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
-    const subscriptionId = member.subscriptions[0].id;
+    const subscriptionId = required(member.subscriptions[0]).id;
     const retentionOffer = getOfferData({
       redemptionType: 'retention',
       name: 'Stay with us',
@@ -614,13 +621,13 @@ describe('Account Plan Page', () => {
       interval: 'month',
       amount: 1200,
       currency: 'USD',
-      priceId: archivedTier.monthlyPrice.id,
+      priceId: required(archivedTier.monthlyPrice).id,
       tier: {
         id: archivedTier.id,
         name: archivedTier.name,
       },
     });
-    subscription.price.product.product_id = subscription.tier.id;
+    subscription.price.product.product_id = required(required(subscription.tier).id);
 
     const member = getMemberData({
       paid: true,
@@ -666,13 +673,13 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
-    const subscriptionId = member.subscriptions[0].id;
+    const subscriptionId = required(member.subscriptions[0]).id;
 
     const firstOffer = getOfferData({
       redemptionType: 'retention',
@@ -711,7 +718,7 @@ describe('Account Plan Page', () => {
 
   test('clears pageData after triggering cancellation so it does not re-trigger on remount', () => {
     const overrides = generateAccountPlanFixture();
-    const subscriptionId = overrides.member.subscriptions[0].id;
+    const subscriptionId = required(overrides.member.subscriptions[0]).id;
     const pageData = { action: 'cancel', subscriptionId };
 
     // First mount: should trigger cancellation flow
@@ -777,9 +784,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -799,7 +806,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('20% off')).toBeInTheDocument();
     expect(queryByText('Save 20% on your next billing cycle. Then $10/month.')).toBeInTheDocument();
@@ -822,9 +829,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'year',
-          amount: paidProduct.yearlyPrice.amount,
+          amount: required(paidProduct.yearlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.yearlyPrice.id,
+          priceId: required(paidProduct.yearlyPrice).id,
         }),
       ],
     });
@@ -844,7 +851,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('20% off')).toBeInTheDocument();
     expect(queryByText('Save 20% on your next billing cycle. Then $100/year.')).toBeInTheDocument();
@@ -867,9 +874,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -893,7 +900,7 @@ describe('Account Plan Page', () => {
     });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     const discountedAmount = container.querySelector('.gh-portal-product-price .amount');
     expect(discountedAmount).not.toBeNull();
@@ -920,9 +927,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -946,7 +953,7 @@ describe('Account Plan Page', () => {
     });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     const discountedAmount = container.querySelector('.gh-portal-product-price .amount');
     expect(discountedAmount).not.toBeNull();
@@ -973,9 +980,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -996,7 +1003,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('$3 off')).toBeInTheDocument();
     expect(queryByText('Save $3 on your next billing cycle. Then $10/month.')).toBeInTheDocument();
@@ -1019,9 +1026,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -1042,7 +1049,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('1 month free')).toBeInTheDocument();
     expect(
@@ -1067,9 +1074,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -1090,7 +1097,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('3 months free')).toBeInTheDocument();
     expect(
@@ -1115,9 +1122,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -1137,7 +1144,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('20% off')).toBeInTheDocument();
     expect(queryByText('Enjoy 20% off forever.')).toBeInTheDocument();
@@ -1160,9 +1167,9 @@ describe('Account Plan Page', () => {
         getSubscriptionData({
           status: 'active',
           interval: 'month',
-          amount: paidProduct.monthlyPrice.amount,
+          amount: required(paidProduct.monthlyPrice).amount,
           currency: 'USD',
-          priceId: paidProduct.monthlyPrice.id,
+          priceId: required(paidProduct.monthlyPrice).id,
         }),
       ],
     });
@@ -1183,7 +1190,7 @@ describe('Account Plan Page', () => {
     const { queryByRole, queryByText } = customSetup({ site, member, offers: [retentionOffer] });
     const cancelButton = queryByRole('button', { name: 'Cancel subscription' });
 
-    fireEvent.click(cancelButton);
+    fireEvent.click(required(cancelButton));
 
     expect(queryByText('20% off')).toBeInTheDocument();
     expect(
@@ -1192,7 +1199,7 @@ describe('Account Plan Page', () => {
   });
 
   describe('gift members', () => {
-    const buildGiftMember = ({ tier }) => {
+    const buildGiftMember = ({ tier }: { tier: { id: string; name: string } }) => {
       const subscription = getSubscriptionData({
         status: 'active',
         interval: 'month',
@@ -1251,7 +1258,7 @@ describe('Account Plan Page', () => {
         const chooseButtons = queryAllByRole('button', { name: 'Choose' });
         expect(chooseButtons.length).toBeGreaterThan(0);
 
-        fireEvent.click(chooseButtons[0]);
+        fireEvent.click(required(chooseButtons[0]));
 
         expect(mockDoActionFn).toHaveBeenCalledWith(
           'checkoutPlan',
