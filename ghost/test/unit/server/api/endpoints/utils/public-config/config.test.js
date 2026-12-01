@@ -281,8 +281,6 @@ describe('Public-config response builders', function () {
         contentCheck: {
           webhookUrl: 'https://example.com/content-check',
           webhookSecret: 'content-check-secret',
-          siteCreatedAt: '2026-10-15T10:00:00.000Z',
-          maxSiteAgeDays: 30,
         },
       });
 

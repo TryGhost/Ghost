@@ -20,10 +20,6 @@ const WEBHOOK_URL = `${WEBHOOK_ORIGIN}/v1/ghost/events`;
 const WEBHOOK_SECRET = 'not-a-live-secret';
 const SITE_ID = '123456';
 const SITE_URL = 'https://example.ghost.io/';
-const SITE_CREATED_AT = '2026-10-15T10:00:00.000Z';
-const FROZEN_NOW = '2026-11-01T12:00:00.000Z';
-const MAX_SITE_AGE_DAYS = 30;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const SAMPLE_TITLE = 'Acme Weekly';
 
 function titleModel(value: unknown) {
@@ -36,7 +32,6 @@ describe('Content Check service root', function () {
   let originalModule: NodeJS.Module | undefined;
   let root: typeof contentCheckRoot | undefined;
   let sandbox: sinon.SinonSandbox;
-  let clock: sinon.SinonFakeTimers;
   let getConfig: sinon.SinonStub<[string], unknown>;
   let getSiteUrl: sinon.SinonStub<[], string>;
   let loggedInfo: sinon.SinonStub<unknown[], void>;
@@ -49,16 +44,10 @@ describe('Content Check service root', function () {
     originalListeners = events.listeners(EVENT_NAME);
     delete require.cache[ROOT_PATH];
     sandbox = sinon.createSandbox();
-    clock = sandbox.useFakeTimers({
-      now: new Date(FROZEN_NOW).getTime(),
-      toFake: ['Date'],
-    });
 
     getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(WEBHOOK_URL);
     getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(WEBHOOK_SECRET);
-    getConfig.withArgs('hostSettings:contentCheck:siteCreatedAt').returns(SITE_CREATED_AT);
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(MAX_SITE_AGE_DAYS);
     getConfig.withArgs('hostSettings:siteId').returns(SITE_ID);
 
     getSiteUrl = sandbox.stub(urlUtils, 'getSiteUrl').returns(SITE_URL);
@@ -190,7 +179,6 @@ describe('Content Check service root', function () {
       type: 'site.title_changed',
       siteId: SITE_ID,
       siteUrl: SITE_URL,
-      siteCreatedAt: SITE_CREATED_AT,
       title: SAMPLE_TITLE,
     });
 
@@ -221,37 +209,6 @@ describe('Content Check service root', function () {
     assert.equal(JSON.parse(requestOptions.body).siteId, '123456');
   });
 
-  it('normalizes siteCreatedAt to UTC ISO before signing', async function () {
-    getConfig
-      .withArgs('hostSettings:contentCheck:siteCreatedAt')
-      .returns('2026-10-15T10:00:00.000+00:00');
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
-
-    await emitTitle(send);
-
-    sinon.assert.calledOnce(request);
-    const [, requestOptions] = request.firstCall.args as [string, { body: string }];
-    const body = JSON.parse(requestOptions.body);
-    assert.equal(body.siteCreatedAt, '2026-10-15T10:00:00.000Z');
-    assert.match(body.siteId, /^\d+$/);
-    assert.match(body.siteCreatedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-  });
-
-  it('does not request when siteId is not digits-only', async function () {
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
-
-    for (const siteId of [1.5, '1.5', 'abc', 1e21, Infinity, NaN, null, {}]) {
-      getConfig.withArgs('hostSettings:siteId').returns(siteId);
-      await emitTitle(send);
-      sinon.assert.notCalled(request);
-    }
-    assert.equal(loggedWarning.callCount, 8);
-  });
-
   it('does not request when config is incomplete', async function () {
     getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns('');
     const service = await initRoot();
@@ -279,57 +236,15 @@ describe('Content Check service root', function () {
     sinon.assert.calledTwice(loggedWarning);
 
     getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(WEBHOOK_SECRET);
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(undefined);
+    getConfig.withArgs('hostSettings:siteId').returns(undefined);
     await emitTitle(send);
     sinon.assert.notCalled(request);
     sinon.assert.calledThrice(loggedWarning);
 
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(0);
+    getConfig.withArgs('hostSettings:siteId').returns(null);
     await emitTitle(send);
     sinon.assert.notCalled(request);
     assert.equal(loggedWarning.callCount, 4);
-
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(-1);
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 5);
-
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(NaN);
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 6);
-
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(Infinity);
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 7);
-
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns('30');
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 8);
-
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(MAX_SITE_AGE_DAYS);
-    getConfig.withArgs('hostSettings:siteId').returns(undefined);
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 9);
-
-    getConfig.withArgs('hostSettings:siteId').returns(SITE_ID);
-    getConfig.withArgs('hostSettings:contentCheck:siteCreatedAt').returns('not-a-date');
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 10);
-
-    getConfig.withArgs('hostSettings:contentCheck:siteCreatedAt').returns('');
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 11);
-
-    getConfig.withArgs('hostSettings:contentCheck:siteCreatedAt').returns(null);
-    await emitTitle(send);
-    sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 12);
   });
 
   it('swallows rejected sendTitleChanged from the event handler', async function () {
@@ -350,23 +265,6 @@ describe('Content Check service root', function () {
       sinon.assert.notCalled(request);
     }
     sinon.assert.notCalled(loggedInfo);
-  });
-
-  it('sends below the age cutoff and skips at or above it without restart', async function () {
-    getConfig.withArgs('hostSettings:contentCheck:maxSiteAgeDays').returns(10);
-    getConfig
-      .withArgs('hostSettings:contentCheck:siteCreatedAt')
-      .returns(new Date(Date.now() - 9 * DAY_MS).toISOString());
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
-
-    await emitTitle(send);
-    sinon.assert.calledOnce(request);
-
-    clock.tick(DAY_MS);
-    await emitTitle(send);
-    sinon.assert.calledOnce(request);
   });
 
   it('swallows synchronous preparation failures inside the async send path', async function () {

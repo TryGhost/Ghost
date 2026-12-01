@@ -5,8 +5,6 @@ import {
   sanitizeWebhookUrl,
 } from '../../lib/signed-webhook';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 type Config = {
   get(key: string): unknown;
 };
@@ -32,7 +30,6 @@ type SiteTitleChangedBody = {
   type: 'site.title_changed';
   siteId: string;
   siteUrl: string;
-  siteCreatedAt: string;
   title: string;
 };
 
@@ -73,16 +70,15 @@ export class ContentCheckService {
 
   async sendTitleChanged(model: SettingsModel): Promise<void> {
     try {
-      const { webhookUrl, webhookSecret, siteId, siteCreatedAt, maxSiteAgeDays } =
-        this.#readContentCheckConfig();
+      const { webhookUrl, webhookSecret, siteId } = this.#readContentCheckConfig();
 
       if (!webhookUrl) {
         return;
       }
 
-      if (!webhookSecret || !siteId || !siteCreatedAt || maxSiteAgeDays === null) {
+      if (!webhookSecret || !siteId) {
         this.logging.warn(
-          'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret, siteId, siteCreatedAt, or maxSiteAgeDays is missing.',
+          'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret or siteId is missing.',
         );
         return;
       }
@@ -93,16 +89,10 @@ export class ContentCheckService {
         return;
       }
 
-      const createdAtMs = Date.parse(siteCreatedAt);
-      if (Date.now() - createdAtMs >= maxSiteAgeDays * DAY_MS) {
-        return;
-      }
-
       const payload: SiteTitleChangedBody = {
         type: 'site.title_changed',
         siteId,
         siteUrl: this.urlUtils.getSiteUrl(),
-        siteCreatedAt,
         title,
       };
 
@@ -135,59 +125,25 @@ export class ContentCheckService {
     this.events.removeListener('settings.title.edited', this.listener);
   }
 
-  #nonEmptyString(value: unknown): string | null {
-    return typeof value === 'string' && value.length > 0 ? value : null;
-  }
-
-  #parseSiteId(siteId: unknown): string | null {
-    const asString =
-      typeof siteId === 'string'
-        ? siteId
-        : typeof siteId === 'number' && Number.isFinite(siteId)
-          ? String(siteId)
-          : null;
-    return asString !== null && /^\d+$/.test(asString) ? asString : null;
-  }
-
-  #normalizeSiteCreatedAt(siteCreatedAt: unknown): string | null {
-    const raw = this.#nonEmptyString(siteCreatedAt);
-    if (raw === null) {
-      return null;
-    }
-    const createdAtMs = Date.parse(raw);
-    if (Number.isNaN(createdAtMs)) {
-      return null;
-    }
-    return new Date(createdAtMs).toISOString();
-  }
-
-  #parseMaxSiteAgeDays(maxSiteAgeDays: unknown): number | null {
-    return typeof maxSiteAgeDays === 'number' &&
-      Number.isFinite(maxSiteAgeDays) &&
-      maxSiteAgeDays > 0
-      ? maxSiteAgeDays
-      : null;
-  }
-
   #readContentCheckConfig(): {
     webhookUrl: string | null;
     webhookSecret: string | null;
     siteId: string | null;
-    siteCreatedAt: string | null;
-    maxSiteAgeDays: number | null;
   } {
+    const webhookUrl = this.config.get('hostSettings:contentCheck:webhookUrl');
+    const webhookSecret = this.config.get('hostSettings:contentCheck:webhookSecret');
+    const siteId = this.config.get('hostSettings:siteId');
+
     return {
-      webhookUrl: this.#nonEmptyString(this.config.get('hostSettings:contentCheck:webhookUrl')),
-      webhookSecret: this.#nonEmptyString(
-        this.config.get('hostSettings:contentCheck:webhookSecret'),
-      ),
-      siteId: this.#parseSiteId(this.config.get('hostSettings:siteId')),
-      siteCreatedAt: this.#normalizeSiteCreatedAt(
-        this.config.get('hostSettings:contentCheck:siteCreatedAt'),
-      ),
-      maxSiteAgeDays: this.#parseMaxSiteAgeDays(
-        this.config.get('hostSettings:contentCheck:maxSiteAgeDays'),
-      ),
+      webhookUrl: typeof webhookUrl === 'string' && webhookUrl.length > 0 ? webhookUrl : null,
+      webhookSecret:
+        typeof webhookSecret === 'string' && webhookSecret.length > 0 ? webhookSecret : null,
+      siteId:
+        typeof siteId === 'string' && siteId.length > 0
+          ? siteId
+          : typeof siteId === 'number' && Number.isFinite(siteId)
+            ? String(siteId)
+            : null,
     };
   }
 }
