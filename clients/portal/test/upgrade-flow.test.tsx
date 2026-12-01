@@ -1,3 +1,5 @@
+import { iframeDocument, pricedProduct, required } from './utils/assertions';
+import type { SiteFixture, MemberFixture, OfferFixture } from './utils/test-fixtures';
 import App from '../src/app';
 import { fireEvent, appRender, within, waitFor } from './utils/test-utils';
 import {
@@ -7,17 +9,26 @@ import {
 } from './utils/test-fixtures';
 import setupGhostApi from '../src/utils/api.js';
 
-const offerSetup = async ({ site, member = null, offer }) => {
+const offerSetup = async ({
+  site,
+  member = null,
+  offer,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  offer: OfferFixture;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.site.offer = vi.fn(() => {
@@ -34,7 +45,7 @@ const offerSetup = async ({ site, member = null, offer }) => {
 
   const popupFrame = await utils.findByTitle(/portal-popup/i);
   const triggerButtonFrame = utils.queryByTitle(/portal-trigger/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
 
   // The offer page renders only after the async site.offer() request resolves, so wait for
   // its content before capturing queries to avoid snapshotting the loading/empty popup.
@@ -78,17 +89,24 @@ const offerSetup = async ({ site, member = null, offer }) => {
   };
 };
 
-const setup = async ({ site, member = null }) => {
+const setup = async ({
+  site,
+  member = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.checkoutPlan = vi.fn(() => {
@@ -99,7 +117,7 @@ const setup = async ({ site, member = null }) => {
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
@@ -131,17 +149,24 @@ const setup = async ({ site, member = null }) => {
   };
 };
 
-const multiTierSetup = async ({ site, member = null }) => {
+const multiTierSetup = async ({
+  site,
+  member = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.checkoutPlan = vi.fn(() => {
@@ -152,14 +177,16 @@ const multiTierSetup = async ({ site, member = null }) => {
   const freeTierDescription = site.products?.find((p) => p.type === 'free')?.description;
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
   const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
   const siteTitle = within(popupIframeDocument).queryByText(site.title);
   const freePlanTitle = within(popupIframeDocument).queryAllByText(/free$/i);
-  const freePlanDescription = within(popupIframeDocument).queryAllByText(freeTierDescription);
+  const freePlanDescription = within(popupIframeDocument).queryAllByText(
+    required(freeTierDescription),
+  );
   const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
   const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
   const fullAccessTitle = within(popupIframeDocument).queryByText('Full access');
@@ -210,7 +237,7 @@ describe('Logged-in free member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(viewPlansButton);
+      fireEvent.click(required(viewPlansButton));
       const monthlyPlanContainer = await within(popupIframeDocument).findByText('Monthly');
       fireEvent.click(monthlyPlanContainer);
       // added fake timeout for react state delay in setting plan
@@ -220,14 +247,14 @@ describe('Logged-in free member', () => {
 
       const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.monthlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).monthlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'month',
       });
     });
@@ -254,7 +281,7 @@ describe('Logged-in free member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(viewPlansButton);
+      fireEvent.click(required(viewPlansButton));
       await within(popupIframeDocument).findByText('Monthly');
       const yearlyPlanContainer = await within(popupIframeDocument).findByText('Yearly');
       fireEvent.click(yearlyPlanContainer);
@@ -265,14 +292,14 @@ describe('Logged-in free member', () => {
 
       const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -303,14 +330,14 @@ describe('Logged-in free member', () => {
       // member details are pre-filled for logged-in members
       expect(emailInput).toHaveValue('jimmie@example.com');
       expect(nameInput).toHaveValue('Jimmie Larson');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jimmie@example.com',
         name: 'Jimmie Larson',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
         metadata: { checkoutType: 'upgrade' },
       });
@@ -334,14 +361,14 @@ describe('Logged-in free member', () => {
       expect(offerDescription).toBeInTheDocument();
       expect(ghostApi.member.checkoutPlan).not.toHaveBeenCalled();
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jimmie@example.com',
         name: 'Jimmie Larson',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
         metadata: { checkoutType: 'upgrade' },
       });
@@ -373,7 +400,7 @@ describe('Logged-in free member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(viewPlansButton);
+      fireEvent.click(required(viewPlansButton));
       await within(popupIframeDocument).findByText('Monthly');
 
       // allow default checkbox switch to yearly
@@ -383,14 +410,14 @@ describe('Logged-in free member', () => {
 
       const chooseBtns = within(popupIframeDocument).queryAllByRole('button', { name: 'Choose' });
 
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -411,14 +438,14 @@ describe('Logged-in free member', () => {
       // member details are pre-filled for logged-in members
       expect(emailInput).toHaveValue('jimmie@example.com');
       expect(nameInput).toHaveValue('Jimmie Larson');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jimmie@example.com',
         name: 'Jimmie Larson',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
         metadata: { checkoutType: 'upgrade' },
       });
@@ -451,7 +478,7 @@ describe('Logged-in complimentary member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(changePlanButton);
+      fireEvent.click(required(changePlanButton));
       const monthlyPlanContainer = await within(popupIframeDocument).findByText('Monthly');
       fireEvent.click(monthlyPlanContainer);
       // added fake timeout for react state delay in setting plan
@@ -461,14 +488,14 @@ describe('Logged-in complimentary member', () => {
 
       const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.monthlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).monthlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'month',
       });
     });
@@ -494,7 +521,7 @@ describe('Logged-in complimentary member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(changePlanButton);
+      fireEvent.click(required(changePlanButton));
       await within(popupIframeDocument).findByText('Monthly');
       const yearlyPlanContainer = await within(popupIframeDocument).findByText('Yearly');
       fireEvent.click(yearlyPlanContainer);
@@ -505,14 +532,14 @@ describe('Logged-in complimentary member', () => {
 
       const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -538,7 +565,7 @@ describe('Logged-in complimentary member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(changePlanButton);
+      fireEvent.click(required(changePlanButton));
       const monthlyPlanContainer = await within(popupIframeDocument).findByText('Monthly');
       fireEvent.click(monthlyPlanContainer);
       // added fake timeout for react state delay in setting plan
@@ -548,14 +575,14 @@ describe('Logged-in complimentary member', () => {
 
       const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
 
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.monthlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).monthlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'month',
       });
     });
@@ -576,14 +603,14 @@ describe('Logged-in complimentary member', () => {
       // member details are pre-filled for logged-in members
       expect(emailInput).toHaveValue('jimmie@example.com');
       expect(nameInput).toHaveValue('Jimmie Larson');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jimmie@example.com',
         name: 'Jimmie Larson',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
         metadata: { checkoutType: 'upgrade' },
       });
@@ -614,7 +641,7 @@ describe('Logged-in complimentary member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(changePlanButton);
+      fireEvent.click(required(changePlanButton));
       await within(popupIframeDocument).findByText('Monthly');
 
       // allow default checkbox switch to yearly
@@ -624,14 +651,14 @@ describe('Logged-in complimentary member', () => {
 
       const chooseBtns = within(popupIframeDocument).queryAllByRole('button', { name: 'Choose' });
 
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -657,7 +684,7 @@ describe('Logged-in complimentary member', () => {
         (p) => p.type === 'paid',
       );
 
-      fireEvent.click(changePlanButton);
+      fireEvent.click(required(changePlanButton));
       await within(popupIframeDocument).findByText('Monthly');
 
       // allow default checkbox switch to yearly
@@ -667,14 +694,14 @@ describe('Logged-in complimentary member', () => {
 
       const chooseBtns = within(popupIframeDocument).queryAllByRole('button', { name: 'Choose' });
 
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         metadata: {
           checkoutType: 'upgrade',
         },
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });

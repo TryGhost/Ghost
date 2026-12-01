@@ -1,3 +1,5 @@
+import type { SiteFixture, MemberFixture } from './utils/test-fixtures';
+import { iframeDocument, required } from './utils/assertions';
 import App from '../src/app';
 import { appRender, fireEvent, within, waitFor } from './utils/test-utils';
 import {
@@ -8,12 +10,20 @@ import {
 import setupGhostApi from '../src/utils/api.js';
 import userEvent from '@testing-library/user-event';
 
-const setup = async ({ site, member = null, newsletters }, loggedOut = false) => {
+const setup = async (
+  {
+    site,
+    member = null,
+    newsletters,
+  }: { site: SiteFixture; member?: MemberFixture | null; newsletters?: SiteFixture['newsletters'] },
+  loggedOut = false,
+) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member: loggedOut ? null : member,
+      offers: [],
       newsletters,
     });
   });
@@ -45,11 +55,11 @@ const setup = async ({ site, member = null, newsletters }, loggedOut = false) =>
   const utils = appRender(<App api={ghostApi} />);
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
-  const triggerButton = within(triggerButtonFrame.contentDocument).getByTestId(
+  const triggerButton = within(iframeDocument(triggerButtonFrame)).getByTestId(
     'portal-trigger-button',
   );
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
@@ -105,7 +115,7 @@ describe('Newsletter Subscriptions', () => {
     expect(manageSubscriptionsButton).toBeInTheDocument();
 
     // unsure why fireEvent has no effect here
-    await userEvent.click(manageSubscriptionsButton);
+    await userEvent.click(required(manageSubscriptionsButton));
 
     await waitFor(() => {
       const newsletter1 = within(popupIframeDocument).queryByText('Newsletter 1');
@@ -137,7 +147,7 @@ describe('Newsletter Subscriptions', () => {
     expect(accountHomeTitle).toBeInTheDocument();
     expect(manageSubscriptionsButton).toBeInTheDocument();
 
-    await userEvent.click(manageSubscriptionsButton);
+    await userEvent.click(required(manageSubscriptionsButton));
 
     const newsletter1 = within(popupIframeDocument).queryByText('Newsletter 1');
     expect(newsletter1).toBeInTheDocument();
@@ -146,12 +156,12 @@ describe('Newsletter Subscriptions', () => {
     const subscriptionToggles = within(popupIframeDocument).getAllByTestId('switch-input');
     const newsletter1Toggle = subscriptionToggles[0];
     expect(newsletter1Toggle).toBeInTheDocument();
-    await userEvent.click(newsletter1Toggle);
+    await userEvent.click(required(newsletter1Toggle));
 
     // verify that subscription to Newsletter 1 was removed
-    const expectedSubscriptions = Newsletters.filter((n) => n.id !== Newsletters[0].id).map(
-      (n) => ({ id: n.id }),
-    );
+    const expectedSubscriptions = Newsletters.filter(
+      (n) => n.id !== required(Newsletters[0]).id,
+    ).map((n) => ({ id: n.id }));
     expect(ghostApi.member.update).toHaveBeenLastCalledWith({ newsletters: expectedSubscriptions });
 
     // The checkboxes are aria-hidden (the row is the accessible toggle button),
@@ -164,7 +174,7 @@ describe('Newsletter Subscriptions', () => {
     expect(newsletter2Checkbox).toBeChecked();
 
     // resubscribe to Newsletter 1
-    await userEvent.click(newsletter1Toggle);
+    await userEvent.click(required(newsletter1Toggle));
     expect(newsletter1Checkbox).toBeChecked();
     expect(ghostApi.member.update).toHaveBeenLastCalledWith({
       newsletters: Newsletters.reverse().map((n) => ({ id: n.id })),
@@ -188,13 +198,13 @@ describe('Newsletter Subscriptions', () => {
     expect(triggerButtonFrame).toBeInTheDocument();
     expect(accountHomeTitle).toBeInTheDocument();
     expect(manageSubscriptionsButton).toBeInTheDocument();
-    await userEvent.click(manageSubscriptionsButton);
+    await userEvent.click(required(manageSubscriptionsButton));
     const unsubscribeAllButton = within(popupIframeDocument).queryByRole('button', {
       name: 'Unsubscribe from all emails',
     });
     expect(unsubscribeAllButton).toBeInTheDocument();
 
-    fireEvent.click(unsubscribeAllButton);
+    fireEvent.click(required(unsubscribeAllButton));
 
     expect(ghostApi.member.update).toHaveBeenCalledWith({
       newsletters: [],
@@ -227,23 +237,23 @@ describe('Newsletter Subscriptions', () => {
       member,
       newsletters: Newsletters,
     });
-    await userEvent.click(manageSubscriptionsButton);
+    await userEvent.click(required(manageSubscriptionsButton));
     const popup = within(popupIframeDocument);
     const toggle = popup.getByTestId(toggleTestId);
     const input = toggle.querySelector('input');
 
     ghostApi.member.update = vi.fn().mockRejectedValue(new Error('Network error'));
-    await userEvent.click(input);
+    await userEvent.click(required(input));
 
     expect(await popup.findByText('Failed to update newsletter settings')).toBeInTheDocument();
     expect(popup.queryByText(successMessage)).not.toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(input).toBeChecked();
 
-    let resolveUpdate;
+    let resolveUpdate: ((member: MemberFixture) => void) | undefined;
     ghostApi.member.update = vi.fn(
       () =>
-        new Promise((resolve) => {
+        new Promise<MemberFixture>((resolve) => {
           resolveUpdate = resolve;
         }),
     );
@@ -253,7 +263,7 @@ describe('Newsletter Subscriptions', () => {
     expect(ghostApi.member.update).toHaveBeenCalledTimes(1);
     expect(popup.queryByText(successMessage)).not.toBeInTheDocument();
 
-    resolveUpdate({ ...member, [field]: false });
+    required(resolveUpdate)({ ...member, [field]: false });
 
     expect(await popup.findByText(successMessage)).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -265,7 +275,7 @@ describe('Newsletter Subscriptions', () => {
       // Mock window.location
       Object.defineProperty(window, 'location', {
         value: new URL(
-          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${Newsletters[0].uuid}&key=hashedMemberUuid`,
+          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${required(Newsletters[0]).uuid}&key=hashedMemberUuid`,
         ),
         writable: true,
       });
@@ -300,7 +310,7 @@ describe('Newsletter Subscriptions', () => {
       // Mock window.location
       Object.defineProperty(window, 'location', {
         value: new URL(
-          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${Newsletters[0].uuid}&key=hashedMemberUuid`,
+          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${required(Newsletters[0]).uuid}&key=hashedMemberUuid`,
         ),
         writable: true,
       });
@@ -319,7 +329,7 @@ describe('Newsletter Subscriptions', () => {
       });
       await waitFor(() => {
         expect(ghostApi.member.update).toHaveBeenCalledWith({
-          newsletters: Newsletters.filter((n) => n.uuid !== Newsletters[0].uuid),
+          newsletters: Newsletters.filter((n) => n.uuid !== required(Newsletters[0]).uuid),
         });
       });
       expect(ghostApi.member.updateNewsletters).not.toHaveBeenCalled();
@@ -335,7 +345,7 @@ describe('Newsletter Subscriptions', () => {
 
       // Close the UnsubscribePage popup frame
       const popupCloseButton = within(popupIframeDocument).queryByTestId('close-popup');
-      await userEvent.click(popupCloseButton);
+      await userEvent.click(required(popupCloseButton));
       expect(popupFrame).not.toBeInTheDocument();
 
       // Reopen Portal and go to the unsubscribe page
@@ -343,13 +353,13 @@ describe('Newsletter Subscriptions', () => {
       // We have a new popup frame - can't use the old locator from setup
       const newPopupFrame = queryByTitle(/portal-popup/i);
       expect(newPopupFrame).toBeInTheDocument();
-      const newPopupIframeDocument = newPopupFrame.contentDocument;
+      const newPopupIframeDocument = iframeDocument(newPopupFrame);
 
       // Open the NewsletterManagement page
       const manageSubscriptionsButton = within(newPopupIframeDocument)
         .queryByText('Manage')
         ?.closest('section');
-      await userEvent.click(manageSubscriptionsButton);
+      await userEvent.click(required(manageSubscriptionsButton));
 
       // Verify that the unsubscribed newsletter is shown as unsubscribed in the new popup
       checkboxes = newPopupIframeDocument.querySelectorAll('input[type="checkbox"]');
@@ -364,7 +374,7 @@ describe('Newsletter Subscriptions', () => {
       // Mock window.location: the link belongs to a member other than the logged-in one
       Object.defineProperty(window, 'location', {
         value: new URL(
-          `https://portal.localhost/?action=unsubscribe&uuid=${linkMemberUuid}&newsletter=${Newsletters[0].uuid}&key=hashedLinkMemberUuid`,
+          `https://portal.localhost/?action=unsubscribe&uuid=${linkMemberUuid}&newsletter=${required(Newsletters[0]).uuid}&key=hashedLinkMemberUuid`,
         ),
         writable: true,
       });
@@ -394,7 +404,7 @@ describe('Newsletter Subscriptions', () => {
       // Mock window.location
       Object.defineProperty(window, 'location', {
         value: new URL(
-          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${Newsletters[0].uuid}`,
+          `https://portal.localhost/?action=unsubscribe&uuid=${FixtureMember.subbedToNewsletter.uuid}&newsletter=${required(Newsletters[0]).uuid}`,
         ),
         writable: true,
       });
