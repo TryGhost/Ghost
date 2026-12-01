@@ -7,7 +7,7 @@ const schema = require('../../../data/schema');
  * @param {number} ms - epoch milliseconds
  * @returns {number} ms rounded down to the whole second
  */
-function truncateToSeconds(ms) {
+function roundDownToSeconds(ms) {
   return Math.floor(ms / 1000) * 1000;
 }
 
@@ -108,7 +108,7 @@ module.exports = function (Bookshelf) {
 
           // CASE: You are somehow able to store e.g. 0000-00-00 00:00:00
           // Protect the code base and return the current date time.
-          attrs[key] = new Date(truncateToSeconds(Number.isNaN(ms) ? Date.now() : ms));
+          attrs[key] = new Date(roundDownToSeconds(Number.isNaN(ms) ? Date.now() : ms));
         }
       }
 
