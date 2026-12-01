@@ -183,6 +183,8 @@ export function createAuth(deps: CreateAuthDeps) {
       additionalFields: {
         verified: { type: 'boolean', defaultValue: false, input: false },
         origin: { type: 'string', required: false, input: false },
+        // How the session signed in; Team SSO sets `team_sso`
+        method: { type: 'string', required: false, input: false },
       },
     },
     emailAndPassword: {

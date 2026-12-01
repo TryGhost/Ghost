@@ -707,6 +707,10 @@ changed there, so reset the database (`pnpm reset:db`).
 
 `verifications.attempts` counts wrong device verification codes.
 
+`user_sessions.method` records how a session signed in. Team SSO sets
+`team_sso`; other sign-in methods leave it null until session management
+records them.
+
 The OAuth provider's and `jwt` plugin's tables (`oauth_*`) are mapped in
 `ghost-models.ts`. Their token rows cascade with their user and staff session.
 

@@ -581,6 +581,8 @@ const schema = {
     user_agent: { type: 'text', maxlength: 65535, nullable: true },
     origin: { type: 'string', maxlength: 2000, nullable: true },
     verified: { type: 'boolean', nullable: false, defaultTo: false },
+    // How the session signed in, such as `team_sso`; null for methods that don't record it yet
+    method: { type: 'string', maxlength: 50, nullable: true },
     created_at: { type: 'dateTime', precision: 3, nullable: false },
     updated_at: { type: 'dateTime', precision: 3, nullable: false },
   },
