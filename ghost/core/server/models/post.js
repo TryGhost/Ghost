@@ -40,7 +40,6 @@ const messages = {
 
 const POST_REVISIONS_COUNT = 25;
 const POST_REVISIONS_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const ALL_STATUSES = ['published', 'draft', 'scheduled', 'sent'];
 
 let Post;
 
@@ -1235,38 +1234,6 @@ Post = ghostBookshelf.Model.extend(
 
       return options.context && options.context.public ? 'type:post' : 'type:post+status:published';
     },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: "status" is passed, combine filters
-      if (options.status && options.status !== 'all') {
-        options.status = ALL_STATUSES.includes(options.status) ? options.status : 'published';
-
-        if (!filter) {
-          filter = `status:${options.status}`;
-        } else {
-          filter = `${filter}+status:${options.status}`;
-        }
-      } else if (options.status === 'all') {
-        if (!filter) {
-          filter = `status:[${ALL_STATUSES}]`;
-        } else {
-          filter = `${filter}+status:[${ALL_STATUSES}]`;
-        }
-      }
-
-      delete options.status;
-      return filter;
-    },
   },
   {
     getBulkActionExtraContext: function (options) {
@@ -1339,7 +1306,7 @@ Post = ghostBookshelf.Model.extend(
       // these are the only options that can be passed to Bookshelf / Knex.
       const validOptions = {
         findOne: ['columns', 'importing', 'withRelated', 'require', 'filter'],
-        findPage: ['status', 'selectRaw'],
+        findPage: ['selectRaw'],
 
         findAll: ['columns', 'filter'],
         destroy: ['destroyAll', 'destroyBy'],

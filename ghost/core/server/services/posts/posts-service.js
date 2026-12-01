@@ -66,13 +66,13 @@ class PostsService {
   }
 
   /**
-   * The ids of the posts a bulk action's filter selects, as rows.
+   * The ids of the posts a bulk action's filter selects, of every status, as rows. The filter
+   * names every status, so the posts model's default `status:published` doesn't apply.
    * @returns {Promise<{id: string}[]>}
    */
   async #findBulkPostRows(options) {
     const filter = await this.models.Post.resolveFilter({
-      filter: options.filter,
-      status: 'all',
+      filter: this.#mergeFilters(options.filter, 'status:[published,draft,scheduled,sent]'),
       transacting: options.transacting,
       mongoTransformer: validateAdminApiBulkFilterTransformer,
     });
