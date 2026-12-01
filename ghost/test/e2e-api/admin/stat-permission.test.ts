@@ -18,6 +18,21 @@ const ROUTES = [
 ];
 
 /**
+ * One post's stats and feedback, and the counts for a batch of posts, which checked `post:browse`
+ * before they moved to `post:read`. The post is the Owner's, so no other role wrote it.
+ */
+const POST_ROUTES: Array<{ method: 'get' | 'post'; path: string; body?(post: any): object }> = [
+  { method: 'get', path: 'stats/posts/:id/stats/' },
+  { method: 'get', path: 'feedback/:id/' },
+  {
+    method: 'post',
+    path: 'stats/posts-visitor-counts/',
+    body: (post) => ({ postUuids: [post.uuid] }),
+  },
+  { method: 'post', path: 'stats/posts-member-counts/', body: (post) => ({ postIds: [post.id] }) },
+];
+
+/**
  * Who could read the site-wide stats when they checked `post:browse`, which is who may now. An
  * integration's key is also held to the Admin API's list of routes integrations may use, which
  * has no `/stats`.
@@ -73,6 +88,33 @@ describe('The stat:browse permission', function () {
       await caller.signIn(agent);
       for (const path of ROUTES) {
         const response = await agent.get(path);
+        assert.ok(
+          response.statusCode < 400 || response.statusCode === 403,
+          `${path} answered ${response.statusCode}: ${JSON.stringify(response.body)}`,
+        );
+        assert.equal(response.statusCode !== 403, caller.allowed, path);
+      }
+    });
+  }
+});
+
+describe('The post:read check on how a post performed', function () {
+  let agent: Agent;
+
+  beforeAll(async function () {
+    agent = (await agentProvider.getAdminAPIAgent()) as Agent;
+    await fixtureManager.init('users', 'posts', 'integrations', 'api_keys');
+  });
+
+  for (const caller of CALLERS) {
+    it(`lets ${caller.name} read how a post they didn't write performed exactly as before`, async function () {
+      await resetRateLimits();
+      await caller.signIn(agent);
+      const post = fixtureManager.get('posts', 0);
+      for (const route of POST_ROUTES) {
+        const path = route.path.replace(':id', post.id);
+        const request = agent[route.method](path);
+        const response = await (route.body ? request.body(route.body(post)) : request);
         assert.ok(
           response.statusCode < 400 || response.statusCode === 403,
           `${path} answered ${response.statusCode}: ${JSON.stringify(response.body)}`,
