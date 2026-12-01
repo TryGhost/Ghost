@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { APP_PERMISSION_KEYS } from '@tryghost/app-contracts';
 import ObjectId from 'bson-objectid';
 import { generateTestAppKeys } from '../../utils/app-identity';
@@ -13,222 +12,11 @@ import {
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
-const { ROUTES: BETTER_AUTH_ROUTES } = require('../../../core/server/auth/better-auth/routes');
 
 // Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
 const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
 
-const fixture = (...parts: string[]) => path.join(__dirname, '../../utils/fixtures', ...parts);
-
 type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & { [key: string]: any };
-
-interface UnlistedRoute {
-  method: 'get' | 'post' | 'put' | 'delete';
-  path: string;
-  body?: unknown;
-  /** An upload's field name and file, for a route that reads one before it checks permissions */
-  attach?: [field: string, file: string];
-}
-
-/**
- * Admin API routes that aren't listed for apps, by what they do. Ghost refuses an app's request
- * to each of them, whatever the app's scopes.
- */
-function unlistedRoutes(ids: {
-  owner: string;
-  member: string;
-  installation: string;
-  post: string;
-  page: string;
-}): Record<string, UnlistedRoute[]> {
-  const id = new ObjectId().toHexString();
-  return {
-    'sign-in, password reset and setup': [
-      { method: 'post', path: 'session/', body: { username: 'owner@example.com', password: 'x' } },
-      { method: 'put', path: 'session/verify/', body: { token: '000000' } },
-      { method: 'post', path: 'session/verify/' },
-      {
-        method: 'post',
-        path: 'authentication/password_reset/',
-        body: { password_reset: [{ email: 'owner@example.com' }] },
-      },
-      { method: 'put', path: 'authentication/password_reset/', body: {} },
-      { method: 'get', path: 'authentication/setup/' },
-      { method: 'post', path: 'authentication/setup/', body: {} },
-      { method: 'post', path: 'authentication/invitation/', body: {} },
-    ],
-    'copies and bulk edits of posts and pages': [
-      { method: 'post', path: `posts/${ids.post}/copy/` },
-      { method: 'post', path: `pages/${ids.page}/copy/` },
-      {
-        method: 'put',
-        path: 'posts/bulk/?filter=status:published',
-        body: { bulk: { action: 'feature', meta: {} } },
-      },
-      {
-        method: 'put',
-        path: 'pages/bulk/?filter=status:published',
-        body: { bulk: { action: 'feature', meta: {} } },
-      },
-    ],
-    'paths Ghost doesn’t route': [
-      { method: 'get', path: 'no-such-route/' },
-      { method: 'post', path: 'no-such-route/', body: {} },
-      // A posts route whose id isn't an object id
-      { method: 'get', path: 'posts/NOT-AN-ID/' },
-    ],
-    'staff tokens': [
-      { method: 'get', path: `users/${ids.owner}/token/` },
-      { method: 'put', path: `users/${ids.owner}/token/` },
-    ],
-    'integrations and their API keys': [
-      { method: 'get', path: 'integrations/' },
-      { method: 'get', path: `integrations/${id}/` },
-      { method: 'post', path: 'integrations/', body: { integrations: [{ name: 'From an app' }] } },
-      { method: 'put', path: `integrations/${id}/`, body: { integrations: [{ name: 'Renamed' }] } },
-      {
-        method: 'post',
-        path: `integrations/${id}/api_key/${id}/refresh/`,
-        body: { integrations: [{ id }] },
-      },
-      { method: 'delete', path: `integrations/${id}/` },
-    ],
-    'member sign-in URLs': [{ method: 'get', path: `members/${ids.member}/signin_urls/` }],
-    identities: [{ method: 'get', path: 'identities/' }],
-    'the Tinybird and Featurebase tokens': [
-      { method: 'get', path: 'tinybird/token/' },
-      { method: 'get', path: 'featurebase/token/' },
-    ],
-    'app sessions, tokens and installs': [
-      { method: 'post', path: `apps/installations/${ids.installation}/sessions/` },
-      {
-        method: 'post',
-        path: `apps/installations/${ids.installation}/tokens/`,
-        body: { app_tokens: [{ revision: 0 }] },
-      },
-      {
-        method: 'post',
-        path: 'apps/installations/preview/',
-        body: { app_installation_previews: [{ manifest_url: 'https://app.example.com/a.json' }] },
-      },
-      {
-        method: 'post',
-        path: 'apps/installations/',
-        body: {
-          app_installations: [{ manifest_url: 'https://app.example.com/a.json', digest: 'x' }],
-        },
-      },
-      {
-        method: 'put',
-        path: `apps/installations/${ids.installation}/`,
-        body: {
-          app_installations: [
-            { manifest_url: 'https://app.example.com/a.json', digest: 'x', revision: 0 },
-          ],
-        },
-      },
-      { method: 'get', path: 'apps/installations/' },
-      { method: 'delete', path: `apps/installations/${ids.installation}/` },
-    ],
-    'staff invites': [
-      { method: 'get', path: 'invites/' },
-      {
-        method: 'post',
-        path: 'invites/',
-        body: { invites: [{ email: 'invited-by-app@example.com', role_id: id }] },
-      },
-      { method: 'delete', path: `invites/${id}/` },
-    ],
-    'role changes': [
-      { method: 'get', path: 'roles/' },
-      {
-        method: 'put',
-        path: `users/${ids.owner}/`,
-        body: { users: [{ roles: [{ name: 'Contributor' }] }] },
-      },
-      {
-        method: 'put',
-        path: 'users/owner/',
-        body: { owner: [{ id }] },
-      },
-      {
-        method: 'put',
-        path: 'users/password/',
-        body: {
-          password: [
-            {
-              user_id: ids.owner,
-              oldPassword: 'Sl1m3rson99',
-              newPassword: 'Sl1m3rson99-changed!',
-              ne2Password: 'Sl1m3rson99-changed!',
-            },
-          ],
-        },
-      },
-    ],
-    webhooks: [
-      {
-        method: 'post',
-        path: 'webhooks/',
-        body: {
-          webhooks: [
-            {
-              event: 'post.published',
-              target_url: 'https://app.example.com/hook',
-              integration_id: id,
-            },
-          ],
-        },
-      },
-      { method: 'put', path: `webhooks/${id}/`, body: { webhooks: [{ name: 'Renamed' }] } },
-      { method: 'delete', path: `webhooks/${id}/` },
-    ],
-    themes: [
-      { method: 'get', path: 'themes/' },
-      { method: 'get', path: 'themes/casper/download/' },
-      { method: 'post', path: 'themes/upload/', attach: ['file', fixture('themes', 'casper.zip')] },
-      { method: 'post', path: 'themes/install/?source=github&ref=TryGhost/Casper' },
-      { method: 'put', path: 'themes/casper/activate/' },
-      { method: 'delete', path: 'themes/casper/' },
-    ],
-    'the routes file': [
-      { method: 'get', path: 'settings/routes/yaml/' },
-      {
-        method: 'post',
-        path: 'settings/routes/yaml/',
-        attach: ['routes', fixture('settings', 'newroutes.yaml')],
-      },
-    ],
-    redirects: [
-      { method: 'get', path: 'redirects/download/' },
-      {
-        method: 'post',
-        path: 'redirects/upload/',
-        attach: ['redirects', fixture('data', 'redirects.json')],
-      },
-    ],
-    'bulk delete of posts and pages': [
-      { method: 'delete', path: 'posts/?filter=status:[draft,published,scheduled,sent]' },
-      { method: 'delete', path: 'pages/?filter=status:[draft,published,scheduled,sent]' },
-    ],
-    'post exports and site-wide stats': [
-      { method: 'get', path: 'posts/export/' },
-      { method: 'get', path: 'stats/top-content/' },
-      { method: 'get', path: 'stats/top-posts-views/?date_from=2026-01-01&date_to=2026-01-02' },
-      { method: 'get', path: 'stats/newsletter-stats/' },
-      { method: 'get', path: 'stats/newsletter-basic-stats/' },
-      { method: 'get', path: 'stats/newsletter-click-stats/' },
-      { method: 'get', path: 'stats/subscriber-count/' },
-    ],
-    'settings, members and the database': [
-      { method: 'get', path: 'settings/' },
-      { method: 'put', path: 'settings/', body: { settings: [{ key: 'title', value: 'Taken' }] } },
-      { method: 'get', path: 'members/' },
-      { method: 'get', path: 'db/' },
-      { method: 'delete', path: 'db/' },
-    ],
-  };
-}
 
 const knex = () => models.Base.knex;
 const owner = () => fixtureManager.get('users', 0);
@@ -267,41 +55,16 @@ function assertNotAllowed(response: { statusCode: number; body: any }, what: str
   );
 }
 
+// The gate's unit tests cover each of its outcomes. These tests show the gate is mounted in the
+// real Admin API, ahead of Better Auth's routes and the rate limiters.
 describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps', function () {
   let agent: Agent;
   let token: string;
-  let routes: Record<string, UnlistedRoute[]>;
-
-  /** What an app could have changed, were one of these routes to let it through */
-  const state = async () => ({
-    integrations: await knex()('integrations').select('id', 'name').orderBy('id'),
-    apiKeys: await knex()('api_keys').select('id', 'secret').orderBy('id'),
-    webhooks: await knex()('webhooks').select('id').orderBy('id'),
-    invites: await knex()('invites').select('id').orderBy('id'),
-    roles: await knex()('roles_users').select('role_id', 'user_id').orderBy('user_id'),
-    users: await knex()('users').select('id', 'email', 'password', 'status').orderBy('id'),
-    posts: await knex()('posts').select('id', 'featured', 'status', 'updated_at').orderBy('id'),
-    installations: await knex()('app_installations').select('id', 'status').orderBy('id'),
-    settings: await knex()('settings').select('key', 'value').orderBy('key'),
-    sessions: await knex()('user_sessions').select('id').orderBy('id'),
-    tokens: await knex()('tokens').select('id').orderBy('id'),
-    rateLimits: await knex()('rate_limits').select('key', 'points').orderBy('key'),
-  });
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'posts', 'members', 'integrations', 'api_keys', 'webhooks');
-    let installation: string;
-    ({ installation, token } = await appToken([...APP_PERMISSION_KEYS]));
-    const post = await knex()('posts').where({ type: 'post' }).first('id');
-    const page = await knex()('posts').where({ type: 'page' }).first('id');
-    routes = unlistedRoutes({
-      owner: owner().id,
-      member: fixtureManager.get('members', 0).id,
-      installation,
-      post: post.id,
-      page: page.id,
-    });
+    await fixtureManager.init('users', 'posts');
+    ({ token } = await appToken([...APP_PERMISSION_KEYS]));
     agent.clearCookies();
   });
 
@@ -321,66 +84,25 @@ describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps'
 
   it('can call a listed route, so the refusals below aren’t its token’s', async function () {
     await agent.get('posts/').header('Authorization', `Bearer ${token}`).expectStatus(200);
-    await agent.get('tags/').header('Authorization', `Bearer ${token}`).expectStatus(200);
   });
 
-  // Named here so a group can't be dropped from the list above unnoticed
-  for (const group of [
-    'sign-in, password reset and setup',
-    'copies and bulk edits of posts and pages',
-    'paths Ghost doesn’t route',
-    'staff tokens',
-    'integrations and their API keys',
-    'member sign-in URLs',
-    'identities',
-    'the Tinybird and Featurebase tokens',
-    'app sessions, tokens and installs',
-    'staff invites',
-    'role changes',
-    'webhooks',
-    'themes',
-    'the routes file',
-    'redirects',
-    'bulk delete of posts and pages',
-    'post exports and site-wide stats',
-    'settings, members and the database',
-  ]) {
-    it(`is refused ${group} as APP_NOT_ALLOWED, and changes nothing`, async function () {
-      const before = await state();
-
-      assert.ok(routes[group]?.length, `no routes listed for ${group}`);
-      for (const route of routes[group]) {
-        let request = agent[route.method](route.path).header('Authorization', `Bearer ${token}`);
-        if (route.body) {
-          request = request.body(route.body);
-        }
-        if (route.attach) {
-          request = request.attach(...route.attach);
-        }
-        assertNotAllowed(await request, `${route.method.toUpperCase()} ${route.path}`);
-      }
-
-      assert.deepEqual(await state(), before);
-      mockManager.assert.sentEmailCount(0);
+  // One route of each kind: no app scope covers the route, the route is deliberately left off
+  // the list, Ghost doesn't route the path, and Better Auth serves the route
+  for (const [method, routePath] of [
+    ['get', 'members/'],
+    ['delete', 'db/'],
+    ['put', 'posts/bulk/'],
+    ['post', `posts/${new ObjectId().toHexString()}/copy/`],
+    ['get', 'no-such-route/'],
+    ['get', 'auth/get-session'],
+  ] as const) {
+    it(`is refused ${method.toUpperCase()} /${routePath.replace(/[0-9a-f]{24}/, ':id')} as APP_NOT_ALLOWED`, async function () {
+      assertNotAllowed(
+        await agent[method](routePath).header('Authorization', `Bearer ${token}`),
+        `${method.toUpperCase()} /${routePath}`,
+      );
     });
   }
-
-  it('is refused Better Auth’s routes under /auth/ as APP_NOT_ALLOWED, and changes nothing', async function () {
-    const before = await state();
-
-    for (const routePath of [...Object.values(BETTER_AUTH_ROUTES), '/get-session', '/no-such']) {
-      for (const method of ['get', 'post'] as const) {
-        let request = agent[method](`auth${routePath}`).header('Authorization', `Bearer ${token}`);
-        if (method === 'post') {
-          request = request.body({ email: owner().email, password: 'not-the-password' });
-        }
-        assertNotAllowed(await request, `${method.toUpperCase()} /auth${routePath}`);
-      }
-    }
-
-    assert.deepEqual(await state(), before);
-    mockManager.assert.sentEmailCount(0);
-  });
 
   // More wrong passwords than the limiter allows one address, more reset emails, and more test
   // emails than the site may send in an hour
