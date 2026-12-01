@@ -32,8 +32,8 @@ module.exports = function apiRoutes() {
 module.exports.declarations = () => declarations().declarations;
 
 // Every route states what calling it requires. With no `permission` or `access`, the caller needs
-// the permission its controller method asks for. Which kinds of caller may hold a permission is
-// said in auth/policy/caller-kinds.ts, and route-access.md lists the outcome for every route
+// the permission its controller method asks for. Which principals' scopes allow a permission is
+// said in auth/policy/method-scopes.ts, and route-access.md lists the outcome for every route
 function declarations() {
   return declareRoutes((route) => {
     // ## Public

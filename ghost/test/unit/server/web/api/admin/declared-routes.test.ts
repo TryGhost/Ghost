@@ -8,7 +8,7 @@ import express, {
 import sinon from 'sinon';
 import request from 'supertest';
 
-import type { AuthenticatedRequest } from '../../../../../../core/server/auth/principal';
+import type { AuthenticatedRequest, Principal } from '../../../../../../core/server/auth/principal';
 import {
   accessRefusal,
   declareRoutes,
@@ -79,6 +79,12 @@ const AUTHORIZATION_FAILED = {
   errorType: 'NoPermissionError',
   code: null,
   message: 'Authorization failed',
+};
+const NO_PERMISSION = {
+  statusCode: 403,
+  errorType: 'NoPermissionError',
+  code: null,
+  message: 'You do not have permission to perform this action',
 };
 const STAFF_TOKEN_BLOCKED = {
   statusCode: 403,
@@ -325,8 +331,13 @@ describe('declared Admin API routes', function () {
     });
 
     // The refusal for the principal authentication resolves the caller to
-    const refusal = (declaration: Declaration, caller: Caller, options?: { godMode?: boolean }) =>
-      accessRefusal(declaration, caller.principal, options);
+    const refusal = (declaration: Declaration, caller: Caller) =>
+      accessRefusal(declaration, caller.principal);
+    // The Phase 4 bearer token: a staff user's token that carries scopes of its own
+    const scopedToken = (scopes: string[]): Caller => ({
+      principal: { ...session.principal, method: 'bearer_token', scopes } as Principal,
+      models: session.models,
+    });
 
     it('lets anyone call a public route', function () {
       assert.equal(accessRefusal(publicRoute, undefined), undefined);
@@ -383,20 +394,98 @@ describe('declared Admin API routes', function () {
       assert.deepEqual(refusalOf(refusal(postStats, integration)), API_TOKEN_BLOCKED);
     });
 
-    it('lets an integration key call any route in god mode', function () {
-      assert.equal(refusal(mentions, integration, { godMode: true }), undefined);
-      assert.equal(refusal(postStats, integration, { godMode: true }), undefined);
+    // Key authentication turns a Content API key away from the Admin API. Should one get past
+    // it, the route's check still refuses
+    it('refuses a Content API key every route that needs a permission', function () {
+      const contentKey: Caller = {
+        principal: {
+          kind: 'integration',
+          method: 'content_api_key',
+          apiKey: { id: 'key', type: 'content', user_id: null, integration_id: 'i', role: null },
+          integration: null,
+        },
+        models: {},
+      };
+      for (const declaration of [browse, mentions, exportCSV, upload, deleteAll]) {
+        assert.deepEqual(refusalOf(refusal(declaration, contentKey)), API_TOKEN_BLOCKED);
+      }
+      assert.equal(refusal(publicRoute, contentKey), undefined);
     });
 
-    it('leaves every other kind of caller as it is in god mode', function () {
-      assert.deepEqual(
-        refusalOf(refusal(deleteAll, staffToken, { godMode: true })),
-        STAFF_TOKEN_BLOCKED,
-      );
-      assert.deepEqual(
-        refusalOf(refusal(mentions, app(['post:browse']), { godMode: true })),
-        APP_NOT_ALLOWED,
-      );
+    it('lets an integration key in god mode call any route', function () {
+      const godMode = {
+        ...integration,
+        principal: { ...integration.principal, godMode: true } as Principal,
+      };
+      assert.equal(refusal(mentions, godMode), undefined);
+      assert.equal(refusal(postStats, godMode), undefined);
+    });
+
+    it('holds an integration key in god mode to scopes of its own', function () {
+      const godMode = {
+        ...integration,
+        principal: {
+          ...integration.principal,
+          godMode: true,
+          scopes: ['post:browse'],
+        } as Principal,
+      };
+      assert.equal(refusal(browse, godMode), undefined);
+      assert.deepEqual(refusalOf(refusal(mentions, godMode)), API_TOKEN_BLOCKED);
+      assert.deepEqual(refusalOf(refusal(upload, godMode)), API_TOKEN_BLOCKED);
+    });
+
+    it('holds a staff user’s scoped token to its scopes on a route that takes its key from its handler', function () {
+      assert.equal(refusal(browse, scopedToken(['post:browse'])), undefined);
+      assert.deepEqual(refusalOf(refusal(browse, scopedToken(['tag:browse']))), NO_PERMISSION);
+      assert.deepEqual(refusalOf(refusal(browse, scopedToken([]))), NO_PERMISSION);
+      // The finer scope as well as the permission
+      assert.deepEqual(refusalOf(refusal(exportCSV, scopedToken(['post:browse']))), NO_PERMISSION);
+      assert.deepEqual(refusalOf(refusal(exportCSV, scopedToken(['post:export']))), NO_PERMISSION);
+      assert.equal(refusal(exportCSV, scopedToken(['post:browse', 'post:export'])), undefined);
+      assert.equal(refusal(exportCSV, scopedToken(['post:*'])), undefined);
+    });
+
+    // No standard check runs behind these routes, so the route's check is the only one
+    it('holds a staff user’s scoped token to its scopes on a route that writes its key', function () {
+      assert.equal(refusal(upload, scopedToken(['image:upload'])), undefined);
+      assert.deepEqual(refusalOf(refusal(upload, scopedToken(['post:browse']))), NO_PERMISSION);
+      assert.deepEqual(refusalOf(refusal(mentions, scopedToken(['post:*']))), NO_PERMISSION);
+      assert.deepEqual(refusalOf(refusal(deleteAll, scopedToken([]))), NO_PERMISSION);
+    });
+
+    it('holds a staff session with scopes of its own to them on a route that writes its key', function () {
+      const scopedSession = (scopes: string[]): Caller => ({
+        ...session,
+        principal: { ...session.principal, scopes } as Principal,
+      });
+      assert.equal(refusal(upload, scopedSession(['image:upload'])), undefined);
+      assert.deepEqual(refusalOf(refusal(upload, scopedSession(['post:browse']))), NO_PERMISSION);
+      assert.deepEqual(refusalOf(refusal(mentions, scopedSession([]))), NO_PERMISSION);
+    });
+
+    it('holds a scoped staff access token to its own scopes and to a staff token’s', function () {
+      const scoped = (scopes: string[]): Caller => ({
+        ...staffToken,
+        principal: { ...staffToken.principal, scopes } as Principal,
+      });
+      const refused = scoped(['post:browse', 'db:delete_all_content']);
+      assert.equal(refusal(browse, refused), undefined);
+      assert.deepEqual(refusalOf(refusal(upload, refused)), STAFF_TOKEN_BLOCKED);
+      assert.deepEqual(refusalOf(refusal(deleteAll, refused)), STAFF_TOKEN_BLOCKED);
+    });
+
+    it('holds a scoped integration key to its own scopes and to an integration key’s', function () {
+      const scoped: Caller = {
+        ...integration,
+        principal: {
+          ...integration.principal,
+          scopes: ['post:browse', 'mention:browse'],
+        } as Principal,
+      };
+      assert.equal(refusal(browse, scoped), undefined);
+      assert.deepEqual(refusalOf(refusal(upload, scoped)), API_TOKEN_BLOCKED);
+      assert.deepEqual(refusalOf(refusal(mentions, scoped)), API_TOKEN_BLOCKED);
     });
 
     it('refuses an app without the scope the route’s permission names', function () {
@@ -438,6 +527,17 @@ describe('declared Admin API routes', function () {
       assert.deepEqual(refusalOf(refusal(importCSV, app(['post:browse']))), APP_NOT_ALLOWED);
       assert.deepEqual(refusalOf(refusal(upload, app(['post:browse']))), APP_NOT_ALLOWED);
       assert.deepEqual(refusalOf(refusal(deleteAll, app(['post:browse']))), APP_NOT_ALLOWED);
+    });
+
+    it('refuses an app a key outside the app scope registry that its stored scopes hold', function () {
+      const members = declarationOf('GET /members', {
+        handler: controller.upload,
+        permission: 'member:browse',
+      });
+      const stored = app(['post:browse', 'member:browse', 'image:upload', 'image:*']);
+      assert.equal(refusal(browse, stored), undefined);
+      assert.deepEqual(refusalOf(refusal(members, stored)), APP_NOT_ALLOWED);
+      assert.deepEqual(refusalOf(refusal(upload, stored)), APP_NOT_ALLOWED);
     });
   });
 
@@ -597,22 +697,30 @@ describe('declared Admin API routes', function () {
       assert.deepEqual(ran, ['authenticate']);
     });
 
+    it('refuses a staff user’s scoped token a key outside its scopes before the route’s middleware runs', async function () {
+      const scoped: Caller = {
+        ...session,
+        principal: {
+          ...session.principal,
+          method: 'bearer_token',
+          scopes: ['post:browse'],
+        } as Principal,
+      };
+      const { server, ran } = serve(scoped, routes);
+
+      // A key the route writes, with no standard check behind it, and one its handler checks
+      await request(server).get('/mentions').expect(403).expect(NO_PERMISSION);
+      await request(server).delete('/db').expect(403).expect(NO_PERMISSION);
+      await request(server).get('/posts/').expect(200);
+      assert.deepEqual(ran, ['authenticate', 'authenticate', 'authenticate', 'own middleware']);
+    });
+
     it('refuses an integration key on a route whose key integrations may not hold', async function () {
       const { server, ran } = serve(integration, routes);
 
       await request(server).get('/mentions').expect(403).expect(API_TOKEN_BLOCKED);
       await request(server).post('/posts').send({}).expect(200);
       assert.deepEqual(ran, ['authenticate', 'authenticate', 'own middleware']);
-    });
-
-    it('lets an integration key through in god mode only in development', async function () {
-      const { server } = serve(integration, routes);
-
-      await request(server).get('/mentions/?god_mode=true').expect(403).expect(API_TOKEN_BLOCKED);
-
-      sinon.stub(process.env, 'NODE_ENV').value('development');
-      await request(server).get('/mentions/?god_mode=true').expect(200);
-      await request(server).get('/mentions/').expect(403).expect(API_TOKEN_BLOCKED);
     });
 
     // A body the parser would itself refuse: the refusal the caller gets shows which ran first

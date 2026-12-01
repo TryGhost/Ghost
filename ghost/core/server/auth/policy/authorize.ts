@@ -29,11 +29,26 @@ export function noPermission() {
 }
 
 /**
- * The refusal of a key the principal's scopes don't allow. An app gets one of the refusals in
- * `app-refusals.ts`, with a code of its own. Any other principal gets the generic refusal.
+ * The refusal of a key the principal's scopes don't allow, in the words each kind of principal
+ * has always been refused in. An app gets one of the refusals in `app-refusals.ts`, with a code
+ * of its own.
  */
 export function outOfScope(principal: Principal, key: Capability) {
-  return principal.kind === 'app' ? appOutOfScope(key) : noPermission();
+  if (principal.kind === 'app') {
+    return appOutOfScope(key);
+  }
+  if (principal.kind === 'integration') {
+    return new errors.NoPermissionError({
+      message: 'API tokens do not have permission to access this endpoint',
+      statusCode: 403,
+    });
+  }
+  if (principal.kind === 'user' && principal.method === 'staff_token') {
+    return new errors.NoPermissionError({
+      message: 'Staff tokens are not allowed to access this endpoint',
+    });
+  }
+  return noPermission();
 }
 
 /**

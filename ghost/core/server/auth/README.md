@@ -40,15 +40,37 @@ it: `canThis` refuses one without it, so an in-process caller acting as a user
 builds a principal, as setup does with its `setup` method.
 
 [`policy/`](policy/) decides access from the principal. `capabilities` gives
-the `object_type:action` keys its roles grant and the keys its token or app
-scopes allow, and `authorize` checks one, then any row rule in
-`policy/rules/`, throwing when it is refused. `canThis` refuses a key the
-scopes lack, then passes the grant to the model `permissible` hooks as flags
-until each hook becomes a row rule. When either refuses an app for its
-scopes, the refusal is `403 APP_SCOPE_REQUIRED`, naming the scope the app
-lacks, or `403 APP_NOT_ALLOWED` for a key no scope names. Every other refusal
-is the generic one. A principal of a kind the policy doesn't know is granted
-nothing and its scopes allow nothing.
+the `object_type:action` keys its roles grant and the keys its scopes allow,
+and `authorize` checks one, then any row rule in `policy/rules/`, throwing
+when it is refused. `canThis` refuses a key the scopes lack, then passes the
+grant to the model `permissible` hooks as flags until each hook becomes a row
+rule. A principal of a kind the policy doesn't know is granted nothing and its
+scopes allow nothing.
+
+A principal's scopes are the one limit on which permission keys it may use,
+wherever the check runs. They come from two places, and a key must be in both:
+
+| Principal                            | Scopes its method comes with ([`policy/method-scopes.ts`](policy/method-scopes.ts))             |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Staff user's own session             | None, so it is unscoped.                                                                        |
+| Staff access token                   | Every key but three: transferring ownership, deleting all content and resetting authentication. |
+| Integration's Admin API key          | The keys in `INTEGRATION_KEY_SCOPES`.                                                           |
+| App                                  | The scopes an app can be approved for, in the app contracts' scope registry.                    |
+| Content API key, anonymous, internal | None.                                                                                           |
+
+The principal's own scopes, when it has any, narrow those: an app's are the
+scopes its installation was approved for, and a token that carries scopes is
+held to them. In development, `?god_mode` on a request made with an
+integration's Admin API key lifts the integration scopes, and the principal
+says so.
+
+A refusal for scopes is in the words each kind of principal has always been
+refused in, chosen in one place (`outOfScope` in `policy/authorize.ts`): an
+app gets `403 APP_SCOPE_REQUIRED`, naming the scope it lacks, or
+`403 APP_NOT_ALLOWED` for a key no scope names; an integration gets "API
+tokens do not have permission to access this endpoint"; a staff access token
+gets "Staff tokens are not allowed to access this endpoint"; and anyone else
+gets the generic refusal.
 
 Where one permission covers more than one capability, a finer scope splits
 the extra one out of it. `policy/scopes.ts` lists them. A finer scope has no
@@ -71,16 +93,16 @@ permission and the finer scope, as `finerScope` beside `method` in its
 | The site export                               | `db:export_content`            | `db:export_site`             |
 
 Roles hold permissions only, so a staff user needs only the route's
-permission. A caller held to a list of permission keys needs the finer scope
-as well: a scoped principal, such as an app, in its scopes, and an integration
-key in the list for integrations (below). A finer scope held without the
+permission. A scoped principal needs the finer scope in its scopes as well: an
+app in its approved scopes, and an integration key in the integration scopes.
+A finer scope held without the
 route's permission allows nothing, and a `type:*` scope covers the type's
 finer scopes too. The batch count routes name posts, so they check `post:read`
 rather than `post:browse`. The site-wide stats are not a finer scope but a
 permission of their own, `stat:browse`, as they are about the site rather than
 its posts.
 
-### Which kinds of caller reach an Admin API route
+### Which principals reach an Admin API route
 
 Each Admin API route declares what calling it requires
 (`web/api/endpoints/admin/routes.js`): the permission its controller method's
@@ -88,30 +110,24 @@ standard check asks for, with the finer scope when there is one; a permission
 the route writes itself, when the method runs no standard check; or nothing,
 for a `public` or `anonymous` route.
 
-[`policy/caller-kinds.ts`](policy/caller-kinds.ts) says which permission keys
-each kind of caller may hold, once per kind and not on the routes:
+A route never names a kind of principal. A principal reaches a route only
+when its scopes allow the route's permission key, and its finer scope when
+there is one, which `accessRefusal` decides before the route's own middleware
+runs (`web/api/endpoints/admin/declared-routes.ts`). It asks the same
+`scopeRefusal` the permission checks ask, so the route and the pipeline refuse
+alike, and a route whose controller runs no standard check still holds every
+scoped principal to its scopes. A `public` route requires nothing, so anyone
+may call it, an app included. An `anonymous` route is for someone who hasn't
+signed in yet, such as sign-in, setup and password reset: it reads no
+credential and refuses an app. Scopes are a limit on top of the permission
+check, which still decides by the staff user's role.
 
-| Kind of caller  | May hold                                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| Staff session   | Every permission key.                                                                                    |
-| Staff token     | Every one but three: transferring ownership, deleting all content and resetting authentication.          |
-| Integration key | The permission keys listed for integrations. One that isn't listed is refused.                           |
-| App             | The scopes an app can be approved for, in the app contracts' scope registry. Each app holds its own set. |
-
-A caller reaches a route only when its kind may hold every permission key the
-route needs, which `accessRefusal` decides before the route's own middleware runs
-(`web/api/endpoints/admin/declared-routes.ts`). A `public` route requires
-nothing, so anyone may call it, an app included. An `anonymous` route is for
-someone who hasn't signed in yet, such as sign-in, setup and password reset:
-it reads no credential and refuses an app. What a kind may hold is a limit on
-top of the permission check, which still decides by the staff user's role and
-the app's approved scopes.
-
-To let integrations call a route, add its permission keys to the integration
-list. To
-let apps call one, give its controller method a standard permission check
-whose key, and finer scope if it has one, are scopes in the app contracts'
-registry (`contracts/app-contracts/src/scopes.ts`). The generated
+To let integrations call a route, add its permission key, and its finer scope
+if it has one, to `INTEGRATION_KEY_SCOPES`. An integration also needs any
+other key the call checks on its way, as `GET /roles?permissions=assign` checks
+`role:assign`. To let apps call a route, give its controller method a standard
+permission check whose key, and finer scope if it has one, are scopes in the
+app contracts' registry (`contracts/app-contracts/src/scopes.ts`). The generated
 [route access list](../web/api/endpoints/admin/route-access.md) shows the
 outcome for every route, and a test fails when it is stale. See
 [App tokens](better-auth/README.md#app-tokens) for an app's whole flow.

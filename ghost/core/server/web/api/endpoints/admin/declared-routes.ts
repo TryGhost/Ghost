@@ -1,10 +1,11 @@
 import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { isAppPermissionKey } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import { http } from '@tryghost/api-framework';
 import auth from '../../../../auth';
 import type { Authenticate } from '../../../../auth/authenticate';
-import { scopeRefusal } from '../../../../auth/policy/authorize';
-import { CALLER_KINDS, callerKindOf, type CallerKind } from '../../../../auth/policy/caller-kinds';
+import { appNotAllowed } from '../../../../auth/policy/app-refusals';
+import { outOfScope, scopeRefusal } from '../../../../auth/policy/authorize';
 import type { Capability } from '../../../../auth/policy/capabilities';
 import { scopesNeeded } from '../../../../auth/policy/scopes';
 import type { AuthenticatedRequest, Principal } from '../../../../auth/principal';
@@ -53,8 +54,8 @@ export interface RouteOptions {
   /**
    * The permission key calling the route needs. Omitted for a method that runs the standard
    * permission check, as the route then needs the permission that check asks for. Written for a
-   * method that doesn't: callers that are held to a list of keys are checked against the key
-   * here, and the method goes on checking staff users its own way. It can't be a scope an app
+   * method that doesn't: a principal's scopes are checked for the key here, and the method goes
+   * on checking staff users its own way. It can't be a scope an app
    * can be approved for, as no standard check would hold the app to its staff user's role.
    */
   permission?: Capability;
@@ -165,7 +166,7 @@ function declare(spec: string, options: RouteOptions): Declaration {
   if (!PERMISSION_KEY.test(options.permission)) {
     throw invalid(`has a permission "${options.permission}" that isn't written as "type:action".`);
   }
-  if (CALLER_KINDS.app.mayHold(options.permission)) {
+  if (isAppPermissionKey(options.permission)) {
     throw invalid(
       `writes the permission "${options.permission}", which is a scope an app can be approved for. Its handler runs no standard permission check, so nothing would hold an app with the scope to what its staff user's role allows.`,
     );
@@ -180,60 +181,46 @@ function declare(spec: string, options: RouteOptions): Declaration {
 }
 
 /**
- * Whether callers of `kind` can reach the route `declaration` describes. An app that can must
- * also have been approved for each scope the route needs.
- */
-export function reaches(kind: CallerKind, { access }: Declaration): boolean {
-  if (access === 'public') {
-    return true;
-  }
-  if (access === 'anonymous') {
-    return CALLER_KINDS[kind].mayCallAnonymous;
-  }
-  return scopesNeeded(access.permission, access.finerScope).every(CALLER_KINDS[kind].mayHold);
-}
-
-/**
- * Decides whether `principal`, the caller authentication found, may call the route
- * `declaration` describes, from the declaration and what each kind of caller may hold: returns
- * the refusal, or undefined when the caller may go on. The staff user's role, and the row and
- * field checks, are the pipeline's to decide once the request is read.
- *
- * `godMode` lets an integration key call any route, for development.
+ * Decides whether `principal`, which authentication found, may call the route `declaration`
+ * describes, from the declaration and the principal's scopes: returns the refusal, or undefined
+ * when the request may go on. The staff user's role, and the row and field checks, are the
+ * pipeline's to decide once the request is read.
  */
 export function accessRefusal(
   declaration: Declaration,
   principal: Principal | undefined,
-  { godMode = false }: { godMode?: boolean } = {},
 ): Error | undefined {
   const { access } = declaration;
-  const kind = callerKindOf(principal);
-  // A route that needs no caller reads no credential, so the only caller known there is an app,
-  // whose token is read ahead of every route
-  if (typeof access === 'string') {
-    return kind && !reaches(kind, declaration) ? CALLER_KINDS[kind].refusal() : undefined;
+  if (access === 'public') {
+    return undefined;
+  }
+  // An anonymous route reads no credential, so the only principal known there is an app, whose
+  // token is read ahead of every route
+  if (access === 'anonymous') {
+    return principal?.kind === 'app' ? appNotAllowed() : undefined;
   }
 
+  const nobody = !principal || principal.kind === 'anonymous' || principal.kind === 'internal';
   // Until scopes are enforced (PLA-639), an app needs a user to act for
-  if (!kind || (principal?.kind === 'app' && principal.actingFor === null)) {
+  if (nobody || (principal.kind === 'app' && principal.actingFor === null)) {
     return new errors.NoPermissionError({
       message: messages.authorizationFailed,
       context: messages.missingAdminUserOrIntegration,
     });
   }
 
-  if (!reaches(kind, declaration) && !(kind === 'integrationKey' && godMode)) {
-    return CALLER_KINDS[kind].refusal();
+  // Key authentication turns a Content API key away from the Admin API, and this refuses one that
+  // gets past it: a Content API key has no scopes for the route to hold it to
+  if (principal.kind === 'integration' && principal.method !== 'admin_api_key') {
+    return outOfScope(principal, access.permission);
   }
-  return principal?.kind === 'app'
-    ? scopeRefusal(principal, access.permission, access.finerScope)
-    : undefined;
+
+  return scopeRefusal(principal, access.permission, access.finerScope);
 }
 
 function checkAccess(declaration: Declaration): RequestHandler {
   return function checkRouteAccess(req: Request, res: Response, next: NextFunction) {
-    const godMode = Boolean(req.query.god_mode) && process.env.NODE_ENV === 'development';
-    next(accessRefusal(declaration, (req as Request & AuthenticatedRequest).auth, { godMode }));
+    next(accessRefusal(declaration, (req as Request & AuthenticatedRequest).auth));
   };
 }
 

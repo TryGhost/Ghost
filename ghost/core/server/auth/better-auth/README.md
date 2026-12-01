@@ -345,11 +345,14 @@ app's request three times:
    `401 APP_TOKEN_INVALID`, whatever the route.
 2. **Before the route's middleware runs**, against what the route declares
    (`accessRefusal` in `web/api/endpoints/admin/declared-routes.ts`). An app
-   reaches a route only when every permission key the route needs is a scope
-   the app was approved for, so a refused request doesn't use up the staff
-   user's rate limits or start an upload.
-3. **In the API pipeline's permission check.** The app needs the scope for the
-   permission the route checks, and the staff user's role has to allow it too.
+   reaches a route only when its scopes allow every permission key the route
+   needs, so a refused request doesn't use up the staff user's rate limits or
+   start an upload. An app's scopes are the ones it was approved for, of those
+   an app can be approved for.
+3. **In the API pipeline's permission check.** The app's scopes are asked the
+   same question for the permission the route checks, and for any other
+   permission the call checks on its way, and the staff user's role has to
+   allow it too.
 
 Ghost refuses an app with one of two codes:
 

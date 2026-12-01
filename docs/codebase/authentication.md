@@ -27,9 +27,9 @@ authorization middleware:
    and attaches the matching identity to the request.
 2. Authorization middleware requires an identity where the route is private.
    Each Admin API route declares what calling it requires: a permission key,
-   or nothing for a `public` or `anonymous` route. One list per kind of caller
-   says which keys that kind may hold. A request is checked against the route's
-   declaration and its caller's list before the route's own middleware runs.
+   or nothing for a `public` or `anonymous` route. A request is checked
+   against the route's declaration and its principal's scopes before the
+   route's own middleware runs.
 3. The API pipeline then applies the permission rules for the caller.
 
 Start with:
@@ -43,11 +43,11 @@ Start with:
 - [`web/api/endpoints/admin/declared-routes.ts`](../../ghost/core/server/web/api/endpoints/admin/declared-routes.ts)
   for how an Admin API route declares what calling it requires, and the
   middleware each declaration gives its route.
-- [`auth/policy/caller-kinds.ts`](../../ghost/core/server/auth/policy/caller-kinds.ts)
-  for the permission keys a staff session, a staff token, an integration key
-  and an app may each hold. The generated
+- [`auth/policy/method-scopes.ts`](../../ghost/core/server/auth/policy/method-scopes.ts)
+  for the scopes a staff access token, an integration's Admin API key and an
+  app come with, which every permission check holds them to. The generated
   [route access list](../../ghost/core/server/web/api/endpoints/admin/route-access.md)
-  shows what every route requires and which kinds of caller reach it.
+  shows what every route requires and whose scopes allow it.
 - [`web/api/endpoints/content/middleware.js`](../../ghost/core/server/web/api/endpoints/content/middleware.js)
   for the middleware applied to Content API routes.
 
@@ -119,9 +119,9 @@ An integration owns separate Admin and Content API credentials.
 Admin API integrations sign a short-lived JWT with their Admin API key and send
 it using the `Ghost` authorization scheme. Ghost verifies the signing key,
 token lifetime, and API audience before attaching the integration API key to the
-request. Integration tokens can call only the routes whose permission keys are
-listed for integration keys in
-[`auth/policy/caller-kinds.ts`](../../ghost/core/server/auth/policy/caller-kinds.ts).
+request. An integration's key comes with the scopes listed in
+[`auth/policy/method-scopes.ts`](../../ghost/core/server/auth/policy/method-scopes.ts),
+so its tokens can call only the routes whose permission keys are among them.
 
 See [Admin API token authentication](https://docs.ghost.org/admin-api#token-authentication)
 and [`auth/api-key/admin.ts`](../../ghost/core/server/auth/api-key/admin.ts).

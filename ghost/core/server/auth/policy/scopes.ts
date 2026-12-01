@@ -4,9 +4,9 @@ import type { Capabilities, Capability } from './capabilities';
 /**
  * The finer scopes. A finer scope splits an extra capability out of a permission.
  *
- * Roles hold permissions only, so a staff user needs just the route's permission. A caller that
- * is held to a list of keys needs the finer scope as well: an app in its approved scopes, and an
- * integration key in the keys `caller-kinds.ts` lists for it.
+ * Roles hold permissions only, so a staff user needs just the route's permission. A scoped
+ * principal needs the finer scope as well: an app in its approved scopes, and an integration key
+ * in the scopes `method-scopes.ts` gives it.
  *
  * A finer scope has no base permission of its own. Each route names its permission and its
  * finer scope side by side, in `permissions.finerScope`.
@@ -76,8 +76,5 @@ export function missingScope(
   scopes: Capabilities['scopes'],
   keys: readonly Capability[],
 ): Capability | undefined {
-  if (scopes === 'unlimited') {
-    return undefined;
-  }
-  return keys.find((needed) => !scopes.has(needed));
+  return keys.find((needed) => !scopes(needed));
 }

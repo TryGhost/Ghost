@@ -1,24 +1,26 @@
 # Admin API route access
 
-What calling each Admin API route requires and which kinds of caller can reach it, in the order
+What calling each Admin API route requires and which principals' scopes allow it, in the order
 the routes register. A change to this file in a pull request is a change to who can reach a route.
 
-This file is generated from the declarations in [routes.js](routes.js) and the keys each kind of
-caller may hold in [caller-kinds.ts](../../../../auth/policy/caller-kinds.ts). Don't edit it: run
+This file is generated from the declarations in [routes.js](routes.js) and the scopes a staff
+access token, an integration's Admin API key and an app come with in
+[method-scopes.ts](../../../../auth/policy/method-scopes.ts). Don't edit it: run
 `pnpm --filter ghost route-access:update` after changing either.
 
 - **Requires**: `public` requires nothing, so anyone may call the route. `anonymous` is a
   route for someone who hasn't signed in yet, which refuses an app. Anything else is the
-  permission key the caller needs.
-- **Finer scope**: a key that a caller held to a list of keys needs as well as the permission. A
+  permission key the principal needs.
+- **Finer scope**: a key that a scoped principal needs in its scopes as well as the permission. A
   staff user's role doesn't need it.
 - **Staff user checked by**: who decides whether a staff user's role allows the call.
   `standard check` is the standard permission check, which holds the user's role to the
   permission in **Requires**. `controller` is the route's controller, which checks a staff user
-  its own way or not at all: the route wrote the key, and the key only decides which kinds of
-  caller reach the route.
-- **Staff tokens**, **Integration keys**: `yes` when a caller of that kind can reach the route,
-  and `any` when the route reads no credential. A staff user's own session reaches every route
+  its own way or not at all: the route wrote the key, and the key is only checked against a
+  principal's scopes.
+- **Staff tokens**, **Integration keys**: `yes` when the scopes a staff access token or an
+  integration's Admin API key comes with allow the route, and `any` when the route reads no
+  credential. A staff user's own session reaches every route
   but those marked **URL token**.
 - **Apps**: the scopes an app must have been approved for to reach the route, or `any` when
   every app can.

@@ -167,6 +167,8 @@ export type Principal =
       apiKey: ApiKeyView;
       integration: IntegrationView | null;
       scopes?: Scopes;
+      /** Development only: the request asked for an Admin API key without its integration scopes */
+      godMode?: true;
     }
   | {
       // Field names are provisional until PLA-631; scopes are required, and missing scopes mean no access

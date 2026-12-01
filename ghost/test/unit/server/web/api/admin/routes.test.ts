@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import type { Router } from 'express';
 
 import {
-  INTEGRATION_PERMISSION_KEYS,
+  INTEGRATION_KEY_SCOPES,
   STAFF_SESSION_ONLY,
-} from '../../../../../../core/server/auth/policy/caller-kinds';
+} from '../../../../../../core/server/auth/policy/method-scopes';
 import { scopesNeeded } from '../../../../../../core/server/auth/policy/scopes';
 
 import {
   accessRefusal,
-  reaches,
   type Declaration,
 } from '../../../../../../core/server/web/api/endpoints/admin/declared-routes';
 import {
@@ -58,7 +57,7 @@ describe('the Admin API’s routes', function () {
   // Deleting all content, transferring ownership and resetting authentication
   it('keep three routes to a staff user’s own session', function () {
     const sessionOnly = declarations
-      .filter((declaration) => !reaches('staffToken', declaration))
+      .filter((declaration) => accessRefusal(declaration, staffToken.principal))
       .map(({ method, path }) => `${method} ${path}`);
 
     assert.deepEqual(sessionOnly, ['PUT /users/owner', 'DELETE /db', 'POST /authentication/reset']);
@@ -177,17 +176,26 @@ describe('the Admin API’s routes', function () {
     }
   });
 
-  // A permission key left in a list after its last route has gone would let that kind of caller
-  // reach the next route to use it, unseen
-  it('need every permission key the lists of caller kinds name', function () {
+  // A key left in a method's scopes after its last route has gone would let that method's
+  // principals reach the next route to use it, unseen
+  it('need every permission key the scopes of a method name', function () {
     const needed = new Set(
       declarations.flatMap(({ access }) =>
         typeof access === 'string' ? [] : scopesNeeded(access.permission, access.finerScope),
       ),
     );
 
-    for (const key of [...STAFF_SESSION_ONLY, ...INTEGRATION_PERMISSION_KEYS]) {
-      assert.ok(needed.has(key), `No route needs ${key}. Take it out of caller-kinds.ts.`);
-    }
+    assert.deepEqual(
+      [...STAFF_SESSION_ONLY].filter((key) => !needed.has(key)),
+      [],
+    );
+    // The integration scopes hold one key no route needs, for a check a route's call makes on its
+    // way: `GET /roles?permissions=assign` needs `role:browse`, and the roles serializer then
+    // asks `role:assign` of each role it lists. Any other key here was left behind by a route
+    // that has gone, or needs its own reason written beside it in method-scopes.ts.
+    assert.deepEqual(
+      [...INTEGRATION_KEY_SCOPES].filter((key) => !needed.has(key)),
+      ['role:assign'],
+    );
   });
 });
