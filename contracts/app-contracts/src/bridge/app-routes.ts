@@ -34,7 +34,7 @@ export const APP_ROUTES = {
   'post:edit': ['PUT /posts/:id', 'PUT /pages/:id', 'PUT /posts/bulk', 'PUT /pages/bulk'],
   'post:destroy': ['DELETE /posts/:id', 'DELETE /pages/:id'],
   // A finer scope. Each route also needs `post:read`, and the batch counts only count posts the
-  // app's user can see.
+  // app's user can read.
   'post:read_stats': [
     'GET /stats/posts/:id/stats',
     'GET /feedback/:id',
