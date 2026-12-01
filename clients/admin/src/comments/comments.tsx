@@ -168,7 +168,7 @@ const CommentsPage: React.FC<{
       >
         <LucideIcon.MessageSquare />
       </EmptyIndicator>
-      {singleCommentId && (
+      {(singleCommentId || hasSharedFilters) && (
         <Button className="mt-4" variant="outline" onClick={handleShowAllComments}>
           Show all comments
         </Button>
