@@ -679,11 +679,6 @@ describe('Comments analytics', () => {
     await expect
       .element(commentsScreen.analyticsTopCommenters().row('Regular Reader'))
       .toBeVisible();
-    // The rail re-anchors from a ResizeObserver, which runs after the frame
-    // that renders the last stats; scrolling first freezes it mid-travel.
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-    });
 
     const scrollers = [];
     for (
@@ -702,7 +697,7 @@ describe('Comments analytics', () => {
     const rail = panel.parentElement!;
     const header = panel
       .closest('[data-list-page="list-page"]')!
-      .querySelector('[data-list-page="header"]')!;
+      .querySelector<HTMLElement>('[data-list-page="header"]')!;
     const scrollportBottom = () => scroller.getBoundingClientRect().top + scroller.clientHeight;
     const scrollTo = async (top: number) => {
       scroller.scrollTop = top;
@@ -711,6 +706,16 @@ describe('Comments analytics', () => {
         requestAnimationFrame(() => resolve());
       });
     };
+
+    // The rail re-anchors to its loaded height from a ResizeObserver, which
+    // can run after the waits above; scrolling first freezes it mid-travel.
+    await expect
+      .poll(
+        () =>
+          parseFloat(rail.style.top) -
+          Math.min(header.offsetHeight, scroller.clientHeight - rail.offsetHeight),
+      )
+      .toBe(0);
 
     // Start flush below the header and pin the bottom after scrolling down.
     expect(panel.getBoundingClientRect().top).toBeCloseTo(header.getBoundingClientRect().bottom, 0);
