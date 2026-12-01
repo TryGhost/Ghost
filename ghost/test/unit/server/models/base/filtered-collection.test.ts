@@ -17,10 +17,10 @@ describe('Unit: models/base/filtered-collection', function () {
   });
 });
 
-// A model whose filter is resolved by steps has no stage for the extra filters or the CTE the
-// filter plugin applies. No model on that path declares them, so no API request reaches the
-// refusal, which keeps the next model moved onto that path from querying without a filter it
-// relies on.
+// A model whose filter is resolved by steps has no stage for the extra filters, the filter
+// expansions or the CTE the filter plugin applies. No model on that path declares them, so no API
+// request reaches the refusal, which keeps the next model moved onto that path from querying
+// without a filter it relies on, or with a key it renames left as it is.
 describe('Unit: models/base/filtered-collection, a model whose filter is resolved by steps', function () {
   it('refuses a model with an extra filter', async function () {
     const Post = ghostBookshelf.Model.extend({
@@ -31,6 +31,18 @@ describe('Unit: models/base/filtered-collection, a model whose filter is resolve
     await assert.rejects(resolveFilterWithSteps(Post, [], { filter: 'featured:false' }), {
       name: 'IncorrectUsageError',
       message: "The posts model's filter is resolved by steps, which don't support extraFilters.",
+    });
+  });
+
+  it('refuses a model with filter expansions', async function () {
+    const Post = ghostBookshelf.Model.extend({
+      tableName: 'posts',
+      filterExpansions: () => [{ key: 'tag', replacement: 'tags.slug' }],
+    });
+
+    await assert.rejects(resolveFilterWithSteps(Post, [], { filter: 'tag:news' }), {
+      name: 'IncorrectUsageError',
+      message: /filterExpansions/,
     });
   });
 
