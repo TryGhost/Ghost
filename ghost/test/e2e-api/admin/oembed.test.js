@@ -533,8 +533,8 @@ describe('Oembed API', function () {
     });
 
     it('returns a bookmark without requesting <link rel="alternate">', async function () {
-      // A page's self-declared oEmbed endpoint is untrusted, so only
-      // allowlisted providers produce embeds
+      // Embeds only come from the extractor's provider list, so a page's
+      // own oEmbed endpoint is never requested
       const pageMock = nock('http://test.com')
         .get('/')
         .reply(
@@ -586,11 +586,9 @@ describe('Oembed API', function () {
     });
 
     for (const type of ['rich', 'video', 'photo']) {
-      it(`does not embed ${type} responses from non-allowlisted providers (ONC-1648)`, async function () {
-        // Self-declared oEmbed endpoints cannot return safe HTML for
-        // embedding in the admin preview or on the public site. Known
-        // providers (YouTube, Twitter, …) go through `knownProvider` with
-        // @extractus's allowlist; any other site's html must not propagate.
+      it(`does not embed ${type} responses from a page's own oEmbed endpoint (ONC-1648)`, async function () {
+        // Embeds only come from the extractor's provider list. A page's own
+        // endpoint is never requested, so its html never reaches the card.
         // `photo` responses can carry an `html` field too.
         const pageMock = nock('http://test.com')
           .get('/')

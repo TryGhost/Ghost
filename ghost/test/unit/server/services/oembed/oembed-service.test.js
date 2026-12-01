@@ -168,10 +168,9 @@ describe('oembed-service', function () {
   });
 
   describe('self-declared oEmbed endpoints', function () {
-    // Known providers (YouTube, Twitter, …) go through `knownProvider` with an
-    // allowlist. Any other page's <link type="application/json+oembed"> is an
-    // arbitrary site's self-declared endpoint, whose response could carry
-    // attacker-controlled html into post content (ONC-1648). It is never
+    // Embeds only come from @extractus/oembed-extractor's provider list. A
+    // page's own <link type="application/json+oembed"> endpoint could carry
+    // attacker-controlled html into post content (ONC-1648), so it is never
     // requested, whatever it would answer.
     const pageHtml = `<html><head><link type="application/json+oembed" href="https://www.example.com/oembed"><title>Example</title></head></html>`;
 
@@ -353,7 +352,7 @@ describe('oembed-service', function () {
       assert.equal(response.metadata.publisher, 'Evil Site');
     });
 
-    it('enriches other allowlisted provider bookmarks without discarding page metadata', async function () {
+    it('enriches bookmarks for other listed providers without discarding page metadata', async function () {
       const knownProviderStub = sinon.stub(oembedService, 'knownProvider').resolves({
         title: 'Vimeo oEmbed title',
         author_name: 'Vimeo author',
@@ -501,11 +500,11 @@ describe('oembed-service', function () {
     });
 
     // Regression coverage for https://github.com/TryGhost/Ghost/issues/24741
-    // A YouTube bookmark request must build the card from the allowlisted
-    // oEmbed provider metadata (video title/author/publisher/thumbnail)
+    // A YouTube bookmark request must build the card from YouTube's
+    // oEmbed metadata (video title/author/publisher/thumbnail)
     // rather than the generic scraped page, and must never leak the
     // provider embed HTML into the bookmark card.
-    it('builds a YouTube bookmark card from allowlisted oEmbed provider metadata (#24741)', async function () {
+    it('builds a YouTube bookmark card from YouTube oEmbed metadata (#24741)', async function () {
       const thumbnailUrl = 'https://i.ytimg.com/vi/0i1Xz-xiYSU/hqdefault.jpg';
       const processImageFromUrlStub = sinon
         .stub(oembedService, 'processImageFromUrl')

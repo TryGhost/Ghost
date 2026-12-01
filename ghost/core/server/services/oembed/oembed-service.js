@@ -293,8 +293,8 @@ class OEmbedService {
   }
 
   /**
-   * Fetches an embed from an allowlisted provider, filling in a YouTube
-   * thumbnail the provider left out
+   * Fetches an embed from the provider the extractor's provider list maps the
+   * URL to, filling in a YouTube thumbnail the provider left out
    *
    * @param {string} url
    */
@@ -406,8 +406,8 @@ class OEmbedService {
   }
 
   /**
-   * Fetch bookmark enrichment from an allowlisted oEmbed provider without
-   * exposing provider-supplied HTML.
+   * Fetch bookmark enrichment for a URL in the extractor's provider list
+   * without exposing provider-supplied HTML.
    *
    * @param {string} url
    * @param {Object} [options]
@@ -792,7 +792,7 @@ class OEmbedService {
 
       if (type !== 'bookmark' && type !== 'mention') {
         // if not a bookmark request, first
-        // check against known oembed list
+        // check against the extractor's provider list
         const { url: providerUrl, provider } = findUrlWithProvider(url);
         if (provider) {
           return this.#knownProviderEmbed(providerUrl);
@@ -862,7 +862,7 @@ class OEmbedService {
       }
 
       // In case response was a redirect, see if we were
-      // redirected to a known oembed
+      // redirected to a URL in the extractor's provider list
       if (pageUrl !== url) {
         const { url: providerUrl, provider } = findUrlWithProvider(pageUrl);
         if (provider) {
@@ -870,9 +870,9 @@ class OEmbedService {
         }
       }
 
-      // Only allowlisted providers produce embeds. A page's self-declared
-      // <link type="application/json+oembed"> endpoint is untrusted, so it
-      // is never requested and the page falls back to a bookmark instead
+      // Embeds only come from the extractor's provider list. A page's own
+      // <link type="application/json+oembed"> endpoint is never requested,
+      // so the page falls back to a bookmark instead
       if (!type) {
         // awaited so unexpected failures reach the catch below
         return await this.fetchBookmarkData(url, body, 'bookmark');
