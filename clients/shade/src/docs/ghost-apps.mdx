@@ -111,6 +111,8 @@ Leave `admin7Design` at its default. It mirrors Admin's `admin7Design` Labs flag
 
 Don't add `PageChromeProvider`. Large titles depend on the `admin7Design` flag, the user's role and the width of Admin's window, and an app can see none of them, so an app keeps the default compact title.
 
+Don't use `Sidebar`. It's Admin's own navigation, which sits beside the app, so in an app it renders nothing and logs an error.
+
 ## Light and dark theme
 
 The app follows Admin's theme. On the Shade side that takes two things, always changed together:

@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen } from '@testing-library/react';
 import {
   Sidebar,
   SidebarContent,
@@ -7,6 +7,8 @@ import {
   SidebarTrigger,
 } from '../../../../src/components/ui/sidebar';
 import { render } from '../../utils/test-utils';
+
+const SAFE_AREA_SIDES = ['top', 'right', 'bottom', 'left'];
 
 function renderSidebar(providerProps: React.ComponentProps<typeof SidebarProvider> = {}) {
   return render(
@@ -35,6 +37,13 @@ describe('Sidebar', () => {
         dispatchEvent: () => false,
       }),
     });
+  });
+
+  afterEach(() => {
+    for (const side of SAFE_AREA_SIDES) {
+      document.documentElement.style.removeProperty(`--ghost-safe-area-inset-${side}`);
+    }
+    vi.restoreAllMocks();
   });
 
   it('SidebarTrigger toggles aria-expanded with the sidebar state', () => {
@@ -74,5 +83,29 @@ describe('Sidebar', () => {
     expect(trigger.getAttribute('aria-controls'), 'aria-controls should match the sidebar id').toBe(
       sidebar.id,
     );
+  });
+
+  it('renders outside an app', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderSidebar();
+
+    expect(screen.getByRole('navigation')).toBeTruthy();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('renders nothing in an app, from when the app SDK sets the safe area, and reports it once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderSidebar();
+
+    await act(async () => {
+      for (const side of SAFE_AREA_SIDES) {
+        document.documentElement.style.setProperty(`--ghost-safe-area-inset-${side}`, '0px');
+      }
+    });
+    fireEvent.click(screen.getByTestId('sidebar-trigger'));
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+    const reports = error.mock.calls.filter(([message]) => String(message).startsWith('Shade:'));
+    expect(reports.length).toBe(1);
   });
 });
