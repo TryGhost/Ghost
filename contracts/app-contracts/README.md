@@ -386,8 +386,8 @@ checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
 // { problem: 'blocked', pathname: '/db/', detail: "Apps can't use GET /db/" }
-checkAdminApiRequest({ path: '/posts/?newsletter=weekly' }, root, approved);
-// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the newsletter parameter on GET /posts/" }
+checkAdminApiRequest({ path: '/posts/?source=html', method: 'POST', body: '{"posts":[{}]}' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the source parameter on POST /posts/" }
 checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root, approved);
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```
