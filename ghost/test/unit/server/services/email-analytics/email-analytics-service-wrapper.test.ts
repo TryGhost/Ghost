@@ -416,6 +416,13 @@ describe('EmailAnalyticsServiceWrapper', function () {
   });
 
   describe('shutdown', function () {
+    let cleanup: (() => Promise<void>) | undefined;
+
+    afterEach(async function () {
+      await cleanup?.();
+      cleanup = undefined;
+    });
+
     // A capped run that only stops when the shutdown signal aborts
     function stubBlockingFetch(wrapper: EmailAnalyticsServiceWrapper) {
       sinon.stub(wrapper.service, 'restoreScheduled').resolves();
@@ -447,6 +454,11 @@ describe('EmailAnalyticsServiceWrapper', function () {
         concurrency: 2,
       });
       await jobsService.start();
+      // Unblocks the fetch and stops the backend if an assertion fails first
+      cleanup = async () => {
+        wrapper.onPreStop();
+        await jobsService.shutdown({ timeoutMs: 1_000 });
+      };
       await jobsService.dispatch(new EmailAnalyticsFetchLatestJob());
       await vi.waitFor(() => sinon.assert.calledOnce(fetch.opened));
 
