@@ -1207,7 +1207,7 @@ class BatchSendingService {
     members.forEach((memberRow) => {
       if (missingRecipientFields(memberRow).length > 0) {
         logging.warn(
-          `Member row not included as email recipient due to missing data - id: ${memberRow.id}, uuid: ${memberRow.uuid}, email: ${memberRow.email}`,
+          `Member row not included as email recipient due to missing data - id: ${memberRow.id}, uuid: ${memberRow.uuid}`,
         );
         return;
       }
