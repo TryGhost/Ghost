@@ -245,6 +245,61 @@ test.describe('Paste behaviour', async () => {
                 <p dir="ltr"><span data-lexical-text="true">TwoItem</span></p>
             `);
         });
+
+        test('single paragraph pasted into empty heading keeps heading', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## ');
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pasted</span></h2>
+            `);
+
+            await page.keyboard.type(' text');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pasted text</span></h2>
+            `);
+        });
+
+        test('formatted paragraph pasted into empty heading keeps heading and formats', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## ');
+            await pasteHtml(page, '<p>Pasted <strong>bold</strong></p>');
+            await assertHTML(page, html`
+                <h2 dir="ltr">
+                    <span data-lexical-text="true">Pasted</span>
+                    <strong data-lexical-text="true">bold</strong>
+                </h2>
+            `);
+        });
+
+        test('paragraph pasted over full heading selection keeps heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await page.keyboard.press('Shift+End');
+            await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.focus.offset === 'Heading'.length);
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pasted</span></h2>
+            `);
+        });
+
+        test('multiple paragraphs pasted into empty heading replace it', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## ');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <p dir="ltr"><span data-lexical-text="true">One</span></p>
+                <p dir="ltr"><span data-lexical-text="true">Two</span></p>
+            `);
+        });
+
+        test('heading pasted into empty heading keeps its own level', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## ');
+            await pasteHtml(page, '<h1>Title</h1>');
+            await assertHTML(page, html`
+                <h1 dir="ltr"><span data-lexical-text="true">Title</span></h1>
+            `);
+        });
     });
 
     test.describe('URLs', function () {
