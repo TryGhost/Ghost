@@ -140,7 +140,7 @@ const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
                           }}
                         ></div>
                       ) : (
-                        <FeatureImagePlaceholder className="hidden aspect-[16/10] w-[80px] shrink-0 group-hover:bg-muted-foreground/10 sm:visible! sm:flex! lg:w-[100px]" />
+                        <FeatureImagePlaceholder className="hidden aspect-[16/10] w-[80px] shrink-0 sm:visible! sm:flex! lg:w-[100px]" />
                       )}
                       <div className="flex flex-col gap-0.5">
                         {/* wrap-anywhere, not break-words: a title can be one unbroken
