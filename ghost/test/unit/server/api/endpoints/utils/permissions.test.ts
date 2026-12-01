@@ -415,3 +415,62 @@ describe('The action a method’s standard check asks for', function () {
     );
   });
 });
+
+describe('Refusing an app a finer scope', function () {
+  const appWith = (scopes: string[]) => ({
+    kind: 'app',
+    method: 'oauth_authorization_code',
+    app: { id: 'installation' },
+    actingFor: { id: '1', roles: [{ id: 'role', name: 'Owner' }] },
+    scopes,
+  });
+  const readStats = {
+    docName: 'stats',
+    method: 'postStats',
+    permissions: { docName: 'posts', method: 'read', finerScope: 'post:read_stats' },
+  };
+  const bulkDestroy = {
+    docName: 'posts',
+    method: 'bulkDestroy',
+    permissions: { method: 'destroy', finerScope: 'post:bulk_destroy' },
+  };
+
+  it('names the finer scope, or the route’s permission, whichever the app lacks', async function () {
+    await assert.rejects(permissions.refuseAppEarly(readStats, appWith(['post:read'])), {
+      code: 'APP_SCOPE_REQUIRED',
+      message: 'This app was not approved for the post:read_stats scope',
+    });
+    await assert.rejects(permissions.refuseAppEarly(readStats, appWith(['post:read_stats'])), {
+      code: 'APP_SCOPE_REQUIRED',
+      message: 'This app was not approved for the post:read scope',
+    });
+    // Listing posts doesn't stand in for reading them
+    await assert.rejects(
+      permissions.refuseAppEarly(readStats, appWith(['post:browse', 'post:read_stats'])),
+      { code: 'APP_SCOPE_REQUIRED', message: 'This app was not approved for the post:read scope' },
+    );
+    assert.equal(
+      await permissions.refuseAppEarly(readStats, appWith(['post:read', 'post:read_stats'])),
+      undefined,
+    );
+  });
+
+  it('refuses every app a finer scope no app scope names', async function () {
+    await assert.rejects(permissions.refuseAppEarly(bulkDestroy, appWith(['post:destroy'])), {
+      code: 'APP_NOT_ALLOWED',
+    });
+  });
+});
+
+describe('permissionKey()', function () {
+  it('names the object type in the singular, and the action the method’s name gives', function () {
+    for (const [docName, method, key] of [
+      ['posts', 'browse', 'post:browse'],
+      ['identities', 'read', 'identity:read'],
+      ['email_previews', 'sendTestEmail', 'email_preview:send_test_email'],
+      ['db', 'exportContent', 'db:export_content'],
+    ]) {
+      assert.equal(permissions.permissionKey({ docName, method }), key);
+    }
+  });
+});

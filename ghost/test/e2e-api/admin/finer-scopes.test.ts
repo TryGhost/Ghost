@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { generateTestAppKeys } from '../../utils/app-identity';
-import { insertTestInstallation } from '../../utils/app-installations';
+import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
-import { SESSION_COOKIE_NAME } from '../../../core/server/auth/better-auth/create-auth';
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
@@ -60,7 +59,6 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
   let agent: Agent;
   let postId: string;
   const knex = () => models.Base.knex;
-  const auth = () => require('../../../core/server/auth');
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
@@ -88,22 +86,12 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     const keys = await generateTestAppKeys();
     const installationId = await insertTestInstallation(knex(), { scopes, keys });
     const userId = fixtureManager.get('users', 0).id;
-    const setCookies: string[] = await auth().staffSessions.createVerifiedSession(userId);
-    const cookie = setCookies.find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
-    assert.ok(cookie);
-    const value = cookie.split(';')[0].slice(SESSION_COOKIE_NAME.length + 1);
-    const token = decodeURIComponent(value).split('.')[0];
-    const session = await knex()('user_sessions').where({ token }).first();
-    assert.ok(session);
-    await auth().appTokens.reconcileClient({ id: installationId, active: true, scopes });
-    const issued = await auth().appTokens.issue({
+    const { token } = await issueTestAppToken(knex(), {
       installationId,
       userId,
-      sessionId: session.id,
-      scopes,
+      clientScopes: scopes,
     });
-    assert.ok('accessToken' in issued, `refused: ${JSON.stringify(issued)}`);
-    return `Bearer ${issued.accessToken}`;
+    return `Bearer ${token}`;
   }
 
   /** Which groups of routes the app reaches, against which it should. */
@@ -170,6 +158,34 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     const missing = '5ddc9141c35e7700383b2937';
     for (const path of [`stats/posts/${missing}/stats/`, `feedback/${missing}/`]) {
       await agent.get(path).header('Authorization', header).expectStatus(404);
+    }
+  });
+
+  it('refuses an app as APP_SCOPE_REQUIRED naming the scope it lacks, or as APP_NOT_ALLOWED', async function () {
+    const codeOf = async (header: string, path: string, body?: object) => {
+      const request = agent[body ? 'post' : 'get'](path.replace(':id', postId));
+      const response = await (body ? request.body(body) : request).header('Authorization', header);
+      return [response.body.errors?.[0]?.code, response.body.errors?.[0]?.message];
+    };
+    const scope = (key: string) => [
+      'APP_SCOPE_REQUIRED',
+      `This app was not approved for the ${key} scope`,
+    ];
+    const browseOnly = await appToken(['post:browse']);
+    assert.deepEqual(await codeOf(browseOnly, 'stats/posts/:id/stats/'), scope('post:read_stats'));
+    const readOnly = await appToken(['post:read']);
+    assert.deepEqual(await codeOf(readOnly, 'stats/posts/:id/stats/'), scope('post:read_stats'));
+    const statsOnly = await appToken(['post:read_stats']);
+    assert.deepEqual(await codeOf(statsOnly, 'stats/posts/:id/stats/'), scope('post:read'));
+    // Listing posts doesn't stand in for reading them
+    const browseAndStats = await appToken(['post:browse', 'post:read_stats']);
+    assert.deepEqual(await codeOf(browseAndStats, 'feedback/:id/'), scope('post:read'));
+    assert.deepEqual(
+      await codeOf(browseAndStats, 'stats/posts-member-counts/', { postIds: [] }),
+      scope('post:read'),
+    );
+    for (const path of ['posts/export/', 'stats/top-content/']) {
+      assert.equal((await codeOf(browseOnly, path))[0], 'APP_NOT_ALLOWED', path);
     }
   });
 

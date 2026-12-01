@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { authorize } from '../../../../../core/server/auth/policy/authorize';
+import { authorize, scopeRefusal } from '../../../../../core/server/auth/policy/authorize';
 import { capabilities } from '../../../../../core/server/auth/policy/capabilities';
 import { rowRules } from '../../../../../core/server/auth/policy/rules';
 import {
@@ -189,6 +189,73 @@ describe('Authorization policy', function () {
     });
   });
 
+  describe('scopeRefusal', function () {
+    it('refuses nothing the scopes allow, or a principal without scopes', function () {
+      assert.equal(scopeRefusal(appPrincipal(['Owner'], ['tag:read']), 'tag:read'), undefined);
+      assert.equal(
+        scopeRefusal(
+          appPrincipal(null, ['post:read', 'post:read_stats']),
+          'post:read',
+          'post:read_stats',
+        ),
+        undefined,
+      );
+      assert.equal(
+        scopeRefusal(user(['Owner']), 'db:delete_all_content', 'post:export'),
+        undefined,
+      );
+    });
+
+    it('names the first scope an app lacks, the finer scope ahead of the key', function () {
+      assert.deepEqual(
+        [
+          scopeRefusal(appPrincipal(null, ['tag:browse']), 'tag:read'),
+          scopeRefusal(appPrincipal(null, ['post:read']), 'post:read', 'post:read_stats'),
+          scopeRefusal(appPrincipal(null, []), 'post:read', 'post:read_stats'),
+        ].map((refusal) => refusal && { code: refusal.code, message: refusal.message }),
+        [
+          {
+            code: 'APP_SCOPE_REQUIRED',
+            message: 'This app was not approved for the tag:read scope',
+          },
+          {
+            code: 'APP_SCOPE_REQUIRED',
+            message: 'This app was not approved for the post:read_stats scope',
+          },
+          {
+            code: 'APP_SCOPE_REQUIRED',
+            message: 'This app was not approved for the post:read_stats scope',
+          },
+        ],
+      );
+    });
+
+    it('refuses an app a key no scope names as APP_NOT_ALLOWED', function () {
+      for (const [key, finerScope] of [
+        ['member:browse', undefined],
+        ['post:browse', 'post:export'],
+      ] as const) {
+        assert.equal(
+          scopeRefusal(appPrincipal(null, ['post:browse']), key, finerScope)?.code,
+          'APP_NOT_ALLOWED',
+          `${key} ${finerScope}`,
+        );
+      }
+    });
+
+    it('gives any other scoped principal the generic refusal', function () {
+      const refusal = scopeRefusal(user(['Owner'], ['tag:read']), 'tag:edit');
+      assert.equal(refusal?.errorType, 'NoPermissionError');
+      assert.equal(refusal?.code, null);
+    });
+
+    it('throws on a finer scope that doesn’t exist', function () {
+      assert.throws(() => scopeRefusal(user(['Owner']), 'post:read', 'post:nope'), {
+        errorType: 'IncorrectUsageError',
+      });
+    });
+  });
+
   describe('authorize', function () {
     it('lets an internal request through', async function () {
       assert.deepEqual(await authorize({ kind: 'internal' }, 'edit', 'post'), {});
@@ -275,6 +342,35 @@ describe('Authorization policy', function () {
           stats,
         ),
         {},
+      );
+    });
+
+    it('refuses an app as APP_SCOPE_REQUIRED, naming the scope it lacks', async function () {
+      await assert.rejects(authorize(appPrincipal(['Owner'], ['tag:browse']), 'read', 'tag'), {
+        ...noPermission,
+        code: 'APP_SCOPE_REQUIRED',
+        message: 'This app was not approved for the tag:read scope',
+      });
+    });
+
+    it('refuses an app an action no scope names as APP_NOT_ALLOWED', async function () {
+      await assert.rejects(authorize(appPrincipal(['Owner'], ['tag:browse']), 'browse', 'member'), {
+        ...noPermission,
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
+      });
+    });
+
+    it('gives the generic refusal for a role that lacks the key, and for another principal’s scopes', async function () {
+      const generic = { ...noPermission, code: null };
+      await assert.rejects(
+        authorize(appPrincipal(['Contributor'], ['tag:edit']), 'edit', 'tag'),
+        generic,
+      );
+      await assert.rejects(authorize(user(['Owner'], ['tag:read']), 'edit', 'tag'), generic);
+      await assert.rejects(
+        authorize(integration('Admin Integration', ['tag:read']), 'edit', 'tag'),
+        generic,
       );
     });
 

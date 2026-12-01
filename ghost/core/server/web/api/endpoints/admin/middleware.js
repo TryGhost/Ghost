@@ -6,6 +6,7 @@ const apiMw = require('../../middleware');
 const { hasBody } = require('../../../shared/middleware/parse-json-body');
 const { routedMethod } = require('@tryghost/api-framework');
 const apiPermissions = require('../../../../api/endpoints/utils/permissions');
+const { appNotAllowed } = require('../../../../auth/policy/app-refusals');
 
 // Parsing waits until the caller is known, so only staff and integrations get the
 // large limit that post content needs. JSON only, which a cross-site form can't send
@@ -32,7 +33,6 @@ function requireMultipartBody(req, res, next) {
 const messages = {
   apiTokenBlocked: 'API tokens do not have permission to access this endpoint',
   staffTokenBlocked: 'Staff tokens are not allowed to access this endpoint',
-  appTokenBlocked: 'Apps are not allowed to access this endpoint',
 };
 
 /**
@@ -66,11 +66,7 @@ const tokenPermissionCheck = function tokenPermissionCheck(req, res, next) {
   // permission system
   if (req.auth?.kind === 'app') {
     if (isBlockedForStaffTokens(req)) {
-      return next(
-        new errors.NoPermissionError({
-          message: tpl(messages.appTokenBlocked),
-        }),
-      );
+      return next(appNotAllowed());
     }
     return next();
   }
