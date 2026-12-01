@@ -16,9 +16,12 @@ import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 function MemberCount({ filter }: { filter: string }) {
   const { count } = useMembersCount(filter);
   return count === null ? null : (
-    <span className="font-mono text-muted-foreground tabular-nums">{formatNumber(count)}</span>
+    <span className="font-mono text-xs text-muted-foreground">{formatNumber(count)}</span>
   );
 }
+
+// As many as the list shows without scrolling.
+const MAX_WITHOUT_SEARCH = 7;
 
 interface SegmentListProps {
   segments: Segment[];
@@ -31,8 +34,8 @@ interface SegmentListProps {
 }
 
 /**
- * A search, each segment with its member count, and a last row that starts a new one. With no
- * segments, there is nothing to search.
+ * Each segment with its member count, and a last row that starts a new one. A search, once there
+ * are too many to see at once.
  */
 export function SegmentList({
   segments,
@@ -43,19 +46,20 @@ export function SegmentList({
   onNewSegment,
 }: SegmentListProps) {
   const isEmpty = segments.length === 0 && !isLoading && !onRetry;
+  const hasSearch = segments.length > MAX_WITHOUT_SEARCH;
 
   return (
     // Without the search to focus, the list itself takes the keys.
-    <Command className="outline-hidden" tabIndex={isEmpty ? 0 : -1}>
-      {!isEmpty && <CommandInput aria-label="Search segments" placeholder="Search segments..." />}
+    <Command className="outline-hidden" tabIndex={hasSearch ? -1 : 0}>
+      {hasSearch && <CommandInput aria-label="Search segments" placeholder="Search segments..." />}
       <CommandList>
         {segments.length > 0 && (
           <CommandGroup className="p-0">
             {segments.map((segment) => (
               <CommandItem key={segment.id} value={segment.name} onSelect={() => onSelect(segment)}>
-                <span className="min-w-0 truncate">{segment.name}</span>
-                <MemberCount filter={segment.filter} />
+                <span className="min-w-0 grow truncate">{segment.name}</span>
                 {segment.id === selectedId && <CommandCheck />}
+                <MemberCount filter={segment.filter} />
               </CommandItem>
             ))}
           </CommandGroup>

@@ -591,9 +591,10 @@ describe('New automation', () => {
       await picker.click();
       const vipsOption = page.getByRole('option', { name: `${vips.name} 2`, exact: true });
       await expect.element(vipsOption).toBeVisible();
-      await page.getByRole('combobox', { name: 'Search segments' }).fill('holly');
-      await expect.element(vipsOption).not.toBeInTheDocument();
       await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
+      await expect
+        .element(page.getByRole('combobox', { name: 'Search segments' }))
+        .not.toBeInTheDocument();
       await page.getByRole('option', { name: `${locals.name} 1`, exact: true }).click();
       await expect.element(picker).toHaveTextContent(locals.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
@@ -644,6 +645,29 @@ describe('New automation', () => {
       });
     });
   }
+
+  it('offers a search once there are more segments than fit', async () => {
+    const segments = Array.from({ length: 8 }, (_, index) => ({
+      id: `64b6f7b7c8f1a2b3c4d5e6f${index}`,
+      name: `Segment ${index}`,
+      filter: `label:segment-${index}`,
+    }));
+    const search = page.getByRole('combobox', { name: 'Search segments' });
+    fakeAutomations([]);
+    fakeMembers([member()]);
+    fakeAdminEndpoint('GET', '/segments/', { segments });
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await expect.element(page.getByRole('option', { name: 'Segment 6 1' })).toBeVisible();
+    await search.fill('segment 7');
+    await expect.element(page.getByRole('option', { name: 'Segment 6 1' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('option', { name: 'Segment 7 1' })).toBeVisible();
+    await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
+  });
 
   it('creates a segment from the trigger card and selects it', async () => {
     fakeAutomations([]);
