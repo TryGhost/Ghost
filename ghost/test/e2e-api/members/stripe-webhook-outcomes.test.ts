@@ -631,9 +631,12 @@ describe('Stripe webhook outcomes', function () {
       outcome.checkout ? Array(attempts).fill(outcome.checkout) : [],
     );
     const reports = reported.args.slice(earlierReports);
-    assert.equal(
-      reports.length,
-      outcome.webhook.outcome === 'failure' ? attempts : 0,
+    const { reason, owner } = outcome.webhook;
+    assert.deepEqual(
+      reports.map(([, context]) => context),
+      outcome.webhook.outcome === 'failure'
+        ? Array(attempts).fill({ tags: { reason, owner } })
+        : [],
       'deliveries passed to Sentry',
     );
     // Each one the error Ghost reads from what was thrown, such as a model's first validation error.
@@ -1394,52 +1397,63 @@ describe('Stripe webhook outcomes', function () {
       },
     ]);
 
-    it('responds with 500 on every attempt when the checkout’s metadata has an offer this site doesn’t have, as a checkout another site created before sites recorded their checkouts can, and leaves a free member with a Stripe customer but no subscription', async function () {
-      const bought = stripeCustomer();
-      let memberId: string | undefined;
+    it.each([
+      [
+        500,
+        'an offer this site doesn’t have, as a checkout another site created before sites recorded their checkouts can',
+        'a00000000000000000000002',
+        'ER_NO_REFERENCED_ROW_2',
+      ],
+      [422, 'an offer longer than an offer id', 'a'.repeat(25), 'ValidationError'],
+    ])(
+      'responds with %i on every attempt when the checkout’s metadata has %s, and leaves a free member with a Stripe customer but no subscription',
+      async function (status, _metadata, offer, error) {
+        const bought = stripeCustomer();
+        let memberId: string | undefined;
 
-      await pinOutcome(
-        {
-          type: completed,
-          object: subscriptionCheckout(bought, { offer: 'a00000000000000000000002' }),
-        },
-        {
-          attempts: 2,
-          status: 500,
-          writes: async () => {
-            const member = await memberByEmail(bought.customer.email);
-            assert.equal(member.get('status'), 'free');
-            assert.deepEqual(
-              member
-                .related('stripeCustomers')
-                .toJSON()
-                .map(({ customer_id }: { customer_id: string }) => customer_id),
-              [bought.customer.id],
-            );
-            assert.equal(await linkedSubscription(bought.subscription.id), undefined);
-            memberId ??= member.id;
-            assert.equal(member.id, memberId);
+        await pinOutcome(
+          {
+            type: completed,
+            object: subscriptionCheckout(bought, { offer }),
           },
-          webhook: span(
-            {
-              type: completed,
-              kind: 'subscription_checkout',
-              ...failedBecause('unclassified', 'ghost'),
+          {
+            attempts: 2,
+            status,
+            writes: async () => {
+              const member = await memberByEmail(bought.customer.email);
+              assert.equal(member.get('status'), 'free');
+              assert.deepEqual(
+                member
+                  .related('stripeCustomers')
+                  .toJSON()
+                  .map(({ customer_id }: { customer_id: string }) => customer_id),
+                [bought.customer.id],
+              );
+              assert.equal(await linkedSubscription(bought.subscription.id), undefined);
+              memberId ??= member.id;
+              assert.equal(member.id, memberId);
             },
-            'ER_NO_REFERENCED_ROW_2',
-          ),
-          checkout: checkoutSpan(
-            {
-              type: 'subscription',
-              signup: 'none',
-              member: 'new',
-              ...failedBecause('unclassified', 'ghost'),
-            },
-            'ER_NO_REFERENCED_ROW_2',
-          ),
-        },
-      );
-    });
+            webhook: span(
+              {
+                type: completed,
+                kind: 'subscription_checkout',
+                ...failedBecause('unclassified', 'ghost'),
+              },
+              error,
+            ),
+            checkout: checkoutSpan(
+              {
+                type: 'subscription',
+                signup: 'none',
+                member: 'new',
+                ...failedBecause('unclassified', 'ghost'),
+              },
+              error,
+            ),
+          },
+        );
+      },
+    );
 
     it('completes the checkout with the buyer’s names shortened to fit when they’re longer than Ghost stores', async function () {
       const bought = stripeCustomer({ name: LONG_NAME });
