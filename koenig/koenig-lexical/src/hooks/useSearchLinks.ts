@@ -19,7 +19,7 @@ interface ListItem {
 
 interface ListOption {
     label: string;
-    items: ListItem[];
+    items?: ListItem[];
 }
 
 function urlQueryOptions(query: string): ListOption[] {
