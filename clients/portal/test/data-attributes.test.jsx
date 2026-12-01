@@ -1,3 +1,4 @@
+import { mockResponse } from './utils/mock-response';
 import App from '../src/app';
 import {
   offer as FixtureOffer,
@@ -98,51 +99,61 @@ describe('Member Data attributes:', () => {
 
     // Mock global fetch
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('send-magic-link')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ success: true }),
-        });
+      if (String(url).includes('send-magic-link')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => ({ success: true }),
+          }),
+        );
       }
 
-      if (url.includes('api/integrity-token')) {
-        return Promise.resolve({
-          ok: true,
-          text: async () => 'testtoken',
-        });
+      if (String(url).includes('api/integrity-token')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            text: async () => 'testtoken',
+          }),
+        );
       }
 
-      if (url.includes('api/session')) {
-        return Promise.resolve({
-          ok: true,
-          text: async () => {
-            return 'session-identity';
-          },
-        });
+      if (String(url).includes('api/session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            text: async () => {
+              return 'session-identity';
+            },
+          }),
+        );
       }
 
-      if (url.includes('create-stripe-checkout-session')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => {
-            return {
-              publicKey: 'key-xyz',
-            };
-          },
-        });
+      if (String(url).includes('create-stripe-checkout-session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => {
+              return {
+                publicKey: 'key-xyz',
+              };
+            },
+          }),
+        );
       }
-      return Promise.resolve({});
+      return Promise.resolve(mockResponse({}));
     });
 
     // Mock global Stripe
-    window.Stripe = () => {};
-    vi.spyOn(window, 'Stripe').mockImplementation(() => {
-      return {
-        redirectToCheckout: () => {
-          return Promise.resolve({});
-        },
-      };
-    });
+    vi.stubGlobal(
+      'Stripe',
+      vi.fn(() => {
+        return {
+          redirectToCheckout: () => {
+            return Promise.resolve({});
+          },
+        };
+      }),
+    );
 
     // Mock url history method
     vi.spyOn(helpers, 'getUrlHistory').mockImplementation(() => {
@@ -159,11 +170,11 @@ describe('Member Data attributes:', () => {
 
     // Mock window.location
     const locationMock = vi.fn();
-    delete window.location;
-    window.location = { assign: locationMock };
+    Object.defineProperty(window, 'location', { value: { assign: locationMock }, writable: true });
     window.location.href = new URL('https://portal.localhost').href;
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
   describe('data-members-form', () => {
@@ -209,15 +220,15 @@ describe('Member Data attributes:', () => {
 
       // Capture the request body sent to the API
       let capturedRequestBody;
-      window.fetch.mockImplementation((url, options) => {
-        if (url.includes('send-magic-link')) {
+      vi.mocked(window.fetch).mockImplementation((url, options) => {
+        if (String(url).includes('send-magic-link')) {
           capturedRequestBody = JSON.parse(options.body);
-          return Promise.resolve({ ok: true, json: async () => ({ success: true }) });
+          return Promise.resolve(mockResponse({ ok: true, json: async () => ({ success: true }) }));
         }
-        if (url.includes('integrity-token')) {
-          return Promise.resolve({ ok: true, text: async () => 'token' });
+        if (String(url).includes('integrity-token')) {
+          return Promise.resolve(mockResponse({ ok: true, text: async () => 'token' }));
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
@@ -241,23 +252,27 @@ describe('Member Data attributes:', () => {
       const doAction = vi.fn(() => Promise.resolve());
 
       const json = async () => ({ otc_ref: 'otc_test_ref' });
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('send-magic-link')) {
-          return Promise.resolve({
-            ok: true,
-            json,
-            clone: () => ({ json }),
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('send-magic-link')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              json,
+              clone: () => mockResponse({ json }),
+            }),
+          );
         }
 
-        if (url.includes('integrity-token')) {
-          return Promise.resolve({
-            ok: true,
-            text: async () => 'testtoken',
-          });
+        if (String(url).includes('integrity-token')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              text: async () => 'testtoken',
+            }),
+          );
         }
 
-        return Promise.resolve({ ok: true });
+        return Promise.resolve(mockResponse({ ok: true }));
       });
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler, doAction });
@@ -295,23 +310,27 @@ describe('Member Data attributes:', () => {
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
       const json = async () => ({ otc_ref: 'otc_test_ref' });
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('send-magic-link')) {
-          return Promise.resolve({
-            ok: true,
-            json,
-            clone: () => ({ json }),
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('send-magic-link')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              json,
+              clone: () => mockResponse({ json }),
+            }),
+          );
         }
 
-        if (url.includes('integrity-token')) {
-          return Promise.resolve({
-            ok: true,
-            text: async () => 'testtoken',
-          });
+        if (String(url).includes('integrity-token')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              text: async () => 'testtoken',
+            }),
+          );
         }
 
-        return Promise.resolve({ ok: true });
+        return Promise.resolve(mockResponse({ ok: true }));
       });
 
       await formSubmitHandler({
@@ -432,11 +451,11 @@ describe('Member Data attributes:', () => {
       const clickHandler = () => {};
       element.addEventListener = vi.fn();
 
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
-          return Promise.resolve({ ok: true, text: async () => 'session-identity' });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
+          return Promise.resolve(mockResponse({ ok: true, text: async () => 'session-identity' }));
         }
-        return Promise.resolve({ ok: false });
+        return Promise.resolve(mockResponse({ ok: false }));
       });
 
       await planClickHandler({ event, errorEl, siteUrl, clickHandler, site, member, el: element });
@@ -454,20 +473,24 @@ describe('Member Data attributes:', () => {
       const billingPortalUrl = 'https://billing.stripe.com/session/test_session';
 
       // Setup fetch mock for billing portal
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
-          return Promise.resolve({
-            ok: true,
-            text: async () => 'session-identity',
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              text: async () => 'session-identity',
+            }),
+          );
         }
-        if (url.includes('create-stripe-billing-portal-session')) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ url: billingPortalUrl }),
-          });
+        if (String(url).includes('create-stripe-billing-portal-session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              json: async () => ({ url: billingPortalUrl }),
+            }),
+          );
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       // Create element with data attribute
@@ -506,20 +529,24 @@ describe('Member Data attributes:', () => {
       const siteUrl = 'https://portal.localhost';
       const billingPortalUrl = 'https://billing.stripe.com/session/test_session';
 
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
-          return Promise.resolve({
-            ok: true,
-            text: async () => 'session-identity',
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              text: async () => 'session-identity',
+            }),
+          );
         }
-        if (url.includes('create-stripe-billing-portal-session')) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ url: billingPortalUrl }),
-          });
+        if (String(url).includes('create-stripe-billing-portal-session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              json: async () => ({ url: billingPortalUrl }),
+            }),
+          );
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       document.body.innerHTML = `
@@ -552,16 +579,18 @@ describe('Member Data attributes:', () => {
       const siteUrl = 'https://portal.localhost';
 
       // Create a promise we can control
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
           return new Promise((resolve) => {
-            resolve({
-              ok: true,
-              text: async () => 'session-identity',
-            });
+            resolve(
+              mockResponse({
+                ok: true,
+                text: async () => 'session-identity',
+              }),
+            );
           });
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       document.body.innerHTML = `
@@ -580,20 +609,24 @@ describe('Member Data attributes:', () => {
       const siteUrl = 'https://portal.localhost';
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
-          return Promise.resolve({
-            ok: true,
-            text: async () => 'session-identity',
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              text: async () => 'session-identity',
+            }),
+          );
         }
-        if (url.includes('create-stripe-billing-portal-session')) {
-          return Promise.resolve({
-            ok: false,
-            json: async () => ({ errors: [{ message: 'Failed' }] }),
-          });
+        if (String(url).includes('create-stripe-billing-portal-session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: false,
+              json: async () => ({ errors: [{ message: 'Failed' }] }),
+            }),
+          );
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       document.body.innerHTML = `
@@ -625,19 +658,23 @@ describe('Member Data attributes:', () => {
       const siteUrl = 'https://portal.localhost';
       const billingPortalUrl = 'https://billing.stripe.com/session/test_session';
 
-      window.fetch.mockImplementation((url) => {
-        if (url.includes('api/session')) {
-          return Promise.resolve({
-            ok: false,
-          });
+      vi.mocked(window.fetch).mockImplementation((url) => {
+        if (String(url).includes('api/session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: false,
+            }),
+          );
         }
-        if (url.includes('create-stripe-billing-portal-session')) {
-          return Promise.resolve({
-            ok: true,
-            json: async () => ({ url: billingPortalUrl }),
-          });
+        if (String(url).includes('create-stripe-billing-portal-session')) {
+          return Promise.resolve(
+            mockResponse({
+              ok: true,
+              json: async () => ({ url: billingPortalUrl }),
+            }),
+          );
         }
-        return Promise.resolve({});
+        return Promise.resolve(mockResponse({}));
       });
 
       document.body.innerHTML = `
@@ -822,11 +859,12 @@ const setup = async ({
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.checkoutPlan = vi.fn(
@@ -862,53 +900,61 @@ describe('Portal Data attributes:', () => {
 
     // Mock global fetch
     vi.spyOn(window, 'fetch').mockImplementation((url) => {
-      if (url.includes('send-magic-link')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ success: true }),
-        });
+      if (String(url).includes('send-magic-link')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => ({ success: true }),
+          }),
+        );
       }
 
-      if (url.includes('api/session')) {
-        return Promise.resolve({
-          ok: true,
-          text: async () => {
-            return 'session-identity';
-          },
-        });
+      if (String(url).includes('api/session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            text: async () => {
+              return 'session-identity';
+            },
+          }),
+        );
       }
 
-      if (url.includes('create-stripe-checkout-session')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => {
-            return {
-              publicKey: 'key-xyz',
-            };
-          },
-        });
+      if (String(url).includes('create-stripe-checkout-session')) {
+        return Promise.resolve(
+          mockResponse({
+            ok: true,
+            json: async () => {
+              return {
+                publicKey: 'key-xyz',
+              };
+            },
+          }),
+        );
       }
-      return Promise.resolve({});
+      return Promise.resolve(mockResponse({}));
     });
 
     // Mock global Stripe
-    window.Stripe = () => {};
-    vi.spyOn(window, 'Stripe').mockImplementation(() => {
-      return {
-        redirectToCheckout: () => {
-          return Promise.resolve({});
-        },
-      };
-    });
+    vi.stubGlobal(
+      'Stripe',
+      vi.fn(() => {
+        return {
+          redirectToCheckout: () => {
+            return Promise.resolve({});
+          },
+        };
+      }),
+    );
 
     // Mock window.location
     const locationMock = vi.fn();
-    delete window.location;
-    window.location = { assign: locationMock };
+    Object.defineProperty(window, 'location', { value: { assign: locationMock }, writable: true });
     window.location.href = new URL('https://portal.localhost').href;
     window.location.hash = '';
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
   describe('data-portal', () => {
@@ -1201,7 +1247,9 @@ describe('Portal Data attributes:', () => {
       const { event, form, errorEl, siteUrl, submitHandler } = getMockData();
 
       // Mock fetch to reject with a network error
-      window.fetch.mockImplementationOnce(() => Promise.reject(new Error('Network error')));
+      vi.mocked(window.fetch).mockImplementationOnce(() =>
+        Promise.reject(new Error('Network error')),
+      );
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
 
@@ -1213,7 +1261,9 @@ describe('Portal Data attributes:', () => {
     test('lets the form be submitted again after a network error', async () => {
       const { event, form, errorEl, siteUrl, submitHandler } = getMockData();
 
-      window.fetch.mockImplementationOnce(() => Promise.reject(new Error('Network error')));
+      vi.mocked(window.fetch).mockImplementationOnce(() =>
+        Promise.reject(new Error('Network error')),
+      );
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
 
@@ -1224,7 +1274,7 @@ describe('Portal Data attributes:', () => {
     test('lets the form be submitted again after a bot challenge block', async () => {
       const { event, form, errorEl, siteUrl, submitHandler } = getMockData();
 
-      window.fetch.mockResolvedValueOnce(new Response('', { status: 449 }));
+      vi.mocked(window.fetch).mockResolvedValueOnce(new Response('', { status: 449 }));
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
 
@@ -1237,7 +1287,9 @@ describe('Portal Data attributes:', () => {
     test('handles error gracefully when errorEl is null', async () => {
       const { event, form, siteUrl, submitHandler } = getMockData();
 
-      window.fetch.mockImplementationOnce(() => Promise.reject(new Error('Network error')));
+      vi.mocked(window.fetch).mockImplementationOnce(() =>
+        Promise.reject(new Error('Network error')),
+      );
 
       await expect(
         formSubmitHandler({ event, form, errorEl: null, siteUrl, submitHandler }),
@@ -1249,16 +1301,20 @@ describe('Portal Data attributes:', () => {
     test('handles error when email does not exist', async () => {
       const { event, form, errorEl, siteUrl, submitHandler } = getMockData();
 
-      window.fetch
-        .mockResolvedValueOnce({
-          ok: true,
-          text: async () => 'testtoken',
-        })
-        .mockResolvedValueOnce({
-          ok: false,
-          json: async () => ({ errors: [{ message: 'Failed to send magic link email' }] }),
-          status: 400,
-        });
+      vi.mocked(window.fetch)
+        .mockResolvedValueOnce(
+          mockResponse({
+            ok: true,
+            text: async () => 'testtoken',
+          }),
+        )
+        .mockResolvedValueOnce(
+          mockResponse({
+            ok: false,
+            json: async () => ({ errors: [{ message: 'Failed to send magic link email' }] }),
+            status: 400,
+          }),
+        );
 
       await formSubmitHandler({ event, form, errorEl, siteUrl, submitHandler });
 
