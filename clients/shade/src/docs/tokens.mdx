@@ -18,13 +18,13 @@ import { Meta } from '@storybook/addon-docs/blocks';
 - [**Motion**](?path=/docs/tokens-motion--docs) — durations, easings, and named animations.
 - [**Breakpoints**](?path=/docs/tokens-breakpoints--docs) — responsive cut-offs backing Tailwind's `md:` / `lg:` variants. They're px, not rem: `sm` 480px, `md` 640px, `sidebar` 800px, `tablet` 860px, `lg` 1024px, `sidebarlg` 1240px, `xl` 1320px, `xxl` 1440px, `xxxl` 1600px.
 
-Toggle light/dark from the Storybook toolbar to see semantic tokens flip.
+Toggle light/dark from the Storybook toolbar to see semantic tokens flip. The color palette, semantic colors, flat chart and decorative fills, colored banners, and tonal initials avatars are shared defaults, independent of `admin7Design`. The flag still controls layout, typography, control treatment and corners.
 
 ## Two flavours
 
 **Semantic tokens** are named by purpose — `--background`, `--text-primary`, `--border-default`, `--surface-elevated`. They flip between light and dark mode automatically. Reach for these by default.
 
-**Raw tokens** are concrete values — `--color-gray-500`, `--text-base`, `--spacing`. Most keep their value in both modes; dark mode remaps the grey scale, but a raw shade still has no role, so it won't follow the job it does the way a semantic token does. Use only when no semantic token fits (chart series, brand assets, illustrations).
+**Raw tokens** are concrete values — `--color-gray-500`, `--text-base`, `--spacing`. The grey ramp is shared by both modes, while black has a dark-mode override. A raw shade still has no role, so it won't follow the job it does the way a semantic token does. Use only when no semantic token fits (chart series, brand assets, illustrations).
 
 ## Source files
 
@@ -63,7 +63,7 @@ The sections below explain how to choose between the surface, hover and border t
 ## Rules of consumption
 
 - Prefer Tailwind utilities — `bg-background`, `text-foreground`, `rounded-md` — over inline styles.
-- Never hard-code hex or `hsl()` values, or raw palette utilities such as `bg-gray-200` and `text-zinc-500`, for UI chrome. Dark mode remaps the raw grey scale, but a raw shade says nothing about its job, so it won't follow the role it plays (a border, a surface, muted text) the way a semantic token does. Chart tokens are the current exception until the chart palette has its own raw scale.
+- Never hard-code hex or `hsl()` values, or raw palette utilities such as `bg-gray-200` and `text-zinc-500`, for UI chrome. A raw shade says nothing about its job, so it won't follow the role it plays (a border, a surface, muted text) the way a semantic token does. Chart tokens are the current exception until the chart palette has its own raw scale.
 - Inside stylesheets, use `var(--token)` directly. Don't wrap variables in color functions: they already hold complete colours, so `hsl(var(--surface-elevated))` is an invalid colour.
 - Use the dedicated hover and active tokens below rather than an opacity modifier on a raw grey, such as `hover:bg-gray-900/30`.
 
@@ -163,7 +163,7 @@ Give any element that labels a column the `column-label` class. `TableHead`, `Ta
 
 ## Warning colors
 
-With `admin7Design` on, `--state-warning` is dark enough for text and icons on white, but don't tint it or use it as a fill, because it goes brown. With the flag off it's a lighter yellow that's too faint for text on white. Warning `Banner`s already handle this: with `admin7Design` on, all colored banners are a flat color with darker shades of it for text and no outline. Use `--state-warning-surface` for other warning boxes, and `--state-warning-fill` for dots, stars, solid labels and card borders.
+`--state-warning` is dark enough for text and icons on white, but don't tint it or use it as a fill, because it goes brown. Warning `Banner`s already handle this: all colored banners are a flat color with darker shades of it for text and no outline. Use `--state-warning-surface` for other warning boxes, and `--state-warning-fill` for dots, stars, solid labels and card borders.
 
 ## Dropdown surface contract
 

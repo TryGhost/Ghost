@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ColorPalette, ColorRow } from '../showcase/color-swatch';
-import { ContrastComparison, PaletteComparison } from '../showcase/palette-comparison';
+import { PaletteContrast } from '../showcase/palette-contrast';
 
 const rawPalette = (cssVars: string[]) =>
   cssVars.map((cssVar) => ({
@@ -176,53 +176,12 @@ export const RawPalette: Story = {
   },
 };
 
-export const Admin7Comparison: Story = {
+export const Contrast: Story = {
   // Light mode only: the comparison reads the light values
   globals: { scheme: 'light' },
   render: () => (
     <div className="flex flex-col gap-10">
-      <PaletteComparison
-        families={[
-          {
-            name: 'Gray',
-            cssVars: [...rawPalettes.gray.map((swatch) => swatch.cssVar), '--color-black'],
-          },
-          { name: 'Red', cssVars: rawPalettes.red.map((swatch) => swatch.cssVar) },
-          { name: 'Orange', cssVars: rawPalettes.orange.map((swatch) => swatch.cssVar) },
-          { name: 'Yellow', cssVars: rawPalettes.yellow.map((swatch) => swatch.cssVar) },
-          { name: 'Green', cssVars: rawPalettes.green.map((swatch) => swatch.cssVar) },
-          { name: 'Blue', cssVars: rawPalettes.blue.map((swatch) => swatch.cssVar) },
-          { name: 'Purple', cssVars: rawPalettes.purple.map((swatch) => swatch.cssVar) },
-          { name: 'Pink', cssVars: rawPalettes.pink.map((swatch) => swatch.cssVar) },
-          {
-            name: 'Chart',
-            cssVars: [
-              '--chart-1',
-              '--chart-2',
-              '--chart-3',
-              '--chart-4',
-              '--chart-5',
-              '--chart-blue',
-              '--chart-darkblue',
-              '--chart-teal',
-              '--chart-purple',
-              '--chart-green',
-              '--chart-rose',
-            ],
-          },
-          {
-            name: 'Chart (cont.)',
-            cssVars: [
-              '--chart-orange',
-              '--chart-amber',
-              '--chart-yellow',
-              '--chart-gray',
-              '--chart-darkgray',
-            ],
-          },
-        ]}
-      />
-      <ContrastComparison
+      <PaletteContrast
         pairs={[
           { label: 'Primary text', text: '--text-primary', background: '--background' },
           { label: 'Secondary text', text: '--text-secondary', background: '--background' },
@@ -246,7 +205,7 @@ export const Admin7Comparison: Story = {
     docs: {
       description: {
         story:
-          "The admin7Design palette next to the previous one, with WCAG contrast for the main text pairs (AA needs 4.5). Light mode only. Gray keeps Shade's lightness at each step with a slightly cool neutral tint; the colour families are Shapeshifter's ramps.",
+          "WCAG contrast for the released palette’s main text pairs (AA needs 4.5). Light mode only. Gray keeps Shade's lightness at each step with a slightly cool neutral tint; the colour families are Shapeshifter's ramps.",
       },
     },
   },

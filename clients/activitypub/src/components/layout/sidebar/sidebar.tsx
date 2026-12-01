@@ -17,7 +17,6 @@ import {
   useResetNotificationsCountForUser,
   useTopicsForUser,
 } from '@src/hooks/use-activity-pub-queries';
-import { useShade } from '@tryghost/shade/app';
 
 interface SidebarProps {
   isMobileSidebarOpen: boolean;
@@ -26,7 +25,6 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
   const { allFlags, flags } = useFeatureFlags();
-  const { admin7Design } = useShade();
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
   const { data: currentUser } = useCurrentUser();
@@ -98,14 +96,10 @@ const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
             </SidebarMenuLink>
             {showExternalExplore ? (
               <Button
-                className={
-                  admin7Design
-                    ? cn(
-                        sidebarMenuLinkClassName({ admin7Design }),
-                        'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left',
-                      )
-                    : 'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-500 dark:hover:bg-gray-950/70'
-                }
+                className={cn(
+                  sidebarMenuLinkClassName({}),
+                  'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left',
+                )}
                 shape="rounded"
                 variant="ghost"
                 asChild

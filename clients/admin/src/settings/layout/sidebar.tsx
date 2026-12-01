@@ -557,7 +557,7 @@ const Sidebar: React.FC = () => {
             'min-h-0 flex-1 overflow-y-auto pt-4 [&>:last-child]:mb-0',
             grouped ? 'pb-2' : 'pb-5',
             floatingSidebar ? 'px-3' : 'px-5',
-            floatingSidebar && ADMIN7_NAV_ICON_CLASS_NAME,
+            ADMIN7_NAV_ICON_CLASS_NAME,
           )}
           id="settings-sidebar-scroller"
           style={scrollFade}
