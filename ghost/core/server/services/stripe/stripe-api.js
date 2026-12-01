@@ -23,6 +23,7 @@ const {
   StripeSubscription,
   SubscriptionReference,
   readResponse,
+  removeEmailAddresses,
 } = require('./stripe-api-responses');
 const { loadSubscriptionDescription } = require('./subscription-description');
 
@@ -239,6 +240,7 @@ module.exports = class StripeAPI {
         requestOptions,
       );
     } catch (err) {
+      removeEmailAddresses(err);
       const refusal = refusalOf(err, parts);
       if (!refusal) {
         throw err;
