@@ -3,6 +3,7 @@ import { setTag } from '@sentry/react';
 import {
   createAutomationsReplay,
   isAutomationsPath,
+  isMembersPath,
   type AutomationsReplay,
 } from './automations-replay';
 
@@ -32,6 +33,19 @@ describe('isAutomationsPath', () => {
       expect(isAutomationsPath(path)).toBe(false);
     },
   );
+});
+
+describe('isMembersPath', () => {
+  it.each(['/members', '/members/', '/members/import', '/members/abc123', '/members-activity'])(
+    'matches %s',
+    (path) => {
+      expect(isMembersPath(path)).toBe(true);
+    },
+  );
+
+  it.each(['/', '/posts', '/membersx', '/settings/members'])('does not match %s', (path) => {
+    expect(isMembersPath(path)).toBe(false);
+  });
 });
 
 describe('createAutomationsReplay', () => {
@@ -94,6 +108,21 @@ describe('createAutomationsReplay', () => {
   it('masks only while an Automations route shows', async () => {
     automationsReplay = createAutomationsReplay(fakeReplay(), true, '/automations');
     await vi.runAllTimersAsync();
+    expect(document.body.getAttribute(MASK)).toBe('true');
+
+    automationsReplay.update('/posts');
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+  });
+
+  it('masks member routes without starting a recording', async () => {
+    const replay = fakeReplay();
+    automationsReplay = createAutomationsReplay(replay, true, '/members/abc123');
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
+    expect(replay.stop).not.toHaveBeenCalled();
+
+    automationsReplay.update('/members-activity');
     expect(document.body.getAttribute(MASK)).toBe('true');
 
     automationsReplay.update('/posts');

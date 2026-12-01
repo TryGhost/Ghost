@@ -30,7 +30,7 @@ response. Without a DSN nothing initialises and nothing is sent.
   to the user, so only unexpected ones are sent.
 - Outside `testing`, replays are buffered and sent with half of the errors.
   Lexical content and inputs are masked and media is blocked.
-- While an Automations route shows, the body carries
+- While an Automations or member route shows, the body carries
   `data-sentry-automations-mask`, which masks everything. The first visit to
   Automations switches the buffer to a full recording for the rest of the page
   load, tagged `replay_area: automations`.

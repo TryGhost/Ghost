@@ -20,8 +20,13 @@ export function isAutomationsPath(pathname: string): boolean {
   return path === '/automations' || path.startsWith('/automations/');
 }
 
+export function isMembersPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, '');
+  return path === '/members' || path.startsWith('/members/') || path === '/members-activity';
+}
+
 /**
- * Masks Automations content in replays while an Automations route shows and, when
+ * Masks Automations and member content in replays while one of their routes shows and, when
  * `shouldStartRecording`, switches error buffering to a full recording on the first visit.
  */
 export function createAutomationsReplay(
@@ -36,7 +41,7 @@ export function createAutomationsReplay(
   // `document.body` can be null when something outside Admin has removed it, and Admin must
   // not crash on a replay mask
   const updateMask = () => {
-    if (isAutomationsPath(currentPathname)) {
+    if (isAutomationsPath(currentPathname) || isMembersPath(currentPathname)) {
       document.body?.setAttribute(AUTOMATIONS_MASK_ATTRIBUTE, 'true');
     } else {
       document.body?.removeAttribute(AUTOMATIONS_MASK_ATTRIBUTE);
