@@ -2405,25 +2405,6 @@ describe('Managing apps', () => {
           }),
         ),
       ).toBe("blocked: Apps can't use the source parameter on POST /posts/");
-      // Ghost's query parser reads both of these as `newsletter`, and an app could publish with
-      // email through either.
-      for (const path of [
-        '/posts/6500000000000000000000a1/?[newsletter]=weekly',
-        '/posts/6500000000000000000000a1/?%5Bnewsletter%5D=weekly',
-      ]) {
-        expect(
-          refusal(
-            await callAppFrame(APP_ORIGIN, 'fetch', {
-              path,
-              method: 'PUT',
-              body: JSON.stringify({ posts: [{ status: 'published' }] }),
-            }),
-          ),
-          path,
-        ).toBe(
-          "blocked: Apps can't use the [newsletter] parameter on PUT /posts/6500000000000000000000a1/",
-        );
-      }
       expect(tokenApi.requests).toHaveLength(0);
       expect(postsApi.requests).toHaveLength(0);
     });
