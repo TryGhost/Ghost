@@ -1,3 +1,5 @@
+import { iframeDocument, pricedProduct, required } from './utils/assertions';
+import type { SiteFixture, MemberFixture, OfferFixture } from './utils/test-fixtures';
 import App from '../src/app';
 import { fireEvent, appRender, within, waitFor } from './utils/test-utils';
 import {
@@ -8,19 +10,29 @@ import {
 import setupGhostApi from '../src/utils/api.js';
 
 // Simple deep clone function
-const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+const deepClone = <T,>(obj: T): T => structuredClone(obj);
 
-const offerSetup = async ({ site, member = null, offer }) => {
+const offerSetup = async ({
+  site,
+  member = null,
+  offer,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  offer: OfferFixture;
+  checkoutPlanError?: Error | null;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),
       member: member ? deepClone(member) : null,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.getIntegrityToken = vi.fn(() => {
@@ -41,7 +53,7 @@ const offerSetup = async ({ site, member = null, offer }) => {
 
   const popupFrame = await utils.findByTitle(/portal-popup/i);
   const triggerButtonFrame = await utils.queryByTitle(/portal-trigger/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
 
   let emailInput,
     nameInput,
@@ -98,16 +110,25 @@ const offerSetup = async ({ site, member = null, offer }) => {
   };
 };
 
-const setup = async ({ site, member = null, checkoutPlanError = null }) => {
+const setup = async ({
+  site,
+  member = null,
+  checkoutPlanError = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  checkoutPlanError?: Error | null;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),
       member: member ? deepClone(member) : null,
+      offers: [],
     });
   });
 
-  ghostApi.member.sendMagicLink = vi.fn(async ({ email }) => {
+  ghostApi.member.sendMagicLink = vi.fn<typeof ghostApi.member.sendMagicLink>(async ({ email }) => {
     if (email.endsWith('@test-inbox-link.example')) {
       return {
         inboxLinks: {
@@ -136,18 +157,24 @@ const setup = async ({ site, member = null, checkoutPlanError = null }) => {
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame?.contentDocument;
+  const popupIframeDocument = popupFrame ? iframeDocument(popupFrame) : null;
 
-  const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
-  const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
-  const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
-  const chooseBtns = within(popupIframeDocument).queryAllByRole('button', { name: 'Choose' });
-  const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
-  const siteTitle = within(popupIframeDocument).queryByText(site.title);
-  const freePlanTitle = within(popupIframeDocument).queryByText('Free');
-  const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
-  const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
-  const fullAccessTitle = within(popupIframeDocument).queryByText('Full access');
+  const emailInput = within(required(popupIframeDocument)).queryByLabelText(/email/i);
+  const nameInput = within(required(popupIframeDocument)).queryByLabelText(/name/i);
+  const submitButton = within(required(popupIframeDocument)).queryByRole('button', {
+    name: 'Continue',
+  });
+  const chooseBtns = within(required(popupIframeDocument)).queryAllByRole('button', {
+    name: 'Choose',
+  });
+  const signinButton = within(required(popupIframeDocument)).queryByRole('button', {
+    name: 'Sign in',
+  });
+  const siteTitle = within(required(popupIframeDocument)).queryByText(site.title);
+  const freePlanTitle = within(required(popupIframeDocument)).queryByText('Free');
+  const monthlyPlanTitle = within(required(popupIframeDocument)).queryByText('Monthly');
+  const yearlyPlanTitle = within(required(popupIframeDocument)).queryByText('Yearly');
+  const fullAccessTitle = within(required(popupIframeDocument)).queryByText('Full access');
 
   return {
     ghostApi,
@@ -168,17 +195,25 @@ const setup = async ({ site, member = null, checkoutPlanError = null }) => {
   };
 };
 
-const multiTierSetup = async ({ site, member = null }) => {
+const multiTierSetup = async ({
+  site,
+  member = null,
+}: {
+  site: SiteFixture;
+  member?: MemberFixture | null;
+  checkoutPlanError?: Error | null;
+}) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site: deepClone(site),
       member: member ? deepClone(member) : null,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({});
   });
 
   ghostApi.member.getIntegrityToken = vi.fn(() => {
@@ -193,7 +228,7 @@ const multiTierSetup = async ({ site, member = null }) => {
   const freeTierDescription = site.products?.find((p) => p.type === 'free')?.description;
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = iframeDocument(popupFrame);
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
@@ -201,7 +236,9 @@ const multiTierSetup = async ({ site, member = null }) => {
   const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
   const siteTitle = within(popupIframeDocument).queryByText(site.title);
   const freePlanTitle = within(popupIframeDocument).queryAllByText(/free$/i);
-  const freePlanDescription = within(popupIframeDocument).queryAllByText(freeTierDescription);
+  const freePlanDescription = within(popupIframeDocument).queryAllByText(
+    required(freeTierDescription),
+  );
   const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
   const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
   const fullAccessTitle = within(popupIframeDocument).queryByText('Full access');
@@ -245,7 +282,7 @@ describe('Signup', () => {
         site: FixtureSite.singleTier.basic,
       });
 
-      const continueButton = within(popupIframeDocument).queryAllByRole('button', {
+      const continueButton = within(required(popupIframeDocument)).queryAllByRole('button', {
         name: 'Continue',
       });
       expect(popupFrame).toBeInTheDocument();
@@ -262,14 +299,16 @@ describe('Signup', () => {
       expect(chooseBtns).toHaveLength(1);
       expect(continueButton).toHaveLength(1);
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
 
-      const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
+      const magicLink = await within(required(popupIframeDocument)).findByText(
+        /now check your email/i,
+      );
       expect(magicLink).toBeInTheDocument();
 
       expect(ghostApi.member.sendMagicLink).toHaveBeenLastCalledWith({
@@ -286,14 +325,14 @@ describe('Signup', () => {
         site: FixtureSite.singleTier.basic,
       });
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'test@test-inbox-link.example' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'test@test-inbox-link.example' } });
 
       expect(emailInput).toHaveValue('test@test-inbox-link.example');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
 
-      const inboxLinkButton = await within(popupIframeDocument).findByRole('link', {
+      const inboxLinkButton = await within(required(popupIframeDocument)).findByRole('link', {
         name: /open proton mail/i,
       });
       expect(inboxLinkButton).toBeInTheDocument();
@@ -313,17 +352,21 @@ describe('Signup', () => {
           site: FixtureSite.singleTier.basic,
         });
 
-        fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-        fireEvent.change(emailInput, { target: { value: 'test@test-inbox-link.example' } });
+        fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+        fireEvent.change(required(emailInput), {
+          target: { value: 'test@test-inbox-link.example' },
+        });
 
         expect(emailInput).toHaveValue('test@test-inbox-link.example');
         expect(nameInput).toHaveValue('Jamie Larsen');
-        fireEvent.click(chooseBtns[0]);
+        fireEvent.click(required(chooseBtns[0]));
 
-        const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
+        const magicLink = await within(required(popupIframeDocument)).findByText(
+          /now check your email/i,
+        );
         expect(magicLink).toBeInTheDocument();
 
-        const inboxLinkButton = within(popupIframeDocument).queryByRole('link', {
+        const inboxLinkButton = within(required(popupIframeDocument)).queryByRole('link', {
           name: /open proton mail/i,
         });
         expect(inboxLinkButton).not.toBeInTheDocument();
@@ -362,13 +405,15 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(1);
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
 
       // Check if magic link page is shown
-      const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
+      const magicLink = await within(required(popupIframeDocument)).findByText(
+        /now check your email/i,
+      );
       expect(magicLink).toBeInTheDocument();
 
       expect(ghostApi.member.sendMagicLink).toHaveBeenLastCalledWith({
@@ -402,7 +447,7 @@ describe('Signup', () => {
       const freeProduct = FixtureSite.singleTier.onlyFreePlan.products.find(
         (p) => p.type === 'free',
       );
-      const benefitText = freeProduct.benefits[0].name;
+      const benefitText = required(required(freeProduct).benefits[0]).name;
 
       expect(popupFrame).toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
@@ -417,20 +462,24 @@ describe('Signup', () => {
 
       // Free tier title, description and benefits should render
       expect(freePlanTitle).toBeInTheDocument();
-      await within(popupIframeDocument).findByText(freeProduct.description);
-      await within(popupIframeDocument).findByText(benefitText);
+      await within(required(popupIframeDocument)).findByText(required(freeProduct).description);
+      await within(required(popupIframeDocument)).findByText(benefitText);
 
-      submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign up' });
+      submitButton = within(required(popupIframeDocument)).queryByRole('button', {
+        name: 'Sign up',
+      });
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       // Check if magic link page is shown
-      const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
+      const magicLink = await within(required(popupIframeDocument)).findByText(
+        /now check your email/i,
+      );
       expect(magicLink).toBeInTheDocument();
 
       expect(ghostApi.member.sendMagicLink).toHaveBeenLastCalledWith({
@@ -474,30 +523,32 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(1);
 
-      const monthlyPlanContainer = within(popupIframeDocument).queryByText(/Monthly$/);
+      const monthlyPlanContainer = within(required(popupIframeDocument)).queryByText(/Monthly$/);
       const singleTierProduct = FixtureSite.singleTier.basic.products.find(
         (p) => p.type === 'paid',
       );
 
-      const benefitText = singleTierProduct.benefits[0].name;
+      const benefitText = required(required(singleTierProduct).benefits[0]).name;
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
-      fireEvent.click(monthlyPlanContainer.parentNode);
+      fireEvent.click(required(required(monthlyPlanContainer).parentElement));
       // Wait for the benefit to appear in the UI - it may appear multiple times, so use findAllByText
       await waitFor(() => {
-        expect(within(popupIframeDocument).queryAllByText(benefitText).length).toBeGreaterThan(0);
+        expect(
+          within(required(popupIframeDocument)).queryAllByText(benefitText).length,
+        ).toBeGreaterThan(0);
       });
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -532,30 +583,32 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(1);
 
-      const yearlyPlanContainer = within(popupIframeDocument).queryByText(/Yearly$/);
+      const yearlyPlanContainer = within(required(popupIframeDocument)).queryByText(/Yearly$/);
       const singleTierProduct = FixtureSite.singleTier.basic.products.find(
         (p) => p.type === 'paid',
       );
 
-      const benefitText = singleTierProduct.benefits[0].name;
+      const benefitText = required(required(singleTierProduct).benefits[0]).name;
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
-      fireEvent.click(yearlyPlanContainer.parentNode);
+      fireEvent.click(required(required(yearlyPlanContainer).parentElement));
       // Wait for the benefit to appear in the UI - it may appear multiple times, so use findAllByText
       await waitFor(() => {
-        expect(within(popupIframeDocument).queryAllByText(benefitText).length).toBeGreaterThan(0);
+        expect(
+          within(required(popupIframeDocument)).queryAllByText(benefitText).length,
+        ).toBeGreaterThan(0);
       });
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -579,11 +632,11 @@ describe('Signup', () => {
         site: FixtureSite.singleTier.withoutName,
       });
 
-      const monthlyPlanContainer = within(popupIframeDocument).queryByText(/Monthly$/);
+      const monthlyPlanContainer = within(required(popupIframeDocument)).queryByText(/Monthly$/);
       const singleTierProduct = FixtureSite.singleTier.basic.products.find(
         (p) => p.type === 'paid',
       );
-      const benefitText = singleTierProduct.benefits[0].name;
+      const benefitText = required(required(singleTierProduct).benefits[0]).name;
 
       expect(popupFrame).toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
@@ -596,23 +649,25 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(1);
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
-      fireEvent.click(monthlyPlanContainer);
+      fireEvent.click(required(monthlyPlanContainer));
       // Wait for the benefit to appear in the UI - it may appear multiple times, so use findAllByText
       await waitFor(() => {
-        expect(within(popupIframeDocument).queryAllByText(benefitText).length).toBeGreaterThan(0);
+        expect(
+          within(required(popupIframeDocument)).queryAllByText(benefitText).length,
+        ).toBeGreaterThan(0);
       });
 
       expect(emailInput).toHaveValue('jamie@example.com');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: '',
         offerId: undefined,
-        plan: singleTierProduct.monthlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).monthlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'month',
       });
     });
@@ -633,7 +688,7 @@ describe('Signup', () => {
       } = await setup({
         site: FixtureSite.singleTier.onlyPaidPlan,
       });
-      const submitButton = within(popupIframeDocument).queryAllByRole('button', {
+      const submitButton = within(required(popupIframeDocument)).queryAllByRole('button', {
         name: 'Continue',
       });
 
@@ -648,13 +703,13 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(submitButton).toHaveLength(1);
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
 
-      fireEvent.click(submitButton[0]);
+      fireEvent.click(required(submitButton[0]));
       const singleTierProduct = FixtureSite.singleTier.basic.products.find(
         (p) => p.type === 'paid',
       );
@@ -663,8 +718,8 @@ describe('Signup', () => {
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: undefined,
-        plan: singleTierProduct.yearlyPrice.id,
-        tierId: singleTierProduct.id,
+        plan: pricedProduct(singleTierProduct).yearlyPrice.id,
+        tierId: required(singleTierProduct).id,
         cadence: 'year',
       });
     });
@@ -672,7 +727,7 @@ describe('Signup', () => {
     test('via direct signup link shows an error instead of the magic link page', async () => {
       const siteData = FixtureSite.singleTier.basic;
       const paidTier = siteData.products.find((p) => p.type === 'paid');
-      window.location.hash = `#/portal/signup/${paidTier.id}/monthly`;
+      window.location.hash = `#/portal/signup/${required(paidTier).id}/monthly`;
 
       try {
         const checkoutError = Object.assign(new Error('A subscription exists for this Member.'), {
@@ -692,13 +747,13 @@ describe('Signup', () => {
         });
         await waitFor(() => {
           expect(
-            within(popupFrame.contentDocument).queryByText(
+            within(iframeDocument(popupFrame)).queryByText(
               /You already have an active subscription\./i,
             ),
           ).toBeInTheDocument();
         });
         expect(
-          within(popupFrame.contentDocument).queryByText(/Now check your email!/i),
+          within(iframeDocument(popupFrame)).queryByText(/Now check your email!/i),
         ).not.toBeInTheDocument();
       } finally {
         window.location.hash = '';
@@ -728,16 +783,16 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(ghostApi.member.checkoutPlan).not.toHaveBeenCalled();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.click(submitButton);
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
       });
 
@@ -766,16 +821,16 @@ describe('Signup', () => {
       expect(offerDescription).toBeInTheDocument();
       expect(ghostApi.member.checkoutPlan).not.toHaveBeenCalled();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.click(submitButton);
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
       });
 
@@ -809,12 +864,12 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(4);
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
 
       const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -852,10 +907,10 @@ describe('Signup', () => {
       expect(freePlanTitle[0]).toBeInTheDocument();
       expect(signinButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
-      fireEvent.click(chooseBtns[0]);
+      fireEvent.click(required(chooseBtns[0]));
 
       // Check if magic link page is shown
       const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
@@ -889,7 +944,7 @@ describe('Signup', () => {
       const freeProduct = FixtureSite.multipleTiers.onlyFreePlan.products.find(
         (p) => p.type === 'free',
       );
-      const benefitText = freeProduct.benefits[0].name;
+      const benefitText = required(required(freeProduct).benefits[0]).name;
 
       expect(popupFrame).toBeInTheDocument();
       expect(triggerButtonFrame).toBeInTheDocument();
@@ -901,17 +956,17 @@ describe('Signup', () => {
 
       // Free tier title, description and benefits should render
       expect(freePlanTitle.length).toBe(1);
-      await within(popupIframeDocument).findByText(freeProduct.description);
+      await within(popupIframeDocument).findByText(required(freeProduct).description);
       await within(popupIframeDocument).findByText(benefitText);
 
       submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign up' });
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
-      fireEvent.click(submitButton);
+      fireEvent.click(required(submitButton));
 
       // Check if magic link page is shown
       const magicLink = await within(popupIframeDocument).findByText(/now check your email/i);
@@ -960,7 +1015,7 @@ describe('Signup', () => {
 
       const firstPaidTier = FixtureSite.singleTier.basic.products.find((p) => p.type === 'paid');
 
-      const regex = new RegExp(`${firstPaidTier.name}$`);
+      const regex = new RegExp(`${required(firstPaidTier).name}$`);
       const tierContainer = within(popupIframeDocument).queryAllByText(regex);
 
       expect(popupFrame).toBeInTheDocument();
@@ -972,13 +1027,13 @@ describe('Signup', () => {
       expect(signinButton).toBeInTheDocument();
       expect(chooseBtns).toHaveLength(4);
 
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
       expect(nameInput).toHaveValue('Jamie Larsen');
 
-      fireEvent.click(tierContainer[0]);
+      fireEvent.click(required(tierContainer[0]));
       const labelText = popupIframeDocument.querySelector('.gh-portal-discount-label');
       await waitFor(() => {
         expect(labelText).toBeInTheDocument();
@@ -988,7 +1043,7 @@ describe('Signup', () => {
       await new Promise((r) => {
         setTimeout(r, 10);
       });
-      fireEvent.click(chooseBtns[1]);
+      fireEvent.click(required(chooseBtns[1]));
       await waitFor(() => expect(ghostApi.member.checkoutPlan).toHaveBeenCalledTimes(1));
     });
 
@@ -1004,16 +1059,16 @@ describe('Signup', () => {
       expect(popupFrame).toBeInTheDocument();
       expect(offerDescription).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.change(nameInput, { target: { value: 'Jamie Larsen' } });
-      fireEvent.click(submitButton);
+      fireEvent.change(required(emailInput), { target: { value: 'jamie@example.com' } });
+      fireEvent.change(required(nameInput), { target: { value: 'Jamie Larsen' } });
+      fireEvent.click(required(submitButton));
 
       expect(ghostApi.member.checkoutPlan).toHaveBeenLastCalledWith({
         email: 'jamie@example.com',
         name: 'Jamie Larsen',
         offerId: FixtureOffer.id,
-        plan: tier.monthlyPrice.id,
-        tierId: tier.id,
+        plan: pricedProduct(tier).monthlyPrice.id,
+        tierId: required(tier).id,
         cadence: 'month',
       });
 
@@ -1046,7 +1101,7 @@ describe('Signup', () => {
         expect(fullAccessTitle).not.toBeInTheDocument();
 
         // Check that the signin form is rendered instead
-        const signinTitle = within(popupFrame.contentDocument).queryByText(/Sign in/i);
+        const signinTitle = within(iframeDocument(popupFrame)).queryByText(/Sign in/i);
         expect(signinTitle).toBeInTheDocument();
         expect(emailInput).toBeInTheDocument();
       });
@@ -1069,7 +1124,7 @@ describe('Signup', () => {
       expect(popupFrame).toBeInTheDocument();
 
       // The free tier should not render, as the site is set to paid-members only
-      expect(freePlanTitle).not.toBeInTheDocument('Free');
+      expect(freePlanTitle).not.toBeInTheDocument();
 
       // Paid tiers should render
       expect(monthlyPlanTitle).toBeInTheDocument();
