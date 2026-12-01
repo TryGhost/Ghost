@@ -114,6 +114,26 @@ describe('Members filtering, every operator admin can emit', function () {
     ]);
   });
 
+  describe('native — a number with a fraction', function () {
+    beforeAll(async function () {
+      await setColumns(ALICE, { email_open_rate: 32 });
+      await setColumns(BOB, { email_open_rate: 33 });
+    });
+
+    matrix([
+      {
+        what: 'open rate is less than a whole number',
+        nql: 'email_open_rate:<33',
+        expect: [ALICE],
+      },
+      {
+        what: 'open rate is less than a number with a fraction',
+        nql: 'email_open_rate:<33.5',
+        expect: [ALICE, BOB],
+      },
+    ]);
+  });
+
   // Boundaries fall between members, never on one, so an exact tie does not test
   // storage formatting rather than the operator.
   describe('native — a date', function () {
