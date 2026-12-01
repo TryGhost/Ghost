@@ -53,11 +53,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
      * activity feed's mapping of its event keys, then has `post_id` mapped onto the link's post.
      */
     resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransform(options.mongoTransformer), linkPost],
-        options,
-      );
+      return resolveFilterWithSteps(this, [callerTransform, linkPost], options);
     },
 
     async edit() {

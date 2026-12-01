@@ -5,6 +5,7 @@ import { type ParsedFilter, parseFilter } from './parse';
 
 export interface FilterContext {
   readonly transacting?: Knex.Transaction;
+  readonly mongoTransformer?: Transform;
 }
 
 export type Transform = (
@@ -12,9 +13,8 @@ export type Transform = (
   context: FilterContext,
 ) => ParsedFilter | Promise<ParsedFilter>;
 
-export function callerTransform(transform: Transform | undefined): Transform {
-  return transform ?? ((filter) => filter);
-}
+export const callerTransform: Transform = (filter, context) =>
+  context.mongoTransformer ? context.mongoTransformer(filter, context) : filter;
 
 export function alias(renames: Readonly<Record<string, string>>): Transform {
   const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));

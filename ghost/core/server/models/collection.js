@@ -122,11 +122,7 @@ const Collection = ghostBookshelf.Model.extend(
      * `posts` mapped onto the ids of the collection's posts.
      */
     resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransform(options.mongoTransformer), postIds],
-        options,
-      );
+      return resolveFilterWithSteps(this, [callerTransform, postIds], options);
     },
   },
 );

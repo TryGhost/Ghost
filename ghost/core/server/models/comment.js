@@ -225,7 +225,7 @@ const Comment = ghostBookshelf.Model.extend(
     },
 
     resolveFilter(options) {
-      const steps = [callerTransform(options.mongoTransformer)];
+      const steps = [callerTransform];
       if (options.parentId !== undefined) {
         steps.push(rejectParentId);
       }

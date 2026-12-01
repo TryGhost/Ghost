@@ -688,7 +688,7 @@ const Member = ghostBookshelf.Model.extend(
         this,
         [
           segmentStep,
-          callerTransform(options.mongoTransformer),
+          callerTransform,
           mapSubscribedToNewsletterStatus,
           createMetafieldsFilterTransformer(),
           openedEmailsPost,
