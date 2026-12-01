@@ -20,13 +20,13 @@ const DialogClose = DialogPrimitive.Close;
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay> & { tinted?: boolean }
+>(({ className, tinted = true, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
       'fixed inset-0 z-50 transform-gpu data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
-      overlayTint('dialog'),
+      tinted && overlayTint('dialog'),
       className,
     )}
     data-slot="dialog-overlay"
@@ -77,8 +77,10 @@ const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
 >(({ className, children, scroll = 'fixed', ...props }, ref) => {
-  const { portalContainer, inApp, modal, backdropStyle, contentRef, withPortalContainer } =
-    useHostedModal('dialog', ref);
+  const { portalContainer, inApp, modal, tinted, contentRef, withPortalContainer } = useHostedModal(
+    'dialog',
+    ref,
+  );
 
   // Wrapped outside the content, so an `asChild` content's element still gets Radix's props.
   const panel = withPortalContainer(
@@ -120,13 +122,13 @@ const DialogContent = React.forwardRef<
             // The dialog sits inside the backdrop here, so the backdrop animates as long as the
             // dialog does; otherwise closing unmounts the dialog part-way through its animation.
             inApp ? (
-              <DialogOverlay className="duration-200" style={backdropStyle}>
+              <DialogOverlay className="duration-200" tinted={tinted}>
                 <div className={cn('fixed z-50', scroller)} data-slot="dialog-scroller">
                   {scrollingPanel}
                 </div>
               </DialogOverlay>
             ) : (
-              <DialogOverlay className={cn(scroller, 'duration-200')} style={backdropStyle}>
+              <DialogOverlay className={cn(scroller, 'duration-200')} tinted={tinted}>
                 {scrollingPanel}
               </DialogOverlay>
             )
@@ -142,7 +144,7 @@ const DialogContent = React.forwardRef<
           )
         ) : (
           <>
-            <DialogOverlay style={backdropStyle} />
+            <DialogOverlay tinted={tinted} />
             {panel}
           </>
         )}
