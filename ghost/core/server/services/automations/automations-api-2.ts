@@ -4,10 +4,12 @@ import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
   EmailRecipientToInsert,
+  LockedRunStep,
   RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
@@ -57,6 +59,20 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
+
+    markStepTerminal: async (
+      step: LockedRunStep,
+      status: AutomationStepTerminalStatus,
+    ): Promise<boolean> => {
+      const now = new Date();
+      return await repository.withConnection((connection) =>
+        repository.updateLockedRunStep(connection, step, {
+          status,
+          finished_at: now,
+          updated_at: now,
+        }),
+      );
+    },
 
     notify: async (
       event: ReadonlyDeep<
@@ -355,3 +371,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
   };
 };
+
+export type AutomationsApi2<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi2<RepositoryTransaction>
+>;
