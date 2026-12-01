@@ -35,6 +35,9 @@ you make it.
 - For each issue, state: why it is ready, which existing work it starts from,
   what files it is likely to touch, and whether its spec is sufficient for an
   agent working alone. If it is not, propose the spec change before dispatch.
+  A spec must stand alone in the repository: point to repository docs and code,
+  not private drafts or old spike branches the worker cannot read or should not
+  copy.
 - Default to at most two workers at once unless your director specifies more.
 - Wait for approval before dispatching workers or changing issue descriptions
   and relations in Linear.
@@ -62,7 +65,8 @@ has reached.
 
 ## 4. Check results
 
-When a worker reports back:
+When a worker reports back, treat its report as a claim to check, not as
+evidence. Confirm each item yourself on GitHub and in the issue:
 
 - Confirm the PR meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified).
