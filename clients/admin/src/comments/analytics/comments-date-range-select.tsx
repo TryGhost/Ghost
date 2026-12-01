@@ -1,14 +1,12 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import moment from 'moment-timezone';
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
   Label,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
   Select,
   SelectContent,
   SelectGroup,
@@ -16,17 +14,37 @@ import {
   SelectLabel,
   SelectValue,
 } from '@tryghost/shade/components';
-import { Stack, Text } from '@tryghost/shade/primitives';
+import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { PageHeader } from '@tryghost/shade/patterns';
-import { LucideIcon, formatDisplayDate } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatDisplayDate } from '@tryghost/shade/utils';
 import { STATS_RANGES, STATS_RANGE_OPTIONS } from '@/shared/analytics/constants';
 import { getTodayInTimezone } from '@/shared/filters';
 import {
-  CUSTOM_COMMENTS_RANGE,
   type CommentsCustomRange,
+  DEFAULT_COMMENTS_ANALYTICS_RANGE,
   getCommentsStatsSearchParams,
   parseCommentsCustomRange,
 } from './comments-analytics-helpers';
+import { CommentsRangeDateField } from './comments-range-date-field';
+
+// The group paints the ghost button surface while each action keeps its own focus ring.
+const groupedActionClassName =
+  'hover:bg-transparent enabled:active:bg-transparent enabled:active:shadow-none enabled:aria-expanded:bg-transparent enabled:aria-expanded:shadow-none';
+
+function getRangeError(from: string, to: string, today: string) {
+  const invalidFrom = !moment(from, 'YYYY-MM-DD', true).isValid();
+  const invalidTo = !moment(to, 'YYYY-MM-DD', true).isValid();
+  if (invalidFrom || invalidTo) {
+    return { message: 'Enter valid dates as YYYY-MM-DD.', from: invalidFrom, to: invalidTo };
+  }
+  if (from > to) {
+    return { message: 'Start date must be on or before end date.', from: true, to: false };
+  }
+  if (to > today) {
+    return { message: 'End date must be today or earlier.', from: false, to: true };
+  }
+  return { message: 'Choose a shorter date range.', from: true, to: true };
+}
 
 interface CommentsDateRangeSelectProps {
   range: number;
@@ -45,143 +63,208 @@ const CommentsDateRangeSelect: React.FC<CommentsDateRangeSelectProps> = ({
 }) => {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [selectOpen, setSelectOpen] = useState(false);
+  const openCustomRangeOnClose = useRef(false);
+  const focusPresetsAfterClear = useRef(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const today = getTodayInTimezone(timezone);
   const parsedRange = parseCommentsCustomRange(from, to, timezone);
-  const invalidRange = Boolean(from && to && !parsedRange);
+  const rangeError = from && to && !parsedRange ? getRangeError(from, to, today) : undefined;
+  const errorId = `${id}-error`;
 
-  const openCustomRange = () => {
-    const current = getCommentsStatsSearchParams(
-      range === CUSTOM_COMMENTS_RANGE || range === STATS_RANGES.allTime.value ? 30 : range,
-      timezone,
-    );
-    setFrom(customRange?.from ?? current.date_from ?? today);
-    setTo(customRange?.to ?? current.date_to);
-    setSelectOpen(false);
-    setOpen(true);
+  useEffect(() => {
+    if (!customRange && focusPresetsAfterClear.current) {
+      focusPresetsAfterClear.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [customRange]);
+
+  const submit = () => {
+    if (parsedRange) {
+      onCustomRangeChange(parsedRange);
+      setOpen(false);
+    }
   };
 
+  const prepareCustomRange = () => {
+    if (customRange) {
+      setFrom(customRange.from);
+      setTo(customRange.to);
+      return;
+    }
+
+    const current = getCommentsStatsSearchParams(
+      range === STATS_RANGES.allTime.value ? STATS_RANGES.last30Days.value : range,
+      timezone,
+    );
+    setFrom(current.date_from ?? today);
+    setTo(current.date_to);
+  };
+
+  const formattedRange = customRange
+    ? `${formatDisplayDate(customRange.from)} – ${formatDisplayDate(customRange.to)}`
+    : undefined;
+
   return (
-    <>
-      <Select
-        open={selectOpen}
-        value={range === CUSTOM_COMMENTS_RANGE ? 'custom' : String(range)}
-        onOpenChange={setSelectOpen}
-        onValueChange={(value) => {
-          if (value === 'custom') {
-            openCustomRange();
-          } else {
-            onRangeChange(Number(value));
-          }
-        }}
-      >
-        <PageHeader.SelectTrigger ref={triggerRef} label="Date range" tooltip={false}>
-          <LucideIcon.Calendar />
-          <SelectValue>
-            {customRange ? (
-              <>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          prepareCustomRange();
+        }
+        setOpen(next);
+      }}
+    >
+      {formattedRange ? (
+        <PopoverAnchor asChild>
+          <Inline
+            className="rounded-full transition-colors hover:bg-button-ghost-hover has-[:active]:bg-button-ghost-hover has-[:active]:shadow-control-pressed has-[[aria-expanded=true]]:bg-button-ghost-hover has-[[aria-expanded=true]]:shadow-control-pressed"
+            gap="none"
+          >
+            <PopoverTrigger asChild>
+              <PageHeader.Action
+                ref={triggerRef}
+                className={cn(groupedActionClassName, 'rounded-e-none pe-1.5')}
+                label={`Date range, ${formattedRange}`}
+                tooltip={false}
+                type="button"
+              >
+                <LucideIcon.Calendar />
                 <span className="sm:hidden">Custom range</span>
-                <span className="hidden sm:inline">
-                  {formatDisplayDate(customRange.from)} – {formatDisplayDate(customRange.to)}
-                </span>
-              </>
-            ) : undefined}
-          </SelectValue>
-        </PageHeader.SelectTrigger>
-        <SelectContent align="end">
-          <SelectGroup>
-            <SelectLabel>Period</SelectLabel>
-            {STATS_RANGE_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={String(option.value)}>
-                {option.name}
-              </SelectItem>
-            ))}
-            <SelectItem
-              value="custom"
-              onKeyDown={(event) => {
-                if (range === CUSTOM_COMMENTS_RANGE && ['Enter', ' '].includes(event.key)) {
-                  event.preventDefault();
-                  openCustomRange();
-                }
+                <span className="hidden sm:inline">{formattedRange}</span>
+              </PageHeader.Action>
+            </PopoverTrigger>
+            <PageHeader.Action
+              className={cn(
+                groupedActionClassName,
+                'w-auto rounded-s-none ps-1.5 pe-2.5 text-muted-foreground',
+              )}
+              label="Clear custom date range"
+              type="button"
+              iconOnly
+              onClick={() => {
+                setOpen(false);
+                focusPresetsAfterClear.current = true;
+                onRangeChange(DEFAULT_COMMENTS_ANALYTICS_RANGE);
               }}
-              onPointerUp={() => range === CUSTOM_COMMENTS_RANGE && openCustomRange()}
             >
-              Custom range
-            </SelectItem>
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            triggerRef.current?.focus();
+              <LucideIcon.CircleX className="fill-current [&>path]:stroke-background" />
+            </PageHeader.Action>
+          </Inline>
+        </PopoverAnchor>
+      ) : (
+        <Select
+          value={String(range)}
+          onValueChange={(value) => {
+            if (value === 'custom') {
+              prepareCustomRange();
+              openCustomRangeOnClose.current = true;
+            } else {
+              onRangeChange(Number(value));
+            }
           }}
         >
-          <DialogHeader>
-            <DialogTitle>Custom date range</DialogTitle>
-            <DialogDescription>Show comments written within this date range.</DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (parsedRange) {
-                onCustomRangeChange(parsedRange);
-                setOpen(false);
+          <PopoverAnchor asChild>
+            <PageHeader.SelectTrigger ref={triggerRef} label="Date range" tooltip={false}>
+              <LucideIcon.Calendar />
+              <SelectValue />
+            </PageHeader.SelectTrigger>
+          </PopoverAnchor>
+          <SelectContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (openCustomRangeOnClose.current) {
+                // Let the Select release focus before the custom range popover takes it.
+                event.preventDefault();
+                openCustomRangeOnClose.current = false;
+                setOpen(true);
               }
             }}
           >
-            <Stack gap="xl">
-              <Stack gap="lg">
-                <Stack gap="sm">
-                  <Label htmlFor={`${id}-from`}>Start date</Label>
-                  <Input
-                    id={`${id}-from`}
-                    max={to || today}
-                    type="date"
-                    value={from}
-                    required
-                    onChange={(event) => setFrom(event.target.value)}
-                  />
-                </Stack>
-                <Stack gap="sm">
-                  <Label htmlFor={`${id}-to`}>End date</Label>
-                  <Input
-                    id={`${id}-to`}
-                    max={today}
-                    min={from}
-                    type="date"
-                    value={to}
-                    required
-                    onChange={(event) => setTo(event.target.value)}
-                  />
-                </Stack>
-                {invalidRange && (
-                  <Text role="alert" size="sm" tone="secondary">
-                    {from > to
-                      ? 'Start date must be on or before end date.'
-                      : to > today
-                        ? 'End date must be today or earlier.'
-                        : 'Choose a shorter date range.'}
-                  </Text>
-                )}
-              </Stack>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                  Cancel
-                </Button>
-                <Button disabled={!parsedRange} type="submit">
-                  Apply
-                </Button>
-              </DialogFooter>
+            <SelectGroup>
+              <SelectLabel>Period</SelectLabel>
+              {STATS_RANGE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={String(option.value)}>
+                  {option.name}
+                </SelectItem>
+              ))}
+              <SelectItem value="custom">Custom range</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      )}
+      <PopoverContent
+        ref={popoverRef}
+        align="end"
+        aria-label="Custom date range"
+        className="max-h-(--radix-popover-content-available-height) w-64 max-w-(--radix-popover-content-available-width) overflow-y-auto p-3"
+        collisionPadding={8}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (document.activeElement === document.body) {
+            triggerRef.current?.focus();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          popoverRef.current?.focus({ preventScroll: true });
+        }}
+      >
+        <form
+          // An Enter that confirms IME composition only ends the composition.
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              !event.nativeEvent.isComposing &&
+              event.target instanceof HTMLInputElement
+            ) {
+              event.preventDefault();
+              submit();
+            }
+          }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <Stack gap="md">
+            <Stack gap="xs">
+              <Label htmlFor={`${id}-from`}>Start date</Label>
+              <CommentsRangeDateField
+                errorId={rangeError?.from ? errorId : undefined}
+                id={`${id}-from`}
+                value={from}
+                onChange={setFrom}
+              />
             </Stack>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+            <Stack gap="xs">
+              <Label htmlFor={`${id}-to`}>End date</Label>
+              <CommentsRangeDateField
+                errorId={rangeError?.to ? errorId : undefined}
+                id={`${id}-to`}
+                value={to}
+                onChange={setTo}
+              />
+            </Stack>
+            {rangeError && (
+              <Text id={errorId} role="alert" size="sm" tone="secondary">
+                {rangeError.message}
+              </Text>
+            )}
+            <Inline gap="sm" justify="end">
+              <Button size="sm" type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button disabled={!parsedRange} size="sm" type="submit">
+                Apply
+              </Button>
+            </Inline>
+          </Stack>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 };
 

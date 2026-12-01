@@ -3101,6 +3101,14 @@ const schema = {
     changes: { type: 'text', maxlength: 65535, nullable: false },
     created_at: { type: 'dateTime', nullable: false },
   },
+  // What a buyer gave when they started a Stripe Checkout, as JSON, which the Stripe webhook reads
+  // back by the id the Checkout session's metadata holds.
+  pending_checkouts: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    payload: { type: 'text', maxlength: 65535, nullable: false },
+    created_at: { type: 'dateTime', nullable: false },
+    expires_at: { type: 'dateTime', nullable: false, index: true },
+  },
   jobs_outbox: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     envelope: { type: 'text', maxlength: 65535, nullable: false },

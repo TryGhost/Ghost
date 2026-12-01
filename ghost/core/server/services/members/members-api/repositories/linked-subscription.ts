@@ -7,6 +7,7 @@
  * The rules for which subscriptions give a member access and which prices are complimentary are
  * here too, as the repository also applies them to the subscriptions and prices it has saved.
  */
+import type { Attribution } from '../../../../lib/db-types/attribution';
 import type {
   DiscountOff,
   SubscriptionDescription,
@@ -233,34 +234,19 @@ export function cancellationDates(
   return { canceledAt: at, expiryAt: endedNow ? at : currentPeriodEnd };
 }
 
-/** Where a member came from, as Ghost records it with the start of their subscription. */
-export interface StartAttribution {
-  id: string | null;
-  url: string | null;
-  type: string | null;
-  referrerSource: string | null;
-  referrerMedium: string | null;
-  referrerUrl: string | null;
-  utmSource: string | null;
-  utmMedium: string | null;
-  utmCampaign: string | null;
-  utmTerm: string | null;
-  utmContent: string | null;
-}
-
 /**
  * Where a member came from, for the start of their subscription: each part `given` by the link,
  * such as by the checkout that started the subscription, or else the part Ghost wrote into the
  * subscription's metadata.
  */
 export function startAttribution(
-  given: { [Part in keyof StartAttribution]?: string | null } | undefined,
+  given: Partial<Attribution> | undefined,
   { attribution }: SubscriptionDescription,
-): StartAttribution {
+): Attribution {
   return {
-    id: given?.id ?? attribution.attributionId,
-    url: given?.url ?? attribution.attributionUrl,
-    type: given?.type ?? attribution.attributionType,
+    id: given?.id ?? attribution.id,
+    url: given?.url ?? attribution.url,
+    type: given?.type ?? attribution.type,
     referrerSource: given?.referrerSource ?? attribution.referrerSource,
     referrerMedium: given?.referrerMedium ?? attribution.referrerMedium,
     referrerUrl: given?.referrerUrl ?? attribution.referrerUrl,

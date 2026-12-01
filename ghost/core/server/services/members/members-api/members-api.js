@@ -88,6 +88,7 @@ module.exports = function MembersAPI({
   metafieldBindings,
   tierRequirements,
   checkouts,
+  pendingCheckouts,
   tracking,
   membersTracking,
 }) {
@@ -207,7 +208,6 @@ module.exports = function MembersAPI({
     metafieldValues,
     metafieldBindings,
     requirements: tierRequirements,
-    labs: labsService,
   });
 
   const memberController = new MemberController({
@@ -243,6 +243,7 @@ module.exports = function MembersAPI({
     emailAddressService,
     giftService,
     checkouts,
+    pendingCheckouts,
     tracking,
   });
 

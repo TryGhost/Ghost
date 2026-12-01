@@ -1,5 +1,5 @@
 import logging from '@tryghost/logging';
-import type { WebhookOutcome } from '../../tracking';
+import type { WebhookOutcome } from '../../webhook/outcome';
 import type { Refund } from '../../webhook/webhook-event';
 
 export interface RefundDeps {

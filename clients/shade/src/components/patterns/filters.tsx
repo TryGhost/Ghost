@@ -687,22 +687,31 @@ const formatFilterDateValue = (date: Date | undefined): string => {
 };
 
 export interface FilterDatePickerProps<T = unknown> {
+  /** Id of the text input, so a `<Label htmlFor>` outside the picker can name it */
+  id?: string;
   field?: FilterFieldConfig<T>;
   value: string;
   onChange: (value: string) => void;
   className?: string;
   embedded?: boolean;
+  /**
+   * Pass typed text that isn't a valid date, such as `2026-11-31`, to `onChange`
+   * as typed so the caller can show a validation error. By default it becomes today.
+   */
+  keepInvalidInput?: boolean;
 }
 
 // Composes a text input for YYYY-MM-DD values with a Shade Calendar popover.
 // Avoid using <input type="date"> here: Safari opens its native date picker
 // from clicks inside the text area even when the calendar indicator is hidden.
 export function FilterDatePicker<T = unknown>({
+  id,
   field,
   value,
   onChange,
   className,
   embedded = false,
+  keepInvalidInput = false,
 }: FilterDatePickerProps<T>) {
   const context = useFilterContext();
   const [open, setOpen] = useState(false);
@@ -759,12 +768,13 @@ export function FilterDatePicker<T = unknown>({
     const inputValue = e.target.value;
     const parsedInputValue = parseFilterDateValue(inputValue);
     const dateValue =
-      inputValue && !parsedInputValue ? formatFilterDateValue(new Date()) : inputValue;
+      inputValue && !parsedInputValue && !keepInvalidInput
+        ? formatFilterDateValue(new Date())
+        : inputValue;
+    const parsedDateValue = parseFilterDateValue(dateValue);
 
-    if (parsedInputValue) {
-      setMonth(parsedInputValue);
-    } else if (dateValue) {
-      setMonth(parseFilterDateValue(dateValue));
+    if (parsedDateValue) {
+      setMonth(parsedDateValue);
     }
 
     if (dateValue !== inputValue) {
@@ -835,6 +845,7 @@ export function FilterDatePicker<T = unknown>({
           autoComplete="off"
           className="w-full min-w-0 bg-transparent outline-hidden dark:!bg-transparent"
           data-slot="filters-input"
+          id={id}
           inputMode="numeric"
           pattern="\d{4}-\d{2}-\d{2}"
           placeholder="YYYY-MM-DD"

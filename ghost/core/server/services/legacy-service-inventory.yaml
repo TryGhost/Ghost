@@ -7122,7 +7122,8 @@ services:
         summary: >-
           CommonJS index forwards one StripeService instance with an added async init method. It
           exposes api, webhookController, webhookManager, billingPortalManager, migrations,
-          models and async configure/connect/disconnect/shutdown methods. Configure, disconnect
+          models, the pendingCheckouts repository and async configure/connect/disconnect/shutdown
+          methods. Configure, disconnect
           and shutdown require their receiver; connect does not, and added init closes over the
           module export. API configuration is synchronous; before configuration configured is
           false, mode reports live and testEnv dereferences absent config. Most operations have
@@ -7135,12 +7136,15 @@ services:
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/stripe-api.js
           - core/server/services/stripe/webhook-controller.ts
+          - core/server/services/stripe/pending-checkouts/repository.ts
         tests:
           - test/unit/server/services/stripe/stripe-api.test.js
           - test/unit/server/services/stripe/webhook-controller.test.js
+          - test/integration/services/stripe/pending-checkouts.test.ts
       construction:
         summary: >-
           Import eagerly constructs the service, API, migrations, webhook and billing managers,
+          the pending checkouts repository, which reads the database connection on each query,
           and the webhook controller with its table of commands. Picked models and the API object
           are retained.
           Getter dependencies defer members repositories, donation repository, gifts service,
@@ -7164,17 +7168,20 @@ services:
           - core/server/services/stripe/services/webhook/donation-checkout.ts
           - core/server/services/stripe/services/webhook/invoice.ts
           - core/server/services/stripe/checkout-session-params.ts
+          - core/server/services/stripe/pending-checkouts/repository.ts
         tests:
           - test/e2e-api/members/stripe-webhook-outcomes.test.ts
       consumers:
         summary: >-
           The members app retains a bound webhook-controller method when constructed before
-          initServices. Members API/import dependencies retain stripe.api; members startup
+          initServices. Members API/import dependencies retain stripe.api, and the members API
+          retains stripe.pendingCheckouts, which records a paid signup's checkout; members startup
           invokes migrations. Gifts resolves the API through a getter. Checkout previews read
           the current Stripe API configured flag through a callback, then create a session
           through members payments. Settings BREAD awaits connect before persisting changed
-          settings; the settings endpoint awaits disconnect before clearing keys. These bindings
-          are source-checked. Signed webhook HTTP tests exercise the real
+          settings; the settings endpoint awaits disconnect before clearing keys. Job handler
+          registration retains stripe.pendingCheckouts and runs its clean-up for each
+          clean-pending-checkouts job. These bindings are source-checked. Signed webhook HTTP tests exercise the real
           parser/controller/model graph and assert invalid-signature refusal, unknown-event
           success and selected subscription/member persistence with provider calls intercepted.
           Donation/gift checkout HTTP suites then use StripeMocker.sendWebhook, which signs the
@@ -7192,8 +7199,10 @@ services:
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe-checkout-config/index.ts
           - core/server/services/stripe-checkout-config/preview-service.ts
+          - core/server/services/jobs-service/register-job-handlers.ts
         tests:
           - test/e2e-api/members/webhooks.test.js
+          - test/e2e-api/members/pending-checkouts.test.ts
           - test/e2e-api/members/donation-checkout-session.test.js
           - test/e2e-api/members/gift-subscriptions.test.js
           - test/utils/stripe-mocker.js
@@ -7207,16 +7216,20 @@ services:
           not a guarantee of successful Stripe readiness. Configure replaces the API client
           first, configures the controller and managers, awaits webhook start, then awaits
           billing start outside test environments. Boot registers Stripe cleanup only after
-          gifts initializes successfully. Normal booted webhook tests establish working
-          composition, not failure at every acquisition stage or real remote registration.
+          gifts initializes successfully. Background boot schedules the daily
+          clean-pending-checkouts job through stripe/jobs, isolated from the other schedules.
+          Normal booted webhook tests establish working composition, not failure at every
+          acquisition stage or real remote registration.
         sources:
           - core/boot.js
           - core/server/services/stripe/service.js
           - core/server/services/stripe/stripe-service.js
           - core/server/services/stripe/webhook-manager.js
           - core/server/services/stripe/billing-portal-manager.js
+          - core/server/services/stripe/jobs/index.ts
         tests:
           - test/unit/boot/init-services.test.ts
+          - test/unit/boot/init-background-services.test.ts
           - test/e2e-api/members/webhooks.test.js
       lifetime:
         summary: >-

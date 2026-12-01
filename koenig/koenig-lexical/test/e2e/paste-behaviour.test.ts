@@ -1,10 +1,62 @@
 import fs from 'fs';
 import path from 'path';
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteText, selectBackwards} from '../utils/e2e';
+import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteLexical, pasteText, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+async function typeWithCaretAtStart(page, markdownPrefix, text) {
+    await focusEditor(page);
+    await page.keyboard.type(`${markdownPrefix}${text}`);
+    for (let i = 0; i < text.length; i++) {
+        await page.keyboard.press('ArrowLeft');
+    }
+    // Lexical syncs its selection on the async selectionchange event
+    await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.anchor.offset === 0);
+}
+
+async function typeHeadingWithCaretAtStart(page, text) {
+    await typeWithCaretAtStart(page, '## ', text);
+}
+
+// Lexical ignores programmatic DOM selection changes so drag with the mouse instead
+async function dragSelect(page, from, to) {
+    const [start, end] = await page.evaluate(([fromPoint, toPoint]) => {
+        const coords = ({selector, offset}) => {
+            const range = document.createRange();
+            const textNode = document.querySelector(selector).firstChild;
+            range.setStart(textNode, offset);
+            range.setEnd(textNode, offset);
+            const rect = range.getBoundingClientRect();
+            return {x: rect.left, y: rect.top + (rect.height / 2)};
+        };
+        return [coords(fromPoint), coords(toPoint)];
+    }, [from, to]);
+
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, {steps: 5});
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+        const selection = window.lexicalEditor.getEditorState()._selection;
+        return selection && !selection.isCollapsed();
+    });
+}
+
+function lexicalParagraphs(...texts) {
+    return JSON.stringify({
+        namespace: 'KoenigEditor',
+        nodes: texts.map(text => ({
+            type: 'paragraph',
+            version: 1,
+            direction: 'ltr',
+            format: '',
+            indent: 0,
+            children: [{type: 'extended-text', version: 1, detail: 0, format: 0, mode: 'normal', style: '', text}]
+        }))
+    });
+}
 
 test.describe('Paste behaviour', async () => {
     let page;
@@ -29,6 +81,168 @@ test.describe('Paste behaviour', async () => {
                 <p dir="ltr"><span data-lexical-text="true">One</span></p>
                 <p dir="ltr"><span data-lexical-text="true">Two</span></p>
                 <p dir="ltr"><span data-lexical-text="true">Three</span></p>
+            `);
+        });
+
+        test('pasted at start of heading inserts into heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">PastedHeading</span></h2>
+            `);
+
+            await page.keyboard.type(' text ');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pasted text Heading</span></h2>
+            `);
+        });
+
+        test('multiple paragraphs pasted at start of heading split it like mid-heading paste', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+            `);
+        });
+
+        test('pasted over backwards selection starting at heading start inserts into heading', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## Heading');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('Para');
+            await page.keyboard.press('ArrowLeft');
+            await page.keyboard.press('ArrowLeft');
+            for (let i = 0; i < 'Pa'.length + 1 + 'Heading'.length; i++) {
+                await page.keyboard.press('Shift+ArrowLeft');
+            }
+            await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.focus.offset === 0);
+            await pasteText(page, 'Pasted');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">Pastedra</span></h2>
+            `);
+        });
+
+        test('html pasted at start of heading splits it like mid-heading paste', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteHtml(page, '<p>One</p><p>Two</p>');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+            `);
+        });
+
+        test('editor content pasted at start of heading splits it like mid-heading paste', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteLexical(page, lexicalParagraphs('One', 'Two'));
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+            `);
+        });
+
+        test('card pasted at start of heading is inserted before the heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteHtml(page, '<hr>');
+            await assertHTML(page, html`
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
+                        <hr>
+                    </div>
+                </div>
+                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+            `);
+        });
+
+        test('empty paragraph pasted at start of heading keeps the heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteHtml(page, '<p><br></p>');
+            await assertHTML(page, html`
+                <p><br></p>
+                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+            `);
+
+            await page.keyboard.type('Typed');
+            await assertHTML(page, html`
+                <p dir="ltr"><span data-lexical-text="true">Typed</span></p>
+                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+            `);
+        });
+
+        test('content ending in an empty paragraph pasted at start of heading keeps the heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteHtml(page, '<p>One</p><p><br></p>');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <p><br></p>
+                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+            `);
+        });
+
+        test('inline content pasted at start of heading inserts into heading', async function () {
+            await typeHeadingWithCaretAtStart(page, 'Heading');
+            await pasteHtml(page, '<a href="https://example.com">Link</a>');
+            await assertHTML(page, html`
+                <h2 dir="ltr">
+                    <a href="https://example.com" dir="ltr"><span data-lexical-text="true">Link</span></a>
+                    <span data-lexical-text="true">Heading</span>
+                </h2>
+            `);
+        });
+
+        test('multiple paragraphs pasted after a line break in a heading split it like mid-heading paste', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## Foo');
+            await page.keyboard.press('Shift+Enter');
+            await typeWithCaretAtStart(page, '', 'Bar');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <h2 dir="ltr">
+                    <span data-lexical-text="true">Foo</span>
+                    <br>
+                    <span data-lexical-text="true">One</span>
+                </h2>
+                <p dir="ltr"><span data-lexical-text="true">TwoBar</span></p>
+            `);
+        });
+
+        test('pasted over selection from mid-heading into paragraph splits like mid-heading paste', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('## Heading');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('Para');
+            await dragSelect(page, {selector: 'p span', offset: 2}, {selector: 'h2 span', offset: 4});
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <h2 dir="ltr"><span data-lexical-text="true">HeadOne</span></h2>
+                <p dir="ltr"><span data-lexical-text="true">Twora</span></p>
+            `);
+        });
+
+        test('multiple paragraphs pasted at start of paragraph split it', async function () {
+            await typeWithCaretAtStart(page, '', 'Para');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <p dir="ltr"><span data-lexical-text="true">One</span></p>
+                <p dir="ltr"><span data-lexical-text="true">TwoPara</span></p>
+            `);
+        });
+
+        test('multiple paragraphs pasted at start of quote split it', async function () {
+            await typeWithCaretAtStart(page, '> ', 'Quote');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <p dir="ltr"><span data-lexical-text="true">One</span></p>
+                <p dir="ltr"><span data-lexical-text="true">TwoQuote</span></p>
+            `);
+        });
+
+        test('multiple paragraphs pasted at start of list item split it', async function () {
+            await typeWithCaretAtStart(page, '- ', 'Item');
+            await pasteText(page, 'One\n\nTwo');
+            await assertHTML(page, html`
+                <ul><li value="1" dir="ltr"><span data-lexical-text="true">One</span></li></ul>
+                <p dir="ltr"><span data-lexical-text="true">TwoItem</span></p>
             `);
         });
     });

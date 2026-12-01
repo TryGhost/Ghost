@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
-import type { FailureReason, Owner } from '../../../core/server/services/stripe/failures';
+import type { Owner } from '../../../core/server/lib/tracing/outcome';
+import type { FailureReason } from '../../../core/server/services/stripe/failures';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -161,7 +162,7 @@ describe('Checkout session outcomes', function () {
 
     assert.deepEqual(
       metrics.tracked('stripe_checkout.complete').map(({ labels }) => labels),
-      [{ type: 'donation', shipping: 'none', phone: 'none' }],
+      [{ type: 'donation', shipping: 'none', phone: 'none', result: 'handled' }],
     );
   });
 

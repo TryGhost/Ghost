@@ -1,12 +1,16 @@
-const assert = require('node:assert/strict');
-const sinon = require('sinon');
+import assert from 'node:assert/strict';
+import sinon from 'sinon';
+import config from '../../../../../core/shared/config';
+import logging from '@tryghost/logging';
+import {
+  getOrGenerateSiteUuid,
+  hideValueIfSecret,
+  isSecretSetting,
+  obfuscatedSetting,
+} from '../../../../../core/server/services/settings/settings-utils';
 
 describe('Unit: services/settings/settings-utils', function () {
   describe('isSecretSetting', function () {
-    const {
-      isSecretSetting,
-    } = require('../../../../../core/server/services/settings/settings-utils');
-
     it('identifies settings containing "secret" as secret', function () {
       assert.equal(isSecretSetting({ key: 'admin_secret' }), true);
       assert.equal(isSecretSetting({ key: 'stripe_secret_key' }), true);
@@ -25,11 +29,6 @@ describe('Unit: services/settings/settings-utils', function () {
   });
 
   describe('hideValueIfSecret', function () {
-    const {
-      hideValueIfSecret,
-      obfuscatedSetting,
-    } = require('../../../../../core/server/services/settings/settings-utils');
-
     it('obfuscates the value of secret settings', function () {
       const result = hideValueIfSecret({ key: 'admin_api_key', value: 'real-key-value' });
       assert.equal(result.value, obfuscatedSetting);
@@ -42,15 +41,9 @@ describe('Unit: services/settings/settings-utils', function () {
   });
 
   describe('getOrGenerateSiteUuid', function () {
-    const config = require('../../../../../core/shared/config');
-    const logging = require('@tryghost/logging');
-    const {
-      getOrGenerateSiteUuid,
-    } = require('../../../../../core/server/services/settings/settings-utils');
-
-    let configGetStub;
-    let loggingInfoStub;
-    let loggingErrorStub;
+    let configGetStub: sinon.SinonStubbedMember<typeof config.get>;
+    let loggingInfoStub: sinon.SinonStubbedMember<typeof logging.info>;
+    let loggingErrorStub: sinon.SinonStubbedMember<typeof logging.error>;
 
     beforeEach(function () {
       configGetStub = sinon.stub(config, 'get');

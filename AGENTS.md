@@ -32,6 +32,9 @@ Start with:
 - Read the nearest `AGENTS.md` and README before changing a package
   or subsystem. More specific guidance overrides this file.
 - When committing, load and follow `.agents/skills/commit/SKILL.md`.
+- A draft pull request is never verified. Report a pull request as verified
+  only when it meets
+  [Get the pull request verified](docs/contributing/workflow.md#get-the-pull-request-verified).
 
 ## Repository skills
 
