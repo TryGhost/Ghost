@@ -68,6 +68,7 @@ export const NavigationPreferencesSchema = z.looseObject({
     })
     .optional()
     .catch(undefined),
+  showAllMemberViews: z.boolean().optional().catch(undefined),
 });
 
 export const EDITOR_BODY_FONTS = ['serif', 'sans', 'mono'] as const;
