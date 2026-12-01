@@ -44,7 +44,10 @@ describe('Automation run history from the execution', function () {
     automationsApi: Parameters<typeof poll>[0]['automationsApi'];
     enqueueAnotherPollAt: sinon.SinonStub;
     scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
-    memberWelcomeEmailService: { sendAutomationEmail: sinon.SinonStub };
+    memberWelcomeEmailService: {
+      getBatchSize: sinon.SinonStub;
+      sendAutomationEmailBatch: sinon.SinonStub;
+    };
   };
 
   beforeAll(async function () {
@@ -86,7 +89,18 @@ describe('Automation run history from the execution', function () {
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
-        sendAutomationEmail: sinon.stub().resolves({ id: '<history@example.com>' }),
+        getBatchSize: sinon.stub().returns(1000),
+        sendAutomationEmailBatch: sinon
+          .stub()
+          .callsFake(
+            async ({ recipients }: { recipients: { stepId: string }[] }) =>
+              new Map(
+                recipients.map(({ stepId }) => [
+                  stepId,
+                  { mailgunMessageId: `${stepId}@history.example.com` },
+                ]),
+              ),
+          ),
       },
     };
     const automation = await db('automations')
@@ -194,7 +208,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(completed.steps.length, 4);
     assert.ok(completed.steps.every((step: { status: string }) => step.status === 'finished'));
     assert.equal(completed.steps[3].email_sent_at, '2026-09-19T12:00:02.000Z');
-    sinon.assert.calledTwice(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledTwice(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('preserves the send timestamp and later failure timestamp when advancing the run fails', async function () {
@@ -220,7 +234,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(history.steps[1].email_sent_at, '2026-09-16T12:00:01.000Z');
     assert.equal(history.steps[1].email_delivered_at, null);
     assert.equal(history.steps[1].finished_at, '2026-09-16T12:00:06.000Z');
-    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('retains a deleted member’s pending run and then exposes the poller’s exit without sending', async function () {
@@ -238,7 +252,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(stopped.steps.length, 1);
     assert.equal(stopped.steps[0].status, 'member unsubscribed');
     assert.equal(stopped.steps[0].finished_at, '2026-09-16T12:00:00.000Z');
-    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('records an early exit when the trigger label is removed during a wait', async function () {
@@ -276,6 +290,6 @@ describe('Automation run history from the execution', function () {
     assert.equal(stopped.steps.length, 1);
     assert.equal(stopped.steps[0].status, 'member label removed');
     assert.equal(stopped.steps[0].finished_at, '2026-09-16T12:00:00.000Z');
-    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 });

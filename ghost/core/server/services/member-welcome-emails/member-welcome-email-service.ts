@@ -608,96 +608,6 @@ export class MemberWelcomeEmailService {
     });
   }
 
-  async #sendEmail({
-    member,
-    email,
-    trackOpens,
-    trackClicks = false,
-    automationActionRevisionId = null,
-    automationRunStepId = null,
-    getUnsubscribeUrl,
-  }: {
-    member: {
-      name?: null | string;
-      email: string;
-      uuid: string;
-    };
-    email: {
-      lexical: string;
-      subject: string;
-      designSettings: DesignSettingsJson | null;
-    };
-    trackOpens?: boolean;
-    trackClicks?: boolean;
-    automationActionRevisionId?: string | null;
-    automationRunStepId?: string | null;
-    /**
-     * When set, the footer links to this unsubscribe URL and the email carries one-click
-     * List-Unsubscribe headers pointing at it
-     */
-    getUnsubscribeUrl?: (memberUuid: string | undefined) => string;
-  }): Promise<unknown> {
-    if (!member.email) {
-      throw new errors.IncorrectUsageError({
-        message: MESSAGES.MISSING_RECIPIENT_EMAIL,
-      });
-    }
-
-    const name = member?.name ? `${member.name} at ` : '';
-    this.#logging.info(
-      {
-        system: {
-          event: 'member_welcome_email.automation_sending',
-        },
-      },
-      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending automation email to ${name}${member.email}`,
-    );
-
-    const rendered = await this.#renderer.render({
-      lexical: email.lexical,
-      subject: email.subject,
-      designSettings: email.designSettings,
-      siteSettings: this.#getSiteSettings(),
-      getUnsubscribeUrl,
-      // Tracked links carry the member UUID and step ID, so track only when both exist.
-      trackClicks: trackClicks && Boolean(automationRunStepId && member.uuid),
-      automationActionRevisionId,
-    });
-    const { html, text, subject, listUnsubscribe } = this.#renderer.personalize(rendered, {
-      member: {
-        name: member.name,
-        email: member.email,
-        uuid: member.uuid,
-      },
-      automationRunStepId,
-    });
-
-    const senderOptions = await this.#getEffectiveSenderOptions(
-      getSenderDetails(email.designSettings),
-    );
-
-    const tags = [AUTOMATION_EMAIL_TAG];
-    const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
-    if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
-      tags.push(mailgunTagFromConfig);
-    }
-    const sendEmail =
-      process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN === '1'
-        ? this.#sendTransactionalEmail.bind(this)
-        : this.#sendBulkEmail.bind(this);
-
-    return await sendEmail({
-      to: member.email,
-      subject,
-      html,
-      text,
-      tags,
-      trackOpens,
-      listUnsubscribe,
-      ...senderOptions,
-    });
-  }
-
   async #sendTransactionalEmail({
     to,
     subject,
@@ -730,34 +640,6 @@ export class MemberWelcomeEmailService {
     });
   }
 
-  async #sendBulkEmail({
-    to,
-    subject,
-    html,
-    text,
-    from,
-    replyTo,
-    tags,
-    trackOpens,
-    listUnsubscribe,
-  }: OutgoingEmail): Promise<unknown> {
-    return await this.#bulkMailer.send(
-      {
-        subject,
-        html,
-        plaintext: text,
-        from,
-        replyTo,
-        tags,
-        ...(typeof trackOpens === 'boolean' ? { track_opens: trackOpens } : {}),
-      },
-      {
-        [to]: listUnsubscribe ? { list_unsubscribe: listUnsubscribe } : {},
-      },
-      [],
-    );
-  }
-
   async send({
     member,
     memberStatus,
@@ -786,69 +668,13 @@ export class MemberWelcomeEmailService {
     await this.#sendWelcomeEmail({ member, email });
   }
 
-  // TODO(NY-1319) This isn't the right place for automation email sends. We
-  // should do a refactor to get this out of here.
-  async sendAutomationEmail({
-    email,
-    member,
-    trackOpens,
-    trackClicks,
-    automationActionRevisionId,
-    automationRunStepId,
-  }: {
-    email: {
-      designSettingId: null | string;
-      lexical: string;
-      subject: string;
-    };
-    member: {
-      email: string;
-      name: null | string;
-      uuid: string;
-    };
-    trackOpens: boolean;
-    trackClicks: boolean;
-    automationActionRevisionId: string;
-    automationRunStepId: string;
-  }): Promise<unknown> {
-    const designSettings = email.designSettingId
-      ? await this.#models.EmailDesignSetting.findOne({ id: email.designSettingId })
-      : null;
-    const designSettingsJson = designSettings?.id ? designSettings.toJSON() : null;
-
-    // Real automation sends carry an unsubscribe link to the "Updates & Announcements"
-    // preference. The visible footer link and the one-click List-Unsubscribe header both point
-    // at the same /unsubscribe/?...&updatesAndAnnouncements=1 URL (handled by the unsubscribe
-    // controller), just like newsletters. Preview/test sends render separately and never reach
-    // this path.
-    const getUnsubscribeUrl =
-      this.#labs.isSet('automations') && member.uuid
-        ? (memberUuid: string | undefined) =>
-            this.#settingsHelpers.createUnsubscribeUrl(memberUuid, {
-              updatesAndAnnouncements: true,
-            })
-        : undefined;
-
-    return await this.#sendEmail({
-      member,
-      email: {
-        lexical: email.lexical,
-        subject: email.subject,
-        designSettings: designSettingsJson,
-      },
-      trackOpens,
-      trackClicks,
-      automationActionRevisionId,
-      automationRunStepId,
-      getUnsubscribeUrl,
-    });
-  }
-
   /** The most recipients `sendAutomationEmailBatch` takes in one call */
   getBatchSize(): number {
     return this.#bulkMailer.getBatchSize();
   }
 
+  // TODO(NY-1319) This isn't the right place for automation email sends. We
+  // should do a refactor to get this out of here.
   /**
    * Sends one automation email to a batch of recipients in one Mailgun call. The email is
    * rendered once; each recipient's values go out as Mailgun recipient variables, and each

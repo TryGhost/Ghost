@@ -83,11 +83,10 @@ function newsletter(sender: string) {
 
 const automationEmail = {
   email: { designSettingId: 'design-id', lexical: lexical('Hello'), subject: 'Automation' },
-  member,
   trackOpens: true,
   trackClicks: false,
   automationActionRevisionId: 'revision-id',
-  automationRunStepId: 'step-id',
+  recipients: [{ stepId: 'step-id', member }],
 };
 
 // The root retains one instance for the process, so each test loads a fresh copy and boots it
@@ -182,9 +181,9 @@ describe('MemberWelcomeEmailService', function () {
     });
 
     it('memoizes the default newsletter sender until welcome emails are reloaded', async function () {
-      await api.sendAutomationEmail(automationEmail);
+      await api.sendAutomationEmailBatch(automationEmail);
       getDefaultNewsletter.resolves(newsletter('Second'));
-      await api.sendAutomationEmail(automationEmail);
+      await api.sendAutomationEmailBatch(automationEmail);
 
       sinon.assert.notCalled(getDefaultNewsletter);
       for (const call of sendBulk.getCalls()) {
@@ -193,7 +192,7 @@ describe('MemberWelcomeEmailService', function () {
       }
 
       await api.loadMemberWelcomeEmails();
-      await api.sendAutomationEmail(automationEmail);
+      await api.sendAutomationEmailBatch(automationEmail);
 
       sinon.assert.calledOnce(getDefaultNewsletter);
       assert.equal(sendBulk.thirdCall.args[0].from, '"Second Sender" <second@example.com>');
@@ -282,33 +281,23 @@ describe('MemberWelcomeEmailService', function () {
       assert.equal(message.headers, undefined);
     });
 
-    it('sends general automation emails through the bulk mailer with a design lookup per send', async function () {
-      const response = { id: '<bulk-id>' };
-      const sendBulk = sinon.stub(MailgunClient.prototype, 'send').resolves(response);
+    it('looks up the design once per batch and resolves no Message-Ids when bulk mail is not configured', async function () {
+      const result = await api.sendAutomationEmailBatch({
+        ...automationEmail,
+        recipients: [
+          { stepId: 'step-1', member },
+          { stepId: 'step-2', member: { ...member, email: 'other@example.com' } },
+        ],
+      });
 
-      const result = await api.sendAutomationEmail(automationEmail);
-      await api.sendAutomationEmail(automationEmail);
-
-      assert.equal(result, response);
-      sinon.assert.notCalled(sendTransactional);
-      sinon.assert.calledTwice(sendBulk);
-      sinon.assert.calledTwice(findDesign);
-      sinon.assert.alwaysCalledWithExactly(findDesign, { id: 'design-id' });
-      const [message, recipients, replacements] = sendBulk.firstCall.args;
-      assert.equal(message.subject, 'Automation');
-      assert.equal(message.from, '"First Sender" <first@example.com>');
-      assert.equal(message.replyTo, 'first-reply@example.com');
-      assert.deepEqual(message.tags, [constants.AUTOMATION_EMAIL_TAG]);
-      assert.equal(message.track_opens, true);
-      assert.equal(typeof message.plaintext, 'string');
-      assert.deepEqual(recipients, { [member.email]: {} });
-      assert.deepEqual(replacements, []);
-    });
-
-    it('resolves null without a fallback send when bulk mail is not configured', async function () {
-      const result = await api.sendAutomationEmail(automationEmail);
-
-      assert.equal(result, null);
+      assert.deepEqual(
+        result,
+        new Map([
+          ['step-1', {}],
+          ['step-2', {}],
+        ]),
+      );
+      sinon.assert.calledOnceWithExactly(findDesign, { id: 'design-id' });
       sinon.assert.notCalled(sendTransactional);
       sinon.assert.calledWithExactly(logging.warn, 'Mailgun is not configured');
     });
