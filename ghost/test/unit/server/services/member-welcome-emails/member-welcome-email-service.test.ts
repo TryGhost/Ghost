@@ -148,7 +148,7 @@ describe('MemberWelcomeEmailService', function () {
   });
 
   describe('welcome content and sender caches', function () {
-    let api: Record<string, (...args: unknown[]) => Promise<unknown>>;
+    let api: Root['service'];
     let findAutomation: sinon.SinonStub;
     let getDefaultNewsletter: sinon.SinonStub;
     let sendBulk: sinon.SinonStub;
@@ -230,7 +230,7 @@ describe('MemberWelcomeEmailService', function () {
   });
 
   describe('legacy welcome and general automation sends', function () {
-    let api: Record<string, (...args: unknown[]) => Promise<unknown>>;
+    let api: Root['service'];
     let findDesign: sinon.SinonStub;
 
     beforeEach(async function () {
@@ -304,7 +304,7 @@ describe('MemberWelcomeEmailService', function () {
       otc_used_count: 0,
     };
     const transaction = {};
-    let api: Record<string, (...args: unknown[]) => Promise<unknown>>;
+    let api: Root['service'];
     let tokenModel: { get: (key: string) => unknown; save: sinon.SinonStub };
     let addToken: sinon.SinonStub;
     let editDesign: sinon.SinonStub;

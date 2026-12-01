@@ -12,7 +12,9 @@ const emailAddressService = require('../../../../../core/server/services/email-a
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const automatedEmails = require('../../../../../core/server/api/endpoints/automated-emails');
 const automationEmailPreviews = require('../../../../../core/server/api/endpoints/automation-email-previews');
-const MemberWelcomeEmailService = require('../../../../../core/server/services/member-welcome-emails/member-welcome-email-service');
+const {
+  MemberWelcomeEmailService,
+} = require('../../../../../core/server/services/member-welcome-emails/member-welcome-email-service');
 // The API endpoints hold this instance, so the consumer suite stubs it rather than a fresh root
 const sharedRoot = require('../../../../../core/server/services/member-welcome-emails').default;
 const ROOT_PATH = require.resolve('../../../../../core/server/services/member-welcome-emails');

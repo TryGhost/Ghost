@@ -1,31 +1,166 @@
-const errors = require('@tryghost/errors');
-const MagicLink = require('../../lib/magic-link/magic-link');
-const { parseMailbox } = require('@tryghost/parse-email-address/mailbox');
-const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
-const {
+import errors from '@tryghost/errors';
+import { parseMailbox } from '@tryghost/parse-email-address/mailbox';
+import type { GhostLogger } from '@tryghost/logging';
+import { formatAddressForDelivery } from '../../lib/mail/format-address-for-delivery';
+import type { EmailAddressService, EmailAddressType } from '../email-address/email-address-service';
+import type { MemberWelcomeEmailRenderer } from './member-welcome-email-renderer';
+import {
   AUTOMATION_EMAIL_TAG,
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
   MEMBER_WELCOME_EMAIL_LOG_KEY,
   MEMBER_WELCOME_EMAIL_TAG,
   MEMBER_WELCOME_EMAIL_SLUGS,
   MESSAGES,
-} = require('./constants');
+} from './constants';
+
+const MagicLink = require('../../lib/magic-link/magic-link');
+
+type MemberStatus = keyof typeof MEMBER_WELCOME_EMAIL_SLUGS;
+
+type SharedSenderAttrs = Record<string, string | null | undefined>;
+
+type DesignSettingsJson = {
+  sender_name: string | null;
+  sender_email: string | null;
+  sender_reply_to: string | null;
+  [key: string]: unknown;
+};
+
+type DesignSettingsModel = {
+  id: string;
+  get: (key: string) => string | null;
+  toJSON: () => DesignSettingsJson;
+};
+
+type AutomatedEmailModel = {
+  id: string;
+  get(key: 'lexical'): string | null;
+  get(key: 'subject'): string;
+  related: (key: 'emailDesignSetting') => DesignSettingsModel | undefined;
+};
+
+type AutomationModel = {
+  get: (key: 'status') => string;
+  related: (key: 'welcomeEmailAutomatedEmail') => AutomatedEmailModel | undefined;
+};
+
+type NewsletterModel = {
+  get(key: 'sender_name' | 'sender_email'): string | null;
+  get(key: 'sender_reply_to'): string;
+};
+
+type Models = {
+  Automation: {
+    findAll: (options: {
+      filter: string;
+      withRelated: string[];
+    }) => Promise<{ models: unknown[]; meta?: Record<string, unknown> }>;
+    findOne: (
+      data: { slug: string } | { id: string },
+      options: { withRelated: string[] },
+    ) => Promise<AutomationModel | null>;
+  };
+  EmailDesignSetting: {
+    findOne: (data: { slug: string } | { id: string }) => Promise<DesignSettingsModel | null>;
+    edit: (attrs: SharedSenderAttrs, options: { id: string }) => Promise<unknown>;
+  };
+  Newsletter: {
+    getDefaultNewsletter: () => Promise<NewsletterModel | null>;
+  };
+};
+
+type SenderVerificationTokenData = {
+  property: string;
+  value: string;
+};
+
+type MagicLinkService = {
+  transporter: { sendMail: (message: { text: string; [key: string]: unknown }) => unknown };
+  sendMagicLink: (options: {
+    email: string;
+    tokenData: SenderVerificationTokenData;
+  }) => Promise<unknown>;
+  getDataFromToken: (token: string) => Promise<SenderVerificationTokenData>;
+};
+
+type Dependencies = {
+  logging: Pick<GhostLogger, 'info' | 'warn'>;
+  config: { get: (key: string) => unknown };
+  labs: { isSet: (flag: string) => boolean };
+  sentry: unknown;
+  settingsCache: { get: (key: 'title' | 'icon' | 'accent_color' | 'locale') => string | null };
+  urlUtils: {
+    urlFor(context: 'admin' | 'home', absolute: true): string;
+    urlFor(context: 'image', data: { image: string }, absolute: true): string;
+  };
+  models: Models;
+  /** The ready email address policy instance */
+  emailAddressService: Pick<
+    EmailAddressService,
+    'getAddress' | 'validate' | 'managedEmailEnabled' | 'defaultFromEmail'
+  >;
+  settingsHelpers: {
+    getNoReplyAddress: () => string;
+    getMembersSupportAddress: () => string;
+    createUnsubscribeUrl: (
+      uuid: string | undefined,
+      options: { updatesAndAnnouncements: boolean },
+    ) => string;
+  };
+  transactionalMailer: { send: (message: Record<string, unknown>) => Promise<unknown> };
+  bulkMailer: {
+    send: (
+      message: Record<string, unknown>,
+      recipientData: Record<string, Record<string, string>>,
+      replacements: unknown[],
+    ) => Promise<unknown>;
+  };
+  renderer: MemberWelcomeEmailRenderer;
+  verifyEmailTemplate: (options: { url: string; email: string }) => string;
+  singleUseTokenProvider: unknown;
+};
+
+type WelcomeEmail = {
+  lexical: string;
+  subject: string;
+  status: string;
+  designSettings: DesignSettingsJson | null;
+};
+
+type SenderDetails = {
+  senderName?: string;
+  senderEmail?: string;
+  senderReplyTo?: string;
+};
+
+type SenderOptions = {
+  from?: string;
+  replyTo?: string;
+};
+
+type OutgoingEmail = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  from: string;
+  replyTo?: string;
+  tags?: string[];
+  trackOpens?: boolean;
+  listUnsubscribe?: string;
+};
 
 const VERIFIED_SENDER_PROPERTIES = ['sender_reply_to'];
 const WELCOME_EMAIL_FILTER = `slug:${MEMBER_WELCOME_EMAIL_SLUGS.free},slug:${MEMBER_WELCOME_EMAIL_SLUGS.paid}`;
 const SHARED_SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
-const EMAIL_VALIDATION_TYPE_BY_FIELD = {
+const EMAIL_VALIDATION_TYPE_BY_FIELD: Record<string, EmailAddressType> = {
   sender_email: 'from',
   sender_reply_to: 'replyTo',
 };
 
-/**
- * @param {null | undefined | string} value
- * @returns {string}
- */
-const trimValue = (value) => value?.trim() || '';
+const trimValue = (value: null | undefined | string): string => value?.trim() || '';
 
-const getSenderDetailsFromDesignSettings = (designSettingsJson) => {
+const getSenderDetailsFromDesignSettings = (designSettingsJson: DesignSettingsJson | null) => {
   return {
     senderName: designSettingsJson?.sender_name,
     senderEmail: designSettingsJson?.sender_email,
@@ -33,7 +168,7 @@ const getSenderDetailsFromDesignSettings = (designSettingsJson) => {
   };
 };
 
-const getSenderDetails = (designSettingsJson) => {
+const getSenderDetails = (designSettingsJson: DesignSettingsJson | null) => {
   const designSenderDetails = getSenderDetailsFromDesignSettings(designSettingsJson);
   return {
     senderName: trimValue(designSenderDetails.senderName),
@@ -42,43 +177,22 @@ const getSenderDetails = (designSettingsJson) => {
   };
 };
 
-class MemberWelcomeEmailService {
-  /** @type {Pick<import('@tryghost/logging').GhostLogger, 'info' | 'warn'>} */
-  #logging;
-  #config;
-  #labs;
-  #settingsCache;
-  #urlUtils;
-  #models;
-  #emailAddressService;
-  #settingsHelpers;
-  #transactionalMailer;
-  #bulkMailer;
-  #renderer;
-  #magicLinkService;
-  #memberWelcomeEmails = { free: null, paid: null };
-  #defaultNewsletterSenderOptions = null;
+export class MemberWelcomeEmailService {
+  #logging: Dependencies['logging'];
+  #config: Dependencies['config'];
+  #labs: Dependencies['labs'];
+  #settingsCache: Dependencies['settingsCache'];
+  #urlUtils: Dependencies['urlUtils'];
+  #models: Models;
+  #emailAddressService: Dependencies['emailAddressService'];
+  #settingsHelpers: Dependencies['settingsHelpers'];
+  #transactionalMailer: Dependencies['transactionalMailer'];
+  #bulkMailer: Dependencies['bulkMailer'];
+  #renderer: MemberWelcomeEmailRenderer;
+  #magicLinkService: MagicLinkService;
+  #memberWelcomeEmails: Record<string, WelcomeEmail | null> = { free: null, paid: null };
+  #defaultNewsletterSenderOptions: SenderOptions | null = null;
 
-  /**
-   * @param {object} deps
-   * @param {Pick<import('@tryghost/logging').GhostLogger, 'info' | 'warn'>} deps.logging
-   * @param {object} deps.config
-   * @param {object} deps.labs
-   * @param {object} deps.sentry
-   * @param {object} deps.settingsCache
-   * @param {object} deps.urlUtils
-   * @param {object} deps.models
-   * @param {object} deps.models.Automation
-   * @param {object} deps.models.EmailDesignSetting
-   * @param {object} deps.models.Newsletter
-   * @param {object} deps.emailAddressService - The ready email address policy instance
-   * @param {object} deps.settingsHelpers
-   * @param {{send: (message: object) => Promise<unknown>}} deps.transactionalMailer
-   * @param {{send: (message: object, recipientData: object, replacements: unknown[]) => Promise<unknown>}} deps.bulkMailer
-   * @param {import('./member-welcome-email-renderer').MemberWelcomeEmailRenderer} deps.renderer
-   * @param {(options: {url: string, email: string}) => string} deps.verifyEmailTemplate
-   * @param {object} deps.singleUseTokenProvider
-   */
   constructor({
     logging,
     config,
@@ -94,7 +208,7 @@ class MemberWelcomeEmailService {
     renderer,
     verifyEmailTemplate,
     singleUseTokenProvider,
-  }) {
+  }: Dependencies) {
     this.#logging = logging;
     this.#config = config;
     this.#labs = labs;
@@ -107,7 +221,7 @@ class MemberWelcomeEmailService {
     this.#bulkMailer = bulkMailer;
     this.#renderer = renderer;
 
-    const getSigninURL = (token) => {
+    const getSigninURL = (token: string) => {
       const adminUrl = urlUtils.urlFor('admin', true);
       const signinURL = new URL(adminUrl);
       signinURL.hash = `/settings/memberemails?verifyEmail=${token}`;
@@ -122,7 +236,7 @@ class MemberWelcomeEmailService {
       },
       tokenProvider: singleUseTokenProvider,
       getSigninURL,
-      getText(url, type, email) {
+      getText(url: string, type: string, email: string) {
         return `
                 Hey there,
 
@@ -138,7 +252,7 @@ class MemberWelcomeEmailService {
                 If you did not make this request, you can simply delete this message. This email address will not be used.
                 `;
       },
-      getHTML(url, type, email) {
+      getHTML(url: string, type: string, email: string) {
         return verifyEmailTemplate({ url, email });
       },
       getSubject() {
@@ -168,20 +282,22 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async #getDefaultNewsletterSenderOptions() {
+  async #getDefaultNewsletterSenderOptions(): Promise<SenderOptions> {
     const newsletter = await this.#models.Newsletter.getDefaultNewsletter();
     if (!newsletter) {
       return {};
     }
 
     let senderName = this.#settingsCache.get('title') || '';
-    if (newsletter.get('sender_name')) {
-      senderName = newsletter.get('sender_name');
+    const newsletterSenderName = newsletter.get('sender_name');
+    if (newsletterSenderName) {
+      senderName = newsletterSenderName;
     }
 
     let fromAddress = this.#settingsHelpers.getNoReplyAddress();
-    if (newsletter.get('sender_email')) {
-      fromAddress = newsletter.get('sender_email');
+    const newsletterSenderEmail = newsletter.get('sender_email');
+    if (newsletterSenderEmail) {
+      fromAddress = newsletterSenderEmail;
     }
 
     const fromAddresses = this.#emailAddressService.getAddress({
@@ -232,12 +348,12 @@ class MemberWelcomeEmailService {
     return this.#defaultNewsletterSenderOptions;
   }
 
-  async #getEffectiveSenderOptions(automatedSender = {}) {
+  async #getEffectiveSenderOptions(automatedSender: SenderDetails = {}) {
     const defaultOptions = await this.#getSenderOptions();
     const defaultFrom =
       parseMailbox(defaultOptions.from || '') || this.#emailAddressService.defaultFromEmail;
     const defaultReplyTo = defaultOptions.replyTo
-      ? parseMailbox(defaultOptions.replyTo)
+      ? (parseMailbox(defaultOptions.replyTo) ?? undefined)
       : undefined;
 
     const senderName = trimValue(automatedSender.senderName) || defaultFrom?.name || undefined;
@@ -283,7 +399,7 @@ class MemberWelcomeEmailService {
     return designSettings;
   }
 
-  #normalizeSharedSenderValue(value) {
+  #normalizeSharedSenderValue(value: string | null | undefined) {
     if (typeof value === 'string') {
       const trimmed = value.trim();
       return trimmed === '' ? null : trimmed;
@@ -292,8 +408,8 @@ class MemberWelcomeEmailService {
     return value;
   }
 
-  #normalizeSharedSenderAttrs(attrs = {}) {
-    const normalized = {};
+  #normalizeSharedSenderAttrs(attrs: SharedSenderAttrs = {}) {
+    const normalized: SharedSenderAttrs = {};
 
     for (const field of SHARED_SENDER_FIELDS) {
       if (!Object.hasOwn(attrs, field)) {
@@ -306,7 +422,7 @@ class MemberWelcomeEmailService {
     return normalized;
   }
 
-  #validateSharedSenderField(field, value) {
+  #validateSharedSenderField(field: string, value: string | null | undefined) {
     const validationType = EMAIL_VALIDATION_TYPE_BY_FIELD[field];
 
     if (!validationType || !value) {
@@ -327,11 +443,11 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async #prepareSharedSenderUpdate(attrs = {}) {
+  async #prepareSharedSenderUpdate(attrs: SharedSenderAttrs = {}) {
     const designSettings = await this.#getDefaultEmailDesignSettings();
     const normalizedAttrs = this.#normalizeSharedSenderAttrs(attrs);
-    const attrsToPersist = {};
-    const emailsToVerify = [];
+    const attrsToPersist: SharedSenderAttrs = {};
+    const emailsToVerify: { property: string; email: string }[] = [];
 
     for (const [field, value] of Object.entries(normalizedAttrs)) {
       if (trimValue(designSettings.get(field)) === trimValue(value)) {
@@ -339,7 +455,8 @@ class MemberWelcomeEmailService {
       }
 
       const { requiresVerification } = this.#validateSharedSenderField(field, value);
-      if (requiresVerification) {
+      // Verification is only ever required for a nonempty value.
+      if (requiresVerification && value) {
         emailsToVerify.push({ property: field, email: value });
         continue;
       }
@@ -354,13 +471,13 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async #sendSharedSenderVerifications(emailsToVerify = []) {
+  async #sendSharedSenderVerifications(emailsToVerify: { property: string; email: string }[] = []) {
     for (const { property, email } of emailsToVerify) {
       await this.#sendEmailVerificationMagicLink({ property, email });
     }
   }
 
-  async #sendEmailVerificationMagicLink({ email, property }) {
+  async #sendEmailVerificationMagicLink({ email, property }: { email: string; property: string }) {
     this.#magicLinkService.transporter = {
       sendMail: (message) => {
         if (process.env.NODE_ENV !== 'production') {
@@ -404,8 +521,9 @@ class MemberWelcomeEmailService {
       }
 
       const email = row.related('welcomeEmailAutomatedEmail');
+      const lexical = email?.get('lexical');
 
-      if (!email || !email.get('lexical')) {
+      if (!email || !lexical) {
         this.#memberWelcomeEmails[memberStatus] = null;
         continue;
       }
@@ -413,7 +531,7 @@ class MemberWelcomeEmailService {
       const designSettings = email.related('emailDesignSetting');
 
       this.#memberWelcomeEmails[memberStatus] = {
-        lexical: email.get('lexical'),
+        lexical,
         subject: email.get('subject'),
         status: row.get('status'),
         designSettings: designSettings?.id ? designSettings.toJSON() : null,
@@ -421,24 +539,6 @@ class MemberWelcomeEmailService {
     }
   }
 
-  /**
-   * @param {object} options
-   * @param {object} options.member
-   * @param {undefined | null | string} options.member.name
-   * @param {string} options.member.email
-   * @param {string} options.member.uuid
-   * @param {object} options.email
-   * @param {string} options.email.lexical
-   * @param {string} options.email.subject
-   * @param {null | object} options.email.designSettings
-   * @param {'welcome' | 'automation'} options.emailType
-   * @param {boolean} [options.trackOpens]
-   * @param {boolean} [options.trackClicks]
-   * @param {string | null} [options.automationActionRevisionId]
-   * @param {string | null} [options.automationRunStepId]
-   * @param {(memberUuid: string) => string} [options.getUnsubscribeUrl] - When set, the footer links to this unsubscribe URL and the email carries one-click List-Unsubscribe headers pointing at it
-   * @returns {Promise<unknown>}
-   */
   async #sendEmail({
     member,
     email,
@@ -448,7 +548,28 @@ class MemberWelcomeEmailService {
     automationActionRevisionId = null,
     automationRunStepId = null,
     getUnsubscribeUrl,
-  }) {
+  }: {
+    member: {
+      name?: null | string;
+      email: string;
+      uuid: string;
+    };
+    email: {
+      lexical: string;
+      subject: string;
+      designSettings: DesignSettingsJson | null;
+    };
+    emailType: 'welcome' | 'automation';
+    trackOpens?: boolean;
+    trackClicks?: boolean;
+    automationActionRevisionId?: string | null;
+    automationRunStepId?: string | null;
+    /**
+     * When set, the footer links to this unsubscribe URL and the email carries one-click
+     * List-Unsubscribe headers pointing at it
+     */
+    getUnsubscribeUrl?: (memberUuid: string | undefined) => string;
+  }): Promise<unknown> {
     if (!member.email) {
       throw new errors.IncorrectUsageError({
         message: MESSAGES.MISSING_RECIPIENT_EMAIL,
@@ -491,8 +612,8 @@ class MemberWelcomeEmailService {
       getSenderDetails(email.designSettings),
     );
 
-    /** @type {string[]} */ let tags;
-    let sendEmail;
+    let tags: string[];
+    let sendEmail: (options: OutgoingEmail) => Promise<unknown>;
     switch (emailType) {
       case 'welcome':
         tags = [MEMBER_WELCOME_EMAIL_TAG];
@@ -511,7 +632,7 @@ class MemberWelcomeEmailService {
         break;
       }
       default: {
-        /** @type {never} */ const _exhaustive = emailType;
+        const _exhaustive: never = emailType;
         throw new errors.InternalServerError({
           message: `Unexpected email type ${_exhaustive}`,
         });
@@ -530,19 +651,6 @@ class MemberWelcomeEmailService {
     });
   }
 
-  /**
-   * @param {object} options
-   * @param {string} options.to
-   * @param {string} options.subject
-   * @param {string} options.html
-   * @param {string} options.text
-   * @param {string} options.from
-   * @param {string} [options.replyTo]
-   * @param {string[]} [options.tags]
-   * @param {boolean} [options.trackOpens]
-   * @param {string} [options.listUnsubscribe]
-   * @returns {Promise<unknown>}
-   */
   async #sendTransactionalEmail({
     to,
     subject,
@@ -553,7 +661,7 @@ class MemberWelcomeEmailService {
     tags,
     trackOpens,
     listUnsubscribe,
-  }) {
+  }: OutgoingEmail): Promise<unknown> {
     const headers = listUnsubscribe
       ? {
           'List-Unsubscribe': `<${listUnsubscribe}>`,
@@ -575,19 +683,6 @@ class MemberWelcomeEmailService {
     });
   }
 
-  /**
-   * @param {object} options
-   * @param {string} options.to
-   * @param {string} options.subject
-   * @param {string} options.html
-   * @param {string} options.text
-   * @param {string} options.from
-   * @param {string} [options.replyTo]
-   * @param {string[]} [options.tags]
-   * @param {boolean} [options.trackOpens]
-   * @param {string} [options.listUnsubscribe]
-   * @returns {Promise<unknown>}
-   */
   async #sendBulkEmail({
     to,
     subject,
@@ -598,7 +693,7 @@ class MemberWelcomeEmailService {
     tags,
     trackOpens,
     listUnsubscribe,
-  }) {
+  }: OutgoingEmail): Promise<unknown> {
     return await this.#bulkMailer.send(
       {
         subject,
@@ -616,7 +711,17 @@ class MemberWelcomeEmailService {
     );
   }
 
-  async send({ member, memberStatus }) {
+  async send({
+    member,
+    memberStatus,
+  }: {
+    member: {
+      name?: null | string;
+      email: string;
+      uuid: string;
+    };
+    memberStatus: MemberStatus;
+  }) {
     const email = this.#memberWelcomeEmails[memberStatus];
 
     if (!email) {
@@ -640,22 +745,6 @@ class MemberWelcomeEmailService {
 
   // TODO(NY-1319) This isn't the right place for automation email sends. We
   // should do a refactor to get this out of here.
-  /**
-   * @param {object} options
-   * @param {object} options.email
-   * @param {null | string} options.email.designSettingId
-   * @param {string} options.email.lexical
-   * @param {string} options.email.subject
-   * @param {object} options.member
-   * @param {string} options.member.email
-   * @param {null | string} options.member.name
-   * @param {string} options.member.uuid
-   * @param {boolean} options.trackOpens
-   * @param {boolean} options.trackClicks
-   * @param {string} options.automationActionRevisionId
-   * @param {string} options.automationRunStepId
-   * @returns {Promise<unknown>}
-   */
   async sendAutomationEmail({
     email,
     member,
@@ -663,7 +752,22 @@ class MemberWelcomeEmailService {
     trackClicks,
     automationActionRevisionId,
     automationRunStepId,
-  }) {
+  }: {
+    email: {
+      designSettingId: null | string;
+      lexical: string;
+      subject: string;
+    };
+    member: {
+      email: string;
+      name: null | string;
+      uuid: string;
+    };
+    trackOpens: boolean;
+    trackClicks: boolean;
+    automationActionRevisionId: string;
+    automationRunStepId: string;
+  }): Promise<unknown> {
     const designSettings = email.designSettingId
       ? await this.#models.EmailDesignSetting.findOne({ id: email.designSettingId })
       : null;
@@ -676,7 +780,7 @@ class MemberWelcomeEmailService {
     // this path.
     const getUnsubscribeUrl =
       this.#labs.isSet('automations') && member.uuid
-        ? (memberUuid) =>
+        ? (memberUuid: string | undefined) =>
             this.#settingsHelpers.createUnsubscribeUrl(memberUuid, {
               updatesAndAnnouncements: true,
             })
@@ -698,7 +802,7 @@ class MemberWelcomeEmailService {
     });
   }
 
-  async isMemberWelcomeEmailActive(memberStatus = 'free') {
+  async isMemberWelcomeEmailActive(memberStatus: MemberStatus = 'free') {
     const slug = MEMBER_WELCOME_EMAIL_SLUGS[memberStatus];
 
     if (!slug) {
@@ -716,12 +820,19 @@ class MemberWelcomeEmailService {
     return Boolean(email && email.get('lexical') && row.get('status') === 'active');
   }
 
+  // `subject` and `lexical` come from the request body unvalidated, so they are checked here.
   async #renderAutomationEmailPreview({
     automationId,
     subject,
     lexical,
     memberEmail = 'jamie@example.com',
     requireWelcomeEmail = false,
+  }: {
+    automationId: string;
+    subject: unknown;
+    lexical: unknown;
+    memberEmail?: string;
+    requireWelcomeEmail?: boolean;
   }) {
     const automation = await this.#models.Automation.findOne(
       { id: automationId },
@@ -759,7 +870,7 @@ class MemberWelcomeEmailService {
     };
 
     const designSettings = requireWelcomeEmail
-      ? automatedEmail.related('emailDesignSetting')
+      ? automatedEmail?.related('emailDesignSetting')
       : await this.#getDefaultEmailDesignSettings();
     const designSettingsJson = designSettings?.id ? designSettings.toJSON() : null;
 
@@ -785,7 +896,15 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async previewEmail({ subject, lexical, automatedEmailId }) {
+  async previewEmail({
+    subject,
+    lexical,
+    automatedEmailId,
+  }: {
+    subject: unknown;
+    lexical: unknown;
+    automatedEmailId: string;
+  }) {
     const {
       html,
       text,
@@ -804,7 +923,15 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async previewAutomationEmail({ subject, lexical, automationId }) {
+  async previewAutomationEmail({
+    subject,
+    lexical,
+    automationId,
+  }: {
+    subject: unknown;
+    lexical: unknown;
+    automationId: string;
+  }) {
     const {
       html,
       text,
@@ -822,7 +949,17 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async sendTestEmail({ email, subject, lexical, automatedEmailId }) {
+  async sendTestEmail({
+    email,
+    subject,
+    lexical,
+    automatedEmailId,
+  }: {
+    email: string;
+    subject: unknown;
+    lexical: unknown;
+    automatedEmailId: string;
+  }) {
     await this.#sendTestAutomationEmail({
       email,
       subject,
@@ -832,7 +969,17 @@ class MemberWelcomeEmailService {
     });
   }
 
-  async sendTestAutomationEmail({ email, subject, lexical, automationId }) {
+  async sendTestAutomationEmail({
+    email,
+    subject,
+    lexical,
+    automationId,
+  }: {
+    email: string;
+    subject: unknown;
+    lexical: unknown;
+    automationId: string;
+  }) {
     await this.#sendTestAutomationEmail({
       email,
       subject,
@@ -847,6 +994,12 @@ class MemberWelcomeEmailService {
     lexical,
     automationId,
     requireWelcomeEmail = false,
+  }: {
+    email: string;
+    subject: unknown;
+    lexical: unknown;
+    automationId: string;
+    requireWelcomeEmail?: boolean;
   }) {
     const {
       html,
@@ -877,7 +1030,7 @@ class MemberWelcomeEmailService {
     });
   }
 
-  async editSharedSenderOptions(attrs = {}) {
+  async editSharedSenderOptions(attrs: SharedSenderAttrs = {}) {
     const { attrsToPersist, emailsToVerify, designSettings } =
       await this.#prepareSharedSenderUpdate(attrs);
 
@@ -904,7 +1057,7 @@ class MemberWelcomeEmailService {
     };
   }
 
-  async verifySenderPropertyUpdate(token) {
+  async verifySenderPropertyUpdate(token: string) {
     const data = await this.#magicLinkService.getDataFromToken(token);
     const { property, value } = data;
 
@@ -932,5 +1085,3 @@ class MemberWelcomeEmailService {
     };
   }
 }
-
-module.exports = MemberWelcomeEmailService;
