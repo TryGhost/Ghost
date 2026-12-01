@@ -12,6 +12,7 @@ const nock = require('nock');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
+const sentry = require('../../../core/shared/sentry');
 const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
 
@@ -1294,17 +1295,82 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal((await failedCheckout()).message, 'Unable to initiate checkout session');
     });
 
+    const mistypedEmail = {
+      type: 'invalid_request_error',
+      code: 'email_invalid',
+      param: 'customer_email',
+      message: 'Invalid email address: buyer@example',
+    };
+
     it('answers a buyer’s email Stripe refused with Stripe’s code', async function () {
-      stripeMocker.checkoutSessionError = {
-        type: 'invalid_request_error',
-        code: 'email_invalid',
-        param: 'customer_email',
-        message: 'Invalid email address: buyer@example',
-      };
+      stripeMocker.checkoutSessionError = mistypedEmail;
 
       const error = await failedCheckout();
       assert.equal(error.message, 'Unable to initiate checkout session');
       assert.equal(error.code, 'email_invalid');
+    });
+
+    it.each([
+      [
+        'a parameter Ghost left out',
+        {
+          type: 'invalid_request_error',
+          code: 'parameter_missing',
+          param: 'currency',
+          message: 'Missing required param: currency.',
+        },
+        ['stripe_checkout', 'StripeInvalidRequestError', 'parameter_missing', 'currency'],
+      ],
+      [
+        'Stripe failing',
+        { type: 'api_error', message: 'Stripe is down' },
+        ['stripe_checkout', 'StripeAPIError', '', ''],
+      ],
+    ])(
+      'reports %s to Sentry, grouped by the kind of Stripe error',
+      async function (_name, error, fingerprint) {
+        const captureException = sinon.stub(sentry, 'captureException');
+        stripeMocker.checkoutSessionError = error;
+
+        await failedCheckout();
+
+        sinon.assert.calledOnceWithExactly(
+          captureException,
+          sinon.match({ message: error.message }),
+          { fingerprint },
+        );
+      },
+    );
+
+    it.each([
+      [
+        'a Stripe account that can’t take live payments yet',
+        {
+          type: 'invalid_request_error',
+          message: 'Your account cannot currently make live charges.',
+        },
+      ],
+      ['an email address the buyer mistyped', mistypedEmail],
+    ])('doesn’t report %s to Sentry', async function (_name, error) {
+      const captureException = sinon.stub(sentry, 'captureException');
+      stripeMocker.checkoutSessionError = error;
+
+      await failedCheckout();
+
+      sinon.assert.notCalled(captureException);
+    });
+
+    it('logs a buyer’s email Stripe refused without the address', async function () {
+      const lines = [sinon.stub(logging, 'error'), sinon.stub(logging, 'warn')];
+      stripeMocker.checkoutSessionError = mistypedEmail;
+
+      await failedCheckout();
+
+      const logged = lines
+        .flatMap((stub) => stub.args)
+        .flatMap(([line]) => (line?.err ? [logging.serializers.err(line.err)] : []));
+      assert.ok(logged.some(({ message }) => message === 'Invalid email address: [redacted]'));
+      assert.doesNotMatch(JSON.stringify(logged), /buyer@example/);
     });
   });
 });
