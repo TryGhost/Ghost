@@ -5,7 +5,7 @@ import {$createTextNode, $isTextNode, TextNode} from 'lexical';
 import {mergeRegister} from '@lexical/utils';
 import {useEffect} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
-import type {Klass, LexicalEditor, LexicalNode, TextModeType, TextNode as TextNodeType} from 'lexical';
+import type {Klass, LexicalEditor, LexicalNode, TextModeType} from 'lexical';
 
 interface TextMatch {
     start: number;
@@ -14,9 +14,9 @@ interface TextMatch {
 
 export function useKoenigTextEntity(
     getMatch: (text: string) => TextMatch | null,
-    targetNode: Klass<LexicalNode>,
-    createNode: (node: TextNodeType) => LexicalNode,
-    nodeType: Klass<LexicalNode> = TextNode
+    targetNode: Klass<TextNode>,
+    createNode: (node: TextNode) => TextNode,
+    nodeType: Klass<TextNode> = TextNode
 ): void {
     const [editor] = useLexicalComposerContext();
 
@@ -30,32 +30,32 @@ export function useKoenigTextEntity(
 function registerExtendedTextEntity(
     editor: LexicalEditor,
     getMatch: (text: string) => TextMatch | null,
-    targetNode: Klass<LexicalNode>,
-    createNode: (node: TextNodeType) => LexicalNode,
-    nodeType: Klass<LexicalNode>
+    targetNode: Klass<TextNode>,
+    createNode: (node: TextNode) => TextNode,
+    nodeType: Klass<TextNode>
 ): Array<() => void> {
     const isTargetNode = (node: LexicalNode): boolean => {
         return node instanceof targetNode;
     };
 
-    const replaceWithSimpleText = (node: TextNodeType): void => {
+    const replaceWithSimpleText = (node: TextNode): void => {
         const textNode = $createTextNode(node.getTextContent());
         textNode.setFormat(node.getFormat());
         node.replace(textNode);
     };
 
-    const getMode = (node: TextNodeType): TextModeType => {
+    const getMode = (node: TextNode): TextModeType => {
         return node.getLatest().getMode();
     };
 
-    const textNodeTransform = (node: TextNodeType): void => {
+    const textNodeTransform = (node: TextNode): void => {
         if (!node.isSimpleText()) {
             return;
         }
 
         const prevSibling = node.getPreviousSibling();
         let text = node.getTextContent();
-        let currentNode: TextNodeType | null = node;
+        let currentNode: TextNode | null = node;
         let match: TextMatch | null;
 
         if ($isTextNode(prevSibling)) {
@@ -137,19 +137,19 @@ function registerExtendedTextEntity(
                 continue;
             }
 
-            let nodeToReplace: TextNodeType;
+            let nodeToReplace: TextNode;
 
             if (match.start === 0) {
-                [nodeToReplace, currentNode] = currentNode!.splitText(match.end) as [TextNodeType, TextNodeType];
+                [nodeToReplace, currentNode] = currentNode!.splitText(match.end) as [TextNode, TextNode];
             } else {
                 [, nodeToReplace, currentNode] = currentNode!.splitText(
                     match.start,
                     match.end,
-                ) as [TextNodeType, TextNodeType, TextNodeType];
+                ) as [TextNode, TextNode, TextNode];
             }
 
             const replacementNode = createNode(nodeToReplace);
-            (replacementNode as TextNodeType).setFormat(nodeToReplace.getFormat());
+            replacementNode.setFormat(nodeToReplace.getFormat());
             nodeToReplace.replace(replacementNode);
 
             if (currentNode === null) {
@@ -158,19 +158,19 @@ function registerExtendedTextEntity(
         }
     };
 
-    const reverseNodeTransform = (node: LexicalNode): void => {
+    const reverseNodeTransform = (node: TextNode): void => {
         const text = node.getTextContent();
         const match = getMatch(text);
 
         if (match === null || match.start !== 0) {
-            replaceWithSimpleText(node as TextNodeType);
+            replaceWithSimpleText(node);
 
             return;
         }
 
         if (text.length > match.end) {
             // This will split out the rest of the text as simple text
-            (node as TextNodeType).splitText(match.end);
+            node.splitText(match.end);
 
             return;
         }
@@ -179,7 +179,7 @@ function registerExtendedTextEntity(
 
         if ($isTextNode(prevSibling) && prevSibling.isTextEntity()) {
             replaceWithSimpleText(prevSibling);
-            replaceWithSimpleText(node as TextNodeType);
+            replaceWithSimpleText(node);
         }
 
         const nextSibling = node.getNextSibling();
@@ -189,18 +189,18 @@ function registerExtendedTextEntity(
 
             // This may have already been converted in the previous block
             if (isTargetNode(node)) {
-                replaceWithSimpleText(node as TextNodeType);
+                replaceWithSimpleText(node);
             }
         }
     };
 
     const removePlainTextTransform = editor.registerNodeTransform(
-        nodeType as Klass<TextNodeType>,
+        nodeType,
         textNodeTransform,
     );
     const removeReverseNodeTransform = editor.registerNodeTransform(
-        targetNode as Klass<TextNodeType>,
-        reverseNodeTransform as (node: TextNodeType) => void,
+        targetNode,
+        reverseNodeTransform,
     );
 
     return [removePlainTextTransform, removeReverseNodeTransform];
