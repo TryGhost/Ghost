@@ -227,9 +227,6 @@ describe('Migration tools export', () => {
     expect(download.lastRequest).toBeUndefined();
   });
 
-  // The export email goes to whoever requested it while they are still an
-  // active Owner or Administrator (Daisy's `send-export-ready-email.js`), so
-  // an administrator is told it comes to them, never to the site owner.
   it('tells an administrator that the export is emailed to them', async () => {
     fakeSettingsScreens();
     const exportsApi = fakeAdminEndpoint('POST', '/exports/', {}, { status: 202 });
