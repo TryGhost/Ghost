@@ -34,7 +34,7 @@ export function CommentsRangeDateField({
   const inputRef = useRef<HTMLInputElement>(null);
   const interactedOutside = useRef(false);
   const restoringFocus = useRef(false);
-  const date = moment(value, DATE_FORMAT, true);
+  const date = moment(draft, DATE_FORMAT, true);
   const selected = date.isValid() ? date.toDate() : undefined;
 
   const openFromField = () => {
@@ -79,6 +79,7 @@ export function CommentsRangeDateField({
             onBlur={(event) => onChange(event.currentTarget.value)}
             onChange={(event) => {
               setDraft(event.currentTarget.value);
+              setCalendarFrom('field');
               setCalendarOpen(false);
             }}
             onClick={openFromField}

@@ -504,6 +504,39 @@ describe('Comments analytics', () => {
     expect(currentRoute()).toContain('date_to=2026-03-07');
   });
 
+  it('keeps focus while editing a date and reopens the calendar on the typed month', async () => {
+    fakeComments([comment()]);
+    fakeCommentsStats();
+    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-03-07', {
+      labs,
+    });
+
+    await commentsScreen.customDateRangeButton().click();
+    const end = commentsScreen.customDateRangeEnd();
+    await commentsScreen
+      .customDateRangePopover()
+      .getByRole('button', { name: 'Open calendar' })
+      .last()
+      .click();
+    const march = page.getByRole('grid', { name: 'March 2026' });
+    await expect.element(march).toBeVisible();
+    await end.click();
+    await end.fill('2026-02-20');
+    await expect.element(march).not.toBeInTheDocument();
+    await userEvent.keyboard('{End}{Backspace}1');
+    await expect.element(end).toHaveValue('2026-02-21');
+
+    await end.click();
+    const february = page.getByRole('grid', { name: 'February 2026' });
+    await expect
+      .element(
+        february
+          .getByRole('gridcell', { selected: true })
+          .getByRole('button', { name: /Saturday, February 21/ }),
+      )
+      .toBeVisible();
+  });
+
   it.each([1280, 390])(
     'anchors the calendar to the focused date field and closes it while typing at %dpx',
     async (width) => {
