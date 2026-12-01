@@ -168,8 +168,10 @@ permission checks the call meets, and a call they don't cover is refused as
 needs. Ghost refuses an app's call to a route not listed for apps in the app
 contracts as `APP_NOT_ALLOWED`, before authenticating the token. A route whose
 check is its own or none refuses apps as `APP_NOT_ALLOWED`, unless it's safe
-for any app. Admin's bridge allowlist still
-filters what an app can send. Only Admin holds the token; the app's frame never
+for any app. Admin's bridge sends any Admin API path. A route the app's scopes
+allow can still refuse the call: the staff user's role decides, as for the
+user's own request, and the bridge refuses what the server doesn't check yet
+within a route, such as script in a write. Only Admin holds the token; the app's frame never
 sees it. App tokens and their other kinds are defined in [Authentication and
 Authorization](../../auth/CONTEXT.md).
 _Avoid_: user token, app backend token (an app backend's own), access token

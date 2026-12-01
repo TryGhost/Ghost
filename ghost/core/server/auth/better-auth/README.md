@@ -368,6 +368,10 @@ wrong passwords then never count against the publisher, and an app can't send
 staff their reset emails. On the `legacy` engine the gate refuses every app
 token, as only Better Auth issues app tokens.
 
+Admin's bridge sends any Admin API path, so the gate decides which routes an
+app reaches. The bridge still makes a few checks the server doesn't make yet,
+in the app contracts' `src/bridge/server-gaps.ts`.
+
 ### The types
 
 | Type                        | Where                                          | What it is                                                          |
@@ -466,7 +470,7 @@ token, as only Better Auth issues app tokens.
   runs through the pipeline for this alone: its methods are single functions,
   which the pipeline runs with no other stage. A unit test lists every such
   method the Admin API mounts, so a new one is refused until someone decides
-  otherwise. Admin's bridge allowlist still filters what an app can send.
+  otherwise.
 - A route ending in a controller outside the pipeline, which has no permission
   stage and no name the allowlist could hold, refuses apps (403). That includes
   a route whose `http()` mounts a method the API doesn't have. To let an app

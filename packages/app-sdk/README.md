@@ -32,10 +32,9 @@ const { posts } = await response.json();
 ```
 
 Your app's manifest lists the permissions it needs as `scopes`, and an
-Administrator approves them when installing it. Admin refuses any Admin API
-call they don't cover: `ghost.fetch` rejects with a `GhostAppError` whose code
-is `blocked`. `ghost.scopes` holds the permission keys your app was approved
-for on this site:
+Administrator approves them when installing it. Ghost refuses any Admin API
+call they don't cover. `ghost.scopes` holds the permission keys your app was
+approved for on this site:
 
 ```ts
 if (ghost.scopes.includes('post:edit')) {
@@ -58,6 +57,11 @@ if (response.status === 403) {
   // errors[0].code is 'APP_SCOPE_REQUIRED' or 'APP_NOT_ALLOWED'
 }
 ```
+
+`fetch` rejects with the code `blocked` when Admin won't send a request at
+all. Admin checks an `include` or `order` against your app's scopes until
+Ghost does, so `/posts/?include=tags` without `tag:browse` rejects rather than
+resolving with a `403`.
 
 ## Signing the manifest
 
