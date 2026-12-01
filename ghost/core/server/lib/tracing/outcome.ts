@@ -47,12 +47,11 @@ export type Outcome<Reason extends string = string> =
 
 /**
  * Why an error failed an operation, as the operation's domain classifies it: a reason from the
- * domain's fixed set, `Reason`, and who can fix it. Only a refusal that's still thrown rather than
- * reported as an outcome, as a Stripe Checkout session's still are, has a refusal's owner.
+ * domain's fixed set, `Reason`, and who can fix it.
  */
 export interface Failure<Reason extends string = string> {
   reason: Reason;
-  owner: Owner;
+  owner: FailureOwner;
 }
 
 /**
