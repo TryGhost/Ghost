@@ -1,15 +1,8 @@
 import {$createHeadingNode, $isHeadingNode} from '@lexical/rich-text';
-import {$createTextNode, $getSelection, $isElementNode, $isParagraphNode, $isRangeSelection} from 'lexical';
-import type {ElementNode, LexicalNode, PointType, RangeSelection} from 'lexical';
+import {$createTextNode, $getSelection, $isParagraphNode, $isRangeSelection} from 'lexical';
+import {$getNearestBlockElementAncestorOrThrow} from '@lexical/utils';
 import type {HeadingNode} from '@lexical/rich-text';
-
-export function $getPointBlock(point: PointType): ElementNode | undefined {
-    const node = point.getNode();
-    if ($isElementNode(node) && !node.isInline()) {
-        return node;
-    }
-    return node.getParents().find(parent => !parent.isInline());
-}
+import type {LexicalNode, RangeSelection} from 'lexical';
 
 /**
  * Works around a Lexical 0.13 bug where inserting block nodes at offset 0 of a
@@ -23,7 +16,7 @@ export function $insertNodesAtHeadingStart(selection: RangeSelection, nodes: Lex
         return false;
     }
 
-    const startBlock = $getPointBlock(selection.isBackward() ? selection.focus : selection.anchor);
+    const startBlock = $getNearestBlockElementAncestorOrThrow((selection.isBackward() ? selection.focus : selection.anchor).getNode());
     if (!$isHeadingNode(startBlock) || startBlock.isEmpty()) {
         return false;
     }
@@ -32,7 +25,7 @@ export function $insertNodesAtHeadingStart(selection: RangeSelection, nodes: Lex
         selection.removeText();
     }
 
-    const block = $getPointBlock(selection.anchor);
+    const block = $getNearestBlockElementAncestorOrThrow(selection.anchor.getNode());
     if (!$isHeadingNode(block) || block.isEmpty() || selection.anchor.offset !== 0) {
         return false;
     }
