@@ -2,7 +2,7 @@ import errors from '@tryghost/errors';
 import { mergeFilters } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { type ParsedFilter, isParsedFilter, parseFilter, unreadableFilter } from './parse';
-import { type FilterTables, querySQL } from './sql';
+import { type FilterTables, forSql, querySQL } from './sql';
 import type { FilterContext, Transform } from './steps';
 
 export interface MergedFilters {
@@ -59,15 +59,16 @@ export class Filter {
         parsed = await transformed(parsed, transform, context);
       }
     }
-    if (!enforced && !defaults) {
-      return new Filter(parsed);
-    }
+    const merged =
+      enforced || defaults
+        ? mergeFilters(
+            enforced ? parseFilter(enforced) : undefined,
+            parsed,
+            defaults ? parseFilter(defaults) : undefined,
+          )
+        : parsed;
     return new Filter(
-      mergeFilters(
-        enforced ? parseFilter(enforced) : undefined,
-        parsed,
-        defaults ? parseFilter(defaults) : undefined,
-      ),
+      merged === undefined ? undefined : await transformed(merged, forSql, context),
     );
   }
 
