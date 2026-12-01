@@ -55,7 +55,7 @@ const EmailPreviewModalContent = React.forwardRef<HTMLDivElement, EmailPreviewMo
         <Inline gap="sm">{headerActions}</Inline>
         {headerBelow && <div className="col-span-2 mt-6">{headerBelow}</div>}
       </div>
-      <div className="-ml-[72px] flex min-h-0 grow [scrollbar-gutter:stable] flex-col overflow-y-auto pl-[72px]">
+      <div className="-ml-[72px] flex min-h-0 grow [scrollbar-gutter:stable] flex-col overflow-y-auto pr-[max(0px,50%-332px)] pl-[max(72px,50%-260px)]">
         {children}
       </div>
     </div>
