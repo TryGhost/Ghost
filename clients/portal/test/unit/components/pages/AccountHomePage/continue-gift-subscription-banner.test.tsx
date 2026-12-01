@@ -1,3 +1,5 @@
+import type { ContextOverrides } from '../../../../utils/test-utils';
+import { required } from '../../../../utils/assertions';
 import { render } from '../../../../utils/test-utils';
 import ContinueGiftSubscriptionBanner from '../../../../../src/components/pages/AccountHomePage/components/continue-gift-subscription-banner';
 import {
@@ -7,7 +9,7 @@ import {
   getSubscriptionData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   return render(<ContinueGiftSubscriptionBanner />, {
     overrideContext: {
       ...overrides,
@@ -15,7 +17,7 @@ const setup = (overrides) => {
   });
 };
 
-const buildGiftMember = ({ tierId }) =>
+const buildGiftMember = ({ tierId }: { tierId: string }) =>
   getMemberData({
     paid: true,
     status: 'gift',
@@ -34,7 +36,7 @@ describe('ContinueGiftSubscriptionBanner', () => {
   test('renders the "Continue subscription" button for a gift member on an active tier', () => {
     const products = getProductsData({ numOfProducts: 1 });
     const site = getSiteData({ products, portalProducts: products.map((p) => p.id) });
-    const member = buildGiftMember({ tierId: products[0].id });
+    const member = buildGiftMember({ tierId: required(products[0]).id });
 
     const { queryByText } = setup({ site, member });
 
@@ -48,7 +50,7 @@ describe('ContinueGiftSubscriptionBanner', () => {
       portalProducts: products.map((p) => p.id),
       paidMembersEnabled: false,
     });
-    const member = buildGiftMember({ tierId: products[0].id });
+    const member = buildGiftMember({ tierId: required(products[0]).id });
 
     const { queryByText } = setup({ site, member });
 

@@ -1,3 +1,5 @@
+import { mockResponse } from '../../../../utils/mock-response';
+import { required } from '../../../../utils/assertions';
 import { act, fireEvent, render, waitFor } from '../../../../utils/test-utils';
 import AccountActions from '../../../../../src/components/pages/AccountHomePage/components/account-actions';
 import { getSiteData, getMemberData } from '../../../../../src/utils/fixtures-generator';
@@ -24,10 +26,12 @@ describe('AccountActions', () => {
     });
 
     test('shows Podcasts when transistor lab is enabled and API returns member: true', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: ['show-1'] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: true,
+          json: async () => ({ member: true, shows: ['show-1'] }),
+        }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -39,10 +43,12 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns member: false', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: false, shows: [] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: true,
+          json: async () => ({ member: false, shows: [] }),
+        }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -55,10 +61,12 @@ describe('AccountActions', () => {
     test('does not show Podcasts when transistor lab is disabled', () => {
       const siteWithoutTransistor = { ...getSiteData(), labs: {} };
 
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: ['show-1'] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: true,
+          json: async () => ({ member: true, shows: ['show-1'] }),
+        }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site: siteWithoutTransistor, member },
@@ -80,10 +88,12 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns non-ok response', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: false,
-        status: 500,
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: false,
+          status: 500,
+        }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -94,12 +104,14 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns invalid JSON', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => {
-          throw new SyntaxError('Unexpected token');
-        },
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: true,
+          json: async () => {
+            throw new SyntaxError('Unexpected token');
+          },
+        }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -110,10 +122,12 @@ describe('AccountActions', () => {
     });
 
     test('calls Transistor API with correct member UUID', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: [] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        mockResponse({
+          ok: true,
+          json: async () => ({ member: true, shows: [] }),
+        }),
+      );
 
       render(<AccountActions />, {
         overrideContext: { site, member },
@@ -169,21 +183,21 @@ describe('AccountActions', () => {
       expect(profileRow).toHaveAttribute('role', 'button');
       expect(profileRow).toHaveAttribute('tabindex', '0');
 
-      fireEvent.keyDown(profileRow, { key: 'Enter' });
+      fireEvent.keyDown(required(profileRow), { key: 'Enter' });
       expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', {
         page: 'accountProfile',
         lastPage: 'accountHome',
       });
 
       mockDoActionFn.mockClear();
-      fireEvent.keyDown(profileRow, { key: ' ' });
+      fireEvent.keyDown(required(profileRow), { key: ' ' });
       expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', {
         page: 'accountProfile',
         lastPage: 'accountHome',
       });
 
       mockDoActionFn.mockClear();
-      fireEvent.keyDown(profileRow, { key: 'a' });
+      fireEvent.keyDown(required(profileRow), { key: 'a' });
       expect(mockDoActionFn).not.toHaveBeenCalled();
     });
 
@@ -193,7 +207,7 @@ describe('AccountActions', () => {
       });
 
       const editBtn = container.querySelector('[data-test-button="edit-profile"]');
-      fireEvent.click(editBtn);
+      fireEvent.click(required(editBtn));
 
       const switchPageCalls = mockDoActionFn.mock.calls.filter((call) => call[0] === 'switchPage');
       expect(switchPageCalls).toHaveLength(1);
