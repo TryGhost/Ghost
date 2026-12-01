@@ -14,7 +14,7 @@ import {
 } from './checkout-session-params';
 import { classifyFailure } from './failures';
 import type { WebhookOutcome } from './webhook/outcome';
-import type { WebhookEventKind } from './webhook/webhook-event';
+import type { StripeEventEnvelope, WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what
 // Stripe sends it. Their names and attributes are defined here, in one place, because the Stripe
@@ -150,11 +150,12 @@ export interface CheckoutCompletionAttempt {
 }
 
 /** What the webhook controller reports to a `stripe.webhook` span while it handles an event. */
-interface WebhookAttempt {
-  /** Called once Ghost has checked the event came from Stripe, with its type, such as `invoice.payment_succeeded`. */
-  receiving(type: string): void;
+export interface WebhookAttempt {
+  /** Called once Ghost has checked the event came from Stripe, with its envelope. */
+  receiving(event: StripeEventEnvelope): void;
   /** Called with the event's kind once Ghost has parsed it. The kind selects the command. */
   matching(kind: WebhookEventKind): void;
+  atUnexpectedApiVersion(apiVersion: string): void;
 }
 
 /** A collected part's name on a span, the same name the `stripe_checkout.session` span gives it. */
@@ -304,8 +305,14 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
       return trackOutcome(tracer, 'stripe.webhook', (span) =>
         recordingFailure(span, classifyFailure, async () => {
           const outcome = await handle({
-            receiving: (type) => span.setAttribute('type', type),
+            receiving: ({ type, id, created }) => {
+              span.setAttribute('type', type);
+              span.setAttribute('event_id', id);
+              span.setAttribute('event_age_seconds', Math.floor(Date.now() / 1000) - created);
+            },
             matching: (kind) => span.setAttribute('kind', kind),
+            atUnexpectedApiVersion: (apiVersion) =>
+              span.setAttribute('unexpected_api_version', apiVersion),
           });
           if (outcome.result === 'refused') {
             span.setAttribute('retry', outcome.retry);

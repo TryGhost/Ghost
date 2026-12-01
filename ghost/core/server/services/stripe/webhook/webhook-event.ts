@@ -94,9 +94,10 @@ export type WebhookEvent<K extends WebhookEventKind = WebhookEventKind> = {
 /** The fields Ghost reads from every Stripe event: its id, type and API version. */
 const Envelope = z
   .object({
-    id: z.string().optional(),
+    id: z.string(),
     type: z.string(),
-    api_version: z.string().nullish(),
+    api_version: z.string(),
+    created: z.number(),
   })
   .loose();
 
@@ -520,7 +521,7 @@ const KINDS = new Map<string, (object: StripeObject, site: WebhookSite) => Webho
 
 /** Reads the envelope of a Stripe event whose signature Ghost has verified. */
 export function readEnvelope(verified: unknown): StripeEventEnvelope {
-  return Envelope.parse(verified);
+  return readPayload(Envelope, verified, 'envelope');
 }
 
 /**

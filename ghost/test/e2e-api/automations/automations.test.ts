@@ -538,6 +538,8 @@ describe('automations', function () {
 
     async function deliver(type: string) {
       const payload = JSON.stringify({
+        id: `evt_${ObjectId().toHexString()}`,
+        created: Math.floor(Date.now() / 1000),
         type,
         api_version: '2020-08-27',
         data: { object: subscription },

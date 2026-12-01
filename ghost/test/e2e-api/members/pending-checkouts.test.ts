@@ -109,6 +109,8 @@ describe('Pending checkouts', function () {
       { sendWebhook: false },
     );
     const payload = JSON.stringify({
+      id: `evt_${crypto.randomBytes(12).toString('hex')}`,
+      created: Math.floor(Date.now() / 1000),
       type: 'checkout.session.completed',
       api_version: API_VERSION,
       data: {
