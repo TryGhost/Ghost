@@ -9,14 +9,18 @@ type PostKey = 'id' | 'uuid';
 const POST_KEY = /^[\w-]+$/;
 
 /**
- * Keeps the ids or uuids of posts and pages the caller can see, in the order given, without
- * repeats. The batch stats routes use it so they never count a post the caller can't see, and
+ * Keeps the ids or uuids of posts and pages the caller can read, in the order given, without
+ * repeats. The batch stats routes use it so they never count a post the caller can't read, and
  * never say whether one exists.
  *
  * It finds posts as the posts and pages lists do: with the caller's context and every status they
  * show. Anything that hides a post from a caller's list hides it here too.
  */
-export async function visiblePosts(frame: Frame, key: PostKey, values: unknown): Promise<string[]> {
+export async function readablePosts(
+  frame: Frame,
+  key: PostKey,
+  values: unknown,
+): Promise<string[]> {
   const wanted = [
     ...new Set(
       (Array.isArray(values) ? values : []).filter(
@@ -33,6 +37,8 @@ export async function visiblePosts(frame: Frame, key: PostKey, values: unknown):
     columns: ['id', key],
     context: frame.options.context,
   });
-  const visible = new Set(found.models.map((post: { get(name: string): string }) => post.get(key)));
-  return wanted.filter((value) => visible.has(value));
+  const readable = new Set(
+    found.models.map((post: { get(name: string): string }) => post.get(key)),
+  );
+  return wanted.filter((value) => readable.has(value));
 }

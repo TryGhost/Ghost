@@ -2,7 +2,7 @@ const omit = require('lodash/omit');
 const nql = require('@tryghost/nql');
 const { getUsedKeys } = require('@tryghost/mongo-utils');
 const statsService = require('../../services/stats').default;
-const { visiblePosts } = require('./utils/visible-posts');
+const { readablePosts } = require('./utils/readable-posts');
 
 // The caller is left out of the cache key: permissions run before the cache, and these routes
 // answer the same for every caller they let through
@@ -23,7 +23,7 @@ const statsCache = {
   },
 };
 
-// The batch routes only return counts for posts the caller can see, so the response can't be
+// The batch routes only return counts for posts the caller can read, so the response can't be
 // cached per request. Cache by the list of posts instead, so two callers asking about the same
 // posts share an entry.
 async function cachedForPosts(keyData, fetchData) {
@@ -511,7 +511,7 @@ const controller = {
       finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const postUuids = await visiblePosts(frame, 'uuid', frame.data.postUuids);
+      const postUuids = await readablePosts(frame, 'uuid', frame.data.postUuids);
       return cachedForPosts({ method: 'getPostsVisitorCounts', data: { postUuids } }, async () => {
         const visitorCounts = await statsService.service.api.getPostsVisitorCounts(postUuids);
 
@@ -542,7 +542,7 @@ const controller = {
       finerScope: 'post:read_stats',
     },
     async query(frame) {
-      const postIds = await visiblePosts(frame, 'id', frame.data.postIds);
+      const postIds = await readablePosts(frame, 'id', frame.data.postIds);
       return cachedForPosts({ method: 'getPostsMemberCounts', data: { postIds } }, async () => {
         const memberCounts = await statsService.service.api.getPostsMemberCounts(postIds);
 
