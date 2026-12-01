@@ -10,11 +10,17 @@ export function SuggestionChips({
   onPick: (suggestion: SegmentSuggestion) => void;
 }) {
   return (
-    <Inline aria-label="Suggested filters" data-testid="segment-suggestions" gap="sm" role="group">
+    <Inline
+      aria-label="Suggested filters"
+      className="gap-1.5"
+      data-testid="segment-suggestions"
+      role="group"
+      wrap
+    >
       {suggestions.map((suggestion) => (
         <Button
           key={suggestion.name}
-          className="shrink-0"
+          className="text-muted-foreground"
           size="sm"
           type="button"
           variant="outline"

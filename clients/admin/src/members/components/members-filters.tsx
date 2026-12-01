@@ -3,9 +3,8 @@ import { METAFIELDS_FIELD_PREFIX } from '@/members/member-fields';
 import { keyBelow } from '@/shared/filters';
 import ManageViewPopover from './manage-view-popover';
 import React, { useCallback, useMemo } from 'react';
-import { Button } from '@tryghost/shade/components';
 import { type Filter, FilterBar, Filters } from '@tryghost/shade/patterns';
-import { LucideIcon, cn } from '@tryghost/shade/utils';
+import { cn } from '@tryghost/shade/utils';
 import {
   buildOfferOptions,
   fromOfferFilterDisplayValues,
@@ -44,8 +43,8 @@ interface MembersFiltersProps {
   activeView?: Segment | null;
   /** Inside another control: no keyboard shortcut, and no page actions. */
   embedded?: boolean;
-  /** Names the trigger while there is no filter. */
-  addFilterLabel?: string;
+  /** Stands in for the trigger while there is no filter. */
+  addButton?: React.ReactNode;
   /** Shows Clear while embedded. */
   clearable?: boolean;
 }
@@ -100,7 +99,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   savedViews = [],
   activeView,
   embedded = false,
-  addFilterLabel,
+  addButton,
   clearable = false,
 }) => {
   const { data: offersData } = useBrowseOffers({});
@@ -227,16 +226,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
 
   return (
     <Filters
-      addButton={
-        addFilterLabel && !hasFilters ? (
-          <Button data-slot="filters-add" size="sm" type="button" variant="outline">
-            <LucideIcon.ListFilter />
-            {addFilterLabel}
-          </Button>
-        ) : (
-          <Filters.Trigger />
-        )
-      }
+      addButton={addButton && !hasFilters ? addButton : <Filters.Trigger />}
       barContainer={mobileBarContainer}
       className={
         mobile || embedded

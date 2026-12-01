@@ -665,13 +665,12 @@ describe('New automation', () => {
       .not.toBeInTheDocument();
     await page.getByRole('option', { name: 'New segment' }).click();
 
-    const builder = page.getByRole('dialog', { name: 'Create new segment' });
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
     const name = builder.getByRole('textbox', { name: 'Name', exact: true });
     await expect.element(builder).toBeVisible();
     await expect.element(name).toHaveValue('');
-    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
     await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
-    expect(members.requests.at(-1)?.filter).toBeFalsy();
+    expect(members.requests).toHaveLength(0);
     await builder.getByRole('button', { name: 'Create', exact: true }).click();
     await expect
       .element(builder.getByText('Add a filter to choose who is in the segment'))
@@ -682,8 +681,11 @@ describe('New automation', () => {
     await suggestions.getByRole('button', { name: 'New in the last 30 days' }).click();
     await expect.element(name).toHaveValue('New in the last 30 days');
     await expect.element(suggestions).not.toBeInTheDocument();
+    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
     await builder.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.element(name).toHaveValue('');
+    await expect.element(builder.getByText('Add filters to see matches')).toBeVisible();
+    await expect.element(builder.getByText('Noah Bennett')).not.toBeInTheDocument();
 
     await suggestions.getByRole('button', { name: 'Active in the last 30 days' }).click();
     await expect.element(builder.getByText('Matching members')).toBeVisible();
@@ -734,15 +736,15 @@ describe('New automation', () => {
     };
 
     await openBuilder();
-    const v2 = page.getByRole('dialog', { name: 'Create new segment', exact: true });
-    await expect.element(v2.getByText('Who to include')).toBeVisible();
+    const v2 = page.getByRole('dialog', { name: 'Create segment', exact: true });
+    await expect.element(v2.getByText('Conditions')).toBeVisible();
     await v2.getByRole('button', { name: 'Cancel' }).click();
 
     await switchTo('V1');
     await openBuilder();
     const v1 = page.getByRole('dialog', { name: 'New segment', exact: true });
     await expect.element(v1).toBeVisible();
-    await expect.element(v1.getByText('Who to include')).not.toBeInTheDocument();
+    await expect.element(v1.getByText('Conditions')).not.toBeInTheDocument();
     await v1.getByRole('button', { name: 'Cancel' }).click();
 
     await switchTo('V2');
