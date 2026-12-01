@@ -3,6 +3,19 @@ import { Config, hasSendingDomain, isManagedEmail, sendingDomain } from './confi
 
 // Types
 
+/**
+ * How staff sign in. Missing on servers older than the Better Auth client,
+ * which only serve the Ghost client.
+ */
+export type SiteAuth = {
+  engine: 'legacy' | 'better-auth';
+  client: 'better-auth' | 'ghost';
+  methods: {
+    /** Authenticator apps are on: sign-in may ask for an app code */
+    totp: boolean;
+  };
+};
+
 export type SiteData = {
   title: string;
   description: string;
@@ -17,6 +30,8 @@ export type SiteData = {
   /** Present only when the server has client error reporting configured. */
   sentry_dsn?: string;
   sentry_env?: string;
+  /** Only on the Admin API's `/site/` */
+  auth?: SiteAuth;
 };
 
 export interface SiteResponseType {

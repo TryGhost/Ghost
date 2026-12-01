@@ -1,7 +1,8 @@
-import { type User, useBrowseUsers } from '@tryghost/admin-x-framework/api/users';
+import { type User, hasAdminAccess, useBrowseUsers } from '@tryghost/admin-x-framework/api/users';
 import { type UserInvite, useBrowseInvites } from '@tryghost/admin-x-framework/api/invites';
 import { useBrowseRoles } from '@tryghost/admin-x-framework/api/roles';
 import { useGlobalData } from '@/settings/providers/global-data-context';
+import { useStaffTwoFactorAvailable } from '@/settings/general/security/use-staff-two-factor';
 import { useMemo } from 'react';
 
 export type UsersHook = {
@@ -44,11 +45,15 @@ function getOwnerUser(users: User[]): User {
 
 const useStaffUsers = (): UsersHook => {
   const { currentUser } = useGlobalData();
+  // Two-step status only comes back for the Owner and Administrators
+  const withTwoFactor = useStaffTwoFactorAvailable() && hasAdminAccess(currentUser);
   const {
     data: { users, meta, isEnd } = { users: [] },
     isLoading: usersLoading,
     fetchNextPage,
-  } = useBrowseUsers();
+  } = useBrowseUsers(
+    withTwoFactor ? { searchParams: { limit: '100', include: 'roles,two_factor' } } : undefined,
+  );
   const {
     data: { invites, meta: invitesMeta, isEnd: invitesIsEnd } = { invites: [] },
     isLoading: invitesLoading,

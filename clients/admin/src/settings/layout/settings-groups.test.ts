@@ -21,6 +21,7 @@ const visibility = (shown: boolean): SettingsSectionVisibility => ({
   welcomeEmails: !shown,
   tipsAndDonations: shown,
   offers: shown,
+  security: shown,
   emailKeywords: [],
 });
 

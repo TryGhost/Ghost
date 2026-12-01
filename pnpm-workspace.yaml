@@ -238,6 +238,7 @@ catalog:
   '@typescript/native': 'npm:typescript@7.0.2'
   typescript-eslint: 8.72.1
   undici: 8.12.3
+  uqr: 0.1.2
   validator: 13.15.35
   vite: 8.1.6
   vite-plugin-svgr: 5.2.0

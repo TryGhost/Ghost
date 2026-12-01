@@ -56,3 +56,16 @@ export const searchKeywords = {
   ],
   analytics: ['general', 'analytics', 'tracking', 'privacy', 'membership'],
 };
+
+/** Settings > Security, kept apart so it's searchable only where the server supports it */
+export const securitySearchKeywords = [
+  'general',
+  'security',
+  'two-step',
+  'two-factor',
+  '2fa',
+  'mfa',
+  'authenticator',
+  'sign-in',
+  'email code',
+];
