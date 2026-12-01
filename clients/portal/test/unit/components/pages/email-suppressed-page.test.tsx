@@ -1,3 +1,4 @@
+import { required } from '../../../utils/assertions';
 import { render, fireEvent } from '../../../utils/test-utils';
 import EmailSuppressedPage from '../../../../src/components/pages/email-suppressed-page';
 
@@ -24,7 +25,7 @@ describe('Email Suppressed Page', () => {
   test('can call resubscribe button', () => {
     const { mockDoActionFn, resubscribeBtn } = setup();
 
-    fireEvent.click(resubscribeBtn);
+    fireEvent.click(required(resubscribeBtn));
     expect(mockDoActionFn).toHaveBeenCalledWith('removeEmailFromSuppressionList');
   });
 });

@@ -1,3 +1,4 @@
+import type { ContextOverrides } from '../../../utils/test-utils';
 import {
   getOfferData,
   getSiteData,
@@ -7,7 +8,7 @@ import {
 import { render } from '../../../utils/test-utils';
 import OfferPage from '../../../../src/components/pages/offer-page';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<OfferPage />, {
     overrideContext: {
       member: null,
@@ -85,11 +86,10 @@ describe('OfferPage', () => {
       yearlyPrice: getPriceData({ interval: 'year', amount: 5000 }),
     });
     const offer = getOfferData({ tierId: product.id });
-    const siteData = getSiteData({
-      products: [product],
-      membersSignupAccess: 'all',
-    });
-    siteData.portal_signup_terms_html = "<img src=x onerror=alert('XSS')>";
+    const siteData = {
+      ...getSiteData({ products: [product], membersSignupAccess: 'all' }),
+      portal_signup_terms_html: "<img src=x onerror=alert('XSS')>",
+    };
 
     const { container } = setup({
       site: siteData,
@@ -98,7 +98,7 @@ describe('OfferPage', () => {
 
     const termsContent = container.querySelector('.gh-portal-signup-terms-content');
     expect(termsContent).toBeInTheDocument();
-    expect(termsContent.innerHTML).toBe('');
-    expect(termsContent.querySelector('img')).toBeNull();
+    expect(termsContent?.innerHTML).toBe('');
+    expect(termsContent?.querySelector('img')).toBeNull();
   });
 });

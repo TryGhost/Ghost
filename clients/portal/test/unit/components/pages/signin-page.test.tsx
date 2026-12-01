@@ -1,8 +1,10 @@
+import type { ContextOverrides } from '../../../utils/test-utils';
+import { required } from '../../../utils/assertions';
 import { render, fireEvent, getByTestId } from '../../../utils/test-utils';
 import SigninPage from '../../../../src/components/pages/signin-page';
 import { getSiteData } from '../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides = {}) => {
   const { mockDoActionFn, ...utils } = render(<SigninPage />, {
     overrideContext: {
       member: null,
@@ -43,17 +45,17 @@ describe('SigninPage', () => {
   test('can call signin action with email', () => {
     const { emailInput, submitButton, mockDoActionFn } = setup();
 
-    fireEvent.change(emailInput, { target: { value: 'member@example.com' } });
+    fireEvent.change(required(emailInput), { target: { value: 'member@example.com' } });
     expect(emailInput).toHaveValue('member@example.com');
 
-    fireEvent.click(submitButton);
+    fireEvent.click(required(submitButton));
     expect(mockDoActionFn).toHaveBeenCalledWith('signin', { email: 'member@example.com' });
   });
 
   test('can call swithPage for signup', () => {
     const { signupButton, mockDoActionFn } = setup();
 
-    fireEvent.click(signupButton);
+    fireEvent.click(required(signupButton));
     expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', { page: 'signup' });
   });
 

@@ -1,3 +1,4 @@
+import { required } from '../../../utils/assertions';
 import { fireEvent, render, waitFor } from '../../../utils/test-utils';
 import ShareModal from '../../../../src/components/pages/share/share-modal';
 import copyTextToClipboard from '../../../../src/utils/copy-to-clipboard';
@@ -6,7 +7,13 @@ vi.mock('../../../../src/utils/copy-to-clipboard', () => ({
   default: vi.fn(),
 }));
 
-const addHeadTag = ({ tagName, attrs = {} }) => {
+const addHeadTag = ({
+  tagName,
+  attrs = {},
+}: {
+  tagName: string;
+  attrs?: Record<string, string>;
+}) => {
   const element = document.createElement(tagName);
   Object.entries(attrs).forEach(([key, value]) => {
     element.setAttribute(key, value);
@@ -102,7 +109,9 @@ describe('ShareModal', () => {
       'Example site| Jane Doe',
     );
 
-    const actions = Array.from(container.querySelector('.gh-portal-share-actions').children);
+    const actions = Array.from(
+      required(container.querySelector('.gh-portal-share-actions')).children,
+    );
     expect(actions[0]).toHaveClass('gh-portal-share-action', 'copy');
     expect(actions[1]).toHaveClass('gh-portal-share-action', 'twitter');
     expect(actions[2]).toHaveClass('gh-portal-share-action', 'linkedin');
@@ -119,9 +128,9 @@ describe('ShareModal', () => {
     expect(moreOptionsButton).toHaveAttribute('aria-expanded', 'false');
     expect(queryByRole('menu')).not.toBeInTheDocument();
 
-    const twitterUrl = new URL(twitterLink.getAttribute('href'));
-    const linkedInUrl = new URL(linkedInLink.getAttribute('href'));
-    const emailUrl = new URL(emailLink.getAttribute('href'));
+    const twitterUrl = new URL(required(twitterLink.getAttribute('href')));
+    const linkedInUrl = new URL(required(linkedInLink.getAttribute('href')));
+    const emailUrl = new URL(required(emailLink.getAttribute('href')));
 
     expect(twitterUrl.origin + twitterUrl.pathname).toBe('https://twitter.com/intent/tweet');
     expect(twitterUrl.searchParams.get('url')).toBe('https://example.com/post?ref=test');
@@ -152,9 +161,9 @@ describe('ShareModal', () => {
     const threadsLink = getByRole('menuitem', { name: 'Threads' });
     const blueskyLink = getByRole('menuitem', { name: 'Bluesky' });
 
-    const facebookUrl = new URL(facebookLink.getAttribute('href'));
-    const threadsUrl = new URL(threadsLink.getAttribute('href'));
-    const blueskyUrl = new URL(blueskyLink.getAttribute('href'));
+    const facebookUrl = new URL(required(facebookLink.getAttribute('href')));
+    const threadsUrl = new URL(required(threadsLink.getAttribute('href')));
+    const blueskyUrl = new URL(required(blueskyLink.getAttribute('href')));
 
     expect(facebookUrl.origin + facebookUrl.pathname).toBe(
       'https://www.facebook.com/sharer/sharer.php',
@@ -210,13 +219,13 @@ describe('ShareModal', () => {
     const { getByRole, getByText, queryByTestId } = setup();
 
     const linkedInLink = getByRole('link', { name: 'LinkedIn' });
-    const linkedInUrl = new URL(linkedInLink.getAttribute('href'));
+    const linkedInUrl = new URL(required(linkedInLink.getAttribute('href')));
 
     const expectedUrl = window.location.origin + window.location.pathname + window.location.search;
     expect(linkedInUrl.searchParams.get('url')).toBe(expectedUrl);
 
     const twitterLink = getByRole('link', { name: 'X (Twitter)' });
-    const twitterUrl = new URL(twitterLink.getAttribute('href'));
+    const twitterUrl = new URL(required(twitterLink.getAttribute('href')));
 
     expect(twitterUrl.searchParams.get('text')).toBe('Document fallback title');
     expect(getByText('Document fallback title')).toBeInTheDocument();
@@ -259,7 +268,7 @@ describe('ShareModal', () => {
 
   test('shows copied state temporarily after successful copy', async () => {
     vi.useFakeTimers();
-    copyTextToClipboard.mockResolvedValue(true);
+    vi.mocked(copyTextToClipboard).mockResolvedValue(true);
 
     const { getByRole } = setup();
 
