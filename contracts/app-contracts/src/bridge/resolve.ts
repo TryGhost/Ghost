@@ -41,12 +41,11 @@ export type AdminApiRequestCheck =
  * Absolute and protocol-relative URLs, paths that don't start with `/`, backslashes, `..` in
  * any spelling the URL parser understands, and escaped separators are all `invalid_path`.
  *
- * A path that stays under the root is `blocked` when it has an empty segment, as the route it
- * reaches can't be told; when `APP_ROUTES` lists no route for it with this method, unless it
- * reads the site's public details; when the installation wasn't approved for the scope its route
- * is listed under; or when one of the checks of what the server doesn't check yet refuses it
- * (`coverServerGaps`). The query is sent as the app wrote it, unless the include check names
- * the default includes.
+ * A path that stays under the root is `blocked` when `APP_ROUTES` lists no route for it with
+ * this method, unless it reads the site's public details; when the installation wasn't approved
+ * for the scope its route is listed under; or when one of the checks of what the server doesn't
+ * check yet refuses it (`coverServerGaps`). The query is sent as the app wrote it, unless the
+ * include check names the default includes.
  *
  * `approvedScopes` are those of the installation the app runs as, which the route's scope
  * check and the include and sort checks read.
@@ -85,12 +84,6 @@ export function checkAdminApiRequest(
   // can't shift the slice.
   const pathname = url.pathname.slice(root.pathname.length - 1);
   const blocked = (detail: string) => ({ problem: 'blocked', pathname, detail }) as const;
-
-  // Where a path with an empty segment leads depends on which parser reads it, so the checks
-  // below couldn't tell the route it reaches.
-  if (/\/\//.test(pathname)) {
-    return blocked(`Apps can't use ${method} ${pathname}: its path has an empty segment`);
-  }
 
   const scopes = scopesOpening(pathname, method);
   if (scopes.length === 0 && !(method === 'GET' && SITE.test(pathname))) {

@@ -5,9 +5,9 @@ import { isRecord, type FetchMethod } from './rules.ts';
 /**
  * What the bridge still refuses or rewrites in an app's Admin API request, only because Ghost's
  * server doesn't check it yet. They mark what the server must check, and read the query as a
- * URL parser does, which isn't always how Ghost reads it, so an unusual spelling can get past
- * them. The issue each check names is what makes it safe before apps open to outside developers.
- * When the server checks it, delete the check, its call in `coverServerGaps` and its tests.
+ * URL parser does, so an unusual spelling such as `include[]` gets past them. The issue each
+ * check names is what makes it safe before apps open to outside developers. When the server
+ * checks it, delete the check, its call in `coverServerGaps` and its tests.
  *
  * What the server and these checks both still let through, for the security review before apps
  * open to outside developers:

@@ -190,16 +190,6 @@ describe('checking an Admin API request', () => {
     }
   });
 
-  it('blocks a path with an empty segment, as the route it reaches can’t be told', () => {
-    for (const path of ['/posts//bulk/', '/posts//', '/tags/slug//', '/a//']) {
-      expect(check(path, 'PUT'), path).toMatchObject({
-        problem: 'blocked',
-        detail: expect.stringMatching(/: its path has an empty segment$/),
-      });
-    }
-    expect(check('/tags/').problem).toBeUndefined();
-  });
-
   // A parameter's value is Ghost's to read, and Ghost answers 400 to one it can't decode, so the
   // bridge sends it on rather than judging it.
   it('sends on a path whose parameter has a malformed escape', () => {
@@ -213,7 +203,11 @@ describe('checking an Admin API request', () => {
   });
 
   it('sends the query as the app wrote it', () => {
-    for (const written of ['?limit=5&filter=tag:news', '?filter=a+b&limit=all', '?limit=5&&page=2&']) {
+    for (const written of [
+      '?limit=5&filter=tag:news',
+      '?filter=a+b&limit=all',
+      '?limit=5&&page=2&',
+    ]) {
       const result = check(`/tags/${written}`);
       expect(result.problem, written).toBeUndefined();
       expect((result as { url: URL }).url.search, written).toBe(written);

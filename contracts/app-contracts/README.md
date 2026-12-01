@@ -357,8 +357,8 @@ injection and mobiledoc in a write, the scopes a post's includes and sorts
 need, bulk edit of posts and pages, and copying a post or page. When the server
 takes a check over, the check and its tests are deleted.
 
-The checks read the query as a URL parser does, which isn't always how Ghost
-reads it, so an unusual spelling can get past them. They mark what the server
+The checks read the query as a URL parser does, so an unusual spelling such
+as `include[]` gets past them. They mark what the server
 must check, and the issue each names is what makes it safe before apps open to
 outside developers. The bridge sends the query as the app wrote it, except
 that on a post or page request that names no `include`, it names the includes

@@ -21,6 +21,6 @@ that moves it to the server. Add a check only for something that would let an
 app do lasting harm until the server checks it, and delete it, with its tests,
 as soon as the server checks for itself.
 
-The checks read the query as a URL parser does, so an unusual spelling can get
-past them. They mark what the server must check; making it safe is the server's
+The checks read the query as a URL parser does, so an unusual spelling such as
+`include[]` gets past them. They mark what the server must check; making it safe is the server's
 job, in the issue each check names.
