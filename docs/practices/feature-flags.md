@@ -221,8 +221,10 @@ The `admin7Design` milestone also gives text-entry fields 4px corners and 14px
 text. Checkboxes, radios, Filter bar items and Koenig keep their current look.
 
 The color palette and semantic colors, flat chart and decorative fills, colored
-banners and tonal initials avatars are generally available, independent of
-`admin7Design`. Each theme uses the same palette regardless of the flag.
+banners, member activity icon/background colors on individual member screens,
+and tonal initials avatars are generally available, independent of `admin7Design`.
+Each theme uses the same palette regardless of the flag. The all-members activity
+list keeps neutral event icons alongside its tonal member avatars.
 The flag still controls layouts, typography, navigation, control treatment and
 corners. Colored banners use a flat fill with darker text and no outline.
 
