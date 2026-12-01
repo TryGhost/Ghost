@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import knex from 'knex';
-import { Filter, transformerStep } from '../../../../core/server/lib/filters';
+import { Filter, type ParsedFilter } from '../../../../core/server/lib/filters';
 import { combineNeFilters } from '../../../../core/server/lib/filters/nql-utils';
+
+const noFilters: ParsedFilter[] = [];
 
 // Every transformer Ghost passes returns a filter, so no API request reaches the rejection of one
 // that doesn't. A transformer that returned nothing would otherwise leave a query without any
 // condition, selecting every row.
 describe('Unit: lib/filters', function () {
   it('rejects a transformer that returns something other than a filter', async function () {
-    await assert.rejects(Filter.resolve('status:paid', [transformerStep(() => undefined)], {}), {
+    await assert.rejects(Filter.resolve('status:paid', [() => noFilters[0]], {}), {
       name: 'BadRequestError',
       message: 'Error parsing filter',
     });

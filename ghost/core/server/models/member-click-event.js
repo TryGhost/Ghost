@@ -1,10 +1,10 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
-const { callerTransformerStep, renameStep } = require('../lib/filters');
+const { alias, callerTransform } = require('../lib/filters');
 const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 // `post_id` names the post of the clicked link, through the relation filterRelations() names.
-const linkPost = renameStep({ post_id: 'link.post_id' });
+const linkPost = alias({ post_id: 'link.post_id' });
 
 const MemberClickEvent = ghostBookshelf.Model.extend(
   {
@@ -55,7 +55,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     resolveFilter(options) {
       return resolveFilterWithSteps(
         this,
-        [callerTransformerStep(options.mongoTransformer), linkPost],
+        [callerTransform(options.mongoTransformer), linkPost],
         options,
       );
     },

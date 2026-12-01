@@ -3,12 +3,10 @@ const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
 const { rejectStatements } = require('@tryghost/mongo-utils');
-const { callerTransformerStep, transformerStep } = require('../lib/filters');
+const { callerTransform } = require('../lib/filters');
 const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
-const rejectParentId = transformerStep((filter) =>
-  rejectStatements(filter, (key) => key === 'parent_id'),
-);
+const rejectParentId = (filter) => rejectStatements(filter, (key) => key === 'parent_id');
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -227,7 +225,7 @@ const Comment = ghostBookshelf.Model.extend(
     },
 
     resolveFilter(options) {
-      const steps = [callerTransformerStep(options.mongoTransformer)];
+      const steps = [callerTransform(options.mongoTransformer)];
       if (options.parentId !== undefined) {
         steps.push(rejectParentId);
       }
