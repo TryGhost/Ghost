@@ -22,7 +22,6 @@ const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
 const { alias, aliasWith, callerTransform } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -1222,26 +1221,7 @@ Post = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A posts or pages filter is parsed once and rewritten by these steps, in this order:
-     *
-     * 1. The caller's own rewrite, such as the Content API's check for the fields posts expose,
-     *    which sees the keys not yet renamed.
-     * 2. `primary_tag` and `primary_author`.
-     * 3. The keys that only rename a relation's column, mapped onto the relation keys
-     *    filterRelations() names.
-     *
-     * Then it has the conditions of enforcedFilters() in place of its own on the same keys, and
-     * those of defaultFilters() on keys neither names. Both are merged after the steps, so they
-     * name only keys the query compiles, never a key a step renames.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransform, primaryTag, primaryAuthor, relationKeys],
-        options,
-      );
-    },
+    filterTransforms: [callerTransform, primaryTag, primaryAuthor, relationKeys],
 
     getBulkActionExtraContext: function (options) {
       if (options && options.filter && options.filter.includes('type:page')) {

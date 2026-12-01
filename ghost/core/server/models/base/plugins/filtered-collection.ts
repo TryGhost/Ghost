@@ -38,8 +38,8 @@ interface FilterableModel extends FilterTarget {
 /** Applies a resolved filter to a model's query. */
 type ApplyFilter = (target: FilterableModel) => void;
 
-/** A model class as this plugin uses it: the hook it adds, and `forge`, which makes a new model. */
 interface FilterableModelClass {
+  readonly filterTransforms: readonly Transform[];
   forge(): FilterableModel;
   rewriteFilteredQuery(query: Knex.QueryBuilder, options: Readonly<FilterOptions>): void;
 }
@@ -101,35 +101,12 @@ function filterQueries(
   };
 }
 
-/**
- * Resolves the filter in `options` for `Model` through `steps`: parses it once, runs each step on
- * it in order with `options` as the context, merges in the model's enforced and default filters,
- * and returns the resolved filter, whose queries compile the result with the model's filter
- * relations.
- */
-export async function resolveFilterWithSteps(
-  Model: FilterableModelClass,
-  steps: readonly Transform[],
-  options: FilterOptions,
-): Promise<ResolvedFilter<FilterableModel>> {
-  const model = Model.forge();
-  const filter = await Filter.resolve(options.filter, steps, options, {
-    enforced: model.enforcedFilters?.(options) || undefined,
-    defaults: model.defaultFilters?.(options) || undefined,
-  });
-  return new ResolvedFilter(
-    { ...options },
-    filterQueries(Model, (target) => {
-      const tables = { relations: target.filterRelations?.() ?? {} };
-      target.query((qb) => filter.querySQL(qb, tables));
-    }),
-  );
-}
-
 export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshelf): void {
   Bookshelf.Model = Bookshelf.Model.extend(
     {},
     {
+      filterTransforms: [callerTransform],
+
       /**
        * Rewrites, in place, the query a resolved filter built for this model, before the query
        * runs. It's called with the knex query builder and the resolved options, and a rewrite
@@ -137,18 +114,22 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
        */
       rewriteFilteredQuery() {},
 
-      /**
-       * Resolves the filter in `options` with the caller's own rewrite as its only step, such as
-       * the Content API's check for the fields it exposes, and returns the resolved filter, whose
-       * query(), collection() and applyTo() build this model's filtered queries with its enforced
-       * and default filters. A model whose filter needs steps of its own overrides this and calls
-       * resolveFilterWithSteps with them.
-       */
       async resolveFilter(
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        return resolveFilterWithSteps(this, [callerTransform], options);
+        const model = this.forge();
+        const filter = await Filter.resolve(options.filter, this.filterTransforms, options, {
+          enforced: model.enforcedFilters?.(options) || undefined,
+          defaults: model.defaultFilters?.(options) || undefined,
+        });
+        return new ResolvedFilter(
+          { ...options },
+          filterQueries(this, (target) => {
+            const tables = { relations: target.filterRelations?.() ?? {} };
+            target.query((qb) => filter.querySQL(qb, tables));
+          }),
+        );
       },
     },
   );
