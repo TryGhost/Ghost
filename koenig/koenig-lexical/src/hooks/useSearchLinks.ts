@@ -15,7 +15,6 @@ interface ListItem {
     metaIconTitle?: string;
     highlight?: boolean;
     type: string;
-    [key: string]: unknown;
 }
 
 interface ListOption {
