@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useMatchingMembers as useRealMatchingMembers } from '@/members/segments/use-matching-members';
 
 const FAKE_KEY = 'prototype.fakeFilterResults';
-const LOADING_MS = 600;
+const LOADING_MS = 1200;
 const SHOWN = 25;
 const listeners = new Set<() => void>();
 
@@ -83,16 +83,16 @@ function fakeMatches(pool: Member[], total: number, filter: string) {
  * Prototype only: filters that visibly load and bring back other members, whatever the site's
  * data. The real results when switched off from the prototype menu.
  */
-export function useMatchingMembers(filter?: string) {
+export function useMatchingMembers(filter?: string, { allWithoutFilter = false } = {}) {
   const isFake = useFakeResults();
-  const real = useRealMatchingMembers(filter);
+  const real = useRealMatchingMembers(filter, { allWithoutFilter });
   const { data, isLoading: isPoolLoading } = useBrowseMembers({
     searchParams: { limit: '100', order: 'created_at desc' },
     defaultErrorHandler: false,
     enabled: isFake,
   });
   const key = filter ?? '';
-  const [settledKey, setSettledKey] = useState(key);
+  const [settledKey, setSettledKey] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => setSettledKey(key), LOADING_MS);
@@ -102,13 +102,16 @@ export function useMatchingMembers(filter?: string) {
   const fake = useMemo(() => {
     const pool = data?.members ?? [];
     const total = data?.meta?.pagination.total ?? pool.length;
-    return key ? fakeMatches(pool, total, key) : { members: [], total: 0 };
-  }, [data, key]);
+    if (key) {
+      return fakeMatches(pool, total, key);
+    }
+    return allWithoutFilter ? { members: pool.slice(0, SHOWN), total } : { members: [], total: 0 };
+  }, [allWithoutFilter, data, key]);
 
   if (!isFake) {
     return real;
   }
-  const isLoading = key !== '' && (isPoolLoading || settledKey !== key);
+  const isLoading = (key !== '' || allWithoutFilter) && (isPoolLoading || settledKey !== key);
   return {
     ...fake,
     members: isLoading ? [] : fake.members,

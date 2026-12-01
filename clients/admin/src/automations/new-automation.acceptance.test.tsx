@@ -716,7 +716,7 @@ describe('New automation', () => {
 
   it('switches between the prototype segment pickers', async () => {
     fakeAutomations([]);
-    fakeMembers([member()]);
+    fakeMembers([member({ name: 'Noah Bennett' })]);
     fakeAdminEndpoint('GET', '/segments/', { segments: [] });
     await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
     await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
@@ -748,14 +748,13 @@ describe('New automation', () => {
 
     await switchTo('V3');
     await openBuilder();
-    const v3 = page.getByRole('dialog', { name: 'Create new segment', exact: true });
-    await expect.element(v3.getByRole('textbox', { name: 'Segment name' })).toBeVisible();
-    await expect.element(v3.getByText('Add filters to see matches')).toBeVisible();
-    await v3.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog.getByText('Noah Bennett')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     await switchTo('V2');
     await openBuilder();
     await expect.element(dialog).toBeVisible();
+    await expect.element(dialog.getByText('Noah Bennett')).not.toBeInTheDocument();
   });
 
   it('locks the segment while the automation is on', async () => {

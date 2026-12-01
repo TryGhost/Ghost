@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react';
 
 export const SEGMENT_VERSIONS = [
   { id: 'v1', label: 'V1. Renato’s original' },
-  { id: 'v2', label: 'V2. Simplified' },
-  { id: 'v3', label: 'V3. Two columns' },
+  { id: 'v2', label: 'V2. Modal 1 col' },
+  { id: 'v3', label: 'V3. Modal 2 col' },
 ] as const;
 
 export type SegmentVersion = (typeof SEGMENT_VERSIONS)[number]['id'];

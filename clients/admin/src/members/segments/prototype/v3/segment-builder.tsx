@@ -7,7 +7,6 @@ import {
   serializeMemberFilters,
 } from '@/members/member-filter-query';
 import { useCustomFieldDefinitionsIncludingArchived } from '@/shared/member-custom-fields/use-definitions';
-import type { Member } from '@tryghost/admin-x-framework/api/members';
 import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
@@ -77,16 +76,9 @@ function useDraftConditions() {
   };
 }
 
-const STATUS_LABELS: Record<Member['status'], string> = {
-  free: 'Free',
-  paid: 'Paid',
-  comped: 'Complimentary',
-  gift: 'Gift',
-};
-
 /** The count of members the filter matches, and the newest of them. */
 function MembersPreview({ filter }: { filter?: string }) {
-  const { members, total, isLoading } = useMatchingMembers(filter);
+  const { members, total, isLoading } = useMatchingMembers(filter, { allWithoutFilter: true });
 
   return (
     <div
@@ -98,18 +90,15 @@ function MembersPreview({ filter }: { filter?: string }) {
           <TableRow className="border-b-0" interactive={false}>
             <TableHead className="h-auto pt-0 pb-2 pl-0" scope="col">
               <Inline gap="sm">
-                <span className="section-heading text-base font-semibold text-foreground normal-case">
-                  Matching members
+                <span className="text-md leading-[1.35] font-medium tracking-section-heading text-foreground normal-case">
+                  {filter ? 'Matching members' : 'Members'}
                 </span>
-                {filter && !isLoading && (
+                {!isLoading && (
                   <span className="font-mono text-[length:var(--text-control)] font-normal tracking-normal text-muted-foreground tabular-nums">
                     {formatNumber(total)}
                   </span>
                 )}
               </Inline>
-            </TableHead>
-            <TableHead className="h-auto w-28 p-0" scope="col">
-              <span className="sr-only">Status</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -120,22 +109,18 @@ function MembersPreview({ filter }: { filter?: string }) {
                 <TableCell className="py-2 pl-0">
                   <Skeleton className="h-3 w-40" />
                 </TableCell>
-                <TableCell className="py-2 pr-0">
-                  <Skeleton className="ml-auto h-3 w-12" />
-                </TableCell>
               </TableRow>
             ))}
           {members.map((member) => (
             <TableRow key={member.id} className="border-b-0" interactive={false}>
               <TableCell className="py-2 pl-0">
-                <span className="block truncate font-medium">{formatMemberName(member)}</span>
+                <span className="block truncate">{formatMemberName(member)}</span>
               </TableCell>
-              <TableCell className="py-2 pr-0 text-right">{STATUS_LABELS[member.status]}</TableCell>
             </TableRow>
           ))}
           {total > members.length && (
             <TableRow className="border-b-0" interactive={false}>
-              <TableCell className="px-0" colSpan={2}>
+              <TableCell className="px-0">
                 <Text as="span" size="sm" tone="secondary">
                   and {formatNumber(total - members.length)} more
                 </Text>
@@ -147,7 +132,7 @@ function MembersPreview({ filter }: { filter?: string }) {
       {!isLoading && members.length === 0 && (
         <EmptyIndicator
           className="grow"
-          title={filter ? 'No members match these filters' : 'Add filters to see matches'}
+          title={filter ? 'No members match these filters' : 'No members yet'}
         >
           <LucideIcon.Users />
         </EmptyIndicator>
@@ -223,8 +208,11 @@ function SegmentBuilderForm({
   return (
     <FieldGroup className="gap-6">
       <Field data-invalid={Boolean(draft.error) || undefined}>
-        <label className="section-heading text-base font-semibold" htmlFor={nameId}>
-          Segment name
+        <label
+          className="text-md leading-[1.35] font-medium tracking-section-heading"
+          htmlFor={nameId}
+        >
+          Name
         </label>
         <Input
           aria-invalid={Boolean(draft.error) || undefined}
@@ -247,7 +235,7 @@ function SegmentBuilderForm({
         className="relative"
         data-invalid={Boolean(filterError) || undefined}
       >
-        <h3 className="section-heading text-base font-semibold" id={filtersId}>
+        <h3 className="text-md leading-[1.35] font-medium tracking-section-heading" id={filtersId}>
           Conditions
         </h3>
         {/* On the label's line, as a filter can be as wide as the bar. */}
@@ -351,7 +339,7 @@ export function SegmentBuilderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex h-[min(84vh,640px)] max-h-[calc(100vh-16vmin)] max-w-[832px] flex-col"
+        className="flex h-[min(84vh,490px)] max-h-[calc(100vh-16vmin)] max-w-[832px] flex-col"
         data-testid="segment-builder-dialog"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -377,10 +365,10 @@ export function SegmentBuilderDialog({
         onWheel={(event) => event.stopPropagation()}
       >
         <DialogHeader>
-          <DialogTitle>Create new segment</DialogTitle>
+          <DialogTitle>Create segment</DialogTitle>
         </DialogHeader>
         {/* Side by side, each column scrolls on its own. Narrower, they stack and scroll as one. */}
-        <div className="flex min-h-0 grow flex-col gap-6 overflow-y-auto border-b border-border md:grid md:grid-cols-[minmax(0,1fr)_340px] md:grid-rows-[minmax(0,1fr)] md:gap-0 md:overflow-visible">
+        <div className="flex min-h-0 grow flex-col gap-6 overflow-y-auto border-b border-border md:grid md:grid-cols-[minmax(0,1fr)_240px] md:grid-rows-[minmax(0,1fr)] md:gap-0 md:overflow-visible">
           {/* Padded so scrolling doesn't clip a focused control's ring. */}
           <div className="-ml-1 shrink-0 pt-1 pb-6 pl-1 md:overflow-y-auto md:pr-10">
             <SegmentBuilderForm builder={builder} suggestions={suggestions} />
