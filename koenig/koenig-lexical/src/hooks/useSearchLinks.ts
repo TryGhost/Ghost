@@ -6,6 +6,8 @@ import type {LinkSearchGroup} from '../context/KoenigComposerContext';
 const DEBOUNCE_MS = 100;
 const URL_QUERY_REGEX = /^http|^#|^\/|^mailto:|^tel:/;
 
+type ListItemType = 'url' | 'no-results' | 'internal' | 'default';
+
 interface ListItem {
     label: string;
     value: string | null;
@@ -14,7 +16,7 @@ interface ListItem {
     MetaIcon?: React.ComponentType;
     metaIconTitle?: string;
     highlight?: boolean;
-    type: string;
+    type: ListItemType;
 }
 
 interface ListOption {
@@ -48,13 +50,13 @@ function defaultNoResultOptions(): ListOption[] {
     }];
 }
 
-function convertSearchResultsToListOptions(results: LinkSearchGroup[] | undefined, {noResultOptions, type}: {noResultOptions?: () => ListOption[]; type?: string} = {}): ListOption[] {
+function convertSearchResultsToListOptions(results: LinkSearchGroup[] | undefined, {noResultOptions, type}: {noResultOptions?: () => ListOption[]; type?: 'default'} = {}): ListOption[] {
     if (!results || !results.length) {
         return (noResultOptions || defaultNoResultOptions)();
     }
 
     return results.map((result) => {
-        const items = result.items.map((item) => {
+        const items = result.items.map((item): ListItem => {
             return {
                 label: item.title,
                 value: item.url,
