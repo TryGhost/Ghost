@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { siteResponse } from '@tryghost/test-data';
 import {
   allowUnhandledRequests,
   authToken,
@@ -6,6 +7,7 @@ import {
   fakeAdminEndpoint,
   renderAdminApp,
 } from '@test-utils/acceptance';
+import { page } from 'vitest/browser';
 import { authScreen } from './auth.screen';
 import { reloadAdmin } from './reload';
 
@@ -62,4 +64,58 @@ it('confirms a password reset once the admin has reloaded', async () => {
 
   await expect.element(authScreen.text('Password updated')).toBeVisible();
   expect(window.sessionStorage.getItem('ghost-admin:auth-notice')).toBeNull();
+});
+
+const totpSite = () => {
+  const { site } = siteResponse();
+  return {
+    response: {
+      site: {
+        ...site,
+        auth: { engine: 'better-auth', client: 'better-auth', methods: { totp: true } },
+      },
+    },
+  };
+};
+
+it.each([
+  [2, true],
+  [4, false],
+])('after signing in with %i backup codes left, warns: %s', async (remaining, warns) => {
+  window.sessionStorage.setItem('ghost-admin:check-backup-codes', '1');
+  const status = fakeAdminEndpoint('GET', '/auth/two-factor/status', {
+    enabled: true,
+    backupCodesRemaining: remaining,
+    required: false,
+    setupRequired: false,
+  });
+  fakeAdminEndpoint('GET', /^\/tags\//, { tags: [], meta: { pagination: { next: null } } });
+  await renderAdminApp('/tags', { boot: { browseSite: totpSite() } });
+
+  await expect.poll(() => status.requests).toHaveLength(1);
+  if (warns) {
+    await expect.element(authScreen.text(`You have ${remaining} backup codes left`)).toBeVisible();
+  } else {
+    await expect.element(page.getByRole('heading', { name: 'Tags' })).toBeVisible();
+    await expect(authScreen.text(/backup codes? left/)).toHaveCount(0);
+  }
+  // Cleared by an effect once the current user loads, which can trail the status request
+  await expect
+    .poll(() => window.sessionStorage.getItem('ghost-admin:check-backup-codes'))
+    .toBeNull();
+});
+
+it('doesn’t check backup codes where authenticator apps are off', async () => {
+  window.sessionStorage.setItem('ghost-admin:check-backup-codes', '1');
+  const status = fakeAdminEndpoint('GET', '/auth/two-factor/status', {
+    enabled: true,
+    backupCodesRemaining: 1,
+    required: false,
+    setupRequired: false,
+  });
+  fakeAdminEndpoint('GET', /^\/tags\//, { tags: [], meta: { pagination: { next: null } } });
+  await renderAdminApp('/tags');
+
+  await expect.element(page.getByRole('heading', { name: 'Tags' })).toBeVisible();
+  expect(status.requests).toHaveLength(0);
 });

@@ -6,7 +6,8 @@
  * Ghost extensions with no BetterAuth equivalent. `describeUnexpectedError`
  * turns a thrown failure into the text to show.
  *
- * The implementation is chosen here; screens import only from this module.
+ * The implementation is chosen in `use-auth-client.ts` from the site's
+ * `auth.client`; screens import only from this module.
  */
 
 export type AuthErrorCode =
@@ -16,8 +17,14 @@ export type AuthErrorCode =
   | 'INVALID_PASSWORD'
   /** Sign in: the account is locked and a reset email has already been sent. */
   | 'PASSWORD_RESET_REQUIRED'
-  /** Verification: the emailed code is wrong or has expired. */
-  | 'INVALID_CODE';
+  /** Verification: the emailed code, app code or backup code is wrong or has expired. */
+  | 'INVALID_CODE'
+  /** Sign in (Better Auth client): the email or password is wrong; it doesn't say which. */
+  | 'INVALID_EMAIL_OR_PASSWORD'
+  /** App-code step: the ten-minute pending sign-in has expired. */
+  | 'TWO_FACTOR_EXPIRED'
+  /** App-code step: too many wrong codes; `retryAfter` says for how long. */
+  | 'TWO_FACTOR_PAUSED';
 
 export interface AuthError {
   status: number;
@@ -25,15 +32,22 @@ export interface AuthError {
   code?: AuthErrorCode;
   /** Text to show the user, when the server supplied one. */
   message?: string;
+  /** Seconds until another attempt is allowed, with `TWO_FACTOR_PAUSED`. */
+  retryAfter?: number;
 }
 
 export type AuthResult<T> = { data: T; error: null } | { data: null; error: AuthError };
 
+/** `otp` is Ghost's emailed code; `totp` an authenticator app (with backup codes). */
+export type TwoFactorMethod = 'otp' | 'totp';
+
 export type SignInData =
   | { redirect: false }
+  /** The site requires two-step verification and the user has no app: they add one now. */
+  | { twoFactorSetupRequired: true }
   | {
       twoFactorRedirect: true;
-      twoFactorMethods: ['otp'];
+      twoFactorMethods: TwoFactorMethod[];
       /**
        * Ghost extension: why the code was asked for, which changes the copy
        * on the verification screen. The code has already been emailed.
@@ -48,7 +62,26 @@ export interface AuthClient {
   twoFactor: {
     /** Emails a new code, replacing the one sent at sign-in. */
     sendOtp(): Promise<AuthResult<{ status: true }>>;
-    verifyOtp(body: { code: string }): Promise<AuthResult<{ redirect: false }>>;
+    verifyOtp(body: {
+      code: string;
+    }): Promise<AuthResult<{ redirect: false; twoFactorSetupRequired?: true }>>;
+    /** Better Auth client only: an authenticator app's code. */
+    verifyTotp?: (body: {
+      code: string;
+      trustDevice?: boolean;
+    }) => Promise<AuthResult<{ redirect: false }>>;
+    /** Better Auth client only: one of the app's single-use backup codes. */
+    verifyBackupCode?: (body: {
+      code: string;
+      trustDevice?: boolean;
+    }) => Promise<AuthResult<{ redirect: false }>>;
+    /**
+     * Better Auth client only: adding an app during sign-in, while the session
+     * is held back for it. `setup` starts over each call; `verifySetup`
+     * confirms the app's first code and verifies the session.
+     */
+    setup?: () => Promise<AuthResult<TwoFactorSetup>>;
+    verifySetup?: (body: { code: string }) => Promise<AuthResult<{ status: true }>>;
   };
   requestPasswordReset(body: { email: string }): Promise<AuthResult<{ status: true }>>;
   /** On Ghost the reset also signs the user in; screens reload either way. */
@@ -78,6 +111,14 @@ export interface AuthClient {
   getResetTokenEmail(token: string): string | null;
 }
 
+export interface TwoFactorSetup {
+  /** The `otpauth://` URI for the QR code */
+  totpURI: string;
+  /** The base32 key, for typing in by hand */
+  secret: string;
+  backupCodes: string[];
+}
+
 export interface QueryState<T> {
   data: T | undefined;
   isPending: boolean;
@@ -104,7 +145,7 @@ export interface Invitation {
 
 export {
   describeUnexpectedError,
-  useGhostAuthClient as useAuthClient,
   useGhostInvitation as useInvitation,
   useGhostSetupStatus as useSetupStatus,
 } from './ghost-auth-client';
+export { useAuthClient, useSiteAuth } from './use-auth-client';
