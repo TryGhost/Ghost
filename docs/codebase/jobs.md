@@ -35,8 +35,9 @@ Current examples include:
   which schedules one recurring job per pipeline (newsletters, automations,
   gifts), each in its own queue. Overlapping ticks are skipped by the analytics
   wrapper's own per-process fetch guard rather than queued. A tick is awaited
-  as one handler run, continuation passes included, so a shutdown during a
-  long fetch drains it up to `server:shutdownTimeout`.
+  as one handler run, continuation passes included. A pre-stop task signals
+  each pipeline when shutdown begins, so a running fetch stops at its next
+  Mailgun batch or member-stats batch instead of holding the jobs drain.
 
 For recurring work, copy the gift reminders job above, scheduled in
 [`gifts/jobs/index.js`](../../ghost/core/server/services/gifts/jobs/index.js).

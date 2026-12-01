@@ -49,12 +49,26 @@ export function getGifts(): EmailAnalyticsServiceWrapper {
   return gifts;
 }
 
+type ShutdownRegistry = {
+  registerPreStopTask(task: () => void, label?: string): void;
+};
+
+function registerShutdownTasks(ghostServer: ShutdownRegistry | undefined) {
+  if (!ghostServer) {
+    return;
+  }
+  for (const wrapper of [newsletters, automations, gifts]) {
+    ghostServer.registerPreStopTask(() => wrapper?.onPreStop(), 'Email analytics (stop fetching)');
+  }
+}
+
 export const init = ({
   automationsApi,
   config,
   db,
   domainEvents,
   emailSuppressionList,
+  ghostServer,
   giftDeliveryService,
   membersRepository,
   models: { Email, EmailRecipientFailure, EmailSpamComplaintEvent },
@@ -70,6 +84,7 @@ export const init = ({
   db: { knex: Knex };
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   emailSuppressionList: Pick<typeof EmailSuppressionList, 'removeComplaint' | 'removeUnsubscribe'>;
+  ghostServer?: ShutdownRegistry;
   giftDeliveryService: Pick<GiftDeliveryService, 'recordOutcome'>;
   membersRepository: Pick<typeof membersService.api.members, 'get' | 'update'>;
   models: {
@@ -82,6 +97,12 @@ export const init = ({
   settingsCache: Pick<typeof SettingsCache, 'get'>;
 }) => {
   if (newsletters) {
+    // An in-process restart (test harness) keeps these instances but boots a
+    // new server, whose stop must signal them and whose start re-arms them.
+    for (const wrapper of [newsletters, automations, gifts]) {
+      wrapper?.onStart();
+    }
+    registerShutdownTasks(ghostServer);
     return;
   }
 
@@ -201,4 +222,6 @@ export const init = ({
     settingsCache,
     createEventProcessor: () => new GiftEmailAnalyticsBatchProcessor({ giftDeliveryService }),
   });
+
+  registerShutdownTasks(ghostServer);
 };

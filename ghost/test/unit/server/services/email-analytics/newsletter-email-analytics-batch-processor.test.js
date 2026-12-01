@@ -1161,6 +1161,26 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
         assert.equal(queries.aggregateMemberStatsBatch.getCall(2).args[0].length, 50);
       });
 
+      it('stops between member batches once the signal aborts and keeps the result', async function () {
+        configUtils.set('emailAnalytics:batchProcessing', true);
+        const processor = createProcessor();
+        const memberIds = Array.from({ length: 250 }, (_, i) => `m-${i}`);
+        const processingResult = new EventProcessingResult({ emailIds: ['e-1'], memberIds });
+        const shutdown = new AbortController();
+        queries.aggregateMemberStatsBatch.onFirstCall().callsFake(async () => shutdown.abort());
+
+        const timings = await processor.aggregate({
+          includeOpenedEvents: true,
+          processingResult,
+          isFinal: true,
+          signal: shutdown.signal,
+        });
+
+        assert.equal(timings.interrupted, true);
+        sinon.assert.calledOnce(queries.aggregateMemberStatsBatch);
+        assert.deepEqual(processingResult.memberIds, memberIds);
+      });
+
       it('calls sequential query for member stats when batching is disabled', async function () {
         configUtils.set('emailAnalytics:batchProcessing', false);
         const processor = createProcessor();

@@ -186,9 +186,10 @@ module.exports = class MailgunClient {
    * @param {Function} batchHandler
    * @param {Object} options
    * @param {number} [options.maxEvents] Per-domain soft maximum. We stop fetching a domain after we reached the maximum AND received at least one event after begin (not equal) to prevent deadlocks.
-   * @returns {Promise<{safeCursor?: Date} | void>}
+   * @param {AbortSignal} [options.signal] Stops fetching after the current batch
+   * @returns {Promise<{safeCursor?: Date, interrupted?: boolean} | void>}
    */
-  async fetchEvents(mailgunOptions, batchHandler, { maxEvents = Infinity } = {}) {
+  async fetchEvents(mailgunOptions, batchHandler, { maxEvents = Infinity, signal } = {}) {
     const mailgunInstance = this.getInstance();
     if (!mailgunInstance) {
       logging.warn(`Mailgun is not configured`);
@@ -205,16 +206,27 @@ module.exports = class MailgunClient {
     const domains = this.#getDomainsToFetch(mailgunConfig);
 
     const cappedDomainCursors = [];
+    let interrupted = false;
 
     // Fetch events from each domain
     for (const domain of domains) {
+      if (signal?.aborted) {
+        // A skipped domain has fetched nothing since begin
+        interrupted = true;
+        if (mailgunOptions.begin !== undefined) {
+          cappedDomainCursors.push(new Date(mailgunOptions.begin * 1000));
+        }
+        break;
+      }
+
       const result = await this.#fetchEventsFromDomain(
         domain,
         mailgunInstance,
         mailgunOptions,
         batchHandler,
-        { maxEvents },
+        { maxEvents, signal },
       );
+      interrupted = interrupted || result.interrupted;
 
       if (
         result.capped &&
@@ -230,7 +242,7 @@ module.exports = class MailgunClient {
       undefined,
     );
 
-    return { safeCursor };
+    return interrupted ? { safeCursor, interrupted } : { safeCursor };
   }
 
   /**
@@ -261,14 +273,15 @@ module.exports = class MailgunClient {
    * @param {Function} batchHandler
    * @param {Object} options
    * @param {number} options.maxEvents
-   * @returns {Promise<{capped: boolean, eventCount: number, lastEventTimestamp?: Date}>}
+   * @param {AbortSignal} [options.signal]
+   * @returns {Promise<{capped: boolean, interrupted: boolean, eventCount: number, lastEventTimestamp?: Date}>}
    */
   async #fetchEventsFromDomain(
     domain,
     mailgunInstance,
     mailgunOptions,
     batchHandler,
-    { maxEvents },
+    { maxEvents, signal },
   ) {
     debug(`[MailgunClient fetchEventsFromDomain]: starting fetching from domain ${domain}`);
     const startDate = new Date();
@@ -279,6 +292,7 @@ module.exports = class MailgunClient {
     let eventCount = 0;
     let lastEventTimestamp;
     let capped = false;
+    let interrupted = false;
 
     try {
       let page = await this.getEventsFromMailgun(mailgunInstance, domain, mailgunOptions);
@@ -324,6 +338,13 @@ module.exports = class MailgunClient {
           break;
         }
 
+        // Stopped like a cap, so the cursor stays at the last processed event
+        if (signal?.aborted) {
+          capped = true;
+          interrupted = true;
+          break;
+        }
+
         const nextPageId = page.pages.next.page;
         debug(
           `[MailgunClient fetchEventsFromDomain ${domain}]: starting fetching next page ${nextPageId}`,
@@ -350,10 +371,10 @@ module.exports = class MailgunClient {
         : 'none';
 
       logging.info(
-        `[MailgunClient fetchEventsFromDomain ${domain}]: Processed ${eventCount} events in ${batchCount} batches in ${(totalDuration / 1000).toFixed(2)}s. Average batch time: ${(averageBatchTime / 1000).toFixed(2)}s. Status: ${capped ? 'capped' : 'exhausted'}. Cursor: ${cursor}`,
+        `[MailgunClient fetchEventsFromDomain ${domain}]: Processed ${eventCount} events in ${batchCount} batches in ${(totalDuration / 1000).toFixed(2)}s. Average batch time: ${(averageBatchTime / 1000).toFixed(2)}s. Status: ${interrupted ? 'interrupted' : capped ? 'capped' : 'exhausted'}. Cursor: ${cursor}`,
       );
 
-      return { capped, eventCount, lastEventTimestamp };
+      return { capped, interrupted, eventCount, lastEventTimestamp };
     } catch (error) {
       logging.error(`[MailgunClient fetchEventsFromDomain ${domain}]: Error fetching events`);
       logging.error(error);

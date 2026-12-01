@@ -1483,6 +1483,70 @@ describe('MailgunClient', function () {
       });
     });
 
+    it('stops after the current batch once the signal aborts and returns its cursor', async function () {
+      setupDomainWarmingConfig(false);
+
+      const begin = 1606399300;
+      const mailgunOptions = { ...MAILGUN_OPTIONS, begin };
+      const firstPageMock = mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-next',
+        timestamps: [begin + 1, begin + 2],
+      });
+      const nextPageMock = mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-empty',
+        page: 'primary-next',
+        timestamps: [begin + 3],
+      });
+      const shutdown = new AbortController();
+
+      const result = await new MailgunClient({ config, settings }).fetchEvents(
+        mailgunOptions,
+        () => shutdown.abort(),
+        { signal: shutdown.signal },
+      );
+
+      assert.equal(firstPageMock.isDone(), true);
+      assert.equal(nextPageMock.isDone(), false);
+      assert.deepEqual(result, {
+        safeCursor: new Date((begin + 2) * 1000),
+        interrupted: true,
+      });
+    });
+
+    it('keeps the cursor at begin when the signal aborts before a domain is fetched', async function () {
+      setupDomainWarmingConfig(true);
+
+      const begin = 1606399300;
+      const mailgunOptions = { ...MAILGUN_OPTIONS, begin };
+      const primaryPageMock = mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-next',
+        timestamps: [begin + 1, begin + 2],
+      });
+      const fallbackPageMock = mockEventsPage({
+        domain: 'fallback.com',
+        mailgunOptions,
+        nextPage: 'fallback-empty',
+        timestamps: [begin + 1],
+      });
+      const shutdown = new AbortController();
+
+      const result = await new MailgunClient({ config, settings }).fetchEvents(
+        mailgunOptions,
+        () => shutdown.abort(),
+        { signal: shutdown.signal },
+      );
+
+      assert.equal(primaryPageMock.isDone(), true);
+      assert.equal(fallbackPageMock.isDone(), false);
+      assert.deepEqual(result, { safeCursor: new Date(begin * 1000), interrupted: true });
+    });
+
     it('returns the capped primary cursor when the fallback domain is exhausted further ahead', async function () {
       setupDomainWarmingConfig(true);
 

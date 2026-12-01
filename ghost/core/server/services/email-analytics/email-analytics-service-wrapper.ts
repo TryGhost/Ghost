@@ -21,6 +21,7 @@ export class EmailAnalyticsServiceWrapper {
   #fetching = false;
   #restoredSchedule = false;
   #fetchOpenedEvents = true;
+  #shutdown = new AbortController();
 
   get #logPrefix(): string {
     return `[EmailAnalytics:${this.#logName}]`;
@@ -75,6 +76,34 @@ export class EmailAnalyticsServiceWrapper {
 
   get service(): EmailAnalyticsService {
     return this.#service;
+  }
+
+  /**
+   * Stops a running fetch at its next batch boundary. Runs before the HTTP
+   * server drain so the jobs drain doesn't wait out the fetch.
+   */
+  onPreStop(): void {
+    this.#shutdown.abort();
+  }
+
+  /**
+   * Re-arms fetching after a stop. Only an in-process restart (test harness)
+   * reuses this instance on a new server.
+   */
+  onStart(): void {
+    if (this.#shutdown.signal.aborted) {
+      this.#shutdown = new AbortController();
+    }
+  }
+
+  #stopping(): boolean {
+    if (!this.#shutdown.signal.aborted) {
+      return false;
+    }
+    logging.info(
+      `[Background Job] ${this.#jobType} stopped early for shutdown | ${this.#logPrefix}`,
+    );
+    return true;
   }
 
   _logJobCompletion(
@@ -191,7 +220,7 @@ export class EmailAnalyticsServiceWrapper {
   }: { maxEvents?: number } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest-opened',
-      () => this.service.fetchLatestOpenedEvents({ maxEvents }),
+      () => this.service.fetchLatestOpenedEvents({ maxEvents, signal: this.#shutdown.signal }),
       'latestOpened',
     );
   }
@@ -201,14 +230,16 @@ export class EmailAnalyticsServiceWrapper {
   }: { maxEvents?: number } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest',
-      () => this.service.fetchLatestNonOpenedEvents({ maxEvents }),
+      () => this.service.fetchLatestNonOpenedEvents({ maxEvents, signal: this.#shutdown.signal }),
       'latest',
     );
   }
 
   async fetchMissing({ maxEvents = Infinity }: { maxEvents?: number } = {}): Promise<number> {
     // The missing-events sweep trails the delivery pipeline by design, so it has no lag of its own
-    return this.#fetchAndLog('missing', () => this.service.fetchMissing({ maxEvents }));
+    return this.#fetchAndLog('missing', () =>
+      this.service.fetchMissing({ maxEvents, signal: this.#shutdown.signal }),
+    );
   }
 
   async fetchScheduled({ maxEvents }: { maxEvents: number }): Promise<number> {
@@ -216,7 +247,9 @@ export class EmailAnalyticsServiceWrapper {
       return 0;
     }
 
-    return this.#fetchAndLog('scheduled', () => this.service.fetchScheduled({ maxEvents }));
+    return this.#fetchAndLog('scheduled', () =>
+      this.service.fetchScheduled({ maxEvents, signal: this.#shutdown.signal }),
+    );
   }
 
   async startFetch(): Promise<void> {
@@ -238,6 +271,9 @@ export class EmailAnalyticsServiceWrapper {
       logging.info(`[Background Job] ${this.#jobType} skipped because a fetch is already running`);
       return;
     }
+    if (this.#stopping()) {
+      return;
+    }
     this.#fetching = true;
 
     // NOTE: Data shows we can process ~2500 events per minute on Pro for a large-ish db (150k members).
@@ -247,6 +283,9 @@ export class EmailAnalyticsServiceWrapper {
       const c1 = this.#fetchOpenedEvents
         ? await this.fetchLatestOpenedEvents({ maxEvents: 10000 })
         : 0;
+      if (this.#stopping()) {
+        return;
+      }
       if (c1 >= 10000) {
         return await this._restartFetch('high opened event count');
       }
@@ -254,7 +293,13 @@ export class EmailAnalyticsServiceWrapper {
       // Set limits on how much we fetch without checkings for opened events. During surge events (following newsletter send)
       //  we want to make sure we don't spend too much time collecting delivery data.
       const c2 = await this.fetchLatestNonOpenedEvents({ maxEvents: 10000 - c1 });
+      if (this.#stopping()) {
+        return;
+      }
       const c3 = await this.fetchMissing({ maxEvents: 10000 - c1 - c2 });
+      if (this.#stopping()) {
+        return;
+      }
 
       // Always restart immediately instead of waiting for the next scheduled job if we're fetching a lot of events
       if (c1 + c2 + c3 > 10000) {
@@ -263,6 +308,9 @@ export class EmailAnalyticsServiceWrapper {
 
       // Only backfill if we're not currently fetching a lot of events
       const c4 = await this.fetchScheduled({ maxEvents: 10000 });
+      if (this.#stopping()) {
+        return;
+      }
       if (c4 > 0) {
         return await this._restartFetch('scheduled backfill');
       }
@@ -279,8 +327,6 @@ export class EmailAnalyticsServiceWrapper {
         },
         `[Background Job] ${this.#jobType} completed in ${Date.now() - startedAt}ms with ${c1 + c2 + c3 + c4} events | ${this.#logPrefix}`,
       );
-
-      this.#fetching = false;
     } catch (e) {
       logging.error(
         e,
@@ -289,8 +335,9 @@ export class EmailAnalyticsServiceWrapper {
 
       // Log again only the error, otherwise we lose the stack trace
       logging.error(e);
+    } finally {
+      this.#fetching = false;
     }
-    this.#fetching = false;
   }
 
   // Awaited by its callers so a job handler awaiting startFetch() spans the
