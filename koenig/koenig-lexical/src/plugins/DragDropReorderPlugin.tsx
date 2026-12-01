@@ -223,15 +223,15 @@ function useDragDropReorder(editor: LexicalEditor) {
 
     React.useEffect(() => {
         const rootElement = editor.getRootElement();
-        if (!rootElement) {
+        const editorContainerElement = koenig.editorContainerRef.current;
+        if (!rootElement || !editorContainerElement) {
             return;
         }
 
-        koenig.dragDropHandler = new DragDropHandler({
-            editorContainerElement: koenig.editorContainerRef.current
-        });
+        const dragDropHandler = new DragDropHandler({editorContainerElement});
+        koenig.dragDropHandler = dragDropHandler;
 
-        cardContainer.current = (koenig.dragDropHandler as DragDropHandler).registerContainer(rootElement, {
+        cardContainer.current = dragDropHandler.registerContainer(rootElement, {
             draggableSelector: ':scope > div', // cards
             droppableSelector: ':scope > *', // all block elements
             onDragStart: onDragStart.current,
@@ -245,7 +245,7 @@ function useDragDropReorder(editor: LexicalEditor) {
 
         return () => {
             cardContainer.current = null;
-            (koenig.dragDropHandler as DragDropHandler)?.destroy();
+            koenig.dragDropHandler?.destroy();
             delete koenig.dragDropHandler;
         };
     }, [editor, koenig]);
