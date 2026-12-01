@@ -3,7 +3,11 @@ import crypto from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
 import type contentCheckRoot from '../../../../../core/server/services/content-check';
-import type { ContentCheckServiceDeps } from '../../../../../core/server/services/content-check/content-check-service';
+import {
+  ContentCheckService,
+  type ContentCheckServiceDeps,
+} from '../../../../../core/server/services/content-check/content-check-service';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const events: EventEmitter = require('../../../../../core/server/lib/common/events');
 const config: ContentCheckServiceDeps['config'] = require('../../../../../core/shared/config');
@@ -34,8 +38,6 @@ describe('Content Check service root', function () {
   let sandbox: sinon.SinonSandbox;
   let getConfig: sinon.SinonStub<[string], unknown>;
   let getSiteUrl: sinon.SinonStub<[], string>;
-  let loggedInfo: sinon.SinonStub<unknown[], void>;
-  let loggedWarning: sinon.SinonStub<unknown[], void>;
   let loggedError: sinon.SinonStub<unknown[], void>;
   let originalListeners: ReturnType<EventEmitter['listeners']>;
 
@@ -51,8 +53,8 @@ describe('Content Check service root', function () {
     getConfig.withArgs('hostSettings:siteId').returns(SITE_ID);
 
     getSiteUrl = sandbox.stub(urlUtils, 'getSiteUrl').returns(SITE_URL);
-    loggedInfo = sandbox.stub(logging, 'info');
-    loggedWarning = sandbox.stub(logging, 'warn');
+    sandbox.stub(logging, 'info');
+    sandbox.stub(logging, 'warn');
     loggedError = sandbox.stub(logging, 'error');
   });
 
@@ -80,9 +82,25 @@ describe('Content Check service root', function () {
     return root.service!;
   }
 
-  async function emitTitle(send: sinon.SinonSpy | sinon.SinonStub, title: unknown = SAMPLE_TITLE) {
-    events.emit(EVENT_NAME, titleModel(title));
-    await send.lastCall.returnValue;
+  function addedListener(baseline: ReturnType<EventEmitter['listeners']> = originalListeners) {
+    const added = events.listeners(EVENT_NAME).filter((listener) => !baseline.includes(listener));
+    assert.equal(added.length, 1);
+    return added[0];
+  }
+
+  function createService(request: sinon.SinonStub = sandbox.stub().resolves(null)) {
+    const loggingFake = createLoggingFake();
+    return {
+      request,
+      logging: loggingFake,
+      service: new ContentCheckService({
+        config,
+        logging: loggingFake,
+        request,
+        urlUtils,
+        events,
+      }),
+    };
   }
 
   it('subscribes only at init and delivers once after repeated init', async function () {
@@ -96,10 +114,7 @@ describe('Content Check service root', function () {
     assert.ok(service);
     await root.init();
     assert.equal(root.service, service);
-    assert.equal(
-      events.listeners(EVENT_NAME).filter((listener) => listener === service.listener).length,
-      1,
-    );
+    const listener = addedListener();
 
     const send = sandbox.stub(service, 'sendTitleChanged').resolves();
     const model = titleModel(SAMPLE_TITLE);
@@ -109,6 +124,7 @@ describe('Content Check service root', function () {
     sinon.assert.calledTwice(send);
     sinon.assert.calledWithExactly(send.firstCall, model);
     sinon.assert.calledWithExactly(send.secondCall, model);
+    assert.equal(events.listeners(EVENT_NAME).filter((entry) => entry === listener).length, 1);
   });
 
   it('removes a failed partial subscription and retries cleanly', async function () {
@@ -132,9 +148,11 @@ describe('Content Check service root', function () {
 
     subscribe.restore();
     await root.init();
-    const service = root.service;
-    assert.ok(service);
-    assert.deepEqual(events.listeners(EVENT_NAME), [...listenersBeforeInit, service.listener]);
+    assert.ok(root.service);
+    assert.deepEqual(events.listeners(EVENT_NAME), [
+      ...listenersBeforeInit,
+      addedListener(listenersBeforeInit),
+    ]);
   });
 
   it('stops listening on stop and delivers once after the next init', async function () {
@@ -152,17 +170,18 @@ describe('Content Check service root', function () {
 
     await root!.init();
     assert.equal(root!.service, service);
-    assert.deepEqual(events.listeners(EVENT_NAME), [...listenersBeforeInit, service.listener]);
+    assert.deepEqual(events.listeners(EVENT_NAME), [
+      ...listenersBeforeInit,
+      addedListener(listenersBeforeInit),
+    ]);
     events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE));
     sinon.assert.calledOnce(send);
   });
 
   it('POSTs a signed site.title_changed payload through the wired request helper', async function () {
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
+    const { service, request, logging: loggingFake } = createService();
 
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
 
     sinon.assert.calledOnce(request);
     const [requestUrl, requestOptions] = request.firstCall.args as [
@@ -190,7 +209,7 @@ describe('Content Check service root', function () {
     assert.equal(requestOptions.headers['X-Ghost-Signature'], expectedSignature);
     assert.equal(Object.prototype.hasOwnProperty.call(request.firstCall.args[1], 'retry'), false);
     sinon.assert.calledOnceWithExactly(
-      loggedInfo,
+      loggingFake.info,
       `Triggering content check webhook to "${WEBHOOK_ORIGIN}"`,
     );
     sinon.assert.calledOnce(getSiteUrl);
@@ -198,11 +217,9 @@ describe('Content Check service root', function () {
 
   it('stringifies a numeric siteId for the signed payload', async function () {
     getConfig.withArgs('hostSettings:siteId').returns(123456);
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
+    const { service, request } = createService();
 
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
 
     sinon.assert.calledOnce(request);
     const [, requestOptions] = request.firstCall.args as [string, { body: string }];
@@ -211,40 +228,38 @@ describe('Content Check service root', function () {
 
   it('does not request when config is incomplete', async function () {
     getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns('');
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
-    const send = sandbox.spy(service, 'sendTitleChanged');
+    const { service, request, logging: loggingFake } = createService();
 
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    sinon.assert.notCalled(loggedWarning);
+    sinon.assert.notCalled(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(undefined);
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    sinon.assert.notCalled(loggedWarning);
+    sinon.assert.notCalled(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(WEBHOOK_URL);
     getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns('');
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    sinon.assert.calledOnce(loggedWarning);
+    sinon.assert.calledOnce(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(null);
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    sinon.assert.calledTwice(loggedWarning);
+    sinon.assert.calledTwice(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(WEBHOOK_SECRET);
     getConfig.withArgs('hostSettings:siteId').returns(undefined);
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    sinon.assert.calledThrice(loggedWarning);
+    sinon.assert.calledThrice(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:siteId').returns(null);
-    await emitTitle(send);
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
-    assert.equal(loggedWarning.callCount, 4);
+    assert.equal(loggingFake.warn.callCount, 4);
   });
 
   it('swallows rejected sendTitleChanged from the event handler', async function () {
@@ -257,20 +272,18 @@ describe('Content Check service root', function () {
   });
 
   it('skips empty, null, and whitespace-only titles', async function () {
-    const service = await initRoot();
-    const request = sandbox.stub(service, 'request').resolves(null);
+    const { service, request, logging: loggingFake } = createService();
 
     for (const value of ['', '   ', null, undefined]) {
       await service.sendTitleChanged(titleModel(value));
       sinon.assert.notCalled(request);
     }
-    sinon.assert.notCalled(loggedInfo);
+    sinon.assert.notCalled(loggingFake.info);
   });
 
   it('swallows synchronous preparation failures inside the async send path', async function () {
     const service = await initRoot();
     const error = new Error('Cannot read title');
-    const request = sandbox.stub(service, 'request').resolves(null);
     const send = sandbox.spy(service, 'sendTitleChanged');
 
     assert.doesNotThrow(() =>
@@ -282,7 +295,6 @@ describe('Content Check service root', function () {
     );
     sinon.assert.calledOnce(send);
     await send.lastCall.returnValue;
-    sinon.assert.notCalled(request);
     sinon.assert.calledOnceWithExactly(
       loggedError,
       { err: error },
@@ -291,21 +303,27 @@ describe('Content Check service root', function () {
   });
 
   it('returns from the event handler while the request is still unresolved', async function () {
-    const service = await initRoot();
     const { promise, reject } = Promise.withResolvers<unknown>();
-    const request = sandbox.stub(service, 'request').returns(promise);
+    const {
+      service,
+      request,
+      logging: loggingFake,
+    } = createService(sandbox.stub().returns(promise));
     const send = sandbox.spy(service, 'sendTitleChanged');
+    service.subscribeEvents();
 
     assert.doesNotThrow(() => events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE)));
     sinon.assert.calledOnce(request);
-    sinon.assert.calledOnce(loggedInfo);
-    sinon.assert.notCalled(loggedError);
+    sinon.assert.calledOnce(loggingFake.info);
+    sinon.assert.notCalled(loggingFake.error);
 
     reject(Object.assign(new Error('unavailable'), { response: { statusCode: 503 } }));
     await send.lastCall.returnValue;
     sinon.assert.calledOnceWithExactly(
-      loggedError,
+      loggingFake.error,
       `Failed to send content check webhook to "${WEBHOOK_ORIGIN}": HTTP 503`,
     );
+
+    service.unsubscribeEvents();
   });
 });

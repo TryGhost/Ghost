@@ -42,20 +42,20 @@ export type ContentCheckServiceDeps = {
 };
 
 export class ContentCheckService {
-  config: Config;
-  logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
-  request: RequestFn;
-  urlUtils: UrlUtils;
-  events: ModelEvents;
-  listener: ModelEventListener;
+  #config: Config;
+  #logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
+  #request: RequestFn;
+  #urlUtils: UrlUtils;
+  #events: ModelEvents;
+  #listener: ModelEventListener;
 
   constructor({ config, logging, request, urlUtils, events }: ContentCheckServiceDeps) {
-    this.config = config;
-    this.logging = logging;
-    this.request = request;
-    this.urlUtils = urlUtils;
-    this.events = events;
-    this.listener = this.handleTitleEdited.bind(this);
+    this.#config = config;
+    this.#logging = logging;
+    this.#request = request;
+    this.#urlUtils = urlUtils;
+    this.#events = events;
+    this.#listener = this.handleTitleEdited.bind(this);
   }
 
   handleTitleEdited(model: SettingsModel, options?: { importing?: boolean }): void {
@@ -77,7 +77,7 @@ export class ContentCheckService {
       }
 
       if (!webhookSecret || !siteId) {
-        this.logging.warn(
+        this.#logging.warn(
           'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret or siteId is missing.',
         );
         return;
@@ -92,7 +92,7 @@ export class ContentCheckService {
       const payload: SiteTitleChangedBody = {
         type: 'site.title_changed',
         siteId,
-        siteUrl: this.urlUtils.getSiteUrl(),
+        siteUrl: this.#urlUtils.getSiteUrl(),
         title,
       };
 
@@ -102,27 +102,29 @@ export class ContentCheckService {
       });
 
       const sanitizedUrl = sanitizeWebhookUrl(webhookUrl);
-      this.logging.info(`Triggering content check webhook to "${sanitizedUrl}"`);
+      this.#logging.info(`Triggering content check webhook to "${sanitizedUrl}"`);
 
       try {
-        await this.request(webhookUrl, requestOptions);
+        await this.#request(webhookUrl, requestOptions);
       } catch (error) {
         const message = describeWebhookError(error);
-        this.logging.error(`Failed to send content check webhook to "${sanitizedUrl}": ${message}`);
+        this.#logging.error(
+          `Failed to send content check webhook to "${sanitizedUrl}": ${message}`,
+        );
       }
     } catch (error) {
-      this.logging.error({ err: error }, 'Failed to prepare content check webhook');
+      this.#logging.error({ err: error }, 'Failed to prepare content check webhook');
     }
   }
 
   subscribeEvents(): void {
-    this.events
-      .removeListener('settings.title.edited', this.listener)
-      .on('settings.title.edited', this.listener);
+    this.#events
+      .removeListener('settings.title.edited', this.#listener)
+      .on('settings.title.edited', this.#listener);
   }
 
   unsubscribeEvents(): void {
-    this.events.removeListener('settings.title.edited', this.listener);
+    this.#events.removeListener('settings.title.edited', this.#listener);
   }
 
   #readContentCheckConfig(): {
@@ -130,9 +132,9 @@ export class ContentCheckService {
     webhookSecret: string | null;
     siteId: string | null;
   } {
-    const webhookUrl = this.config.get('hostSettings:contentCheck:webhookUrl');
-    const webhookSecret = this.config.get('hostSettings:contentCheck:webhookSecret');
-    const siteId = this.config.get('hostSettings:siteId');
+    const webhookUrl = this.#config.get('hostSettings:contentCheck:webhookUrl');
+    const webhookSecret = this.#config.get('hostSettings:contentCheck:webhookSecret');
+    const siteId = this.#config.get('hostSettings:siteId');
 
     return {
       webhookUrl: typeof webhookUrl === 'string' && webhookUrl.length > 0 ? webhookUrl : null,
