@@ -25,7 +25,7 @@ const everyKey = () => true;
  * `$all` becomes an `$and` of equality statements, one per value. `filter` itself is left as it
  * is, because combining `$ne` statements changes a filter in place.
  */
-function forSql(filter: ParsedFilter): ParsedFilter {
+export function forSql(filter: ParsedFilter): ParsedFilter {
   return expandAllFilters(combineNeFilters(mergeFilters(structuredClone(filter))), everyKey);
 }
 
@@ -36,7 +36,7 @@ function forSql(filter: ParsedFilter): ParsedFilter {
  */
 export function querySQL(qb: Knex.QueryBuilder, filter: ParsedFilter, tables: FilterTables): void {
   try {
-    knexify(qb, forSql(filter), { relations: tables.relations });
+    knexify(qb, filter, { relations: tables.relations });
   } catch (err) {
     throw unreadableFilter(err);
   }
