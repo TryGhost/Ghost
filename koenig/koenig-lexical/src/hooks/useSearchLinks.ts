@@ -1,6 +1,7 @@
 import EarthIcon from '../assets/icons/kg-earth.svg?react';
 import React from 'react';
 import debounce from 'lodash/debounce';
+import type {LinkSearchGroup} from '../context/KoenigComposerContext';
 
 const DEBOUNCE_MS = 100;
 const URL_QUERY_REGEX = /^http|^#|^\/|^mailto:|^tel:/;
@@ -20,20 +21,6 @@ interface ListItem {
 interface ListOption {
     label: string;
     items: ListItem[];
-}
-
-interface SearchResultItem {
-    title: string;
-    url: string;
-    Icon?: React.ComponentType;
-    metaText?: string;
-    MetaIcon?: React.ComponentType;
-    metaIconTitle?: string;
-}
-
-interface SearchResult {
-    label: string;
-    items: SearchResultItem[];
 }
 
 function urlQueryOptions(query: string): ListOption[] {
@@ -62,7 +49,7 @@ function defaultNoResultOptions(): ListOption[] {
     }];
 }
 
-function convertSearchResultsToListOptions(results: SearchResult[] | undefined, {noResultOptions, type}: {noResultOptions?: () => ListOption[]; type?: string} = {}): ListOption[] {
+function convertSearchResultsToListOptions(results: LinkSearchGroup[] | undefined, {noResultOptions, type}: {noResultOptions?: () => ListOption[]; type?: string} = {}): ListOption[] {
     if (!results || !results.length) {
         return (noResultOptions || defaultNoResultOptions)();
     }
@@ -84,7 +71,7 @@ function convertSearchResultsToListOptions(results: SearchResult[] | undefined, 
     });
 }
 
-export const useSearchLinks = (query: string, searchLinks: (term?: string) => Promise<unknown>, {noResultOptions}: {noResultOptions?: () => ListOption[]} = {}) => {
+export const useSearchLinks = (query: string, searchLinks: (term?: string) => Promise<LinkSearchGroup[] | undefined>, {noResultOptions}: {noResultOptions?: () => ListOption[]} = {}) => {
     const [defaultListOptions, setDefaultListOptions] = React.useState<ListOption[]>([]);
     const [listOptions, setListOptions] = React.useState<ListOption[]>([]);
     const [isSearching, setIsSearching] = React.useState(false);
@@ -97,7 +84,7 @@ export const useSearchLinks = (query: string, searchLinks: (term?: string) => Pr
             }
 
             setIsSearching(true);
-            const results = await searchLinks(term) as SearchResult[] | undefined;
+            const results = await searchLinks(term);
 
             // can return undefined if the search was cancelled, avoid updating
             // in that scenario because we can end up in a race condition where
@@ -125,7 +112,7 @@ export const useSearchLinks = (query: string, searchLinks: (term?: string) => Pr
             if (!query) {
                 setIsSearching(true);
             }
-            const results = await searchLinks() as SearchResult[] | undefined;
+            const results = await searchLinks();
             setDefaultListOptions(convertSearchResultsToListOptions(results, {type: 'default'}));
             if (!query) {
                 setIsSearching(false);
