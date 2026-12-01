@@ -36,6 +36,7 @@ import type { Edge, NodeChange } from '@xyflow/react';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
 import { Box, Inline } from '@tryghost/shade/primitives';
 import { RunHistory } from './run-history';
+import { SegmentVersionMenu } from '@/members/api';
 import { canvasBackground } from './canvas-background';
 import { AutomationSidebar } from './automation-sidebar';
 import type { TriggerData } from './trigger-card';
@@ -931,6 +932,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
             </ReactFlow>
           </Box>
         </Box>
+        {triggerType === 'segment_entered' && <SegmentVersionMenu />}
         {isHistoryOpen && (
           <RunHistory
             key={selectedRunId}

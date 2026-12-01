@@ -16,5 +16,6 @@ export {
 } from './shared-views';
 export { useMemberViews } from './hooks/use-member-views';
 export { LabelPicker } from './label-picker';
-export { SegmentPicker } from './segments/segment-picker';
+export { SegmentPicker } from './segments/prototype/versioned-segment-picker';
+export { SegmentVersionMenu } from './segments/prototype/segment-version-menu';
 export { useSegmentSuggestions } from './segments/segment-suggestions';

@@ -712,6 +712,44 @@ describe('New automation', () => {
     await expect.element(picker).toHaveFocus();
   });
 
+  it('switches between the prototype segment pickers', async () => {
+    fakeAutomations([]);
+    fakeMembers([member()]);
+    fakeAdminEndpoint('GET', '/segments/', { segments: [] });
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+
+    const switchTo = async (version: string) => {
+      await page.getByRole('button', { name: 'Prototype', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Segment picker', exact: true }).click();
+      await page.getByRole('option', { name: version }).click();
+      await page.getByRole('button', { name: 'Prototype', exact: true }).click();
+      await expect.element(page.getByRole('dialog', { name: 'Prototype' })).not.toBeInTheDocument();
+    };
+    const openBuilder = async () => {
+      await page
+        .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+        .click();
+      await page.getByRole('option', { name: 'New segment' }).click();
+    };
+
+    await openBuilder();
+    const v2 = page.getByRole('dialog', { name: 'Create new segment', exact: true });
+    await expect.element(v2.getByText('Who to include')).toBeVisible();
+    await v2.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V1');
+    await openBuilder();
+    const v1 = page.getByRole('dialog', { name: 'New segment', exact: true });
+    await expect.element(v1).toBeVisible();
+    await expect.element(v1.getByText('Who to include')).not.toBeInTheDocument();
+    await v1.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V2');
+    await openBuilder();
+    await expect.element(v2).toBeVisible();
+  });
+
   it('locks the segment while the automation is on', async () => {
     const vips = { id: '64b6f7b7c8f1a2b3c4d5e6f8', name: 'VIPs', filter: 'label:vip' };
     fakeMembers([]);
