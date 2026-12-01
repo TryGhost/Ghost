@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import ObjectId from 'bson-objectid';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
-import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 import { memberAvatarImage } from '../../../core/server/services/members/member-avatar';
 const models = require('../../../core/server/models');
 
@@ -70,14 +70,6 @@ describe('Comments stats API', function () {
     await insertReport(reported);
     await insertReport(reported);
     await insertReport(deleted);
-  });
-
-  beforeEach(function () {
-    mockManager.mockLabsEnabled('commentsAnalytics');
-  });
-
-  afterEach(function () {
-    mockManager.restore();
   });
 
   afterAll(async function () {
@@ -198,11 +190,6 @@ describe('Comments stats API', function () {
   for (const path of paths) {
     it(`rejects ${path} ending after tomorrow`, async function () {
       await agent.get(`${path}?date_to=9999-12-31&timezone=UTC`).expectStatus(422);
-    });
-
-    it(`hides ${path} while the labs flag is off`, async function () {
-      mockManager.mockLabsDisabled('commentsAnalytics');
-      await agent.get(`${path}${range}`).expectStatus(404);
     });
   }
 
