@@ -13,6 +13,11 @@ interface ImportMetaEnv {
 
 declare const __APP_VERSION__: string;
 
+interface PinturaEditorInstance {
+    on(event: 'process', callback: (result: {dest: Blob}) => void): void;
+    on(event: 'loaderror', callback: () => void): void;
+}
+
 interface Window {
     plausible?: {
         (eventName: string, options: {props: Record<string, unknown>}): void;
@@ -22,9 +27,7 @@ interface Window {
         capture: (eventName: string, props: Record<string, unknown>) => void;
     };
     pintura?: {
-        openDefaultEditor: (options: Record<string, unknown>) => {
-            on: (event: string, callback: (result: {dest: Blob}) => void) => void;
-        };
+        openDefaultEditor: (options: Record<string, unknown>) => PinturaEditorInstance;
     };
 }
 
