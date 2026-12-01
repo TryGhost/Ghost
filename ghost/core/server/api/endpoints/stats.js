@@ -2,7 +2,6 @@ const omit = require('lodash/omit');
 const nql = require('@tryghost/nql');
 const { getUsedKeys } = require('@tryghost/mongo-utils');
 const statsService = require('../../services/stats').default;
-const { readablePosts } = require('./utils/readable-posts');
 
 // The caller is left out of the cache key: permissions run before the cache, and these routes
 // answer the same for every caller they let through
@@ -22,20 +21,6 @@ const statsCache = {
     return adapter ? adapter.set(key, value) : undefined;
   },
 };
-
-// The batch routes only return counts for posts the caller can read, so the response can't be
-// cached per request. Cache by the list of posts instead, so two callers asking about the same
-// posts share an entry.
-async function cachedForPosts(keyData, fetchData) {
-  const key = JSON.stringify(keyData);
-  const cached = await statsCache.get(key, fetchData);
-  if (cached) {
-    return cached;
-  }
-  const result = await fetchData();
-  await statsCache.set(key, result);
-  return result;
-}
 
 // Period pages must not be mixed with cached pages from different points in time.
 const newsletterBasicCache = {
@@ -510,16 +495,24 @@ const controller = {
       method: 'read',
       finerScope: 'post:read_stats',
     },
+    cache: statsCache,
+    generateCacheKeyData(frame) {
+      return {
+        method: 'getPostsVisitorCounts',
+        data: {
+          postUuids: frame.data.postUuids,
+        },
+      };
+    },
     async query(frame) {
-      const postUuids = await readablePosts(frame, 'uuid', frame.data.postUuids);
-      return cachedForPosts({ method: 'getPostsVisitorCounts', data: { postUuids } }, async () => {
-        const visitorCounts = await statsService.service.api.getPostsVisitorCounts(postUuids);
+      const visitorCounts = await statsService.service.api.getPostsVisitorCounts(
+        frame.data.postUuids,
+      );
 
-        // Return in format expected by serializer
-        return {
-          data: [visitorCounts],
-        };
-      });
+      // Return in format expected by serializer
+      return {
+        data: [visitorCounts],
+      };
     },
   },
   postsMemberCounts: {
@@ -541,16 +534,22 @@ const controller = {
       method: 'read',
       finerScope: 'post:read_stats',
     },
+    cache: statsCache,
+    generateCacheKeyData(frame) {
+      return {
+        method: 'getPostsMemberCounts',
+        data: {
+          postIds: frame.data.postIds,
+        },
+      };
+    },
     async query(frame) {
-      const postIds = await readablePosts(frame, 'id', frame.data.postIds);
-      return cachedForPosts({ method: 'getPostsMemberCounts', data: { postIds } }, async () => {
-        const memberCounts = await statsService.service.api.getPostsMemberCounts(postIds);
+      const memberCounts = await statsService.service.api.getPostsMemberCounts(frame.data.postIds);
 
-        // Return in format expected by serializer
-        return {
-          data: [memberCounts],
-        };
-      });
+      // Return in format expected by serializer
+      return {
+        data: [memberCounts],
+      };
     },
   },
   topSourcesGrowth: {

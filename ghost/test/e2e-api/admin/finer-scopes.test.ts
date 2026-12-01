@@ -6,7 +6,6 @@ import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 import { SESSION_COOKIE_NAME } from '../../../core/server/auth/better-auth/create-auth';
 
 const models = require('../../../core/server/models');
-const statsService = require('../../../core/server/services/stats').default;
 const configUtils = require('../../utils/config-utils');
 
 // Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
@@ -147,33 +146,12 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     await reach([], await appToken(['post:read_stats']));
   });
 
-  it('gives one post’s stats only for a post the app can read', async function () {
+  it('answers 404 for the stats of a post that doesn’t exist', async function () {
     const header = await appToken(['post:read', 'post:read_stats']);
     const missing = '5ddc9141c35e7700383b2937';
     for (const path of [`stats/posts/${missing}/stats/`, `feedback/${missing}/`]) {
       await agent.get(path).header('Authorization', header).expectStatus(404);
     }
-  });
-
-  it('counts a batch only for the posts the app can read', async function () {
-    const header = await appToken(['post:read', 'post:read_stats']);
-    const post = await knex()('posts').where({ id: postId }).first('id', 'uuid');
-    const memberCounts = sinon.spy(statsService.service.api, 'getPostsMemberCounts');
-    const visitorCounts = sinon.spy(statsService.service.api, 'getPostsVisitorCounts');
-
-    await agent
-      .post('stats/posts-member-counts/')
-      .header('Authorization', header)
-      .body({ postIds: ['5ddc9141c35e7700383b2937', post.id, "x']"] })
-      .expectStatus(200);
-    await agent
-      .post('stats/posts-visitor-counts/')
-      .header('Authorization', header)
-      .body({ postUuids: ['8e3d6a0a-4b1f-4a52-9a77-1d9e0b0d0c0e', post.uuid] })
-      .expectStatus(200);
-
-    sinon.assert.calledOnceWithExactly(memberCounts, [post.id]);
-    sinon.assert.calledOnceWithExactly(visitorCounts, [post.uuid]);
   });
 
   it('refuses an app approved for post:destroy a bulk delete, but not a delete', async function () {

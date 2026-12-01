@@ -12,12 +12,9 @@ const TinybirdServiceWrapper = require('../../../../../core/server/services/tiny
 const requestExternal = require('../../../../../core/server/lib/request-external');
 // Use the same CommonJS class object the root constructs with.
 const StatsService = require('../../../../../core/server/services/stats/stats-service');
-const models = require('../../../../../core/server/models');
 
 const ROOT_PATH = require.resolve('../../../../../core/server/services/stats');
 const ENDPOINT_PATH = require.resolve('../../../../../core/server/api/endpoints/stats');
-// The routes that count a batch of posts, which answer only for the posts the caller lists
-const BATCH_COUNTS = ['postsVisitorCounts', 'postsMemberCounts'];
 const QUERY_SERVICES = ['mrr', 'members', 'subscriptions', 'referrers', 'posts', 'content'];
 
 type Root = (typeof import('../../../../../core/server/services/stats'))['default'];
@@ -222,9 +219,6 @@ describe('Stats service root', function () {
     for (const name of names) {
       if (name.startsWith('comments')) {
         assert.ok(endpoint[name].cache, `${name} uses a stats cache`);
-      } else if (BATCH_COUNTS.includes(name)) {
-        // Cached in its query instead, keyed on the posts it counts
-        assert.equal(endpoint[name].cache, undefined, name);
       } else if (name !== 'newsletterBasicStats') {
         assert.equal(endpoint[name].cache, statsCache, `${name} uses the shared stats cache`);
       }
@@ -285,55 +279,6 @@ describe('Stats service root', function () {
     adapter.get.resolves(history);
     assert.deepEqual(await api.subscriptions(), history);
     sinon.assert.calledOnce(query);
-  });
-
-  it('counts a batch only for the posts the caller lists, cached on those posts', async function () {
-    getConfig.withArgs('hostSettings:statsCache:enabled').returns(true);
-    const root = loadRoot();
-    const endpoint = loadEndpoint();
-    await root.init();
-    const adapter = root.service.cache as { get: sinon.SinonStub; set: sinon.SinonStub };
-    const entries = new Map<string, unknown>();
-    adapter.get.callsFake(async (key: string) => entries.get(key));
-    adapter.set.callsFake(async (key: string, value: unknown) => entries.set(key, value));
-    const listed = new Set(['listed']);
-    const findAll = sandbox.stub(models.Post, 'findAll').callsFake(async (options: unknown) => ({
-      models: [...listed]
-        .filter((id) => (options as { filter: string }).filter.includes(`'${id}'`))
-        .map((id) => ({ get: () => id })),
-    }));
-    const counts = sandbox
-      .stub(root.service.api, 'getPostsMemberCounts')
-      .callsFake(async (ids: unknown) =>
-        Object.fromEntries((ids as string[]).map((id) => [id, {}])),
-      );
-    const frame = (postIds: unknown[], user: string) => ({
-      data: { postIds },
-      options: { context: { user } },
-    });
-
-    assert.deepEqual(
-      await endpoint.postsMemberCounts.query(frame(['listed', 'unlisted', "x']"], 'a')),
-      { data: [{ listed: {} }] },
-    );
-    sinon.assert.calledOnceWithExactly(counts, ['listed']);
-    // The posts are found as the caller's list finds them, with the caller's context
-    assert.deepEqual(findAll.firstCall.args[0].context, { user: 'a' });
-    assert.match(
-      findAll.firstCall.args[0].filter,
-      /^id:\['listed','unlisted'\]\+type:\[post,page\]/,
-    );
-
-    // Another caller who lists the same posts shares the cached counts
-    await endpoint.postsMemberCounts.query(frame(['listed'], 'b'));
-    sinon.assert.calledOnce(counts);
-
-    // One who lists more posts gets counts of its own
-    listed.add('unlisted');
-    assert.deepEqual(await endpoint.postsMemberCounts.query(frame(['listed', 'unlisted'], 'c')), {
-      data: [{ listed: {}, unlisted: {} }],
-    });
-    sinon.assert.calledTwice(counts);
   });
 
   const commentsStatsMethods = [
