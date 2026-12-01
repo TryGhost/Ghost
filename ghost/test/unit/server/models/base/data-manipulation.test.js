@@ -196,6 +196,30 @@ describe('Data Manipulation', function () {
       assert.equal(save(DateTime.fromISO('2025-02-20T10:16:01Z')), '2025-02-20 10:16:01');
     });
 
+    // moment's format() used to write a zoned moment's local wall-clock time,
+    // which then read back shifted by its offset. The columns hold UTC.
+    it('stores the UTC instant of moment and luxon objects in other zones', function () {
+      const moment = require('moment-timezone');
+      const { DateTime } = require('luxon');
+
+      assert.equal(save(moment.parseZone('2025-02-20T12:16:01+02:00')), '2025-02-20 10:16:01');
+      assert.equal(save(moment.tz('2025-02-20 11:16:01', 'Europe/Berlin')), '2025-02-20 10:16:01');
+      assert.equal(
+        save(DateTime.fromISO('2025-02-20T12:16:01', { zone: 'Europe/Athens' })),
+        '2025-02-20 10:16:01',
+      );
+    });
+
+    it('reads back a saved zoned moment as the same instant', function () {
+      const moment = require('moment-timezone');
+      const zoned = moment.parseZone('2025-02-20T12:16:01+02:00');
+
+      const saved = save(zoned);
+      const fetched = PostModel.prototype.fixDatesWhenFetch({ created_at: saved }).created_at;
+
+      assert.equal(fetched.getTime(), zoned.valueOf());
+    });
+
     it('pads years below 1000 to four digits', function () {
       const date = new Date(Date.UTC(2000, 5, 15, 1, 2, 3));
       date.setUTCFullYear(999);
