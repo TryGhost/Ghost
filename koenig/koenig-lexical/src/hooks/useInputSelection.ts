@@ -20,8 +20,8 @@ export default function useInputSelection({value}: {value: string}) {
     const [selectionEnd, setSelectionEnd] = useState(0);
 
     function saveSelectionRange(e: SyntheticEvent<HTMLInputElement>) {
-        setSelectionStart((e.target as HTMLInputElement).selectionStart ?? 0);
-        setSelectionEnd((e.target as HTMLInputElement).selectionEnd ?? 0);
+        setSelectionStart(e.currentTarget.selectionStart ?? 0);
+        setSelectionEnd(e.currentTarget.selectionEnd ?? 0);
     }
 
     useEffect(() => {
