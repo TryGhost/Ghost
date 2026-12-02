@@ -302,6 +302,25 @@ const OUT_OF_PROCESS_FRAME_SPECS = [
 // report whether an app's frame may share.
 const CHROMIUM_ARGS = ['--enable-blink-features=WebShare'];
 
+const BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+type BrowserName = (typeof BROWSERS)[number];
+
+// Chromium by default. Behaviour that differs between engines, such as how frames are isolated,
+// can be checked with ACCEPTANCE_BROWSERS=chromium,firefox,webkit.
+function acceptanceBrowsers(value: string | undefined): BrowserName[] {
+  const names = (value ?? '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  const unknown = names.filter((name) => !(BROWSERS as readonly string[]).includes(name));
+  if (unknown.length) {
+    throw new Error(
+      `ACCEPTANCE_BROWSERS: unknown browser ${unknown.join(', ')}; use ${BROWSERS.join(', ')}`,
+    );
+  }
+  return (names.length ? [...new Set(names)] : ['chromium']) as BrowserName[];
+}
+
 export default defineConfig({
   plugins: [tailwindcss() as PluginOption, svgr(), react()],
   server: {
@@ -372,10 +391,12 @@ export default defineConfig({
         resetFakeFrameOrigins,
       },
       instances: [
-        {
-          browser: 'chromium',
+        ...acceptanceBrowsers(process.env.ACCEPTANCE_BROWSERS).map((browser) => ({
+          browser,
           exclude: [...configDefaults.exclude, ...OUT_OF_PROCESS_FRAME_SPECS],
-        },
+          // CHROMIUM_ARGS are Chromium's own
+          ...(browser === 'chromium' ? {} : { provider: playwright() }),
+        })),
         {
           browser: 'chromium',
           name: 'acceptance (chromium, frames out of process)',

@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { connect, type Socket } from 'node:net';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -24,6 +25,54 @@ const ACTIVITYPUB_ROUTES = [
 ];
 
 const SECOND_GHOST_PREFIX = '/__ghost-2__';
+
+// Admin previews site pages through Koenig's embed renderer, which must have an origin of its
+// own. In development this hostname serves it, as `security.embedPreviewUrl` says, and no other
+// page.
+export const EMBED_RENDERER_HOSTNAME = 'embed.localhost';
+const EMBED_RENDERER_DIR = path.resolve(
+  __dirname,
+  '../../koenig/koenig-lexical/public/embed-renderer',
+);
+// The hosted renderer's headers, from .github/embed-renderer/_headers
+const EMBED_RENDERER_HEADERS: Record<string, string> = {
+  'Content-Security-Policy':
+    'frame-ancestors https: http://localhost:* http://*.localhost:* http://127.0.0.1:*',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+/**
+ * Serves the embed renderer's versions, `/v<N>.html`, on its own hostname, and answers 404 for
+ * any other HTTP request to that hostname. Requests for other hostnames pass through, as do
+ * WebSocket upgrades, which don't reach middleware.
+ */
+export function embedRendererMiddleware(
+  dir = EMBED_RENDERER_DIR,
+): (req: IncomingMessage, res: ServerResponse, next: () => void) => void {
+  const serve = sirv(dir, {
+    dev: true,
+    setHeaders: (res) => {
+      for (const [name, value] of Object.entries(EMBED_RENDERER_HEADERS)) {
+        res.setHeader(name, value);
+      }
+    },
+  });
+  const notFound = (res: ServerResponse) => {
+    res.statusCode = 404;
+    res.end();
+  };
+  return (req, res, next) => {
+    const host = req.headers.host ?? '';
+    if (host !== EMBED_RENDERER_HOSTNAME && !host.startsWith(`${EMBED_RENDERER_HOSTNAME}:`)) {
+      return next();
+    }
+    if (!/^\/v\d+\.html(?:\?|$)/.test(req.url ?? '')) {
+      return notFound(res);
+    }
+    serve(req, res, () => notFound(res));
+  };
+}
 
 /**
  * Which of `pnpm dev:multi`'s two Ghosts answers a request: the one its `X-Ghost-Target`
@@ -123,6 +172,9 @@ export function ghostFrontDoorPlugin(
         }
       };
       let ready = waitForGhost();
+
+      // First, so requests for the renderer's hostname go to neither Ghost nor Vite
+      server.middlewares.use(embedRendererMiddleware());
 
       // A nodemon restart closes every connection to Ghost, so an idle one held open notices
       // the restart before the next request does. A running Ghost times it out with a 408.

@@ -128,6 +128,9 @@ services:
       # Apps under development run on the host machine, where `localhost` is not this
       # container: Ghost fetches their manifests through this alias instead
       apps__localhostAlias: host.docker.internal
+      # The gateway serves Koenig's embed renderer on this hostname, an origin of its own. A
+      # value set in the environment, even an empty one, takes its place.
+      security__embedPreviewUrl: '${security__embedPreviewUrl-http://embed.localhost:2368/}'
     # Docker Desktop and OrbStack provide host.docker.internal and forward it to the host's
     # loopback. On Linux it needs this, and it reaches the docker bridge rather than
     # loopback: an app that only listens on 127.0.0.1 (Vite's default) is not reachable
@@ -179,6 +182,8 @@ services:
       # the Caddyfile @public_app block). Replaces the per-app `vite preview`
       # sirv layer + avoids per-app bind mounts.
       - ./clients:/srv/clients:ro
+      # Koenig's embed renderer, served on embed.localhost
+      - ./koenig/koenig-lexical/public/embed-renderer:/srv/embed-renderer:ro
     depends_on:
       ghost-dev:
         condition: service_healthy

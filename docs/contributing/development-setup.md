@@ -81,6 +81,9 @@ The command starts:
   it loads change
 - Admin's dev server on `http://localhost:2368`, which serves Admin and the
   public apps and passes everything else to Ghost
+- Koenig's embed renderer on `http://embed.localhost:2368`, from the same dev
+  server: an origin of its own for the editor's embed cards and Admin's
+  previews, which Ghost's `security.embedPreviewUrl` points at
 
 Admin and its shared libraries hot-reload. Portal and the other public apps are
 built when the command starts; `pnpm dev:public` rebuilds them as you edit.
@@ -139,7 +142,8 @@ at once against the same MySQL, Redis, and Mailpit. Mailpit tags each message
 with the checkout's name.
 
 Browsers share cookies between the ports of one hostname, so the hostname keeps
-each checkout's Admin sign-in separate. Browsers resolve `.localhost` hostnames
+each checkout's Admin sign-in separate. The embed renderer is on
+`embed.localhost` at the checkout's own port. Browsers resolve `.localhost` hostnames
 to your machine without editing `/etc/hosts`. `pnpm dev` prints the URL.
 
 Password managers match sign-ins by domain, and every worktree shares
@@ -228,6 +232,7 @@ done
 | Ghost site                 | [http://localhost:2368](http://localhost:2368)                           |
 | Ghost site (gateway alias) | [http://localhost](http://localhost) with `pnpm dev:docker`              |
 | Ghost Admin                | [http://localhost:2368/ghost/](http://localhost:2368/ghost/)             |
+| Embed renderer             | `http://embed.localhost:2368`, serving only `v1.html` and `v2.html`      |
 | Mailpit                    | [http://localhost:8025](http://localhost:8025)                           |
 | Mailpit (E2E)              | [http://localhost:8026](http://localhost:8026)                           |
 | MySQL                      | `localhost:3306` using the `ghost_dev` database                          |
