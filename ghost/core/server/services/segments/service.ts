@@ -4,7 +4,7 @@ import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { RequestContext } from '../../lib/actor';
-import { uniqueViolationColumn } from '../../lib/db-errors';
+import { isForeignKeyViolation, uniqueViolationColumn } from '../../lib/db-errors';
 import { databaseNow, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
 import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
@@ -19,6 +19,7 @@ import {
   NoFreeSlugError,
   OrderOutOfDateError,
   type SegmentError,
+  SegmentInUseError,
   SegmentNotFoundError,
   SlugChangedError,
   SlugTakenError,
@@ -37,6 +38,7 @@ import {
   type SegmentSlug,
   type SegmentWithHistory,
 } from './models';
+import { isHeld } from './pending-sends';
 import { slugsForName } from './slugs';
 import type { SegmentChangeAttempt, SegmentsTracking } from './tracking';
 
@@ -419,13 +421,23 @@ export class SegmentsService {
 
   /**
    * Deletes the segment with `id`, and returns it. Fails with a NotFoundError when there's no
-   * such segment.
+   * such segment, and with a ValidationError when a post's pending send names it.
    */
   destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<Segment> {
     return this.tracking.change('delete', (attempt) =>
       ensureTransaction(executor, async (trx) => {
         const segment = (await this.lock(id, trx)) ?? notFound(attempt);
-        await trx(TABLE).where('id', segment.id).del();
+        if (await isHeld(trx, segment.id)) {
+          reject(attempt, new SegmentInUseError());
+        }
+        try {
+          await trx(TABLE).where('id', segment.id).del();
+        } catch (err) {
+          if (isForeignKeyViolation(err)) {
+            reject(attempt, new SegmentInUseError());
+          }
+          throw err;
+        }
         await this.onSegmentUpdated(trx, context, new SegmentDeleted(segment));
         return segment;
       }),

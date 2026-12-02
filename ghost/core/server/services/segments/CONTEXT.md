@@ -64,7 +64,7 @@ An id no segment has fails either read with `SegmentNotFoundError`, and a stored
 
 ## In an email
 
-A post's email recipients, which the Admin API takes as `email_segment` with `newsletter` when a post is published or scheduled and stores in `posts.email_recipient_filter`, are a members filter, so they can name segments to send to and to leave out, combined with any other condition. The email goes to the members the filter selects who subscribe to the newsletter and can be emailed. Recipients nobody is in can still be sent: the email is created and goes to nobody. Recipients that name a segment that doesn't exist are rejected when the post is published.
+A post's email recipients, which the Admin API takes as `email_segment` with `newsletter` when a post is published or scheduled and stores in `posts.email_recipient_filter`, are a members filter, so they can name segments to send to and to leave out, combined with any other condition. The email goes to the members the filter selects who subscribe to the newsletter and can be emailed. Recipients nobody is in can still be sent: the email is created and goes to nobody. Recipients that name a segment that doesn't exist are rejected when the post is scheduled or published.
 
 **Segment copy**:
 An email's own copy of a segment its recipient filter names: the slug the filter names it by, and the name and the filter the segment had when the email was created. The copies are rows of `emails_segments`, written with the email in the transaction that publishes the post, one for each segment the filter sends to or leaves out. `emails.recipient_filter` keeps the post's text, which names segments by slug. The segments service writes the copies and reads them back for whoever resolves the email's filter.
@@ -73,6 +73,22 @@ _Avoid_: Snapshot
 Once an email exists, its recipient filter is resolved with its copies and never with the segments table. Preparing its batches, retrying it after it failed, and the check and count made before a post with a failed email is published again all give the members model the email's copies to read the segments from. So renaming, editing or deleting a segment changes neither who an email that exists goes to nor the record of what it was sent to. A copy outlives its segment: deleting the segment only clears the copy's `segment_id`, and a segment added later under the same slug is not the one the email names. A slug the email has no copy of isn't found, whatever the segments table holds.
 
 The memberSegments flag decides whether a post's recipients can name a segment. The posts model checks it when a post is saved with recipients and before a new email is created, and while it is off rejects recipients that name a segment with "Emails cannot be sent to a segment yet.", as it did before emails could name segments. An email that exists is sent by its copies whether or not the flag is still on.
+
+## In use
+
+**Pending send**:
+A post's email that doesn't exist yet: the post has a newsletter and recipients and isn't published or sent, as a scheduled post is until its time comes. Publishing the post creates the email, which is when the send stops being pending.
+_Avoid_: Scheduled email, queued send
+
+**Segment in use**:
+A segment that a pending send's recipients name, to send to or to leave out. Each is held by a row of `posts_segments`, one for a post and a segment.
+_Avoid_: Referenced segment, locked segment
+
+A segment in use can't be deleted: the email, when it is created, would name a segment that no longer exists. The delete is rejected with a 422 and the code `SEGMENT_IN_USE`, and the segment can still be renamed and edited, as the email copies it as it is when the email is created. The service reads `posts_segments` before it deletes, and the table's foreign key to the segment, which doesn't cascade, rejects a delete whose read missed a post scheduled at the same time.
+
+The posts model keeps the rows, in the transaction of the save that changes them and after the post's row is written: every save that changes a post's status, newsletter or recipients makes the held segments those the recipients name while the send is pending, and none otherwise. So scheduling a post to segments holds them, and returning it to a draft, which resets its newsletter and recipients, or publishing it, which creates the email with its own copies, releases them. A save that would hold a segment that doesn't exist is rejected with a 422. The rows go with the post when it is deleted, alone, in bulk or with all content. Holding doesn't read the memberSegments flag, so a post scheduled while it was on is released the same way once it is off.
+
+Three writers of posts don't change the rows. Unscheduling or unpublishing posts in bulk changes only their status: a post unscheduled in bulk is a draft that keeps its newsletter and recipients, which it will be sent to when it is published, so it still holds its segments. A copy of a post is a draft with no newsletter, so it holds nothing, whatever recipients it was copied with. And a site import brings no pending send to a segment: a post in the file that isn't published and whose recipients name a segment is imported without its newsletter and with the recipients `all`, because a slug in the file doesn't say which of this site's segments was meant. Neither table is in a site export: `posts_segments` and `emails_segments` are backup tables, as `emails` is.
 
 ## Not this
 

@@ -464,6 +464,7 @@ class PostsService {
       'mobiledoc_revisions',
       'post_revisions',
       'posts_products',
+      'posts_segments',
     ];
     for (const table of postTablesToDelete) {
       await this.models.Post.bulkDestroy(deleteIds, table, {

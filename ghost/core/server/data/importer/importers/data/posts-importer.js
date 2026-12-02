@@ -7,6 +7,7 @@ const lexicalLib = require('../../../../lib/lexical');
 const validator = require('@tryghost/validator');
 const postsMetaSchema = require('../../../schema').tables.posts_meta;
 const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id']));
+const { filterNamesSegment } = require('../../../../services/segments/expansion');
 
 class PostsImporter extends BaseImporter {
   constructor(allDataFromFile) {
@@ -49,6 +50,15 @@ class PostsImporter extends BaseImporter {
           // @TODO: we need to set the newsletter_id to the default newsletter here to have a proper fallback for older imports
         }
         delete obj.send_email_when_published;
+      }
+
+      if (
+        !['published', 'sent'].includes(obj.status) &&
+        typeof obj.email_recipient_filter === 'string' &&
+        filterNamesSegment(obj.email_recipient_filter)
+      ) {
+        obj.email_recipient_filter = 'all';
+        obj.newsletter_id = null;
       }
     });
   }

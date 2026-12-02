@@ -21,6 +21,8 @@ const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
+const { holdSegments } = require('../services/segments/pending-sends');
+const { ensureTransaction } = require('../lib/ensure-transaction');
 const { PostsMeta } = require('./posts-meta');
 const { alias, aliasWith, callerTransform, defaultTo, enforce } = require('../lib/filters');
 
@@ -398,8 +400,10 @@ Post = ghostBookshelf.Model.extend(
      * bookshelf-relations listens on `created` + `updated`.
      * We ensure that we are catching the event after bookshelf relations.
      */
-    onSaved: function onSaved(model, options) {
+    onSaved: async function onSaved(model, options) {
       ghostBookshelf.Model.prototype.onSaved.apply(this, arguments);
+
+      await model.holdPendingSendSegments(options);
 
       if (options.method !== 'insert') {
         return;
@@ -412,6 +416,31 @@ Post = ghostBookshelf.Model.extend(
       if (['published', 'scheduled'].indexOf(status) !== -1) {
         model.emitChange(status, options);
       }
+    },
+
+    async hasPendingSend(options) {
+      if (!this.get('newsletter_id') || !['draft', 'scheduled'].includes(this.get('status'))) {
+        return false;
+      }
+      const email = await this.getLazyRelation('email', { transacting: options.transacting });
+      return !email?.id;
+    },
+
+    async holdPendingSendSegments(options) {
+      const inserted = options.method === 'insert';
+      const changed = ['status', 'newsletter_id', 'email_recipient_filter'].some(
+        (attribute) => this.get(attribute) !== this.previous(attribute),
+      );
+      if (!inserted && !changed) {
+        return;
+      }
+      const pending = await this.hasPendingSend(options);
+      if (inserted && !pending) {
+        return;
+      }
+      await ensureTransaction(options.transacting ?? ghostBookshelf.knex, (trx) =>
+        holdSegments(trx, this.id, pending ? this.get('email_recipient_filter') : undefined),
+      );
     },
 
     onUpdated: function onUpdated(model, options) {

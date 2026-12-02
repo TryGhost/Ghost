@@ -16,6 +16,7 @@ import type { Tracer } from '../../lib/tracing/tracer';
  * - `no_free_slug`: every slug minted from the new segment's name is taken.
  * - `filter_names_segment`: the filter the segment would be saved with names a segment.
  * - `order_out_of_date`: a new order doesn't name every segment exactly once.
+ * - `in_use`: a post's pending send names the segment a delete names.
  *
  * Any other error is a failure.
  */
@@ -28,7 +29,8 @@ export type SegmentRejection =
   | 'slug_unusable'
   | 'no_free_slug'
   | 'filter_names_segment'
-  | 'order_out_of_date';
+  | 'order_out_of_date'
+  | 'in_use';
 
 /** What a command that changes a segment reports. */
 export interface SegmentChangeAttempt {
