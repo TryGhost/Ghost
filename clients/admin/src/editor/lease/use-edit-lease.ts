@@ -137,6 +137,8 @@ export interface EditLeaseOptions {
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
   revert: () => boolean;
+  /** This tab created the document, so nobody else can hold it before the server first answers. */
+  createdHere?: boolean;
 }
 
 /**
@@ -166,6 +168,7 @@ export function useEditLease({
   reload,
   hasNewerVersion,
   revert,
+  createdHere = false,
 }: EditLeaseOptions): EditLease {
   const [track, setTrack] = useState<LeaseTrack>(INITIAL_TRACK);
   const dirty = isDirty();
@@ -275,7 +278,8 @@ export function useEditLease({
   }, [sync, syncing, takenAt, settled]);
 
   if (track.lease === 'pending') {
-    return { locked: true, reason: 'pending' };
+    // A new post's first save brings its lease into play mid-sentence; locking then would drop keys.
+    return createdHere && !track.answered ? { locked: false } : { locked: true, reason: 'pending' };
   }
   if (track.lease !== null && track.lease !== 'free' && !track.lease.mine) {
     return {

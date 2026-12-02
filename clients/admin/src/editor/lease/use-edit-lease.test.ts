@@ -81,7 +81,7 @@ describe('advanceLease', () => {
 });
 
 describe('useEditLease', () => {
-  const setup = (lease: LeaseStatus, dirty = false) => {
+  const setup = (lease: LeaseStatus, dirty = false, createdHere = false) => {
     const ports = {
       isDirty: vi.fn(() => dirty),
       flush: vi.fn(),
@@ -91,7 +91,7 @@ describe('useEditLease', () => {
     };
     const hook = renderHook(
       (props: { lease: LeaseStatus; active: ActivePresence[] }) =>
-        useEditLease({ ...props, currentUserId: ME, ...ports }),
+        useEditLease({ ...props, currentUserId: ME, createdHere, ...ports }),
       { initialProps: { lease, active: [] as ActivePresence[] } },
     );
     return { hook, ports };
@@ -107,6 +107,15 @@ describe('useEditLease', () => {
   it('leaves the editor alone when there is no lease, and waits while the answer is pending', () => {
     expect(setup(null).hook.result.current).toEqual({ locked: false });
     expect(setup('pending').hook.result.current).toEqual({ locked: true, reason: 'pending' });
+  });
+
+  it('leaves a document this tab created open while the first answer is pending, and only then', () => {
+    const { hook } = setup(null, true, true);
+    hook.rerender({ lease: 'pending', active: [] });
+    expect(hook.result.current).toEqual({ locked: false });
+    hook.rerender({ lease: mine, active: [] });
+    hook.rerender({ lease: 'pending', active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending' });
   });
 
   it('opens at once for the tab the first answer names, without reading again', async () => {

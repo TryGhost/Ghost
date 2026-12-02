@@ -796,6 +796,34 @@ describe('Post editor lease', () => {
     await expect.element(avatar()).not.toBeInTheDocument();
   });
 
+  it('stays editable while a post it has just created waits for its first answer', async () => {
+    const createdId = 'c'.repeat(24);
+    fakeEditorChrome();
+    fakeAdminEndpoint('POST', '/presence/leave/', () => new Response(null, { status: 204 }));
+    fakeAdminEndpoint('GET', /^\/slugs\/post\//, { slugs: [{ slug: 'untitled' }] });
+    let created = post({ id: createdId, status: 'draft', published_at: null, tags: [] });
+    const save = ({ body }: { body: unknown }) => {
+      created = { ...created, ...(body as { posts: Partial<typeof created>[] }).posts[0] };
+      return { posts: [created] };
+    };
+    fakeAdminEndpoint('POST', /^\/posts\/\?/, save);
+    fakeAdminEndpoint('PUT', new RegExp(`^/posts/${createdId}/\\?`), save);
+    fakeAdminEndpoint('GET', new RegExp(`^/posts/${createdId}/\\?`), () => ({ posts: [created] }));
+    let answer!: () => void;
+    const answered = new Promise<{ presence: object[] }>((resolve) => {
+      answer = () => resolve({ presence: [{ active: [], lease: null, serverTime: Date.now() }] });
+    });
+    const polls = fakeAdminEndpoint('POST', '/presence/', () => answered);
+
+    await renderAdminApp('/editor/post', LEASE_ON);
+    await expect.element(editorScreen.body()).toBeVisible();
+    await editorScreen.body().fill('First words');
+
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
+    expect(canvasLocked()).toBe(false);
+    answer();
+  });
+
   it('reads the lease flag once per editor open', async () => {
     fakePublishedPost();
     alex();

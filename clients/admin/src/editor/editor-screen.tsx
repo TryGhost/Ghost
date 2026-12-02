@@ -223,6 +223,7 @@ function EditorContent({
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
+    createdHere: record === undefined,
   });
   const heldUserId = editLease.locked && editLease.reason === 'held' ? editLease.userId : null;
   const [confirmationHolder, setConfirmationHolder] = useState<string | null>(null);
