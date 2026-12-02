@@ -21,15 +21,14 @@ Three rules follow from that:
    `pnpm lint:boundaries` enforces this.
 
 Contract source may import only other contracts, the third-party libraries
-the contracts use today (`zod`, `jose` and `libphonenumber-js`), and Node
-built-ins that do no I/O, such as `path` or `module`. It must not
-import from `ghost/`, `clients/`, `framework/` or `packages/`, whether by path or
-by `@tryghost/*` package name and including type-only imports, nor Ghost's `#`
-import aliases, nor Node built-ins that do I/O or read process configuration,
-such as `fs`, `net`, `http`, `child_process` or `os`. `pnpm lint:boundaries`
-enforces these rules. A new third-party library needs a reviewed entry in the
-rule in [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every
-importer of the contract loads it.
+the contracts use today (`zod`, `jose` and `libphonenumber-js`), and one Node
+built-in, `module` (as `module` or `node:module`). It must not import from
+`ghost/`, `clients/`, `framework/` or `packages/`, whether by path or by
+`@tryghost/*` package name and including type-only imports, nor Ghost's `#`
+import aliases, nor any other Node built-in. `pnpm lint:boundaries` enforces
+these rules. A new third-party library or built-in needs a reviewed entry in
+its rule in [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because
+every importer of the contract loads it and contracts also run in browsers.
 
 | Package                              | Status     | Defines                                                             |
 | ------------------------------------ | ---------- | ------------------------------------------------------------------- |

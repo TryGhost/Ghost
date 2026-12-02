@@ -541,7 +541,7 @@ module.exports = {
     // contracts/ — formats, types and validation only
     // ============================================================
     // Ghost Core may import a contract anywhere, so a contract's own imports
-    // decide what that lets in. Built-ins are left to the next rule.
+    // decide what that lets in. Node built-ins are left to the next rule.
     {
       name: 'contracts-only-contracts-and-declared-dependencies',
       comment:
@@ -558,15 +558,21 @@ module.exports = {
         ],
       },
     },
+    // Built-ins are allowed by name, not banned by name. A denylist of
+    // built-ins that do I/O leaked twice (os, then v8), and Node keeps adding
+    // built-ins. Contracts also run in browsers, where no Node built-in
+    // exists, so a new one should be reviewed before it is allowed.
     {
-      name: 'contracts-no-io-builtins',
+      name: 'contracts-only-allowed-builtins',
       comment:
-        'Contract source must not import Node built-ins that do I/O or read process configuration, such as fs, net, http or child_process. A contract holds formats, types and validation only.',
+        'Contract source may import only the Node built-ins listed here. Allowing another is a review decision: a contract holds formats, types and validation only, with no I/O or process configuration, and also runs in browsers.',
       severity: 'error',
       from: { path: '^contracts/[^/]+/src/' },
       to: {
         dependencyTypes: ['core'],
-        path: '^(node:)?(fs|net|http|https|http2|tls|dgram|dns|child_process|cluster|worker_threads|readline|repl|inspector|os|process|sqlite)(/|$)',
+        pathNot: [
+          '^(node:)?module$', // createRequire, to lazy-load phone metadata in metafield-types on Node.
+        ],
       },
     },
     // ============================================================
