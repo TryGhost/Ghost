@@ -56,5 +56,7 @@ pnpm nx run ghost:test:unit test/unit/cli/entrypoints.test.ts test/unit/boot tes
 A change here also changes how Ghost starts. Boot Ghost from source with
 `pnpm dev`. Check the compiled release by running `pnpm archive` from the
 repository root, which builds Admin, the server and its dependencies before
-packing; then install the archive with Ghost-CLI's `--archive` option, as the
+packing. It writes two tarballs to `ghost/`; install
+`ghost-<version>-npm.tgz`, the one with the `package/` prefix that Ghost-CLI
+needs, with Ghost-CLI's `--archive` option, as the
 [shipping guide](../../docs/contributing/shipping.md) describes.
