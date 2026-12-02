@@ -126,6 +126,26 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
   };
 }
 
+/**
+ * Whether an outdated tab gives the lease up; null while it is not outdated. Decided as it turns
+ * outdated, so a lease taken over on purpose stays held through answers that say nothing.
+ */
+export function releaseOutdated(
+  previous: boolean | null,
+  outdated: boolean,
+  lease: LeaseStatus,
+): boolean | null {
+  if (!outdated) {
+    return null;
+  }
+  if (typeof lease === 'object' && lease !== null && !lease.mine) {
+    return true;
+  }
+  return (
+    previous ?? !(typeof lease === 'object' && lease?.mine === true && lease.takenAt !== undefined)
+  );
+}
+
 export interface EditLeaseOptions {
   lease: LeaseStatus;
   /** The others on the document, which shows whether the previous holder has left it since a takeover. */

@@ -9,6 +9,7 @@ import {
   TAKEOVER_GRACE_MS,
   TAKEOVER_MAX_MS,
   advanceLease,
+  releaseOutdated,
   useEditLease,
 } from './use-edit-lease';
 
@@ -80,6 +81,29 @@ describe('advanceLease', () => {
     expect(advanceLease(advanceLease(INITIAL_TRACK, theirs), { ...mine })).toMatchObject({
       claims: 0,
     });
+  });
+});
+
+describe('releaseOutdated', () => {
+  const tookOver: LeaseStatus = { ...mine, takenAt: 1 };
+
+  it('lets go of a lease the tab claimed, and keeps one it took over, once outdated', () => {
+    expect(releaseOutdated(null, false, mine)).toBeNull();
+    expect(releaseOutdated(null, true, mine)).toBe(true);
+    expect(releaseOutdated(null, true, 'free')).toBe(true);
+    expect(releaseOutdated(null, true, tookOver)).toBe(false);
+  });
+
+  it('keeps a taken-over lease through answers that say nothing, until someone else holds it', () => {
+    let release = releaseOutdated(null, true, tookOver);
+    for (const lease of [null, 'pending', { ...mine }, 'free'] as LeaseStatus[]) {
+      release = releaseOutdated(release, true, lease);
+      expect(release).toBe(false);
+    }
+    release = releaseOutdated(release, true, theirs);
+    expect(release).toBe(true);
+    expect(releaseOutdated(release, true, 'free')).toBe(true);
+    expect(releaseOutdated(release, false, 'free')).toBeNull();
   });
 });
 
@@ -303,6 +327,19 @@ describe('useEditLease', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.revert).not.toHaveBeenCalled();
     expect(ports.reload).not.toHaveBeenCalled();
+    expect(ports.flush).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('saves nothing when a tab that took over onto an outdated copy loses the lease', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine, takenAt: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    hook.rerender({ lease: theirs, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.flush).not.toHaveBeenCalled();
     expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
   });
