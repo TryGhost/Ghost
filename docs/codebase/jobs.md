@@ -37,7 +37,12 @@ Current examples include:
   wrapper's own per-process fetch guard rather than queued. A tick is awaited
   as one handler run, continuation passes included. A pre-stop task signals
   each pipeline when shutdown begins, so a running fetch stops at its next
-  Mailgun batch or member-stats batch instead of holding the jobs drain.
+  Mailgun page or member-stats batch instead of holding the jobs drain. The
+  exception is the missing-events sweep's aggregation, which still runs to
+  the end and can hold the drain while it does. A replay of that sweep skips
+  aggregation when it stores nothing new, so stopping it early would leave
+  members uncounted. It is usually empty, because the latest pass has already
+  stored those events.
 
 For recurring work, copy the gift reminders job above, scheduled in
 [`gifts/jobs/index.js`](../../ghost/core/server/services/gifts/jobs/index.js).

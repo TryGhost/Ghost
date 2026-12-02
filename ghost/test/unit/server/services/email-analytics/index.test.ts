@@ -119,6 +119,14 @@ describe('email analytics service', function () {
     const wrappers = [analytics.getNewsletters(), analytics.getAutomations(), analytics.getGifts()];
 
     sinon.assert.calledThrice(registerPreStopTask);
+    assert.deepEqual(
+      registerPreStopTask.getCalls().map((call) => call.args[1]),
+      [
+        'Email analytics: newsletters (stop fetching)',
+        'Email analytics: automations (stop fetching)',
+        'Email analytics: gifts (stop fetching)',
+      ],
+    );
     for (const call of registerPreStopTask.getCalls()) {
       call.args[0]();
     }

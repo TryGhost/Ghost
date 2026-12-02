@@ -96,8 +96,8 @@ export class EmailAnalyticsServiceWrapper {
     }
   }
 
-  #stopping(): boolean {
-    if (!this.#shutdown.signal.aborted) {
+  #stopping(signal: AbortSignal): boolean {
+    if (!signal.aborted) {
       return false;
     }
     logging.info(
@@ -217,39 +217,46 @@ export class EmailAnalyticsServiceWrapper {
 
   async fetchLatestOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<number> {
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest-opened',
-      () => this.service.fetchLatestOpenedEvents({ maxEvents, signal: this.#shutdown.signal }),
+      () => this.service.fetchLatestOpenedEvents({ maxEvents, signal }),
       'latestOpened',
     );
   }
 
   async fetchLatestNonOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<number> {
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest',
-      () => this.service.fetchLatestNonOpenedEvents({ maxEvents, signal: this.#shutdown.signal }),
+      () => this.service.fetchLatestNonOpenedEvents({ maxEvents, signal }),
       'latest',
     );
   }
 
-  async fetchMissing({ maxEvents = Infinity }: { maxEvents?: number } = {}): Promise<number> {
+  async fetchMissing({
+    maxEvents = Infinity,
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     // The missing-events sweep trails the delivery pipeline by design, so it has no lag of its own
-    return this.#fetchAndLog('missing', () =>
-      this.service.fetchMissing({ maxEvents, signal: this.#shutdown.signal }),
-    );
+    return this.#fetchAndLog('missing', () => this.service.fetchMissing({ maxEvents, signal }));
   }
 
-  async fetchScheduled({ maxEvents }: { maxEvents: number }): Promise<number> {
+  async fetchScheduled({
+    maxEvents,
+    signal = this.#shutdown.signal,
+  }: {
+    maxEvents: number;
+    signal?: AbortSignal;
+  }): Promise<number> {
     if (maxEvents < 300) {
       return 0;
     }
 
-    return this.#fetchAndLog('scheduled', () =>
-      this.service.fetchScheduled({ maxEvents, signal: this.#shutdown.signal }),
-    );
+    return this.#fetchAndLog('scheduled', () => this.service.fetchScheduled({ maxEvents, signal }));
   }
 
   async startFetch(): Promise<void> {
@@ -271,7 +278,9 @@ export class EmailAnalyticsServiceWrapper {
       logging.info(`[Background Job] ${this.#jobType} skipped because a fetch is already running`);
       return;
     }
-    if (this.#stopping()) {
+    // Kept for the whole run so a re-arm can't revive a run that is stopping
+    const signal = this.#shutdown.signal;
+    if (this.#stopping(signal)) {
       return;
     }
     this.#fetching = true;
@@ -281,9 +290,9 @@ export class EmailAnalyticsServiceWrapper {
     try {
       // Prioritize opens since they are the most important (only data directly displayed to users)
       const c1 = this.#fetchOpenedEvents
-        ? await this.fetchLatestOpenedEvents({ maxEvents: 10000 })
+        ? await this.fetchLatestOpenedEvents({ maxEvents: 10000, signal })
         : 0;
-      if (this.#stopping()) {
+      if (this.#stopping(signal)) {
         return;
       }
       if (c1 >= 10000) {
@@ -292,12 +301,12 @@ export class EmailAnalyticsServiceWrapper {
 
       // Set limits on how much we fetch without checkings for opened events. During surge events (following newsletter send)
       //  we want to make sure we don't spend too much time collecting delivery data.
-      const c2 = await this.fetchLatestNonOpenedEvents({ maxEvents: 10000 - c1 });
-      if (this.#stopping()) {
+      const c2 = await this.fetchLatestNonOpenedEvents({ maxEvents: 10000 - c1, signal });
+      if (this.#stopping(signal)) {
         return;
       }
-      const c3 = await this.fetchMissing({ maxEvents: 10000 - c1 - c2 });
-      if (this.#stopping()) {
+      const c3 = await this.fetchMissing({ maxEvents: 10000 - c1 - c2, signal });
+      if (this.#stopping(signal)) {
         return;
       }
 
@@ -307,8 +316,8 @@ export class EmailAnalyticsServiceWrapper {
       }
 
       // Only backfill if we're not currently fetching a lot of events
-      const c4 = await this.fetchScheduled({ maxEvents: 10000 });
-      if (this.#stopping()) {
+      const c4 = await this.fetchScheduled({ maxEvents: 10000, signal });
+      if (this.#stopping(signal)) {
         return;
       }
       if (c4 > 0) {

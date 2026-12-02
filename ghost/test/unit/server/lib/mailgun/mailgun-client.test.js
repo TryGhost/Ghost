@@ -1517,6 +1517,81 @@ describe('MailgunClient', function () {
       });
     });
 
+    it('leaves a page that arrives after the abort for the next run', async function () {
+      setupDomainWarmingConfig(false);
+
+      const begin = 1606399300;
+      const mailgunOptions = { ...MAILGUN_OPTIONS, begin };
+      mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-next',
+        timestamps: [begin + 1, begin + 2],
+      });
+      mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-empty',
+        page: 'primary-next',
+        timestamps: [begin + 3],
+      });
+      const shutdown = new AbortController();
+      const client = new MailgunClient({ config, settings });
+      const getEvents = client.getEventsFromMailgun.bind(client);
+      sinon.stub(client, 'getEventsFromMailgun').callsFake(async (...args) => {
+        const page = await getEvents(...args);
+        // The abort lands while the second page is in flight
+        if (args[2].page) {
+          shutdown.abort();
+        }
+        return page;
+      });
+      const processed = [];
+
+      const result = await client.fetchEvents(
+        mailgunOptions,
+        (events) => {
+          processed.push(...events.map((event) => event.timestamp));
+        },
+        { signal: shutdown.signal },
+      );
+
+      assert.deepEqual(processed, [new Date((begin + 1) * 1000), new Date((begin + 2) * 1000)]);
+      assert.deepEqual(result, {
+        safeCursor: new Date((begin + 2) * 1000),
+        interrupted: true,
+      });
+    });
+
+    it('keeps the cursor at begin when the abort lands during the first page request', async function () {
+      setupDomainWarmingConfig(false);
+
+      const begin = 1606399300;
+      const mailgunOptions = { ...MAILGUN_OPTIONS, begin };
+      mockEventsPage({
+        domain: 'primary.com',
+        mailgunOptions,
+        nextPage: 'primary-next',
+        timestamps: [begin + 1],
+      });
+      const shutdown = new AbortController();
+      const client = new MailgunClient({ config, settings });
+      const getEvents = client.getEventsFromMailgun.bind(client);
+      sinon.stub(client, 'getEventsFromMailgun').callsFake(async (...args) => {
+        const page = await getEvents(...args);
+        shutdown.abort();
+        return page;
+      });
+      const batchHandler = sinon.stub();
+
+      const result = await client.fetchEvents(mailgunOptions, batchHandler, {
+        signal: shutdown.signal,
+      });
+
+      sinon.assert.notCalled(batchHandler);
+      assert.deepEqual(result, { safeCursor: new Date(begin * 1000), interrupted: true });
+    });
+
     it('keeps the cursor at begin when the signal aborts before a domain is fetched', async function () {
       setupDomainWarmingConfig(true);
 

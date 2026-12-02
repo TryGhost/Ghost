@@ -57,8 +57,15 @@ function registerShutdownTasks(ghostServer: ShutdownRegistry | undefined) {
   if (!ghostServer) {
     return;
   }
-  for (const wrapper of [newsletters, automations, gifts]) {
-    ghostServer.registerPreStopTask(() => wrapper?.onPreStop(), 'Email analytics (stop fetching)');
+  for (const [name, wrapper] of [
+    ['newsletters', newsletters],
+    ['automations', automations],
+    ['gifts', gifts],
+  ] as const) {
+    ghostServer.registerPreStopTask(
+      () => wrapper?.onPreStop(),
+      `Email analytics: ${name} (stop fetching)`,
+    );
   }
 }
 

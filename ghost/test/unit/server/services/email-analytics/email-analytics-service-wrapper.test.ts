@@ -129,9 +129,10 @@ describe('EmailAnalyticsServiceWrapper', function () {
     fetch.latest.resolves(20);
     await wrapper.startFetch();
     sinon.assert.callOrder(fetch.opened, fetch.latest, fetch.missing, fetch.scheduled);
-    sinon.assert.calledWithExactly(fetch.latest, { maxEvents: 9990 });
-    sinon.assert.calledWithExactly(fetch.missing, { maxEvents: 9970 });
-    sinon.assert.calledWithExactly(fetch.scheduled, { maxEvents: 10000 });
+    const signal = sinon.match.instanceOf(AbortSignal);
+    sinon.assert.calledWithExactly(fetch.latest, sinon.match({ maxEvents: 9990, signal }));
+    sinon.assert.calledWithExactly(fetch.missing, sinon.match({ maxEvents: 9970, signal }));
+    sinon.assert.calledWithExactly(fetch.scheduled, sinon.match({ maxEvents: 10000, signal }));
   });
 
   it('swallows ordinary fetch failures and permits the next tick', async function () {
@@ -491,6 +492,20 @@ describe('EmailAnalyticsServiceWrapper', function () {
         sinon.assert.calledOnce(fetch[pass]);
       });
     }
+
+    it('keeps a stopping run stopped when the wrapper is re-armed before it unwinds', async function () {
+      const wrapper = initWrapper('newsletters');
+      const fetch = stubFetch(wrapper);
+      fetch.opened.callsFake(async () => {
+        wrapper.onPreStop();
+        wrapper.onStart();
+        return 0;
+      });
+
+      await wrapper.startFetch();
+
+      sinon.assert.notCalled(fetch.latest);
+    });
 
     it('starts no fetch after shutdown and fetches again once re-armed', async function () {
       const wrapper = initWrapper('newsletters');
