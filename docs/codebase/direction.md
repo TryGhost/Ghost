@@ -64,10 +64,10 @@ that every migration path is settled:
   live together, it has one owning team, and other code uses it only through a
   small public surface. Shared capabilities and framework code are not
   domains. The list of domains, their layout and the rules between them are
-  not decided yet, and no domain folder exists. Until they are, place new
-  server code where the
-  [services guide](../../ghost/core/server/services/README.md) says, and do not
-  invent other new ways of splitting a feature by layer.
+  not decided yet, and no domain folder exists. Until they are, put new
+  server code in the existing locations, placing service roots as the
+  [services guide](../../ghost/core/server/services/README.md) describes, and
+  do not invent other new ways of splitting a feature by layer.
 - **Separate application and framework code:** framework code provides
   mechanisms with no knowledge of Ghost's product, such as loading
   configuration, dispatching events, running jobs or constructing a logger.
