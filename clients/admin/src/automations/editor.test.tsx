@@ -2066,6 +2066,41 @@ describe('AutomationEditor', () => {
     expect(mutateCall.edges).toHaveLength(2);
   });
 
+  it('locks the canvas and name while a save request is in flight', async () => {
+    mockUseReadAutomation.mockReturnValue({
+      data: { automations: [{ ...automationDetail, status: 'inactive' }] },
+      isLoading: false,
+      isError: false,
+    });
+    let finishSave: (() => void) | undefined;
+    mockEditMutation.mutate.mockImplementation((payload, options) => {
+      finishSave = () => options.onSuccess({ automations: [payload] });
+    });
+
+    renderEditor();
+
+    const canvas = screen.getByTestId('automation-canvas');
+    const nameField = screen.getByRole('textbox', { name: 'Automation name' });
+    expect(canvas.inert).toBe(false);
+    expect(nameField).not.toHaveAttribute('readonly');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
+    const picker = await screen.findByTestId('step-picker');
+    fireEvent.click(within(picker).getByText('Wait'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    expect(canvas.inert).toBe(true);
+    expect(canvas).toHaveAttribute('aria-busy', 'true');
+    expect(nameField).toHaveAttribute('readonly');
+
+    act(() => finishSave!());
+
+    expect(canvas.inert).toBe(false);
+    expect(canvas).not.toHaveAttribute('aria-busy');
+    expect(nameField).not.toHaveAttribute('readonly');
+  });
+
   it('saves an inactive draft with an empty email subject and body', async () => {
     mockUseReadAutomation.mockReturnValue({
       data: { automations: [{ ...automationDetail, status: 'inactive' }] },

@@ -410,6 +410,8 @@ type AutomationCanvasProps = {
   onChange: (next: AutomationDetail) => void;
   selectedRunId: string | null;
   onSelectRun: (id: string | null) => void;
+  // Blocks edits while a save or publish is in flight. Dialogs are portaled outside the canvas.
+  isLocked?: boolean;
 };
 
 const insertActionByType = {
@@ -438,8 +440,9 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   onChange,
   selectedRunId,
   onSelectRun,
+  isLocked = false,
 }) => {
-  const layoutRef = useRef<HTMLElement>(null);
+  const layoutRef = useRef<HTMLElement | null>(null);
   const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
   const handleNodesChange = useCallback((changes: NodeChange<AutomationFlowNode>[]) => {
     setNodeSizes((previous) => {
@@ -853,8 +856,14 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
 
   return (
     <Inline
-      ref={layoutRef}
+      ref={(element) => {
+        layoutRef.current = element;
+        if (element) {
+          element.inert = isLocked;
+        }
+      }}
       align="stretch"
+      aria-busy={isLocked || undefined}
       className="@container/automation relative min-h-0 flex-1 overflow-x-clip bg-background"
       data-testid="automation-canvas"
       gap="none"

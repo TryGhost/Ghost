@@ -552,6 +552,7 @@ const AutomationEditorContent: React.FC<{
       <AutomationHeader
         automation={draft}
         isLoadingAutomation={isEditorLoading}
+        isNameReadOnly={isEditRequestActive}
         isPublishButtonEnabled={isPublishButtonEnabled && !selectedRunId}
         isSaveButtonEnabled={isSaveButtonEnabled && !selectedRunId}
         isTurnOffButtonEnabled={isTurnOffButtonEnabled && !selectedRunId}
@@ -590,6 +591,7 @@ const AutomationEditorContent: React.FC<{
         initialTriggerTop={creation?.triggerTop}
         isError={isEditorError}
         isLoading={isEditorLoading}
+        isLocked={isEditRequestActive}
         savedTriggerTierIds={savedTriggerTierIds}
         selectedRunId={selectedRunId}
         selectedTriggerLabel={selectedTriggerLabel}

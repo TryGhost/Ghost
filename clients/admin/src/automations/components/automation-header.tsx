@@ -40,6 +40,7 @@ interface AutomationHeaderProps {
   onTurnOff: () => void;
   // Makes the title editable when provided
   onNameChange?: (name: string) => void;
+  isNameReadOnly?: boolean;
 }
 
 const AutomationHeader: React.FC<AutomationHeaderProps> = ({
@@ -58,6 +59,7 @@ const AutomationHeader: React.FC<AutomationHeaderProps> = ({
   onPublish,
   onTurnOff,
   onNameChange,
+  isNameReadOnly,
 }) => {
   const entering = useScreenEntrance();
   const name = automation?.name;
@@ -143,7 +145,7 @@ const AutomationHeader: React.FC<AutomationHeaderProps> = ({
         ) : (
           <>
             {onNameChange && name !== undefined ? (
-              <AutomationNameField value={name} onChange={onNameChange} />
+              <AutomationNameField readOnly={isNameReadOnly} value={name} onChange={onNameChange} />
             ) : (
               <span className="truncate text-control font-medium">{name}</span>
             )}

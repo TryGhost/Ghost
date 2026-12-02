@@ -10,9 +10,10 @@ const TITLE_TYPE = 'text-control font-medium tracking-[inherit]';
 interface AutomationNameFieldProps {
   value: string;
   onChange: (name: string) => void;
+  readOnly?: boolean;
 }
 
-const AutomationNameField: React.FC<AutomationNameFieldProps> = ({ value, onChange }) => {
+const AutomationNameField: React.FC<AutomationNameFieldProps> = ({ value, onChange, readOnly }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   // Restored on Escape, or on blur when left blank
   const original = useRef(value);
@@ -40,6 +41,7 @@ const AutomationNameField: React.FC<AutomationNameFieldProps> = ({ value, onChan
           TITLE_TYPE,
         )}
         maxLength={191}
+        readOnly={readOnly}
         size={1}
         value={value}
         onBlur={() => {
