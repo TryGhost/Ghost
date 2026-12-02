@@ -3712,8 +3712,9 @@ services:
           - test/integration/services/machine-payments/orchestration.test.js
       consumers:
         summary: >-
-          Boot initializes the root; each site app retains it in machinePaymentsService. The
-          entry markdown controller obtains that root from the app, checks isPurchasable and
+          Boot initializes the root. The entry markdown controller reaches it through the
+          frontend proxy's narrow machinePayments surface (isPurchasable, challengeOrFulfill),
+          which requires the wrapper lazily at call time; it checks isPurchasable and
           supplies render callbacks to challengeOrFulfill only on explicit .md paid/tier requests.
           It copies Fetch status/headers/body to Express; already-authorized members never receive
           their full body as an unpaid preview. HTML ghost_head uses shared eligibility directly,
@@ -3723,7 +3724,7 @@ services:
           controller units cover the authorized-member refusal with a fake root.
         sources:
           - core/boot.js
-          - core/frontend/web/site.js
+          - core/frontend/services/proxy.js
           - core/frontend/services/routing/controllers/entry/markdown.ts
           - core/frontend/services/routing/controllers/entry.ts
           - core/frontend/helpers/ghost_head.js

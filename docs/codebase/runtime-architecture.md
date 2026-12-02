@@ -82,6 +82,14 @@ settings, URL generation, and other shared capabilities. This preserves a
 boundary in the source tree, but it is an in-process boundary rather than an
 HTTP request to the Content API.
 
+Theme templates can read whatever Express passes to a view, and Express passes
+every app setting (as `settings`) and everything in `app.locals`. Themes are
+uploaded by site staff, so treat both as public: set only Express's own
+settings with `app.set()` and never put a service or other server state in
+either. A frontend service is required directly, as the RSS controller requires
+the RSS service, and a server service is reached through the proxy. Lint
+enforces this for `ghost/core`.
+
 `routes.yaml`, the active theme, and site settings affect how public URLs are
 resolved and rendered. Routing can be reloaded while Ghost is running. The
 bridge in `ghost/core/bridge.js` contains the remaining explicit
