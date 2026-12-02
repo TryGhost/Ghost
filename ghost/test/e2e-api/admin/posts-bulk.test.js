@@ -1,3 +1,4 @@
+/* global vi */
 const DomainEvents = require('@tryghost/domain-events');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
@@ -121,6 +122,24 @@ describe('Posts Bulk API', function () {
       for (const post of posts) {
         assert(post.get('featured') === true, `Expect post ${post.id} to be featured`);
       }
+
+      const recorded = await vi.waitFor(async () => {
+        const { body } = await agent
+          .get(
+            `actions/?filter=${encodeURIComponent('resource_type:post+event:edited+resource_id:null')}`,
+          )
+          .expectStatus(200);
+        const featured = body.actions.filter(
+          (action) => JSON.parse(action.context).action_name === 'featured',
+        );
+        assert.equal(featured.length, 1);
+        return featured[0];
+      });
+      assert.deepEqual(JSON.parse(recorded.context), {
+        count: amount,
+        action_name: 'featured',
+        type: 'post',
+      });
     });
 
     it('Can unfeature multiple posts', async function () {
