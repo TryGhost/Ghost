@@ -8,6 +8,7 @@ const user = () => ({
   id: 'user-1',
   name: 'Joe',
   email: 'joe@example.com',
+  a_new_column: 'value',
   visibility: 'public',
   locale: null,
   password: 'hash',
@@ -15,13 +16,13 @@ const user = () => ({
 });
 
 describe('Unit: endpoints/utils/serializers/output/utils/project-response', function () {
-  it('keeps only the fields the reader may read on each user at the root', function () {
+  it('gives staff every field of each user at the root except the hidden ones', function () {
     const response = { users: [user(), user()], meta: { pagination: { page: 1 } } };
 
     projectResponse(response, staff);
 
     for (const projected of response.users) {
-      assert.deepEqual(Object.keys(projected), ['id', 'name', 'email', 'roles']);
+      assert.deepEqual(Object.keys(projected), ['id', 'name', 'email', 'a_new_column', 'roles']);
     }
     assert.deepEqual(response.meta, { pagination: { page: 1 } });
   });

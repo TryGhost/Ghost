@@ -1,9 +1,5 @@
 import isPlainObject from 'lodash/isPlainObject';
-import {
-  readableFields,
-  type Reader,
-  type ResourceType,
-} from '../../../../../../auth/policy/read-rules';
+import { canRead, type Reader, type ResourceType } from '../../../../../../auth/policy/read-rules';
 import {
   RELATION_RESOURCE_TYPES,
   RESPONSE_RESOURCE_TYPES,
@@ -18,13 +14,10 @@ function projectResource(resource: unknown, resourceType: ResourceType, reader: 
   }
 
   const json = resource as Json;
-  const readable = readableFields(reader, resourceType);
 
-  if (readable) {
-    for (const field of Object.keys(json)) {
-      if (!readable.has(field)) {
-        delete json[field];
-      }
+  for (const field of Object.keys(json)) {
+    if (!canRead(reader, resourceType, field)) {
+      delete json[field];
     }
   }
 

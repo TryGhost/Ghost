@@ -1,49 +1,54 @@
 import assert from 'node:assert/strict';
-import { READ_RULES, readableFields } from '../../../../../core/server/auth/policy/read-rules';
+import { READ_RULES, canRead } from '../../../../../core/server/auth/policy/read-rules';
 import schema from '../../../../../core/server/data/schema/schema';
 
+const staff = { contentApi: false };
+const content = { contentApi: true };
+
 describe('Read rules', function () {
-  describe('readableFields', function () {
-    it('gives the Content API its own list', function () {
-      const fields = readableFields({ contentApi: true }, 'user');
+  describe('canRead', function () {
+    it('lets staff read every user field except the hidden ones', function () {
+      assert.equal(canRead(staff, 'user', 'email'), true);
+      assert.equal(canRead(staff, 'user', 'a_new_column'), true);
 
-      assert.deepEqual([...(fields ?? [])], READ_RULES.user.content);
-      assert.equal(fields?.has('email'), false);
+      for (const field of READ_RULES.user.hidden) {
+        assert.equal(canRead(staff, 'user', field), false, field);
+      }
     });
 
-    it('gives the Admin API the staff list', function () {
-      const fields = readableFields({ contentApi: false }, 'user');
+    it('lets the Content API read only the user fields on its list', function () {
+      for (const field of READ_RULES.user.content) {
+        assert.equal(canRead(content, 'user', field), true, field);
+      }
 
-      assert.deepEqual([...(fields ?? [])], READ_RULES.user.staff);
-      assert.equal(fields?.has('email'), true);
+      assert.equal(canRead(content, 'user', 'email'), false);
+      assert.equal(canRead(content, 'user', 'a_new_column'), false);
     });
 
-    it('has no answer for a type without a rule', function () {
-      assert.equal(readableFields({ contentApi: false }, 'post'), undefined);
+    it('lets every caller read every field of a type without a rule', function () {
+      assert.equal(canRead(content, 'post', 'visibility'), true);
       // @ts-expect-error 'toString' is not a resource type
-      assert.equal(readableFields({ contentApi: true }, 'toString'), undefined);
+      assert.equal(canRead(content, 'toString', 'visibility'), true);
     });
   });
 
   describe('user rule', function () {
-    const { withheld, content, staff } = READ_RULES.user;
-    const classified = new Set<string>([...withheld, ...content, ...staff]);
+    const columns = new Set(Object.keys(schema.users));
 
-    it('classifies every column of the users table', function () {
-      const unclassified = Object.keys(schema.users).filter((column) => !classified.has(column));
-
+    it('hides only columns of the users table', function () {
       assert.deepEqual(
-        unclassified,
+        READ_RULES.user.hidden.filter((field) => !columns.has(field)),
         [],
-        'Add each new users column to a list in READ_RULES.user, or to `withheld`',
       );
     });
 
-    it('lets no caller read a withheld column', function () {
-      const readable = new Set<string>([...content, ...staff]);
+    it('lists only columns of the users table and keys the serialisers add', function () {
+      const serialisedKeys = new Set(['url', 'count']);
 
       assert.deepEqual(
-        withheld.filter((column) => readable.has(column)),
+        READ_RULES.user.content.filter(
+          (field) => !columns.has(field) && !serialisedKeys.has(field),
+        ),
         [],
       );
     });

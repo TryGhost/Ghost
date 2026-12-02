@@ -242,8 +242,9 @@ _Avoid_: row-level security, guard
 
 **Read rule**:
 The fields of one resource type that each kind of caller may read in a
-response. It depends on the caller and the resource type, never on the
-resource.
+response: fields hidden from every caller, and an allowlist for each restricted
+caller. Staff read every field except the hidden ones. It depends on the caller
+and the resource type, never on the resource.
 _Avoid_: field permissions, serializer whitelist
 
 **Projection**:
