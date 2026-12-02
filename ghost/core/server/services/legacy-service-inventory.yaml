@@ -5890,7 +5890,7 @@ services:
           - test/unit/api/endpoints/search-index-public.test.js
           - test/e2e-api/admin/search-index.test.js
           - test/e2e-api/content/search-index.test.js
-          - test/e2e-api/admin/posts.test.js
+          - test/e2e-api/admin/posts.test.ts
           - test/e2e-api/admin/posts-bulk.test.js
           - test/integration/services/email-service/batch-sending.test.js
           - test/integration/services/email-service/atomic-publish.test.ts
@@ -5985,7 +5985,7 @@ services:
           - core/server/api/endpoints/exports.js
         tests:
           - test/unit/server/services/posts/posts-exporter.test.js
-          - test/e2e-api/admin/posts.test.js
+          - test/e2e-api/admin/posts.test.ts
       failures:
         summary: >-
           editPost awaits preflight, then saves the post and any new newsletter email in one
