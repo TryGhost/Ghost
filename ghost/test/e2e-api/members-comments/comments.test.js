@@ -28,6 +28,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const TestAgent = require('../../utils/agents/test-agent');
 const membersService = require('../../../core/server/services/members');
 const privateSiteAccess = require('../../../core/shared/private-site-access');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 let membersAgent, membersAgent2, postId, postAuthorEmail, postTitle;
 let emailMockReceiver;
@@ -2064,7 +2065,7 @@ describe('Comments API', function () {
 
         // Check report
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 
@@ -2092,7 +2093,7 @@ describe('Comments API', function () {
 
         // Check report should be the same (no extra created)
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 

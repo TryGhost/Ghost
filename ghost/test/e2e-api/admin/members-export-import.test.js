@@ -8,6 +8,7 @@ const localUtils = require('./utils');
 const config = require('../../../core/shared/config');
 const models = require('../../../core/server/models');
 const { mockManager } = require('../../utils/e2e-framework');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 // A member exported to CSV should re-import cleanly: the export's CSV is a valid
 // import, and re-feeding it must not lose or corrupt the members. The fixture spans
@@ -185,7 +186,8 @@ describe('Members export -> import round-trip', function () {
       yearly_price: 5000,
     });
     tier = (await models.Product.findAll()).models.find((p) => p.get('slug') === 'round-trip-tier');
-    newsletter = (await models.Newsletter.findAll({ filter: 'status:active' })).models[0];
+    newsletter = (await models.Newsletter.findAll({ filter: parseCondition('status:active') }))
+      .models[0];
 
     await models.Label.add({ name: 'Round-Trip Base' });
     await models.Label.add({ name: 'Round-Trip Custom' });

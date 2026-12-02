@@ -56,6 +56,7 @@ const {
   setupEmailVerificationUtils,
   restoreEmailVerificationUtils,
 } = require('../../utils/email-verification-utils');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 async function assertMemberEvents({ eventType, memberId, asserts }) {
   const events = await models[eventType].where('member_id', memberId).fetchAll();
@@ -82,7 +83,7 @@ async function getOtherPaidProduct() {
 }
 
 async function getNewsletters() {
-  return (await models.Newsletter.findAll({ filter: 'status:active' })).models;
+  return (await models.Newsletter.findAll({ filter: parseCondition('status:active') })).models;
 }
 
 async function createMember(data) {
