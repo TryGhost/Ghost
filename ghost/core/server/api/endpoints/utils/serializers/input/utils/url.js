@@ -136,8 +136,10 @@ const forceUrlRelations = (frame, routerType) => {
   // rows back to their parent by the same key — so a `?fields=` list that
   // omits it serializes /404/ and leaves the relations above unattached,
   // silently and without a key on the model at all. A read looked up by id
-  // is covered by the carried-fields rule above.
-  forceUrlColumns(frame, routerType, ['id']);
+  // is covered by the carried-fields rule above. An unpublished post's URL
+  // is its preview page, or its email page when it is email-only, and both
+  // are addressed by `uuid`.
+  forceUrlColumns(frame, routerType, ['id', 'uuid', 'email_only']);
 };
 
 // Options-object variant of forceUrlColumns for endpoints that build
