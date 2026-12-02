@@ -387,6 +387,27 @@ it('keeps framework code independent of the application, and Support independent
   assert.equal(clean.status, 0, clean.stderr);
 });
 
+it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': "import '../core/shared/config.ts'; export type Options = {};",
+    'ghost/core/server/lib/runtime.js': "require('../../../bootstrap/index.ts');",
+    'ghost/core/shared/typed.ts': "import type { Options } from '../../bootstrap/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
+      'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
+  rmSync(path.join(f.root, 'ghost/core/shared/typed.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
 it('resolves #support/* from a service to the Support source the allowlist names', (t) => {
   const support = 'framework/support';
   const f = fixture(t, {

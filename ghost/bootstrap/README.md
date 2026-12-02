@@ -35,7 +35,10 @@ boot and service roots remain the supported path.
 - Generic mechanisms that do not know about Ghost belong in
   [`framework/`](../../framework/README.md).
 - Product behavior belongs in services under `core/server/services/`, which
-  receive what bootstrap composes rather than importing it.
+  receive what bootstrap composes rather than importing it. Bootstrap composes
+  Core and never the reverse: the `core-not-bootstrap` rule in
+  `pnpm lint:boundaries` rejects any import of `ghost/bootstrap/` from
+  `ghost/core/`, type-only imports included.
 - Bootstrap is not a second service lifecycle. It adds no container, provider
   registry, generic application API or site context.
 
