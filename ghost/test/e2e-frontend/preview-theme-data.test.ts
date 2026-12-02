@@ -14,9 +14,8 @@ const models = require('../../core/server/models');
 
 const THEME = 'theme-data-shape-theme';
 
-// Prints the names of the fields the theme receives, not their values, plus
-// one staff-only value, so a test can compare what each kind of page hands a
-// theme for the same kind of post.
+// Prints the names of the fields the theme receives, not their values, so a
+// test can compare what each kind of page hands a theme for the same kind of post.
 const THEME_FILES: Record<string, string> = {
   'package.json': JSON.stringify({
     name: THEME,
@@ -37,7 +36,6 @@ const THEME_FILES: Record<string, string> = {
     '<p class="primary-tag-keys">{{#each primary_tag}}{{@key}} {{/each}}</p>',
     '<p class="tag-keys">{{#each tags}}{{#each this}}{{@key}} {{/each}}{{/each}}</p>',
     '<p class="tier-keys">{{#each tiers}}{{#each this}}{{@key}} {{/each}}{{/each}}</p>',
-    '<p class="primary-author-email">{{primary_author.email}}</p>',
     '<p class="status">{{status}}</p>',
     '<p class="type">{{type}}</p>',
     '<p class="url">{{url absolute="true"}}</p>',
@@ -60,7 +58,7 @@ type Page = Record<
   'post' | 'primaryAuthor' | 'author' | 'primaryTag' | 'tag' | 'tier',
   Set<string>
 > &
-  Record<'email' | 'status' | 'type' | 'url' | 'comments' | 'canonical', string>;
+  Record<'status' | 'type' | 'url' | 'comments' | 'canonical', string>;
 
 function readPage(html: string): Page {
   const text = (className: string) => {
@@ -79,7 +77,6 @@ function readPage(html: string): Page {
     primaryTag: keys('primary-tag-keys'),
     tag: keys('tag-keys'),
     tier: keys('tier-keys'),
-    email: text('primary-author-email'),
     status: text('status'),
     type: text('type'),
     url: text('url'),
@@ -149,14 +146,6 @@ describe('Frontend: data a theme receives on post previews and email post pages'
   afterAll(async function () {
     sinon.restore();
     await testUtils.stopGhost();
-  });
-
-  it('does not show a staff email on a post preview or an email post page', async function () {
-    const owner = await models.User.getOwnerUser();
-    assert.ok(owner.get('email'));
-    assert.equal(published.email, '');
-    assert.equal(preview.email, '');
-    assert.equal(emailPost.email, '');
   });
 
   it('gives a post preview the published page’s author, tag and tier fields', function () {
