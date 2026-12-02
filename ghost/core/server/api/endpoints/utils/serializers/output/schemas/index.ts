@@ -4,7 +4,7 @@ import type { Reader } from './reader';
 import { userSchema } from './users';
 
 export type { Reader } from './reader';
-export { UserAccount, UserProfile, userSchema } from './users';
+export { AdminUser, PublicUser, userSchema } from './users';
 
 /**
  * Any API response as the reader receives it. Responses hold their resources under a root key

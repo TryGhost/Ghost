@@ -18,8 +18,8 @@ const Role = z.strictObject({
   permissions: z.array(Permission).optional(),
 });
 
-/** A staff user as the Content API returns them: their public author profile. */
-export const UserProfile = z.strictObject({
+/** A staff user as the Content API returns them. */
+export const PublicUser = z.strictObject({
   id: z.string(),
   name: z.string(),
   slug: z.string(),
@@ -43,8 +43,8 @@ export const UserProfile = z.strictObject({
   count: z.strictObject({ posts: z.number().int() }).optional(),
 });
 
-/** A staff user as the Admin API returns them: their profile and their account. */
-export const UserAccount = UserProfile.extend({
+/** A staff user as the Admin API returns them. */
+export const AdminUser = PublicUser.extend({
   email: z.string(),
   status: z.string(),
   accessibility: nullableString,
@@ -67,5 +67,5 @@ export const UserAccount = UserProfile.extend({
 
 /** A staff user as the reader receives them. */
 export function userSchema(reader: Reader) {
-  return reader.api === 'content' ? UserProfile : UserAccount;
+  return reader.api === 'content' ? PublicUser : AdminUser;
 }

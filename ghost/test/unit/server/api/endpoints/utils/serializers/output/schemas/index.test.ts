@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  UserAccount,
-  UserProfile,
+  AdminUser,
+  PublicUser,
   responseSchema,
   userSchema,
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
@@ -23,16 +23,16 @@ const user = () => ({
 
 describe('Unit: endpoints/utils/serializers/output/schemas', function () {
   describe('userSchema', function () {
-    it('gives the Content API the user profile and the Admin API the user account', function () {
-      assert.equal(userSchema(content), UserProfile);
-      assert.equal(userSchema(admin), UserAccount);
+    it('gives the Content API the public user and the Admin API the admin user', function () {
+      assert.equal(userSchema(content), PublicUser);
+      assert.equal(userSchema(admin), AdminUser);
     });
 
-    it('declares the profile within the account', function () {
-      const account = Object.keys(UserAccount.shape);
+    it('declares every public user field on the admin user', function () {
+      const adminFields = Object.keys(AdminUser.shape);
 
       assert.deepEqual(
-        Object.keys(UserProfile.shape).filter((field) => !account.includes(field)),
+        Object.keys(PublicUser.shape).filter((field) => !adminFields.includes(field)),
         [],
       );
     });
@@ -42,7 +42,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
       const serialisedKeys = new Set(['url', 'count', 'roles', 'permissions']);
 
       assert.deepEqual(
-        Object.keys(UserAccount.shape).filter(
+        Object.keys(AdminUser.shape).filter(
           (field) => !columns.has(field) && !serialisedKeys.has(field),
         ),
         [],
@@ -51,7 +51,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
 
     it('declares no password, visibility or locale', function () {
       for (const field of ['password', 'visibility', 'locale']) {
-        assert.equal(Object.hasOwn(UserAccount.shape, field), false, field);
+        assert.equal(Object.hasOwn(AdminUser.shape, field), false, field);
       }
     });
   });

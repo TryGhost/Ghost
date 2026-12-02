@@ -10,9 +10,9 @@ response.
 
 A reader is who a response is for: a Content API caller or an Admin API caller.
 Each resource has a function that takes the reader and returns the schema of
-that resource as the reader receives it. `userSchema` returns `UserProfile` for
-the Content API and `UserAccount`, the profile with the account fields, for the
-Admin API.
+that resource as the reader receives it. `userSchema` returns `PublicUser` for
+the Content API and `AdminUser` for the Admin API. `AdminUser` extends
+`PublicUser`, so a public field is written once.
 
 ## How a response is stripped
 
@@ -31,8 +31,8 @@ get a full schema.
 
 ## Adding a field
 
-To return a new user field, add it with its type to `UserProfile` if the
-Content API returns it, or to `UserAccount` if only the Admin API does. Any user
+To return a new user field, add it with its type to `PublicUser` if the
+Content API returns it, or to `AdminUser` if only the Admin API does. Any user
 field missing from both is removed from every response. A user's `password`,
 `visibility` and `locale` are in neither.
 
