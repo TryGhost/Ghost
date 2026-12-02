@@ -64,9 +64,9 @@ const LABEL_ADDED_OPTION = [
 
 const SEGMENT_ENTERED_OPTION = [
   'segment_entered',
-  LucideIcon.Users,
-  'Segment entered',
-  'When a member enters a segment',
+  LucideIcon.ChartPie,
+  'Member entered segment',
+  'When a member starts matching a segment',
 ] as const;
 
 const TriggerPicker: React.FC<{
