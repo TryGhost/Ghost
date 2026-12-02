@@ -50,7 +50,7 @@ describe('update-check scheduling', function () {
   });
 
   it('also dispatches a one-off boot run when updateCheck:forceUpdate is set', async function () {
-    sinon.stub(config, 'get').withArgs('updateCheck:forceUpdate').returns(true);
+    sinon.stub(config, 'get').callThrough().withArgs('updateCheck:forceUpdate').returns(true);
 
     await updateCheck.scheduleJobs(jobsService);
 
@@ -65,7 +65,7 @@ describe('update-check scheduling', function () {
   });
 
   it('schedules nothing when updateCheck:enabled is false, even with forceUpdate', async function () {
-    const get = sinon.stub(config, 'get');
+    const get = sinon.stub(config, 'get').callThrough();
     get.withArgs('updateCheck:enabled').returns(false);
     get.withArgs('updateCheck:forceUpdate').returns(true);
 
@@ -82,7 +82,7 @@ describe('update-check scheduling', function () {
   });
 
   it('does not run a check when updateCheck:enabled is false, even with forceUpdate', async function () {
-    sinon.stub(config, 'get').withArgs('updateCheck:enabled').returns(false);
+    sinon.stub(config, 'get').callThrough().withArgs('updateCheck:enabled').returns(false);
     const check = sinon.stub(UpdateCheckService.prototype, 'check').resolves();
 
     // A job scheduled before the setting changed (or replayed after a restart)

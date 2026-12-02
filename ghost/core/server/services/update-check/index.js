@@ -72,7 +72,7 @@ module.exports = async ({
   await updateChecker.check();
 };
 
-const isEnabled = () => config.get('updateCheck:enabled') !== false;
+const isEnabled = () => config.get('updateCheck:enabled');
 
 const scheduleRecurringJob = async (jobsService) => {
   // use a random seconds/minutes/hours value to avoid spikes to the update service API

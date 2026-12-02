@@ -148,5 +148,10 @@
         "fixtures": "core/server/data/schema/fixtures/fixtures",
         "defaultSettings": "core/server/data/schema/default-settings/default-settings",
         "assetSrc": "core/frontend/src"
+    },
+    "updateCheck": {
+        "enabled": true,
+        "url": "https://updates.ghost.org",
+        "forceUpdate": false
     }
 }
