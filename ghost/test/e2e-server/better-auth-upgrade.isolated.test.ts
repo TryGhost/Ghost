@@ -40,15 +40,6 @@ const GRADUATION =
 type Engine = 'legacy' | 'better-auth';
 type BootOptions = { deviceVerification?: boolean; smtpPort?: number };
 
-async function freePort(): Promise<number> {
-  const server = net.createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as net.AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
-
 /**
  * Boots Ghost in its own process on the test database: the engine is chosen
  * once at module load, so switching it takes a restart, as on a real site
@@ -305,7 +296,10 @@ describe.skipIf(isSQLite)('Upgrading auth:engine from legacy to better-auth', fu
       ),
     );
     contentPath = configUtils.config.get('paths:contentPath');
-    port = await freePort();
+    // This fork's reserved port, which nothing else in the run binds. A port the
+    // OS hands out would be free again until Ghost binds it, and another fork's
+    // supertest server could take it and answer the boot check in Ghost's place
+    port = Number(configUtils.config.get('server:port'));
     await jobsService.shutdown();
   }, BOOT_TIMEOUT_MS);
 
