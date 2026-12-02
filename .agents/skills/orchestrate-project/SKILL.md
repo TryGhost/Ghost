@@ -55,7 +55,9 @@ Start one separate worker session per issue. Give it:
 - an instruction to take the PR until it meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified),
   then report back to this session, or report back sooner when it is blocked,
-  with the reason.
+  with the reason;
+- an instruction to stay open after reporting back: you archive it, not the
+  worker itself.
 
 Work that changes database migrations, hosting-specific behaviour or payments
 can be delegated like any other issue, but the worker must say so at the top of
@@ -66,7 +68,9 @@ has reached.
 ## 4. Check results
 
 When a worker reports back, treat its report as a claim to check, not as
-evidence. Confirm each item yourself on GitHub and in the issue:
+evidence. If the worker is blocked before opening a PR, comment on the Linear
+issue with the blocker and the worker session link, and ask your director to
+decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
 
 - Confirm the PR meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified).
@@ -79,6 +83,11 @@ evidence. Confirm each item yourself on GitHub and in the issue:
 - Comment on the Linear issue with a short summary, the PR link and the worker
   session link.
 - Report what still needs a decision from your director.
+
+Whether or not a PR exists, archive the worker session when its PR merges or
+its issue is closed or abandoned. Keep it open until then: send follow-ups such
+as rebases, review fixes and your director's decisions to the worker that
+already has the context.
 
 ## 5. Improve the guidance
 
