@@ -2,7 +2,7 @@ const ghostBookshelf = require('./base');
 const ObjectID = require('bson-objectid').default;
 const crypto = require('crypto');
 const urlUtils = require('../../shared/url-utils').default;
-const { callerTransform, enforce } = require('../lib/filters');
+const { builder: f, callerTransform, enforce } = require('../lib/filters');
 
 const Newsletter = ghostBookshelf.Model.extend(
   {
@@ -128,7 +128,7 @@ const Newsletter = ghostBookshelf.Model.extend(
   {
     filterTransforms: [
       callerTransform,
-      enforce(({ context }) => (context?.public ? { status: 'active' } : undefined)),
+      enforce(({ context }) => (context?.public ? f.eq('status', 'active') : undefined)),
     ],
 
     /**

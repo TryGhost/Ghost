@@ -1,5 +1,6 @@
 import { expandFilters, mergeFilters } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
+import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
 import { type ParsedFilter, parseFilter } from './parse';
 
@@ -37,20 +38,20 @@ export function aliasWith({ key, replacement, condition }: KeyWithCondition): Tr
   return (filter) => expandFilters(expandAllFilters(filter, expandsKey), expansions);
 }
 
-type Condition = ParsedFilter | ((context: FilterContext) => ParsedFilter | undefined);
+type ConditionFor = Condition | ((context: FilterContext) => Condition | undefined);
 
-function conditionFor(condition: Condition, context: FilterContext): ParsedFilter | undefined {
-  return typeof condition === 'function' ? condition(context) : condition;
+function conditionFor(condition: ConditionFor, context: FilterContext): ParsedFilter | undefined {
+  return (condition instanceof Condition ? condition : condition(context))?.node;
 }
 
-export function enforce(condition: Condition): Transform {
+export function enforce(condition: ConditionFor): Transform {
   return (filter, context) => {
     const enforced = conditionFor(condition, context);
     return enforced ? mergeFilters(enforced, filter) : filter;
   };
 }
 
-export function defaultTo(condition: Condition): Transform {
+export function defaultTo(condition: ConditionFor): Transform {
   return (filter, context) => {
     const fallback = conditionFor(condition, context);
     return fallback ? mergeFilters(filter, fallback) : filter;

@@ -29,7 +29,7 @@ describe('Unit: lib/filters', function () {
   it('adds the default filter when there is no filter text', async function () {
     const db = knex({ client: 'mysql2' });
     try {
-      const filter = await Filter.resolve(undefined, [defaultTo({ deleted: false })], {});
+      const filter = await Filter.resolve(undefined, [defaultTo(f.eq('deleted', false))], {});
       const qb = db('mentions');
       filter.querySQL(qb, { relations: {} });
       const { sql, bindings } = qb.toSQL();
