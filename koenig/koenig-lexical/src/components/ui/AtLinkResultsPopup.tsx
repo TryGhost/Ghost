@@ -16,7 +16,6 @@ interface AtLinkResultItem {
     MetaIcon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
     metaText?: string;
     metaIconTitle?: string;
-    [key: string]: unknown;
 }
 
 interface AtLinkResultsPopupProps {
