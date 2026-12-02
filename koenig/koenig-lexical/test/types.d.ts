@@ -1,10 +1,17 @@
+// the range selection the e2e tests wait on; null when nothing is selected
+interface KoenigTestSelection {
+    anchor: {offset: number};
+    focus: {offset: number};
+    isCollapsed(): boolean;
+}
+
 interface KoenigTestEditor {
     blur(): void;
     focus(): void;
     isEditable(): boolean;
     setEditable(editable: boolean): void;
     setEditorState(state: unknown): void;
-    getEditorState(): {toJSON(): unknown};
+    getEditorState(): {toJSON(): unknown; _selection: KoenigTestSelection | null};
     parseEditorState(state: unknown): unknown;
     update(fn: () => void): void;
     dispatchCommand(command: unknown, payload: unknown): void;
