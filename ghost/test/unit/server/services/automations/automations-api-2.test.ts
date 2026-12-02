@@ -101,6 +101,189 @@ describe('automations API', function () {
 
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
+  alphabeticalDescribe('fetchAndLockSteps', function () {
+    it('handles a completely empty queue', async function () {
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => [],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(100), {
+        steps: [],
+        nextStepReadyAt: null,
+      });
+    });
+
+    it('handles a queue with nothing ready yet', async function () {
+      const nextStepReadyAt = new Date();
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => [],
+        findNextPendingReadyAt: () => nextStepReadyAt,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(100), {
+        steps: [],
+        nextStepReadyAt,
+      });
+    });
+
+    it('passes appropriate arguments when finding ready steps', async function () {
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: (_trx, options) => {
+          assert.equal(options.limit, 100);
+          assert(options.now instanceof Date);
+          assert(options.staleLockCutoff < options.now);
+          return [];
+        },
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      await api.fetchAndLockSteps(100);
+    });
+
+    it('handles a total failure to lock any steps', async function () {
+      const nextStepReadyAt = new Date();
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => ['first', 'second'],
+        lockReadySteps: noop,
+        loadLockedSteps: () => [],
+        getTriggerRulesForAutomations: () => [],
+        findNextPendingReadyAt: () => nextStepReadyAt,
+      });
+      const api = createApi({ repository });
+
+      assert.deepEqual(await api.fetchAndLockSteps(2), { steps: [], nextStepReadyAt });
+    });
+
+    it('handles locking only some of the candidate steps', async function () {
+      const rule = {
+        id: 'rule',
+        automation_id: 'a',
+        created_at: new Date(),
+        trigger_type: 'free_signup',
+        scope: null,
+        product_id: null,
+        direction: null,
+        label_id: null,
+      } as const;
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: () => ['1', '2', '3', '4'],
+        lockReadySteps: noop,
+        loadLockedSteps: (_trx, ids, locked_by) =>
+          ids
+            .filter((id) => id !== '4')
+            .map((id) => ({
+              id,
+              locked_by,
+              automation_id: id === '2' ? 'b' : 'a',
+              automation_status: 'active' as const,
+              automation_run_id: 'run',
+              member_id: null,
+              member_email: 'member@example.com',
+              action_id: 'action',
+              automation_action_revision_id: 'revision',
+              ready_at: new Date(),
+              priority: 10,
+              step_attempts: 1,
+              type: 'wait' as const,
+              wait_hours: 1,
+            })),
+        getTriggerRulesForAutomations: () => [rule],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      const { steps, nextStepReadyAt } = await api.fetchAndLockSteps(4);
+      assert.deepEqual(
+        {
+          claimed: steps.map((step) => ({ id: step.id, rules: step.automation_trigger_rules })),
+          nextStepReadyAt,
+        },
+        {
+          claimed: [
+            { id: '1', rules: [rule] },
+            { id: '2', rules: [] },
+            { id: '3', rules: [rule] },
+          ],
+          nextStepReadyAt: null,
+        },
+      );
+    });
+
+    it('uses the same time and stale lock cutoff for selection and locking', async function () {
+      let selection: Parameters<Repository['findReadyStepIds']>[1] | undefined;
+      let lock: Parameters<Repository['lockReadySteps']>[1] | undefined;
+      const repository = createTestAutomationsRepository2({
+        findReadyStepIds: (_trx, options) => {
+          selection = options;
+          return ['first'];
+        },
+        lockReadySteps: (_trx, options) => {
+          lock = options;
+        },
+        loadLockedSteps: () => [],
+        getTriggerRulesForAutomations: () => [],
+        findNextPendingReadyAt: () => null,
+      });
+      const api = createApi({ repository });
+
+      await api.fetchAndLockSteps(1);
+      assert.ok(selection);
+      assert.ok(lock);
+      assert.equal(lock.now, selection.now);
+      assert.equal(lock.staleLockCutoff, selection.staleLockCutoff);
+    });
+
+    it.each([null, new Date('2030-01-01T00:00:00Z')])(
+      'locks every candidate with next pending time %s',
+      async function (pendingAt) {
+        const candidateIds = ['first', 'second'];
+        const readyAt = new Date('2026-01-01T00:00:00Z');
+        let lockId: string;
+        const repository = createTestAutomationsRepository2({
+          findReadyStepIds: () => candidateIds,
+          lockReadySteps: (_trx, options) => {
+            assert.deepEqual(options.candidateIds, candidateIds);
+            assert.ok(options.lockId);
+            ({ lockId } = options);
+          },
+          loadLockedSteps: (_trx, ids, owner) => {
+            assert.deepEqual(ids, candidateIds);
+            assert.equal(owner, lockId);
+            return ids.map((id) => ({
+              id,
+              locked_by: owner,
+              automation_id: 'automation',
+              automation_status: 'active' as const,
+              automation_run_id: 'run',
+              member_id: null,
+              member_email: 'member@example.com',
+              action_id: 'action',
+              automation_action_revision_id: 'revision',
+              ready_at: readyAt,
+              priority: 10,
+              step_attempts: 1,
+              type: 'wait' as const,
+              wait_hours: 1,
+            }));
+          },
+          getTriggerRulesForAutomations: () => [],
+          findNextPendingReadyAt: () => pendingAt,
+        });
+        const api = createApi({ repository });
+
+        const { steps, nextStepReadyAt } = await api.fetchAndLockSteps(candidateIds.length);
+        assert.deepEqual(
+          { stepIds: steps.map((step) => step.id), nextStepReadyAt },
+          { stepIds: candidateIds, nextStepReadyAt: pendingAt },
+        );
+      },
+    );
+  });
+
   alphabeticalDescribe('finishStepAndEnqueueNext', function () {
     const step = {
       id: 'step',

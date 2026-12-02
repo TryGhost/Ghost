@@ -177,20 +177,6 @@ export type AutomationsRepository = {
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
   /**
-   * Select the steps we want to run and return the next time any remaining
-   * pending step should be polled, if any.
-   *
-   * If we could guarantee this function would only be called once ever, it'd
-   * be pretty simple! However, we want to handle cases where this function is
-   * called multiple times simultaneously (maybe in different processes
-   * querying the same database). That's why we implement a row-level locking
-   * mechanism, hence the word "lock" in the name of this function.
-   */
-  fetchAndLockSteps(limit: number): Promise<{
-    steps: AutomationStepToRun[];
-    nextStepReadyAt: Date | null;
-  }>;
-  /**
    * Fetch sent emails by their Mailgun IDs.
    */
   getAutomatedEmailRecipientsByMailgunIds(

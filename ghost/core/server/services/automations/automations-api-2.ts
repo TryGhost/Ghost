@@ -2,12 +2,15 @@ import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
+import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '#support/collections';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
+import type { AutomationStepToRun } from './automations-repository';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
+  ClaimedStep,
   EmailRecipientToInsert,
   LockedRunStep,
   RecordEmailSentOptions,
@@ -17,6 +20,8 @@ import type {
 } from './automations-repository-2';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
+import { getStaleLockCutoff } from './stale-lock-cutoff';
+import type { AutomationTriggerRule } from './trigger-rules';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
 type Labs = {
@@ -47,6 +52,18 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
 }>) => {
+  const getRulesByAutomation = async (
+    trx: RepositoryTransaction,
+    steps: ReadonlyArray<ClaimedStep>,
+  ) => {
+    const automationIds = [...new Set(steps.map((step) => step.automation_id))];
+    const result = new AutoFillingMap<string, AutomationTriggerRule[]>(() => []);
+    for (const rule of await repository.getTriggerRulesForAutomations(trx, automationIds)) {
+      result.get(rule.automation_id).push(rule);
+    }
+    return result;
+  };
+
   const requestPoll = (): void => {
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
@@ -83,6 +100,54 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     ): Promise<void> => {
       await rescheduleStep(step, readyAt, step.step_attempts - 1);
     },
+
+    fetchAndLockSteps: async (
+      limit: number,
+    ): Promise<{ steps: AutomationStepToRun[]; nextStepReadyAt: Date | null }> =>
+      await repository.withTransaction(async (trx) => {
+        // Two things make this tricky:
+        //
+        // - We want to do row-level locking, so multiple calls don't step on each other.
+        // - We can't `UPDATE` a fixed number of rows.
+        //
+        // To get around these problems, here's what we do:
+        //
+        // 1. Select up to `limit` candidate rows.
+        // 2. Try to lock those rows.
+        // 3. Select any rows we successfully locked.
+
+        const now = new Date();
+        const staleLockCutoff = getStaleLockCutoff(now);
+
+        // 1. Select up to `limit` candidate rows.
+        const candidateIds = await repository.findReadyStepIds(trx, {
+          limit,
+          now,
+          staleLockCutoff,
+        });
+        if (!candidateIds.length) {
+          return {
+            steps: [],
+            nextStepReadyAt: await repository.findNextPendingReadyAt(trx, staleLockCutoff),
+          };
+        }
+
+        // 2. Try to lock those rows.
+        // Another runner can claim or reschedule candidates before the guarded update.
+        const lockId = randomUUID();
+        await repository.lockReadySteps(trx, { candidateIds, lockId, now, staleLockCutoff });
+
+        // 3. Select any rows we successfully locked.
+        const steps = await repository.loadLockedSteps(trx, candidateIds, lockId);
+        const rulesByAutomation = await getRulesByAutomation(trx, steps);
+        return {
+          steps: steps.map((step) => ({
+            ...step,
+            automation_trigger_rules: rulesByAutomation.get(step.automation_id),
+          })),
+          nextStepReadyAt: await repository.findNextPendingReadyAt(trx, staleLockCutoff),
+        };
+      }),
 
     finishStepAndEnqueueNext: async (
       step: LockedRunStep &
