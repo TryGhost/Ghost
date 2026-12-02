@@ -42,14 +42,15 @@ const RepostedBy: React.FC<RepostedByProps> = ({ reposters, nameClassName }) => 
       align="center"
       isCurrentUser={getHandle(reposter).toLowerCase() === userHandle}
     >
-      <span
+      <button
         className={nameClassName}
+        type="button"
         onClick={(e) => {
           handleProfileClick(reposter, navigate, e);
         }}
       >
         {reposter.name}
-      </span>
+      </button>
     </ProfilePreviewHoverCard>
   );
 

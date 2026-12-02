@@ -626,5 +626,10 @@ test.describe('Feed', async () => {
     await expect(others.getByRole('button')).toHaveText(['Ben', 'Cleo']);
     // Opening the list must not open the note underneath
     await expect(page).toHaveURL(/#\/notes$/);
+
+    // Each named reposter is reachable from the keyboard, not only the first
+    await page.keyboard.press('Escape');
+    await feedItems.nth(1).getByRole('button', { name: 'Eli' }).press('Enter');
+    await expect(page).toHaveURL(/#\/profile\/@eli@test\.instance$/);
   });
 });
