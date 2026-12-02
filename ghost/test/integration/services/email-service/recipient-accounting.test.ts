@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { PostSegmentBindingsService } from '../../../../core/server/services/posts/segment-bindings';
 import { recipientVerificationError } from '../../../../core/server/services/email-service/recipient-accounting';
 import { SendingStatusService } from '../../../../core/server/services/email-service/sending-status-service';
 
@@ -46,6 +47,9 @@ function verificationDetails(error: unknown) {
 }
 
 describe('Recipient accounting through MySQL and Bookshelf', function () {
+  const bindings = new PostSegmentBindingsService({ knex: db.knex });
+  const onAudiencePrepared = (postId: string, transacting: Knex.Transaction) =>
+    bindings.destroy(postId, transacting);
   let email: Email;
   let fixtureEmailIds: string[];
   let addedMemberIds: string[];
@@ -161,6 +165,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
       sentry,
       emailRenderer: renderer,
       emailSegmenter: segmenter,
+      onAudiencePrepared,
       domainWarmingService: { isEnabled: () => true },
       sendingService: new SendingService({
         emailProvider: sender,
@@ -957,6 +962,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
         sentry,
         emailRenderer: renderer,
         emailSegmenter: segmenter,
+        onAudiencePrepared,
         domainWarmingService: { isEnabled: () => enabled },
         sendingService: sender,
       });

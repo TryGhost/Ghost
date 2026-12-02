@@ -745,7 +745,9 @@ describe('Post Model', function () {
         assertExists(eventsTriggered['user.attached']);
 
         // Set the status to published to check that `published_at` is set.
-        const publishedPost = await createdPost.save({ status: 'published' }, context);
+        const publishedPost = await models.Base.transaction((transacting) =>
+          createdPost.save({ status: 'published' }, { ...context, transacting }),
+        );
         assert(publishedPost.get('published_at') instanceof Date);
         assert.equal(
           publishedPost.get('published_by'),
@@ -819,7 +821,9 @@ describe('Post Model', function () {
         assertExists(eventsTriggered['user.attached']);
 
         // Set the status to published to check that `published_at` is set.
-        const publishedPost = await createdPost.save({ status: 'published' }, context);
+        const publishedPost = await models.Base.transaction((transacting) =>
+          createdPost.save({ status: 'published' }, { ...context, transacting }),
+        );
         assert(publishedPost.get('published_at') instanceof Date);
         assert.equal(
           publishedPost.get('published_by'),

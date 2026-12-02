@@ -57,7 +57,7 @@ A newsletter email whose candidate audience, prepared recipients, and exclusions
 _Avoid_: Delivered email, reconciled delivery
 
 **Frozen preparation**:
-The verified recipient membership retained for subsequent attempts to submit the same newsletter email.
+The verified recipient membership retained for subsequent attempts to submit the same newsletter email. It is stored together with a notice to the email's post that the audience is prepared, in one transaction, because from then on the recipient filter isn't run again and whatever it named is no longer needed.
 _Avoid_: Live audience, refreshed audience
 
 **Recovered batch**:

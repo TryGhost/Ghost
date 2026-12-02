@@ -16,6 +16,7 @@ export type SegmentRejection =
   | 'no_free_slug'
   | 'filter_names_segment'
   | 'order_out_of_date'
+  | 'in_use'
   | 'invalid';
 
 const RULE_REJECTIONS = new Map<string | null, SegmentRejection>(

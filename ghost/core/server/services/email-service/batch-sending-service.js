@@ -50,6 +50,7 @@ class BatchSendingService {
   #emailRenderer;
   #sendingService;
   #emailSegmenter;
+  #onAudiencePrepared;
   #domainWarmingService;
   #jobsService;
   #models;
@@ -98,6 +99,7 @@ class BatchSendingService {
     sendingService,
     jobsService,
     emailSegmenter,
+    onAudiencePrepared,
     domainWarmingService,
     models,
     db,
@@ -113,6 +115,7 @@ class BatchSendingService {
     this.#sendingService = sendingService;
     this.#jobsService = jobsService;
     this.#emailSegmenter = emailSegmenter;
+    this.#onAudiencePrepared = onAudiencePrepared;
     this.#domainWarmingService = domainWarmingService;
     this.#models = models;
     this.#db = db;
@@ -794,7 +797,16 @@ class BatchSendingService {
     // Finish freezing fully prepared recipients during shutdown. The retry policy
     // limits this final save to one attempt, avoiding a needless discard and rebuild.
     await this.retryDb(
-      () => email.save(preparation, { patch: true, require: false, autoRefresh: false }),
+      () =>
+        this.#models.Email.transaction(async (transacting) => {
+          await email.save(preparation, {
+            patch: true,
+            require: false,
+            autoRefresh: false,
+            transacting,
+          });
+          await this.#onAudiencePrepared(email.get('post_id'), transacting);
+        }),
       {
         ...this.#getBeforeRetryConfig(email),
         description: `save preparation boundary for email ${email.id}`,

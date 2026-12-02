@@ -21,6 +21,7 @@ const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/models');
+const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
 const {
   alias,
@@ -31,10 +32,13 @@ const {
   enforce,
 } = require('../lib/filters');
 
+let segmentBindings;
+
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
   visibilityNamesSegment: 'Visibility cannot name a segment.',
   emailToSegment: 'Emails cannot be sent to a segment yet.',
+  segmentBindingsNotSupplied: 'Post segment bindings used before boot supplied them.',
   valueCannotBeBlank: 'Value in {key} cannot be blank.',
   expectedPublishedAtInFuture:
     'Date must be at least {cannotScheduleAPostBeforeInMinutes} minutes in the future.',
@@ -407,8 +411,10 @@ Post = ghostBookshelf.Model.extend(
      * bookshelf-relations listens on `created` + `updated`.
      * We ensure that we are catching the event after bookshelf relations.
      */
-    onSaved: function onSaved(model, options) {
+    onSaved: async function onSaved(model, options) {
       ghostBookshelf.Model.prototype.onSaved.apply(this, arguments);
+
+      await model.bindPendingSendSegments(options);
 
       if (options.method !== 'insert') {
         return;
@@ -421,6 +427,44 @@ Post = ghostBookshelf.Model.extend(
       if (['published', 'scheduled'].indexOf(status) !== -1) {
         model.emitChange(status, options);
       }
+    },
+
+    async hasPendingSend(options) {
+      if (!this.get('newsletter_id')) {
+        return false;
+      }
+      const email = await this.getLazyRelation('email', { transacting: options.transacting });
+      if (email?.id) {
+        return !email.get('prepared_at');
+      }
+      if (this.get('status') === 'scheduled') {
+        return true;
+      }
+      if (this.get('status') === 'draft' || options.method === 'insert') {
+        return false;
+      }
+      return ['draft', 'scheduled'].includes(this.previous('status'));
+    },
+
+    async bindPendingSendSegments(options) {
+      const inserted = options.method === 'insert';
+      const changed = ['status', 'newsletter_id', 'email_recipient_filter'].some(
+        (attribute) => this.get(attribute) !== this.previous(attribute),
+      );
+      if (!inserted && !changed) {
+        return;
+      }
+      const pending = await this.hasPendingSend(options);
+      if (inserted && !pending) {
+        return;
+      }
+      if (!segmentBindings) {
+        throw new errors.IncorrectUsageError({
+          message: tpl(messages.segmentBindingsNotSupplied),
+        });
+      }
+      const slugs = pending ? segmentSlugsIn(this.get('email_recipient_filter')) : [];
+      await segmentBindings.edit(this.id, slugs, options.transacting);
     },
 
     onUpdated: function onUpdated(model, options) {
@@ -1268,6 +1312,10 @@ Post = ghostBookshelf.Model.extend(
       if (!labs.isSet('memberSegments') && filterNamesSegment(emailRecipientFilter)) {
         throw new BadRequestError({ message: tpl(messages.emailToSegment) });
       }
+    },
+
+    bindSegmentsWith(service) {
+      segmentBindings = service;
     },
 
     /**

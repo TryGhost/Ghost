@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { PostSegmentBindingsService } from '../../../../core/server/services/posts/segment-bindings';
 import { resolvePreparationMembers } from '../../../../core/server/services/email-service/recipient-preparation';
 
 const models = require('../../../../core/server/models');
@@ -69,6 +70,8 @@ describe('Upfront recipient preparation through MySQL', () => {
       db,
       sentry,
       emailRenderer: { getSegments: async () => segments },
+      onAudiencePrepared: (postId: string, transacting: Knex.Transaction) =>
+        new PostSegmentBindingsService({ knex: db.knex }).destroy(postId, transacting),
       emailSegmenter: {
         getMemberFilterForSegment: (
           _newsletter: unknown,
