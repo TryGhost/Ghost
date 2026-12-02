@@ -5,12 +5,11 @@ import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { RequestContext } from '../../lib/actor';
 import { uniqueViolationColumn } from '../../lib/db-errors';
-import { databaseNow, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
+import { databaseNow, DbDate, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
 import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
-import { definitionOf } from './expansion';
 import {
   NameTakenError,
   NoFreeSlugError,
@@ -21,31 +20,24 @@ import {
   SlugUnusableError,
 } from './errors';
 import {
+  decodeOrReject,
   readsBackInFilter,
   Segment,
   SEGMENT_HISTORY_EVENTS,
-  type SegmentFilter,
-  segmentFilter,
+  SegmentData,
   SegmentHistoryEntry,
   SegmentId,
   type SegmentInclusion,
-  type SegmentName,
   type SegmentSlug,
-  type SegmentWithHistory,
 } from './models';
 import { slugsForName } from './slugs';
 import type { SegmentsTracking } from './tracking';
 
 /** A segment a command adds. */
-export interface NewSegment {
-  name: SegmentName;
-  filter: SegmentFilter;
-  /**
-   * The slug to give the segment. It has to be one a filter can name and that no other segment
-   * has. Without one, the slug is minted from the name.
-   */
-  slug?: SegmentSlug;
-}
+export const NewSegment = SegmentData.pick({ name: true, slug: true, filter: true }).partial({
+  slug: true,
+});
+export type NewSegment = z.infer<typeof NewSegment>;
 
 /**
  * A change to a segment's name, its filter, or both. What a change leaves out stays as it is
@@ -53,11 +45,12 @@ export interface NewSegment {
  * the segment. A change can give the segment's own slug back, so that a segment as the API
  * returns it is a valid change. Any other slug is rejected: a segment's slug doesn't change.
  */
-export interface SegmentEdit {
-  name?: SegmentName;
-  filter?: SegmentFilter;
-  slug?: SegmentSlug;
-}
+export const SegmentEdit = NewSegment.partial();
+export type SegmentEdit = z.infer<typeof SegmentEdit>;
+
+const NewSegmentRules = Segment.pick({ name: true, slug: true, filter: true }).partial({
+  slug: true,
+});
 
 /** Which segments a browse returns: those with any of `slugs`, or every segment without it. */
 export interface SegmentCriteria {
@@ -85,7 +78,7 @@ export type ResolveMembersFilter = (filter: string, executor: Knex) => Promise<M
  * them.
  */
 export interface SegmentMembers {
-  segment: Segment;
+  segment: SegmentData;
   memberIds: readonly string[];
 }
 
@@ -99,10 +92,13 @@ interface SegmentsServiceDeps {
 
 const TABLE = 'segments';
 
-/** The columns a segment is read from: one for each of its fields. */
-const COLUMNS = Segment.keyof().options;
+const DbSegment = SegmentData.omit({ history: true }).extend({
+  created_at: DbDate,
+  updated_at: DbDate,
+});
 
-const StoredSegment = Segment.optional();
+/** The columns a segment is read from: one for each of its fields. */
+const COLUMNS = DbSegment.keyof().options;
 
 /**
  * Newest first. Times go down to the second, so ties are broken by id: ObjectIds increase over
@@ -155,7 +151,7 @@ const INCLUSIONS = { history } satisfies Record<
 >;
 
 /** Segments as a query returns them, each with its history when the query selected it. */
-const StoredSegments = z.array(Segment.extend({ history: history.field.optional() }));
+const DbSegments = z.array(DbSegment.extend({ history: history.field.optional() }));
 
 /** Members' ids, as the reads of a segment's members pluck them. */
 const MemberIds = z.array(z.string());
@@ -212,7 +208,7 @@ export class SegmentsService {
   }
 
   /** The segments `criteria` selects, in order: every segment without any criteria. */
-  async browse(criteria: SegmentCriteria = {}, executor: Knex = this.knex): Promise<Segment[]> {
+  async browse(criteria: SegmentCriteria = {}, executor: Knex = this.knex): Promise<SegmentData[]> {
     const query = this.rows.inOrder(executor, {});
     if (criteria.slugs !== undefined) {
       if (criteria.slugs.length === 0) {
@@ -220,7 +216,7 @@ export class SegmentsService {
       }
       query.whereIn(`${TABLE}.slug`, criteria.slugs);
     }
-    return StoredSegments.parse(await query.select(...COLUMNS));
+    return z.decode(DbSegments, await query.select<z.input<typeof DbSegments>>(...COLUMNS));
   }
 
   /**
@@ -231,14 +227,14 @@ export class SegmentsService {
     id: string,
     { include = [] }: { include?: readonly SegmentInclusion[] } = {},
     executor: Knex = this.knex,
-  ): Promise<SegmentWithHistory> {
+  ): Promise<SegmentData> {
     const query = executor(TABLE)
       .where(`${TABLE}.id`, id)
-      .select(COLUMNS.map((column) => `${TABLE}.${column}`));
+      .select<z.input<typeof DbSegments>>(COLUMNS.map((column) => `${TABLE}.${column}`));
     for (const name of include) {
       INCLUSIONS[name].select(query, executor);
     }
-    const [segment] = StoredSegments.parse(await query);
+    const [segment] = z.decode(DbSegments, await query);
     if (!segment) {
       throw new SegmentNotFoundError();
     }
@@ -249,10 +245,9 @@ export class SegmentsService {
    * The segment with `id` and the ids of every member its filter selects now, which are the
    * members the members list shows for `segment:<slug>`. The ids are read whole, by one statement
    * after the segment's, so they are the members the returned segment's filter selects. Fails
-   * with a SegmentNotFoundError when there's no such segment, and with a SegmentFilterInvalidError
-   * when its stored filter can't be read as a members filter.
+   * with a SegmentNotFoundError when there's no such segment.
    */
-  async members(id: SegmentId, executor: Knex = this.knex): Promise<SegmentMembers> {
+  async members(id: string, executor: Knex = this.knex): Promise<SegmentMembers> {
     const { segment, members } = await this.membersOf(id, executor);
     const memberIds = MemberIds.parse(await members.query().pluck('members.id'));
     return { segment, memberIds };
@@ -263,7 +258,7 @@ export class SegmentsService {
    * An id no member has isn't selected. Fails as `members` does.
    */
   async membersAmong(
-    id: SegmentId,
+    id: string,
     memberIds: readonly string[],
     executor: Knex = this.knex,
   ): Promise<Set<string>> {
@@ -276,7 +271,7 @@ export class SegmentsService {
    * Whether the filter of the segment with `id` selects the member with `memberId` now. False
    * for an id no member has. Fails as `members` does.
    */
-  async hasMember(id: SegmentId, memberId: string, executor: Knex = this.knex): Promise<boolean> {
+  async hasMember(id: string, memberId: string, executor: Knex = this.knex): Promise<boolean> {
     return (await this.membersAmong(id, [memberId], executor)).has(memberId);
   }
 
@@ -287,26 +282,24 @@ export class SegmentsService {
    * NQL or names a segment, or when `input` gives a slug that a filter can't name or that another
    * segment has. Another segment can have the same filter.
    */
-  add(context: RequestContext, input: NewSegment, executor: Knex = this.knex): Promise<Segment> {
+  add(
+    context: RequestContext,
+    input: NewSegment,
+    executor: Knex = this.knex,
+  ): Promise<SegmentData> {
     return this.tracking.change('add', () =>
       ensureTransaction(executor, async (trx) => {
-        segmentFilter(input.filter);
-        if (input.slug !== undefined && !readsBackInFilter(input.slug)) {
+        const { name, slug, filter } = decodeOrReject(NewSegmentRules, input);
+        if (slug !== undefined && !readsBackInFilter(slug)) {
           throw new SlugUnusableError();
         }
         // One time for both, so a new segment's `updated_at` is its `created_at`.
         const now = databaseNow();
-        const segment = {
-          id: newId(),
-          name: input.name,
-          filter: input.filter,
-          created_at: now,
-          updated_at: now,
-        };
+        const segment = { id: newId(), name, filter, created_at: now, updated_at: now };
         const added =
-          input.slug === undefined
+          slug === undefined
             ? await this.insertMinted(trx, segment)
-            : await this.insertGiven(trx, { ...segment, slug: input.slug });
+            : await this.insertGiven(trx, { ...segment, slug });
         await this.onSegmentUpdated(trx, context, new SegmentAdded(added));
         return added;
       }),
@@ -316,30 +309,34 @@ export class SegmentsService {
   /**
    * Changes the name, the filter, or both, of the segment with `id`, and returns it, edited now.
    * Its slug and its place stay as they are. Fails with a NotFoundError when there's no such
-   * segment, and with a ValidationError when another segment has the name, when `input` has a
-   * filter other than the segment's own that isn't valid NQL or names a segment, or when `input`
-   * has a slug other than the segment's own, because a segment's slug can't change. The segment's
-   * own filter is accepted back as it is stored, even when it isn't valid NQL, as a stored filter
-   * can be. A change that leaves the name and the filter as they are changes nothing, so nothing
-   * is written or reported, and the segment keeps the time it was last edited.
+   * segment, and with a ValidationError when another segment has the name, or when `input` has a
+   * slug other than the segment's own, because a segment's slug can't change. A change that
+   * leaves the name and the filter as they are changes nothing, so nothing is written or
+   * reported, and the segment keeps the time it was last edited.
    */
   edit(
     context: RequestContext,
     id: string,
     input: SegmentEdit,
     executor: Knex = this.knex,
-  ): Promise<Segment> {
+  ): Promise<SegmentData> {
     return this.tracking.change('edit', (attempt) =>
       ensureTransaction(executor, async (trx) => {
         const previous = (await this.lock(id, trx)) ?? notFound();
-        if (input.filter !== undefined && input.filter !== previous.filter) {
-          segmentFilter(input.filter);
-        }
+        const edited = decodeOrReject(
+          Segment,
+          {
+            ...previous,
+            name: input.name ?? previous.name,
+            filter: input.filter ?? previous.filter,
+          },
+          previous,
+        );
         if (input.slug !== undefined && input.slug !== previous.slug) {
           throw new SlugChangedError();
         }
-        const name = input.name ?? previous.name;
-        const filter = input.filter ?? previous.filter;
+        const name = input.name === undefined ? previous.name : edited.name;
+        const filter = edited.filter.text;
         if (name === previous.name && filter === previous.filter) {
           attempt.unchanged();
           return previous;
@@ -367,7 +364,7 @@ export class SegmentsService {
    * Puts the segments in the order of `ids`, and returns them in it. Fails with a ValidationError,
    * and changes nothing, unless `ids` names every segment exactly once.
    */
-  reorder(ids: readonly string[], executor: Knex = this.knex): Promise<Segment[]> {
+  reorder(ids: readonly string[], executor: Knex = this.knex): Promise<SegmentData[]> {
     return this.tracking.change('reorder', () =>
       ensureTransaction(executor, async (trx) => {
         // Nothing may read before the collection's reorder locks the segments: the first plain
@@ -390,7 +387,7 @@ export class SegmentsService {
    * Deletes the segment with `id`, and returns it. Fails with a NotFoundError when there's no
    * such segment.
    */
-  destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<Segment> {
+  destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<SegmentData> {
     return this.tracking.change('delete', () =>
       ensureTransaction(executor, async (trx) => {
         const segment = (await this.lock(id, trx)) ?? notFound();
@@ -406,7 +403,7 @@ export class SegmentsService {
    * because another segment has the name or the slug: the caller asked for this slug, so no other
    * is tried.
    */
-  private async insertGiven(trx: Knex.Transaction, segment: Segment): Promise<Segment> {
+  private async insertGiven(trx: Knex.Transaction, segment: Segment): Promise<SegmentData> {
     const clash = await this.insert(trx, segment);
     if (clash === 'name') {
       throw new NameTakenError();
@@ -414,7 +411,7 @@ export class SegmentsService {
     if (clash === 'slug') {
       throw new SlugTakenError();
     }
-    return segment;
+    return z.encode(Segment, segment);
   }
 
   /**
@@ -428,14 +425,14 @@ export class SegmentsService {
   private async insertMinted(
     trx: Knex.Transaction,
     segment: Omit<Segment, 'slug'>,
-  ): Promise<Segment> {
+  ): Promise<SegmentData> {
     // Read first, so that a name whose slugs are mostly taken isn't inserted once for each of them
     const taken = new Set((await this.browse({}, trx)).map(({ slug }) => slug));
     for (const slug of slugsForName(segment.name, taken)) {
       const added = { ...segment, slug };
       const clash = await this.insert(trx, added);
       if (clash === undefined) {
-        return added;
+        return z.encode(Segment, added);
       }
       if (clash === 'name') {
         throw new NameTakenError();
@@ -455,7 +452,7 @@ export class SegmentsService {
         trx,
         {},
         {
-          ...segment,
+          ...z.encode(Segment, segment),
           created_at: toDatabaseDate(segment.created_at),
           updated_at: toDatabaseDate(segment.updated_at),
         },
@@ -475,20 +472,20 @@ export class SegmentsService {
    * members list would reject for this segment is rejected before it is resolved.
    */
   private async membersOf(
-    id: SegmentId,
+    id: string,
     executor: Knex,
-  ): Promise<{ segment: Segment; members: MembersFilter }> {
+  ): Promise<{ segment: SegmentData; members: MembersFilter }> {
     const segment = await this.read(id, {}, executor);
-    definitionOf(segment);
-    return { segment, members: await this.resolveMembersFilter(segment.filter, executor) };
+    const { filter } = decodeOrReject(Segment, segment, segment);
+    return { segment, members: await this.resolveMembersFilter(filter.text, executor) };
   }
 
   /** The segment with `id`, if there is one, with its row locked until `trx` ends. */
-  private async lock(id: string, trx: Knex.Transaction): Promise<Segment | undefined> {
-    const row: unknown = await trx(TABLE)
+  private async lock(id: string, trx: Knex.Transaction): Promise<SegmentData | undefined> {
+    const row = await trx(TABLE)
       .where('id', id)
       .forUpdate()
-      .first(...COLUMNS);
-    return StoredSegment.parse(row);
+      .first<z.input<typeof DbSegment> | undefined>(...COLUMNS);
+    return row && z.decode(DbSegment, row);
   }
 }

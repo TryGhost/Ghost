@@ -12,10 +12,6 @@ const stripeCheckoutConfig: typeof import('../../../core/server/services/stripe-
 const tiers: typeof import('../../../core/server/services/tiers') = require('../../../core/server/services/tiers');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const {
-  SegmentFilter,
-  SegmentName,
-}: typeof import('../../../core/server/services/segments/models') = require('../../../core/server/services/segments/models');
-const {
   SegmentsService,
 }: typeof import('../../../core/server/services/segments/service') = require('../../../core/server/services/segments/service');
 const {
@@ -104,8 +100,8 @@ describe('Commands and transactions', function () {
   }
 
   const newSegment = () => ({
-    name: SegmentName.parse('VIP'),
-    filter: SegmentFilter.parse('label:vip'),
+    name: 'VIP',
+    filter: 'label:vip',
   });
 
   /** Adds a segment in a transaction of its own, and returns its id. */
@@ -117,8 +113,8 @@ describe('Commands and transactions', function () {
   async function memberJoiningSegment() {
     const memberId = await createMember();
     const { id } = await segments.default.service.add(context, {
-      name: SegmentName.parse('Paid'),
-      filter: SegmentFilter.parse('status:paid'),
+      name: 'Paid',
+      filter: 'status:paid',
     });
     return {
       id,
@@ -330,7 +326,7 @@ describe('Commands and transactions', function () {
       recorded: true,
       arrange: async () => {
         const id = await addSegment();
-        const rename = { name: SegmentName.parse('Gold') };
+        const rename = { name: 'Gold' };
         return (executor) => segments.default.service.edit(context, id, rename, executor);
       },
     },
@@ -341,8 +337,8 @@ describe('Commands and transactions', function () {
       arrange: async () => {
         const first = await addSegment();
         const { id: second } = await segments.default.service.add(context, {
-          name: SegmentName.parse('Gold'),
-          filter: SegmentFilter.parse('label:gold'),
+          name: 'Gold',
+          filter: 'label:gold',
         });
         return (executor) => segments.default.service.reorder([second, first], executor);
       },
