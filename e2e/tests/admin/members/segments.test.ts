@@ -272,4 +272,25 @@ test.describe('Ghost Admin - Member segments', () => {
     await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
     await expect(sidebar.getNavLink('Doomed')).toBeHidden();
   });
+
+  test('shows a condition on a field the site has switched off, read-only', async ({ page }) => {
+    await createSegmentFactory(page.request).create({ name: 'Free', filter: 'status:free' });
+    const segmentPage = new SegmentPage(page, 'free');
+    await page.reload();
+    await segmentPage.goto();
+
+    await expect(segmentPage.getFilterItem('Member status')).toContainText('Free');
+    await expect(
+      segmentPage.getFilterItem('Member status').getByRole('button', { name: 'is', exact: true }),
+    ).toBeHidden();
+    await expectListed(segmentPage.memberNames, ['Vera Reader', 'Otto Outsider']);
+
+    await segmentPage.removeFilter('Member status');
+    await expect(segmentPage.getFilterItem('Member status')).toHaveCount(0);
+    await expect.poll(() => segmentPage.getHashRoute().params.filter).toBe('');
+    await segmentPage.filterButton.click();
+
+    await expect(page.getByRole('option', { name: 'Label', exact: true })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Member status', exact: true })).toBeHidden();
+  });
 });
