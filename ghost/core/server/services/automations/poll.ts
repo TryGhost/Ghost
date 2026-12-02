@@ -43,11 +43,8 @@ type MemberModel = {
 };
 
 type PollOptions = {
-  automationsApi: Pick<
-    AutomationsRepository,
-    'fetchAndLockSteps' | 'finishStepAndEnqueueNext' | 'retryStep'
-  > &
-    Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent'>;
+  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
+    Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent' | 'retryStep'>;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;

@@ -81,6 +81,7 @@ describe('Automation run history from the execution', function () {
         ...repository,
         markStepTerminal: automationsApi2.markStepTerminal,
         recordEmailSent: automationsApi2.recordEmailSent,
+        retryStep: automationsApi2.retryStep,
       },
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
