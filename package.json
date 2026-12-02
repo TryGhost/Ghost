@@ -137,6 +137,7 @@
           "{workspaceRoot}/ghost/package.json",
           "{workspaceRoot}/packages/**/*",
           "{workspaceRoot}/contracts/**/*",
+          "{workspaceRoot}/framework/**/*",
           "{workspaceRoot}/koenig/**/*",
           "{workspaceRoot}/clients/**/*",
           "sharedGlobals"

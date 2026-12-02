@@ -1,8 +1,7 @@
-import { times } from 'lodash';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import * as sinon from 'sinon';
-import { promisePool } from '../../../../core/server/lib/promise-pool';
+import { describe, it, vi } from 'vitest';
+import { promisePool } from '../../src/async/index.ts';
 
 describe('promisePool', function () {
   it('rejects with invalid concurrency', async function () {
@@ -18,7 +17,7 @@ describe('promisePool', function () {
     let maxRunning = 0;
 
     await promisePool(
-      times(100, () => async () => {
+      Array.from({ length: 100 }, () => async () => {
         running += 1;
         maxRunning = Math.max(maxRunning, running);
         await setImmediate();
@@ -31,7 +30,7 @@ describe('promisePool', function () {
   });
 
   it('rejects if a task fails', async function () {
-    const finalTask = sinon.stub().resolves();
+    const finalTask = vi.fn(() => Promise.resolve());
     const tasks = [
       () => Promise.resolve(),
       () => Promise.reject(new Error('Task failed')),
@@ -39,6 +38,6 @@ describe('promisePool', function () {
     ];
 
     await assert.rejects(promisePool(tasks, 1), { message: 'Task failed' });
-    sinon.assert.notCalled(finalTask);
+    assert.equal(finalTask.mock.calls.length, 0);
   });
 });

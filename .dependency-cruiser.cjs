@@ -77,7 +77,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
-  '^ghost/core/server/lib/promise-pool\\.ts$', // Runs caller-supplied tasks with a concurrency limit.
+  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
@@ -507,6 +507,27 @@ module.exports = {
       to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
     },
     // ============================================================
+    // framework/ — independent of the application it serves
+    // ============================================================
+    // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
+    // Framework code cannot resolve them, so they appear as unresolved specifiers.
+    {
+      name: 'framework-not-application',
+      comment:
+        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, and none of Ghost's # import aliases.",
+      severity: 'error',
+      from: { path: '^framework/' },
+      to: { path: '^(ghost|clients)/|^#' },
+    },
+    {
+      name: 'support-not-foundation',
+      comment:
+        'Support must not depend on Foundation. Code that constructs runtime dependencies for injection belongs in Foundation; application composition passes what it builds to the code that needs it.',
+      severity: 'error',
+      from: { path: '^framework/support/' },
+      to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
+    },
+    // ============================================================
     // shared/ must not require server/* or frontend/*
     // ============================================================
     {
@@ -779,14 +800,14 @@ module.exports = {
     doNotFollow: {
       path: [
         'node_modules',
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|koenig)/.*/(build|built|dist)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|koenig|framework)/.*/(build|built|dist)/',
       ],
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|framework)/.*/(coverage|coverage-next|test)/',
         ...sourceExclusions(__dirname),
       ],
     },

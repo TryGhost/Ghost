@@ -4,7 +4,7 @@ const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
-const { validateMaxConcurrency } = require('../../lib/promise-pool');
+const { validateMaxConcurrency } = require('#support/async');
 const {
   RECIPIENT_VERIFICATION_CODE,
   recipientVerificationError,
