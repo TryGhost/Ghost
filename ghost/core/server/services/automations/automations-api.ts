@@ -510,9 +510,7 @@ export async function finishStepAndEnqueueNext(
 
 export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
-export async function retryStep(...args: Parameters<AutomationsRepository['retryStep']>) {
-  return await repository.retryStep(...args);
-}
+export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
 export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
 

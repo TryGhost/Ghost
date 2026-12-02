@@ -302,25 +302,20 @@ describe('Unit: models/base/plugins/actions', function () {
         assert.equal(Object.hasOwn(byStaff.context, 'app_installation_id'), false);
       });
 
-      it("doesn't let a model's bulk context stand in for the app", function () {
-        const OwnedModel = Base.Model.extend(
-          {
-            tableName: 'test_models',
-            actionsCollectCRUD: true,
-            actionsResourceType: 'test_resource',
-          },
-          {
-            getBulkActionExtraContext() {
-              return { app_installation_id: 'owner' };
-            },
-          },
-        );
+      it("doesn't let a caller's bulk context stand in for the app", function () {
+        const actionContext = { type: 'page', app_installation_id: 'owner' };
 
-        const byApp = OwnedModel.getBulkAction('deleted', 2, { context: appContext('abcd1234') });
-        const byStaff = OwnedModel.getBulkAction('deleted', 2, { context: { user: 'abcd1234' } });
+        const byApp = TestModel.getBulkAction('deleted', 2, {
+          context: appContext('abcd1234'),
+          actionContext,
+        });
+        const byStaff = TestModel.getBulkAction('deleted', 2, {
+          context: { user: 'abcd1234' },
+          actionContext,
+        });
 
         assert.equal(byApp.context.app_installation_id, 'installation');
-        assert.equal(Object.hasOwn(byStaff.context, 'app_installation_id'), false);
+        assert.deepEqual(byStaff.context, { count: 2, action_name: undefined, type: 'page' });
       });
 
       it('records no app for other principals', function () {

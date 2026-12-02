@@ -2,7 +2,7 @@
 # Minimal Development Dockerfile for Ghost Core
 # Source code is mounted at runtime for hot-reload support
 
-ARG NODE_VERSION=22.23.5
+ARG NODE_VERSION=26.14.0
 
 FROM node:$NODE_VERSION-trixie-slim
 
@@ -62,7 +62,7 @@ COPY tools/scripts/package.json tools/scripts/enforce-package-manager.ts tools/s
 COPY .github/hooks .github/hooks
 
 # Enable corepack so it can read packageManager from package.json and provide pnpm
-RUN corepack enable
+RUN npm install -g corepack@0.36.0 && corepack enable
 # node_modules must live in the image, not link into a pnpm store outside it
 ENV pnpm_config_enable_global_virtual_store=false
 
