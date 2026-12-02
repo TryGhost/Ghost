@@ -660,7 +660,7 @@ describe('Post editor lease', () => {
   it('keeps the first edit, and offers a reload, when the post had moved on unseen', async () => {
     let current = { title: 'Published example', updated_at: LOADED_AT };
     fakePublishedPost(() => current);
-    const { state } = fakeLease();
+    const { polls, state } = fakeLease();
     await open();
     await expect.poll(canvasLocked).toBe(false);
 
@@ -675,8 +675,10 @@ describe('Post editor lease', () => {
         'Someone saved a newer version of this post. Your unsaved changes are from an older one.',
       );
     await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
-    expect(state.mine).toBe(true);
     expect(canvasLocked()).toBe(true);
+    // It cannot edit its own copy, so it keeps nobody else waiting.
+    await expect.poll(() => asked(polls.requests).at(-1)).toBe('watch');
+    expect(state.mine).toBe(false);
 
     await notice.getByRole('button', { name: 'Reload' }).click();
     await page
@@ -698,7 +700,7 @@ describe('Post editor lease', () => {
     ) {
       const reads = fakePublishedPost(current);
       alex();
-      const { state } = fakeLease();
+      const { polls, state } = fakeLease();
       await open();
       await expect.poll(canvasLocked).toBe(false);
       await editorScreen.titleInput().fill('My unsaved title');
@@ -710,7 +712,7 @@ describe('Post editor lease', () => {
       // Said without being asked.
       await expect.element(card()).toHaveTextContent('Alex Smith took over editing this post.');
       await expect.element(card()).toHaveTextContent('Your unsaved changes are still here.');
-      return reads;
+      return { reads, polls, state };
     }
 
     it('keeps it in the tab and offers a copy', async () => {
@@ -749,7 +751,7 @@ describe('Post editor lease', () => {
 
     it('stays read-only over a version saved meanwhile until the writer reloads', async () => {
       let current = { title: 'Published example', updated_at: LOADED_AT };
-      const reads = await loseLeaseWithUnsavedTitle(() => current);
+      const { reads, polls, state } = await loseLeaseWithUnsavedTitle(() => current);
       current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
 
       await card().getByRole('button', { name: 'Take over' }).click();
@@ -764,6 +766,12 @@ describe('Post editor lease', () => {
       expect(canvasLocked()).toBe(true);
       await expect.element(editorScreen.titleInput()).toHaveValue('My unsaved title');
       await expect.element(editorScreen.updateButton()).toBeDisabled();
+      // Taken over on purpose, so it keeps the lease while the writer decides.
+      const sent = polls.requests.length;
+      pollNow();
+      await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+      expect(asked(polls.requests).at(-1)).toBe('hold');
+      expect(state.mine).toBe(true);
       await expect
         .element(page.getByText('You’re now editing this post.', { exact: true }))
         .not.toBeInTheDocument();
@@ -821,6 +829,8 @@ describe('Post editor lease', () => {
 
     await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
     expect(canvasLocked()).toBe(false);
+    await userEvent.type(editorScreen.body(), ' and more');
+    await expect.element(editorScreen.body()).toHaveTextContent('First words and more');
     answer();
   });
 
@@ -842,31 +852,77 @@ describe('Post editor lease', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Typed after the flag arrived');
   });
 
-  it('opens a locked tab once polling is turned off, whatever the lease flag says', async () => {
+  it('takes a changed lease flag up the next time the post is opened', async () => {
     fakePublishedPost();
+    alex();
+    const { polls, state } = fakeLease();
+    state.other = OTHER_USER;
+    const app = await open({ labs: { editorPresencePolling: true } });
+    changeLabs(app, { editorLease: true });
+
+    window.location.hash = '#/restore';
+    await expect(editorScreen.titleInput()).toHaveCount(0);
+    window.location.hash = `#/editor/post/${POST_ID}`;
+
+    await expect.element(avatar()).toBeVisible();
+    expect(canvasLocked()).toBe(true);
+    expect(asked(polls.requests)).toContain('watch');
+  });
+
+  it('keeps an open tab locked when the lease flag is turned off', async () => {
+    fakePublishedPost();
+    alex();
+    const { polls, state } = fakeLease();
+    state.other = OTHER_USER;
+    const app = await open();
+    await expect.element(avatar()).toBeVisible();
+
+    changeLabs(app, { editorLease: false });
+    const sent = polls.requests.length;
+    pollNow();
+
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    expect(asked(polls.requests).at(-1)).toBe('watch');
+    expect(canvasLocked()).toBe(true);
+    await expect.element(avatar()).toBeVisible();
+  });
+
+  it('reads the latest copy and opens a locked tab once polling is turned off', async () => {
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    fakePublishedPost(() => current);
     alex();
     const { state } = fakeLease();
     state.other = OTHER_USER;
     const app = await open();
     await expect.element(avatar()).toBeVisible();
 
-    changeLabs(app, { editorPresencePolling: false, editorLease: false });
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    changeLabs(app, { editorPresencePolling: false });
 
+    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect.poll(canvasLocked).toBe(false);
   });
 
-  it('opens a locked tab once the server stops answering presence', async () => {
+  it('stays released when polling is turned back on in an open tab', async () => {
     fakePublishedPost();
     alex();
-    const { state } = fakeLease();
+    const { polls, state } = fakeLease();
     state.other = OTHER_USER;
-    await open();
+    const app = await open();
     await expect.element(avatar()).toBeVisible();
-
-    state.missing = true;
-    pollNow();
-
+    changeLabs(app, { editorPresencePolling: false });
     await expect.poll(canvasLocked).toBe(false);
+
+    const sent = polls.requests.length;
+    changeLabs(app, { editorPresencePolling: true });
+    await editorScreen.titleInput().fill('Typed after polling came back');
+
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    expect(asked(polls.requests.slice(sent))).toEqual(
+      polls.requests.slice(sent).map(() => undefined),
+    );
+    expect(canvasLocked()).toBe(false);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed after polling came back');
   });
 
   it('reads the latest copy before opening a locked tab that presence stops answering for', async () => {
@@ -886,6 +942,45 @@ describe('Post editor lease', () => {
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect.poll(canvasLocked).toBe(false);
+  });
+
+  it('shows the lock while it reads the latest copy', async () => {
+    fakePublishedPost();
+    alex();
+    fakeTags([tag({ name: 'News' })]);
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open();
+    await expect.element(avatar()).toBeVisible();
+    await editorScreen.settingsToggle().click();
+    await expect.element(editorScreen.settingsTagsInput()).toHaveAttribute('disabled');
+
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/\\?`), async () => {
+      await landed;
+      return {
+        posts: [
+          post({
+            id: POST_ID,
+            status: 'published',
+            published_at: LOADED_AT,
+            title: 'Saved by Alex',
+            updated_at: SAVED_LATER_AT,
+          }),
+        ],
+      };
+    });
+    state.missing = true;
+    pollNow();
+
+    await expect.element(avatar()).not.toBeInTheDocument();
+    await expect.element(editorScreen.settingsTagsInput()).toHaveAttribute('disabled');
+    land();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
+    await expect.element(editorScreen.settingsTagsInput()).not.toHaveAttribute('disabled');
   });
 
   it('stays editable against a server that refuses the lease field', async () => {

@@ -248,15 +248,24 @@ locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
-The editor reads `editorLease` once, when it opens, so a flag that reaches an
-open tab takes effect the next time the post is opened, never mid-edit.
-`editorPresencePolling` stays live: turning it off, or a server answering 404
-for presence, leaves every open tab with no lease to obey.
+The editor reads `editorLease` once, when it opens, from the site config Admin
+already has. Admin reads that config again only when a screen needs it and its
+copy is more than five minutes old. A change to the flag therefore never
+reaches an open editor: it takes effect in editors opened after Admin has read
+it, and at once in a tab that loads Admin again. Turning `editorLease` off
+does not release a tab that is already open.
+
+`editorPresencePolling` is the switch that does. With it off the server
+answers 404 for presence, which leaves every open tab with no lease to obey at
+its next poll. A tab whose Admin has read the change stays with no lease until
+the post is opened again, even if polling is turned back on. One that has not
+asks again every five minutes, and takes the lease up again once presence
+answers. An editor that opens with polling off has no lease either.
 
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
-  work. From then on it holds the lease, saved or not, until it leaves or
-  another tab takes over.
+  work. From then on it holds the lease, saved or not, until it leaves,
+  another tab takes over, or it shows the outdated notice below.
 - A tab that takes a free lease checks that its copy is the latest. When a
   later version was saved by someone it never saw, the tab keeps what was just
   typed and stays read-only with the outdated notice described below, which
@@ -286,10 +295,18 @@ for presence, leaves every open tab with no lease to obey.
   the server whether a later version was saved. If none was, it opens as it
   is. If one was, its next save would collide, so it stays read-only and a
   notice above the header says so, with Reload and Copy content. Reload asks
-  first, then discards the unsaved work and reads the latest copy. If the
-  question cannot be answered, the tab opens and the collision check judges
-  its save. When a save from this tab has already collided, the collision
-  banner is shown alone, since it offers the same two ways out.
+  first, then discards the unsaved work and reads the latest copy. When a save
+  from this tab has already collided, the collision banner is shown alone,
+  since it offers the same two ways out. While the tab shows the outdated
+  notice it gives the lease up, so others are not kept waiting on it, unless
+  the writer took the lease over to get there.
+- While a tab that becomes free to edit catches up, it is locked and dimmed.
+  Each read or question is given up after five seconds, which opens the tab
+  on the copy it has: a tab that then takes the lease asks again, as any claim
+  does, and otherwise the collision check judges its next save. An answer
+  that arrives while a save from this tab is still out finds no later
+  version, since that save may be the later version and its own answer says
+  whether it collided.
 - Closing or reloading the tab gives the lease up at once. A tab that dies
   without telling the server keeps the lease until the server's lease window
   runs out; Edit here or Take over does not wait for that.
@@ -299,7 +316,9 @@ for presence, leaves every open tab with no lease to obey.
   first catches up as it does when the holder leaves: it reads the latest copy,
   or, with unsaved work on an older one, shows the outdated notice. While there
   is no lease, others may save unseen, so the tab catches up again once the
-  lease comes back.
+  lease comes back. A tab with unsaved work from that spell that finds someone
+  else holding the returned lease has lost it: it saves its draft at once and
+  locks.
 
 A locked tab shows the document read-only at 75% opacity, with the title and
 body headings further dimmed to 60% opacity. It can be read, scrolled, selected
