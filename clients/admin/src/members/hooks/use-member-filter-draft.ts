@@ -14,6 +14,7 @@ export interface MemberFilterDraft {
   filters: Filter[];
   nql: string | undefined;
   normalizedFilter: string | undefined;
+  normalize: (filter: string | undefined) => string | undefined;
   setFilters: (filters: Filter[]) => string | undefined;
 }
 
@@ -52,7 +53,11 @@ export function useMemberFilterDraft(
     filters: parse(filter),
   }));
   const nql = useMemo(() => serialize(draft.filters), [serialize, draft.filters]);
-  const normalizedFilter = useMemo(() => serialize(parse(filter)), [serialize, parse, filter]);
+  const normalize = useCallback(
+    (source: string | undefined) => serialize(parse(source)),
+    [serialize, parse],
+  );
+  const normalizedFilter = useMemo(() => normalize(filter), [normalize, filter]);
 
   if (filter !== draft.source) {
     const isOwnChange = (filter ?? '') === (nql ?? '');
@@ -67,5 +72,5 @@ export function useMemberFilterDraft(
     [serialize],
   );
 
-  return { filters: draft.filters, nql, normalizedFilter, setFilters };
+  return { filters: draft.filters, nql, normalizedFilter, normalize, setFilters };
 }

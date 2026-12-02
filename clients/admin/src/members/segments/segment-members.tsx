@@ -1,0 +1,207 @@
+import React, { useEffect } from 'react';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+} from '@tryghost/shade/components';
+import { PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
+import { Box, Container } from '@tryghost/shade/primitives';
+import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
+import { toast } from 'sonner';
+import { Link, Navigate, useParams, useSearchParams } from '@tryghost/admin-x-framework';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import type { Segment } from '@tryghost/admin-x-framework/api/segments';
+import { ClearFiltersButton } from '@/members/components/members-filters';
+import { BulkMemberItems, ExportMembersItem, MembersMenu } from '@/members/components/members-menu';
+import { useMembersFilterState } from '@/members/hooks/use-members-filter-state';
+import {
+  type MembersPageSettings,
+  useMembersPageSettings,
+} from '@/members/hooks/use-members-page-settings';
+import { useMemberViewsQuery } from '@/members/hooks/use-member-views';
+import { MembersLoading } from '@/members/members';
+import {
+  MembersCount,
+  MembersFilterBar,
+  MembersFilterButton,
+  MembersMobileSearchRow,
+  MembersResults,
+  MembersScreen,
+  MembersSearch,
+  MembersSubscriptionsBanner,
+  NoMatchingMembers,
+} from '@/members/members-screen';
+import { useMembersScreen } from '@/members/members-screen-context';
+
+function SegmentTrail({
+  name,
+  children,
+}: {
+  name: string | undefined;
+  children?: React.ReactNode;
+}) {
+  return (
+    <PageHeader.Breadcrumb>
+      <Breadcrumb>
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink asChild>
+              <Link data-test-link="members-back" to="/members">
+                Members
+              </Link>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbPage data-testid="segment-title">{name}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+      {children}
+    </PageHeader.Breadcrumb>
+  );
+}
+
+function SegmentTitle({ name, count }: { name: string | undefined; count?: React.ReactNode }) {
+  const { largeTitles } = usePageChrome();
+
+  if (largeTitles) {
+    return (
+      <PageHeader.Title>
+        <SegmentTrail name={name} />
+        {name} {count}
+      </PageHeader.Title>
+    );
+  }
+
+  return <SegmentTrail name={name}>{count}</SegmentTrail>;
+}
+
+function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boolean }) {
+  const mobileFilters = useMobileFilters();
+  const { list } = useMembersScreen();
+  const filterActions = isDraft && <ClearFiltersButton />;
+
+  return (
+    <>
+      <MembersScreen.Header>
+        <PageHeader blurredBackground={false} sticky={false}>
+          <PageHeader.Left>
+            <SegmentTitle count={<MembersCount />} name={segment.name} />
+          </PageHeader.Left>
+          <PageHeader.Actions>
+            <PageHeader.ActionGroup className="ml-auto flex-wrap justify-end sm:ml-0 sm:flex-nowrap">
+              <MembersSearch />
+              {mobileFilters && <MembersFilterButton>{filterActions}</MembersFilterButton>}
+              {list.total > 0 && (
+                <MembersMenu>
+                  <ExportMembersItem />
+                  <BulkMemberItems />
+                </MembersMenu>
+              )}
+            </PageHeader.ActionGroup>
+          </PageHeader.Actions>
+        </PageHeader>
+        <MembersMobileSearchRow />
+        <MembersFilterBar>{filterActions}</MembersFilterBar>
+        <MembersSubscriptionsBanner />
+      </MembersScreen.Header>
+      <MembersScreen.Body>
+        <MembersResults>
+          <NoMatchingMembers />
+        </MembersResults>
+      </MembersScreen.Body>
+    </>
+  );
+}
+
+function SegmentMembersPage({
+  segment,
+  settings,
+}: {
+  segment: Segment;
+  settings: MembersPageSettings;
+}) {
+  const filterState = useMembersFilterState(
+    settings.timezone,
+    settings.newsletters,
+    settings.customFields,
+    segment.filter,
+  );
+
+  return (
+    <MembersScreen filterState={filterState} settings={settings}>
+      <SegmentMembers isDraft={filterState.isDraft} segment={segment} />
+    </MembersScreen>
+  );
+}
+
+function SegmentLoadFailed({ name, onRetry }: { name: string | undefined; onRetry: () => void }) {
+  return (
+    <Box className="size-full">
+      <Container className="relative flex h-full flex-col" size="page">
+        <ListPage>
+          <ListPage.Header className="py-4 in-data-[admin7-mobile=true]:max-sm:pt-5! sidebar:py-6">
+            <PageHeader blurredBackground={false} sticky={false}>
+              <PageHeader.Left>
+                <SegmentTitle name={name} />
+              </PageHeader.Left>
+            </PageHeader>
+          </ListPage.Header>
+          <ListPage.Body>
+            <div className="mb-16 flex flex-1 flex-col items-center justify-center">
+              <h2 className="mb-2 text-xl font-medium">Error loading segment</h2>
+              <p className="mb-4 text-muted-foreground">Please try again</p>
+              <Button onClick={onRetry}>Retry</Button>
+            </div>
+          </ListPage.Body>
+        </ListPage>
+      </Container>
+    </Box>
+  );
+}
+
+function MissingSegment() {
+  useEffect(() => {
+    toast.info('That segment no longer exists', { id: 'segment-missing' });
+  }, []);
+
+  return <Navigate to="/members" replace />;
+}
+
+const SegmentMembersRoute: React.FC = () => {
+  const { slug } = useParams();
+  const segments = useMemberViewsQuery();
+  const [searchParams] = useSearchParams();
+  const segment = segments.data?.segments.find((candidate) => candidate.slug === slug);
+  const settings = useMembersPageSettings(searchParams.get('filter') ?? segment?.filter);
+  const segmentsEnabled = useFeatureFlag('memberSegments');
+
+  if (!settings || (!segments.data && !segments.isError)) {
+    return (
+      <MembersLoading>
+        <SegmentTitle name={segment?.name} />
+      </MembersLoading>
+    );
+  }
+
+  if (!segmentsEnabled) {
+    return <Navigate to="/members" replace />;
+  }
+
+  if (!segments.data) {
+    return <SegmentLoadFailed name={undefined} onRetry={() => void segments.refetch()} />;
+  }
+
+  if (!segment) {
+    return <MissingSegment />;
+  }
+
+  return <SegmentMembersPage key={segment.id} segment={segment} settings={settings} />;
+};
+
+export default SegmentMembersRoute;

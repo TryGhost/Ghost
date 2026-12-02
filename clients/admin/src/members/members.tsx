@@ -5,6 +5,8 @@ import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { cn } from '@tryghost/shade/utils';
 import { useSearchParams } from '@tryghost/admin-x-framework';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import ManageViewPopover from './components/manage-view-popover';
 import { ClearFiltersButton } from './components/members-filters';
 import MembersEmptyState from './components/members-empty-state';
@@ -37,6 +39,7 @@ import {
 import { useMembersScreen } from './members-screen-context';
 
 const MEMBERS_HELP_CARDS_LIMIT = 6;
+const NO_VIEWS: Segment[] = [];
 
 export function MembersLoading({ children }: { children: React.ReactNode }) {
   return (
@@ -61,8 +64,9 @@ export function MembersLoading({ children }: { children: React.ReactNode }) {
 
 function AllMembersFilterActions() {
   const { filters } = useMembersScreen();
+  const segmentsEnabled = useFeatureFlag('memberSegments');
   const savedViews = useMemberViews();
-  const activeView = useActiveMemberView(savedViews, filters.nql);
+  const activeView = useActiveMemberView(segmentsEnabled ? NO_VIEWS : savedViews, filters.nql);
 
   return (
     <>

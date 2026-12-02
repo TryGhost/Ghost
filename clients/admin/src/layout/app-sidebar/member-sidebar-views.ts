@@ -4,7 +4,7 @@ import {
   useInvalidateSegments,
   useReorderSegments,
 } from '@tryghost/admin-x-framework/api/segments';
-import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useMemo, useState } from 'react';
 import { isSameFilter } from '@/shared/filters';
 import { useMemberViews } from '@/members/api';
@@ -27,19 +27,30 @@ export interface MemberSidebarView extends NavSavedView {
   id: string;
 }
 
+function getSegmentPath(slug: string) {
+  return `/members/segments/${encodeURIComponent(slug)}`;
+}
+
 export function useMemberSidebarViews() {
   const location = useLocation();
   const memberViews = useMemberViews();
+  const segmentsEnabled = useFeatureFlag('memberSegments');
 
   return useMemo<MemberSidebarView[]>(() => {
-    return memberViews.map((view) => ({
-      id: view.id,
-      key: `${view.name}:${view.filter}`,
-      name: view.name,
-      to: getMemberViewUrl(view.filter),
-      isActive: isMemberViewActive(location.pathname, location.search, view.filter),
-    }));
-  }, [location.pathname, location.search, memberViews]);
+    return memberViews.map((view) => {
+      const segmentPath = segmentsEnabled ? getSegmentPath(view.slug) : null;
+
+      return {
+        id: view.id,
+        key: `${view.name}:${view.filter}`,
+        name: view.name,
+        to: segmentPath ? segmentPath.slice(1) : getMemberViewUrl(view.filter),
+        isActive: segmentPath
+          ? location.pathname === segmentPath
+          : isMemberViewActive(location.pathname, location.search, view.filter),
+      };
+    });
+  }, [location.pathname, location.search, memberViews, segmentsEnabled]);
 }
 
 const ORDER_NOT_SAVED_MESSAGE = "Couldn't save the new order";
