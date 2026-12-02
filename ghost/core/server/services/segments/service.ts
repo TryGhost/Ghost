@@ -17,7 +17,6 @@ import {
   NameTakenError,
   NoFreeSlugError,
   OrderOutOfDateError,
-  type SegmentError,
   SegmentNotFoundError,
   SlugChangedError,
   SlugTakenError,
@@ -37,7 +36,7 @@ import {
   type SegmentWithHistory,
 } from './models';
 import { slugsForName } from './slugs';
-import type { SegmentChangeAttempt, SegmentsTracking } from './tracking';
+import type { SegmentsTracking } from './tracking';
 
 /** A segment a command adds. */
 export interface NewSegment {
@@ -167,15 +166,8 @@ const MemberIds = z.array(z.string());
 const newId = () => SegmentId.parse(new ObjectID().toHexString());
 
 /** Rejects a change because no segment has the id in the request. */
-function notFound(attempt: SegmentChangeAttempt): never {
-  attempt.rejecting('not_found');
+function notFound(): never {
   throw new SegmentNotFoundError();
-}
-
-/** Rejects a change with `error`, after recording on the change's span why it was rejected. */
-function reject(attempt: SegmentChangeAttempt, error: SegmentError): never {
-  attempt.rejecting(error.reason);
-  throw error;
 }
 
 /** Which value that must be unique another segment has, when the table rejects a new row. */
@@ -298,18 +290,18 @@ export class SegmentsService {
    * segment has. Another segment can have the same filter.
    */
   add(context: RequestContext, input: NewSegment, executor: Knex = this.knex): Promise<Segment> {
-    return this.tracking.change('add', (attempt) =>
+    return this.tracking.change('add', () =>
       ensureTransaction(executor, async (trx) => {
         if (!isParseableFilter(input.filter)) {
-          reject(attempt, new FilterUnparseableError());
+          throw new FilterUnparseableError();
         }
         // Expansion replaces a segment with its filter once, without recursing, so a segment's
         // filter can't name another segment
         if (filterNamesSegment(input.filter)) {
-          reject(attempt, new FilterNamesSegmentError());
+          throw new FilterNamesSegmentError();
         }
         if (input.slug !== undefined && !readsBackInFilter(input.slug)) {
-          reject(attempt, new SlugUnusableError());
+          throw new SlugUnusableError();
         }
         // One time for both, so a new segment's `updated_at` is its `created_at`.
         const now = databaseNow();
@@ -322,8 +314,8 @@ export class SegmentsService {
         };
         const added =
           input.slug === undefined
-            ? await this.insertMinted(trx, attempt, segment)
-            : await this.insertGiven(trx, attempt, { ...segment, slug: input.slug });
+            ? await this.insertMinted(trx, segment)
+            : await this.insertGiven(trx, { ...segment, slug: input.slug });
         await this.onSegmentUpdated(trx, context, new SegmentAdded(added));
         return added;
       }),
@@ -348,17 +340,17 @@ export class SegmentsService {
   ): Promise<Segment> {
     return this.tracking.change('edit', (attempt) =>
       ensureTransaction(executor, async (trx) => {
-        const previous = (await this.lock(id, trx)) ?? notFound(attempt);
+        const previous = (await this.lock(id, trx)) ?? notFound();
         if (input.filter !== undefined && input.filter !== previous.filter) {
           if (!isParseableFilter(input.filter)) {
-            reject(attempt, new FilterUnparseableError());
+            throw new FilterUnparseableError();
           }
           if (filterNamesSegment(input.filter)) {
-            reject(attempt, new FilterNamesSegmentError());
+            throw new FilterNamesSegmentError();
           }
         }
         if (input.slug !== undefined && input.slug !== previous.slug) {
-          reject(attempt, new SlugChangedError());
+          throw new SlugChangedError();
         }
         const name = input.name ?? previous.name;
         const filter = input.filter ?? previous.filter;
@@ -374,7 +366,7 @@ export class SegmentsService {
             .update({ name, filter, updated_at: toDatabaseDate(segment.updated_at) });
         } catch (err) {
           if (uniqueViolationColumn(err, TABLE) === 'name') {
-            reject(attempt, new NameTakenError());
+            throw new NameTakenError();
           }
           throw err;
         }
@@ -390,7 +382,7 @@ export class SegmentsService {
    * and changes nothing, unless `ids` names every segment exactly once.
    */
   reorder(ids: readonly string[], executor: Knex = this.knex): Promise<Segment[]> {
-    return this.tracking.change('reorder', (attempt) =>
+    return this.tracking.change('reorder', () =>
       ensureTransaction(executor, async (trx) => {
         // Nothing may read before the collection's reorder locks the segments: the first plain
         // read fixes what the transaction sees, and could then list a segment deleted since.
@@ -399,7 +391,7 @@ export class SegmentsService {
         } catch (err) {
           // The collection's reorder fails with a ValidationError only for an incomplete order.
           if (err instanceof errors.ValidationError) {
-            reject(attempt, new OrderOutOfDateError());
+            throw new OrderOutOfDateError();
           }
           throw err;
         }
@@ -413,9 +405,9 @@ export class SegmentsService {
    * such segment.
    */
   destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<Segment> {
-    return this.tracking.change('delete', (attempt) =>
+    return this.tracking.change('delete', () =>
       ensureTransaction(executor, async (trx) => {
-        const segment = (await this.lock(id, trx)) ?? notFound(attempt);
+        const segment = (await this.lock(id, trx)) ?? notFound();
         await trx(TABLE).where('id', segment.id).del();
         await this.onSegmentUpdated(trx, context, new SegmentDeleted(segment));
         return segment;
@@ -428,17 +420,13 @@ export class SegmentsService {
    * because another segment has the name or the slug: the caller asked for this slug, so no other
    * is tried.
    */
-  private async insertGiven(
-    trx: Knex.Transaction,
-    attempt: SegmentChangeAttempt,
-    segment: Segment,
-  ): Promise<Segment> {
+  private async insertGiven(trx: Knex.Transaction, segment: Segment): Promise<Segment> {
     const clash = await this.insert(trx, segment);
     if (clash === 'name') {
-      reject(attempt, new NameTakenError());
+      throw new NameTakenError();
     }
     if (clash === 'slug') {
-      reject(attempt, new SlugTakenError());
+      throw new SlugTakenError();
     }
     return segment;
   }
@@ -453,7 +441,6 @@ export class SegmentsService {
    */
   private async insertMinted(
     trx: Knex.Transaction,
-    attempt: SegmentChangeAttempt,
     segment: Omit<Segment, 'slug'>,
   ): Promise<Segment> {
     // Read first, so that a name whose slugs are mostly taken isn't inserted once for each of them
@@ -465,10 +452,10 @@ export class SegmentsService {
         return added;
       }
       if (clash === 'name') {
-        reject(attempt, new NameTakenError());
+        throw new NameTakenError();
       }
     }
-    return reject(attempt, new NoFreeSlugError());
+    throw new NoFreeSlugError();
   }
 
   /**

@@ -125,6 +125,8 @@ export class NoFreeSlugError extends SlugRejectedError {
 
 /** No segment has the id a read or a change gives. */
 export class SegmentNotFoundError extends errors.NotFoundError {
+  readonly reason: SegmentRejection = 'not_found';
+
   constructor() {
     super({ message: 'Segment not found.' });
   }
