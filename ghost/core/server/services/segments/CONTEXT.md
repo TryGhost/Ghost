@@ -94,6 +94,8 @@ Two writers of posts don't change the bindings. Unscheduling or unpublishing pos
 
 A site import changes no post's recipients or newsletter. A published post in the file is imported as it is and binds nothing, as it has no pending send. A scheduled post binds the segments it names when the site has them. When the site has no segment with a slug it names, the post is imported as a draft, which as any draft with no email keeps neither its newsletter nor its recipients, and the import reports a warning that names the post and the slug. The import can't tell a segment of this site from the one a file meant when they share a slug, so a scheduled post can be bound to a segment of the same slug and a different filter. `posts_segments` is not in a site export: it is a backup table, as `emails` is.
 
+A read of a segment, or of the list, with `include=usage` returns each segment's usage as `usage.posts`: the id, title, status and `published_at` of every post bound to it, soonest first. A post is listed for as long as it is bound, so a scheduled post is, and so is a published or sent one whose email's audience isn't prepared yet, as when the email failed before then. The segments service doesn't own this: it is a view of the bindings posts own, read only when asked for, in the same query as the segments, from `posts_segments` joined to `posts` and matched to the segment by its slug. The list takes no other include.
+
 ## Not this
 
 `email_batches.member_segment`, `email_segment` and the `data-gh-segment` attribute are an older, unrelated use of the word: they choose which members see parts of an email.

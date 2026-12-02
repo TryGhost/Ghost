@@ -29,6 +29,8 @@ import {
   SegmentHistoryEntry,
   SegmentId,
   type SegmentInclusion,
+  type SegmentListInclusion,
+  SegmentUsagePost,
   type SegmentSlug,
 } from './models';
 import { slugsForName } from './slugs';
@@ -56,6 +58,7 @@ const NewSegmentRules = Segment.pick({ name: true, slug: true, filter: true }).p
 /** Which segments a browse returns: those with any of `slugs`, or every segment without it. */
 export interface SegmentCriteria {
   slugs?: readonly SegmentSlug[];
+  include?: readonly SegmentListInclusion[];
 }
 
 /**
@@ -93,7 +96,7 @@ interface SegmentsServiceDeps {
 
 const TABLE = 'segments';
 
-const DbSegment = SegmentData.omit({ history: true }).extend({
+const DbSegment = SegmentData.omit({ history: true, usage: true }).extend({
   created_at: DbDate,
   updated_at: DbDate,
 });
@@ -142,17 +145,47 @@ const history = {
     .transform((entries) => (entries ?? []).sort(newestFirst)),
 };
 
+const soonestFirst = (a: SegmentUsagePost, b: SegmentUsagePost) =>
+  (a.published_at?.getTime() ?? Infinity) - (b.published_at?.getTime() ?? Infinity) ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const usage = {
+  select(query: Knex.QueryBuilder, db: Knex) {
+    const post = `JSON_OBJECT('id', posts.id, 'title', posts.title, 'status', posts.status, 'published_at', posts.published_at)`;
+    const posts = DatabaseInfo.isMySQL(db)
+      ? `CAST(JSON_ARRAYAGG(${post}) AS CHAR)`
+      : `JSON_GROUP_ARRAY(${post})`;
+    query.select(
+      db('posts_segments')
+        .join('posts', 'posts.id', 'posts_segments.post_id')
+        .where('posts_segments.segment_slug', db.ref(`${TABLE}.slug`))
+        .select(db.raw(posts))
+        .as('usage'),
+    );
+  },
+  field: DbJson(z.array(SegmentUsagePost.extend({ published_at: DbDateText.nullable() })), {
+    message: "A segment's usage is not JSON.",
+  })
+    .nullable()
+    .transform((posts) => ({ posts: (posts ?? []).sort(soonestFirst) })),
+};
+
 /**
  * What a read of a segment can include, by the name a request gives. Each adds itself to the
  * read's query, so the read stays one query whatever it includes.
  */
-const INCLUSIONS = { history } satisfies Record<
+const INCLUSIONS = { history, usage } satisfies Record<
   SegmentInclusion,
   { select(query: Knex.QueryBuilder, db: Knex): void }
 >;
 
-/** Segments as a query returns them, each with its history when the query selected it. */
-const DbSegments = z.array(DbSegment.extend({ history: history.field.optional() }));
+/**
+ * Segments as a query returns them, each with its history and its usage when the query selected
+ * them.
+ */
+const DbSegments = z.array(
+  DbSegment.extend({ history: history.field.optional(), usage: usage.field.optional() }),
+);
 
 /** Members' ids, as the reads of a segment's members pluck them. */
 const MemberIds = z.array(z.string());
@@ -217,7 +250,13 @@ export class SegmentsService {
       }
       query.whereIn(`${TABLE}.slug`, criteria.slugs);
     }
-    return z.decode(DbSegments, await query.select<z.input<typeof DbSegments>>(...COLUMNS));
+    const selected = query.select<z.input<typeof DbSegments>>(
+      COLUMNS.map((column) => `${TABLE}.${column}`),
+    );
+    for (const name of criteria.include ?? []) {
+      INCLUSIONS[name].select(selected, executor);
+    }
+    return z.decode(DbSegments, await selected);
   }
 
   /**
