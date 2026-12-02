@@ -249,7 +249,7 @@ _Avoid_: field permissions, serializer whitelist
 **Projection**:
 The step in the API's output stage that follows the resource type maps from
 the response's root and removes, from each resource it finds, every field its
-reader may not read. A resource under a key the maps don't name is not
+reader may not read. A resource under a key missing from the maps is not
 filtered.
 _Avoid_: cleaning, sanitising
 

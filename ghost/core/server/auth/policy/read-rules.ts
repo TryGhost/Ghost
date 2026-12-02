@@ -1,9 +1,9 @@
 /**
  * One resource type's read rule: the fields each kind of caller may read in a response. The
- * projection removes a field that no list names, so a new field stays hidden until someone lists it.
+ * projection removes any field not on a list, so a new field stays hidden until someone lists it.
  */
 export interface ReadRule {
-  /** Columns no caller reads, named so that every column of the table is accounted for */
+  /** Columns hidden from every caller, named so that every column of the table is accounted for */
   withheld: readonly string[];
   /** What the Content API returns to the public */
   content: readonly string[];

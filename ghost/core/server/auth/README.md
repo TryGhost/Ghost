@@ -83,7 +83,7 @@ is. Only users have a rule so far.
 The API's output stage applies the rules in `project-response.ts`, which finds
 resources by following the maps in `api/endpoints/utils/resource-types.ts` down
 from the response's root. It filters only what it finds: a resource type
-without a rule, or a root key or relation the maps don't name, is returned as
+without a rule, or a root key or relation missing from the maps, is returned as
 its serialiser left it. Users still reach responses unfiltered in the member
 activity feed (`events[].data.userAttribution`) and the database export. The
 user rule also allows `roles`, `permissions` and `count` as whole fields, so
