@@ -3,9 +3,6 @@ import { postSchema } from './posts';
 import type { Reader } from './reader';
 import { userSchema } from './users';
 
-export type { Reader } from './reader';
-export { AdminUser, PublicUser, userSchema } from './users';
-
 /**
  * Any API response as the reader receives it. Responses hold their resources under a root key
  * named for the resource; this declares the keys that hold users or posts and keeps every other

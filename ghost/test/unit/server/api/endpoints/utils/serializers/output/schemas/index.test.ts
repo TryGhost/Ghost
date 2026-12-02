@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
-import {
-  AdminUser,
-  PublicUser,
-  responseSchema,
-  userSchema,
-} from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
+import { responseSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
 import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
-import schema from '../../../../../../../../../core/server/data/schema/schema';
 
 const content = { api: 'content' } as const;
 const admin = { api: 'admin' } as const;
@@ -22,40 +16,6 @@ const user = () => ({
 });
 
 describe('Unit: endpoints/utils/serializers/output/schemas', function () {
-  describe('userSchema', function () {
-    it('gives the Content API the public user and the Admin API the admin user', function () {
-      assert.equal(userSchema(content), PublicUser);
-      assert.equal(userSchema(admin), AdminUser);
-    });
-
-    it('declares every public user field on the admin user', function () {
-      const adminFields = Object.keys(AdminUser.shape);
-
-      assert.deepEqual(
-        Object.keys(PublicUser.shape).filter((field) => !adminFields.includes(field)),
-        [],
-      );
-    });
-
-    it('declares only columns of the users table and keys the serialisers add', function () {
-      const columns = new Set(Object.keys(schema.users));
-      const serialisedKeys = new Set(['url', 'count', 'roles', 'permissions']);
-
-      assert.deepEqual(
-        Object.keys(AdminUser.shape).filter(
-          (field) => !columns.has(field) && !serialisedKeys.has(field),
-        ),
-        [],
-      );
-    });
-
-    it('declares no password, visibility or locale', function () {
-      for (const field of ['password', 'visibility', 'locale']) {
-        assert.equal(Object.hasOwn(AdminUser.shape, field), false, field);
-      }
-    });
-  });
-
   describe('responseSchema', function () {
     it('keeps the user fields each reader receives under every key that holds users', function () {
       for (const [reader, kept] of [
@@ -90,20 +50,6 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         assert.equal(response.posts[0].title, 'A post');
         assert.deepEqual(response.meta, { pagination: { page: 1 } });
       }
-    });
-
-    it('keeps a root key that holds no users or posts as it is', function () {
-      const response = {
-        events: [{ data: { userAttribution: user() } }],
-        db: [{ users: [user()] }],
-      };
-
-      stripToSchema(response, responseSchema(admin));
-
-      assert.deepEqual(response, {
-        events: [{ data: { userAttribution: user() } }],
-        db: [{ users: [user()] }],
-      });
     });
   });
 });

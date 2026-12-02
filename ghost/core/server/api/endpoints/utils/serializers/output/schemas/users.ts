@@ -17,7 +17,7 @@ const Role = z.strictObject({
 });
 
 /** A staff user as the Content API returns them. */
-export const PublicUser = z.strictObject({
+const PublicUser = z.strictObject({
   id: z.string(),
   name: z.string(),
   slug: z.string(),
@@ -42,7 +42,7 @@ export const PublicUser = z.strictObject({
 });
 
 /** A staff user as the Admin API returns them. */
-export const AdminUser = PublicUser.extend({
+const AdminUser = PublicUser.extend({
   email: z.string(),
   status: z.string(),
   accessibility: z.string().nullable(),

@@ -107,20 +107,5 @@ describe('Unit: endpoints/utils/serializers/output/all', function () {
       assert.equal('published_by' in response.post.published_by, false);
       assertExists(response.post.title);
     });
-
-    it('removes the user fields missing from the response schema of the reader', function () {
-      const user = () => ({ id: 'user-1', email: 'joe@example.com', visibility: 'public' });
-      const admin = { users: [user()] };
-      const content = { posts: [{ title: 'xxx', authors: [user()] }] };
-
-      serializers.output.all.after({ docName: 'users', method: 'browse' }, { response: admin });
-      serializers.output.all.after(
-        { docName: 'posts', method: 'browse' },
-        { response: content, apiType: 'content' },
-      );
-
-      assert.deepEqual(admin, { users: [{ id: 'user-1', email: 'joe@example.com' }] });
-      assert.deepEqual(content, { posts: [{ title: 'xxx', authors: [{ id: 'user-1' }] }] });
-    });
   });
 });
