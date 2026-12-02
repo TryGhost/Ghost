@@ -1,10 +1,9 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
-const { callerTransformerStep, renameStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { alias, callerTransform } = require('../lib/filters');
 
 // `post_id` names the post of the clicked link, through the relation filterRelations() names.
-const linkPost = renameStep({ post_id: 'link.post_id' });
+const linkPost = alias({ post_id: 'link.post_id' });
 
 const MemberClickEvent = ghostBookshelf.Model.extend(
   {
@@ -48,17 +47,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A click events filter is parsed once and rewritten by the caller's own rewrite, such as the
-     * activity feed's mapping of its event keys, then has `post_id` mapped onto the link's post.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer), linkPost],
-        options,
-      );
-    },
+    filterTransforms: [callerTransform, linkPost],
 
     async edit() {
       throw new errors.IncorrectUsageError({ message: 'Cannot edit MemberClickEvent' });

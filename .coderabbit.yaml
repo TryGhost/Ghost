@@ -301,7 +301,7 @@ knowledge_base:
       - files: 'ghost/core/server/services/README.md'
         applyTo: 'ghost/core/server/services/**'
       - files: 'packages/README.md'
-        applyTo: 'packages/**,contracts/**'
+        applyTo: 'packages/**'
       - files: 'contracts/README.md'
         applyTo: 'contracts/**'
       - files: 'clients/shade/AGENTS.md'

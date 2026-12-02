@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 import { GiftBookshelfRepository } from '../../../../../core/server/services/gifts/gift-bookshelf-repository';
 import { Gift } from '../../../../../core/server/services/gifts/gift';
 import { buildGift } from './utils';
@@ -516,10 +517,10 @@ describe('GiftBookshelfRepository', function () {
 
     sinon.assert.calledOnce(GiftModel.findAll);
 
-    const filterArg = GiftModel.findAll.getCall(0).args[0].filter;
-    assert.ok(filterArg.startsWith("status:redeemed+consumes_at:<'"));
+    const filter = GiftModel.findAll.getCall(0).args[0].filter;
+    const dateStr = filter.node.$and[1].consumes_at.$lt;
+    assert.deepEqual(filter.node, parseFilter(`status:redeemed+consumes_at:<'${dateStr}'`));
 
-    const dateStr = filterArg.match(/consumes_at:<'(.+)'/)[1];
     const filterDate = new Date(dateStr);
 
     assert.ok(filterDate >= before);
@@ -582,15 +583,16 @@ describe('GiftBookshelfRepository', function () {
     sinon.assert.calledOnce(GiftModel.findAll);
 
     const callArgs = GiftModel.findAll.getCall(0).args[0];
-    const filterArg: string = callArgs.filter;
     const upperIso = new Date(now.getTime() + reminderLeadMs).toISOString();
     const lowerIso = new Date(now.getTime() + reminderFloorMs).toISOString();
 
     assert.equal(callArgs.transacting, 'trx');
-    assert.ok(filterArg.startsWith('status:redeemed'));
-    assert.ok(filterArg.includes(`consumes_at:<='${upperIso}'`));
-    assert.ok(filterArg.includes(`consumes_at:>'${lowerIso}'`));
-    assert.ok(filterArg.includes('consumes_soon_reminder_sent_at:null'));
+    assert.deepEqual(
+      callArgs.filter.node,
+      parseFilter(
+        `status:redeemed+consumes_at:<='${upperIso}'+consumes_at:>'${lowerIso}'+consumes_soon_reminder_sent_at:null`,
+      ),
+    );
   });
 
   it('reads consumes_soon_reminder_sent_at into the domain gift', async function () {
@@ -755,10 +757,10 @@ describe('GiftBookshelfRepository', function () {
 
     sinon.assert.calledOnce(GiftModel.findAll);
 
-    const filterArg = GiftModel.findAll.getCall(0).args[0].filter;
-    assert.ok(filterArg.startsWith("status:purchased+expires_at:<'"));
+    const filter = GiftModel.findAll.getCall(0).args[0].filter;
+    const dateStr = filter.node.$and[1].expires_at.$lt;
+    assert.deepEqual(filter.node, parseFilter(`status:purchased+expires_at:<'${dateStr}'`));
 
-    const dateStr = filterArg.match(/expires_at:<'(.+)'/)[1];
     const filterDate = new Date(dateStr);
 
     assert.ok(filterDate >= before);

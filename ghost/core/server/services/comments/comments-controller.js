@@ -130,7 +130,18 @@ module.exports = class CommentsController {
     let countReportsFilter;
     let remainingFilter;
     try {
-      [countReportsFilter, remainingFilter] = splitFilter(nql(filterString).parse(), [
+      // Admin groups its filter before adding date bounds, as in `(a+b)+c`. An AND nested
+      // in an AND is the same AND, so flatten it to let count.reports reach the root level
+      const flattenAnd = (filter) =>
+        filter.$and
+          ? {
+              $and: filter.$and.flatMap((clause) => {
+                const flat = flattenAnd(clause);
+                return flat.$and ?? [flat];
+              }),
+            }
+          : filter;
+      [countReportsFilter, remainingFilter] = splitFilter(flattenAnd(nql(filterString).parse()), [
         'count.reports',
       ]);
     } catch (err) {

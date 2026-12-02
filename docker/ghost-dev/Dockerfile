@@ -50,6 +50,7 @@ COPY --parents \
     tools/configs/*/package.json \
     packages/**/package.json \
     contracts/*/package.json \
+    framework/*/package.json \
     ./
 
 # Copy root lifecycle scripts/hooks needed by `pnpm install`. Only the preinstall

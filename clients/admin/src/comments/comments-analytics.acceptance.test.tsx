@@ -19,8 +19,6 @@ import { commentsScreen } from './comments.screen';
 import { deferred } from '@/utils/deferred';
 import type { CommentsTopCommenterItem } from '@tryghost/admin-x-framework/api/stats';
 
-const labs = { commentsAnalytics: true };
-
 const totals = (comments: number, commenters: number, reported: number) => ({
   comments,
   commenters,
@@ -85,52 +83,38 @@ afterEach(async () => {
 });
 
 describe('Comments analytics', () => {
-  it.each([false, true])(
-    'keeps mobile filters editable with comment analytics enabled: %s',
-    async (commentsAnalytics) => {
-      await page.viewport(390, 844);
-      fakeComments([comment({ status: 'hidden', html: '<p>Mobile filtered comment</p>' })]);
-      fakeCommentsStats();
-      await renderAdminApp('/comments?range=7&filter=status:hidden', {
-        labs: { commentsAnalytics, admin7Mobile: true },
-      });
+  it('keeps mobile filters editable with comment analytics', async () => {
+    await page.viewport(390, 844);
+    fakeComments([comment({ status: 'hidden', html: '<p>Mobile filtered comment</p>' })]);
+    fakeCommentsStats();
+    await renderAdminApp('/comments?range=7&filter=status:hidden', {
+      labs: { admin7Mobile: true },
+    });
 
-      const trigger = page.getByRole('button', { name: 'Filters, 1 active', exact: true });
-      const chips = page.getByRole('button', { name: 'Edit active filters', exact: true });
-      await expect.element(trigger).toBeVisible();
-      await expect.element(chips).toBeVisible();
-      expect(chips.element().closest('[data-list-page="header"]')).not.toBeNull();
-      if (commentsAnalytics) {
-        await expect.element(commentsScreen.analyticsDateRange()).toBeVisible();
-      }
+    const trigger = page.getByRole('button', { name: 'Filters, 1 active', exact: true });
+    const chips = page.getByRole('button', { name: 'Edit active filters', exact: true });
+    await expect.element(trigger).toBeVisible();
+    await expect.element(chips).toBeVisible();
+    expect(chips.element().closest('[data-list-page="header"]')).not.toBeNull();
+    await expect.element(commentsScreen.analyticsDateRange()).toBeVisible();
 
-      await trigger.click();
-      const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
-      await expect.element(sheet).toBeVisible();
-      await sheet.getByRole('button', { name: 'Add filter', exact: true }).click();
-      const date = page.getByRole('option', { name: 'Date', exact: true });
-      if (commentsAnalytics) {
-        await expect(date).toHaveCount(0);
-      } else {
-        await expect.element(date).toBeVisible();
-      }
-      await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-      await expect(sheet).toHaveCount(0);
-      await page.getByRole('button', { name: 'Clear', exact: true }).click();
-      await expect(chips).toHaveCount(0);
-      await expect
-        .element(page.getByRole('button', { name: 'Filters', exact: true }))
-        .toBeVisible();
-      if (commentsAnalytics) {
-        await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('Last 7 days');
-      }
-    },
-  );
+    await trigger.click();
+    const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
+    await expect.element(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await expect(page.getByRole('option', { name: 'Date', exact: true })).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(chips).toHaveCount(0);
+    await expect.element(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('Last 7 days');
+  });
 
   it('defaults to All time and shows totals and rankings beside the list', async () => {
     fakeComments([comment({ html: '<p>A comment</p>' })]);
     const { overviewApi } = fakeCommentsStats();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.commentRow('A comment')).toBeVisible();
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
@@ -155,7 +139,7 @@ describe('Comments analytics', () => {
   it('shows comparison trends for an explicit range', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=30', { labs });
+    await renderAdminApp('/comments?range=30');
 
     await expect.element(commentsScreen.analyticsKpiTrend('comments')).toBeVisible();
     await expect.element(commentsScreen.analyticsKpiTrend('reported')).toBeVisible();
@@ -179,7 +163,7 @@ describe('Comments analytics', () => {
           },
         ],
       });
-      await renderAdminApp('/comments?range=30', { labs });
+      await renderAdminApp('/comments?range=30');
 
       await commentsScreen.analyticsKpiTrend('comments').hover();
       const tooltip = page.getByRole('tooltip');
@@ -198,7 +182,7 @@ describe('Comments analytics', () => {
   it('places the shared date control above both columns and removes Date from the filter menu', async () => {
     fakeComments([comment({ html: '<p>Below the page header</p>' })]);
     fakeCommentsStats();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
     await expect.element(commentsScreen.commentRow('Below the page header')).toBeVisible();
@@ -221,7 +205,6 @@ describe('Comments analytics', () => {
     const apis = fakeCommentsStats();
     const settingsLoaded = deferred<void>();
     await renderAdminApp('/comments', {
-      labs,
       boot: {
         browseSettings: {
           response: async () => {
@@ -261,7 +244,7 @@ describe('Comments analytics', () => {
         },
       ],
     }));
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await commentsScreen.analyticsDateRange().click();
     await commentsScreen.analyticsDateRangeOption('Last 7 days').click();
@@ -295,7 +278,7 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     const statsApis = fakeCommentsStats();
     const filter = 'status:hidden+count.reports:>0';
-    await renderAdminApp(`/comments?range=7&filter=${encodeURIComponent(filter)}`, { labs });
+    await renderAdminApp(`/comments?range=7&filter=${encodeURIComponent(filter)}`);
 
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
     await expect(commentsApi).toHaveSentFilter(/status:hidden/);
@@ -335,7 +318,6 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     const statsApis = fakeCommentsStats();
     await renderAdminApp('/comments?filter=status:hidden', {
-      labs,
       boot: {
         browseSettings: {
           response: settingsResponse({ settings: { timezone: 'America/New_York' } }),
@@ -377,9 +359,7 @@ describe('Comments analytics', () => {
   it('applies a typed custom date when Enter submits from its field', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
     await commentsScreen.customDateRangeEnd().fill('2026-03-05');
@@ -393,9 +373,7 @@ describe('Comments analytics', () => {
   it('enables Apply as soon as the typed date corrects an invalid range', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
     const end = commentsScreen.customDateRangeEnd();
@@ -416,9 +394,7 @@ describe('Comments analytics', () => {
   it('does not submit the custom range when Enter confirms IME composition', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
     await commentsScreen.customDateRangeEnd().fill('2026-03-05');
@@ -436,9 +412,7 @@ describe('Comments analytics', () => {
   it('keeps an impossible typed date for correction instead of applying another date', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-02-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-02-07');
 
     await commentsScreen.customDateRangeButton().click();
     await commentsScreen.customDateRangeEnd().fill('2026-02-30');
@@ -466,9 +440,7 @@ describe('Comments analytics', () => {
   ])('reopens the selected custom range with $label', async ({ key }) => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     const trigger = commentsScreen.customDateRangeButton();
     await expect.element(trigger).toBeVisible();
@@ -483,9 +455,7 @@ describe('Comments analytics', () => {
   it('lets the calendar open and close inside the custom range popover', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
 
@@ -512,9 +482,7 @@ describe('Comments analytics', () => {
   it('keeps focus while editing a date and reopens the calendar on the typed month', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
     const end = commentsScreen.customDateRangeEnd();
@@ -549,7 +517,7 @@ describe('Comments analytics', () => {
       fakeComments([comment()]);
       fakeCommentsStats();
       await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-03-07', {
-        labs: { ...labs, admin7Mobile: width === 390 },
+        labs: { admin7Mobile: width === 390 },
       });
 
       await commentsScreen.customDateRangeButton().click();
@@ -584,7 +552,7 @@ describe('Comments analytics', () => {
   it('closes the custom range on Cancel and returns focus to the date-range button', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await commentsScreen.analyticsDateRange().click();
     await commentsScreen.analyticsDateRangeOption('Custom range').click();
@@ -604,9 +572,7 @@ describe('Comments analytics', () => {
   it('discards custom range edits on Cancel and clears the applied range with the X', async () => {
     fakeComments([comment()]);
     fakeCommentsStats();
-    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07', {
-      labs,
-    });
+    await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
     await commentsScreen.customDateRangeButton().click();
     await commentsScreen.customDateRangeEnd().fill('2026-03-06');
@@ -634,7 +600,7 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     const statsApis = fakeCommentsStats();
     const legacyFilter = "created_at:>='2025-01-01T00:00:00.000Z'+status:hidden";
-    await renderAdminApp(`/comments?filter=${encodeURIComponent(legacyFilter)}`, { labs });
+    await renderAdminApp(`/comments?filter=${encodeURIComponent(legacyFilter)}`);
 
     await expect(commentsApi).toHaveSentFilter(/created_at:>='2025-01-01T00:00:00\.000Z'/);
     await commentsScreen.analyticsDateRange().click();
@@ -664,7 +630,7 @@ describe('Comments analytics', () => {
       await released;
       return { ...overview, stats: [{ ...overview.stats[0], totals: totals(3, 2, 0) }] };
     });
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
 
@@ -698,7 +664,7 @@ describe('Comments analytics', () => {
       return overview;
     });
     fakeFilterLookups();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
     await expect.element(commentsScreen.commentRow('Original row')).toBeVisible();
     await commentsScreen.analyticsTopPosts().row('Popular post 1').click();
@@ -720,7 +686,7 @@ describe('Comments analytics', () => {
       const commentsApi = fakeComments([comment()]);
       fakeCommentsStats();
       fakeFilterLookups();
-      await renderAdminApp(field === 'author' ? '/comments?tab=commenters' : '/comments', { labs });
+      await renderAdminApp(field === 'author' ? '/comments?tab=commenters' : '/comments');
       await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
 
       const host = page.getByTestId('comments-page').element();
@@ -759,7 +725,7 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     const statsApis = fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await commentsScreen.analyticsTopPosts().row('Popular post 1').click();
 
@@ -786,7 +752,7 @@ describe('Comments analytics', () => {
     fakeComments([comment()]);
     const { topPostsApi, topCommentersApi } = fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments?filter=post_id:post0', { labs });
+    await renderAdminApp('/comments?filter=post_id:post0');
 
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
     await expect.element(commentsScreen.analyticsTopPosts()).toBeVisible();
@@ -803,7 +769,7 @@ describe('Comments analytics', () => {
     fakeComments([comment()]);
     const { topPostsApi, topCommentersApi } = fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments?tab=commenters&filter=member_id:member1', { labs });
+    await renderAdminApp('/comments?tab=commenters&filter=member_id:member1');
 
     await expect
       .element(commentsScreen.analyticsKpiTab('Commenters'))
@@ -832,7 +798,7 @@ describe('Comments analytics', () => {
     fakeComments([comment()]);
     fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments?filter=post_id:-post0%2Bmember_id:-member1', { labs });
+    await renderAdminApp('/comments?filter=post_id:-post0%2Bmember_id:-member1');
 
     await expect.element(commentsScreen.analyticsTopPosts()).toBeVisible();
     await expect.element(commentsScreen.analyticsTopCommenters()).toBeVisible();
@@ -853,7 +819,7 @@ describe('Comments analytics', () => {
         comments: 4 - i,
       })),
     ]);
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     const sidebar = commentsScreen.analyticsTopCommenters();
     await expect.element(sidebar.row('Regular Reader')).toBeVisible();
@@ -875,7 +841,7 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.analyticsTopPosts()).toHaveTextContent('Popular post 5');
     await expect
@@ -904,7 +870,7 @@ describe('Comments analytics', () => {
       ),
     );
     fakeCommentsStats();
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
     await expect.element(commentsScreen.commentRow('First scroll fixture')).toBeVisible();
@@ -1031,7 +997,7 @@ describe('Comments analytics', () => {
     const commentsApi = fakeComments([comment()]);
     const { overviewApi, topPostsApi, topCommentersApi } = fakeCommentsStats();
     fakeFilterLookups();
-    await renderAdminApp('/comments?range=7', { labs });
+    await renderAdminApp('/comments?range=7');
 
     await expect.element(commentsScreen.analyticsPanel()).not.toBeInTheDocument();
     await expect.element(commentsScreen.analyticsButton()).toBeVisible();
@@ -1089,7 +1055,7 @@ describe('Comments analytics', () => {
       meta: { filters: true },
       stats: [],
     });
-    await renderAdminApp('/comments?range=7&filter=status:hidden', { labs });
+    await renderAdminApp('/comments?range=7&filter=status:hidden');
 
     await expect.element(commentsScreen.filteredEmptyState()).toBeVisible();
     await expect.element(commentsScreen.analyticsPanel()).not.toBeInTheDocument();
@@ -1111,7 +1077,7 @@ describe('Comments analytics', () => {
       await page.viewport(width, 800);
       fakeComments([]);
       fakeCommentsStats();
-      await renderAdminApp('/comments', { labs });
+      await renderAdminApp('/comments');
 
       await expect.element(page.getByText('No comments yet', { exact: true })).toBeVisible();
       await expect.element(commentsScreen.analyticsPanel()).not.toBeInTheDocument();
@@ -1134,7 +1100,7 @@ describe('Comments analytics', () => {
     fakeAdminEndpoint('GET', /^\/stats\/comments\/\?/, markerless);
     fakeAdminEndpoint('GET', /^\/stats\/comments\/top-posts\/\?/, { stats: [] });
     fakeAdminEndpoint('GET', /^\/stats\/comments\/top-commenters\/\?/, { stats: [] });
-    await renderAdminApp('/comments?filter=status:hidden', { labs });
+    await renderAdminApp('/comments?filter=status:hidden');
 
     await expect.element(commentsScreen.commentRow('Still filtered')).toBeVisible();
     await expect.element(commentsScreen.analyticsDateRange()).toBeVisible();
@@ -1157,7 +1123,7 @@ describe('Comments analytics', () => {
       entity = { ...entity, status: 'hidden' };
       return { comments: [entity] };
     });
-    await renderAdminApp('/comments?filter=status:published', { labs });
+    await renderAdminApp('/comments?filter=status:published');
 
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('1');
     const requestsBefore = Object.values(statsApis).map(({ requests }) => requests.length);
@@ -1197,7 +1163,7 @@ describe('Comments analytics', () => {
         return { members: [author] };
       },
     );
-    await renderAdminApp('/comments?filter=status:published', { labs });
+    await renderAdminApp('/comments?filter=status:published');
 
     await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('1');
     const requestsBefore = Object.values(statsApis).map(({ requests }) => requests.length);
@@ -1228,7 +1194,7 @@ describe('Comments analytics', () => {
     fakeComments([comment({ html: '<p>Still listed</p>' })]);
     const notFound = { errors: [{ message: 'Resource not found', type: 'NotFoundError' }] };
     fakeAdminEndpoint('GET', /^\/stats\/comments\//, notFound, { status: 404 });
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.commentRow('Still listed')).toBeVisible();
     await expect.element(commentsScreen.analyticsPanel()).not.toBeInTheDocument();
@@ -1253,7 +1219,7 @@ describe('Comments analytics', () => {
       meta: { filters: true },
       stats,
     });
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect
       .element(commentsScreen.commentRow('Still listed with malformed analytics'))
@@ -1277,23 +1243,10 @@ describe('Comments analytics', () => {
     });
     const invalid = { errors: [{ message: 'Validation error', type: 'ValidationError' }] };
     fakeAdminEndpoint('GET', /^\/stats\/comments\/top-posts\/\?/, invalid, { status: 422 });
-    await renderAdminApp('/comments', { labs });
+    await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
     await expect.element(commentsScreen.analyticsError()).toBeVisible();
     await expect.element(commentsScreen.analyticsRetryButton()).toBeVisible();
-  });
-
-  it('stays off without the labs flag', async () => {
-    // No stats fakes: a request would be served a 418 and fail the test
-    const commentsApi = fakeComments([comment({ html: '<p>Plain list</p>' })]);
-    await renderAdminApp('/comments?range=7');
-
-    await expect.element(commentsScreen.commentRow('Plain list')).toBeVisible();
-    expect(commentsApi.lastRequest?.filter).toBeUndefined();
-    await expect.element(commentsScreen.analyticsPanel()).not.toBeInTheDocument();
-    await expect.element(commentsScreen.analyticsDateRange()).not.toBeInTheDocument();
-    await commentsScreen.filterButton().click();
-    await expect.element(commentsScreen.filterFieldOption('Date')).toBeVisible();
   });
 });

@@ -21,8 +21,14 @@ const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const { callerTransformerStep, keyWithConditionStep, renameStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const {
+  alias,
+  aliasWith,
+  builder: f,
+  callerTransform,
+  defaultTo,
+  enforce,
+} = require('../lib/filters');
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -46,12 +52,12 @@ const POST_REVISIONS_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 
 // `primary_tag` and `primary_author` name the slug of a post's first tag or author, when that tag
 // or author is public.
-const primaryTag = keyWithConditionStep({
+const primaryTag = aliasWith({
   key: 'primary_tag',
   replacement: 'tags.slug',
   condition: 'posts_tags.sort_order:0+tags.visibility:public',
 });
-const primaryAuthor = keyWithConditionStep({
+const primaryAuthor = aliasWith({
   key: 'primary_author',
   replacement: 'authors.slug',
   condition: 'posts_authors.sort_order:0+authors.visibility:public',
@@ -59,7 +65,7 @@ const primaryAuthor = keyWithConditionStep({
 
 // Posts filter keys that stand for a relation's column, as filterRelations() names them, including
 // each posts_meta column, such as `meta_title`.
-const relationKeys = renameStep({
+const relationKeys = alias({
   tag: 'tags.slug',
   tags: 'tags.slug',
   author: 'authors.slug',
@@ -70,6 +76,19 @@ const relationKeys = renameStep({
       .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id')
       .map((key) => [key.split('.')[1], key]),
   ),
+});
+
+const publishedForPublic = enforce(({ context }) =>
+  context?.public ? f.eq('status', 'published') : undefined,
+);
+
+const postsByDefault = defaultTo(({ context }) => {
+  if (context?.internal) {
+    return undefined;
+  }
+  return context?.public
+    ? f.eq('type', 'post')
+    : f.and(f.eq('type', 'post'), f.eq('status', 'published'));
 });
 
 let Post;
@@ -1208,43 +1227,19 @@ Post = ghostBookshelf.Model.extend(
 
       return true;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:published' : null;
-    },
-
-    defaultFilters: function defaultFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public ? 'type:post' : 'type:post+status:published';
-    },
   },
   {
-    /**
-     * A posts or pages filter is parsed once and rewritten by these steps, in this order:
-     *
-     * 1. The caller's own rewrite, such as the Content API's check for the fields posts expose,
-     *    which sees the keys not yet renamed.
-     * 2. `primary_tag` and `primary_author`.
-     * 3. The keys that only rename a relation's column, mapped onto the relation keys
-     *    filterRelations() names.
-     *
-     * Then it has the conditions of enforcedFilters() in place of its own on the same keys, and
-     * those of defaultFilters() on keys neither names. Both are merged after the steps, so they
-     * name only keys the query compiles, never a key a step renames.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer), primaryTag, primaryAuthor, relationKeys],
-        options,
-      );
-    },
+    filterTransforms: [
+      callerTransform,
+      primaryTag,
+      primaryAuthor,
+      relationKeys,
+      publishedForPublic,
+      postsByDefault,
+    ],
 
     getBulkActionExtraContext: function (options) {
-      if (options && options.filter && options.filter.includes('type:page')) {
+      if (typeof options?.filter === 'string' && options.filter.includes('type:page')) {
         return {
           type: 'page',
         };
@@ -1275,12 +1270,15 @@ Post = ghostBookshelf.Model.extend(
         'posts.id DESC';
 
       // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both tags
-      if (options.filter && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
+      if (typeof options.filter === 'string' && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
         order = `(SELECT count(*) FROM posts_tags WHERE post_id = posts.id) DESC, ${order}`;
       }
 
       // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both authors
-      if (options.filter && options.filter.match(/(authors|author):\s?\[.*\]/)) {
+      if (
+        typeof options.filter === 'string' &&
+        options.filter.match(/(authors|author):\s?\[.*\]/)
+      ) {
         order = `(SELECT count(*) FROM posts_authors WHERE post_id = posts.id) DESC, ${order}`;
       }
 

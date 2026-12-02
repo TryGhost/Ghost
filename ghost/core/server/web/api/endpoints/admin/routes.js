@@ -326,19 +326,9 @@ function declarations() {
     route('GET /stats/subscriptions', { handler: api.stats.subscriptions });
     route('GET /stats/referrers', { handler: api.stats.referrersHistory });
     route('GET /stats/posts/:id/stats', { handler: api.stats.postStats });
-    const commentsAnalyticsFlag = labs.enabledMiddleware('commentsAnalytics');
-    route('GET /stats/comments', {
-      handler: api.stats.commentsOverview,
-      middleware: [commentsAnalyticsFlag],
-    });
-    route('GET /stats/comments/top-posts', {
-      handler: api.stats.commentsTopPosts,
-      middleware: [commentsAnalyticsFlag],
-    });
-    route('GET /stats/comments/top-commenters', {
-      handler: api.stats.commentsTopCommenters,
-      middleware: [commentsAnalyticsFlag],
-    });
+    route('GET /stats/comments', { handler: api.stats.commentsOverview });
+    route('GET /stats/comments/top-posts', { handler: api.stats.commentsTopPosts });
+    route('GET /stats/comments/top-commenters', { handler: api.stats.commentsTopCommenters });
     route('GET /stats/top-posts', { handler: api.stats.topPosts });
     route('GET /stats/top-posts-views', { handler: api.stats.topPostsViews });
     route('GET /stats/top-content', { handler: api.stats.topContent });

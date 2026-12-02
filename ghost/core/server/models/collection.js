@@ -1,10 +1,9 @@
 const ghostBookshelf = require('./base');
 const urlUtils = require('../../shared/url-utils').default;
-const { callerTransformerStep, renameStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { alias, callerTransform } = require('../lib/filters');
 
 // `posts` names a post in the collection by its id, through the relation filterRelations() names.
-const postIds = renameStep({ posts: 'posts.id' });
+const postIds = alias({ posts: 'posts.id' });
 
 const Collection = ghostBookshelf.Model.extend(
   {
@@ -117,17 +116,7 @@ const Collection = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A collections filter is parsed once and rewritten by the caller's own rewrite, then has
-     * `posts` mapped onto the ids of the collection's posts.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer), postIds],
-        options,
-      );
-    },
+    filterTransforms: [callerTransform, postIds],
   },
 );
 

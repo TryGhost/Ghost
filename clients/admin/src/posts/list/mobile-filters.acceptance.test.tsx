@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser';
 import {
   fakePosts,
   fakePostsListScreen,
+  fakeAdminStats,
   fakeComments,
   renderAdminApp,
 } from '@test-utils/acceptance';
@@ -35,6 +36,7 @@ it.each([390, 820])('keeps Posts actions and filter rows usable at %i', async (w
 it('opens and closes the Comments filter sheet with F', async () => {
   await page.viewport(390, 844);
   fakeComments([]);
+  fakeAdminStats.comments();
   await renderAdminApp('/comments', { labs: { admin7Mobile: true, admin7Design: false } });
   await expect.element(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   await userEvent.keyboard('f');

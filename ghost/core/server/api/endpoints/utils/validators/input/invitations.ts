@@ -1,7 +1,16 @@
-const validator = require('@tryghost/validator');
-const debug = require('@tryghost/debug')('api:endpoints:utils:validators:input:invitation');
-const tpl = require('@tryghost/tpl');
-const errors = require('@tryghost/errors');
+import type { Frame } from '@tryghost/api-framework';
+import validator from '@tryghost/validator';
+import debugFactory from '@tryghost/debug';
+import tpl from '@tryghost/tpl';
+import errors from '@tryghost/errors';
+
+const debug = debugFactory('api:endpoints:utils:validators:input:invitation');
+
+type AcceptInvitationFrame = Frame<{
+  data: { invitation: Array<{ token?: unknown; password?: unknown; name?: unknown }> };
+}>;
+
+type IsInvitationFrame = Frame<{ data: { email?: unknown } }>;
 
 const messages = {
   noNameProvided: 'No name provided.',
@@ -11,7 +20,7 @@ const messages = {
 };
 
 module.exports = {
-  acceptInvitation(apiConfig, frame) {
+  acceptInvitation(apiConfig: unknown, frame: AcceptInvitationFrame) {
     debug('acceptInvitation');
 
     const data = frame.data.invitation[0];
@@ -31,7 +40,7 @@ module.exports = {
     }
   },
 
-  isInvitation(apiConfig, frame) {
+  isInvitation(apiConfig: unknown, frame: IsInvitationFrame) {
     debug('isInvitation');
 
     const email = frame.data.email;

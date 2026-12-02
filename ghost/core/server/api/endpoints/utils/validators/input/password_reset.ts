@@ -2,10 +2,21 @@
  * Filename must match the docName specified in core/server/api/endpoints/authentication.ts
  */
 /* oxlint-disable local-filenames/match-regex */
-const validator = require('@tryghost/validator');
-const debug = require('@tryghost/debug')('api:endpoints:utils:validators:input:passwordreset');
-const tpl = require('@tryghost/tpl');
-const errors = require('@tryghost/errors');
+import type { Frame } from '@tryghost/api-framework';
+import validator from '@tryghost/validator';
+import debugFactory from '@tryghost/debug';
+import tpl from '@tryghost/tpl';
+import errors from '@tryghost/errors';
+
+const debug = debugFactory('api:endpoints:utils:validators:input:passwordreset');
+
+type ResetPasswordFrame = Frame<{
+  data: { password_reset: Array<{ newPassword?: unknown; ne2Password?: unknown }> };
+}>;
+
+type GenerateResetTokenFrame = Frame<{
+  data: { password_reset?: Array<{ email?: unknown } | undefined> };
+}>;
 
 const messages = {
   newPasswordsDoNotMatch: 'Your new passwords do not match',
@@ -13,7 +24,7 @@ const messages = {
 };
 
 module.exports = {
-  resetPassword(apiConfig, frame) {
+  resetPassword(apiConfig: unknown, frame: ResetPasswordFrame) {
     debug('resetPassword');
 
     const data = frame.data.password_reset[0];
@@ -27,7 +38,7 @@ module.exports = {
     }
   },
 
-  generateResetToken(apiConfig, frame) {
+  generateResetToken(apiConfig: unknown, frame: GenerateResetTokenFrame) {
     debug('generateResetToken');
 
     const email = frame.data.password_reset?.[0]?.email;

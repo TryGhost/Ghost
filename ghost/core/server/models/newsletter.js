@@ -2,8 +2,7 @@ const ghostBookshelf = require('./base');
 const ObjectID = require('bson-objectid').default;
 const crypto = require('crypto');
 const urlUtils = require('../../shared/url-utils').default;
-const { callerTransformerStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { builder: f, callerTransform, enforce } = require('../lib/filters');
 
 const Newsletter = ghostBookshelf.Model.extend(
   {
@@ -59,11 +58,6 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     posts() {
       return this.hasMany('Post');
-    },
-
-    // Force active newsletters for content API
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:active' : null;
     },
 
     async onSaving(model, _attr, options) {
@@ -132,18 +126,10 @@ const Newsletter = ghostBookshelf.Model.extend(
     },
   },
   {
-    /**
-     * A newsletters filter is parsed once and rewritten by the caller's own rewrite, such as the
-     * Content API's check for the fields it exposes, then has the conditions of enforcedFilters()
-     * in place of its own on the same keys.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer)],
-        options,
-      );
-    },
+    filterTransforms: [
+      callerTransform,
+      enforce(({ context }) => (context?.public ? f.eq('status', 'active') : undefined)),
+    ],
 
     /**
      * Returns an array of keys permitted in a method's `options` hash, depending on the current method.
