@@ -64,6 +64,7 @@ const PRIVATE_FEATURES = [
   'oauthBridge',
   'memberSegments',
   'settingsGroupedNav',
+  'isolatedPreviews',
 ];
 
 module.exports.GA_KEYS = [...GA_FEATURES];

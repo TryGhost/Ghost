@@ -136,6 +136,11 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Sandboxed previews',
+    description: 'Render theme previews in sandboxed frames.',
+    flag: 'isolatedPreviews',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {

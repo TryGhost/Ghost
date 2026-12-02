@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page as browserPage } from 'vitest/browser';
 import { toast } from 'sonner';
 import {
+  InAppProviders,
   configResponse,
   failFrameOrigin,
   fakeAdminEndpoint,
@@ -9,6 +10,7 @@ import {
   renderInApp,
   siteResponse,
 } from '@test-utils/acceptance';
+import IframeBuffering from '@/shared/preview-frame/iframe-buffering';
 import hostedRenderer from '../../../../../koenig/koenig-lexical/public/embed-renderer/v2.html?raw';
 import PreviewFrame from './preview-frame';
 
@@ -74,12 +76,12 @@ function configureRenderer(embedPreviewUrl: string | undefined) {
 
 const frame = () => document.querySelector('iframe') as HTMLIFrameElement;
 
-describe('PreviewFrame', () => {
-  beforeEach(async () => {
-    configureRenderer(`${RENDERER_ORIGIN}/`);
-    await fakeFrameOrigin(RENDERER_ORIGIN, hostedRenderer);
-  });
+beforeEach(async () => {
+  configureRenderer(`${RENDERER_ORIGIN}/`);
+  await fakeFrameOrigin(RENDERER_ORIGIN, hostedRenderer);
+});
 
+describe('PreviewFrame', () => {
   it("lets the page's embeds load, on their own origins", async () => {
     const embedOrigin = 'https://embed.example';
     await fakeFrameOrigin(
@@ -407,5 +409,210 @@ describe('PreviewFrame', () => {
       setTimeout(resolve, 300);
     });
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('IframeBuffering', () => {
+  it("shows a page's error in place of the page on screen", { timeout: 30_000 }, async () => {
+    const received = probes();
+    const screen = await renderInApp(
+      <IframeBuffering content={{ html: page(), pageUrl: SITE_URL }} siteUrl={SITE_URL} />,
+    );
+    await expect.poll(() => received.length).toBe(1);
+
+    // The renderer stops answering
+    await failFrameOrigin(RENDERER_ORIGIN);
+    await screen.rerender(
+      <InAppProviders>
+        <IframeBuffering
+          content={{ html: page('<p>next</p>'), pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+        />
+      </InAppProviders>,
+    );
+
+    const error = browserPage.getByRole('alert');
+    await expect.element(error, { timeout: 15_000 }).toHaveTextContent(/didn't load/);
+    expect(error.element().getAttribute('data-visible')).toBe('true');
+  });
+
+  it('shows the next page once it has loaded, where the last one was scrolled to', async () => {
+    const received = probes();
+    const tall = '<div style="height: 5000px"></div>';
+    const first = { html: page(tall, 'window.scrollTo(0, 400);'), pageUrl: SITE_URL };
+    const screen = await renderInApp(<IframeBuffering content={first} siteUrl={SITE_URL} />);
+
+    await expect.poll(() => received.length).toBe(1);
+    // The helper reports scrolling a moment after it stops
+    await new Promise((resolve) => {
+      setTimeout(resolve, 400);
+    });
+
+    const second = { html: page(tall), pageUrl: SITE_URL };
+    await screen.rerender(
+      <InAppProviders>
+        <IframeBuffering content={second} siteUrl={SITE_URL} />
+      </InAppProviders>,
+    );
+
+    await expect.poll(() => received.length).toBe(2);
+    expect(received[1].scrollY).toBe(400);
+    const frames = Array.from(document.querySelectorAll('iframe'));
+    await expect
+      .poll(() => frames.map((iframe) => iframe.dataset.visible))
+      .toEqual(['true', 'false']);
+  });
+
+  it('lets the page loading out of sight finish through a burst of changes, then shows the newest', async () => {
+    const shown: string[] = [];
+    const named = (name: string) => ({ html: page(`<p>${name}</p>`), pageUrl: SITE_URL });
+    const onShow = (document: { html: string }) => {
+      shown.push(/<p>(\w+)<\/p>/.exec(document.html)?.[1] ?? '');
+    };
+    const screen = await renderInApp(
+      <IframeBuffering content={named('first')} siteUrl={SITE_URL} onShow={onShow} />,
+    );
+    await expect.poll(() => shown).toEqual(['first']);
+
+    const rerender = (name: string) =>
+      screen.rerender(
+        <InAppProviders>
+          <IframeBuffering content={named(name)} siteUrl={SITE_URL} onShow={onShow} />
+        </InAppProviders>,
+      );
+    await rerender('second');
+    await rerender('third');
+
+    await expect.poll(() => shown, { timeout: 10000 }).toEqual(['first', 'second', 'third']);
+  });
+
+  it('keeps a page that has loaded while it waits to be shown', async () => {
+    const received = probes();
+    const shown: string[] = [];
+    const named = (name: string) => ({ html: page(`<p>${name}</p>`), pageUrl: SITE_URL });
+    const onShow = (document: { html: string }) => {
+      shown.push(/<p>(\w+)<\/p>/.exec(document.html)?.[1] ?? '');
+    };
+    const buffering = (name: string) => (
+      <IframeBuffering addDelay={true} content={named(name)} siteUrl={SITE_URL} onShow={onShow} />
+    );
+    const screen = await renderInApp(buffering('first'));
+    await expect.poll(() => shown, { timeout: 5000 }).toEqual(['first']);
+
+    await screen.rerender(<InAppProviders>{buffering('second')}</InAppProviders>);
+    // Loaded, and waiting out the delay before it's shown
+    await expect.poll(() => received.length).toBe(2);
+    await screen.rerender(<InAppProviders>{buffering('third')}</InAppProviders>);
+
+    await expect.poll(() => shown, { timeout: 5000 }).toEqual(['first', 'second', 'third']);
+  });
+
+  it('starts each new page at the top, however quickly they follow each other', async () => {
+    const received = probes();
+    const late: number[] = [];
+    const listener = (event: MessageEvent<{ lateScroll?: number } | null>) => {
+      if (typeof event.data?.lateScroll === 'number') {
+        late.push(event.data.lateScroll);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    // Holds up loading the page it's in, so that page is still loading when the one before is
+    // scrolled
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+    const tall = '<div style="height: 5000px"></div>';
+    const reportLater = `<script>addEventListener('load', function () { setTimeout(function () {
+      for (var t = window.parent; ; t = t.parent) { t.postMessage({lateScroll: window.scrollY}, '*'); if (t === t.parent) break; }
+    }, 800); });</script>`;
+    const buffering = (document: { html: string; pageUrl: string }) => (
+      <IframeBuffering content={document} resetsScrollOnNewPage={true} siteUrl={SITE_URL} />
+    );
+    const screen = await renderInApp(buffering({ html: page(tall), pageUrl: `${SITE_URL}a/` }));
+    await expect.poll(() => received.length).toBe(1);
+
+    // b is scrolled once it's shown, while c, another page, waits for it and then loads
+    await screen.rerender(
+      <InAppProviders>
+        {buffering({
+          html: page(tall, 'setTimeout(function () { window.scrollTo(0, 300); }, 600);'),
+          pageUrl: `${SITE_URL}b/`,
+        })}
+      </InAppProviders>,
+    );
+    await screen.rerender(
+      <InAppProviders>
+        {buffering({
+          html: page(`${tall}<iframe src="https://slow.example/"></iframe>${reportLater}`),
+          pageUrl: `${SITE_URL}c/`,
+        })}
+      </InAppProviders>,
+    );
+
+    await expect.poll(() => late, { timeout: 10000 }).toHaveLength(1);
+    expect(late[0]).toBe(0);
+  });
+
+  it('keeps the place on a page just shown when its next content was waiting for it', async () => {
+    const received = probes();
+    const late: number[] = [];
+    const listener = (event: MessageEvent<{ lateScroll?: number } | null>) => {
+      if (typeof event.data?.lateScroll === 'number') {
+        late.push(event.data.lateScroll);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    // Holds up loading the page it's in, so that page is still loading when the one before is
+    // scrolled
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+    const tall = '<div style="height: 5000px"></div>';
+    const reportLater = `<script>addEventListener('load', function () { setTimeout(function () {
+      for (var t = window.parent; ; t = t.parent) { t.postMessage({lateScroll: window.scrollY}, '*'); if (t === t.parent) break; }
+    }, 800); });</script>`;
+    const buffering = (document: { html: string; pageUrl: string }) => (
+      <IframeBuffering content={document} resetsScrollOnNewPage={true} siteUrl={SITE_URL} />
+    );
+    const screen = await renderInApp(buffering({ html: page(tall), pageUrl: `${SITE_URL}a/` }));
+    await expect.poll(() => received.length).toBe(1);
+
+    // b, then new content for b (eg, a settings change), which waits for the first to show
+    await screen.rerender(
+      <InAppProviders>
+        {buffering({
+          html: page(tall, 'setTimeout(function () { window.scrollTo(0, 300); }, 600);'),
+          pageUrl: `${SITE_URL}b/`,
+        })}
+      </InAppProviders>,
+    );
+    await screen.rerender(
+      <InAppProviders>
+        {buffering({
+          html: page(`${tall}<iframe src="https://slow.example/"></iframe>${reportLater}`),
+          pageUrl: `${SITE_URL}b/`,
+        })}
+      </InAppProviders>,
+    );
+
+    await expect.poll(() => late, { timeout: 10000 }).toHaveLength(1);
+    expect(late[0]).toBe(300);
+  });
+
+  it("keeps the place on the page it's showing when new content is for the same page", async () => {
+    const received = probes();
+    const tall = '<div style="height: 5000px"></div>';
+    const content = (extra = '') => ({ html: page(tall, extra), pageUrl: `${SITE_URL}a/` });
+    const buffering = (document: { html: string; pageUrl: string }) => (
+      <IframeBuffering content={document} resetsScrollOnNewPage={true} siteUrl={SITE_URL} />
+    );
+    const screen = await renderInApp(buffering(content('window.scrollTo(0, 400);')));
+    await expect.poll(() => received.length).toBe(1);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 400);
+    });
+
+    await screen.rerender(<InAppProviders>{buffering(content())}</InAppProviders>);
+
+    await expect.poll(() => received.length).toBe(2);
+    expect(received[1].scrollY).toBe(400);
   });
 });
