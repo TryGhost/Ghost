@@ -441,7 +441,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   onSelectRun,
   isLocked,
 }) => {
-  const layoutRef = useRef<HTMLElement | null>(null);
+  const layoutRef = useRef<HTMLElement>(null);
   const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
   const handleNodesChange = useCallback((changes: NodeChange<AutomationFlowNode>[]) => {
     setNodeSizes((previous) => {
@@ -855,14 +855,11 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
 
   return (
     <Inline
-      ref={(element) => {
-        layoutRef.current = element;
-        if (element) {
-          element.inert = isLocked;
-        }
-      }}
+      ref={layoutRef}
       align="stretch"
       aria-busy={isLocked || undefined}
+      // React 18 doesn't support the inert prop. In React 19, use inert={isLocked}.
+      {...({ inert: isLocked ? '' : undefined } as object)}
       className="@container/automation relative min-h-0 flex-1 overflow-x-clip bg-background"
       data-testid="automation-canvas"
       gap="none"

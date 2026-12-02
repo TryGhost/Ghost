@@ -2082,7 +2082,7 @@ describe('AutomationEditor', () => {
 
     const canvas = screen.getByTestId('automation-canvas');
     const nameField = screen.getByRole('textbox', { name: 'Automation name' });
-    expect(canvas.inert).toBe(false);
+    expect(canvas).not.toHaveAttribute('inert');
     expect(nameField).not.toHaveAttribute('readonly');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
@@ -2091,13 +2091,13 @@ describe('AutomationEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
-    expect(canvas.inert).toBe(true);
+    expect(canvas).toHaveAttribute('inert');
     expect(canvas).toHaveAttribute('aria-busy', 'true');
     expect(nameField).toHaveAttribute('readonly');
 
     act(() => finishSave!());
 
-    expect(canvas.inert).toBe(false);
+    expect(canvas).not.toHaveAttribute('inert');
     expect(canvas).not.toHaveAttribute('aria-busy');
     expect(nameField).not.toHaveAttribute('readonly');
   });
