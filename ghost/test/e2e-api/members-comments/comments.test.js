@@ -486,6 +486,26 @@ describe('Comments API', function () {
         ]);
       });
 
+      it('lists the comments of a post whose id is all digits', async function () {
+        const post = await models.Post.add(
+          { id: '692912345678901234567890', title: 'All-digit id', status: 'published' },
+          { context: { internal: true } },
+        );
+        const comment = await dbFns.addComment({
+          post_id: post.id,
+          member_id: fixtureManager.get('members', 0).id,
+        });
+        await dbFns.addComment({ member_id: fixtureManager.get('members', 0).id });
+
+        const { body } = await membersAgent.get(`/api/comments/post/${post.id}/`).expectStatus(200);
+
+        assert.deepEqual(
+          body.comments.map((c) => c.id),
+          [comment.id],
+        );
+        assert.equal(body.meta.pagination.total, 1);
+      });
+
       // Replies are listed by their own endpoint, so a post's list keeps to top-level comments
       // in place of the parent a filter names
       it('lists the top-level comments of a post whatever parent the filter names', async function () {
