@@ -1,6 +1,7 @@
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const { moment } = require('../../../support/clock');
+const { builder: f } = require('../../lib/filters');
 
 const messages = {
   commentNotFound: 'Comment could not be found',
@@ -17,6 +18,8 @@ const messages = {
   cannotPinDeletedComment: 'Deleted comments cannot be pinned',
   invalidPinnedValue: 'Pinned must be a boolean value',
 };
+
+const commentLikes = f.on('comment_likes');
 
 const COMMENT_LIKE_SCORE = 1;
 const COMMENT_DISLIKE_SCORE = -1;
@@ -747,7 +750,10 @@ class CommentsService {
 
     const { page, limit } = options;
     const result = await this.models.CommentLike.findPage({
-      filter: `comment_id:'${commentId}'+score:${COMMENT_LIKE_SCORE}`,
+      filter: commentLikes.and(
+        commentLikes.eq('comment_id', commentId),
+        commentLikes.eq('score', COMMENT_LIKE_SCORE),
+      ),
       withRelated: ['member'],
       order: 'created_at desc',
       page,
@@ -767,7 +773,10 @@ class CommentsService {
 
     const { page, limit } = options;
     const result = await this.models.CommentLike.findPage({
-      filter: `comment_id:'${commentId}'+score:${COMMENT_DISLIKE_SCORE}`,
+      filter: commentLikes.and(
+        commentLikes.eq('comment_id', commentId),
+        commentLikes.eq('score', COMMENT_DISLIKE_SCORE),
+      ),
       withRelated: ['member'],
       order: 'created_at desc',
       page,
