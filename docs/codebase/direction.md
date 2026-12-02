@@ -63,15 +63,17 @@ that every migration path is settled:
   by technical layer. A domain's services, data access, routes, jobs and tests
   live together, it has one owning team, and other code uses it only through a
   small public surface. Shared capabilities and framework code are not
-  domains. New work should not add patterns that organize a feature by layer.
-  The list of domains, their layout and the rules between them are not
-  decided yet, and no domain folder exists.
+  domains. The list of domains, their layout and the rules between them are
+  not decided yet, and no domain folder exists. Until they are, place new
+  server code where the
+  [services guide](../../ghost/core/server/services/README.md) says, and do not
+  invent other new ways of splitting a feature by layer.
 - **Separate application and framework code:** framework code provides
   mechanisms with no knowledge of Ghost's product, such as loading
   configuration, dispatching events, running jobs or constructing a logger.
-  It lives in [`framework/`](../../framework/README.md). Application code,
-  including Ghost's configuration and the decisions about how Ghost is put
-  together, lives in `ghost/`. Application code may depend on framework code;
+  It lives in [`framework/`](../../framework/README.md). Server application
+  code, including Ghost's configuration and the decisions about how Ghost is
+  put together, lives in `ghost/`. Application code may depend on framework code;
   framework code must not depend on application code. Code used in many places
   is not framework code for that reason alone: when in doubt, keep it in the
   application. `framework/` is experimental for now. Its packages, rules and
