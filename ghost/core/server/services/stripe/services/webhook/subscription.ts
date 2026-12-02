@@ -1,6 +1,4 @@
-import errors from '@tryghost/errors';
-import type { WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../failures';
+import type { WebhookOutcome } from '../../webhook/outcome';
 import type { Subscription } from '../../webhook/webhook-event';
 import { linkOrConflict, type SubscriptionLinks } from './link-subscription';
 
@@ -30,17 +28,16 @@ export async function saveSubscriptionChange(
   deps: SubscriptionDeps,
   { subscriptionId, customerId, prices }: Subscription,
 ): Promise<WebhookOutcome> {
-  if (prices !== 1) {
-    throw new errors.BadRequestError({
-      code: FAILURE_CODES.unsupportedSubscription,
-      message: 'Subscription should have exactly 1 price item',
-    });
-  }
-
   const { memberRepository } = deps;
   const member = await memberRepository.get({ customer_id: customerId });
   if (!member) {
     return { result: 'handled' };
+  }
+
+  // The prices are counted on the event's own copy of the subscription, which Stripe sends
+  // unchanged when it retries, so a retry can never succeed.
+  if (prices !== 1) {
+    return { result: 'refused', reason: 'unsupported_subscription', owner: 'site', retry: false };
   }
 
   await linkOrConflict(memberRepository, {

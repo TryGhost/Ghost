@@ -13,8 +13,11 @@ export type BatchEventProcessor = {
     skipUnchanged?: boolean;
     processingResult: EventProcessingResult;
     isFinal: boolean;
+    /** Stops at the next batch boundary, leaving processingResult unreset */
+    signal?: AbortSignal;
   }) => Promise<null | {
     emailAggregationTimeMs: number;
     memberAggregationTimeMs: number;
+    interrupted?: boolean;
   }>;
 };

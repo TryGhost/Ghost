@@ -86,7 +86,7 @@ const Owner: React.FC<OwnerProps> = ({ user }) => {
           {user.name} &mdash; <strong>Owner</strong>{' '}
           {hasAdminAccess(currentUser) && (
             <Button
-              className="ml-2 group-hover:visible md:invisible"
+              className="ml-2 group-hover:visible in-data-[admin7-mobile=true]:max-lg:hidden md:invisible"
               size="sm"
               type="button"
               variant="ghost"

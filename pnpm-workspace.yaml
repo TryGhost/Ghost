@@ -6,6 +6,7 @@ packages:
   - 'packages/**'
   - '!packages/_template'
   - 'contracts/*'
+  - 'framework/*'
   - 'tools/*'
   - 'tools/configs/*'
 
@@ -37,7 +38,7 @@ allowBuilds:
   '@sentry/cli': false
   'esbuild@0.25.12 || 0.28.2': true
   'fsevents@2.3.3': true
-  'nx@24.0.5': true
+  'nx@24.1.0': true
   'sharp@0.35.5': true
   # result of build step not used
   msw: false
@@ -105,8 +106,8 @@ catalog:
   '@tryghost/mg-clean-html': 0.12.7
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.0
-  '@tryghost/nql': 0.14.0
-  '@tryghost/nql-lang': 0.8.0
+  '@tryghost/nql': 0.14.1
+  '@tryghost/nql-lang': 0.8.1
   '@tryghost/pretty-cli': 3.4.4
   '@tryghost/promise': 2.4.0
   '@tryghost/request': 4.1.0
@@ -330,8 +331,6 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
   # tooling that only call glob/globSync with options 14 keeps
   'glob@>=9.0.0 <=14.0.1': ^14.0.2
-  # nx 23.3.1 pins undici before the 7.30.1 security fixes
-  'nx>undici': 7.30.1
   # routing-related dependencies
   body-parser: 'catalog:'
   express: 'catalog:'

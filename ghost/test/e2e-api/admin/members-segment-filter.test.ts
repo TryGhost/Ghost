@@ -343,8 +343,10 @@ describe('Members filtered by segment', function () {
       });
 
       try {
-        const error = await listError('segment:nested', 400);
-        assert.match(error.context, /names another segment/);
+        const error = await listError('segment:nested', 422);
+        assert.equal(error.code, 'SEGMENT_FILTER_NAMES_SEGMENT');
+        assert.equal(error.property, 'filter');
+        assert.match(error.context, /Segment: nested$/);
       } finally {
         await models.Base.knex('segments').where({ id: nested }).del();
       }

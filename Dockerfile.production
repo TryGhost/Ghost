@@ -32,7 +32,7 @@ ARG NODE_VERSION=22.23.5
 ARG TARGETARCH
 
 # ---- deploy: build closure + self-contained app dir (build-only, not shipped) ----
-FROM node:$NODE_VERSION-bookworm-slim AS deploy
+FROM node:$NODE_VERSION-trixie-slim AS deploy
 
 WORKDIR /build
 
@@ -106,7 +106,7 @@ FROM scratch AS report
 COPY --from=deploy /image-report.json /
 
 # ---- Core: server + production deps ----
-FROM node:$NODE_VERSION-bookworm-slim AS core
+FROM node:$NODE_VERSION-trixie-slim AS core
 
 ENV NODE_ENV=production
 

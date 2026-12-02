@@ -59,6 +59,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
     'tools/configs/oxlint/package.json': '{"type":"module"}',
     '.dependency-cruiser-known-violations.json': '[]',
     'clients/empty.ts': 'export {};',
+    'framework/empty.ts': 'export {};',
     [config]: 'export const enabled = true; export interface Config {}',
     ...files,
   })) {
@@ -351,6 +352,94 @@ it('continues enforcing non-service boundaries in the same scan', (t) => {
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /support-not-application/);
+});
+
+it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
+  const support = 'framework/support/src/async';
+  const f = fixture(t, {
+    [`${support}/index.ts`]: "export * from './pool.ts';",
+    [`${support}/pool.ts`]: "import '@tryghost/errors'; export const pool = 1;",
+    'framework/foundation/src/index.ts': "import '../../support/src/async/index.ts';",
+    [`${support}/forbidden.ts`]: `
+      import '../../../../ghost/core/shared/config.ts';
+      import '../../../../clients/empty.ts';
+      import '#support/async';
+      import '../../../foundation/src/index.ts';
+      import '@tryghost/foundation';
+    `,
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      `error framework-not-application: ${support}/forbidden.ts → #support/async`,
+      `error framework-not-application: ${support}/forbidden.ts → clients/empty.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
+      `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,
+      `error support-not-foundation: ${support}/forbidden.ts → framework/foundation/src/index.ts`,
+    ].sort(),
+  );
+  // The commit hook checks staged framework files with the same rules.
+  assert.equal(f.lint([`${support}/forbidden.ts`]).status, 1);
+  rmSync(path.join(f.root, support, 'forbidden.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': "import '../core/shared/config.ts'; export type Options = {};",
+    'ghost/core/server/lib/runtime.js': "require('../../../bootstrap/index.ts');",
+    'ghost/core/shared/typed.ts': "import type { Options } from '../../bootstrap/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
+      'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
+  rmSync(path.join(f.root, 'ghost/core/shared/typed.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('resolves #support/* from a service to the Support source the allowlist names', (t) => {
+  const support = 'framework/support';
+  const f = fixture(t, {
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${alpha}/approved.js`]: "require('#support/async');",
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './async': {
+          source: './src/async/index.ts',
+          types: './build/async/index.d.ts',
+          default: './build/async/index.js',
+        },
+      },
+    }),
+    [`${support}/src/async/index.ts`]: 'export const pool = 1;',
+  });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const graph = f.graph();
+  assert.ok(
+    edges(graph).some(
+      ([from, specifier, to]) =>
+        from === `${alpha}/approved.js` &&
+        specifier === '#support/async' &&
+        to === `${support}/src/async/index.ts`,
+    ),
+  );
+  assert.deepEqual(violations(graph), []);
 });
 
 it('allows Better Auth values from subpaths and types from the root, but not values from the root', (t) => {
@@ -961,7 +1050,8 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/db-types/object-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-message-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
-    'ghost/core/server/lib/promise-pool.ts',
+    'framework/support/src/async/index.ts',
+    'framework/support/build/async/index.js',
     'ghost/core/server/lib/soonest-timer.ts',
     'ghost/core/server/lib/auto-filling-map.ts',
     'ghost/core/server/lib/member-signup-contexts.ts',
@@ -979,6 +1069,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/after-commit-extra.ts',
     'ghost/core/shared/errify-extra.ts',
     'packages/parse-email-address/src/internal.ts',
+    'framework/support/src/async/promise-pool.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');
@@ -1236,12 +1327,12 @@ it('allows the Koenig default nodes entry required by Member welcome emails with
 });
 
 it('allows the email design computation required by Member welcome emails without allowing its siblings', (t) => {
-  const approved = 'ghost/core/server/lib/email-rendering/email-design.js';
+  const approved = 'ghost/core/server/lib/email-rendering/email-design.ts';
   const rejected = 'ghost/core/server/lib/email-rendering/email-design-extra.js';
   const f = fixture(t, {
     [`${alpha}/approved.js`]: "require('../../lib/email-rendering/email-design');",
     [`${alpha}/rejected.ts`]: "import '../../lib/email-rendering/email-design-extra';",
-    [approved]: 'module.exports = { getEmailDesign() {} };',
+    [approved]: 'export const getEmailDesign = () => ({});',
     [rejected]: 'module.exports = {};',
   });
   const graph = f.graph();
@@ -1637,6 +1728,26 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   ]);
 });
 
+it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': 'export {};',
+    'ghost/bootstrap/index.js': '',
+  });
+  for (const args of [
+    ['init', '-q'],
+    ['add', 'ghost'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const committed = f.lint();
+  assert.equal(committed.status, 1, committed.stderr);
+  assert.match(
+    committed.stderr,
+    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+  );
+});
+
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
   const f = fixture(t, { [`${alpha}/index.ts`]: 'export {};' });
   // Not a repository: nothing is committed, so there is nothing to check.
@@ -1815,6 +1926,7 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'ghost/package.json',
     'packages/**/*',
     'contracts/**/*',
+    'framework/**/*',
     'koenig/**/*',
     '.dependency-cruiser-known-violations.json',
     'tools/scripts/lib/dependency-boundaries.ts',

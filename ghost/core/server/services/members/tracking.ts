@@ -1,5 +1,11 @@
 import { portsOf, type RequirementName } from '@tryghost/checkout';
+import type { ValidationError } from '@tryghost/errors';
+import { trackOutcome, type RefusalOwner } from '../../lib/tracing/outcome';
 import type { Tracer } from '../../lib/tracing/tracer';
+import type {
+  StripeRefusalKind,
+  stripeRefusalOf as recogniseStripeRefusal,
+} from '../stripe/stripe-refusals';
 
 // The span a member's change of tier records. Its name and attributes are defined here, in one
 // place, because the Stripe Checkout dashboard in TryGhost/k8s queries them by name: renaming one
@@ -38,9 +44,57 @@ export interface TierChangeAttempt {
   answersNotSaved(): void;
 }
 
+export class AnswersRefused extends Error {
+  readonly refusal: ValidationError;
+
+  constructor(refusal: ValidationError) {
+    super(refusal.message);
+    this.refusal = refusal;
+  }
+}
+
+export type TierChangeRefusalReason =
+  | 'answers_invalid'
+  | 'stripe_access_revoked'
+  | 'customer_currency_mismatch'
+  | 'live_charges_disabled';
+
+interface TierChangeRefusal {
+  result: 'refused';
+  reason: TierChangeRefusalReason;
+  owner: RefusalOwner;
+}
+
+const ANSWERS_INVALID: TierChangeRefusal = {
+  result: 'refused',
+  reason: 'answers_invalid',
+  owner: 'buyer',
+};
+
+const STRIPE_REFUSAL_OF: Record<StripeRefusalKind, TierChangeRefusal | 'unexpected'> = {
+  access_revoked: { result: 'refused', reason: 'stripe_access_revoked', owner: 'site' },
+  customer_currency_mismatch: {
+    result: 'refused',
+    reason: 'customer_currency_mismatch',
+    owner: 'site',
+  },
+  live_charges_disabled: { result: 'refused', reason: 'live_charges_disabled', owner: 'site' },
+  payment_methods_unavailable: 'unexpected',
+  email_invalid: 'unexpected',
+};
+
 export type MembersTracking = ReturnType<typeof membersTracking>;
 
-export function membersTracking({ tracer }: { tracer: Tracer }) {
+export function membersTracking({
+  tracer,
+  stripeRefusalOf,
+}: {
+  tracer: Tracer;
+  stripeRefusalOf: typeof recogniseStripeRefusal;
+}) {
+  const refusalOf = (err: unknown) =>
+    err instanceof AnswersRefused ? ANSWERS_INVALID : stripeRefusalOf(err, STRIPE_REFUSAL_OF);
+
   return {
     /**
      * Records one `members.tier_change` span for each change of a member's plan to a price of a
@@ -54,14 +108,13 @@ export function membersTracking({ tracer }: { tracer: Tracer }) {
      * while checkouts collect answers, each requirement of the new tier has an attribute, named as
      * the requirement, such as `shipping`, saying what became of its answers (see
      * `RequirementOutcome`). A change without answers, one that keeps the tier, or one while
-     * checkouts don't collect answers, has none. The span fails with `AnswersRefused` when the
-     * change is refused for its answers, which leaves the member on their plan to correct them.
+     * checkouts don't collect answers, has none.
      */
-    tierChange<Result>(
+    async tierChange<Result>(
       { answered }: { answered: boolean },
       change: (attempt: TierChangeAttempt) => Promise<Result>,
     ): Promise<Result> {
-      return tracer.track('members.tier_change', async (span) => {
+      const reported = await trackOutcome(tracer, 'members.tier_change', async (span) => {
         const record = (name: RequirementName, outcome: RequirementOutcome) =>
           span.setAttribute(name, outcome);
         span.setAttribute('answers', answered ? 'given' : 'none');
@@ -69,34 +122,46 @@ export function membersTracking({ tracer }: { tracer: Tracer }) {
         // some of them have a field to go to.
         const saving: { name: RequirementName; partly: boolean }[] = [];
         let notSaved = false;
-        const result = await change({
-          answering({ required, answers, kept }) {
-            for (const { name } of required) {
-              const given = portsOf(name).filter((port) => Object.hasOwn(answers, port));
-              const keptOf = given.filter((port) => kept.has(port));
-              if (given.length === 0) {
-                record(name, 'none');
-              } else if (keptOf.length === 0) {
-                record(name, 'dropped');
-              } else {
-                record(name, 'given');
-                saving.push({ name, partly: keptOf.length < given.length });
+        try {
+          const changed = await change({
+            answering({ required, answers, kept }) {
+              for (const { name } of required) {
+                const given = portsOf(name).filter((port) => Object.hasOwn(answers, port));
+                const keptOf = given.filter((port) => kept.has(port));
+                if (given.length === 0) {
+                  record(name, 'none');
+                } else if (keptOf.length === 0) {
+                  record(name, 'dropped');
+                } else {
+                  record(name, 'given');
+                  saving.push({ name, partly: keptOf.length < given.length });
+                }
               }
+            },
+            answersNotSaved() {
+              notSaved = true;
+            },
+          });
+          for (const { name, partly } of saving) {
+            if (notSaved) {
+              record(name, 'failed');
+            } else {
+              record(name, partly ? 'partly_saved' : 'saved');
             }
-          },
-          answersNotSaved() {
-            notSaved = true;
-          },
-        });
-        for (const { name, partly } of saving) {
-          if (notSaved) {
-            record(name, 'failed');
-          } else {
-            record(name, partly ? 'partly_saved' : 'saved');
           }
+          return { result: 'handled', changed } as const;
+        } catch (err) {
+          const refusal = refusalOf(err);
+          if (refusal === undefined) {
+            throw err;
+          }
+          return { ...refusal, error: err };
         }
-        return result;
       });
+      if (reported.result === 'refused') {
+        throw reported.error;
+      }
+      return reported.changed;
     },
   };
 }

@@ -4,7 +4,7 @@
 
 ARG NODE_VERSION=22.23.5
 
-FROM node:$NODE_VERSION-bookworm-slim
+FROM node:$NODE_VERSION-trixie-slim
 
 # Install system dependencies needed for building native modules.
 RUN apt-get update && \
@@ -50,6 +50,7 @@ COPY --parents \
     tools/configs/*/package.json \
     packages/**/package.json \
     contracts/*/package.json \
+    framework/*/package.json \
     ./
 
 # Copy root lifecycle scripts/hooks needed by `pnpm install`. Only the preinstall

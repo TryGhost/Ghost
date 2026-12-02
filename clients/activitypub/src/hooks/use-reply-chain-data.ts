@@ -1,12 +1,14 @@
+import { type ReplyChainFormat } from '@src/api/activitypub';
 import { mapPostToActivity } from '@src/utils/posts';
 import { useReplyChainForUser } from '@hooks/use-activity-pub-queries';
 
 interface UseReplyChainDataOptions {
   includeAncestors?: boolean;
+  format?: ReplyChainFormat;
 }
 
 export function useReplyChainData(postId: string, options: UseReplyChainDataOptions = {}) {
-  const { includeAncestors = false } = options;
+  const { includeAncestors = false, format } = options;
 
   const {
     data: replyChain,
@@ -15,7 +17,7 @@ export function useReplyChainData(postId: string, options: UseReplyChainDataOpti
     loadMoreChildReplies,
     hasMoreChildren,
     hasMoreChildReplies,
-  } = useReplyChainForUser('index', postId);
+  } = useReplyChainForUser('index', postId, format);
 
   const threadParents = includeAncestors
     ? replyChain?.ancestors?.chain?.map(mapPostToActivity) || []

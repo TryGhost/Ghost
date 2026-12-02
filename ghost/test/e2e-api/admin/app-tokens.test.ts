@@ -5,14 +5,17 @@ import { join } from 'node:path';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
 import { generateTestAppKeys, type TestAppKeys } from '../../utils/app-identity';
-import { insertTestInstallation } from '../../utils/app-installations';
+import {
+  createTestStaffSession,
+  insertTestInstallation,
+  issueTestAppToken,
+} from '../../utils/app-installations';
 import {
   agentProvider,
   fixtureManager,
   mockManager,
   resetRateLimits,
 } from '../../utils/e2e-framework';
-import { SESSION_COOKIE_NAME as SESSION_COOKIE } from '../../../core/server/auth/better-auth/create-auth';
 
 const models = require('../../../core/server/models');
 // Required, not imported, so the stub reaches the copy Ghost loaded
@@ -35,27 +38,13 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
   };
   let keys: TestAppKeys;
   const knex = () => models.Base.knex;
-  const appTokens = () => require('../../../core/server/auth').appTokens;
   const owner = () => fixtureManager.get('users', 0);
 
   const installation = (scopes: string[], status: 'active' | 'suspended' = 'active') =>
     insertTestInstallation(knex(), { scopes, status, keys });
 
-  /**
-   * A new verified staff session for the user (the Owner unless named), and the cookies that sign
-   * a browser into it. Made directly, as signing in over HTTP is rate limited.
-   */
-  async function staffSession(userId: string = owner().id) {
-    const setCookies: string[] =
-      await require('../../../core/server/auth').staffSessions.createVerifiedSession(userId);
-    const cookies = setCookies.map((c) => c.split(';')[0]);
-    const sessionCookie = cookies.find((c) => c.startsWith(`${SESSION_COOKIE}=`));
-    assert.ok(sessionCookie);
-    const token = decodeURIComponent(sessionCookie.slice(SESSION_COOKIE.length + 1)).split('.')[0];
-    const session = await knex()('user_sessions').where({ token }).first();
-    assert.ok(session);
-    return { id: session.id as string, setCookies };
-  }
+  /** A new verified staff session for the user (the Owner unless named). */
+  const staffSession = (userId: string = owner().id) => createTestStaffSession(knex(), userId);
 
   /** Signs the agent into a new staff session of the Owner's, as a browser would be. */
   async function signInOwner() {
@@ -68,25 +57,13 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
    * An app user token for the installation, bound to a new staff session of the user's (the Owner
    * unless named).
    */
-  async function tokenFor(
+  const tokenFor = (
     installationId: string,
     {
-      clientScopes,
-      tokenScopes,
       userId = owner().id,
+      ...scopes
     }: { clientScopes: string[]; tokenScopes?: string[]; userId?: string },
-  ) {
-    const session = await staffSession(userId);
-    await appTokens().reconcileClient({ id: installationId, active: true, scopes: clientScopes });
-    const issued = await appTokens().issue({
-      installationId,
-      userId,
-      sessionId: session.id,
-      scopes: tokenScopes ?? clientScopes,
-    });
-    assert.ok('accessToken' in issued, `refused: ${JSON.stringify(issued)}`);
-    return { token: issued.accessToken as string, session };
-  }
+  ) => issueTestAppToken(knex(), { installationId, userId, ...scopes });
 
   const bearer = (token: string) => `Bearer ${token}`;
   const refusedAs = (body: { errors: Array<{ code: string }> }) => body.errors[0].code;
@@ -262,16 +239,16 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     await agent.get('tags/').header('Authorization', bearer(token)).expectStatus(403);
   });
 
-  it('leaves an app on a router authenticated in front to its method’s own check', async function () {
+  it('refuses an app on a router mounted behind authentication, as no route there is listed for apps', async function () {
     const id = await installation(['post:browse']);
     const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });
 
-    // No app scope opens these yet, so the method's standard check is what answers
-    for (const [path, message] of [
-      ['apps/installations/', 'Permission error, cannot list app_installations.'],
+    for (const [path, message, code] of [
+      ['apps/installations/', 'Apps are not allowed to access this endpoint', 'APP_NOT_ALLOWED'],
       [
         'members/metafields/custom/favourite/values/',
-        'You do not have permission to browse member',
+        'Apps are not allowed to access this endpoint',
+        'APP_NOT_ALLOWED',
       ],
     ]) {
       const { body } = await agent
@@ -279,7 +256,48 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
         .header('Authorization', bearer(token))
         .expectStatus(403);
       assert.equal(body.errors[0].message, message, path);
+      assert.equal(refusedAs(body), code, path);
     }
+  });
+
+  // The gate refuses both before the route runs, as the API pipeline would: a post read in its
+  // model's own hook, and tags in the policy core.
+  it('refuses an app as APP_SCOPE_REQUIRED, naming the scope it lacks', async function () {
+    const id = await installation(['post:browse']);
+    const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });
+
+    for (const [path, scope] of [
+      ['tags/', 'tag:browse'],
+      [`posts/${fixtureManager.get('posts', 0).id}/`, 'post:read'],
+    ]) {
+      const { body } = await agent
+        .get(path)
+        .header('Authorization', bearer(token))
+        .expectStatus(403);
+      assert.equal(refusedAs(body), 'APP_SCOPE_REQUIRED', path);
+      assert.equal(body.errors[0].message, `This app was not approved for the ${scope} scope`);
+    }
+  });
+
+  // The app's scopes allow the call, but the Contributor's role doesn't
+  it('refuses a call the staff user’s role doesn’t allow with the generic refusal, without a code', async function () {
+    const contributor = await knex()('users')
+      .join('roles_users', 'users.id', 'roles_users.user_id')
+      .join('roles', 'roles.id', 'roles_users.role_id')
+      .where('roles.name', 'Contributor')
+      .first('users.id');
+    assert.ok(contributor, 'the fixtures have no Contributor');
+    const scopes = ['newsletter:browse', 'post:browse'];
+    const id = await installation(scopes);
+    const { token } = await tokenFor(id, { clientScopes: scopes, userId: contributor.id });
+
+    await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
+    const { body } = await agent
+      .get('newsletters/')
+      .header('Authorization', bearer(token))
+      .expectStatus(403);
+    assert.equal(body.errors[0].type, 'NoPermissionError');
+    assert.equal(refusedAs(body), null);
   });
 
   it('holds a call to the installation’s scopes when its OAuth client is out of step', async function () {
@@ -370,30 +388,30 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
 
     it('holds the app to the user’s role from the next request once the user is demoted', async function () {
-      const scopes = ['post:browse', 'member:browse'];
+      const scopes = ['post:browse', 'newsletter:browse'];
       const id = await installation(scopes);
       const { token } = await tokenFor(id, { clientScopes: scopes, userId: administrator().id });
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(200);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(200);
 
       await ownerEdits({ roles: [{ id: await roleId('Contributor') }] });
 
-      // A Contributor may browse posts but not members, whatever the app's scopes
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(403);
+      // A Contributor may browse posts but not newsletters, whatever the app's scopes
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(403);
       await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
     });
 
     it('holds the app to the user’s role when the role changes with the session intact', async function () {
-      const scopes = ['post:browse', 'member:browse'];
+      const scopes = ['post:browse', 'newsletter:browse'];
       const id = await installation(scopes);
       const { token } = await tokenFor(id, { clientScopes: scopes, userId: administrator().id });
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(200);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(200);
 
       // Directly, so nothing else the API does on a role change refuses the token first
       await knex()('roles_users')
         .where({ user_id: administrator().id })
         .update({ role_id: await roleId('Contributor') });
 
-      await agent.get('members/').header('Authorization', bearer(token)).expectStatus(403);
+      await agent.get('newsletters/').header('Authorization', bearer(token)).expectStatus(403);
       await agent.get('posts/').header('Authorization', bearer(token)).expectStatus(200);
     });
 
@@ -533,7 +551,7 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     // The permissions the Owner's role holds for each route, which would otherwise let it through
     const scopeSets = [
       ['post:browse'],
-      ['db:deleteAllContent', 'authentication:reset', 'role:assign'],
+      ['db:delete_all_content', 'authentication:reset', 'role:assign'],
     ];
 
     for (const scopes of scopeSets) {
@@ -549,6 +567,7 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
             const { body } = await send(path)
               .header('Authorization', bearer(token))
               .expectStatus(403);
+            assert.equal(refusedAs(body), 'APP_NOT_ALLOWED', `${method} ${path}`);
             assert.equal(
               body.errors[0].message,
               'Apps are not allowed to access this endpoint',
@@ -641,16 +660,16 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     }
 
     it('lets an app with the scope through to the route', async function () {
-      const id = await installation(['member:add']);
-      const { token } = await tokenFor(id, { clientScopes: ['member:add'] });
+      const id = await installation(['post:add']);
+      const { token } = await tokenFor(id, { clientScopes: ['post:add'] });
 
-      // The upload's own check now answers
+      // The route's own validation answers
       const { body } = await agent
-        .post('members/upload/')
+        .post('posts/')
         .header('Authorization', bearer(token))
-        .attach('membersfile', notAnUpload('members/upload/'))
-        .expectStatus(415);
-      assert.equal(body.errors[0].type, 'UnsupportedMediaTypeError');
+        .body({})
+        .expectStatus(422);
+      assert.equal(body.errors[0].type, 'ValidationError');
     });
   });
 
@@ -691,7 +710,12 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
         for (const { method, path, body } of refusedRoutes(owner().id)) {
           const request = (agent as any)[method](path).header('Authorization', bearer(token));
           const { body: response } = await (body ? request.body(body) : request).expectStatus(403);
-          assert.match(response.errors[0].message, /^Apps do not have permission/, path);
+          assert.equal(refusedAs(response), 'APP_NOT_ALLOWED', path);
+          assert.equal(
+            response.errors[0].message,
+            'Apps are not allowed to access this endpoint',
+            path,
+          );
         }
 
         const ownerAfter = await knex()('users').where({ id: owner().id }).first();

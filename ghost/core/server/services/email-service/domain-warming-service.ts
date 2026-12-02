@@ -1,10 +1,12 @@
+import { type Condition, builder as f } from '../../lib/filters';
+
 type ConfigService = {
   get: (key: string) => string | undefined;
 };
 
 type EmailModel = {
   findPage: (options: {
-    filter: string;
+    filter: Condition;
     order: string;
     limit: number;
   }) => Promise<{ data: EmailRecord[] }>;
@@ -51,7 +53,7 @@ export class DomainWarmingService {
 
   async #getDaysSinceFirstEmail(): Promise<number> {
     const res = await this.#emailModel.findPage({
-      filter: 'csd_email_count:-null',
+      filter: f.on('emails').ne('csd_email_count', null),
       order: 'created_at ASC',
       limit: 1,
     });

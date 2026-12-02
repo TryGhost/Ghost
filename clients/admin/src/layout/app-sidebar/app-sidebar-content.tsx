@@ -30,7 +30,7 @@ function AppSidebarContent({ floating = false }: AppSidebarContentProps) {
         // and adds the vision's narrower 12px inset around the menu rows.
         floating ? '-mx-5 px-3 pt-2 pb-6' : 'px-3 pt-4 pb-1',
         admin7Design && '[&_[data-sidebar=group]]:p-0 [&_[data-sidebar=menu-button]]:rounded-sm',
-        admin7Design && ADMIN7_NAV_ICON_CLASS_NAME,
+        ADMIN7_NAV_ICON_CLASS_NAME,
       )}
     >
       <Stack className={cn(!admin7Design && groupGap)} gap={admin7Design ? 'xl' : 'sm'}>

@@ -1,14 +1,18 @@
-import nql from '@tryghost/nql';
 import assert from 'assert/strict';
 import { Knex } from 'knex';
+import mingo from 'mingo';
 import {
   BookshelfRepository,
   ModelClass,
   ModelInstance,
 } from '../../../../../../core/server/services/recommendations/service/bookshelf-repository';
 import {
-  type FilterOptions,
-  type FilterTransformer,
+  type Condition,
+  type ParsedFilter,
+  parseFilter,
+} from '../../../../../../core/server/lib/filters';
+import {
+  type Transform,
   ResolvedFilter,
 } from '../../../../../../core/server/models/base/plugins/resolved-filter';
 
@@ -51,8 +55,6 @@ class SimpleBookshelfRepository extends BookshelfRepository<string, SimpleEntity
   }
 }
 
-// A fake model that resolves its filter without any work of its own and filters the items it
-// holds in memory with NQL
 class Model implements ModelClass<string> {
   items: ModelInstance<string>[] = [];
 
@@ -124,11 +126,14 @@ class Model implements ModelClass<string> {
     return Promise.resolve(item);
   }
 
-  async resolveFilter(options: { filter?: string; mongoTransformer?: FilterTransformer }) {
+  async resolveFilter(options: { filter?: string | Condition; mongoTransformer?: Transform }) {
+    const { filter, mongoTransformer } = options;
+    const parsed = typeof filter === 'string' ? parseFilter(filter) : filter?.node;
+    const matched = parsed && mongoTransformer ? await mongoTransformer(parsed, {}) : parsed;
     return new ResolvedFilter(
       { ...options },
       {
-        collection: (resolved) => this.filtered(resolved),
+        collection: () => this.filtered(matched),
         apply: () => {
           throw new Error('The repository only builds new queries');
         },
@@ -136,17 +141,14 @@ class Model implements ModelClass<string> {
     );
   }
 
-  filtered({ filter, mongoTransformer }: Readonly<FilterOptions>) {
-    // Filter all items by filter and mongoTransformer
+  filtered(filter: ParsedFilter | undefined) {
     if (!filter) {
       return this;
     }
-    const n = nql(filter, {
-      transformer: mongoTransformer,
-    });
+    const query = new mingo.Query(filter);
 
     const duplicate = new Model();
-    duplicate.items = this.items.filter((item) => n.queryJSON(item));
+    duplicate.items = this.items.filter((item) => query.test(item));
     return duplicate;
   }
 

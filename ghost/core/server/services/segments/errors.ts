@@ -33,26 +33,6 @@ export class NameTakenError extends SegmentError {
   }
 }
 
-/** A filter a segment would be saved with isn't valid NQL: the members filter parser can't read it. */
-export class FilterUnparseableError extends SegmentError {
-  readonly reason = 'filter_unparseable';
-  readonly code = 'SEGMENT_FILTER_UNPARSEABLE';
-
-  constructor() {
-    super({ message: "A segment's filter is not valid NQL.", property: 'filter' });
-  }
-}
-
-/** A filter a segment would be saved with names a segment, which a segment's filter can't. */
-export class FilterNamesSegmentError extends SegmentError {
-  readonly reason = 'filter_names_segment';
-  readonly code = 'SEGMENT_FILTER_NAMES_SEGMENT';
-
-  constructor() {
-    super({ message: "A segment's filter cannot name another segment.", property: 'filter' });
-  }
-}
-
 /** A change gives a slug other than the segment's own, and a segment's slug can't change. */
 export class SlugChangedError extends SegmentError {
   readonly reason = 'slug_changed';
@@ -117,5 +97,17 @@ export class NoFreeSlugError extends SlugRejectedError {
 
   constructor() {
     super('Could not mint a unique slug for this segment.');
+  }
+}
+
+// The errors a read of a segment fails with, which a caller tells apart by their class. A change
+// to a segment that doesn't exist fails with SegmentNotFoundError too.
+
+/** No segment has the id a read or a change gives. */
+export class SegmentNotFoundError extends errors.NotFoundError {
+  readonly reason: SegmentRejection = 'not_found';
+
+  constructor() {
+    super({ message: 'Segment not found.' });
   }
 }

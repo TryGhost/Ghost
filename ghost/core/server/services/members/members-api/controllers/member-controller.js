@@ -1,19 +1,11 @@
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
+const { AnswersRefused } = require('../../tracking');
 
 const messages = {
   blockedEmailDomain: 'Memberships from this email domain are currently restricted.',
 };
-
-/** Answers to what a new tier requires that were refused, carrying the refusal to report. */
-class AnswersRefused extends Error {
-  /** @param {InstanceType<typeof errors.ValidationError>} refusal */
-  constructor(refusal) {
-    super(refusal.message);
-    this.refusal = refusal;
-  }
-}
 
 module.exports = class MemberController {
   /**

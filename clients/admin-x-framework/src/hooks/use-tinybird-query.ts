@@ -151,6 +151,9 @@ export const useTinybirdQuery = (options: UseTinybirdQueryOptions): UseTinybirdQ
     enabled: Boolean(shouldQuery && requestUrl && token),
     staleTime: TINYBIRD_STALE_TIME,
     retry: false,
+    // Skip mount retries for failed KPI requests with no cached data.
+    // Cached results still follow the usual staleTime and refetch rules.
+    retryOnMount: endpoint !== 'api_kpis',
     // Analytics wants fresh data on return to the tab — the app-wide
     // focus-refetch opt-out is for CRUD data, and the old charts-lib SWR
     // layer revalidated on focus too.

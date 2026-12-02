@@ -40,7 +40,7 @@ export type OverlayTint = (typeof OVERLAY_TINTS)[number];
 export const TITLE_MAX_LENGTH = 200;
 
 /**
- * The methods an app may use, in uppercase: the ones the allowlist has routes for. The SDK
+ * The methods an app may use, in uppercase: the ones the Admin API has routes for. The SDK
  * uppercases what apps pass.
  */
 export const FETCH_METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
@@ -106,9 +106,9 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
 /**
  * The codes a refused call carries across the channel. The structured clone that carries an
  * error keeps only its message, so the refusing side puts the code at the start of the
- * message, as in `blocked: Apps can't use GET /db/`, and the other side parses it back out. Codes
- * are only ever added: an SDK that doesn't know a code treats the whole message as a generic
- * refusal.
+ * message, as in `blocked: Apps can't send codeinjection_head to POST /posts/`, and the other
+ * side parses it back out. Codes are only ever added: an SDK that doesn't know a code treats
+ * the whole message as a generic refusal.
  *
  * The host codes, which Admin refuses the page's calls with:
  *
@@ -116,7 +116,8 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
  * - `invalid_argument`: an argument Admin does not take.
  * - `invalid_path`: a path that is not an Admin API path or a route within the app, or one
  *   the Admin API only responds to with a redirect, such as a path without its trailing `/`.
- * - `blocked`: a request the allowlist doesn't allow, or a write it refuses.
+ * - `blocked`: a request a check in `server-gaps.ts` refuses, such as a write that sets code
+ *   injection. A request Ghost's server refuses gets the server's own response, not this code.
  * - `network_error`: Admin could not reach its own API.
  * - `rejected`: anything else; the detail says why.
  */

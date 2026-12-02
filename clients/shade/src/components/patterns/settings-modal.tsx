@@ -237,6 +237,7 @@ const SettingsModal = forwardRef<HTMLElement, SettingsModalProps>(
     const headerClasses = cn(
       paddingClasses,
       'pb-0',
+      padding && 'in-data-[admin7-mobile=true]:max-sm:pt-4',
       headerOffsets[size],
       topRightContent && topRightContent !== 'close' && 'flex items-center justify-between gap-5',
       stickyHeader && 'sticky -top-px z-[300] -mb-4 bg-background pb-4',
@@ -309,7 +310,7 @@ const SettingsModal = forwardRef<HTMLElement, SettingsModalProps>(
     const titleContent = title && (
       <Text
         as="h3"
-        className="in-data-[admin7-design=true]:font-title md:text-2xl"
+        className="in-data-[admin7-design=true]:font-title in-data-[admin7-mobile=true]:max-sm:text-lg in-data-[admin7-mobile=true]:max-sm:font-semibold in-data-[admin7-mobile=true]:max-sm:tracking-[0.1px] md:text-2xl"
         leading="heading"
         size="xl"
         weight="bold"

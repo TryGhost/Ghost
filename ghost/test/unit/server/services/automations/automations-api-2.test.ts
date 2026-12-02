@@ -1,4 +1,5 @@
 import ObjectId from 'bson-objectid';
+import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
@@ -50,6 +51,22 @@ describe('automations API', function () {
     });
   });
 
+  alphabeticalDescribe('getMemberEnrollments', function () {
+    it('returns automation IDs from the repository', async function () {
+      const memberId = ObjectId().toHexString();
+      const automationIds = [ObjectId().toHexString(), ObjectId().toHexString()];
+      const repository = createTestAutomationsRepository2({
+        getMemberEnrollments: (_connection, requestedMemberId) => {
+          assert.equal(requestedMemberId, memberId);
+          return automationIds;
+        },
+      });
+      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+
+      assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
+    });
+  });
+
   alphabeticalDescribe('getNumberOfAutomations', function () {
     it('returns the number of automations', async function () {
       const repository = createTestAutomationsRepository2({
@@ -59,6 +76,55 @@ describe('automations API', function () {
 
       await expect(api.getNumberOfAutomations()).resolves.toBe(123);
     });
+  });
+
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    it('looks up the requested label', async function () {
+      const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
+      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const api = createApi({ repository });
+      expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
+      expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'label',
+      );
+    });
+  });
+
+  alphabeticalDescribe('markStepTerminal', function () {
+    const now = new Date('2026-01-02T03:04:05Z');
+    const step = { id: 'step-id', locked_by: 'lock-id' };
+
+    beforeEach(function () {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+    });
+
+    afterEach(function () {
+      vi.useRealTimers();
+    });
+
+    it.each([true, false])(
+      'finishes the locked step with its status and returns %s when the repository does',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({ updateLockedRunStep });
+
+        await expect(
+          createApi({ repository }).markStepTerminal(step, 'member unsubscribed'),
+        ).resolves.toBe(updated);
+
+        expect(updateLockedRunStep).toHaveBeenCalledOnce();
+        const [, lockedStep, changes] = updateLockedRunStep.mock.calls[0];
+        expect(lockedStep).toEqual(step);
+        // Completion only: no started_at or ready_at changes.
+        expect(changes).toStrictEqual({
+          status: 'member unsubscribed',
+          finished_at: now,
+          updated_at: now,
+        });
+      },
+    );
   });
 
   alphabeticalDescribe('notify', function () {

@@ -137,6 +137,9 @@ export interface ReplyChainResponse {
   next: string | null;
 }
 
+/** `reader` returns an article's content in full, for the reader's iframe */
+export type ReplyChainFormat = 'reader';
+
 export type ActivityPubCollectionResponse<T> = { data: T[]; next: string | null };
 
 export interface GetProfileFollowersResponse {
@@ -986,13 +989,20 @@ export class ActivityPubAPI {
     return json as Post;
   }
 
-  async getReplies(postApId: string, next?: string): Promise<ReplyChainResponse> {
+  async getReplies(
+    postApId: string,
+    next?: string,
+    format?: ReplyChainFormat,
+  ): Promise<ReplyChainResponse> {
     const url = new URL(
       `.ghost/activitypub/v1/replies/${encodeURIComponent(postApId)}`,
       this.apiUrl,
     );
     if (next) {
       url.searchParams.set('next', next);
+    }
+    if (format) {
+      url.searchParams.set('format', format);
     }
     const json = await this.fetchJSON(url);
     return json as ReplyChainResponse;

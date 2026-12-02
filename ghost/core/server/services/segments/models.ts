@@ -1,8 +1,8 @@
+import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { ActionVerb } from '../../lib/action-log/kinds';
-import { DbDate } from '../../lib/db-types/date';
 import { maxBytes } from '../../lib/db-types/text';
-import { parseFilter } from '../../lib/filters';
+import { type ParsedFilter, parseFilter } from '../../lib/filters';
 import { slugSchema } from '../../lib/slug';
 
 /** What identifies a segment in the API. Callers treat it as opaque. */
@@ -69,56 +69,105 @@ export const normalizeName = (name: string) => name.trim().toLowerCase();
 /** The most bytes a segment's filter can have, which is what the table's text column holds. */
 export const MAX_FILTER_BYTES = 65535;
 
-/**
- * The NQL filter that selects a segment's members, as a request gives it and an import reads it:
- * text that isn't empty and fits the column. It isn't checked against the members' fields, so
- * any filter Admin can save is accepted. A filter a segment is saved with also has to satisfy
- * `isParseableFilter`.
- */
-export const SegmentFilter = z
-  .string({ error: 'Filter must be a string' })
-  .min(1, { error: 'Filter cannot be empty' })
-  .refine(maxBytes(MAX_FILTER_BYTES), {
-    error: `Filter cannot be longer than ${MAX_FILTER_BYTES} bytes`,
-  })
-  .brand('SegmentFilter');
-export type SegmentFilter = z.infer<typeof SegmentFilter>;
+// Only plain objects and arrays are walked. A RegExp or a Date is a value and stays as it is.
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  );
+}
 
-/**
- * Whether the filter parser that reads every members filter can read `filter`: whether it is
- * valid NQL. Only its syntax is checked, so a key that is no member field passes. A filter is
- * checked when a segment is saved with it, not when a stored segment is read: a stored filter
- * that fails, such as one saved before the check or one the migration moved from the saved views
- * setting, keeps loading, and fails only when a members query uses it.
- */
-export function isParseableFilter(filter: SegmentFilter): boolean {
+/** Calls `visit` with the value of every `segment` statement in a parsed filter. */
+export function eachSegmentStatement(node: unknown, visit: (value: unknown) => void): void {
+  if (Array.isArray(node)) {
+    node.forEach((child) => eachSegmentStatement(child, visit));
+    return;
+  }
+  if (!isPlainObject(node)) {
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === SEGMENT_KEY) {
+      visit(value);
+    } else {
+      eachSegmentStatement(value, visit);
+    }
+  }
+}
+
+/** Whether a parsed filter names a segment anywhere. */
+export function namesSegment(filter: ParsedFilter): boolean {
+  let found = false;
+  eachSegmentStatement(filter, () => {
+    found = true;
+  });
+  return found;
+}
+
+/** Whether `filter` is filter text that names a segment. Text that doesn't parse names none. */
+export function filterNamesSegment(filter: string): boolean {
   try {
-    parseFilter(filter);
-    return true;
+    return namesSegment(parseFilter(filter));
   } catch {
     return false;
   }
 }
 
-/** A named filter over members. */
-export const Segment = z.object({
-  id: SegmentId,
-  name: z.string(),
-  slug: SegmentSlug,
-  filter: z.string(),
-  /**
-   * When the segment was added, to the second. A segment moved from the saved views setting has
-   * the time the migration that moved it ran, as the setting held no time for a view.
-   */
-  created_at: DbDate,
-  /**
-   * When the segment was last edited, to the second. It is `created_at` until the segment is
-   * first edited, so a segment has been edited when this is later than `created_at`. This is when
-   * its name or its filter last changed.
-   */
-  updated_at: DbDate,
-});
-export type Segment = z.infer<typeof Segment>;
+export const FILTER_UNPARSEABLE = {
+  code: 'SEGMENT_FILTER_UNPARSEABLE',
+  reason: 'filter_unparseable',
+  message: "A segment's filter is not valid NQL.",
+} as const;
+
+export const FILTER_NAMES_SEGMENT = {
+  code: 'SEGMENT_FILTER_NAMES_SEGMENT',
+  reason: 'filter_names_segment',
+  message: "A segment's filter cannot name another segment.",
+} as const;
+
+function ruleIssue(input: string, { code, message }: { code: string; message: string }) {
+  return { code: 'custom' as const, input, message, params: { code } };
+}
+
+const ValidSegmentFilter = z
+  .custom<{ text: string; parsed: ParsedFilter }>()
+  .brand('ValidSegmentFilter');
+export type ValidSegmentFilter = z.infer<typeof ValidSegmentFilter>;
+
+/**
+ * The NQL filter that selects a segment's members, as a request gives it and an import reads it:
+ * text that isn't empty and fits the column. It isn't checked against the members' fields, so
+ * any filter Admin can save is accepted.
+ */
+export const SegmentFilter = z.codec(
+  z
+    .string({ error: 'Filter must be a string' })
+    .min(1, { error: 'Filter cannot be empty' })
+    .refine(maxBytes(MAX_FILTER_BYTES), {
+      error: `Filter cannot be longer than ${MAX_FILTER_BYTES} bytes`,
+    }),
+  ValidSegmentFilter,
+  {
+    decode: (text, payload) => {
+      let parsed: ParsedFilter;
+      try {
+        parsed = parseFilter(text);
+      } catch {
+        payload.issues.push(ruleIssue(text, FILTER_UNPARSEABLE));
+        return z.NEVER;
+      }
+      // A segment's filter can't name a segment, so a filter is expanded once and never recurses
+      if (namesSegment(parsed)) {
+        payload.issues.push(ruleIssue(text, FILTER_NAMES_SEGMENT));
+        return z.NEVER;
+      }
+      return { text, parsed };
+    },
+    encode: (filter) => filter.text,
+  },
+);
 
 /**
  * The staff user who made a change in a segment's history. The name is null once the user has
@@ -140,18 +189,61 @@ export const SegmentHistoryEntry = z.object({
   id: z.string(),
   event: z.enum(SEGMENT_HISTORY_EVENTS),
   actor: HistoryActor,
-  created_at: DbDate,
+  created_at: z.date(),
 });
 export type SegmentHistoryEntry = z.infer<typeof SegmentHistoryEntry>;
 
-/**
- * A segment, with its history when it is read with it, newest first. A segment an import added,
- * or one added before History recorded segments, has no `added` entry.
- */
-export const SegmentWithHistory = Segment.extend({
+/** A named filter over members. */
+export const SegmentData = z.object({
+  id: z.string(),
+  name: z.string({ error: 'Name must be a string' }),
+  slug: z.string({ error: 'Slug must be a string' }),
+  filter: z.string({ error: 'Filter must be a string' }),
+  /**
+   * When the segment was added, to the second. A segment moved from the saved views setting has
+   * the time the migration that moved it ran, as the setting held no time for a view.
+   */
+  created_at: z.date(),
+  /**
+   * When the segment was last edited, to the second. It is `created_at` until the segment is
+   * first edited, so a segment has been edited when this is later than `created_at`. This is when
+   * its name or its filter last changed.
+   */
+  updated_at: z.date(),
   history: z.array(SegmentHistoryEntry).optional(),
 });
-export type SegmentWithHistory = z.infer<typeof SegmentWithHistory>;
+export type SegmentData = z.infer<typeof SegmentData>;
+
+export const Segment = SegmentData.omit({ history: true }).extend({
+  id: SegmentId,
+  name: SegmentName,
+  slug: SegmentSlug,
+  filter: SegmentFilter,
+});
+export type Segment = z.output<typeof Segment>;
+
+const RuleParams = z.object({ code: z.string() });
+
+export const ruleCode = (issue: z.core.$ZodIssue | undefined) =>
+  RuleParams.safeParse(issue?.code === 'custom' ? issue.params : undefined).data?.code;
+
+export function decodeOrReject<Schema extends z.ZodType>(
+  schema: Schema,
+  data: z.input<Schema>,
+  stored?: Pick<SegmentData, 'slug'>,
+): z.output<Schema> {
+  const result = z.safeDecode(schema, data);
+  if (result.success) {
+    return result.data;
+  }
+  const [issue] = result.error.issues;
+  throw new errors.ValidationError({
+    message: issue.message,
+    property: issue.path.join('.'),
+    code: ruleCode(issue),
+    context: stored && `Segment: ${stored.slug}`,
+  });
+}
 
 /** What a read of a segment can include with it, by the name a request's `include` gives. */
 export const SEGMENT_INCLUSIONS = ['history'] as const;

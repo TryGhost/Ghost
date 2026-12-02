@@ -115,6 +115,17 @@ export const useEditSegment = createMutation<SegmentsResponseType, Pick<Segment,
   },
 });
 
+export const useReorderSegments = createMutation<SegmentsResponseType, string[]>({
+  method: 'PUT',
+  path: () => '/segments/',
+  body: (ids) => ({ segments: ids.map((id) => ({ id })) }),
+  parseResponse: parseSegmentsResponse,
+  updateQueries: {
+    dataType,
+    update: (newData) => newData,
+  },
+});
+
 export const useDeleteSegment = createMutation<void, string>({
   method: 'DELETE',
   path: (id) => `/segments/${encodeURIComponent(id)}/`,

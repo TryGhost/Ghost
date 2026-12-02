@@ -158,19 +158,6 @@ export const AppOverlay: React.FC<{
     }
   }, [shown, pageFrame]);
 
-  // So hovering the tint beside Admin 7's unpinned navigation doesn't open it under the overlay.
-  const tintElement = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = tintElement.current;
-    const stop = (event: PointerEvent) => event.stopPropagation();
-    element?.addEventListener('pointermove', stop);
-    element?.addEventListener('pointerover', stop);
-    return () => {
-      element?.removeEventListener('pointermove', stop);
-      element?.removeEventListener('pointerover', stop);
-    };
-  }, []);
-
   // Inert, so focus can't land in the page, where the dialog's focus trap would see it. Set here,
   // sparing live regions: `aria-hidden`'s `inertOthers` shares counts with `hideOthers`, so undoing
   // one leaves the other's attribute behind.
@@ -202,7 +189,6 @@ export const AppOverlay: React.FC<{
   return createPortal(
     <ShadeScope ref={layer} style={{ width: 'unset', height: 'unset' }}>
       <div
-        ref={tintElement}
         className={cn(
           'fixed inset-0 z-50 transition-opacity duration-200',
           overlayTint(last ?? 'dialog'),

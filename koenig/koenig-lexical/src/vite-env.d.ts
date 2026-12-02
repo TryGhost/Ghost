@@ -13,6 +13,24 @@ interface ImportMetaEnv {
 
 declare const __APP_VERSION__: string;
 
+interface PinturaEditorInstance {
+    on(event: 'process', callback: (result: {dest: File}) => void): void;
+    on(event: 'loaderror', callback: () => void): void;
+}
+
+interface Window {
+    plausible?: {
+        (eventName: string, options: {props: Record<string, unknown>}): void;
+        q?: unknown[][];
+    };
+    posthog?: {
+        capture: (eventName: string, props: Record<string, unknown>) => void;
+    };
+    pintura?: {
+        openDefaultEditor: (options: Record<string, unknown>) => PinturaEditorInstance;
+    };
+}
+
 declare module '@tryghost/kg-simplemde';
 declare module '@tryghost/helpers' {
     export const utils: {

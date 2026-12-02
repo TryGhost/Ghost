@@ -4,6 +4,7 @@ const nql = require('@tryghost/nql');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
 const debug = require('@tryghost/debug')('custom-theme-settings-service');
+const { builder: f } = require('../../lib/filters');
 
 const messages = {
   problemFindingSetting: 'Unknown setting: {key}.',
@@ -184,7 +185,7 @@ module.exports = class CustomThemeSettingsService {
    * @param {string} toThemeName
    */
   async copySettingsBetweenThemes(fromThemeName, toThemeName) {
-    const sourceSettings = await this._repository.browse({ filter: `theme:'${fromThemeName}'` });
+    const sourceSettings = await this._repository.browse({ filter: f.eq('theme', fromThemeName) });
 
     // single transaction so a failure part-way leaves no partial copy
     // behind that would make later attempts skip the copy. The
@@ -192,7 +193,7 @@ module.exports = class CustomThemeSettingsService {
     // copies can't both see an empty destination and insert duplicates
     await this._repository.transaction(async (transacting) => {
       const destinationSettings = await this._repository.browse({
-        filter: `theme:'${toThemeName}'`,
+        filter: f.eq('theme', toThemeName),
         transacting,
         forUpdate: true,
       });
@@ -229,7 +230,7 @@ module.exports = class CustomThemeSettingsService {
    */
   async _syncRepositoryWithTheme(name, theme) {
     const themeSettings = theme.customSettings || {};
-    const filter = `theme:'${name}'`;
+    const filter = f.eq('theme', name);
 
     return this._repository.transaction(async (transacting) => {
       // the lock comes first, a read before it could miss what a concurrent sync wrote

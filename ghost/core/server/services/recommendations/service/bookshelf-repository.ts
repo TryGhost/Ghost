@@ -1,10 +1,8 @@
 import type { Knex } from 'knex';
 import { mapKeys, chainTransformers } from '@tryghost/mongo-utils';
 import errors from '@tryghost/errors';
-import type {
-  FilterTransformer,
-  ResolvedFilter,
-} from '../../../models/base/plugins/resolved-filter';
+import type { Transform, ResolvedFilter } from '../../../models/base/plugins/resolved-filter';
+import { type Condition, builder as f } from '../../../lib/filters';
 
 type Entity<T> = {
   id: T;
@@ -28,8 +26,8 @@ export type ModelClass<T> = {
   findOne: (data: { id: T }, options?: { require?: boolean }) => Promise<ModelInstance<T> | null>;
   add: (data: object) => Promise<ModelInstance<T>>;
   resolveFilter: (options: {
-    filter?: string;
-    mongoTransformer?: FilterTransformer;
+    filter?: string | Condition;
+    mongoTransformer?: Transform;
   }) => Promise<ResolvedFilter<FilteredCollection<T>>>;
 };
 
@@ -60,7 +58,11 @@ export type AllOptions<T extends Entity<unknown> = Entity<unknown>> = {
   include?: IncludeOption<T>;
 };
 
-export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
+type FetchOptions<T extends Entity<unknown>> = Omit<AllOptions<T>, 'filter'> & {
+  filter?: string | Condition;
+};
+
+export abstract class BookshelfRepository<IDType extends f.Value, T extends Entity<IDType>> {
   protected Model: ModelClass<IDType>;
 
   constructor(Model: ModelClass<IDType>) {
@@ -117,7 +119,7 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
 
   async getById(id: IDType): Promise<T | null> {
     const models = await this.#fetchAll({
-      filter: `id:'${id}'`,
+      filter: f.eq('id', id),
       limit: 1,
     });
     if (models.length === 1) {
@@ -126,8 +128,8 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
     return null;
   }
 
-  async #fetchAll(options: AllOptions<T> = {}): Promise<T[]> {
-    const { filter, order, page, limit } = options;
+  async #fetchAll({ filter, ...options }: FetchOptions<T> = {}): Promise<T[]> {
+    const { order, page, limit } = options;
     if (page !== undefined) {
       if (page < 1) {
         throw new errors.BadRequestError({ message: 'page must be greater or equal to 1' });

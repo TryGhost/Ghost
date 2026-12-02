@@ -208,7 +208,15 @@ export function createMetafieldsFilterTransformer() {
     return buildElemMatch(targetOf(value), undefined, false);
   }
 
+  // Anything other than an object, such as a string, number or null, is a leaf value and passes
+  // through unchanged.
   function transform(node: unknown): unknown {
+    return typeof node === 'object' && node !== null ? transformObject(node) : node;
+  }
+
+  // An array is transformed element by element, a plain object has its metafield clauses
+  // translated, and any other object is a leaf value that passes through by reference.
+  function transformObject(node: object): object {
     if (Array.isArray(node)) {
       return node.map(transform);
     }
@@ -235,7 +243,7 @@ export function createMetafieldsFilterTransformer() {
     return out;
   }
 
-  return (query: object): object => transform(query) as object;
+  return transformObject;
 }
 
 /**

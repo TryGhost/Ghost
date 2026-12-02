@@ -33,7 +33,10 @@ const SettingGroupHeader = React.forwardRef<
     ref={ref}
     align="start"
     as="div"
-    className={cn('relative z-10 w-full', className)}
+    className={cn(
+      'relative z-10 w-full in-data-[admin7-mobile=true]:max-sm:grid in-data-[admin7-mobile=true]:max-sm:grid-cols-[minmax(0,1fr)_auto] in-data-[admin7-mobile=true]:max-sm:items-center in-data-[admin7-mobile=true]:max-sm:gap-y-2.5',
+      className,
+    )}
     gap="lg"
     justify="between"
     {...props}
@@ -45,7 +48,12 @@ const SettingGroupDetails = React.forwardRef<
   HTMLDivElement,
   React.ComponentPropsWithoutRef<typeof Stack>
 >(({ className, ...props }, ref) => (
-  <Stack ref={ref} className={cn('min-w-0', className)} gap="xs" {...props} />
+  <Stack
+    ref={ref}
+    className={cn('min-w-0 in-data-[admin7-mobile=true]:max-sm:contents', className)}
+    gap="xs"
+    {...props}
+  />
 ));
 SettingGroupDetails.displayName = 'SettingGroupDetails';
 
@@ -56,7 +64,10 @@ const SettingGroupTitle = React.forwardRef<
   <Text
     ref={ref}
     as="h5"
-    className={cn('section-heading settings-heading md:text-lg', className)}
+    className={cn(
+      'section-heading settings-heading in-data-[admin7-mobile=true]:max-sm:col-start-1 in-data-[admin7-mobile=true]:max-sm:row-start-1 md:text-lg',
+      className,
+    )}
     leading="supertight"
     weight="semibold"
     {...props}
@@ -71,7 +82,7 @@ const SettingGroupDescription = React.forwardRef<
   <Text
     ref={ref}
     className={cn(
-      'mr-5 hidden text-pretty group-data-[editing=false]/setting-group:block in-data-[admin7-design=true]:text-muted-foreground md:block',
+      'mr-5 hidden text-pretty group-data-[editing=false]/setting-group:block in-data-[admin7-design=true]:text-muted-foreground in-data-[admin7-mobile=true]:max-sm:col-span-full in-data-[admin7-mobile=true]:max-sm:row-start-2 in-data-[admin7-mobile=true]:max-sm:mr-0 md:block',
       className,
     )}
     {...props}
@@ -81,7 +92,14 @@ SettingGroupDescription.displayName = 'SettingGroupDescription';
 
 const SettingGroupActions = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<'div'>>(
   ({ className, ...props }, ref) => (
-    <div ref={ref} className={cn('shrink-0 [&_button]:text-control!', className)} {...props} />
+    <div
+      ref={ref}
+      className={cn(
+        'shrink-0 in-data-[admin7-mobile=true]:max-sm:col-start-2 in-data-[admin7-mobile=true]:max-sm:row-start-1 in-data-[admin7-mobile=true]:max-sm:-my-1.25 in-data-[admin7-mobile=true]:max-sm:[&_[data-variant=ghost]]:mx-0 in-data-[admin7-mobile=true]:max-sm:[&_[data-variant=ghost]]:px-0 in-data-[admin7-mobile=true]:max-sm:[&_[data-variant=ghost]:hover]:bg-transparent [&_button]:text-control! in-data-[admin7-mobile=true]:max-sm:[&_button]:mt-0 in-data-[admin7-mobile=true]:max-sm:[&>*]:mt-0',
+        className,
+      )}
+      {...props}
+    />
   ),
 );
 SettingGroupActions.displayName = 'SettingGroupActions';

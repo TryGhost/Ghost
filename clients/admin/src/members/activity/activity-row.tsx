@@ -7,6 +7,7 @@ import { AdminLink } from '@/shared/admin-link';
 import { EventIcon } from '@/members/detail/member-activity-feed';
 import { isSafeHref } from '@/members/detail/is-safe-href';
 import { memberAvatarProps } from '@/members/member-format';
+import { memberEventColorClassName } from '@/members/member-event-colors';
 import type { ParsedMemberEvent } from '@/members/detail/member-event';
 
 function emailLabel(email: unknown): string | undefined {
@@ -88,7 +89,10 @@ export default function ActivityRow({
       <TableCell className="min-w-48 py-4">
         <Inline className={cn(!hideMember && 'in-data-[admin7-mobile=true]:max-sm:pl-11')} gap="md">
           <Inline
-            className="size-8 shrink-0 rounded-full bg-muted in-data-[admin7-mobile=true]:max-sm:hidden"
+            className={cn(
+              'size-8 shrink-0 rounded-full bg-muted in-data-[admin7-mobile=true]:max-sm:hidden',
+              hideMember && memberEventColorClassName(event.icon),
+            )}
             gap="none"
             justify="center"
           >

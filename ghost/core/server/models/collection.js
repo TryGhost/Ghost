@@ -1,114 +1,124 @@
 const ghostBookshelf = require('./base');
 const urlUtils = require('../../shared/url-utils').default;
+const { alias, callerTransform } = require('../lib/filters');
 
-const Collection = ghostBookshelf.Model.extend({
-  tableName: 'collections',
+// `posts` names a post in the collection by its id, through the relation filterRelations() names.
+const postIds = alias({ posts: 'posts.id' });
 
-  hooks: {
-    belongsToMany: {
-      /**
-       * @this {Collection}
-       * @param {*} existing
-       * @param {*} targets
-       * @param {*} options
-       */
-      after(existing, targets, options) {
-        if (this.get('type') === 'automatic') {
-          return;
-        }
+const Collection = ghostBookshelf.Model.extend(
+  {
+    tableName: 'collections',
 
-        const queryOptions = {
-          query: {
-            where: {},
-          },
-        };
+    hooks: {
+      belongsToMany: {
+        /**
+         * @this {Collection}
+         * @param {*} existing
+         * @param {*} targets
+         * @param {*} options
+         */
+        after(existing, targets, options) {
+          if (this.get('type') === 'automatic') {
+            return;
+          }
 
-        return Promise.all(
-          targets.models.map((target, index) => {
-            queryOptions.query.where[existing.relatedData.otherKey] = target.id;
+          const queryOptions = {
+            query: {
+              where: {},
+            },
+          };
 
-            return existing.updatePivot(
-              {
-                sort_order: index,
-              },
-              {
-                ...options,
-                ...queryOptions,
-              },
-            );
-          }),
-        );
+          return Promise.all(
+            targets.models.map((target, index) => {
+              queryOptions.query.where[existing.relatedData.otherKey] = target.id;
+
+              return existing.updatePivot(
+                {
+                  sort_order: index,
+                },
+                {
+                  ...options,
+                  ...queryOptions,
+                },
+              );
+            }),
+          );
+        },
       },
     },
-  },
 
-  formatOnWrite(attrs) {
-    if (attrs.feature_image) {
-      attrs.feature_image = urlUtils.toTransformReady(attrs.feature_image);
-    }
-    return attrs;
-  },
-
-  parse() {
-    const attrs = ghostBookshelf.Model.prototype.parse.apply(this, arguments);
-
-    if (attrs.feature_image) {
-      attrs.feature_image = urlUtils.transformReadyToAbsolute(attrs.feature_image);
-    }
-
-    return attrs;
-  },
-
-  relationships: ['posts'],
-  relationshipConfig: {
-    posts: {
-      editable: false,
+    formatOnWrite(attrs) {
+      if (attrs.feature_image) {
+        attrs.feature_image = urlUtils.toTransformReady(attrs.feature_image);
+      }
+      return attrs;
     },
-  },
 
-  relationshipBelongsTo: {
-    posts: 'posts',
-  },
+    parse() {
+      const attrs = ghostBookshelf.Model.prototype.parse.apply(this, arguments);
 
-  filterExpansions() {
-    return [
-      {
-        key: 'posts',
-        replacement: 'posts.id',
-      },
-    ];
-  },
+      if (attrs.feature_image) {
+        attrs.feature_image = urlUtils.transformReadyToAbsolute(attrs.feature_image);
+      }
 
-  filterRelations() {
-    return {
+      return attrs;
+    },
+
+    relationships: ['posts'],
+    relationshipConfig: {
       posts: {
-        tableName: 'posts',
-        type: 'manyToMany',
-        joinTable: 'collections_posts',
-        joinFrom: 'collection_id',
-        joinTo: 'post_id',
+        editable: false,
       },
-    };
+    },
+
+    relationshipBelongsTo: {
+      posts: 'posts',
+    },
+
+    filterRelations() {
+      return {
+        posts: {
+          tableName: 'posts',
+          type: 'manyToMany',
+          joinTable: 'collections_posts',
+          joinFrom: 'collection_id',
+          joinTo: 'post_id',
+        },
+      };
+    },
+
+    permittedAttributes() {
+      const filteredKeys = ghostBookshelf.Model.prototype.permittedAttributes.apply(
+        this,
+        arguments,
+      );
+
+      this.relationships.forEach((key) => {
+        filteredKeys.push(key);
+      });
+
+      return filteredKeys;
+    },
+
+    posts() {
+      return this.belongsToMany(
+        'Post',
+        'collections_posts',
+        'collection_id',
+        'post_id',
+        'id',
+        'id',
+      );
+    },
+
+    collectionPosts() {
+      return this.hasMany('CollectionPost');
+    },
   },
-
-  permittedAttributes() {
-    const filteredKeys = ghostBookshelf.Model.prototype.permittedAttributes.apply(this, arguments);
-
-    this.relationships.forEach((key) => {
-      filteredKeys.push(key);
-    });
-
-    return filteredKeys;
+  {
+    filterTransforms: [callerTransform, postIds],
   },
-
-  posts() {
-    return this.belongsToMany('Post', 'collections_posts', 'collection_id', 'post_id', 'id', 'id');
-  },
-
-  collectionPosts() {
-    return this.hasMany('CollectionPost');
-  },
-});
+);
 
 module.exports = {
   Collection: ghostBookshelf.model('Collection', Collection),

@@ -1,14 +1,7 @@
 import { z } from 'zod';
 import { ObjectIdSchema } from '../../lib/db-types/object-id';
-import {
-  SEGMENT_INCLUSIONS,
-  type SegmentHistoryEntry,
-  SegmentFilter,
-  SegmentName,
-  SegmentSlug,
-  SegmentWithHistory,
-} from './models';
-import type { NewSegment, SegmentEdit } from './service';
+import { SEGMENT_INCLUSIONS, SegmentData, type SegmentHistoryEntry } from './models';
+import { NewSegment, SegmentEdit } from './service';
 
 /** The segment a route names. A malformed id is rejected rather than looked up. */
 export const SegmentRoute = z.object({ id: ObjectIdSchema });
@@ -32,20 +25,11 @@ const readOnlyFields = {
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
   history: z.array(z.unknown()).optional(),
-} satisfies Record<Exclude<keyof SegmentWithHistory, keyof NewSegment>, z.ZodType>;
+} satisfies Record<Exclude<keyof SegmentData, keyof NewSegment>, z.ZodType>;
 
-/**
- * A new segment as a request sends it. A slug it gives has to be in a slug's format here; the
- * service then checks that a filter can name a segment by it and that no other segment has it.
- * Without one, the service mints the slug from the name.
- */
+/** A new segment as a request sends it. Without a slug, the service mints one from the name. */
 export const NewSegmentBody = z
-  .strictObject({
-    ...readOnlyFields,
-    name: SegmentName,
-    slug: SegmentSlug.optional(),
-    filter: SegmentFilter,
-  })
+  .strictObject({ ...readOnlyFields, ...NewSegment.shape })
   .transform(({ name, slug, filter }): NewSegment => ({ name, slug, filter }));
 
 /**
@@ -54,12 +38,7 @@ export const NewSegmentBody = z
  * service rejects any other.
  */
 export const SegmentEditBody = z
-  .strictObject({
-    ...readOnlyFields,
-    name: SegmentName.optional(),
-    slug: SegmentSlug.optional(),
-    filter: SegmentFilter.optional(),
-  })
+  .strictObject({ ...readOnlyFields, ...SegmentEdit.shape })
   .transform(({ name, slug, filter }): SegmentEdit => ({ name, slug, filter }));
 
 // Only each segment's id is read, so segments can be sent back as the API returns them.
@@ -85,10 +64,10 @@ const SegmentResource = z.object({
   created_at: z.date(),
   updated_at: z.date(),
   history: z.array(HistoryEntryResource).optional(),
-} satisfies Record<keyof SegmentWithHistory, z.ZodType>);
+} satisfies Record<keyof SegmentData, z.ZodType>);
 const SegmentsResponse = z.object({ segments: z.array(SegmentResource) });
 
 export const toSegmentsResponse = z
-  .array(SegmentWithHistory)
+  .array(SegmentData)
   .transform((segments): z.input<typeof SegmentsResponse> => ({ segments }))
   .pipe(SegmentsResponse);

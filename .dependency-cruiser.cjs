@@ -71,26 +71,27 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/changes\\.ts$', // Base classes a service extends to declare the changes it reports; they hold data only, no application instances.
   '^ghost/core/server/lib/first-error\\.ts$', // Reads a thrown array of errors, as model validation throws, as its first error.
   '^ghost/core/server/lib/db-types/count\\.ts$', // Database count codec.
-  '^ghost/core/server/lib/db-types/text\\.ts$', // Byte-length check for text columns.
+  '^ghost/core/server/lib/db-types/text\\.ts$', // Byte-length check and fitted-string codec for text columns.
+  '^ghost/core/server/lib/db-types/attribution\\.ts$', // The attribution columns' shape, each value fitted to its column.
   '^ghost/core/server/lib/db-types/affected-rows\\.ts$', // Database affected-rows codec.
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
-  '^ghost/core/server/lib/promise-pool\\.ts$', // Runs caller-supplied tasks with a concurrency limit.
+  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
-  '^ghost/core/server/lib/truncate-characters\\.ts$', // Cuts a string to a column's length in characters; no application instances.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
   '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
   '^ghost/core/shared/one-at-a-time\\.ts$', // Wraps a caller's function so calls do not overlap.
+  '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
   '^ghost/core/server/adapters/scheduling/get-scheduler-idempotency-key\\.ts$', // Derives a scheduler job's idempotency key from the values the caller passes.
   '^@tryghost/kg-default-nodes$|^koenig/kg-default-nodes/(src/index\\.ts|build/(cjs|esm)/index\\.js)$', // Whole Koenig default-nodes entry (node classes, renderers and the replacement-string helpers welcome emails use); the package has no narrower export and holds no application instances.
-  '^ghost/core/server/lib/email-rendering/email-design\\.js$', // Email design token computation from supplied settings.
+  '^ghost/core/server/lib/email-rendering/email-design\\.ts$', // Email design token computation from supplied settings.
   '^ghost/core/server/lib/email-rendering/finalize\\.ts$', // Email CSS inlining and plaintext generation; no application instances.
   '^ghost/core/server/lib/mail/format-address-for-delivery\\.ts$', // Mailbox formatting for delivery; no sender policy or application instances.
 ];
@@ -262,7 +263,7 @@ const specialistDependencies = [
     // Colour maths for email design and theme helpers.
     dependency: npm('@tryghost/color-utils'),
     owners: [
-      core('server/lib/email-rendering/email-design.js'),
+      core('server/lib/email-rendering/email-design.ts'),
       core('frontend/helpers/color_to_rgba.ts'),
       core('frontend/helpers/contrast_text_color.js'),
       service('gifts/gift-email-service.ts'),
@@ -505,6 +506,37 @@ module.exports = {
       severity: 'error',
       from: { path: '^ghost/core/support/' },
       to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
+    },
+    // Bootstrap composes Core and never the reverse: ghost/index.js starts Ghost
+    // through bootstrap, which hands Core what it builds.
+    {
+      name: 'core-not-bootstrap',
+      comment:
+        'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
+      severity: 'error',
+      from: { path: '^ghost/core/' },
+      to: { path: '^ghost/bootstrap/' },
+    },
+    // ============================================================
+    // framework/ — independent of the application it serves
+    // ============================================================
+    // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
+    // Framework code cannot resolve them, so they appear as unresolved specifiers.
+    {
+      name: 'framework-not-application',
+      comment:
+        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, and none of Ghost's # import aliases.",
+      severity: 'error',
+      from: { path: '^framework/' },
+      to: { path: '^(ghost|clients)/|^#' },
+    },
+    {
+      name: 'support-not-foundation',
+      comment:
+        'Support must not depend on Foundation. Code that constructs runtime dependencies for injection belongs in Foundation; application composition passes what it builds to the code that needs it.',
+      severity: 'error',
+      from: { path: '^framework/support/' },
+      to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
     },
     // ============================================================
     // shared/ must not require server/* or frontend/*
@@ -779,14 +811,14 @@ module.exports = {
     doNotFollow: {
       path: [
         'node_modules',
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|koenig)/.*/(build|built|dist)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|koenig|framework)/.*/(build|built|dist)/',
       ],
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|framework)/.*/(coverage|coverage-next|test)/',
         ...sourceExclusions(__dirname),
       ],
     },

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
-import type { FailureReason, Owner } from '../../../core/server/services/stripe/failures';
+import type { FailureOwner, RefusalOwner } from '../../../core/server/lib/tracing/outcome';
+import type { FailureReason } from '../../../core/server/services/stripe/failures';
+import type { CheckoutSessionRefusalReason } from '../../../core/server/services/stripe/tracking';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -161,7 +163,7 @@ describe('Checkout session outcomes', function () {
 
     assert.deepEqual(
       metrics.tracked('stripe_checkout.complete').map(({ labels }) => labels),
-      [{ type: 'donation', shipping: 'none', phone: 'none' }],
+      [{ type: 'donation', shipping: 'none', phone: 'none', result: 'handled' }],
     );
   });
 
@@ -279,7 +281,7 @@ describe('Checkout session outcomes', function () {
     ]);
   });
 
-  it('records a session Stripe failed without naming why, even sent without the checkout’s parts', async function () {
+  it('records a session Stripe refused without naming why, even sent without the checkout’s parts', async function () {
     await setDesign();
     stripeMocker.checkoutSessionError = {
       type: 'invalid_request_error',
@@ -288,7 +290,10 @@ describe('Checkout session outcomes', function () {
     await startCheckout(400);
 
     expect(sessions()).toMatchObject([
-      { event: { outcome: 'failure' }, labels: { design: 'dropped' } },
+      {
+        event: { outcome: 'success' },
+        labels: { design: 'dropped', result: 'refused', reason: 'live_charges_disabled' },
+      },
     ]);
   });
 
@@ -296,9 +301,9 @@ describe('Checkout session outcomes', function () {
     await setDesign();
     stripeMocker.checkoutSessionError = {
       type: 'invalid_request_error',
-      code: 'email_invalid',
-      param: 'customer_email',
-      message: 'Invalid email address: member@example',
+      code: 'parameter_missing',
+      param: 'currency',
+      message: 'Missing required param: currency.',
     };
     await startCheckout(400);
 
@@ -307,17 +312,20 @@ describe('Checkout session outcomes', function () {
     ]);
     assert.deepEqual(
       sessions().map((session) => session.error),
-      [{ type: 'email_invalid' }],
+      [{ type: 'parameter_missing' }],
     );
   });
 
   /** Stripe's answer when it refuses a request as invalid. */
   const refusal = (error: { code?: string; param?: string; message: string }) =>
     [400, { error: { type: 'invalid_request_error', ...error } }] as const;
-  const failedBecause = (reason: FailureReason, owner: Owner) => ({
-    result: 'failed',
-    reason,
-    owner,
+  const refused = (reason: CheckoutSessionRefusalReason, owner: RefusalOwner) => ({
+    event: { outcome: 'success' },
+    labels: { result: 'refused', reason, owner },
+  });
+  const failed = (reason: FailureReason, owner: FailureOwner) => ({
+    event: { outcome: 'failure' },
+    labels: { result: 'failed', reason, owner },
   });
   const donation = { type: 'donation', customerEmail: 'donor@example.com', metadata: {} };
 
@@ -325,24 +333,24 @@ describe('Checkout session outcomes', function () {
   // mode. Test mode can't refuse for the state of the publisher's account, so those two answers
   // are as production's exception logs show them, with no code. Stripe sets a code on few
   // refusals, so most are told apart by the words their message starts with.
-  const failedSessions = [
+  const turnedDown = [
     {
       name: 'a buyer whose Stripe customer pays in another currency than the price',
       reply: refusal({
         message:
           'The currency of the selected prices (brl) does not match the customer currency (usd).',
       }),
-      labels: failedBecause('customer_currency_mismatch', 'site'),
+      span: refused('customer_currency_mismatch', 'site'),
     },
     {
       name: 'a currency the publisher has activated no payment method for',
       reply: refusal({ message: 'No valid payment method types for this Checkout Session.' }),
-      labels: failedBecause('payment_methods_unavailable', 'site'),
+      span: refused('payment_methods_unavailable', 'site'),
     },
     {
       name: 'a Stripe account that can’t take live payments yet',
       reply: refusal({ message: 'Your account cannot currently make live charges.' }),
-      labels: failedBecause('live_charges_disabled', 'site'),
+      span: refused('live_charges_disabled', 'site'),
     },
     {
       name: 'an email address the buyer mistyped',
@@ -351,7 +359,7 @@ describe('Checkout session outcomes', function () {
         param: 'customer_email',
         message: 'Invalid email address: member@example',
       }),
-      labels: failedBecause('buyer_email_invalid', 'buyer'),
+      span: refused('buyer_email_invalid', 'buyer'),
     },
     {
       name: 'the publisher revoking Ghost’s access to their Stripe account',
@@ -366,7 +374,7 @@ describe('Checkout session outcomes', function () {
           },
         },
       ] as const,
-      labels: failedBecause('stripe_access_revoked', 'site'),
+      span: refused('stripe_access_revoked', 'site'),
     },
     {
       name: 'Stripe being too busy to answer',
@@ -381,7 +389,7 @@ describe('Checkout session outcomes', function () {
           },
         },
       ] as const,
-      labels: failedBecause('stripe_unavailable', 'dependency'),
+      span: failed('stripe_unavailable', 'dependency'),
     },
     {
       name: 'metadata longer than Stripe takes',
@@ -390,7 +398,7 @@ describe('Checkout session outcomes', function () {
         message:
           'Metadata values can have up to 500 characters, but you passed in a value that is 501 characters.',
       }),
-      labels: failedBecause('unclassified', 'ghost'),
+      span: failed('unclassified', 'ghost'),
     },
     {
       name: 'a parameter Ghost left out',
@@ -399,7 +407,7 @@ describe('Checkout session outcomes', function () {
         param: 'currency',
         message: 'Missing required param: currency.',
       }),
-      labels: failedBecause('unclassified', 'ghost'),
+      span: failed('unclassified', 'ghost'),
     },
     {
       // An archived price stays Ghost's: Ghost replaces a tier's archived price before it creates
@@ -410,26 +418,26 @@ describe('Checkout session outcomes', function () {
         param: 'line_items[0][price]',
         message: 'The price specified is inactive. This field only accepts active prices.',
       }),
-      labels: failedBecause('unclassified', 'ghost'),
+      span: failed('unclassified', 'ghost'),
     },
   ];
 
   // Named with `%s`, as Vitest quotes and shortens a name it reads from an object with `$name`.
-  it.each(failedSessions.map((failed) => [failed.name, failed] as const))(
-    'records who can fix a session Stripe failed for %s',
-    async function (_name, { checkout = { tierId: paidTierId, cadence: 'month' }, reply, labels }) {
+  it.each(turnedDown.map((session) => [session.name, session] as const))(
+    'records who can fix a session Stripe turned down for %s',
+    async function (_name, { checkout = { tierId: paidTierId, cadence: 'month' }, reply, span }) {
       stripeMocker.failures.push({ resource: 'checkout/sessions', reply });
       await membersAgent
         .post('/api/create-stripe-checkout-session/')
         .body(checkout)
         .expectStatus(400);
 
-      expect(sessions()).toMatchObject([{ event: { outcome: 'failure' }, labels }]);
+      expect(sessions()).toMatchObject([span]);
     },
   );
 
   it('logs a failed session’s exception once for each span it fails, with Stripe’s message as the line and that span’s ids', async function () {
-    const reason = 'Your account cannot currently make live charges.';
+    const reason = 'The price specified is inactive. This field only accepts active prices.';
     const errors = sinon.stub(logging, 'error');
     stripeMocker.checkoutSessionError = { type: 'invalid_request_error', message: reason };
     await startCheckout(400);

@@ -52,8 +52,10 @@ export default defineService('Member welcome emails', () => {
   const { registerHelpers } = require('../email-service/helpers/register-helpers');
   const verifyEmailTemplate = require('../newsletters/emails/verify-email');
   const SingleUseTokenProvider = require('../members/single-use-token-provider');
-  const MemberWelcomeEmailRenderer = require('./member-welcome-email-renderer');
-  const MemberWelcomeEmailService = require('./member-welcome-email-service');
+  const { MemberWelcomeEmailRenderer } = require('./member-welcome-email-renderer');
+  const {
+    MemberWelcomeEmailService,
+  }: typeof import('./member-welcome-email-service') = require('./member-welcome-email-service');
 
   assert(
     emailAddress.service,

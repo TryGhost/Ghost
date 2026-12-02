@@ -1,5 +1,6 @@
 import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
+import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
@@ -8,6 +9,7 @@ import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
 import { SoonestTimer } from '../../lib/soonest-timer';
 import * as automationsApi from './automations-api';
+import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
@@ -120,9 +122,24 @@ export class AutomationsService {
       ),
     );
 
-    domainEvents.subscribe(LabelAddedToMembersEvent, (event: LabelAddedToMembersEvent) =>
-      automationsApi.notify({ eventName: 'label_added', ...event.data }),
-    );
+    const labelTriggers = new LRUCache<string, boolean>({
+      max: MAX_AUTOMATIONS,
+      ttl: 1000,
+      fetchMethod: (labelId) => automationsApi.hasActiveLabelAddedTrigger(labelId),
+      // If the cache removes an entry to make room, let any pending lookup for that entry
+      // finish and return its result to callers.
+      ignoreFetchAbort: true,
+    });
+    domainEvents.subscribe(LabelAddedToMembersEvent, async ({ data }: LabelAddedToMembersEvent) => {
+      // Some operations, like CSV imports, emit "label added" events repeatedly. We don't expect
+      // most of these events to have an associated automation, so we do this performance checking
+      // lookup before doing the rest of the rigamarole. This has the disadvantage of doing an extra
+      // query if there *is* a matching automation, which we defang by caching results for a second.
+      const hasMatchingAutomation = await labelTriggers.fetch(data.labelId);
+      if (hasMatchingAutomation) {
+        await automationsApi.notify({ eventName: 'label_added', ...data });
+      }
+    });
 
     schedulerAdapter.register(this);
 

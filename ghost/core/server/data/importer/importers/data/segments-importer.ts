@@ -1,13 +1,14 @@
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import segments from '../../../../services/segments';
-import { filterNamesSegment } from '../../../../services/segments/expansion';
 import { NameTakenError, SlugRejectedError } from '../../../../services/segments/errors';
 import {
-  isParseableFilter,
+  FILTER_NAMES_SEGMENT,
+  FILTER_UNPARSEABLE,
   MAX_NAME_LENGTH,
   normalizeName,
-  type Segment,
+  ruleCode,
+  type SegmentData,
   SegmentFilter,
   SegmentName,
   SegmentSlug,
@@ -159,25 +160,29 @@ export class SegmentsImporter {
       return false;
     };
 
-    const wanted: { segment: ExportedSegment; filter: SegmentFilter; number?: number }[] = [];
+    const wanted: { segment: ExportedSegment; filter: string; number?: number }[] = [];
     for (const segment of this.toImport) {
       const filter = SegmentFilter.safeParse(segment.filter);
-      if (!filter.success || !SegmentName.safeParse(numbered(segment.name, 1)).success) {
+      const rejection = filter.success ? undefined : ruleCode(filter.error.issues[0]);
+      if (
+        (!filter.success && rejection === undefined) ||
+        !SegmentName.safeParse(numbered(segment.name, 1)).success
+      ) {
         this.skipped(segment, 'Segment was not imported because its name or filter is invalid.');
-      } else if (filterNamesSegment(filter.data)) {
+      } else if (rejection === FILTER_NAMES_SEGMENT.code) {
         // A segment's filter can't name another segment, and the segment ids in an import don't
         // match the site's segments anyway
         this.skipped(segment, 'Segment was not imported because its filter names another segment.');
-      } else if (isHeld(segment.name, filter.data)) {
+      } else if (isHeld(segment.name, segment.filter)) {
         this.skipped(segment, 'Segment was not imported because the site already has it.');
-      } else if (!isParseableFilter(filter.data)) {
+      } else if (rejection === FILTER_UNPARSEABLE.code) {
         // After `isHeld`, as a stored segment can have a filter that isn't valid NQL. Before
         // names are numbered, as the service would reject it, so a segment that is left out
         // takes no name from one that is added.
         this.skipped(segment, 'Segment was not imported because its filter is not valid NQL.');
       } else {
-        hold(numbered(segment.name, 1), filter.data);
-        wanted.push({ segment, filter: filter.data });
+        hold(numbered(segment.name, 1), segment.filter);
+        wanted.push({ segment, filter: segment.filter });
       }
     }
 
@@ -216,7 +221,7 @@ export class SegmentsImporter {
    */
   private async add(
     segment: ExportedSegment,
-    filter: SegmentFilter,
+    filter: string,
     names: { number: number; tries: number; take: (name: string, from: number) => number },
     transacting: Knex.Transaction,
   ): Promise<void> {
@@ -246,10 +251,10 @@ export class SegmentsImporter {
    */
   private async addUnder(
     name: SegmentName,
-    filter: SegmentFilter,
+    filter: string,
     slug: SegmentSlug | undefined,
     transacting: Knex.Transaction,
-  ): Promise<Segment> {
+  ): Promise<SegmentData> {
     if (slug !== undefined) {
       try {
         return await segments.service.add({ actor: null }, { name, filter, slug }, transacting);
