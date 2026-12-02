@@ -561,6 +561,82 @@ describe('sendMagicLink', function () {
     });
   });
 
+  // The em space passes the email check, but sending trims it, so a member saved with it would
+  // be the same recipient as the member with the trimmed email.
+  describe('Emails padded with Unicode spaces', function () {
+    const membersWithEmail = (email) =>
+      dbUtils.knex('members').where('email', 'like', `%${email}`).pluck('email');
+
+    // Creating a member also emails the staff, in no fixed order with the link.
+    const tokenFromEmailTo = async (to) => {
+      const mail = await mockManager.assert.sentEmailEventually({ to });
+      const [url] = mail.text.match(/https?:\/\/[^\s]+/);
+      return new URL(url).searchParams.get('token');
+    };
+
+    it('signs up the member with the trimmed email', async function () {
+      const email = 'padded-signup@test.com';
+
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: `\u2003${email}`, emailType: 'signup' })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.email, email);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('signs in the member with the trimmed email rather than signing up a second one', async function () {
+      const email = 'padded-existing@test.com';
+      const existing = await membersService.api.members.create({ email });
+
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: `\u3000${email}`, emailType: 'signup' })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.id, existing.id);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('signs up the member with the trimmed email from a link made before emails were trimmed', async function () {
+      const email = 'padded-old-link@test.com';
+      const link = await membersService.api.getMagicLink(`\u2003${email}`, 'signup');
+
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        new URL(link).searchParams.get('token'),
+      );
+
+      assert.equal(member.email, email);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('changes a member email to the trimmed email', async function () {
+      const email = 'padded-change-after@test.com';
+      const existing = await membersService.api.members.create({
+        email: 'padded-change-before@test.com',
+      });
+      const identity = await membersService.api.getMemberIdentityToken(
+        existing.get('transient_id'),
+      );
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: `\u2003${email}`, identity })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.id, existing.id);
+      assert.equal(member.email, email);
+    });
+  });
+
   describe('Rate limiting', function () {
     let clock;
 

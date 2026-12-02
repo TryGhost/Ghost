@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import sinon from 'sinon';
 // @ts-expect-error This module lacks type definitions.
 import MemberController from '../../../../../../../core/server/services/members/members-api/controllers/member-controller';
@@ -395,6 +396,56 @@ describe('MemberController', function () {
 
         memberRepository.cancelSubscription.verify();
       });
+    });
+  });
+
+  describe('updateEmailAddress', function () {
+    const response = () => ({ writeHead: sinon.spy(), end: sinon.spy() });
+
+    function build(blockedEmailDomains: string[] = []) {
+      const sendEmailWithMagicLink = sinon.stub().resolves();
+      const controller = new MemberController({
+        tracking,
+        memberRepository: {
+          getByToken: sinon.stub().resolves({ get: () => 'old@example.com' }),
+        },
+        settingsCache: { get: () => blockedEmailDomains },
+        sendEmailWithMagicLink,
+      });
+      return { controller, sendEmailWithMagicLink };
+    }
+
+    // The em space passes the email check, but sending trims it.
+    it('sends the confirmation link for the trimmed email', async function () {
+      const { controller, sendEmailWithMagicLink } = build();
+      const res = response();
+
+      await controller.updateEmailAddress(
+        { body: { identity: 'token', email: '\u2003new@example.com' } },
+        res,
+      );
+
+      sinon.assert.calledOnceWithExactly(sendEmailWithMagicLink, {
+        email: 'new@example.com',
+        tokenData: { oldEmail: 'old@example.com' },
+        requestedType: 'updateEmail',
+        options: { forceEmailType: true },
+      });
+      sinon.assert.calledOnceWithExactly(res.writeHead, 201);
+    });
+
+    it('checks the blocked domains against the trimmed email', async function () {
+      const { controller, sendEmailWithMagicLink } = build(['blocked.com']);
+
+      await assert.rejects(
+        () =>
+          controller.updateEmailAddress(
+            { body: { identity: 'token', email: '\u2003new@blocked.com\u2003' } },
+            response(),
+          ),
+        { message: 'Memberships from this email domain are currently restricted.' },
+      );
+      sinon.assert.notCalled(sendEmailWithMagicLink);
     });
   });
 });

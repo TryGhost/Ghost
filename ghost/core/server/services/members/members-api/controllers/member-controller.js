@@ -47,7 +47,8 @@ module.exports = class MemberController {
 
   async updateEmailAddress(req, res) {
     const identity = req.body.identity;
-    const email = req.body.email;
+    // Sending trims emails, so the member must not be saved with a padded one.
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
     const options = {
       forceEmailType: true,
     };
@@ -58,7 +59,7 @@ module.exports = class MemberController {
     }
 
     const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
-    const emailDomain = req.body.email.split('@')[1]?.toLowerCase();
+    const emailDomain = email.split('@')[1]?.toLowerCase();
     if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
       throw new errors.BadRequestError({
         message: tpl(messages.blockedEmailDomain),

@@ -328,6 +328,92 @@ describe('Members import', function () {
     assert.equal(res.body.errors[0].message, 'Please select a members CSV file.');
   });
 
+  // The em space and ideographic space pass the email check, but sending trims them.
+  it('imports an email padded with Unicode spaces as the member with that email', async function () {
+    const email = 'member+padded@example.com';
+    const csvPath = path.join(os.tmpdir(), `members-import-padded-${Date.now()}.csv`);
+    fs.writeFileSync(
+      csvPath,
+      [
+        'email,name',
+        `${email},Plain`,
+        `\u2003${email},Em space`,
+        `\u3000${email}\u3000,Ideographic`,
+      ].join('\n'),
+    );
+    try {
+      const res = await request
+        .post(localUtils.API.getApiQuery('members/upload/'))
+        .attach('membersfile', csvPath)
+        .set('Origin', config.get('url'))
+        .expect(201);
+      assert.equal(res.body.meta.stats.invalid.length, 0);
+    } finally {
+      fs.unlinkSync(csvPath);
+    }
+
+    const members = await models.Base.knex('members')
+      .where('email', 'like', '%member+padded@example.com%')
+      .select('email', 'name');
+    assert.deepEqual(members, [{ email, name: 'Ideographic' }]);
+  });
+
+  it('updates a member saved with a padded email when the row repeats it', async function () {
+    const email = 'member+legacy-padded@example.com';
+    const legacy = await models.Member.add({
+      email: `\u2003${email}`,
+      name: 'Legacy',
+      email_disabled: false,
+    });
+    const csvPath = path.join(os.tmpdir(), `members-import-legacy-padded-${Date.now()}.csv`);
+    fs.writeFileSync(csvPath, ['email,name', `\u2003${email},Reimported`].join('\n'));
+    try {
+      await request
+        .post(localUtils.API.getApiQuery('members/upload/'))
+        .attach('membersfile', csvPath)
+        .set('Origin', config.get('url'))
+        .expect(201);
+    } finally {
+      fs.unlinkSync(csvPath);
+    }
+
+    const members = await models.Base.knex('members')
+      .where('email', 'like', '%member+legacy-padded@example.com%')
+      .select('id', 'email', 'name');
+    assert.deepEqual(members, [{ id: legacy.id, email, name: 'Reimported' }]);
+    // Trimming is an email change like any other, so the member's history records it.
+    const emailChanges = await models.Base.knex('members_email_change_events')
+      .where('member_id', legacy.id)
+      .select('from_email', 'to_email');
+    assert.deepEqual(emailChanges, [{ from_email: `\u2003${email}`, to_email: email }]);
+  });
+
+  it('rejects a padded row when one member has it and another has it trimmed', async function () {
+    const email = 'member+both-padded@example.com';
+    await models.Member.add({ email: `\u2003${email}`, name: 'Padded', email_disabled: false });
+    await models.Member.add({ email, name: 'Trimmed', email_disabled: false });
+    const csvPath = path.join(os.tmpdir(), `members-import-both-padded-${Date.now()}.csv`);
+    fs.writeFileSync(csvPath, ['email,name', `\u2003${email},Reimported`].join('\n'));
+    let res;
+    try {
+      res = await request
+        .post(localUtils.API.getApiQuery('members/upload/'))
+        .attach('membersfile', csvPath)
+        .set('Origin', config.get('url'))
+        .expect(201);
+    } finally {
+      fs.unlinkSync(csvPath);
+    }
+
+    assert.equal(res.body.meta.stats.imported, 0);
+    assert.match(res.body.meta.stats.invalid[0].error, /^Two members have this email/);
+    const names = await models.Base.knex('members')
+      .where('email', 'like', '%member+both-padded@example.com%')
+      .orderBy('name')
+      .pluck('name');
+    assert.deepEqual(names, ['Padded', 'Trimmed']);
+  });
+
   // Re-importing an existing member with blank name/note leaves the stored values
   // intact rather than clearing them.
   it('does not overwrite name or note with blanks on update', async function () {
