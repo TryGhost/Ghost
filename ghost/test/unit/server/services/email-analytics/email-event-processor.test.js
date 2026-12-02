@@ -1,6 +1,34 @@
 const assert = require('node:assert/strict');
-const EmailEventProcessor = require('../../../../../core/server/services/email-service/email-event-processor');
-const { createDb, createPrometheusClient } = require('./utils');
+const EmailEventProcessor = require('../../../../../core/server/services/email-analytics/email-event-processor');
+const {
+  EmailDeliveredEvent,
+} = require('../../../../../core/server/services/email-service/events/email-delivered-event');
+const {
+  EmailOpenedEvent,
+} = require('../../../../../core/server/services/email-service/events/email-opened-event');
+const {
+  EmailBouncedEvent,
+} = require('../../../../../core/server/services/email-service/events/email-bounced-event');
+const {
+  EmailTemporaryBouncedEvent,
+} = require('../../../../../core/server/services/email-service/events/email-temporary-bounced-event');
+const {
+  EmailUnsubscribedEvent,
+} = require('../../../../../core/server/services/email-service/events/email-unsubscribed-event');
+const {
+  SpamComplaintEvent,
+} = require('../../../../../core/server/services/email-service/events/spam-complaint-event');
+const { createDb, createPrometheusClient } = require('../email-service/utils');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
+
+const emailEvents = {
+  EmailDeliveredEvent,
+  EmailOpenedEvent,
+  EmailBouncedEvent,
+  EmailTemporaryBouncedEvent,
+  EmailUnsubscribedEvent,
+  SpamComplaintEvent,
+};
 const sinon = require('sinon');
 
 describe('Email Event Processor', function () {
@@ -9,7 +37,9 @@ describe('Email Event Processor', function () {
   let db;
   let domainEvents;
   let prometheusClient;
+  let logging;
   beforeEach(function () {
+    logging = createLoggingFake();
     db = createDb({
       first: {
         emailId: 'fetched-email-id',
@@ -34,7 +64,9 @@ describe('Email Event Processor', function () {
     eventProcessor = new EmailEventProcessor({
       db,
       domainEvents,
+      emailEvents,
       eventStorage,
+      logging,
       prometheusClient,
     });
   });
@@ -214,7 +246,9 @@ describe('Email Event Processor', function () {
       eventProcessor = new EmailEventProcessor({
         db,
         domainEvents,
+        emailEvents,
         eventStorage,
+        logging,
         prometheusClient,
       });
       eventProcessor.recordEventProcessed('delivered');
@@ -222,14 +256,22 @@ describe('Email Event Processor', function () {
     });
 
     it('does not throw if recording the event metric fails', function () {
-      prometheusClient = createPrometheusClient({ incStub: sinon.stub().throws() });
+      const error = new Error('metric failed');
+      prometheusClient = createPrometheusClient({ incStub: sinon.stub().throws(error) });
       eventProcessor = new EmailEventProcessor({
         db,
         domainEvents,
+        emailEvents,
         eventStorage,
+        logging,
         prometheusClient,
       });
       assert.doesNotThrow(() => eventProcessor.recordEventProcessed('delivered'));
+      sinon.assert.calledOnceWithExactly(
+        logging.error,
+        'Error recording email analytics event processed',
+        error,
+      );
     });
   });
 });

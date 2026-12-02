@@ -268,4 +268,24 @@ describe('email analytics service', function () {
       }),
     );
   });
+
+  it('registers Prometheus metrics for processed events', function () {
+    const registerCounter = sinon.stub();
+
+    init({
+      ...dependencies,
+      prometheusClient: {
+        registerCounter,
+        getMetric: sinon.stub(),
+      },
+    });
+
+    sinon.assert.calledWith(
+      registerCounter,
+      sinon.match({
+        name: 'email_analytics_events_processed',
+        labelNames: ['event'],
+      }),
+    );
+  });
 });

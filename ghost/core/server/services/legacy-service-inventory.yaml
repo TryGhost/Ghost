@@ -1868,7 +1868,6 @@ services:
     entryPoints:
       - email-service/index.js
       - email-service/newsletter-email-event-storage.js
-      - email-service/email-event-processor.js
     notes: >-
       Decide who registers pre-stop and drain for in-flight sends before migrating: each
       init attaches them to the server it receives, and defineService has no shutdown hook.

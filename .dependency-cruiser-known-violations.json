@@ -216,11 +216,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-service/email-event-processor.js",
-    "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-renderer.js",
     "to": "@tryghost/logging"
   },

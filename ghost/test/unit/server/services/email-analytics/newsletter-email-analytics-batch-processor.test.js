@@ -10,11 +10,35 @@ const {
 const {
   EventProcessingResult,
 } = require('../../../../../core/server/services/email-analytics/event-processing-result');
+const EmailEventProcessor = require('../../../../../core/server/services/email-analytics/email-event-processor');
 
 /**
  * Create a mock config object that reads from configUtils
  * This allows tests to use configUtils.set() while production code uses this.config.get()
  */
+/**
+ * Route the processor's internal EmailEventProcessor to the given fakes.
+ * Fakes are looked up on each call, so tests can add or replace them later.
+ * @param {Record<string, Function>} fakes
+ */
+function stubEmailEventProcessor(fakes) {
+  for (const method of [
+    'batchGetRecipients',
+    'flushBatchedUpdates',
+    'handleDelivered',
+    'handleOpened',
+    'handlePermanentFailed',
+    'handleTemporaryFailed',
+    'handleUnsubscribed',
+    'handleComplained',
+  ]) {
+    sinon
+      .stub(EmailEventProcessor.prototype, method)
+      .callsFake((...args) => fakes[method](...args));
+  }
+  return fakes;
+}
+
 function createMockConfig() {
   return {
     get: (key) => configUtils.config.get(key),
@@ -31,6 +55,15 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
   afterEach(function () {
     clock.restore();
     sinon.restore();
+  });
+
+  it('can be created once per fetch run without registering metrics again', function () {
+    const prometheusClient = { registerCounter: sinon.stub(), getMetric: sinon.stub() };
+
+    new NewsletterEmailAnalyticsBatchProcessor({ config: createMockConfig(), prometheusClient });
+    new NewsletterEmailAnalyticsBatchProcessor({ config: createMockConfig(), prometheusClient });
+
+    sinon.assert.notCalled(prometheusClient.registerCounter);
   });
 
   describe('processBatch', function () {
@@ -50,7 +83,7 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
         describe('with functional event processor', function () {
           let emailEventProcessor;
           beforeEach(function () {
-            emailEventProcessor = {};
+            emailEventProcessor = stubEmailEventProcessor({});
             emailEventProcessor.batchGetRecipients = sinon.stub().resolves(new Map());
             emailEventProcessor.flushBatchedUpdates = sinon.stub().resolves();
             emailEventProcessor.handleDelivered = sinon.stub().callsFake(({ emailId }) => {
@@ -97,10 +130,9 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
             });
           });
 
-          it('uses passed-in event processor', async function () {
+          it('processes events with the email event processor', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -149,7 +181,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles opened', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -188,7 +219,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles delivered', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -227,7 +257,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles failed (permanent)', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -265,7 +294,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles failed (temporary)', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -303,7 +331,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles unsubscribed', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -342,7 +369,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('handles complained', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -381,7 +407,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it(`doens't handle other event types`, async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -418,7 +443,7 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
         describe('with null event processor results', function () {
           let emailEventProcessor;
           beforeEach(function () {
-            emailEventProcessor = {};
+            emailEventProcessor = stubEmailEventProcessor({});
             emailEventProcessor.batchGetRecipients = sinon.stub().resolves(new Map());
             emailEventProcessor.flushBatchedUpdates = sinon.stub().resolves();
             emailEventProcessor.handleDelivered = sinon.stub().returns(null);
@@ -432,7 +457,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('delivered returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -461,7 +485,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('opened returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -490,7 +513,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('failed (permanent) returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -520,7 +542,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('failed (temporary) returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -550,7 +571,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('unsubscribed returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -579,7 +599,6 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
           it('complained returns unprocessable', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),
-              emailEventProcessor,
             });
 
             const result = new EventProcessingResult();
@@ -607,17 +626,16 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
         });
 
         it(`verifies batch methods called correctly in ${modeLabel} mode`, async function () {
-          const emailEventProcessor = {
+          const emailEventProcessor = stubEmailEventProcessor({
             batchGetRecipients: sinon.stub().resolves(new Map()),
             flushBatchedUpdates: sinon.stub().resolves(),
             handleDelivered: sinon
               .stub()
               .resolves({ emailId: 1, emailRecipientId: 1, memberId: 1 }),
-          };
+          });
 
           const processor = new NewsletterEmailAnalyticsBatchProcessor({
             config: createMockConfig(),
-            emailEventProcessor,
           });
           const result = new EventProcessingResult();
           const fetchData = {};
@@ -660,17 +678,17 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
             .resolves({ ...recipient, storedCount: batched ? 0 : 1 })
             .onSecondCall()
             .resolves({ ...recipient, storedCount: 0 });
+        stubEmailEventProcessor({
+          batchGetRecipients: sinon.stub().resolves(new Map()),
+          handleDelivered: handler(),
+          handleOpened: handler(),
+          handlePermanentFailed: handler(),
+          flushBatchedUpdates: sinon
+            .stub()
+            .resolves({ storedDelivered: 1, storedOpened: 1, storedPermanentFailed: 1 }),
+        });
         const processor = new NewsletterEmailAnalyticsBatchProcessor({
           config: createMockConfig(),
-          emailEventProcessor: {
-            batchGetRecipients: sinon.stub().resolves(new Map()),
-            handleDelivered: handler(),
-            handleOpened: handler(),
-            handlePermanentFailed: handler(),
-            flushBatchedUpdates: sinon
-              .stub()
-              .resolves({ storedDelivered: 1, storedOpened: 1, storedPermanentFailed: 1 }),
-          },
         });
         const events = [
           { type: 'delivered' },
@@ -697,14 +715,13 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
 
     beforeEach(function () {
       configUtils.set('emailAnalytics:batchProcessing', true);
-      emailEventProcessor = {
+      emailEventProcessor = stubEmailEventProcessor({
         batchGetRecipients: sinon.stub().resolves(new Map()),
         handlePermanentFailed: sinon.stub(),
         flushBatchedUpdates: sinon.stub(),
-      };
+      });
       processor = new NewsletterEmailAnalyticsBatchProcessor({
         config: createMockConfig(),
-        emailEventProcessor,
       });
     });
 
@@ -932,13 +949,13 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
 
       it('aggregates the ids collected by processBatch', async function () {
         configUtils.set('emailAnalytics:batchProcessing', false);
+        stubEmailEventProcessor({
+          handleDelivered: sinon
+            .stub()
+            .resolves({ emailId: 'e-1', emailRecipientId: 'r-1', memberId: 'm-1' }),
+        });
         const processor = new NewsletterEmailAnalyticsBatchProcessor({
           config: createMockConfig(),
-          emailEventProcessor: {
-            handleDelivered: sinon
-              .stub()
-              .resolves({ emailId: 'e-1', emailRecipientId: 'r-1', memberId: 'm-1' }),
-          },
           queries,
         });
         const processingResult = new EventProcessingResult();

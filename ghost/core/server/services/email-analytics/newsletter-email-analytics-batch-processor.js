@@ -1,5 +1,6 @@
 const { EventProcessingResult } = require('./event-processing-result');
 const logging = require('@tryghost/logging');
+const EmailEventProcessor = require('./email-event-processor');
 /** @import {BatchEventProcessor} from './batch-event-processor' */
 /** @import {FetchData} from './email-analytics-service' */
 
@@ -17,9 +18,16 @@ class NewsletterEmailAnalyticsBatchProcessor {
 
   #lastAggregation = Date.now();
 
-  constructor({ config, emailEventProcessor, prometheusClient, queries }) {
+  constructor({ config, db, domainEvents, emailEvents, eventStorage, prometheusClient, queries }) {
     this.#config = config;
-    this.#emailEventProcessor = emailEventProcessor;
+    this.#emailEventProcessor = new EmailEventProcessor({
+      db,
+      domainEvents,
+      emailEvents,
+      eventStorage,
+      logging,
+      prometheusClient,
+    });
     this.#prometheusClient = prometheusClient;
     this.#queries = queries;
   }

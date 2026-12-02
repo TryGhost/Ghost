@@ -1,11 +1,11 @@
-const logging = require('@tryghost/logging');
+/** @import {EmailDeliveredEvent} from '../email-service/events/email-delivered-event' */
+/** @import {EmailOpenedEvent} from '../email-service/events/email-opened-event' */
+/** @import {EmailBouncedEvent} from '../email-service/events/email-bounced-event' */
+/** @import {EmailTemporaryBouncedEvent} from '../email-service/events/email-temporary-bounced-event' */
+/** @import {EmailUnsubscribedEvent} from '../email-service/events/email-unsubscribed-event' */
+/** @import {SpamComplaintEvent} from '../email-service/events/spam-complaint-event' */
 
-const { EmailDeliveredEvent } = require('./events/email-delivered-event');
-const { EmailOpenedEvent } = require('./events/email-opened-event');
-const { EmailBouncedEvent } = require('./events/email-bounced-event');
-const { EmailTemporaryBouncedEvent } = require('./events/email-temporary-bounced-event');
-const { EmailUnsubscribedEvent } = require('./events/email-unsubscribed-event');
-const { SpamComplaintEvent } = require('./events/spam-complaint-event');
+const EVENTS_PROCESSED_METRIC_NAME = 'email_analytics_events_processed';
 
 async function waitForEvent() {
   return new Promise((resolve) => {
@@ -38,28 +38,46 @@ async function waitForEvent() {
  */
 
 /**
+ * The email event classes, owned by the email service and passed in by the
+ * email analytics root.
+ * @typedef EmailEvents
+ * @property {typeof EmailDeliveredEvent} EmailDeliveredEvent
+ * @property {typeof EmailOpenedEvent} EmailOpenedEvent
+ * @property {typeof EmailBouncedEvent} EmailBouncedEvent
+ * @property {typeof EmailTemporaryBouncedEvent} EmailTemporaryBouncedEvent
+ * @property {typeof EmailUnsubscribedEvent} EmailUnsubscribedEvent
+ * @property {typeof SpamComplaintEvent} SpamComplaintEvent
+ */
+
+/**
  * WARNING: this class is used in a separate thread (an offloaded job). Be careful when working with settings and models.
  */
 class EmailEventProcessor {
   #domainEvents;
   #db;
+  #emailEvents;
   #eventStorage;
+  #logging;
   #prometheusClient;
-  constructor({ domainEvents, db, eventStorage, prometheusClient }) {
+
+  /**
+   * @param {object} deps
+   * @param {{dispatch: (event: unknown) => void}} deps.domainEvents
+   * @param {any} deps.db
+   * @param {EmailEvents} deps.emailEvents
+   * @param {NewsletterEmailEventStorage} deps.eventStorage
+   * @param {Pick<import('@tryghost/logging').GhostLogger, 'error'>} deps.logging
+   * @param {any} [deps.prometheusClient]
+   */
+  constructor({ domainEvents, db, emailEvents, eventStorage, logging, prometheusClient }) {
     this.#domainEvents = domainEvents;
     this.#db = db;
+    this.#emailEvents = emailEvents;
     this.#eventStorage = eventStorage;
+    this.#logging = logging;
     this.#prometheusClient = prometheusClient;
     // Avoid having to query email_batch by mailgun_message_id for every event
     this.providerIdEmailIdMap = {};
-
-    if (this.#prometheusClient) {
-      this.#prometheusClient.registerCounter({
-        name: 'email_analytics_events_processed',
-        help: 'Number of email analytics events processed',
-        labelNames: ['event'],
-      });
-    }
   }
 
   /**
@@ -70,7 +88,7 @@ class EmailEventProcessor {
   async handleDelivered(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailDeliveredEvent.create({
+      const event = this.#emailEvents.EmailDeliveredEvent.create({
         email: emailIdentification.email,
         emailRecipientId: recipient.emailRecipientId,
         memberId: recipient.memberId,
@@ -94,7 +112,7 @@ class EmailEventProcessor {
   async handleOpened(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailOpenedEvent.create({
+      const event = this.#emailEvents.EmailOpenedEvent.create({
         email: emailIdentification.email,
         emailRecipientId: recipient.emailRecipientId,
         memberId: recipient.memberId,
@@ -117,7 +135,7 @@ class EmailEventProcessor {
   async handleTemporaryFailed(emailIdentification, { timestamp, error, id }, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailTemporaryBouncedEvent.create({
+      const event = this.#emailEvents.EmailTemporaryBouncedEvent.create({
         id,
         error,
         email: emailIdentification.email,
@@ -141,7 +159,7 @@ class EmailEventProcessor {
   async handlePermanentFailed(emailIdentification, { timestamp, error, id }, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailBouncedEvent.create({
+      const event = this.#emailEvents.EmailBouncedEvent.create({
         id,
         error,
         email: emailIdentification.email,
@@ -167,7 +185,7 @@ class EmailEventProcessor {
   async handleUnsubscribed(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = EmailUnsubscribedEvent.create({
+      const event = this.#emailEvents.EmailUnsubscribedEvent.create({
         email: emailIdentification.email,
         memberId: recipient.memberId,
         emailId: recipient.emailId,
@@ -188,7 +206,7 @@ class EmailEventProcessor {
   async handleComplained(emailIdentification, timestamp, recipientCache) {
     const recipient = await this.getRecipient(emailIdentification, recipientCache);
     if (recipient) {
-      const event = SpamComplaintEvent.create({
+      const event = this.#emailEvents.SpamComplaintEvent.create({
         email: emailIdentification.email,
         memberId: recipient.memberId,
         emailId: recipient.emailId,
@@ -256,10 +274,10 @@ class EmailEventProcessor {
   recordEventProcessed(event) {
     try {
       if (this.#prometheusClient) {
-        this.#prometheusClient.getMetric('email_analytics_events_processed')?.inc({ event });
+        this.#prometheusClient.getMetric(EVENTS_PROCESSED_METRIC_NAME)?.inc({ event });
       }
     } catch (err) {
-      logging.error('Error recording email analytics event processed', err);
+      this.#logging.error('Error recording email analytics event processed', err);
     }
   }
 
@@ -375,3 +393,4 @@ class EmailEventProcessor {
 }
 
 module.exports = EmailEventProcessor;
+module.exports.EVENTS_PROCESSED_METRIC_NAME = EVENTS_PROCESSED_METRIC_NAME;

@@ -12,7 +12,13 @@ import { NewsletterEmailAnalyticsBatchProcessor } from './newsletter-email-analy
 // @ts-expect-error This module lacks type definitions.
 import NewsletterEmailEventStorage from '../email-service/newsletter-email-event-storage';
 // @ts-expect-error This module lacks type definitions.
-import EmailEventProcessor from '../email-service/email-event-processor';
+import { EVENTS_PROCESSED_METRIC_NAME } from './email-event-processor';
+import { EmailDeliveredEvent } from '../email-service/events/email-delivered-event';
+import { EmailOpenedEvent } from '../email-service/events/email-opened-event';
+import { EmailBouncedEvent } from '../email-service/events/email-bounced-event';
+import { EmailTemporaryBouncedEvent } from '../email-service/events/email-temporary-bounced-event';
+import { EmailUnsubscribedEvent } from '../email-service/events/email-unsubscribed-event';
+import { SpamComplaintEvent } from '../email-service/events/spam-complaint-event';
 import type membersService from '../members';
 // @ts-expect-error This module lacks type definitions.
 import type EmailSuppressionList from '../email-suppression-list';
@@ -115,21 +121,16 @@ export const init = ({
 
   const queries = new Queries(db.knex);
 
-  const newsletterEmailEventProcessor = new EmailEventProcessor({
-    domainEvents,
+  const newsletterEmailEventStorage = new NewsletterEmailEventStorage({
+    config,
     db,
-    eventStorage: new NewsletterEmailEventStorage({
-      config,
-      db,
-      membersRepository,
-      models: {
-        Email,
-        EmailRecipientFailure,
-        EmailSpamComplaintEvent,
-      },
-      emailSuppressionList,
-      prometheusClient,
-    }),
+    membersRepository,
+    models: {
+      Email,
+      EmailRecipientFailure,
+      EmailSpamComplaintEvent,
+    },
+    emailSuppressionList,
     prometheusClient,
   });
 
@@ -146,6 +147,11 @@ export const init = ({
   prometheusClient?.registerCounter({
     name: AGGREGATE_MEMBER_STATS_METRIC_NAME,
     help: 'Count of member stats aggregations',
+  });
+  prometheusClient?.registerCounter({
+    name: EVENTS_PROCESSED_METRIC_NAME,
+    help: 'Number of email analytics events processed',
+    labelNames: ['event'],
   });
 
   newsletters = new EmailAnalyticsServiceWrapper({
@@ -173,7 +179,17 @@ export const init = ({
     createEventProcessor: () =>
       new NewsletterEmailAnalyticsBatchProcessor({
         config,
-        emailEventProcessor: newsletterEmailEventProcessor,
+        db,
+        domainEvents,
+        emailEvents: {
+          EmailDeliveredEvent,
+          EmailOpenedEvent,
+          EmailBouncedEvent,
+          EmailTemporaryBouncedEvent,
+          EmailUnsubscribedEvent,
+          SpamComplaintEvent,
+        },
+        eventStorage: newsletterEmailEventStorage,
         prometheusClient,
         queries,
       }),
