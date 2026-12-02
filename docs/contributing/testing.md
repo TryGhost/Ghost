@@ -235,8 +235,8 @@ There, check only the projects your branch affects, one task at a time, and
 leave the full `pnpm check` to CI:
 
 ```bash
-pnpm format:check && pnpm lint:oxlint
-pnpm nx affected -t lint test:unit test:types --base=origin/main --parallel=1
+pnpm format:check && pnpm lint:oxlint &&
+  pnpm nx affected -t lint test:unit test:types --base=origin/main --parallel=1
 ```
 
 With the development stack running, this check on an Admin change peaked at
