@@ -9,6 +9,7 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import type { SearchItem, SearchSource, SearchSourceContext } from '@/global-search/search-source';
 import { canSeeApps } from '@/apps/permissions';
 import { appRoute } from '@/apps/lib/routes';
+import { isReadable } from '@/apps/lib/unreadable-manifest';
 
 export const APPS_SEARCH_HEADING = 'Apps';
 
@@ -22,7 +23,8 @@ export function appsSearchItems(
     return [];
   }
 
-  return installations.map((installation): SearchItem => ({
+  // An app whose manifest Ghost can no longer read is only on the Apps list
+  return installations.filter(isReadable).map((installation): SearchItem => ({
     kind: 'navigate',
     id: installation.id,
     title: installation.manifest.name,

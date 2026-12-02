@@ -11,7 +11,8 @@ const AppInstallationResource = z.object({
   revision: z.number(),
   manifest_url: z.string(),
   // It was checked when it was read, and parsing it again could rewrite its URLs.
-  manifest: z.custom<AppManifest>(),
+  // Null when Ghost can no longer read it.
+  manifest: z.custom<AppManifest>().nullable(),
   icon_data_url: z.string().nullable(),
   created_at: z.date(),
   updated_at: z.date().nullable(),

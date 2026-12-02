@@ -15,7 +15,11 @@ export interface AppInstallation {
   /** Increments with every change to the installation, so a session can tell it has ended. */
   revision: number;
   manifest_url: string;
-  manifest: AppManifest;
+  /**
+   * Null when Ghost can no longer read it, as when it names a scope that has since been renamed.
+   * The app doesn't open until a manifest it serves now is approved.
+   */
+  manifest: AppManifest | null;
   icon_data_url: string | null;
   created_at: string;
   updated_at: string | null;
@@ -70,7 +74,8 @@ export interface PreviewedInstallation {
   /** Sent back when approving, so the changes approved are the ones that were reviewed. */
   revision: number;
   manifest_url: string;
-  manifest: AppManifest;
+  /** Null when Ghost can no longer read it, so the changes list every scope as added. */
+  manifest: AppManifest | null;
   icon_data_url: string | null;
   /**
    * Field changes by path, such as `surfaces[0].url`, or `manifest_url` when the app moved,
@@ -113,9 +118,15 @@ const installationWithStatus = <Status extends AppInstallationStatus>(
       (statuses as readonly unknown[]).includes((value as { status?: unknown }).status),
   );
 
-/** A session of an active installation, which always comes with a token. */
+/**
+ * A session of an active installation, which always comes with a token. It always has a manifest
+ * Ghost can read: starting a session suspends an installation whose manifest Ghost can't read.
+ */
 const ActiveAppSessionSchema = z.object({
-  installation: installationWithStatus(['active']),
+  installation: installationWithStatus(['active']).refine(
+    (installation): installation is AppInstallation & { status: 'active'; manifest: AppManifest } =>
+      installation.manifest !== null,
+  ),
   token: AppSessionTokenSchema,
   preview: z.null(),
 });

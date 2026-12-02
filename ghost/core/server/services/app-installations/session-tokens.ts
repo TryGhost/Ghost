@@ -131,7 +131,9 @@ export class AppSessionTokens {
       installationId: installation.id,
       userId: staff.userId,
       sessionId: staff.sessionId,
-      scopes: installation.manifest.scopes,
+      // Only an active installation gets a token, and a re-check never leaves one active without
+      // a manifest Ghost can read
+      scopes: installation.manifest?.scopes ?? [],
     });
     if ('refused' in issued) {
       if (issued.refused === 'client_unavailable') {
@@ -217,7 +219,7 @@ export class AppSessionTokens {
       await this.appTokens.reconcileClient({
         id,
         active: installation?.status === 'active',
-        scopes: installation?.manifest.scopes ?? [],
+        scopes: installation?.manifest?.scopes ?? [],
       });
     } catch (err) {
       this.logging.error(err);

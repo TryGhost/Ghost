@@ -1,6 +1,9 @@
 import React from 'react';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
-import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-installations';
+import type {
+  AppInstallation,
+  AppManifest,
+} from '@tryghost/admin-x-framework/api/app-installations';
 
 /**
  * An icon Admin ships, by its Lucide name such as `audio-lines`. Admin already includes
@@ -15,8 +18,8 @@ function namedIcon(name: string): LucideIcon.LucideIcon | undefined {
 }
 
 /** The icon Admin draws when the app has no stored copy: its named icon or a default. */
-function glyphFor(icon: AppInstallation['manifest']['icon']): LucideIcon.LucideIcon {
-  return ('name' in icon ? namedIcon(icon.name) : undefined) ?? LucideIcon.AppWindow;
+function glyphFor(icon: AppManifest['icon'] | undefined): LucideIcon.LucideIcon {
+  return (icon && 'name' in icon ? namedIcon(icon.name) : undefined) ?? LucideIcon.AppWindow;
 }
 
 const TILE_SIZES = { md: 'size-10', lg: 'size-12', xl: 'size-16 rounded-xl' };
@@ -58,7 +61,7 @@ const AppGlyph: React.FC<{ app: AppIconSource; className: string; strokeWidth?: 
   const [stored, onError] = useStoredIcon(app);
   const maskId = React.useId();
   if (!stored) {
-    const Glyph = glyphFor(app.manifest.icon);
+    const Glyph = glyphFor(app.manifest?.icon);
     return (
       <Glyph aria-hidden="true" className={cn('shrink-0', className)} strokeWidth={strokeWidth} />
     );
@@ -75,16 +78,20 @@ const AppGlyph: React.FC<{ app: AppIconSource; className: string; strokeWidth?: 
   );
 };
 
-/** An app's icon in white on a tile of its accent colour. */
+/**
+ * An app's icon in white on a tile of its accent colour. An app whose manifest Ghost can no longer
+ * read has no colour, so its tile is muted.
+ */
 export const AppIcon: React.FC<AppIconProps> = ({ app, size = 'md', className }) => (
   <span
     aria-hidden="true"
     className={cn(
-      'flex shrink-0 items-center justify-center rounded-md text-white',
+      'flex shrink-0 items-center justify-center rounded-md',
+      app.manifest ? 'text-white' : 'bg-muted text-muted-foreground',
       TILE_SIZES[size],
       className,
     )}
-    style={{ backgroundColor: app.manifest.accent_color }}
+    style={app.manifest ? { backgroundColor: app.manifest.accent_color } : undefined}
   >
     <AppGlyph app={app} className={GLYPH_SIZES[size]} strokeWidth={1.5} />
   </span>

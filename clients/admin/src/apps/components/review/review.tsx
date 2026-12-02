@@ -9,6 +9,7 @@ import { ManifestChanges } from '@/apps/components/manifest-changes';
 import { SectionEyebrow } from '@/apps/components/section-eyebrow';
 import { CapabilitySummary } from '@/apps/components/surface-icon';
 import { describeChanges } from '@/apps/lib/changes';
+import { isReadable } from '@/apps/lib/unreadable-manifest';
 
 interface ReviewProps {
   preview: AppInstallationPreview;
@@ -32,10 +33,13 @@ export const Review: React.FC<ReviewProps> = ({
   const { manifest, installation } = preview;
   // Scope changes are marked in the access list, not rows among the fields.
   const { fields, scopes } = splitChanges(installation?.changes ?? []);
-  const rows = installation ? describeChanges(installation, preview, fields) : [];
+  // An approved manifest Ghost can no longer read has no fields to compare, so Ghost lists
+  // only the scopes, as for an install.
+  const approved = installation && isReadable(installation) ? installation : null;
+  const rows = approved ? describeChanges(approved, preview, fields) : [];
   // Above the separator is the app as it stands: an installed app stays as it was approved until
   // its changes are. The sections below say what needs review.
-  const current = installation ?? preview;
+  const current = approved ?? preview;
   return (
     <>
       <ReviewHeader app={current}>

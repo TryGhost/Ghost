@@ -11,6 +11,7 @@ import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import type { AppManifest } from '@tryghost/admin-x-framework/api/app-installations';
 import { AppBanner, AppIcon, type AppIconSource } from '@/apps/components/app-icon';
 import { AppAuthor, UnverifiedDeveloperBadge } from '@/apps/components/app-author';
+import type { Readable } from '@/apps/lib/unreadable-manifest';
 
 /**
  * Who made the app: the same for installing and approving, with a badge while Ghost hasn’t
@@ -37,13 +38,14 @@ const AppIdentity: React.FC<{ manifest: AppManifest }> = ({ manifest }) => {
  * icon sits into, like a profile picture, then who the app is.
  *
  * `app` is the app as it stands: the manifest being installed, or for an installed app, the one
- * it was approved with, until its changes are approved. `children` follow it a section step
+ * it was approved with, until its changes are approved. When Ghost can no longer read that one,
+ * it's the manifest being reviewed. `children` follow it a section step
  * apart, closer than the dialog's own gap, as part of the app as it stands.
  */
-export const ReviewHeader: React.FC<{ app: AppIconSource; children?: React.ReactNode }> = ({
-  app,
-  children,
-}) => {
+export const ReviewHeader: React.FC<{
+  app: Readable<AppIconSource>;
+  children?: React.ReactNode;
+}> = ({ app, children }) => {
   const { manifest } = app;
   return (
     <>

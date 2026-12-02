@@ -42,6 +42,11 @@ per app ID.
 **Approved manifest**:
 The manifest an installation runs: the version the publisher last approved, or
 a newer one the re-check applied because it had only silent changes.
+Ghost may no longer be able to read one stored before the manifest's rules
+changed, such as one naming a scope since renamed. The installation is then
+listed without it and can be uninstalled, and doesn't open until the publisher
+approves a manifest the app serves now, whose changes are listed as an
+install's.
 _Avoid_: active manifest, current manifest
 
 **Stored changes**:

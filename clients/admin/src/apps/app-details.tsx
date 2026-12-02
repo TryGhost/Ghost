@@ -49,6 +49,7 @@ import { isInstallationNotFound } from './lib/not-found';
 import { appRoute } from './lib/routes';
 import { useInstalledApps } from './lib/use-app-pins';
 import { AppAuthor, UnverifiedDeveloperBadge } from './components/app-author';
+import { appName, UNREADABLE_MANIFEST } from './lib/unreadable-manifest';
 
 /** A fact in the sidebar, its label over its value, as on a member's details. */
 const InfoRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -78,8 +79,11 @@ const Section: React.FC<{
 /** A suspension is left to the banner over the sections. */
 const StatusBadges: React.FC<{ installation: AppInstallation }> = ({ installation }) => (
   <>
-    {installation.manifest.development && <Badge variant="secondary">Development</Badge>}
+    {installation.manifest?.development && <Badge variant="secondary">Development</Badge>}
     {installation.status === 'uninstalled' && <Badge variant="secondary">Uninstalled</Badge>}
+    {installation.status !== 'uninstalled' && installation.manifest === null && (
+      <Badge variant="warning">Unavailable</Badge>
+    )}
   </>
 );
 
@@ -165,7 +169,7 @@ const Sidebar: React.FC<SidebarProps> = ({ installation, timezone, showIdentity 
   const { manifest, history = [] } = installation;
   const installer = history.find((entry) => entry.event === 'installed')?.actor?.name;
   // Several surfaces of one kind read as one line.
-  const surfaceTypes = [...new Set(manifest.surfaces.map((surface) => surface.type))];
+  const surfaceTypes = [...new Set(manifest?.surfaces.map((surface) => surface.type))];
   const uninstalled =
     installation.status === 'uninstalled'
       ? history.find((entry) => entry.event === 'uninstalled')
@@ -183,23 +187,25 @@ const Sidebar: React.FC<SidebarProps> = ({ installation, timezone, showIdentity 
           <Stack gap="xs">
             <Inline align="baseline" gap="sm" wrap>
               <Text as="h1" size="xl" weight="semibold">
-                {manifest.name}
+                {appName(installation)}
               </Text>
               <StatusBadges installation={installation} />
             </Inline>
-            <Text tone="secondary">{manifest.description}</Text>
+            {manifest && <Text tone="secondary">{manifest.description}</Text>}
           </Stack>
         </Stack>
       )}
       <Stack gap="xl">
-        <InfoRow label="Made by">
-          <Inline gap="xs" wrap>
-            <AppAuthor manifest={manifest} />
-            <UnverifiedDeveloperBadge manifest={manifest} />
-          </Inline>
-        </InfoRow>
+        {manifest && (
+          <InfoRow label="Made by">
+            <Inline gap="xs" wrap>
+              <AppAuthor manifest={manifest} />
+              <UnverifiedDeveloperBadge manifest={manifest} />
+            </Inline>
+          </InfoRow>
+        )}
         {/* What the app does and where its data goes. An uninstalled app does neither. */}
-        {installation.status !== 'uninstalled' && (
+        {manifest && installation.status !== 'uninstalled' && (
           <>
             <InfoRow label="Surface">
               <Stack gap="sm">
@@ -250,16 +256,24 @@ const Details: React.FC<{
     >
       {showIdentity && sidebar}
       <Stack className="min-w-0 flex-1 in-data-[admin7-design=true]:gap-18" gap="2xl">
+        {/* Once the developer has updated it, it's suspended, and the changes need approval */}
+        {status === 'active' && !manifest && (
+          <Banner data-testid="app-unreadable" size="md" variant="warning">
+            <Text as="p" size="sm">
+              {UNREADABLE_MANIFEST}
+            </Text>
+          </Banner>
+        )}
         {status === 'suspended' && (
           <Banner data-testid="app-needs-approval" size="md" variant="warning">
             <Text as="p" size="sm">
-              {manifest.name} has been updated, and the changes need your approval. It won’t open
-              until you approve them.
+              {appName(installation)} has been updated, and the changes need your approval. It won’t
+              open until you approve them.
             </Text>
           </Banner>
         )}
 
-        {status !== 'uninstalled' && (
+        {status !== 'uninstalled' && manifest && (
           <Section id="app-permissions-heading" title="Permissions">
             <Card variant="ruled">
               <CardContent>
@@ -381,7 +395,7 @@ export const AppDetails: React.FC = () => {
                         <Skeleton className="h-4 w-40" />
                       ) : (
                         <BreadcrumbPage className="truncate">
-                          {installation?.manifest.name}
+                          {installation && appName(installation)}
                         </BreadcrumbPage>
                       )}
                     </BreadcrumbItem>
@@ -415,12 +429,14 @@ export const AppDetails: React.FC = () => {
                           className="min-w-0 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words"
                           data-testid="app-details-title"
                         >
-                          {installation.manifest.name}
+                          {appName(installation)}
                         </H1>
                         <StatusBadges installation={installation} />
                       </Inline>
                     </Inline>
-                    <Text tone="secondary">{installation.manifest.description}</Text>
+                    {installation.manifest && (
+                      <Text tone="secondary">{installation.manifest.description}</Text>
+                    )}
                   </>
                 )}
               </Stack>
