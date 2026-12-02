@@ -227,6 +227,45 @@ export function sanitizeInReplyTo(raw: unknown): InReplyTo | null {
   return parsed.success ? parsed.data : null;
 }
 
+const quoteAuthorSchema = z.object({
+  name: z.string().catch(''),
+  handle: z.string(),
+  url: z.string().catch(''),
+  avatarUrl: z.string().nullable().catch(null),
+});
+
+const quoteSchema = z.object({
+  id: z.string().min(1),
+  type: z.union([z.literal(PostType.Note), z.literal(PostType.Article)]),
+  title: z.string().nullable().catch(null),
+  excerpt: z.string().nullable().catch(null),
+  content: z.string().nullable().catch(null),
+  url: z.string().nullable().catch(null),
+  sensitive: z.boolean().catch(false),
+  contentWarning: z.string().nullable().catch(null),
+  featureImageUrl: z.string().nullable().catch(null),
+  publishedAt: z.string().nullable().catch(null),
+  attachments: z
+    .array(
+      z.object({
+        type: z.string(),
+        mediaType: z.string(),
+        name: z.string().catch(''),
+        url: z.string(),
+      }),
+    )
+    .catch([]),
+  author: quoteAuthorSchema,
+});
+
+export type Quote = z.infer<typeof quoteSchema>;
+
+/** The post this post quotes. Backends without quote support omit it; anything unusable → `null`. */
+export function sanitizeQuote(raw: unknown): Quote | null {
+  const parsed = quoteSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 function emptyAccountAliasesResponse(): AccountAliasesResponse {
   return {
     destination: {
@@ -371,6 +410,8 @@ export interface Post {
   repostedBy: Pick<Account, 'id' | 'handle' | 'avatarUrl' | 'name' | 'url' | 'followedByMe'> | null;
   /** Feed reply parent; not `Notification.inReplyTo`. `author: null` = unknown parent author. */
   inReplyTo?: InReplyTo | null;
+  /** Approved quote (FEP-044f). Missing on ActivityPub servers without quote support. */
+  quote?: Quote | null;
   metadata?: {
     ghostAuthors?: Array<{
       name: string;

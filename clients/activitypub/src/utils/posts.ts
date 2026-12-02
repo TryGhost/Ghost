@@ -1,4 +1,4 @@
-import { Activity, Post, PostType, sanitizeInReplyTo } from '../api/activitypub';
+import { Activity, Post, PostType, sanitizeInReplyTo, sanitizeQuote } from '../api/activitypub';
 import { ActorProperties } from '@tryghost/admin-x-framework/api/activitypub';
 
 /**
@@ -115,6 +115,7 @@ export function mapPostToActivity(post: Post): Activity {
     authored: post.authoredByMe === true,
     metadata: post.metadata,
     inReplyTo: sanitizeInReplyTo(post.inReplyTo),
+    quote: sanitizeQuote(post.quote),
     // These are not used but needed to comply with the ObjectProperties type
     '@context': '',
   };
