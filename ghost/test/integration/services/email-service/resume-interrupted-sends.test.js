@@ -310,7 +310,9 @@ describe('Resume interrupted sends', function () {
 
     // Unpublish the post by setting it back to draft.
     const post = await emailModel.getLazyRelation('post');
-    await post.save({ status: 'draft' }, { patch: true, autoRefresh: false });
+    await models.Base.transaction((transacting) =>
+      post.save({ status: 'draft' }, { patch: true, autoRefresh: false, transacting }),
+    );
 
     const mailgunStub = mockManager.getMailgunCreateMessageStub();
     mailgunStub.resetHistory();

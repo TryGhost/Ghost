@@ -448,12 +448,14 @@ describe('Batch Sending Service', function () {
       const service = new BatchSendingService({
         db,
         models: {
+          Email: { transaction: async (callback) => callback({}) },
           EmailBatch: createModelClass({ findAll: [] }),
           Member: { resolveFilter },
         },
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments },
         emailSegmenter: { getMemberFilterForSegment: () => '' },
+        onAudiencePrepared: async () => {},
         sendingService: {
           getMaximumRecipients: () => 5,
           getTargetDeliveryWindow: () => 0,
@@ -626,6 +628,7 @@ describe('Batch Sending Service', function () {
       const service = new BatchSendingService({
         db,
         models: {
+          Email: { transaction: async (callback) => callback({}) },
           EmailBatch,
           Member: {
             resolveFilter: async () => ({
@@ -640,6 +643,7 @@ describe('Batch Sending Service', function () {
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments: async () => [null] },
         emailSegmenter: { getMemberFilterForSegment: () => '' },
+        onAudiencePrepared: async () => {},
         sendingService: { getMaximumRecipients: () => 5 },
       });
       const email = createModel({

@@ -1,9 +1,10 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import type { ParsedFilter } from '../../lib/filters';
+import { type ParsedFilter, parseFilter } from '../../lib/filters';
 import {
   decodeOrReject,
   eachSegmentStatement,
+  filterNamesSegment,
   isPlainObject,
   Segment,
   SEGMENT_KEY,
@@ -170,4 +171,13 @@ export async function expandSegments(
       .map((segment) => [segment.slug, decodeOrReject(Segment, segment, segment).filter]),
   );
   return expandObject(filter, definitions);
+}
+
+export function segmentSlugsIn(filter: string): string[] {
+  if (!filterNamesSegment(filter)) {
+    return [];
+  }
+  const named: string[] = [];
+  eachSegmentStatement(parseFilter(filter), (value) => named.push(...statementOf(value).slugs));
+  return [...new Set(named)];
 }

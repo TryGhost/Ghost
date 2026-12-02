@@ -15,6 +15,15 @@ Post statuses are `draft`, `scheduled`, `published`, and `sent`. Sent posts are
 sent without being published on the site. Only published posts are available
 through the Content API.
 
+`posts_segments` binds a post to each segment its email recipients name while
+the post's send is pending: from the save that schedules or publishes the post
+until its email's audience is prepared. Posts own the rows, which their
+bindings service writes with the save of the post and releases when the send
+job stores the email's `prepared_at`. A row is a post and a segment's slug,
+which are its primary key. `segment_slug` is a foreign key to `segments.slug`
+that does not cascade, so a segment a pending send names cannot be deleted, and
+a post cannot be bound to a segment that does not exist.
+
 ## Tags
 
 Tag visibility is `internal` or `public`.

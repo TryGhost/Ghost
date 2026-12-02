@@ -64,11 +64,35 @@ An id no segment has fails either read with `SegmentNotFoundError`, and a stored
 
 ## In an email
 
-A post's email recipients, which the Admin API takes as `email_segment` with `newsletter` when a post is published or scheduled and stores in `posts.email_recipient_filter`, are a members filter, so they can name segments to send to and to leave out, combined with any other condition. The email goes to the members the filter selects who subscribe to the newsletter and can be emailed. Recipients nobody is in can still be sent: the email is created and goes to nobody. Recipients that name a segment that doesn't exist are rejected when the post is published.
+A post's email recipients, which the Admin API takes as `email_segment` with `newsletter` when a post is published or scheduled and stores in `posts.email_recipient_filter`, are a members filter, so they can name segments to send to and to leave out, combined with any other condition. The email goes to the members the filter selects who subscribe to the newsletter and can be emailed. Recipients nobody is in can still be sent: the email is created and goes to nobody. Recipients that name a segment that doesn't exist are rejected when the post is scheduled or published.
 
 The email keeps the post's recipients as written, slugs included, in `emails.recipient_filter`. Segments are read when the email's audience is prepared, by the members model as for any members query, so a segment edited between scheduling a post and sending it is sent as edited. Preparing the audience is the only time the filter runs: once preparation completes the recipients are stored, and every later attempt to send the email, a retry included, reuses them. A preparation that didn't complete is started again and reads the segments again.
 
 The memberSegments flag decides whether a post's recipients can name a segment. The posts service checks it at the API's edge, before it saves a post that is given recipients and before a new email is created, and while it is off rejects recipients that name a segment with "Emails cannot be sent to a segment yet.". The Post model's save doesn't check it.
+
+## In use
+
+**Pending send**:
+A post's email whose audience isn't prepared yet. A post has one while it has a newsletter and it is scheduled, or is being published by the save in hand, or has an email the send job hasn't finished preparing the recipients of. Preparing the audience is the last time the post's recipients are run, so it is when the send stops being pending. An email that fails before then is still pending until a retry prepares it. A draft with no email has no pending send, and neither has a post that was published or sent without an email, as an imported one is.
+_Avoid_: Scheduled email, queued send
+
+**Binding**:
+A row of `posts_segments` that says a post's pending send names a segment, to send to or to leave out. Posts own the bindings: the posts' bindings service is what writes and removes them, and a binding goes with its post. A row is the post and the segment's slug, which together are its key, and `segment_slug` is a foreign key to `segments.slug` that doesn't cascade.
+_Avoid_: Hold, reference, lock
+
+**Segment in use**:
+A segment a binding names. It can't be deleted until the email's audience is prepared or the post no longer names it.
+_Avoid_: Referenced segment, locked segment
+
+A binding does two things through its foreign key, and the segments table is read for neither. Writing one for a slug no segment has fails, so a post can't be scheduled to a segment that doesn't exist, and the save is rejected with a 422. Deleting a segment a binding names fails, so the segments service deletes and turns the database's refusal into a 422 with the code `SEGMENT_IN_USE`. A filter's slugs are lowercased before they are bound and a stored slug is lowercase, so the two compare equal on every database. A segment in use can still be renamed and edited, and the email is sent to the segment as it is when the audience is prepared.
+
+The Post model's save hook sets a post's bindings through the bindings service, in the transaction of the save and after the post's row is written: every save that changes a post's status, newsletter or recipients makes the bindings those the recipients name while the send is pending, and none otherwise. So scheduling a post to segments binds them, publishing it keeps them, and returning it to a draft before it has an email, which resets its newsletter and recipients, unbinds them. Binding doesn't read the memberSegments flag.
+
+The bindings of a published post are released when its email's audience is prepared. The send job stores the email's `prepared_at` and tells posts the audience is prepared in one transaction, and the bindings service deletes the post's bindings in it, so an email is never prepared and still bound, or unbound and not yet prepared: if the process stops in between, neither is stored and the next attempt prepares the audience again. The email service doesn't know the bindings exist: boot gives it the function to call. From then on the email reuses its stored recipients, so the segment can be deleted. The bindings also go with the post when it is deleted, alone, in bulk or with all content.
+
+Two writers of posts don't change the bindings. Unscheduling or unpublishing posts in bulk changes only their status: a post unscheduled in bulk is a draft that keeps its newsletter and recipients, which it will be sent to when it is published, so it keeps the bindings it had. A copy of a post is a draft with no newsletter, so it has none, whatever recipients it was copied with.
+
+A site import changes no post's recipients or newsletter. A published post in the file is imported as it is and binds nothing, as it has no pending send. A scheduled post binds the segments it names when the site has them. When the site has no segment with a slug it names, the post is imported as a draft, which as any draft with no email keeps neither its newsletter nor its recipients, and the import reports a warning that names the post and the slug. The import can't tell a segment of this site from the one a file meant when they share a slug, so a scheduled post can be bound to a segment of the same slug and a different filter. `posts_segments` is not in a site export: it is a backup table, as `emails` is.
 
 ## Not this
 
