@@ -82,12 +82,13 @@ evidence. Confirm each item yourself on GitHub and in the issue:
 
 ## 5. Improve the guidance
 
-This is the most important step. When a worker fails, gets stuck, guesses, or a
-reviewer edits or rejects its PR, ask what was missing:
+When a worker fails, gets stuck, guesses, or a reviewer edits or rejects its PR,
+ask what was missing:
 
 - repository guidance (`AGENTS.md`, a README, a skill),
 - the issue spec,
 - the environment or tooling.
 
 Propose the smallest fix in the right place, as its own change: a guidance PR, a
-skill edit, or an issue description update.
+skill edit, or an issue description update. This step is important for improving
+the system, but can be skipped if there was no problem with the process.
