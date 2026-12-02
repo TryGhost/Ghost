@@ -8,14 +8,26 @@ Ghost Core may import a contract anywhere, including inside a service, through
 the package's public entry points. A contract therefore holds formats, types and
 validation only: no application instances, configuration or I/O.
 
+Three rules follow from that:
+
+1. **Any type that crosses a boundary belongs in a contract.** Ghost code, and
+   any future domain code, imports it from the contract; the contract never
+   imports it from Ghost.
+2. **Generated types may live in a contract.** Types generated from a schema or
+   an API may be generated into and stored in a contract. The generator writes
+   its output into the contract package; the contract does not import them
+   from where they are generated.
+3. **A contract never imports from `ghost/`**, including type-only imports.
+   `pnpm lint:boundaries` enforces this.
+
 Contract source may import only other contracts and the third-party libraries
 the contracts use today (`zod`, `jose` and `libphonenumber-js`). It must not
 import from `ghost/`, `clients/`, `framework/` or `packages/`, whether by path or
-by `@tryghost/*` package name, nor Ghost's `#` import aliases, nor Node
-built-ins that do I/O or read process configuration, such as `fs`, `net`,
-`http`, `child_process` or `os`. `pnpm lint:boundaries` enforces these rules. A new
-third-party library needs a reviewed entry in the rule in
-[`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every
+by `@tryghost/*` package name and including type-only imports, nor Ghost's `#`
+import aliases, nor Node built-ins that do I/O or read process configuration,
+such as `fs`, `net`, `http`, `child_process` or `os`. `pnpm lint:boundaries`
+enforces these rules. A new third-party library needs a reviewed entry in the
+rule in [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every
 importer of the contract loads it.
 
 | Package                              | Status     | Defines                                                             |
