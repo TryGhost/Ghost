@@ -74,6 +74,22 @@ type's finer scopes too. The batch count routes name posts, so they check
 scope but a permission of their own, `stat:browse`, as they are about the site
 rather than its posts.
 
+The policy also answers which fields of a resource a caller may read.
+`policy/read-rules.ts` holds a read rule for each resource type: a list of
+fields for the Content API and one for staff, with literal field names. A new
+`users` column must be added to a list, or to `withheld`; a test fails until it
+is. Only users have a rule so far.
+
+The API's output stage applies the rules in `project-response.ts`, which finds
+resources by following the maps in `api/endpoints/utils/resource-types.ts` down
+from the response's root. It filters only what it finds: a resource type
+without a rule, or a root key or relation the maps don't name, is returned as
+its serialiser left it. Users still reach responses unfiltered in the member
+activity feed (`events[].data.userAttribution`) and the database export. The
+user rule also allows `roles`, `permissions` and `count` as whole fields, so
+what they hold isn't filtered until those types have rules and relation
+entries.
+
 An app can call only the Admin API routes in `APP_ROUTES`, in the app
 contracts, and only with the scope each route is listed under. `gateAppRequests`
 refuses every other route (`web/api/endpoints/admin/gate-app-requests.ts`). To

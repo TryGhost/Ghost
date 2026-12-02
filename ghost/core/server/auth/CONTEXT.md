@@ -240,6 +240,19 @@ It can narrow or widen what is granted, and runs only once the scopes allow
 the permission key. None exists yet.
 _Avoid_: row-level security, guard
 
+**Read rule**:
+The fields of one resource type that each kind of caller may read in a
+response. It depends on the caller and the resource type, never on the
+resource.
+_Avoid_: field permissions, serializer whitelist
+
+**Projection**:
+The step in the API's output stage that follows the resource type maps from
+the response's root and removes, from each resource it finds, every field its
+reader may not read. A resource under a key the maps don't name is not
+filtered.
+_Avoid_: cleaning, sanitising
+
 **Permissible hook**:
 The older place a model makes that final decision. Each one is due to become a
 row rule.
