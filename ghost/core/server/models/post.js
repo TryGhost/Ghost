@@ -19,7 +19,7 @@ const { Newsletter } = require('./newsletter');
 const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
-const { filterNamesSegment } = require('../services/segments/expansion');
+const { filterNamesSegment } = require('../services/segments/models');
 const { PostsMeta } = require('./posts-meta');
 const {
   alias,
