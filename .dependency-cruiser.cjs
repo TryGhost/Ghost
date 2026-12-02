@@ -538,6 +538,38 @@ module.exports = {
       to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
     },
     // ============================================================
+    // contracts/ — formats, types and validation only
+    // ============================================================
+    // Ghost Core may import a contract anywhere, so a contract's own imports
+    // decide what that lets in. Built-ins are left to the next rule.
+    {
+      name: 'contracts-only-contracts-and-declared-dependencies',
+      comment:
+        "Contract source may import only contracts and the third-party libraries listed here: nothing from ghost/, clients/, framework/ or packages/, by path or by @tryghost/* name, and none of Ghost's # import aliases. Adding a library to this list is a review decision about what every importer of a contract loads.",
+      severity: 'error',
+      from: { path: '^contracts/[^/]+/src/' },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: [
+          '^contracts/',
+          '(^|/)node_modules/zod/', // Schema construction and validation.
+          '(^|/)node_modules/jose/', // JWS signing and verification of app identity.
+          '(^|/)node_modules/libphonenumber-js/', // Phone number parsing and validation.
+        ],
+      },
+    },
+    {
+      name: 'contracts-no-io-builtins',
+      comment:
+        'Contract source must not import Node built-ins that do I/O or read process configuration, such as fs, net, http or child_process. A contract holds formats, types and validation only.',
+      severity: 'error',
+      from: { path: '^contracts/[^/]+/src/' },
+      to: {
+        dependencyTypes: ['core'],
+        path: '^(node:)?(fs|net|http|https|http2|tls|dgram|dns|child_process|cluster|worker_threads|readline|repl|inspector|process|sqlite)(/|$)',
+      },
+    },
+    // ============================================================
     // shared/ must not require server/* or frontend/*
     // ============================================================
     {

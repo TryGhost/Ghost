@@ -3,7 +3,8 @@
 The contracts between Ghost and apps: formats, types and validation shared by
 Ghost core and admin
 
-This is an internal workspace package. See the
+This contract is pre-public: it stays private until it is promoted and
+published. See the
 [contract package rules](../README.md#package-rules) for its standing architecture and
 maintenance rules.
 

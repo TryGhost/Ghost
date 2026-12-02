@@ -87,6 +87,8 @@ custom field types shared by Admin, the API and member services. Contracts live
 in the top-level `contracts/` folder. Like types, they may be imported
 anywhere, so nothing needs to be added to an allowlist to use one. The
 contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
+In return, a contract may import only other contracts and a reviewed list of
+third-party libraries; see [`contracts/README.md`](../../contracts/README.md).
 
 ## Import forms
 
