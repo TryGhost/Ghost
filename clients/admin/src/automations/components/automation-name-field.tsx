@@ -10,7 +10,7 @@ const TITLE_TYPE = 'text-control font-medium tracking-[inherit]';
 interface AutomationNameFieldProps {
   value: string;
   onChange: (name: string) => void;
-  readOnly?: boolean;
+  readOnly: boolean;
 }
 
 const AutomationNameField: React.FC<AutomationNameFieldProps> = ({ value, onChange, readOnly }) => {

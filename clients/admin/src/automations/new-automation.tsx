@@ -100,6 +100,7 @@ const TriggerPicker: React.FC<{
       <AutomationHeader
         automation={automation}
         isLoadingAutomation={false}
+        isNameReadOnly={false}
         isPublishButtonEnabled={false}
         isSaveButtonEnabled={false}
         isTurnOffButtonEnabled={false}

@@ -40,7 +40,7 @@ interface AutomationHeaderProps {
   onTurnOff: () => void;
   // Makes the title editable when provided
   onNameChange?: (name: string) => void;
-  isNameReadOnly?: boolean;
+  isNameReadOnly: boolean;
 }
 
 const AutomationHeader: React.FC<AutomationHeaderProps> = ({

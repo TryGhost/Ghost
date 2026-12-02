@@ -410,8 +410,7 @@ type AutomationCanvasProps = {
   onChange: (next: AutomationDetail) => void;
   selectedRunId: string | null;
   onSelectRun: (id: string | null) => void;
-  // Blocks edits while a save or publish is in flight. Dialogs are portaled outside the canvas.
-  isLocked?: boolean;
+  isLocked: boolean;
 };
 
 const insertActionByType = {
@@ -440,7 +439,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   onChange,
   selectedRunId,
   onSelectRun,
-  isLocked = false,
+  isLocked,
 }) => {
   const layoutRef = useRef<HTMLElement | null>(null);
   const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});

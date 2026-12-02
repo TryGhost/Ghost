@@ -2074,7 +2074,8 @@ describe('AutomationEditor', () => {
     });
     let finishSave: (() => void) | undefined;
     mockEditMutation.mutate.mockImplementation((payload, options) => {
-      finishSave = () => options.onSuccess({ automations: [payload] });
+      finishSave = () =>
+        options.onSuccess?.({ automations: [{ ...automationDetail, ...payload }] });
     });
 
     renderEditor();
