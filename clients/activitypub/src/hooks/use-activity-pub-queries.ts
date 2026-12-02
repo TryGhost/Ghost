@@ -2456,10 +2456,6 @@ export function useDeleteMutationForUser(handle: string) {
 
       // Update the hashtag feed cache:
       // - Remove the post from any hashtag feeds it may be in
-      const previousHashtagFeeds = queryClient.getQueriesData<{ pages: { posts: Activity[] }[] }>({
-        queryKey: QUERY_KEYS.hashtagFeed,
-      });
-
       queryClient.setQueriesData(
         { queryKey: QUERY_KEYS.hashtagFeed },
         (current?: { pages: { posts: Activity[] }[] }) => {
@@ -2600,7 +2596,6 @@ export function useDeleteMutationForUser(handle: string) {
           key: profilePostsQueryKey,
           data: previousProfilePosts,
         },
-        previousHashtagFeeds,
         previousAccount: removedFromLiked
           ? {
               key: accountQueryKey,
@@ -2630,9 +2625,10 @@ export function useDeleteMutationForUser(handle: string) {
       context.previousProfilePosts.data.forEach(([queryKey, data]) => {
         queryClient.setQueryData(queryKey, data);
       });
-      context.previousHashtagFeeds.forEach(([queryKey, data]) => {
-        queryClient.setQueryData(queryKey, data);
-      });
+
+      // Hashtag feeds aren't restored from a snapshot, because that could bring back a post that
+      // an overlapping delete already removed. Refetching reconciles them with the server.
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hashtagFeed });
 
       if (context.previousAccount) {
         queryClient.setQueryData(context.previousAccount.key, context.previousAccount.data);

@@ -126,6 +126,52 @@ describe('useDeleteMutationForUser', () => {
     expect(queryClient.getQueryData(firstQueryKey)).toEqual(firstData);
     expect(queryClient.getQueryData(secondQueryKey)).toEqual(secondData);
   });
+
+  it('keeps a post removed by an overlapping delete out of the hashtag feeds when another delete fails', async () => {
+    const queryClient = createQueryClient();
+    const hashtagFeedKey = ['hashtag_feed', 'ghost'];
+    const makePost = (id: string) => ({ id, object: { id } });
+
+    queryClient.setQueryData(hashtagFeedKey, {
+      pages: [{ posts: [makePost('failing'), makePost('succeeding'), makePost('other')] }],
+    });
+
+    const failing = Promise.withResolvers<void>();
+    const succeeding = Promise.withResolvers<void>();
+    mockApi.delete.mockImplementation((id: string) => {
+      return id === 'failing' ? failing.promise : succeeding.promise;
+    });
+
+    const { result } = renderHook(() => useDeleteMutationForUser('index'), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    let failingDelete!: Promise<unknown>;
+    let succeedingDelete!: Promise<unknown>;
+
+    await act(async () => {
+      failingDelete = result.current.mutateAsync({ id: 'failing' }).catch((error) => error);
+      succeedingDelete = result.current.mutateAsync({ id: 'succeeding' });
+    });
+
+    await waitFor(() => {
+      expect(mockApi.delete).toHaveBeenCalledTimes(2);
+    });
+
+    await act(async () => {
+      succeeding.resolve();
+      await succeedingDelete;
+      failing.reject(new Error('Delete failed'));
+      await failingDelete;
+    });
+
+    const posts = queryClient
+      .getQueryData<{ pages: { posts: { id: string }[] }[] }>(hashtagFeedKey)
+      ?.pages.flatMap((page) => page.posts.map((post) => post.id));
+
+    expect(posts).not.toContain('succeeding');
+    expect(queryClient.getQueryState(hashtagFeedKey)?.isInvalidated).toBe(true);
+  });
 });
 
 describe.each([
