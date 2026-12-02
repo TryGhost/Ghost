@@ -2,7 +2,7 @@ import debounce from 'lodash/debounce';
 import useMovable from './useMovable';
 import {getScrollParent} from '../utils/getScrollParent';
 import {useCallback, useLayoutEffect, useRef} from 'react';
-import type {Point, Position, Spacing} from './useMovable';
+import type {Point, Position} from './useMovable';
 
 const CARD_SPACING = 20; // default distance between card and settings panel
 const MIN_RIGHT_SPACING = 20;
@@ -10,14 +10,11 @@ const MIN_TOP_SPACING = 66; // 66 is publish menu and word count size
 const MIN_BOTTOM_SPACING = 20;
 const MIN_LEFT_SPACING = 20;
 
-interface KeepWithinSpacingOptions {
-    x: number;
-    y: number;
+interface KeepWithinSpacingOptions extends Position {
     topSpacing: number;
     bottomSpacing: number;
     rightSpacing: number;
     leftSpacing: number;
-    lastSpacing?: Spacing;
 }
 
 interface UseSettingsPanelRepositionOptions {
