@@ -571,7 +571,9 @@ module.exports = {
       to: {
         dependencyTypes: ['core'],
         pathNot: [
-          '^(node:)?module$', // createRequire, to lazy-load phone metadata in metafield-types on Node.
+          // createRequire, to lazy-load phone metadata in metafield-types on Node. The scan
+          // drops the node: prefix, so Oxlint's unicorn/prefer-node-protocol requires it.
+          '^module$',
         ],
       },
     },
