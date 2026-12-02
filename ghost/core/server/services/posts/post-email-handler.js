@@ -30,6 +30,10 @@ class PostEmailHandler {
    * @returns {Promise<import('../email-service/email-service').EmailPreflight|null>}
    */
   async validateBeforeSave(frame) {
+    if (frame.options.email_segment) {
+      this.models.Post.rejectSegmentRecipients(frame.options.email_segment);
+    }
+
     const newStatus = frame.data.posts[0].status;
 
     if (!EMAIL_SENDING_STATUSES.includes(newStatus)) {
