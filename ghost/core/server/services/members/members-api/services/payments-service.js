@@ -598,13 +598,11 @@ class PaymentsService {
 
     const coupon = await this.stripeAPIService.createCoupon(couponData);
 
-    await this.OfferModel.edit(
-      {
-        stripe_coupon_id: coupon.id,
-      },
-      {
-        id: offer.id,
-      },
+    // Write only the coupon column. This runs in the background after an offer is created, and
+    // saving the whole row would undo any edit, such as an archive, made in the meantime.
+    await this.OfferModel.forge({ id: offer.id }).save(
+      { stripe_coupon_id: coupon.id },
+      { method: 'update', patch: true },
     );
   }
 }
