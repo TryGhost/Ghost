@@ -11,7 +11,6 @@ import {
   useState,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { AdminLink } from '@/shared/admin-link';
 import { seenOthersOn, usePresence } from '@/shared/presence/use-presence';
 import { PresenceAvatars } from '@/shared/presence/presence-avatars';
@@ -90,11 +89,6 @@ import { useSettingsShortcut } from './use-editor-shortcuts';
 import { useSettingsOpen } from './use-settings-open';
 import { useWritingFocus } from './use-writing-focus';
 import type { EditorRecord } from './session/projection';
-
-/** Said once the latest version has replaced what a tab typed onto an older one. */
-function notifyReloadedOverTyping() {
-  toast.info('A newer version was saved elsewhere, so it was loaded here.');
-}
 
 function EditorLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -229,7 +223,6 @@ function EditorContent({
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
-    onBehind: notifyReloadedOverTyping,
   });
   const heldUserId = editLease.locked && editLease.reason === 'held' ? editLease.userId : null;
   const [confirmationHolder, setConfirmationHolder] = useState<string | null>(null);

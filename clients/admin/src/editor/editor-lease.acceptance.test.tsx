@@ -657,7 +657,7 @@ describe('Post editor lease', () => {
     await expect.element(card()).toHaveTextContent('so what you typed was not kept');
   });
 
-  it('loads the latest copy over the first edit when the post had moved on unseen', async () => {
+  it('keeps the first edit, and offers a reload, when the post had moved on unseen', async () => {
     let current = { title: 'Published example', updated_at: LOADED_AT };
     fakePublishedPost(() => current);
     const { state } = fakeLease();
@@ -668,10 +668,24 @@ describe('Post editor lease', () => {
     current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
     await editorScreen.titleInput().fill('Typed on the old copy');
 
-    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
-    await expect.element(page.getByText('A newer version was saved elsewhere')).toBeVisible();
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect
+      .element(notice)
+      .toHaveTextContent(
+        'Someone saved a newer version of this post. Your unsaved changes are from an older one.',
+      );
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
     expect(state.mine).toBe(true);
-    expect(canvasLocked()).toBe(false);
+    expect(canvasLocked()).toBe(true);
+
+    await notice.getByRole('button', { name: 'Reload' }).click();
+    await page
+      .getByTestId(editorLeaseReloadConfirm)
+      .getByRole('button', { name: 'Discard and reload' })
+      .click();
+
+    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
+    await expect.poll(canvasLocked).toBe(false);
   });
 
   describe('with unsaved work when the lease is taken', () => {

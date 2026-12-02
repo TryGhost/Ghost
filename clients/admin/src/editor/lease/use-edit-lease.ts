@@ -121,13 +121,11 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: { discardUnsaved?: boolean; onlyIf?: () => boolean }) => Promise<unknown>;
+  reload: (options?: { discardUnsaved?: boolean }) => Promise<unknown>;
   /** Whether the server holds a later version than this tab's document. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
   revert: () => boolean;
-  /** The tab began editing a copy that was behind, and the latest was loaded over what it had typed. */
-  onBehind?: () => void;
 }
 
 /**
@@ -140,7 +138,7 @@ export interface EditLeaseOptions {
  *   work is not read over: the tab opens as it is when nothing was saved
  *   meanwhile, and stays locked as outdated when something was.
  * - A tab that starts editing a free document checks that its copy is the
- *   latest, and loads the latest over what it typed when it is not.
+ *   latest. When it is not, the tab keeps what it typed and locks as outdated.
  * - A tab that started a moment after someone else did loses the race: what
  *   it typed is put back and it locks. Work older than a moment is kept.
  * - After a takeover the tab first gives the previous holder's editor time to
@@ -157,7 +155,6 @@ export function useEditLease({
   reload,
   hasNewerVersion,
   revert,
-  onBehind,
 }: EditLeaseOptions): EditLease {
   const [track, setTrack] = useState<LeaseTrack>(INITIAL_TRACK);
   const dirty = isDirty();
@@ -170,10 +167,10 @@ export function useEditLease({
     setTrack(next);
   }
 
-  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert, onBehind });
+  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert });
   // Refs may not be written during render; the effects below read the latest callbacks.
   useEffect(() => {
-    ports.current = { isDirty, flush, reload, hasNewerVersion, revert, onBehind };
+    ports.current = { isDirty, flush, reload, hasNewerVersion, revert };
   });
 
   // When the unsaved work began, to tell a lost race from work worth keeping.
@@ -211,16 +208,12 @@ export function useEditLease({
       return;
     }
     let superseded = false;
-    // The check outlives the answer it began under. Once the lease is lost, what the
-    // tab typed is all there is of it, and loading over it would lose it.
-    const wanted = () => !superseded && holding.current;
+    // What the tab typed is kept: the writer decides whether to reload over it.
     void (async () => {
-      if (!(await ports.current.hasNewerVersion()) || !wanted()) {
-        return;
-      }
-      const outcome = await ports.current.reload({ discardUnsaved: true, onlyIf: wanted });
-      if (outcome === 'reloaded') {
-        ports.current.onBehind?.();
+      if ((await ports.current.hasNewerVersion()) && !superseded && holding.current) {
+        setTrack((current) =>
+          current.claims === claims ? { ...current, outdated: true } : current,
+        );
       }
     })();
     return () => {

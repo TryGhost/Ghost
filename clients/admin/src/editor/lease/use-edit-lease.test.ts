@@ -72,7 +72,6 @@ describe('useEditLease', () => {
       reload: vi.fn().mockResolvedValue('reloaded'),
       hasNewerVersion: vi.fn().mockResolvedValue(false),
       revert: vi.fn(() => true),
-      onBehind: vi.fn(),
     };
     const hook = renderHook(
       (props: { lease: LeaseStatus; active: ActivePresence[] }) =>
@@ -268,19 +267,16 @@ describe('useEditLease', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
     expect(ports.reload).not.toHaveBeenCalled();
-    expect(ports.onBehind).not.toHaveBeenCalled();
     expect(hook.result.current).toEqual({ locked: false });
   });
 
-  it('loads the latest over what it typed when it took a free lease on an older copy', async () => {
+  it('keeps what it typed and locks as outdated when it took a free lease on an older copy', async () => {
     const { hook, ports } = setup('free', true);
     ports.hasNewerVersion.mockResolvedValue(true);
     hook.rerender({ lease: mine, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(ports.reload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ discardUnsaved: true }),
-    );
-    expect(ports.onBehind).toHaveBeenCalledTimes(1);
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
   });
 
   it('leaves unsaved work alone when the lease is lost while its copy is still being checked', async () => {
@@ -301,31 +297,7 @@ describe('useEditLease', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(ports.reload).not.toHaveBeenCalled();
-    expect(ports.onBehind).not.toHaveBeenCalled();
     expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', lost: true });
-  });
-
-  it('calls off loading the latest copy when the lease is lost while it is being read', async () => {
-    const { hook, ports } = setup('free', true);
-    ports.hasNewerVersion.mockResolvedValue(true);
-    let finish!: (outcome: string) => void;
-    ports.reload.mockReturnValue(
-      new Promise<string>((resolve) => {
-        finish = resolve;
-      }),
-    );
-    hook.rerender({ lease: mine, active: [] });
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    const [options] = ports.reload.mock.calls[0] as [{ onlyIf: () => boolean }];
-    expect(options.onlyIf()).toBe(true);
-
-    hook.rerender({ lease: theirs, active: [] });
-    expect(options.onlyIf()).toBe(false);
-    await act(async () => {
-      finish('abandoned');
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(ports.onBehind).not.toHaveBeenCalled();
   });
 
   describe('when a free lease turns out to be someone else’s', () => {

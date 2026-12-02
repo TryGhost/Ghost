@@ -258,10 +258,11 @@ for presence, leaves every open tab with no lease to obey.
   work. From then on it holds the lease, saved or not, until it leaves or
   another tab takes over.
 - A tab that takes a free lease checks that its copy is the latest. When a
-  later version was saved by someone it never saw, the latest is loaded over
-  what was just typed, and a notice says so. The check is dropped if the lease
-  is lost before it answers: by then what the tab typed is kept for the writer
-  to copy, not loaded over.
+  later version was saved by someone it never saw, the tab keeps what was just
+  typed and stays read-only with the outdated notice described below, which
+  offers Reload and Copy content. Its next save would collide, and what was
+  typed can be any length, a paste included. The check is dropped if the lease
+  is lost before it answers.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
