@@ -1391,7 +1391,7 @@ describe('Stripe webhook outcomes', function () {
           type: completed,
           kind: 'ignored',
           result: 'ignored',
-          reason: 'gift_not_paid',
+          reason: 'not_paid',
         }),
         checkout: null,
       },
@@ -1746,30 +1746,78 @@ describe('Stripe webhook outcomes', function () {
         },
       );
     });
+  });
 
-    it.each(['paid', 'unpaid'] as const)(
-      'records a donation, with its amount, when its payment is %s',
-      async (paymentStatus) => {
+  describe('Donations, whenever their payment arrives', function () {
+    it.each(['checkout.session.completed', 'checkout.session.async_payment_succeeded'])(
+      'records one donation, with its amount and session, for a paid donation sent twice on %s',
+      async (type) => {
         const before = await donationsRecorded();
+        const id = stripeId('cs');
 
         await pinOutcome(
+          { type, object: paymentCheckout({ id, metadata: { ghost_donation: 'true' } }) },
           {
-            type: completed,
-            object: paymentCheckout({ metadata: { ghost_donation: 'true' }, paymentStatus }),
-          },
-          {
+            // Stripe sends an event again whenever Ghost doesn't acknowledge it in time.
+            attempts: 2,
             status: 200,
             writes: async () => {
               assert.deepEqual(await donationsAddedSince(before), [
                 { amount: 1200, currency: 'usd' },
               ]);
+              const donation = await db
+                .knex('donation_payment_events')
+                .where({ stripe_checkout_session_id: id })
+                .first();
+              assert.ok(donation);
             },
-            webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
+            webhook: span({ type, kind: 'donation_checkout', result: 'handled' }),
             checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
           },
         );
       },
     );
+
+    it('records a donation whose payment arrived after its checkout completed only once it’s paid', async function () {
+      const before = await donationsRecorded();
+      const id = stripeId('cs');
+      const donation = { id, metadata: { ghost_donation: 'true' } };
+
+      await pinOutcome(
+        {
+          type: 'checkout.session.completed',
+          object: paymentCheckout({ ...donation, paymentStatus: 'unpaid' }),
+        },
+        {
+          status: 200,
+          writes: 'nothing',
+          webhook: span({
+            type: 'checkout.session.completed',
+            kind: 'ignored',
+            result: 'ignored',
+            reason: 'not_paid',
+          }),
+          checkout: null,
+        },
+      );
+      await pinOutcome(
+        { type: 'checkout.session.async_payment_succeeded', object: paymentCheckout(donation) },
+        {
+          status: 200,
+          writes: async () => {
+            assert.deepEqual(await donationsAddedSince(before), [
+              { amount: 1200, currency: 'usd' },
+            ]);
+          },
+          webhook: span({
+            type: 'checkout.session.async_payment_succeeded',
+            kind: 'donation_checkout',
+            result: 'handled',
+          }),
+          checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
+        },
+      );
+    });
   });
 
   describe('Gift purchases, whenever their payment arrives', function () {
@@ -1855,17 +1903,35 @@ describe('Stripe webhook outcomes', function () {
   describe('checkout.session.async_payment_succeeded and async_payment_failed', function () {
     itWritesNothing([
       {
-        name: 'responds with 200 when a donation’s delayed payment succeeds',
+        name: 'responds with 200 to a paid signup’s delayed payment, as its checkout already started it',
         event: () => ({
           type: 'checkout.session.async_payment_succeeded',
-          object: paymentCheckout({ metadata: { ghost_donation: 'true' } }),
+          object: { ...paymentCheckout(), mode: 'subscription' },
         }),
         status: 200,
         webhook: span({
           type: 'checkout.session.async_payment_succeeded',
           kind: 'ignored',
           result: 'ignored',
-          reason: 'not_a_gift',
+          reason: 'not_a_payment_checkout',
+        }),
+        checkout: null,
+      },
+      {
+        name: 'responds with 200 and records no donation when its delayed payment fails',
+        event: () => ({
+          type: 'checkout.session.async_payment_failed',
+          object: paymentCheckout({
+            metadata: { ghost_donation: 'true' },
+            paymentStatus: 'unpaid',
+          }),
+        }),
+        status: 200,
+        webhook: span({
+          type: 'checkout.session.async_payment_failed',
+          kind: 'ignored',
+          result: 'ignored',
+          reason: 'payment_failed',
         }),
         checkout: null,
       },
