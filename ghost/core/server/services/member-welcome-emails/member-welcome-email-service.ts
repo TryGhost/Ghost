@@ -774,8 +774,8 @@ export class MemberWelcomeEmailService {
       );
     }
 
-    // Only the client knows the sending domain, so the ids are recorded as it builds them.
-    // Mailgun doesn't build them when it isn't configured, and then nothing is sent.
+    // Save the Message-Id we put in the request so the poller can track each recipient.
+    // If Mailgun isn't configured, the client skips the request and never calls the builder.
     const messageIdByAddress = new Map<string, string>();
     await this.#bulkMailer.send(
       {
