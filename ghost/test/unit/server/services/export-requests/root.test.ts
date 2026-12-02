@@ -7,6 +7,7 @@ const rootPath = require.resolve('../../../../../core/server/services/export-req
 const endpointPath = require.resolve('../../../../../core/server/api/endpoints/exports');
 const requestPath = require.resolve('@tryghost/request');
 const config = require('../../../../../core/shared/config');
+const logging = require('@tryghost/logging');
 type Root = typeof import('../../../../../core/server/services/export-requests').default;
 type RequestOptions = ReturnType<typeof buildSignedWebhookRequest>;
 
@@ -34,15 +35,15 @@ describe('Export requests root with its endpoint', function () {
     request = sandbox.stub().resolves({ statusCode: 202 });
 
     getConfig = sandbox.stub(config, 'get').callThrough();
+    sandbox.stub(logging, 'info');
+    sandbox.stub(logging, 'error');
     sandbox.stub(Date, 'now').returns(1700000000000);
     const transportModule = require.cache[requestPath]!;
     const previousTransport = transportModule.exports;
     try {
       transportModule.exports = request;
       root = require(rootPath).default;
-      await root.init({
-        logging: { info: sandbox.stub(), warn: sandbox.stub(), error: sandbox.stub() },
-      });
+      await root.init({ logging });
     } finally {
       transportModule.exports = previousTransport;
     }

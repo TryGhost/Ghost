@@ -32,9 +32,7 @@ rules, so a day whose midnight is skipped starts at the transition.
 [`defineService(name, create)`](define-service.ts) gives a service root `init()`,
 `stop()` and a `.service` getter. `name` identifies the service in the error raised
 when it is used before initialization. The `create` callback runs when `init()` is
-called, not when the service root is declared. A `create` callback that takes
-dependencies receives the object boot passes to `init()`; one that takes none
-gets an `init()` without an argument.
+called, not when the service root is declared.
 
 ### Responsibilities
 
@@ -47,23 +45,37 @@ gets an `init()` without an argument.
   await example.init();
   ```
 
-  When `create` takes dependencies, boot passes what composition built, such
-  as the logger. Only the call that runs `create` uses them; later calls keep
-  the instance it built:
-
-  ```ts
-  export default defineService('Example', ({ logging }: { logging: Logger }) => new ExampleService({ logging }));
-  ```
-
-  ```js
-  await example.init({ logging });
-  ```
-
 - **The author of the `create` callback** constructs the instance, completes
   any required startup work, and returns the ready instance. The callback may
   return it synchronously or through a promise. It must not recursively
   initialize its own service root.
 - **Consumers** use `.service` after initialization. Reading it earlier throws.
+
+### Foundation dependencies
+
+A service root cannot declare its own dependencies. `create` may take only
+`FoundationDependencies`, which lists what
+[Foundation](../../../framework/foundation/README.md) provides and boot hands
+in. Today that is `logging`. A service builds or requires everything else
+itself, such as config or a request client. Adding to `FoundationDependencies`
+means adding a Foundation mechanism, not a service-specific dependency, and a
+`create` that asks for anything else fails to type-check.
+
+Boot passes the Foundation dependencies only to roots that read them. A root
+whose `create` takes no argument keeps an `init()` without one; a root whose
+`create` takes them requires them, and only the call that runs `create` uses
+them:
+
+```ts
+export default defineService('Example', ({ logging }: FoundationDependencies) => {
+  const config = require('../../../shared/config');
+  return new ExampleService({ config, logging });
+});
+```
+
+```js
+await example.init({ logging });
+```
 
 ### Readiness and retries
 

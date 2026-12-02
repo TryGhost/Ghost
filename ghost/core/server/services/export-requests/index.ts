@@ -1,9 +1,8 @@
 import { defineService } from '../../../support/define-service';
+import type { FoundationDependencies } from '../../../support/define-service';
 import { ExportRequestsService } from './export-requests-service';
 
-type Dependencies = Pick<ConstructorParameters<typeof ExportRequestsService>[0], 'logging'>;
-
-export default defineService('Export Requests', ({ logging }: Dependencies) => {
+export default defineService('Export Requests', ({ logging }: FoundationDependencies) => {
   const config = require('../../../shared/config');
   const request = require('@tryghost/request');
 
