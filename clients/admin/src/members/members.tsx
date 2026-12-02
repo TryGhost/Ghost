@@ -4,9 +4,8 @@ import { PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { cn } from '@tryghost/shade/utils';
-import { useSearchParams } from '@tryghost/admin-x-framework';
+import { useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
-import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import ManageViewPopover from './components/manage-view-popover';
 import { ClearFiltersButton } from './components/members-filters';
 import MembersEmptyState from './components/members-empty-state';
@@ -24,7 +23,13 @@ import {
   type MembersPageSettings,
   useMembersPageSettings,
 } from './hooks/use-members-page-settings';
-import { useActiveMemberView, useMemberViews } from './hooks/use-member-views';
+import {
+  useActiveMemberView,
+  useCanChangeMemberViews,
+  useMemberViews,
+} from './hooks/use-member-views';
+import { SaveSegmentPopover } from './segments/save-segment-popover';
+import { segmentPath } from './segments/segment-path';
 import {
   MembersCount,
   MembersFilterBar,
@@ -39,7 +44,6 @@ import {
 import { useMembersScreen } from './members-screen-context';
 
 const MEMBERS_HELP_CARDS_LIMIT = 6;
-const NO_VIEWS: Segment[] = [];
 
 export function MembersLoading({ children }: { children: React.ReactNode }) {
   return (
@@ -65,8 +69,24 @@ export function MembersLoading({ children }: { children: React.ReactNode }) {
 function AllMembersFilterActions() {
   const { filters } = useMembersScreen();
   const segmentsEnabled = useFeatureFlag('memberSegments');
+  const canChangeSegments = useCanChangeMemberViews();
+  const navigate = useNavigate();
   const savedViews = useMemberViews();
-  const activeView = useActiveMemberView(segmentsEnabled ? NO_VIEWS : savedViews, filters.nql);
+  const activeView = useActiveMemberView(savedViews, filters.nql);
+
+  if (segmentsEnabled) {
+    return (
+      <>
+        <ClearFiltersButton />
+        {filters.nql && canChangeSegments && (
+          <SaveSegmentPopover
+            filter={filters.nql}
+            onCreated={(segment) => navigate(segmentPath(segment.slug))}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <>

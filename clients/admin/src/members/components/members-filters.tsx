@@ -41,6 +41,7 @@ interface MembersFiltersProps {
   filters: Filter[];
   multipleActiveSubscriptionsCount: number;
   onFiltersChange: (filters: Filter[]) => void;
+  sheetClear?: { label: string; onSelect: () => void };
   children?: React.ReactNode;
 }
 
@@ -90,6 +91,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   mobileBarContainer,
   multipleActiveSubscriptionsCount,
   onFiltersChange,
+  sheetClear,
   children,
 }) => {
   const { data: offersData } = useBrowseOffers({});
@@ -205,6 +207,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
         }
 
         clearButton={actions}
+        clearButtonText={sheetClear?.label}
         fields={filterFields}
         filters={displayFilters}
         inlineActions={
@@ -221,6 +224,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
         allowMultiple
         showSearchInput
         onChange={handleFiltersChange}
+        onClear={sheetClear?.onSelect}
       />
     </>
   );

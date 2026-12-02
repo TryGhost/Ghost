@@ -7,7 +7,7 @@ import {
 import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useMemo, useState } from 'react';
 import { isSameFilter } from '@/shared/filters';
-import { useMemberViews } from '@/members/api';
+import { segmentPath, useMemberViews } from '@/members/api';
 import { type NavSavedView } from './nav-saved-views';
 
 function getMemberViewUrl(filter: string) {
@@ -27,10 +27,6 @@ export interface MemberSidebarView extends NavSavedView {
   id: string;
 }
 
-function getSegmentPath(slug: string) {
-  return `/members/segments/${encodeURIComponent(slug)}`;
-}
-
 export function useMemberSidebarViews() {
   const location = useLocation();
   const memberViews = useMemberViews();
@@ -38,15 +34,15 @@ export function useMemberSidebarViews() {
 
   return useMemo<MemberSidebarView[]>(() => {
     return memberViews.map((view) => {
-      const segmentPath = segmentsEnabled ? getSegmentPath(view.slug) : null;
+      const pathOfSegment = segmentsEnabled ? segmentPath(view.slug) : null;
 
       return {
         id: view.id,
         key: `${view.name}:${view.filter}`,
         name: view.name,
-        to: segmentPath ? segmentPath.slice(1) : getMemberViewUrl(view.filter),
-        isActive: segmentPath
-          ? location.pathname === segmentPath
+        to: pathOfSegment ? pathOfSegment.slice(1) : getMemberViewUrl(view.filter),
+        isActive: pathOfSegment
+          ? location.pathname === pathOfSegment
           : isMemberViewActive(location.pathname, location.search, view.filter),
       };
     });
