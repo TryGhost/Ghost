@@ -42,6 +42,7 @@ interface MembersService {
     tierSlug?: string,
   ): Promise<{ status: 'paid'; products: Array<{ slug: string }> }>;
   handleImportJob: ((job: MembersImportJob) => Promise<void>) | null;
+  verificationTrigger: { checkVerificationRequired(): Promise<boolean> };
 }
 
 declare const membersService: MembersService;
