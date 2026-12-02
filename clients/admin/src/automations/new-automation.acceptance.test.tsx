@@ -515,7 +515,7 @@ describe('New automation', () => {
     });
     await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('button').getByText('Segment entered', { exact: true }))
+      .element(page.getByRole('button').getByText('Member entered segment', { exact: true }))
       .not.toBeInTheDocument();
   });
 
@@ -527,7 +527,7 @@ describe('New automation', () => {
 
     await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
     await expect
-      .element(page.getByRole('button').getByText('Segment entered', { exact: true }))
+      .element(page.getByRole('button').getByText('Member entered segment', { exact: true }))
       .toBeVisible();
     await expect
       .element(page.getByRole('button').getByText('Label added', { exact: true }))
@@ -560,9 +560,9 @@ describe('New automation', () => {
       fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
 
       await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
-      await page.getByRole('button').getByText('Segment entered', { exact: true }).click();
+      await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
       await expect
-        .element(page.getByRole('heading', { name: 'Segment entered', exact: true }))
+        .element(page.getByRole('heading', { name: 'Member entered segment', exact: true }))
         .toBeVisible();
       const picker = page.getByRole('combobox', {
         name: 'Triggered when a member enters this segment:',
