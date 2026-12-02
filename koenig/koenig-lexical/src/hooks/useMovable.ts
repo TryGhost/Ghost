@@ -129,14 +129,19 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
     }, []);
 
     const disableScroll = useCallback(() => {
-        originalOverflow.current = ref.current?.style.overflow;
-        ref.current!.style.overflow = 'hidden';
+        const elem = ref.current;
+        if (!elem) {
+            return;
+        }
+
+        originalOverflow.current = elem.style.overflow;
+        elem.style.overflow = 'hidden';
     }, [ref]);
 
     const enableScroll = useCallback(() => {
         // undefined when the drag never passed the move threshold, so there is nothing to restore
-        if (originalOverflow.current !== undefined) {
-            ref.current!.style.overflow = originalOverflow.current;
+        if (ref.current && originalOverflow.current !== undefined) {
+            ref.current.style.overflow = originalOverflow.current;
         }
     }, [ref]);
 
@@ -266,9 +271,13 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
     }, [dragEnd, drag]);
 
     useEffect(() => {
-        const elem = ref.current!;
+        const elem = ref.current;
+        if (!elem) {
+            return;
+        }
+
         elem.setAttribute('draggable', 'true');
-        ref.current?.classList.add('kg-card-movable');
+        elem.classList.add('kg-card-movable');
         let _resizeObserver: ResizeObserver | undefined;
         const removeStartEventListeners = addStartEventListeners();
 
