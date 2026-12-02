@@ -5,6 +5,7 @@ import type { InternalApiKey, InternalKeys } from '../internal-keys';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import type { SchedulingAdapter } from '../../adapters/scheduling/error-capture';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
+import { builder as f } from '../../lib/filters';
 
 // CJS-only modules — typed loosely below. models is the Bookshelf registry
 // without TS declarations; the rest are JS modules without types.
@@ -25,6 +26,7 @@ interface PostSchedulingDeps {
 // queried through models.Post and discriminated via the type filter.
 const SCHEDULED_RESOURCES = ['post', 'page'] as const;
 type ScheduledResource = (typeof SCHEDULED_RESOURCES)[number];
+const posts = f.on('posts');
 
 export default class PostScheduling {
   readonly #apiUrl: string;
@@ -147,7 +149,7 @@ export default class PostScheduling {
     const entries = await Promise.all(
       SCHEDULED_RESOURCES.map(async (resourceType) => {
         const found = await models.Post.findAll({
-          filter: `status:scheduled+type:${resourceType}`,
+          filter: posts.and(posts.eq('status', 'scheduled'), posts.eq('type', resourceType)),
           columns: ['id', 'published_at', 'created_at', 'type'],
         });
         return [resourceType, found];
