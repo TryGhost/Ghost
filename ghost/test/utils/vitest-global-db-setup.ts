@@ -115,6 +115,8 @@ export default async function setup() {
 
   // Load Ghost's runtime overrides (nconf wiring) and the template builder.
   require('../../core/server/overrides');
+  // The template starts from the test default settings, as each worker's database does
+  require('./test-default-settings').applyTestDefaultSettings();
   const { buildTemplate, dropRunDatabases } = require('./db-template');
   // `pnpm dev:gc` drops a run's databases only once this lock on their prefix is free. MySQL frees
   // it when the connection closes: after teardown has dropped them, or when the run is killed

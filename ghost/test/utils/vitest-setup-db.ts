@@ -114,6 +114,9 @@ require('../../bootstrap/logging').provideLogger();
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 
+// Start the test database from the test default settings. See ./test-default-settings.ts.
+require('./test-default-settings').applyTestDefaultSettings();
+
 const snapshotExports = require('@tryghost/express-test').snapshot;
 const { snapshotManager, mochaHooks } = snapshotExports;
 

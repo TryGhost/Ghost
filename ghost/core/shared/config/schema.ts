@@ -124,9 +124,6 @@ const configShape = z.looseObject({
         .meta({ description: 'Database migrations, read by knex-migrator.' }),
       publicFilePath: z.string().meta({ description: 'Files served at the site root.' }),
       fixtures: z.string().meta({ description: 'Fixture data loaded on a fresh install.' }),
-      defaultSettings: z
-        .string()
-        .meta({ description: 'Default settings loaded on a fresh install.' }),
     })
     .transform(makePathsAbsolute),
 

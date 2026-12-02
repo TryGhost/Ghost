@@ -1,4 +1,5 @@
-// NOTE: mapping is based on maping present in migration - 3.22/07-update-type-for-settings
+// Frozen: types from migration 3.22/07-update-type-for-settings, for importing exports made
+// before 3.22, whose settings carry no group. New settings don't belong here.
 const keyTypeMapping = {
   db_hash: 'string',
   admin_session_secret: 'string',
@@ -62,9 +63,6 @@ const keyTypeMapping = {
   labs: 'object',
   unsplash: 'object',
   bulk_email_settings: 'object',
-  require_email_mfa: 'boolean',
-  explore_ping: 'boolean',
-  explore_ping_growth: 'boolean',
 };
 
 const mapKeyToType = (key) => {
