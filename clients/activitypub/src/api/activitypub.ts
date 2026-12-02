@@ -71,6 +71,16 @@ const relaySharingSchema = z.object({
 export type RelaySharing = z.infer<typeof relaySharingSchema>;
 
 /**
+ * Anything this version doesn't understand counts as no relays, which hides
+ * the setting
+ */
+function parseRelaySharing(json: object): RelaySharing | undefined {
+  const result = relaySharingSchema.safeParse(json);
+
+  return result.success ? result.data : undefined;
+}
+
+/**
  * The domain that would become the Bluesky handle right now, so it's worth
  * offering: no other account uses it, and it reaches the ActivityPub service
  */
@@ -656,17 +666,13 @@ export class ActivityPubAPI {
       account.blueskyDomainHandle = parseBlueskyDomainHandle(json.blueskyDomainHandle);
     }
 
-    // Anything this version doesn't understand counts as no relays, which
-    // hides the setting
-    if (json !== null && ('relaySharingEnabled' in json || 'relayHosts' in json)) {
-      const relaySharing = relaySharingSchema.safeParse(json);
+    if (json !== null) {
+      const relaySharing = parseRelaySharing(json);
 
-      delete account.relaySharingEnabled;
-      delete account.relayHosts;
-
-      if (relaySharing.success) {
-        Object.assign(account, relaySharing.data);
-      }
+      // Both fields are set, even when they don't parse, so a malformed value
+      // from the service can't stay behind on the cast
+      account.relaySharingEnabled = relaySharing?.relaySharingEnabled;
+      account.relayHosts = relaySharing?.relayHosts;
     }
 
     return account;
