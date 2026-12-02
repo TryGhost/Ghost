@@ -8,6 +8,7 @@ const {
 const logging = require('@tryghost/logging');
 const labs = require('../../../../../../../core/shared/labs');
 const MemberRepository = require('../../../../../../../core/server/services/members/members-api/repositories/member-repository');
+const { parseCondition } = require('../../../../../../../core/server/lib/filters');
 const { SubscriptionCreatedEvent } = require('../../../../../../../core/shared/events');
 
 const {
@@ -574,7 +575,7 @@ describe('MemberRepository', function () {
       }));
       const result = await buildRepo().bulkEdit(
         { action: 'addLabel', meta: { label: { id: 'label-id' } } },
-        { filter: 'status:free' },
+        { filter: parseCondition('status:free') },
       );
       assert.equal(result.successful, 1000);
       assert.equal(result.unsuccessful, 1);

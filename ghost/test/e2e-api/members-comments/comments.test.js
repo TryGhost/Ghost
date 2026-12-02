@@ -506,6 +506,30 @@ describe('Comments API', function () {
         assert.equal(body.meta.pagination.total, 1);
       });
 
+      for (const filter of ['count.reports:>0', 'report_count:>0']) {
+        it(`refuses to filter by whether a comment was reported: ${filter}`, async function () {
+          const { parent, replies } = await dbFns.addCommentWithReplies({
+            member_id: fixtureManager.get('members', 0).id,
+            replies: [{ member_id: fixtureManager.get('members', 1).id }],
+          });
+          for (const comment of [parent, replies[0]]) {
+            await dbFns.addReport({
+              comment_id: comment.id,
+              member_id: fixtureManager.get('members', 1).id,
+            });
+          }
+          const query = `?filter=${encodeURIComponent(filter)}`;
+
+          for (const path of [
+            `/api/comments/post/${postId}/${query}`,
+            `/api/comments/${parent.id}/replies/${query}`,
+          ]) {
+            const { body } = await membersAgent.get(path).expectStatus(400);
+            assert.equal(body.comments, undefined);
+          }
+        });
+      }
+
       it('excludes hidden comments', async function () {
         const hiddenComment = await dbFns.addComment({
           post_id: postId,

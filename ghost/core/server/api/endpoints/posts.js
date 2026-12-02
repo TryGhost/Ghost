@@ -272,7 +272,10 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, frame.options);
+      return await postsService.bulkEdit(
+        frame.data.bulk,
+        restrictAdminApiQueryOptions(frame.options),
+      );
     },
   },
 
@@ -287,7 +290,7 @@ const controller = {
       finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy(frame.options);
+      const result = await postsService.bulkDestroy(restrictAdminApiQueryOptions(frame.options));
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }

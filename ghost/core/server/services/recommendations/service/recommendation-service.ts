@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 
+import type { Condition } from '../../../lib/filters';
 import { IncludeOption, OrderOption } from './bookshelf-repository';
 import { ClickEvent } from './click-event';
 import { AddRecommendation, Recommendation, RecommendationPlain } from './recommendation';
@@ -259,7 +260,7 @@ export class RecommendationService {
    */
   async #listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -280,7 +281,7 @@ export class RecommendationService {
 
   async listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -291,7 +292,7 @@ export class RecommendationService {
     return list.map((e) => e.plain);
   }
 
-  async countRecommendations({ filter }: { filter?: string }) {
+  async countRecommendations({ filter }: { filter?: Condition }) {
     return await this.repository.getCount({ filter });
   }
 

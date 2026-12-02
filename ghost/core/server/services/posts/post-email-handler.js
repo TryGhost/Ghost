@@ -1,6 +1,7 @@
 const { BadRequestError } = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
+const { parseCondition } = require('../../lib/filters');
 const {
   RETRY_UNKNOWN_OUTCOME_CODE,
   RETRY_NOT_FAILED_CODE,
@@ -95,7 +96,7 @@ class PostEmailHandler {
     this.models.Post.rejectSegmentRecipients(emailRecipientFilter);
 
     try {
-      await this.models.Member.findPage({ filter: emailRecipientFilter, limit: 1 });
+      await this.models.Member.findPage({ filter: parseCondition(emailRecipientFilter), limit: 1 });
     } catch (err) {
       throw new BadRequestError({
         message: tpl(messages.invalidEmailSegment),

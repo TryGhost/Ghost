@@ -23,14 +23,7 @@ const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const {
-  alias,
-  aliasWith,
-  builder: f,
-  callerTransform,
-  defaultTo,
-  enforce,
-} = require('../lib/filters');
+const { alias, aliasWith, builder: f, defaultTo, enforce } = require('../lib/filters');
 
 let segmentBindings;
 
@@ -1270,14 +1263,7 @@ Post = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [
-      callerTransform,
-      primaryTag,
-      primaryAuthor,
-      relationKeys,
-      publishedForPublic,
-      postsByDefault,
-    ],
+    filterTransforms: [primaryTag, primaryAuthor, relationKeys, publishedForPublic, postsByDefault],
 
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 

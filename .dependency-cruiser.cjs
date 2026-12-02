@@ -328,9 +328,13 @@ const specialistDependencies = [
     owners: [service('jobs-service/jobs-service.ts')],
   },
   {
-    // Filtering member events in memory.
+    // Filtering records in memory.
     dependency: npm('mingo'),
-    owners: [service('members/members-api/repositories/event-repository.js')],
+    owners: [
+      service('members/members-api/repositories/event-repository.js'),
+      service('mentions/in-memory-mention-repository.js'),
+      core('server/lib/in-memory-repository.ts'),
+    ],
   },
   {
     // Pacing Stripe API requests.

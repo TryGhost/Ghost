@@ -1,6 +1,6 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
-const { alias, callerTransform } = require('../lib/filters');
+const { alias } = require('../lib/filters');
 
 // `post_id` names the post of the clicked link, through the relation filterRelations() names.
 const linkPost = alias({ post_id: 'link.post_id' });
@@ -47,7 +47,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [callerTransform, linkPost],
+    filterTransforms: [linkPost],
 
     async edit() {
       throw new errors.IncorrectUsageError({ message: 'Cannot edit MemberClickEvent' });

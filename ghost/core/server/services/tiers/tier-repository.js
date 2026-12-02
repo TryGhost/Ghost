@@ -163,13 +163,13 @@ module.exports = class TierRepository {
   }
 
   /**
-   * @param {import('./tiers-api').ReadOptions & {filter?: object}} [options] - The filter is a mongo query object
+   * @param {import('./tiers-api').ReadOptions & {filter?: import('../../lib/filters').Condition}} [options]
    * @returns {Promise<import('./tier')[]>}
    */
   async getAll(options = {}) {
     const { store } = await this.#cache(options);
     const filter = nql();
-    filter.filter = options.filter || {};
+    filter.filter = options.filter ? options.filter.node : {};
     return this.#copiesOf(
       store.filter((item) => {
         return filter.queryJSON(this.toPrimitive(item));

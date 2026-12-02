@@ -2,7 +2,14 @@ import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { ActionVerb } from '../../lib/action-log/kinds';
 import { maxBytes } from '../../lib/db-types/text';
-import { type ParsedFilter, parseFilter } from '../../lib/filters';
+import {
+  type Condition,
+  type ParsedFilter,
+  WITHHELD_FIELDS,
+  never,
+  parseCondition,
+  parseFilter,
+} from '../../lib/filters';
 import { slugSchema } from '../../lib/slug';
 
 /** What identifies a segment in the API. Callers treat it as opaque. */
@@ -116,7 +123,7 @@ export function filterNamesSegment(filter: string): boolean {
 }
 
 const ValidSegmentFilter = z
-  .custom<{ text: string; parsed: ParsedFilter }>()
+  .custom<{ text: string; condition: Condition }>()
   .brand('ValidSegmentFilter');
 export type ValidSegmentFilter = z.infer<typeof ValidSegmentFilter>;
 
@@ -135,9 +142,9 @@ export const SegmentFilter = z.codec(
   ValidSegmentFilter,
   {
     decode: (text, payload) => {
-      let parsed: ParsedFilter;
+      let condition: Condition;
       try {
-        parsed = parseFilter(text);
+        condition = parseCondition(text);
       } catch {
         payload.issues.push({
           code: 'custom',
@@ -147,7 +154,7 @@ export const SegmentFilter = z.codec(
         return z.NEVER;
       }
       // A segment's filter can't name a segment, so a filter is expanded once and never recurses
-      if (namesSegment(parsed)) {
+      if (namesSegment(condition.node)) {
         payload.issues.push({
           code: 'custom',
           input: text,
@@ -155,7 +162,17 @@ export const SegmentFilter = z.codec(
         });
         return z.NEVER;
       }
-      return { text, parsed };
+      try {
+        never(WITHHELD_FIELDS)(condition.node, {});
+      } catch {
+        payload.issues.push({
+          code: 'custom',
+          input: text,
+          message: `A segment's filter cannot filter by ${WITHHELD_FIELDS.join(', ')}.`,
+        });
+        return z.NEVER;
+      }
+      return { text, condition };
     },
     encode: (filter) => filter.text,
   },

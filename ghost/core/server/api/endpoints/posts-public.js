@@ -5,7 +5,8 @@ const pick = require('lodash/pick');
 const postsPublicService = require('../../services/posts-public').default;
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const postsService = getPostServiceInstance();
-const { rejectPostsContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutPostsContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
@@ -71,7 +72,7 @@ const controller = {
     query(frame) {
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPostsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPostsContentApiRestrictedFields),
       };
       return postsService.browsePosts(options);
     },
@@ -118,7 +119,7 @@ const controller = {
 
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPostsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPostsContentApiRestrictedFields),
       };
       const model = await models.Post.findOne(data, options);
       if (!model) {
