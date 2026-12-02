@@ -16,7 +16,19 @@ const {
 const urlUtils = require('../../shared/url-utils').default;
 const { ACTIVE_STAFF_STATUSES: activeStates } = require('../../shared/staff-status');
 const { ASSIGNABLE_ROLES, setIsRoles } = require('./role-utils');
+const { builder: f } = require('../lib/filters');
 const DEFAULT_ACCESSIBILITY_PREFERENCES = JSON.stringify({ nightShift: 'system' });
+
+const EMAIL_ALERT_NOTIFICATIONS = new Map([
+  ['free-signup', 'free_member_signup_notification'],
+  ['paid-started', 'paid_subscription_started_notification'],
+  ['paid-canceled', 'paid_subscription_canceled_notification'],
+  ['mention-received', 'mention_notifications'],
+  ['milestone-received', 'milestone_notifications'],
+  ['donation', 'donation_notifications'],
+  ['recommendation-received', 'recommendation_notifications'],
+  ['gift-subscriptions', 'gift_subscription_notifications'],
+]);
 
 /**
  * The hash goes to the credential row (written in onSaved) and
@@ -535,24 +547,10 @@ const User = ghostBookshelf.Model.extend(
     getEmailAlertUsers(type, options) {
       options = options || {};
 
-      let filter = 'status:active';
-      if (type === 'free-signup') {
-        filter += '+free_member_signup_notification:true';
-      } else if (type === 'paid-started') {
-        filter += '+paid_subscription_started_notification:true';
-      } else if (type === 'paid-canceled') {
-        filter += '+paid_subscription_canceled_notification:true';
-      } else if (type === 'mention-received') {
-        filter += '+mention_notifications:true';
-      } else if (type === 'milestone-received') {
-        filter += '+milestone_notifications:true';
-      } else if (type === 'donation') {
-        filter += '+donation_notifications:true';
-      } else if (type === 'recommendation-received') {
-        filter += '+recommendation_notifications:true';
-      } else if (type === 'gift-subscriptions') {
-        filter += '+gift_subscription_notifications:true';
-      }
+      const notification = EMAIL_ALERT_NOTIFICATIONS.get(type);
+      const filter = notification
+        ? f.and(f.eq('status', 'active'), f.eq(notification, true))
+        : f.eq('status', 'active');
       const updatedOptions = Object.assign({}, options, { filter, withRelated: ['roles'] });
       return this.findAll(updatedOptions).then((users) => {
         return users.toJSON().filter((user) => {

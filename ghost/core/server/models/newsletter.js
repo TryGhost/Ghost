@@ -198,7 +198,7 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     getDefaultNewsletter: async function getDefaultNewsletter(unfilteredOptions = {}) {
       const options = {
-        filter: 'status:active',
+        filter: f.eq('status', 'active'),
         order: this.orderDefaultRaw(),
         limit: 1,
       };
@@ -217,7 +217,7 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     getNextAvailableSortOrder: async function getNextAvailableSortOrder(unfilteredOptions = {}) {
       const options = {
-        filter: 'status:active',
+        filter: f.eq('status', 'active'),
         order: 'sort_order DESC', // there's no NQL syntax available here
         limit: 1,
         columns: ['sort_order'],

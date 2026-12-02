@@ -3,6 +3,7 @@ const fs = require('fs-extra');
 const models = require('../../models');
 const routeSettings = require('../../services/route-settings');
 const { BadRequestError } = require('@tryghost/errors');
+const { builder: f } = require('../../lib/filters');
 const settingsService = require('../../services/settings/settings-service');
 const membersService = require('../../services/members');
 const stripeService = require('../../services/stripe');
@@ -130,7 +131,7 @@ const controller = {
     async query(frame) {
       const paidMembers = await membersService.api.memberBREADService.browse({
         limit: 0,
-        filter: 'status:paid',
+        filter: f.eq('status', 'paid'),
       });
       if (paidMembers?.meta?.pagination?.total !== 0) {
         throw new BadRequestError({

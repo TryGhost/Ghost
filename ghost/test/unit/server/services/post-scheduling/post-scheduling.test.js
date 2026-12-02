@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
+const { isDeepStrictEqual } = require('node:util');
 const sinon = require('sinon');
 const moment = require('moment');
 const testUtils = require('../../../../utils');
 const { Post } = require('../../../../../core/server/models/post');
 const events = require('../../../../../core/server/lib/common/events');
+const { parseFilter } = require('../../../../../core/server/lib/filters');
 const SchedulingDefault =
   require('../../../../../core/server/adapters/scheduling/scheduling-default').default;
 const urlUtils = require('../../../../../core/shared/url-utils').default;
@@ -167,7 +169,11 @@ describe('PostScheduling', function () {
 
     beforeEach(function () {
       sinon.stub(Post, 'findAll').callsFake(({ filter }) => {
-        return Promise.resolve(filter.includes('type:post') ? scheduledPosts : []);
+        return Promise.resolve(
+          isDeepStrictEqual(filter.node, parseFilter('status:scheduled+type:post'))
+            ? scheduledPosts
+            : [],
+        );
       });
     });
 
@@ -245,7 +251,9 @@ describe('PostScheduling', function () {
         }),
       );
       sinon.stub(Post, 'findAll').callsFake(({ filter }) => {
-        return Promise.resolve(filter.includes('type:post') ? [post] : []);
+        return Promise.resolve(
+          isDeepStrictEqual(filter.node, parseFilter('status:scheduled+type:post')) ? [post] : [],
+        );
       });
       return post;
     }

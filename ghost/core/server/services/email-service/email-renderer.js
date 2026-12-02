@@ -34,6 +34,7 @@ const { DateTime } = require('luxon');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
 const { getEmailDesign } = require('../../lib/email-rendering/email-design');
+const { builder: f } = require('../../lib/filters');
 const { registerHelpers } = require('./helpers/register-helpers');
 const crypto = require('crypto');
 const { checkSegmentPostAccess, getPostAccessFilter } = require('../members/content-gating');
@@ -1377,7 +1378,7 @@ class EmailRenderer {
       // Fetch last 3 published posts
       const urlRelations = this.#getRequiredUrlRelations();
       const { data } = await this.#models.Post.findPage({
-        filter: `status:published+id:-'${post.id}'`,
+        filter: f.and(f.eq('status', 'published'), f.ne('id', post.id)),
         order: 'published_at DESC',
         limit: 3,
         ...(urlRelations.length ? { withRelated: urlRelations } : {}),
