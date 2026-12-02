@@ -234,6 +234,10 @@ describe('MemberWelcomeEmailService', function () {
   });
 
   describe('legacy welcome and general automation sends', function () {
+    const recipients = [
+      { stepId: 'step-1', member },
+      { stepId: 'step-2', member: { ...member, email: 'other@example.com' } },
+    ];
     let api: Root['service'];
     let findDesign: sinon.SinonStub;
 
@@ -284,13 +288,19 @@ describe('MemberWelcomeEmailService', function () {
       assert.equal(message.headers, undefined);
     });
 
-    it('looks up the design once per batch and resolves no Message-Ids when bulk mail is not configured', async function () {
+    it('looks up the email design once for a batch of two recipients', async function () {
+      sinon.stub(MailgunClient.prototype, 'send').resolves();
+
+      await api.sendAutomationEmailBatch({ ...automationEmail, recipients });
+
+      sinon.assert.calledOnceWithExactly(findDesign, { id: 'design-id' });
+    });
+
+    it('returns an empty result for each step when Mailgun is not configured', async function () {
       const result = await api.sendAutomationEmailBatch({
         ...automationEmail,
-        recipients: [
-          { stepId: 'step-1', member },
-          { stepId: 'step-2', member: { ...member, email: 'other@example.com' } },
-        ],
+        email: { ...automationEmail.email, designSettingId: null },
+        recipients,
       });
 
       assert.deepEqual(
@@ -300,7 +310,6 @@ describe('MemberWelcomeEmailService', function () {
           ['step-2', {}],
         ]),
       );
-      sinon.assert.calledOnceWithExactly(findDesign, { id: 'design-id' });
       sinon.assert.notCalled(sendTransactional);
       sinon.assert.calledWithExactly(logging.warn, 'Mailgun is not configured');
     });
