@@ -343,7 +343,7 @@ describe('CommentsAnalyticsService', function () {
     'members.email:~secret',
     'id:c1',
     '(post_id:post_a),unknown:value',
-    'count.reports:~hello',
+    "count.reports:~'hello'",
     'post_id:(',
   ]) {
     it(`rejects unsupported or malformed filter ${filter}`, async function () {
@@ -354,7 +354,8 @@ describe('CommentsAnalyticsService', function () {
         () => service.getTopCommenters(options),
       ]) {
         await assert.rejects(async () => query(), {
-          errorType: 'ValidationError',
+          errorType: 'BadRequestError',
+          message: 'Error parsing filter',
         });
       }
     });

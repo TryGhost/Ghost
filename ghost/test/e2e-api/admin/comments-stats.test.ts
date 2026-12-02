@@ -191,7 +191,7 @@ describe('Comments stats API', function () {
     });
 
     it(`rejects unsupported filter fields on ${path}`, async function () {
-      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(422);
+      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(400);
     });
   }
 
