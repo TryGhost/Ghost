@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -29,6 +29,7 @@ import {
 } from '@/members/hooks/use-members-page-settings';
 import { useCanChangeMemberViews, useMemberViewsQuery } from '@/members/hooks/use-member-views';
 import { ResetSegmentButton, SaveSegmentChanges } from './member-segment-actions';
+import { EditSegmentButton } from './edit-segment-button';
 import { segmentPath } from './segment-path';
 import { MembersLoading } from '@/members/members';
 import {
@@ -102,10 +103,21 @@ function SegmentFilterActions({ segment }: { segment: Segment }) {
   );
 }
 
-function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boolean }) {
+interface SegmentLeaving {
+  onDeleting: (deleting: boolean) => void;
+  onGone: () => void;
+}
+
+function SegmentMembers({
+  segment,
+  isDraft,
+  onDeleting,
+  onGone,
+}: { segment: Segment; isDraft: boolean } & SegmentLeaving) {
   const mobileFilters = useMobileFilters();
   const navigate = useNavigate();
   const { filters, list } = useMembersScreen();
+  const canChangeSegments = useCanChangeMemberViews();
   const filterActions = isDraft && <SegmentFilterActions segment={segment} />;
   const sheetClear = isDraft
     ? { label: 'Reset', onSelect: () => navigate(segmentPath(segment.slug)) }
@@ -133,6 +145,14 @@ function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boole
                   <BulkMemberItems />
                 </MembersMenu>
               )}
+              {canChangeSegments && (
+                <EditSegmentButton
+                  segment={segment}
+                  onDeleted={() => navigate('/members')}
+                  onDeleting={onDeleting}
+                  onGone={onGone}
+                />
+              )}
             </PageHeader.ActionGroup>
           </PageHeader.Actions>
         </PageHeader>
@@ -152,10 +172,12 @@ function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boole
 function SegmentMembersPage({
   segment,
   settings,
+  onDeleting,
+  onGone,
 }: {
   segment: Segment;
   settings: MembersPageSettings;
-}) {
+} & SegmentLeaving) {
   const filterState = useMembersFilterState(
     settings.timezone,
     settings.newsletters,
@@ -165,7 +187,12 @@ function SegmentMembersPage({
 
   return (
     <MembersScreen filterState={filterState} settings={settings}>
-      <SegmentMembers isDraft={filterState.isDraft} segment={segment} />
+      <SegmentMembers
+        isDraft={filterState.isDraft}
+        segment={segment}
+        onDeleting={onDeleting}
+        onGone={onGone}
+      />
     </MembersScreen>
   );
 }
@@ -210,6 +237,8 @@ const SegmentMembersRoute: React.FC = () => {
   const segment = segments.data?.segments.find((candidate) => candidate.slug === slug);
   const settings = useMembersPageSettings(searchParams.get('filter') ?? segment?.filter);
   const segmentsEnabled = useFeatureFlag('memberSegments');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [goneId, setGoneId] = useState<string | null>(null);
 
   if (!settings || (!segments.data && !segments.isError)) {
     return (
@@ -227,11 +256,23 @@ const SegmentMembersRoute: React.FC = () => {
     return <SegmentLoadFailed name={undefined} onRetry={() => void segments.refetch()} />;
   }
 
-  if (!segment) {
+  if (segment && segment.id === goneId) {
     return <MissingSegment />;
   }
 
-  return <SegmentMembersPage key={segment.id} segment={segment} settings={settings} />;
+  if (!segment) {
+    return deletingId ? <Navigate to="/members" replace /> : <MissingSegment />;
+  }
+
+  return (
+    <SegmentMembersPage
+      key={segment.id}
+      segment={segment}
+      settings={settings}
+      onDeleting={(deleting) => setDeletingId(deleting ? segment.id : null)}
+      onGone={() => setGoneId(segment.id)}
+    />
+  );
 };
 
 export default SegmentMembersRoute;

@@ -1,6 +1,7 @@
 import { Factory } from '@/data-factory';
 
 export interface Segment extends Record<string, unknown> {
+  id?: string;
   name: string;
   filter: string;
 }

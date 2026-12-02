@@ -7,6 +7,8 @@ export class SegmentPage extends MembersListPage {
   readonly resetButton: Locator;
   readonly saveChangesButton: Locator;
   readonly updateDialog: Locator;
+  readonly editSegmentButton: Locator;
+  readonly deleteDialog: Locator;
 
   constructor(page: Page, slug: string) {
     super(page);
@@ -16,6 +18,8 @@ export class SegmentPage extends MembersListPage {
     this.resetButton = page.getByRole('button', { name: 'Reset', exact: true });
     this.saveChangesButton = page.getByRole('button', { name: 'Save changes', exact: true });
     this.updateDialog = page.getByRole('alertdialog');
+    this.editSegmentButton = page.getByRole('button', { name: 'Edit segment' });
+    this.deleteDialog = page.getByRole('alertdialog');
   }
 
   title(name: string): Locator {
@@ -32,5 +36,16 @@ export class SegmentPage extends MembersListPage {
     await this.saveChangesButton.click();
     await this.getMenuItem('Save as new segment').click();
     await this.nameSegment(name);
+  }
+
+  async renameSegment(name: string): Promise<void> {
+    await this.editSegmentButton.click();
+    await this.segmentNameInput.fill(name);
+    await this.page.getByRole('button', { name: 'Save', exact: true }).click();
+  }
+
+  async openDeleteDialog(): Promise<void> {
+    await this.editSegmentButton.click();
+    await this.page.getByRole('button', { name: 'Delete', exact: true }).click();
   }
 }
