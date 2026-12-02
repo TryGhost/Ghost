@@ -12,17 +12,24 @@ import { PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { toast } from 'sonner';
-import { Link, Navigate, useParams, useSearchParams } from '@tryghost/admin-x-framework';
+import {
+  Link,
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from '@tryghost/admin-x-framework';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
-import { ClearFiltersButton } from '@/members/components/members-filters';
 import { BulkMemberItems, ExportMembersItem, MembersMenu } from '@/members/components/members-menu';
 import { useMembersFilterState } from '@/members/hooks/use-members-filter-state';
 import {
   type MembersPageSettings,
   useMembersPageSettings,
 } from '@/members/hooks/use-members-page-settings';
-import { useMemberViewsQuery } from '@/members/hooks/use-member-views';
+import { useCanChangeMemberViews, useMemberViewsQuery } from '@/members/hooks/use-member-views';
+import { ResetSegmentButton, SaveSegmentChanges } from './member-segment-actions';
+import { segmentPath } from './segment-path';
 import { MembersLoading } from '@/members/members';
 import {
   MembersCount,
@@ -81,10 +88,28 @@ function SegmentTitle({ name, count }: { name: string | undefined; count?: React
   return <SegmentTrail name={name}>{count}</SegmentTrail>;
 }
 
+function SegmentFilterActions({ segment }: { segment: Segment }) {
+  const { filters } = useMembersScreen();
+  const canChangeSegments = useCanChangeMemberViews();
+
+  return (
+    <>
+      <ResetSegmentButton segment={segment} />
+      {filters.nql && canChangeSegments && (
+        <SaveSegmentChanges filter={filters.nql} segment={segment} />
+      )}
+    </>
+  );
+}
+
 function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boolean }) {
   const mobileFilters = useMobileFilters();
-  const { list } = useMembersScreen();
-  const filterActions = isDraft && <ClearFiltersButton />;
+  const navigate = useNavigate();
+  const { filters, list } = useMembersScreen();
+  const filterActions = isDraft && <SegmentFilterActions segment={segment} />;
+  const sheetClear = isDraft
+    ? { label: 'Reset', onSelect: () => navigate(segmentPath(segment.slug)) }
+    : undefined;
 
   return (
     <>
@@ -96,7 +121,12 @@ function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boole
           <PageHeader.Actions>
             <PageHeader.ActionGroup className="ml-auto flex-wrap justify-end sm:ml-0 sm:flex-nowrap">
               <MembersSearch />
-              {mobileFilters && <MembersFilterButton>{filterActions}</MembersFilterButton>}
+              {mobileFilters && (
+                <MembersFilterButton sheetClear={sheetClear}>{filterActions}</MembersFilterButton>
+              )}
+              {mobileFilters && isDraft && filters.filters.length === 0 && (
+                <ResetSegmentButton segment={segment} />
+              )}
               {list.total > 0 && (
                 <MembersMenu>
                   <ExportMembersItem />
@@ -107,7 +137,7 @@ function SegmentMembers({ segment, isDraft }: { segment: Segment; isDraft: boole
           </PageHeader.Actions>
         </PageHeader>
         <MembersMobileSearchRow />
-        <MembersFilterBar>{filterActions}</MembersFilterBar>
+        <MembersFilterBar sheetClear={sheetClear}>{filterActions}</MembersFilterBar>
         <MembersSubscriptionsBanner />
       </MembersScreen.Header>
       <MembersScreen.Body>

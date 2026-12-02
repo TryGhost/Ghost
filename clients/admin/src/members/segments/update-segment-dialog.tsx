@@ -1,0 +1,82 @@
+import { useMembersCount } from '@tryghost/admin-x-framework/api/members';
+import { type Segment, useEditSegment } from '@tryghost/admin-x-framework/api/segments';
+import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+} from '@tryghost/shade/components';
+import { Stack, Text } from '@tryghost/shade/primitives';
+import { formatNumber } from '@tryghost/shade/utils';
+import { useState } from 'react';
+import { segmentWriteFailure } from './segment-write-failure';
+
+const count = (members: number | null) => (members === null ? '…' : formatNumber(members));
+
+interface UpdateSegmentDialogProps {
+  segment: Segment;
+  nextFilter: string;
+  onOpenChange: (open: boolean) => void;
+  onUpdated: () => void;
+}
+
+export function UpdateSegmentDialog({
+  segment,
+  nextFilter,
+  onOpenChange,
+  onUpdated,
+}: UpdateSegmentDialogProps) {
+  const [error, setError] = useState('');
+  const { mutateAsync: editSegment, isPending } = useEditSegment();
+  const handleError = useHandleError();
+  const { count: before } = useMembersCount(segment.filter);
+  const { count: after } = useMembersCount(nextFilter);
+
+  const confirm = async () => {
+    try {
+      await editSegment({ id: segment.id, filter: nextFilter });
+      onOpenChange(false);
+      onUpdated();
+    } catch (err) {
+      const failure = segmentWriteFailure(err, 'edit');
+      if (failure.report) {
+        handleError(err, { withToast: false, displayedMessage: failure.message });
+      }
+      setError(failure.message);
+    }
+  };
+
+  return (
+    <AlertDialog open onOpenChange={(next) => !isPending && onOpenChange(next)}>
+      <AlertDialogContent data-testid="update-segment-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Update “{segment.name}”?</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <Stack gap="md">
+              <p>
+                This changes the segment from <strong>{count(before)}</strong> to{' '}
+                <strong>{count(after)}</strong> {after === 1 ? 'member' : 'members'}.
+              </p>
+              {error && (
+                <Text className="text-destructive" role="alert" size="sm">
+                  {error}
+                </Text>
+              )}
+            </Stack>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+          <Button disabled={isPending} onClick={() => void confirm()}>
+            {isPending ? 'Updating…' : 'Update segment'}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

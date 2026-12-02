@@ -62,7 +62,7 @@ function changeCachedSegments(
     : currentData;
 }
 
-/** Every segment, in display order. Older servers have no segments API and answer 404. */
+/** Every segment, in display order. */
 export const useBrowseSegments = createQuery<SegmentsResponseType>({
   dataType,
   path: '/segments/',
@@ -97,11 +97,14 @@ export const useAddSegment = createMutation<SegmentsResponseType, Pick<Segment, 
   },
 );
 
-/** Renames a segment; its filter and position stay as they are. */
-export const useEditSegment = createMutation<SegmentsResponseType, Pick<Segment, 'id' | 'name'>>({
+/** What an edit changes: a segment's name, its filter, or both. Its position stays as it is. */
+export type SegmentEdit = Pick<Segment, 'id'> & Partial<Pick<Segment, 'name' | 'filter'>>;
+
+/** Renames a segment or changes its filter. */
+export const useEditSegment = createMutation<SegmentsResponseType, SegmentEdit>({
   method: 'PUT',
   path: ({ id }) => `/segments/${encodeURIComponent(id)}/`,
-  body: ({ name }) => ({ segments: [{ name }] }),
+  body: ({ name, filter }) => ({ segments: [{ name, filter }] }),
   parseResponse: parseSegmentsResponse,
   invalidateQueries: changedDataTypes,
   updateQueries: {

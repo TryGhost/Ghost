@@ -206,10 +206,11 @@ export function MembersMobileSearchRow() {
 }
 
 interface MembersFilterControlsProps {
+  sheetClear?: React.ComponentProps<typeof MembersFilters>['sheetClear'];
   children?: React.ReactNode;
 }
 
-export function MembersFilterButton({ children }: MembersFilterControlsProps) {
+export function MembersFilterButton({ sheetClear, children }: MembersFilterControlsProps) {
   const { filters, mobileFilterBar, multipleActiveSubscriptions } = useMembersScreen();
 
   return (
@@ -217,6 +218,7 @@ export function MembersFilterButton({ children }: MembersFilterControlsProps) {
       filters={filters.filters}
       mobileBarContainer={mobileFilterBar}
       multipleActiveSubscriptionsCount={multipleActiveSubscriptions.count}
+      sheetClear={sheetClear}
       onFiltersChange={filters.setFilters}
     >
       {children}
@@ -224,7 +226,7 @@ export function MembersFilterButton({ children }: MembersFilterControlsProps) {
   );
 }
 
-export function MembersFilterBar({ children }: MembersFilterControlsProps) {
+export function MembersFilterBar({ sheetClear, children }: MembersFilterControlsProps) {
   const mobileFilters = useMobileFilters();
   const { filters, setMobileFilterBar, multipleActiveSubscriptions } = useMembersScreen();
 
@@ -237,10 +239,16 @@ export function MembersFilterBar({ children }: MembersFilterControlsProps) {
       <MembersFilters
         filters={filters.filters}
         multipleActiveSubscriptionsCount={multipleActiveSubscriptions.count}
+        sheetClear={sheetClear}
         onFiltersChange={filters.setFilters}
       >
         {children}
       </MembersFilters>
+      {filters.filters.length === 0 && React.Children.toArray(children).length > 0 && (
+        <FilterBar.Actions data-testid="members-filter-actions" gap="sm">
+          {children}
+        </FilterBar.Actions>
+      )}
     </FilterBar>
   );
 }

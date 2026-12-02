@@ -87,4 +87,127 @@ test.describe('Ghost Admin - Member segments', () => {
     await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
     await expectListed(segmentPage.memberNames, ['Vera Reader', 'Otto Outsider']);
   });
+
+  test('saves the filters on Members as a segment and opens it', async ({ page }) => {
+    const sidebar = new SidebarPage(page);
+    const membersPage = new MembersListPage(page);
+    const segmentPage = new SegmentPage(page, 'readers');
+    await membersPage.goto();
+
+    await membersPage.applyLabelFilter('VIP');
+    await membersPage.saveAsSegment('Readers');
+
+    await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members/segments/readers');
+    await expect(segmentPage.title('Readers')).toBeVisible();
+    await expect(sidebar.getNavLink('Readers')).toHaveAttribute('aria-current', 'page');
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+  });
+
+  test('tries out a change to a segment, then resets it', async ({ page }) => {
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+    await segmentPage.removeFilter('Label');
+
+    await expectListed(segmentPage.memberNames, ['Vera Reader', 'Otto Outsider']);
+    await expect(segmentPage.title('VIPs')).toBeVisible();
+    await expect.poll(() => segmentPage.getHashRoute().params.filter).toBe('');
+
+    await segmentPage.resetButton.click();
+
+    await expect.poll(() => segmentPage.getHashRoute().params).toEqual({});
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+    await expect(segmentPage.resetButton).toBeHidden();
+  });
+
+  test('leaves the draft once a change to a segment is undone', async ({ page }) => {
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+    await segmentPage.addFilter('Name', 'Vera');
+
+    await expect(segmentPage.resetButton).toBeVisible();
+    await expect(segmentPage.saveChangesButton).toBeVisible();
+    await expect.poll(() => segmentPage.getHashRoute().params.filter).toBeDefined();
+
+    await segmentPage.removeFilter('Name');
+
+    await expect
+      .poll(() => segmentPage.getHashRoute())
+      .toEqual({ path: '/members/segments/vips', params: {} });
+    await expect(segmentPage.resetButton).toBeHidden();
+    await expect(segmentPage.saveChangesButton).toBeHidden();
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+    const ownFilter = new URLSearchParams({ filter: "label:['vip']" }).toString();
+    await segmentPage.goto(`/ghost/#/members/segments/vips?${ownFilter}`);
+
+    await expect
+      .poll(() => segmentPage.getHashRoute())
+      .toEqual({ path: '/members/segments/vips', params: {} });
+    await expect(segmentPage.resetButton).toBeHidden();
+  });
+
+  test("updates a segment's conditions from a draft after confirming", async ({ page }) => {
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+    await segmentPage.removeFilter('Label');
+    await segmentPage.addFilter('Name', 'Otto');
+    await expectListed(segmentPage.memberNames, ['Otto Outsider']);
+    await segmentPage.updateSegment();
+
+    await expect.poll(() => segmentPage.getHashRoute().params).toEqual({});
+    await page.reload();
+    await expectListed(segmentPage.memberNames, ['Otto Outsider']);
+    await expect(segmentPage.getFilterItem('Name').getByRole('textbox')).toHaveValue('Otto');
+  });
+
+  test('saves a draft of a segment as a new segment, keeping the first', async ({ page }) => {
+    const sidebar = new SidebarPage(page);
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+    await segmentPage.addFilter('Name', 'Vera');
+    await segmentPage.saveChangesAsNewSegment('Vera fans');
+
+    await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members/segments/vera-fans');
+    await expect(sidebar.getNavLink('Vera fans')).toHaveAttribute('aria-current', 'page');
+    await expect(sidebar.getNavLink('VIPs')).toBeVisible();
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ labs: { memberSegments: true, admin7Mobile: true } });
+
+    test('offers no Clear for a segment, and Reset for a draft of it', async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 800 });
+      const segmentPage = new SegmentPage(page, 'vips');
+      const filterSheetBar = page.getByRole('button', { name: 'Edit active filters' });
+      await segmentPage.goto();
+      await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+      await expect(filterSheetBar).toBeVisible();
+      await expect(segmentPage.clearFiltersButton).toBeHidden();
+      await expect(segmentPage.resetButton).toBeHidden();
+
+      const draft = new URLSearchParams({ filter: "label:['vip']+name:~'Vera'" }).toString();
+      await segmentPage.goto(`/ghost/#/members/segments/vips?${draft}`);
+      await expect(filterSheetBar).toBeVisible();
+      await expect(segmentPage.clearFiltersButton).toBeHidden();
+      await segmentPage.resetButton.click();
+
+      await expect.poll(() => segmentPage.getHashRoute().params).toEqual({});
+      await expectListed(segmentPage.memberNames, ['Vera Reader']);
+
+      await segmentPage.goto('/ghost/#/members/segments/vips?filter=');
+      await segmentPage.resetButton.click();
+
+      await expect.poll(() => segmentPage.getHashRoute().params).toEqual({});
+      await expectListed(segmentPage.memberNames, ['Vera Reader']);
+    });
+  });
 });
