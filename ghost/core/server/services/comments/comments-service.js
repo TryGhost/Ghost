@@ -1019,7 +1019,7 @@ class CommentsService {
   async bulkUpdateStatus(filter, status) {
     await this.models.Comment.bulkEditWhere({
       data: { status },
-      where: this.byNQL(filter),
+      where: await this.byNQL(filter),
     });
   }
 
