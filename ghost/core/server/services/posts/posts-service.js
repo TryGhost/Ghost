@@ -8,9 +8,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const PostEmailHandler = require('./post-email-handler');
 const { afterCommit } = require('../../lib/after-commit');
 const logging = require('@tryghost/logging');
-const {
-  validateAdminApiBulkFilterTransformer,
-} = require('../../api/endpoints/utils/api-filter-utils');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid visibility filter.',
@@ -143,9 +141,11 @@ class PostsService {
    */
   async #findBulkPostRows(options) {
     const filter = await this.models.Post.resolveFilter({
-      filter: this.#mergeFilters(options.filter, 'status:[published,draft,scheduled,sent]'),
+      filter: refine(
+        options.filter,
+        narrow(f.in('status', ['published', 'draft', 'scheduled', 'sent'])),
+      ),
       transacting: options.transacting,
-      mongoTransformer: validateAdminApiBulkFilterTransformer,
     });
     return await filter.query().select('posts.id');
   }
@@ -351,13 +351,6 @@ class PostsService {
     return { context: options.context, actionContext: { type: options.postType ?? 'post' } };
   }
 
-  #mergeFilters(...filters) {
-    return filters
-      .filter((filter) => filter)
-      .map((f) => `(${f})`)
-      .join('+');
-  }
-
   async bulkEdit(data, options) {
     const {
       PostsBulkAddTagsEvent,
@@ -372,7 +365,7 @@ class PostsService {
       const updateResult = await this.#updatePosts(
         { status: 'draft' },
         {
-          filter: this.#mergeFilters('status:published', options.filter),
+          filter: refine(options.filter, narrow(f.eq('status', 'published'))),
           ...actionOptions,
           actionName: 'unpublished',
         },
@@ -385,7 +378,7 @@ class PostsService {
       const updateResult = await this.#updatePosts(
         { status: 'draft', published_at: null },
         {
-          filter: this.#mergeFilters('status:scheduled', options.filter),
+          filter: refine(options.filter, narrow(f.eq('status', 'scheduled'))),
           ...actionOptions,
           actionName: 'unscheduled',
         },
@@ -485,7 +478,7 @@ class PostsService {
    * @param {object} data
    * @param {string[]} data.tags - Array of tag ids to add to the post
    * @param {object} options
-   * @param {string} options.filter - An NQL Filter
+   * @param {import('../../lib/filters').Condition} options.filter
    * @param {object} options.context
    * @param {object} [options.transacting]
    * @returns {Promise<{successful: number, unsuccessful: number, editIds: string[]}>}

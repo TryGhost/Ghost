@@ -1,10 +1,7 @@
 import errors from '@tryghost/errors';
-import { chainTransformers, rejectStatements } from '@tryghost/mongo-utils';
-import { never } from '../../../lib/filters';
+import { type Condition, WITHHELD_FIELDS, drop, never, refine } from '../../../lib/filters';
 
 const schema = require('../../../data/schema').tables;
-
-type MongoTransformer = (input: unknown) => unknown;
 
 // Never filterable or orderable through the Content API, on any resource or relation.
 const CONTENT_API_RESTRICTED_FIELDS = new Set([
@@ -76,7 +73,7 @@ const CONTENT_API_TAG_RELATIONS = new Set(['tag', 'tags', 'primary_tag']);
 // Columns Ghost deliberately withholds from every Admin API response. `filter` and
 // `order` are both compiled to SQL against the raw table, so a column hidden from
 // output is still usable as an oracle unless it is blocked on the way in.
-const ADMIN_API_RESTRICTED_FIELDS = new Set(['password', 'token', 'gift_link_token', 'secret']);
+const ADMIN_API_RESTRICTED_FIELDS = new Set<string>(WITHHELD_FIELDS);
 
 function getOrderAttributes(tableName: string): string[] {
   return Object.keys(schema[tableName])
@@ -192,33 +189,16 @@ function rejectRestrictedOrderFields(
   return allowedClauses.length ? allowedClauses.join(',') : undefined;
 }
 
-export const rejectContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isContentApiRestrictedKey);
-};
+export const withoutContentApiRestrictedFields = drop(isContentApiRestrictedKey);
+export const withoutAuthorsContentApiRestrictedFields = drop(isAuthorsContentApiRestrictedKey);
+export const withoutTagsContentApiRestrictedFields = drop(isTagsContentApiRestrictedKey);
+export const withoutPostsContentApiRestrictedFields = drop(isPostsContentApiRestrictedKey);
+export const withoutPagesContentApiRestrictedFields = drop(isPagesContentApiRestrictedKey);
+export const withoutNewslettersContentApiRestrictedFields = drop(
+  isNewslettersContentApiRestrictedKey,
+);
 
-export const rejectAuthorsContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isAuthorsContentApiRestrictedKey);
-};
-
-export const rejectTagsContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isTagsContentApiRestrictedKey);
-};
-
-export const rejectPostsContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isPostsContentApiRestrictedKey);
-};
-
-export const rejectPagesContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isPagesContentApiRestrictedKey);
-};
-
-export const rejectNewslettersContentApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isNewslettersContentApiRestrictedKey);
-};
-
-export const rejectAdminApiRestrictedFieldsTransformer = (input: unknown) => {
-  return rejectStatements(input, isAdminApiRestrictedKey);
-};
+const neverWithheld = never(ADMIN_API_RESTRICTED_FIELDS);
 
 /**
  * `@tryghost/bookshelf-order` resolves an order field to the first order
@@ -273,23 +253,13 @@ export function validateAdminApiRestrictedOrderFields(
  * compiles to `WHERE` and `order` to `ORDER BY`, and each is an independent
  * oracle over columns the serializers strip from the response.
  */
-export function restrictAdminApiQueryOptions<T extends Record<string, unknown>>(
-  options: T,
-): T & { mongoTransformer: MongoTransformer } {
-  validateAdminApiRestrictedOrderFields(options.order as string | string[] | undefined);
-
-  return {
-    ...options,
-    mongoTransformer: options.mongoTransformer
-      ? chainTransformers(
-          options.mongoTransformer as MongoTransformer,
-          rejectAdminApiRestrictedFieldsTransformer,
-        )
-      : rejectAdminApiRestrictedFieldsTransformer,
-  };
+export function restrictAdminApiQueryOptions<
+  T extends { filter?: Condition; order?: string | string[] },
+>(options: T): T {
+  validateAdminApiRestrictedOrderFields(options.order);
+  refine(options.filter, neverWithheld);
+  return options;
 }
-
-export const validateAdminApiBulkFilterTransformer = never(ADMIN_API_RESTRICTED_FIELDS);
 
 export function rejectAuthorsRestrictedOrderFields(
   order: string | string[] | undefined,

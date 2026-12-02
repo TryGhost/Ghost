@@ -4,6 +4,7 @@ import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { RequestContext } from '../../lib/actor';
+import type { Condition } from '../../lib/filters';
 import { isForeignKeyViolation, uniqueViolationColumn } from '../../lib/db-errors';
 import { databaseNow, DbDate, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
 import { DbJson } from '../../lib/db-types/json';
@@ -70,11 +71,7 @@ export interface MembersFilter {
   query(): Knex.QueryBuilder;
 }
 
-/**
- * Resolves a members filter's text, in `executor` when that is a transaction. A query builder
- * can't be what a promise resolves to, because awaiting one runs it.
- */
-export type ResolveMembersFilter = (filter: string, executor: Knex) => Promise<MembersFilter>;
+export type ResolveMembersFilter = (filter: Condition, executor: Knex) => Promise<MembersFilter>;
 
 /**
  * A segment as a read of its members read it, and the ids of every member its filter selected,
@@ -524,7 +521,7 @@ export class SegmentsService {
   ): Promise<{ segment: SegmentData; members: MembersFilter }> {
     const segment = await this.read(id, {}, executor);
     const { filter } = decodeOrReject(Segment, segment, segment);
-    return { segment, members: await this.resolveMembersFilter(filter.text, executor) };
+    return { segment, members: await this.resolveMembersFilter(filter.condition, executor) };
   }
 
   /** The segment with `id`, if there is one, with its row locked until `trx` ends. */

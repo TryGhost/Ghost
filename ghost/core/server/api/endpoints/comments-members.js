@@ -1,5 +1,6 @@
 const commentsService = require('../../services/comments').default;
-const { rejectContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { refine } = require('../../lib/filters');
 
 /**
  * Deleted and hidden comments stay in public threads as placeholders while they have
@@ -10,7 +11,7 @@ const { rejectContentApiRestrictedFieldsTransformer } = require('./utils/api-fil
  * @param {import('@tryghost/api-framework').Frame} frame
  */
 function restrictPublicQueryOptions(frame) {
-  frame.options.mongoTransformer = rejectContentApiRestrictedFieldsTransformer;
+  frame.options.filter = refine(frame.options.filter, withoutContentApiRestrictedFields);
 }
 
 const ALLOWED_INCLUDES = [

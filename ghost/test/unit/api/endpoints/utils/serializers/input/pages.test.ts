@@ -5,10 +5,15 @@ import serializers from '../../../../../../../core/server/api/endpoints/utils/se
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
 import { tables } from '../../../../../../../core/server/data/schema';
+import {
+  type Condition,
+  parseCondition,
+  parseFilter,
+} from '../../../../../../../core/server/lib/filters';
 const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: string;
+  filter?: Condition;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -85,7 +90,7 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       });
 
       serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
     });
 
     it('combine status+tag filters', function () {
@@ -93,13 +98,16 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       const frame = testFrame({
         apiType: 'content',
         options: {
-          filter: 'status:published+tag:eins',
+          filter: parseCondition('status:published+tag:eins'),
           context: {},
         },
       });
 
       serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:published+tag:eins)+type:page');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(status:published+tag:eins)+type:page'),
+      );
     });
 
     it('only tag filters', function () {
@@ -107,13 +115,13 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       const frame = testFrame({
         apiType: 'content',
         options: {
-          filter: 'tag:eins',
+          filter: parseCondition('tag:eins'),
           context: {},
         },
       });
 
       serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(tag:eins)+type:page');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('(tag:eins)+type:page'));
     });
 
     it('remove mobiledoc and lexical option from formats', function () {
@@ -210,7 +218,7 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       });
 
       serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
     });
 
     it('content api default (with context)', function () {
@@ -230,7 +238,7 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       });
 
       serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
     });
 
     it('admin api default', function () {
@@ -250,7 +258,10 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       });
 
       serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:page)+status:[draft,published,scheduled]');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(type:page)+status:[draft,published,scheduled]'),
+      );
     });
 
     it('custom status filter', function () {
@@ -258,7 +269,7 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       const frame = testFrame({
         apiType: 'admin',
         options: {
-          filter: 'status:draft',
+          filter: parseCondition('status:draft'),
           context: {
             user: 0,
             api_key: {
@@ -271,7 +282,7 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       });
 
       serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:draft)+type:page');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('(status:draft)+type:page'));
     });
 
     it('remove mobiledoc option from formats', function () {

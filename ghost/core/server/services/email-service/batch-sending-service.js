@@ -2,7 +2,6 @@ const logging = require('@tryghost/logging');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
 const { validateMaxConcurrency } = require('#support/async');
 const { builder: f } = require('../../lib/filters');
@@ -592,7 +591,7 @@ class BatchSendingService {
         );
         // Members who join after the email was created don't receive it
         return this.#models.Member.resolveFilter({
-          filter: allOf(filter, `id:<'${email.id}'`),
+          filter: f.and(filter, f.lt('id', email.id)),
         });
       }),
     );

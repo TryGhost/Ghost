@@ -126,7 +126,7 @@ function expandStatement(
       });
     }
     // A copy for each place that names a segment, so changing one copy can't change another
-    return structuredClone(definition.parsed);
+    return structuredClone(definition.condition.node);
   });
   if (match === 'none') {
     return { $nor: filters };

@@ -1,6 +1,5 @@
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:members');
-const { chainTransformers } = require('@tryghost/mongo-utils');
-const { validateAdminApiBulkFilterTransformer } = require('../../api-filter-utils');
+const { restrictAdminApiQueryOptions } = require('../../api-filter-utils');
 
 function defaultRelations(frame) {
   if (frame.options.withRelated) {
@@ -12,12 +11,6 @@ function defaultRelations(frame) {
   }
 
   frame.options.withRelated = ['labels'];
-}
-
-function validateBulkFilter(frame) {
-  frame.options.mongoTransformer = frame.options.mongoTransformer
-    ? chainTransformers(validateAdminApiBulkFilterTransformer, frame.options.mongoTransformer)
-    : validateAdminApiBulkFilterTransformer;
 }
 
 function liftMetafieldsInclude(frame) {
@@ -110,11 +103,11 @@ module.exports = {
 
   bulkEdit(apiConfig, frame) {
     debug('bulkEdit');
-    validateBulkFilter(frame);
+    restrictAdminApiQueryOptions(frame.options);
   },
 
   bulkDestroy(apiConfig, frame) {
     debug('bulkDestroy');
-    validateBulkFilter(frame);
+    restrictAdminApiQueryOptions(frame.options);
   },
 };

@@ -2,6 +2,8 @@ const _ = require('lodash');
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:pages');
 const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const { getUsedKeys } = require('@tryghost/mongo-utils');
+const { builder: f, narrow, refine } = require('../../../../../lib/filters');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
 const { forceGatingHtmlColumn } = require('./utils/gating');
@@ -113,18 +115,15 @@ function handlePostsMeta(frame) {
  * @TODO: https://github.com/TryGhost/Ghost/issues/10268
  */
 const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:page`;
-  } else {
-    frame.options.filter = 'type:page';
-  }
+  frame.options.filter = refine(frame.options.filter, narrow(f.eq('type', 'page')));
 };
 
 const forceStatusFilter = (frame) => {
+  const statuses = f.in('status', ['draft', 'published', 'scheduled']);
   if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled]`;
+    frame.options.filter = statuses;
+  } else if (!getUsedKeys(frame.options.filter.node).some((key) => key.endsWith('status'))) {
+    frame.options.filter = f.and(frame.options.filter, statuses);
   }
 };
 
