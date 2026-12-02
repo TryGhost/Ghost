@@ -44,15 +44,17 @@ boot and service roots remain the supported path.
 
 ## Verify
 
-Bootstrap is part of the `ghost` package, so the package's checks cover it:
+Bootstrap is part of the `ghost` package, so the package's checks cover it.
+From the repository root, so Nx builds the workspace dependencies first:
 
 ```bash
-cd ghost
-pnpm test:types
-pnpm lint:server
-pnpm exec vitest run test/unit/cli/entrypoints.test.ts test/unit/boot
+pnpm nx run ghost:test:types
+pnpm nx run ghost:lint
+pnpm nx run ghost:test:unit test/unit/cli/entrypoints.test.ts test/unit/boot test/unit/bootstrap
 ```
 
 A change here also changes how Ghost starts. Boot Ghost from source with
-`pnpm dev`, and check the compiled release with `pnpm archive` as the
+`pnpm dev`. Check the compiled release by running `pnpm archive` from the
+repository root, which builds Admin, the server and its dependencies before
+packing; then install the archive with Ghost-CLI's `--archive` option, as the
 [shipping guide](../../docs/contributing/shipping.md) describes.
