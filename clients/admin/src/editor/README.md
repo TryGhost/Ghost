@@ -290,23 +290,31 @@ answers. An editor that opens with polling off has no lease either.
 - A tab that loses the lease saves its draft at once, then locks. Unsaved edits
   to a published post are never saved for the writer, so they stay in that
   tab: its card says the unsaved changes are still here and offers Copy
-  content.
+  content. An outdated tab that took the lease over and then loses it saves
+  nothing, since its save could only collide, and keeps the outdated notice.
 - A tab that becomes free to edit with unsaved work is not read over. It asks
   the server whether a later version was saved. If none was, it opens as it
   is. If one was, its next save would collide, so it stays read-only and a
   notice above the header says so, with Reload and Copy content. Reload asks
   first, then discards the unsaved work and reads the latest copy. When a save
   from this tab has already collided, the collision banner is shown alone,
-  since it offers the same two ways out. While the tab shows the outdated
-  notice it gives the lease up, so others are not kept waiting on it, unless
-  the writer took the lease over to get there.
+  since it offers the same two ways out.
+- An outdated tab stays outdated until the writer reloads it, whoever holds
+  the lease meanwhile. It gives the lease up and only watches, so others are
+  not kept waiting on it, unless the writer took the lease over to get there.
+  Such a tab keeps the lease, through polls that fail, until someone else
+  holds it.
+  Another tab taking the free lease is not a race this tab lost: nothing it
+  typed is put back, and it saves nothing. Until the reload the tab shows only
+  the outdated notice, with no editing avatar or takeover card, and whoever
+  holds the lease meanwhile appears among the viewers.
 - While a tab that becomes free to edit catches up, it is locked and dimmed.
   Each read or question is given up after five seconds, which opens the tab
   on the copy it has: a tab that then takes the lease asks again, as any claim
-  does, and otherwise the collision check judges its next save. An answer
-  that arrives while a save from this tab is still out finds no later
-  version, since that save may be the later version and its own answer says
-  whether it collided.
+  does, and otherwise the collision check judges its next save. A tab already
+  known to be outdated stays so. An answer that arrives while a save from
+  this tab is still out finds no later version, since that save may be the
+  later version and its own answer says whether it collided.
 - Closing or reloading the tab gives the lease up at once. A tab that dies
   without telling the server keeps the lease until the server's lease window
   runs out; Edit here or Take over does not wait for that.
@@ -317,8 +325,9 @@ answers. An editor that opens with polling off has no lease either.
   or, with unsaved work on an older one, shows the outdated notice. While there
   is no lease, others may save unseen, so the tab catches up again once the
   lease comes back. A tab with unsaved work from that spell that finds someone
-  else holding the returned lease has lost it: it saves its draft at once and
-  locks.
+  else holding the returned lease locks and keeps that work, with Copy
+  content; it saves nothing, since the holder claimed a free lease and reads
+  no later copy.
 
 A locked tab shows the document read-only at 75% opacity, with the title and
 body headings further dimmed to 60% opacity. It can be read, scrolled, selected

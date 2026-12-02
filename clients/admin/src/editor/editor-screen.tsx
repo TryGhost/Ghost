@@ -21,7 +21,7 @@ import {
   LeaseTakeoverConfirm,
 } from './lease/lease-notice';
 import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
-import { useEditLease } from './lease/use-edit-lease';
+import { releaseOutdated, useEditLease } from './lease/use-edit-lease';
 import { contentToText } from './session/content-text';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
@@ -218,12 +218,12 @@ function EditorContent({
     ? { id: session.persistedId, type: postType }
     : undefined;
   // An outdated tab keeps nobody waiting, unless the writer took the lease over to get here.
-  const [releasing, setReleasing] = useState(false);
+  const [releasing, setReleasing] = useState<boolean | null>(null);
   // Opening a post does not take it from anyone; the first unsaved edit does.
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
     lease: leaseEnabled,
     wantsLease: session.isDirty(),
-    releaseLease: releasing,
+    releaseLease: releasing === true,
     observer: leaseEnabled ? leaseTelemetry : undefined,
   });
   const showPresence = useFeatureFlag('editorPresence');
@@ -254,11 +254,11 @@ function EditorContent({
     dirty: session.isDirty(),
     others: presence.active.length,
   });
-  const tookOver =
-    typeof presence.lease === 'object' &&
-    presence.lease?.mine === true &&
-    presence.lease.takenAt !== undefined;
-  const release = editLease.locked && editLease.reason === 'outdated' && !tookOver;
+  const release = releaseOutdated(
+    releasing,
+    editLease.locked && editLease.reason === 'outdated',
+    presence.lease,
+  );
   if (release !== releasing) {
     setReleasing(release);
   }
