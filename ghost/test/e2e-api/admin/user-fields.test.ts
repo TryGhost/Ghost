@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import _ from 'lodash';
+import { readSchema } from '../../../core/server/auth/policy/read-rules';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
@@ -11,9 +13,25 @@ type Agent = {
   loginAsOwner(): Promise<void>;
 };
 
+const staffUser = readSchema({ surface: 'admin', scopes: 'unlimited' }, 'user');
+
 async function fetchUser(agent: Agent, id: string, query = '') {
   const { body } = await agent.get(`users/${id}/${query}`).expectStatus(200);
   return body.users[0];
+}
+
+/** Asserts that a user has the staff shape of the read rule, without the fields no reader gets. */
+function assertStaffUser(user: object) {
+  for (const field of ['password', 'visibility', 'locale']) {
+    assert.equal(Object.hasOwn(user, field), false, field);
+  }
+  staffUser.parse(user);
+}
+
+function assertSameUser(actual: object, expected: object) {
+  assertStaffUser(actual);
+  assertStaffUser(expected);
+  assert.deepEqual(actual, expected);
 }
 
 describe('User fields in Admin API responses', function () {
@@ -31,8 +49,8 @@ describe('User fields in Admin API responses', function () {
         const { body } = await agent.get(`${resource}/?include=authors&limit=1`).expectStatus(200);
         const [record] = body[resource];
 
-        assert.deepEqual(record.authors[0], await fetchUser(agent, record.authors[0].id));
-        assert.deepEqual(record.primary_author, await fetchUser(agent, record.primary_author.id));
+        assertSameUser(record.authors[0], await fetchUser(agent, record.authors[0].id));
+        assertSameUser(record.primary_author, await fetchUser(agent, record.primary_author.id));
       });
 
       it(`returns ${resource} authors with their roles as the users endpoint returns them`, async function () {
@@ -42,7 +60,7 @@ describe('User fields in Admin API responses', function () {
         const [author] = body[resource][0].authors;
 
         assert.equal(typeof author.roles[0].name, 'string');
-        assert.deepEqual(author, await fetchUser(agent, author.id, '?include=roles'));
+        assertSameUser(author, await fetchUser(agent, author.id, '?include=roles'));
       });
 
       it(`returns a revision author of ${resource} as the users endpoint returns that user`, async function () {
@@ -66,7 +84,28 @@ describe('User fields in Admin API responses', function () {
 
         assert(revisions.length > 0);
         for (const revision of revisions) {
-          assert.deepEqual(revision.author, user);
+          assertSameUser(revision.author, user);
+        }
+      });
+    }
+  });
+
+  describe('on the users endpoint', function () {
+    let agent: Agent;
+
+    beforeAll(async function () {
+      agent = await agentProvider.getAdminAPIAgent();
+      await fixtureManager.init('users');
+      await agent.loginAsOwner();
+    });
+
+    for (const query of ['', '?include=count.posts,permissions,roles,roles.permissions']) {
+      it(`returns users in the staff shape of the read rule${query && ` with ${query}`}`, async function () {
+        const { body } = await agent.get(`users/${query}`).expectStatus(200);
+
+        assert(body.users.length > 1);
+        for (const user of body.users) {
+          assertStaffUser(user);
         }
       });
     }
@@ -92,13 +131,16 @@ describe('User fields in Admin API responses', function () {
         .body({ setup: [{ ...owner, blogTitle: 'A blog' }] })
         .expectStatus(201);
       await agent.loginAs(owner.email, owner.password);
-      // Signing in sets last_seen
-      const { last_seen: lastSeen, ...newOwner } = body.users[0];
-      const { last_seen: lastSeenOnSignIn, ...user } = await fetchUser(agent, 'me');
+      const newOwner = body.users[0];
+      const user = await fetchUser(agent, 'me');
+      // Signing in sets last_seen, which changes updated_at
+      const signedIn = ['last_seen', 'updated_at'];
 
-      assert.equal(lastSeen, null);
-      assert.equal(typeof lastSeenOnSignIn, 'string');
-      assert.deepEqual(newOwner, user);
+      assertStaffUser(newOwner);
+      assertStaffUser(user);
+      assert.equal(newOwner.last_seen, null);
+      assert.equal(typeof user.last_seen, 'string');
+      assert.deepEqual(_.omit(newOwner, signedIn), _.omit(user, signedIn));
     });
 
     it('returns the updated owner as the users endpoint returns that user', async function () {
@@ -107,7 +149,7 @@ describe('User fields in Admin API responses', function () {
         .body({ setup: [owner] })
         .expectStatus(200);
 
-      assert.deepEqual(body.users[0], await fetchUser(agent, 'me'));
+      assertSameUser(body.users[0], await fetchUser(agent, 'me'));
     });
   });
 });

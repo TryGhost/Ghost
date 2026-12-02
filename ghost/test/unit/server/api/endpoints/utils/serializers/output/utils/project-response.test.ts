@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { projectResponse } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/project-response';
 
-const staff = { contentApi: false };
-const content = { contentApi: true };
+const staff = { surface: 'admin', scopes: 'unlimited' } as const;
+const content = { surface: 'content' } as const;
 
 const user = () => ({
   id: 'user-1',
@@ -16,13 +16,13 @@ const user = () => ({
 });
 
 describe('Unit: endpoints/utils/serializers/output/utils/project-response', function () {
-  it('gives staff every field of each user at the root except the hidden ones', function () {
+  it('gives staff the fields of each user at the root that their groups hold', function () {
     const response = { users: [user(), user()], meta: { pagination: { page: 1 } } };
 
     projectResponse(response, staff);
 
     for (const projected of response.users) {
-      assert.deepEqual(Object.keys(projected), ['id', 'name', 'email', 'a_new_column', 'roles']);
+      assert.deepEqual(Object.keys(projected), ['id', 'name', 'email', 'roles']);
     }
     assert.deepEqual(response.meta, { pagination: { page: 1 } });
   });

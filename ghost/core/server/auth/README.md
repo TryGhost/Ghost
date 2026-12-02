@@ -75,23 +75,31 @@ scope but a permission of their own, `stat:browse`, as they are about the site
 rather than its posts.
 
 The policy also answers which fields of a resource a caller may read.
-`policy/read-rules.ts` holds a read rule for each resource type, with literal
-field names: a `hidden` list of fields hidden from every caller, and an
-allowlist for each restricted caller, which is only the Content API so far.
-Staff read every field except the hidden ones. A new `users` column therefore
-reaches staff as soon as it exists, and reaches a restricted caller only once
-it is on that caller's list. Only users have a rule so far.
+`policy/read-rules.ts` holds a read rule for each resource type: the type's
+response, written as groups of fields. A group is a zod object holding the
+fields that share an audience, each with its type, and a gate saying who reads
+it: whether the Content API returns it, and on the Admin API either anyone who
+reached the resource or only a caller whose scopes hold a named key. Every
+reader, staff included, reads only the fields of the groups it passes, so any
+field not in a group reaches no one. A user's `password`, `visibility` and
+`locale` are in no group. To return a new field, add it with its type to the
+group whose audience should see it. Only users have a rule so far, with a
+`profile` group for everyone and an `account` group for the Admin API.
+`readSchema` composes the groups a reader passes into one strict schema, which
+tests parse real responses against.
 
 The API's output stage applies the rules in `project-response.ts`, which finds
 resources by following the maps in `api/endpoints/utils/resource-types.ts` down
 from the response's root. The maps name each type from `ResourceType` in
 `read-rules.ts`, so a misspelt type fails to compile. The projection filters
 only what it finds: a resource type without a rule, or a root key or relation
-missing from the maps, is returned as its serialiser left it. Users still reach
+missing from the maps, is returned as its serialiser left it. On the Admin API
+the reader carries the principal's scopes from `capabilities`. Users still reach
 responses unfiltered in the member activity feed
 (`events[].data.userAttribution`) and the database export. A user's `roles`,
-`permissions` and `count` are kept or removed as whole fields, so what they
-hold isn't filtered until those types have rules and relation entries.
+`permissions` and `count` are fields of its groups, typed in place, and kept or
+removed whole, so what they hold isn't filtered until those types have rules
+and relation entries.
 
 An app can call only the Admin API routes in `APP_ROUTES`, in the app
 contracts, and only with the scope each route is listed under. `gateAppRequests`
