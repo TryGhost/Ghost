@@ -86,6 +86,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
   '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
   '^ghost/core/shared/one-at-a-time\\.ts$', // Wraps a caller's function so calls do not overlap.
+  '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
   '^ghost/core/server/adapters/scheduling/get-scheduler-idempotency-key\\.ts$', // Derives a scheduler job's idempotency key from the values the caller passes.
