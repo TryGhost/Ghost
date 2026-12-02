@@ -5,6 +5,7 @@ const tpl = require('@tryghost/tpl');
 const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
 const { validateMaxConcurrency } = require('#support/async');
+const { builder: f } = require('../../lib/filters');
 const {
   RECIPIENT_VERIFICATION_CODE,
   recipientVerificationError,
@@ -1745,7 +1746,7 @@ class BatchSendingService {
    */
   async getBatchMembers(batchId, expectedCount) {
     const models = await this.#models.EmailRecipient.findAll({
-      filter: `batch_id:'${batchId}'`,
+      filter: f.eq('batch_id', batchId),
       withRelated: ['member', 'member.stripeSubscriptions', 'member.products'],
     });
 
