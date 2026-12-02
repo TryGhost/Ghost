@@ -178,7 +178,6 @@ jobs:
               - '.github/workflows/ci.yml'
             package-standards:
               - 'packages/**'
-              - 'contracts/**'
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'tools/scripts/ci/check-internal-packages.ts'
