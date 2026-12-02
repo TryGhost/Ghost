@@ -29,6 +29,10 @@ Start with:
   exits.
 - Use `pnpm check` as the default full validation command. Browser E2E tests
   run separately; follow the testing guide.
+- In an Amp orb, or on any 8 GB machine running Ghost, never run `pnpm check`:
+  it runs out of memory. Run the
+  [affected-project check](docs/contributing/testing.md#check-on-an-8-gb-machine-running-ghost)
+  instead.
 - Run type checks and focused tests through Nx, such as
   `pnpm nx run ghost:test:types`, so workspace packages' `build/` is current.
   See [Run focused tests](docs/contributing/testing.md#run-focused-tests).

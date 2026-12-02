@@ -19,6 +19,9 @@ runs every workspace's `test:unit` and `test:types` targets.
 `pnpm check` does not run app acceptance suites or the Playwright browser
 end-to-end suite. Run them separately when your change affects that area.
 
+On an 8 GB machine that is also running Ghost, such as an Amp orb, run the
+[affected-project check](#check-on-an-8-gb-machine-running-ghost) instead.
+
 ## Choose a Test Suite
 
 Put tests as close as possible to the code and behavior under test:
@@ -220,6 +223,26 @@ once. Each suite scales its workers to that share by what its workers cost, so
 the suites split the machine instead of each taking all of it.
 `TEST_WORKERS_COUNT` sets an exact worker count instead.
 
+### Check on an 8 GB Machine Running Ghost
+
+On a machine with about 8 GB of memory and no swap that is also running
+`pnpm dev`, such as an Amp orb, `pnpm check` runs out of memory and is killed.
+The idle development stack uses about 2.4 GB, and `pnpm test` runs four Nx
+tasks at once that need about 6.5 GB more; Admin's ESLint run alone needs about
+2.9 GB and its unit suite about 2.5 GB.
+
+There, check only the projects your branch affects, one task at a time, and
+leave the full `pnpm check` to CI:
+
+```bash
+pnpm format:check && pnpm lint:oxlint
+pnpm nx affected -t lint test:unit test:types --base=origin/main --parallel=1
+```
+
+With the development stack running, this check on an Admin change peaked at
+about 6.7 GB of 8 GB. Under that load a slow test can exceed its timeout; rerun
+a failing file on its own before treating the failure as real.
+
 ## Run Browser E2E Tests
 
 The browser suite needs its test infrastructure running. For the normal
@@ -298,7 +321,9 @@ helpers and conventions they use.
 
 ## Before Opening a Pull Request
 
-Run `pnpm check` to ensure everything works. Also run the relevant browser E2E
+Run `pnpm check` to ensure everything works, or the
+[affected-project check](#check-on-an-8-gb-machine-running-ghost) on an 8 GB
+machine running Ghost. Also run the relevant browser E2E
 or app acceptance suite when your change affects those areas.
 
 If a full suite is impractical locally, run the most relevant focused tests and
