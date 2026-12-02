@@ -770,7 +770,11 @@ module.exports = class MemberRepository {
   async getSubscribeOnSignupNewsletters(browseOptions) {
     // By default subscribe to all active auto opt-in newsletters with members visibility
     //TODO: Will mostly need to be updated later for paid-only newsletters
-    browseOptions.filter = 'status:active+subscribe_on_signup:true+visibility:members';
+    browseOptions.filter = f.and(
+      f.eq('status', 'active'),
+      f.eq('subscribe_on_signup', true),
+      f.eq('visibility', 'members'),
+    );
     const newsletters = await this._newslettersService.getAll(browseOptions);
     return newsletters || [];
   }

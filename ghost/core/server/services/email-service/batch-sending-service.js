@@ -494,7 +494,7 @@ class BatchSendingService {
 
     // findAll returns a bookshelf collection, we want to return a plain array to align with the createBatches method
     const batches = await this.#models.EmailBatch.findAll({
-      filter: "email_id:'" + email.id + "'",
+      filter: f.eq('email_id', email.id),
     });
     return batches.models;
   }

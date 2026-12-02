@@ -873,7 +873,7 @@ Post = ghostBookshelf.Model.extend(
         ops.push(async () => {
           const newsletter = await Newsletter.findOne(
             { slug: options.newsletter },
-            { transacting: options.transacting, filter: 'status:active' },
+            { transacting: options.transacting, filter: f.eq('status', 'active') },
           );
           if (!newsletter) {
             throw new BadRequestError({
