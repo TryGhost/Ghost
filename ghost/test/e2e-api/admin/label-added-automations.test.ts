@@ -266,10 +266,13 @@ describe('Label-added automation enrollment', function () {
   });
 
   it('starts one run for newly labeled members and skips members who already have the label', async function () {
-    const existing = await addMember('automation-label-existing@example.com', [
-      { name: 'Bulk event label' },
-    ]);
     const automation = await createAutomation('Bulk event label');
+    const existing = await addMember('automation-label-existing@example.com');
+    await knex('members_labels').insert({
+      id: ObjectId().toHexString(),
+      member_id: existing.id,
+      label_id: automation.id,
+    });
     const added = await addMember('automation-label-new@example.com');
 
     await bulk([existing.id, added.id], automation);

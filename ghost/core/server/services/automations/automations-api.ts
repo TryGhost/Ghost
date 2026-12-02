@@ -125,6 +125,8 @@ export const getMemberEnrollments = automationsApi2.getMemberEnrollments.bind(au
 
 export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations.bind(automationsApi2);
 
+export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
+
 export async function read(automationId: string) {
   const automation = await repository.getById(automationId);
 
