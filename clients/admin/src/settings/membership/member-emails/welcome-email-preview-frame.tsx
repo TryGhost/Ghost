@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FieldError, LoadingIndicator } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 import type { WelcomeEmailPreviewFrameState } from './use-welcome-email-preview';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import IsolatedWelcomeEmailPreviewFrame from './isolated-welcome-email-preview-frame';
 
 interface WelcomeEmailPreviewFrameProps {
   previewState: WelcomeEmailPreviewFrameState;
 }
 
-const WelcomeEmailPreviewFrame: React.FC<WelcomeEmailPreviewFrameProps> = ({ previewState }) => {
+const LegacyWelcomeEmailPreviewFrame: React.FC<WelcomeEmailPreviewFrameProps> = ({
+  previewState,
+}) => {
   const [previewHeight, setPreviewHeight] = useState<number | null>(null);
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const isPreviewReadyRef = useRef(false);
@@ -160,5 +164,16 @@ const WelcomeEmailPreviewFrame: React.FC<WelcomeEmailPreviewFrameProps> = ({ pre
     </div>
   );
 };
+
+/**
+ * With the `isolatedPreviews` flag, the preview renders email HTML in an opaque frame that runs
+ * none of its script. The implementation above is the one it replaces, until the flag is removed.
+ */
+const WelcomeEmailPreviewFrame: React.FC<WelcomeEmailPreviewFrameProps> = (props) =>
+  useFeatureFlag('isolatedPreviews') ? (
+    <IsolatedWelcomeEmailPreviewFrame {...props} />
+  ) : (
+    <LegacyWelcomeEmailPreviewFrame {...props} />
+  );
 
 export default WelcomeEmailPreviewFrame;

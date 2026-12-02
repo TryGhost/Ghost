@@ -5,6 +5,7 @@ import {
   configResponse,
   currentRoute,
   fakeAdminEndpoint,
+  fakeFrameOrigin,
   fakeAutomatedEmails,
   fakeNewsletters,
   fakeSettingsScreens,
@@ -187,7 +188,89 @@ function pasteText(content: string) {
   );
 }
 
+// The height an email's document lays out to in a frame of `width`, as the preview's own frame
+// reports it: without scrollbars.
+async function measureDocumentHeight(html: string, width: number): Promise<number> {
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = `position: absolute; visibility: hidden; width: ${width}px; height: 600px; border: 0`;
+  iframe.srcdoc = html.replace('<html>', '<html style="overflow-y: hidden">');
+  document.body.append(iframe);
+  onTestFinished(() => iframe.remove());
+  await new Promise((resolve) => {
+    iframe.addEventListener('load', resolve, { once: true });
+  });
+  const doc = iframe.contentDocument!;
+  return Math.max(
+    doc.documentElement.scrollHeight,
+    doc.body.scrollHeight,
+    doc.documentElement.offsetHeight,
+    doc.body.offsetHeight,
+  );
+}
+
 describe('Member welcome emails', () => {
+  describe('with isolated previews', () => {
+    const isolatedPreviews = { labs: { isolatedPreviews: true } };
+    const longEmail = `<!doctype html><html><body>${'<p>Long preview paragraph.</p>'.repeat(80)}</body></html>`;
+
+    it("renders the preview in a sandboxed frame, sized to the email's height", async () => {
+      await openWelcomeEmailModal([freeWelcomeEmail], isolatedPreviews);
+      fakeAdminEndpoint(
+        'POST',
+        `/automated_emails/${freeWelcomeEmail.id}/preview/`,
+        previewResponse('Long preview', longEmail),
+      );
+
+      await settingsScreen.welcomeEmailModePreview().click();
+      const previewFrame = settingsScreen.welcomeEmailPreviewIframe();
+      await expect.element(previewFrame).toBeVisible();
+      await expect(settingsScreen.welcomeEmailPreviewLoading()).toHaveCount(0);
+
+      // Admin can't read into it
+      const iframe = previewFrame.element() as HTMLIFrameElement;
+      expect(iframe.contentDocument).toBeNull();
+
+      // Measured independently, the same email in a frame that isn't opaque
+      const documentHeight = await measureDocumentHeight(longEmail, iframe.clientWidth);
+      expect(documentHeight).toBeGreaterThan(600);
+      await expect.poll(() => iframe.clientHeight).toBe(documentHeight);
+    });
+
+    it("runs none of the email's scripts, and stays on the email when it asks to refresh", async () => {
+      const ran: string[] = [];
+      const listener = (event: MessageEvent<{ ran?: string } | null>) => {
+        if (event.data?.ran) {
+          ran.push(event.data.ran);
+        }
+      };
+      window.addEventListener('message', listener);
+      onTestFinished(() => window.removeEventListener('message', listener));
+      await fakeFrameOrigin('https://elsewhere.example', '<!doctype html><p>Elsewhere</p>');
+      const badEmail = `<meta http-equiv="refresh" content="0;url=https://elsewhere.example/"><script>parent.postMessage({ran: 'email'}, '*')</script><p>Hello</p>`;
+      await openWelcomeEmailModal([freeWelcomeEmail], isolatedPreviews);
+      fakeAdminEndpoint(
+        'POST',
+        `/automated_emails/${freeWelcomeEmail.id}/preview/`,
+        previewResponse('Preview', badEmail),
+      );
+
+      await settingsScreen.welcomeEmailModePreview().click();
+      await expect.element(settingsScreen.welcomeEmailPreviewIframe()).toBeVisible();
+      // The measuring copy holds the same document as the frame people see, where the test can
+      // read it. A refresh would have taken it to the other page by now.
+      const twin = () =>
+        document.querySelector<HTMLIFrameElement>(
+          '[data-testid="welcome-email-preview-iframe-measure"]',
+        )?.contentDocument;
+      await new Promise((resolve) => {
+        setTimeout(resolve, 1500);
+      });
+      expect(twin()?.URL).toBe('about:srcdoc');
+      expect(twin()?.body.textContent).toContain('Hello');
+      expect(ran).toEqual([]);
+    });
+  });
+
   it('can pick a callout emoji in the welcome email modal', async () => {
     const modal = await openWelcomeEmailModal();
     await chooseSlashMenuItem(modal, 'callout', 'Callout');
@@ -315,7 +398,7 @@ describe('Member welcome emails', () => {
     expect(previewApi.requests).toHaveLength(2);
   });
 
-  it('sizes a long preview iframe to its document height', async () => {
+  it('sizes a long preview iframe to its document height with no flags', async () => {
     await openWelcomeEmailModal();
     fakeAdminEndpoint(
       'POST',
