@@ -1,17 +1,13 @@
+import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import segments from '../../../../services/segments';
-import { NameTakenError, SlugRejectedError } from '../../../../services/segments/errors';
+import { NameTakenError } from '../../../../services/segments/errors';
 import {
   FILTER_NAMES_SEGMENT,
   FILTER_UNPARSEABLE,
   MAX_NAME_LENGTH,
-  normalizeName,
-  ruleCode,
   type SegmentData,
-  SegmentFilter,
-  SegmentName,
-  SegmentSlug,
 } from '../../../../services/segments/models';
 import {
   type ExportedSegment,
@@ -76,6 +72,21 @@ function numbered(name: string, number: number): string {
   return [...name.trim()].slice(0, MAX_NAME_LENGTH - suffix.length).join('') + suffix;
 }
 
+const MAX_TRIES = 100;
+
+function rejection(err: unknown): string {
+  if (!(err instanceof errors.ValidationError)) {
+    throw err;
+  }
+  if (err.code === FILTER_UNPARSEABLE.code) {
+    return 'Segment was not imported because its filter is not valid NQL.';
+  }
+  if (err.code === FILTER_NAMES_SEGMENT.code) {
+    return 'Segment was not imported because its filter names another segment.';
+  }
+  return 'Segment was not imported because its name or filter is invalid.';
+}
+
 interface ImportProblem {
   message: string;
   help: string;
@@ -111,14 +122,11 @@ export class SegmentsImporter {
   /**
    * Adds each segment in the file, in the file's order and in the import's transaction.
    *
-   * A segment the site already has is not added again, so a file can be imported twice: the
-   * site has it when a segment has its filter under its name, or under its name with a number,
-   * which is how an import stores a segment whose name was taken. A segment that can't be one,
-   * such as one with an empty name or a filter that isn't valid NQL, is left out and reported as
-   * a problem, and the import goes on. A segment whose name is taken by a segment
-   * with another filter is added with a number, such as "VIP (2)", because nobody can be asked
-   * for another name during an import. Every segment whose own name is free keeps it, so a
-   * segment only gets a number when the site, or an earlier segment in the file, has its name.
+   * A segment that can't be one, such as one with an empty name or a filter that isn't valid NQL,
+   * is left out and reported as a problem, and the import goes on. A segment whose name is taken
+   * is added with a number, such as "VIP (2)", because nobody can be asked for another name
+   * during an import. Every segment whose own name is free keeps it, so a segment only gets a
+   * number when the site, or an earlier segment in the file, has its name.
    *
    * A segment keeps the slug it had on the site it was exported from when the segments service
    * accepts it, and gets one the service mints from its name when the site has that slug or a
@@ -127,139 +135,56 @@ export class SegmentsImporter {
    * and that later segment then gets a minted slug too.
    */
   async doImport({ transacting }: { transacting: Knex.Transaction }): Promise<void> {
-    if (this.toImport.length === 0) {
-      return;
-    }
-    const { service } = segments;
-    const stored = await service.browse({}, transacting);
-    const taken = new Set(stored.map(({ name }) => normalizeName(name)));
-
-    // The names the site's segments have, by filter, and then those of the file's segments too.
-    const namesOf = new Map<string, Set<string>>();
-    const hold = (name: string, filter: string) =>
-      namesOf.set(filter, (namesOf.get(filter) ?? new Set()).add(normalizeName(name)));
-    for (const { name, filter } of stored) {
-      hold(name, filter);
-    }
-    // No name is given a higher number than this, as there are no more segments to clash with.
-    const highestNumber = stored.length + this.toImport.length + 1;
-    /**
-     * Whether a segment has `filter` under `name`, or under `name` with a number, which is how
-     * an earlier import or the migration stored a segment whose name was taken.
-     */
-    const isHeld = (name: string, filter: string): boolean => {
-      const names = namesOf.get(filter);
-      if (!names) {
-        return false;
-      }
-      for (let number = 1; number <= highestNumber; number += 1) {
-        if (names.has(normalizeName(numbered(name, number)))) {
-          return true;
-        }
-      }
-      return false;
-    };
-
-    const wanted: { segment: ExportedSegment; filter: string; number?: number }[] = [];
+    const ownNames = new Set(this.toImport.map(({ name }) => numbered(name, 1).toLowerCase()));
     for (const segment of this.toImport) {
-      const filter = SegmentFilter.safeParse(segment.filter);
-      const rejection = filter.success ? undefined : ruleCode(filter.error.issues[0]);
-      if (
-        (!filter.success && rejection === undefined) ||
-        !SegmentName.safeParse(numbered(segment.name, 1)).success
-      ) {
-        this.skipped(segment, 'Segment was not imported because its name or filter is invalid.');
-      } else if (rejection === FILTER_NAMES_SEGMENT.code) {
-        // A segment's filter can't name another segment, and the segment ids in an import don't
-        // match the site's segments anyway
-        this.skipped(segment, 'Segment was not imported because its filter names another segment.');
-      } else if (isHeld(segment.name, segment.filter)) {
-        this.skipped(segment, 'Segment was not imported because the site already has it.');
-      } else if (rejection === FILTER_UNPARSEABLE.code) {
-        // After `isHeld`, as a stored segment can have a filter that isn't valid NQL. Before
-        // names are numbered, as the service would reject it, so a segment that is left out
-        // takes no name from one that is added.
-        this.skipped(segment, 'Segment was not imported because its filter is not valid NQL.');
-      } else {
-        hold(numbered(segment.name, 1), segment.filter);
-        wanted.push({ segment, filter: segment.filter });
-      }
-    }
-
-    /** The first number from `from` that gives `name` a name nothing has taken, which it takes. */
-    const take = (name: string, from: number): number => {
-      let number = from;
-      while (taken.has(normalizeName(numbered(name, number)))) {
-        number += 1;
-      }
-      taken.add(normalizeName(numbered(name, number)));
-      return number;
-    };
-    for (const entry of wanted) {
-      if (!taken.has(normalizeName(numbered(entry.segment.name, 1)))) {
-        entry.number = take(entry.segment.name, 1);
-      }
-    }
-    for (const entry of wanted) {
-      entry.number ??= take(entry.segment.name, 2);
-    }
-
-    // Each rejected name leads to one `take` counts as free, and the database can only count
-    // it as taken by a segment that is stored, so one more try than there are segments is enough.
-    const tries = stored.length + wanted.length + 1;
-    for (const { segment, filter, number } of wanted) {
-      await this.add(segment, filter, { number: number ?? 1, tries, take }, transacting);
+      await this.add(segment, ownNames, transacting);
     }
   }
 
-  /**
-   * Adds `segment` under its name with `names.number`. The database decides whether the name is
-   * taken, and can count a name as another segment's where `take`'s comparison doesn't, as
-   * MySQL's default collation does for "Cafe" and "Café". The segment is then tried
-   * with the next free number, up to `names.tries` times. A rejected add has written nothing, so
-   * the import goes on.
-   */
   private async add(
     segment: ExportedSegment,
-    filter: string,
-    names: { number: number; tries: number; take: (name: string, from: number) => number },
+    ownNames: ReadonlySet<string>,
     transacting: Knex.Transaction,
   ): Promise<void> {
-    let { number } = names;
-    const slug = SegmentSlug.safeParse(segment.slug).data;
-    for (let tried = 0; tried < names.tries; tried += 1) {
-      const name = SegmentName.parse(numbered(segment.name, number));
+    let number = 1;
+    for (let tried = 0; tried < MAX_TRIES; tried += 1) {
       try {
-        const added = await this.addUnder(name, filter, slug, transacting);
+        const added = await this.addUnder(
+          numbered(segment.name, number),
+          segment.filter,
+          segment.slug,
+          transacting,
+        );
         this.importedData.push(added);
         this.importedDataToReturn.push(added);
         return;
       } catch (err) {
         if (!(err instanceof NameTakenError)) {
-          throw err;
+          return this.skipped(segment, rejection(err));
         }
-        number = names.take(segment.name, number + 1);
       }
+      do {
+        number += 1;
+      } while (ownNames.has(numbered(segment.name, number).toLowerCase()));
     }
     this.skipped(segment, 'Segment was not imported because no name was free for it.');
   }
 
   /**
-   * Adds a segment under `name`, with `slug`, the slug it had in the file when that is in a
-   * slug's format. When the service rejects that slug, because the site has it or a filter can't
-   * name a segment by it, the segment is added again without one, for the service to mint.
+   * Adds a segment under `name`, with `slug`. When the service rejects that slug, the segment is
+   * added again without one, for the service to mint.
    */
   private async addUnder(
-    name: SegmentName,
+    name: string,
     filter: string,
-    slug: SegmentSlug | undefined,
+    slug: string | undefined,
     transacting: Knex.Transaction,
   ): Promise<SegmentData> {
     if (slug !== undefined) {
       try {
         return await segments.service.add({ actor: null }, { name, filter, slug }, transacting);
       } catch (err) {
-        if (!(err instanceof SlugRejectedError)) {
+        if (!(err instanceof errors.ValidationError && err.property === 'slug')) {
           throw err;
         }
       }
