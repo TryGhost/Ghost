@@ -724,3 +724,43 @@ html[data-screen-transition='return']::view-transition-new(admin-mobile-nav):onl
     --page-gutter: 16px;
   }
 }
+
+/* ANALYTICS PROTOTYPE: the Analytics header's title row settles 32px down as
+   the header collapses, not Shade's 8px (large-title-row-settle in Shade's
+   styles.css), tied to the scroll the same way, so the tabs end 16px under
+   the title (stats-header.tsx) */
+@keyframes analytics-title-row-settle {
+  from {
+    translate: 0 0;
+    animation-timing-function: ease-out;
+  }
+
+  50%,
+  to {
+    translate: 0 32px;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  [data-analytics-proto]
+    [data-analytics-header][data-large-title-header]
+    [data-page-header='main'] {
+    animation-name: analytics-title-row-settle;
+  }
+}
+
+@supports not (animation-timeline: view()) {
+  [data-analytics-proto]
+    [data-analytics-header][data-large-title-header]
+    [data-page-header='main'] {
+    translate: 0 calc(min(var(--large-title-condense, 0) * 2, 1) * 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-analytics-proto]
+    [data-analytics-header][data-large-title-header][data-condensed]
+    [data-page-header='main'] {
+    translate: 0 32px;
+  }
+}

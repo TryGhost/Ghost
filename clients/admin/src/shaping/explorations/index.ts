@@ -65,6 +65,7 @@ export const EXPLORATIONS: Exploration[] = [
     screens: {
       ...exploration1.screens,
       '/analytics': lazy(() => import('./exploration-3/overview')),
+      '/analytics/web': lazy(() => import('./exploration-3/web-traffic')),
     },
     postAnalyticsOverview: lazy(() => import('./exploration-3/post-analytics/overview')),
     postAnalyticsHeader: lazy(() => import('./exploration-3/post-analytics/header')),

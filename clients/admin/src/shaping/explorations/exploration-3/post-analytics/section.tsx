@@ -64,7 +64,7 @@ export const Stat: React.FC<{
   className?: string;
   testId?: string;
 }> = ({ label, children, className, testId }) => (
-  <div className={`flex flex-col gap-2 ${className ?? ''}`} data-testid={testId}>
+  <div className={cn('flex flex-col gap-2', className)} data-testid={testId}>
     <p className="stat-label text-muted-foreground">{label}</p>
     <p className="stat-value text-2xl font-semibold">{children}</p>
   </div>

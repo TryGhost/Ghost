@@ -98,7 +98,11 @@ Running:
   with a white left nav.
 - **Exploration 3**: Exploration 1 with Recent posts on Overview, an
   editorial 50/50 (the latest post as the lead, the next three beside it),
-  in place of the latest post and Top posts.
+  in place of the latest post and Top posts. Its post analytics is laid out
+  like member detail: a new header, open Web and Newsletter sections, and a
+  right column with Growth, the gift link and the post's details.
+- **Exploration 4**: Exploration 2, carried forward. Member detail's text
+  styles on Overview, and the latest post as a lavender feature card.
 
 ## Data scenarios
 

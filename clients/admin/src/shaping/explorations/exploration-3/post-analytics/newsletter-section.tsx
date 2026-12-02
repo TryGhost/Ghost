@@ -22,6 +22,7 @@ import {
   type NewsletterRadialChartData,
 } from '@/posts/analytics/newsletter/components/newsletter-radial-chart';
 import { type Post } from '@tryghost/admin-x-framework/api/posts';
+import { useNavigate } from '@tryghost/admin-x-framework';
 import { CAPS_LABEL } from '@/shaping/explorations/exploration-1/type';
 import { Section, Stat } from './section';
 import { ViewAllButton } from '@/shaping/explorations/exploration-1/visitors-header';
@@ -32,8 +33,8 @@ import { usePostTopLinks } from '@/posts/analytics/hooks/use-post-top-links';
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
 // Post analytics' Newsletter performance (posts/analytics/overview/
-// components/newsletter-overview.tsx) as an open section: the two rates
-// beside the radial chart, then the top clicked links.
+// components/newsletter-overview.tsx) as an open section: sent and the two
+// rates beside the radial chart, then the top clicked links.
 
 const chartConfig = {
   percentage: { label: 'Opened' },
@@ -48,6 +49,7 @@ interface NewsletterSectionProps {
 }
 
 const NewsletterSection: React.FC<NewsletterSectionProps> = ({ postId, post, isLoading }) => {
+  const navigate = useNavigate();
   const { isNewsletterDataHidden } = useEmailSendingStatusContext();
   const { topLinks } = usePostTopLinks();
 
@@ -124,9 +126,7 @@ const NewsletterSection: React.FC<NewsletterSectionProps> = ({ postId, post, isL
                       <CardTitle>Top clicked links in this email</CardTitle>
                       {topLinks.length > 0 && (
                         <ViewAllButton
-                          onClick={() => {
-                            window.location.hash = `#/posts/analytics/${postId}/newsletter`;
-                          }}
+                          onClick={() => navigate(`/posts/analytics/${postId}/newsletter`)}
                         />
                       )}
                     </div>

@@ -215,8 +215,6 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
     if (!post) {
       return;
     }
-
-    // We'll implement this as a controlled AlertDialog with React state
     setShowDeleteDialog(true);
   };
 
@@ -287,7 +285,6 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
             >
               <LucideIcon.Pen />
               Edit post
-              {/* <DropdownMenuShortcut>⌘E</DropdownMenuShortcut> */}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

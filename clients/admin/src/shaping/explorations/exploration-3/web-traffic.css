@@ -1,0 +1,89 @@
+/* EXPLORATION ONLY (shaping/explorations): Exploration 3, Web traffic.
+   Its labels in member detail's stat-label style (Shade's styles.css): 13px,
+   regular, in the secondary text colour, in place of Exploration 1's 14px
+   muted labels (exploration-1/type.ts). */
+
+/* Each list's title row as a member detail section heading: the title in
+   the 21px section-heading (Shade's styles.css), then the hairline 16px
+   under it, then the rows 12px under that (6px here, plus the list's own
+   6px top padding) */
+.exploration-3-web.web-open-layout .rounded-card.border > :first-child {
+  margin-bottom: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  /* 16px under the heading where the row is the heading's height; 18px
+     where a 32px filter makes the row taller (Posts, Pages), as the heading
+     centres against it */
+  padding-bottom: 1.6rem;
+}
+
+.exploration-3-web.web-open-layout .rounded-card.border > :first-child .font-semibold.leading-none,
+.exploration-3-web
+  [data-breakdown]
+  .rounded-card.border:has([data-testid='visitors-card'])
+  > :first-child
+  .font-semibold.leading-none::before {
+  font-size: var(--text-section-heading-lg);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-section-heading);
+  line-height: 1.35;
+  font-variation-settings:
+    'opsz' 28,
+    'wght' var(--font-weight-medium);
+  font-feature-settings: 'dlig', 'zero', 'ss01', 'ss02', 'cv10', 'cv06';
+}
+
+/* Locations' title is swapped in by its ::before (exploration-1/
+   web-traffic.css), so the element itself stays at 0 */
+.exploration-3-web
+  [data-breakdown]
+  .rounded-card.border:has([data-testid='visitors-card'])
+  > :first-child
+  .font-semibold.leading-none {
+  font-size: 0;
+}
+
+/* Locations' list 320px wide, as member detail's sidebar (Engagement), the
+   map in the rest; "Visitors" ends at the list's edge too (Exploration 1
+   splits them a third and two thirds) */
+@media (min-width: 1024px) {
+  .exploration-3-web.web-open-layout
+    .rounded-card.border:has([data-testid='visitors-card'])
+    .lg\:grid-cols-2,
+  .exploration-3-web.web-open-layout
+    .rounded-card.border:has([data-testid='visitors-card'])
+    > :first-child {
+    grid-template-columns: 32rem 1fr;
+  }
+
+  /* Its hairline only under the list, not over the map: drawn as a 1px
+     background the list's width, in place of the border */
+  .exploration-3-web.web-open-layout
+    .rounded-card.border:has([data-testid='visitors-card'])
+    > :first-child {
+    border-bottom: 0;
+    background: linear-gradient(var(--color-border), var(--color-border)) no-repeat left bottom /
+      32rem 1px;
+  }
+}
+
+/* The KPI tabs' labels ("Unique visitors", "Total views"), muted until hover
+   or focus in Exploration 1 (exploration-1/web-traffic.css) */
+.exploration-3-web.web-open-layout .web-open-kpis [role='tab'] [data-type='value'] {
+  color: var(--text-secondary) !important;
+  font-size: 13px;
+}
+
+.exploration-3-web.web-open-layout
+  .web-open-kpis
+  [role='tab']:is(:hover, :focus-visible)
+  [data-type='value'] {
+  color: var(--color-foreground) !important;
+}
+
+/* The number column's label in each list's title row ("Visitors",
+   exploration-1/visitors-header.tsx), and Locations' copy of it */
+.exploration-3-web .text-md.font-normal.text-muted-foreground.capitalize,
+.exploration-3-web .rounded-card.border:has([data-testid='visitors-card']) > :first-child::after {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
