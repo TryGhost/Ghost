@@ -841,6 +841,23 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked).toBe(false);
   });
 
+  it('reads the latest copy before opening a locked tab that presence stops answering for', async () => {
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    fakePublishedPost(() => current);
+    alex();
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open();
+    await expect.poll(canvasLocked).toBe(true);
+
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    state.missing = true;
+    pollNow();
+
+    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
+    await expect.poll(canvasLocked).toBe(false);
+  });
+
   it('stays editable against a server that refuses the lease field', async () => {
     fakePublishedPost();
     const polls = fakeAdminEndpoint('POST', '/presence/', ({ body }) =>

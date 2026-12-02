@@ -295,7 +295,11 @@ for presence, leaves every open tab with no lease to obey.
   runs out; Edit here or Take over does not wait for that.
 - With no lease to obey, the editor behaves as it does without the flag: the
   flag off, a server that does not know the lease, a new post that has not
-  been created yet, or presence failing.
+  been created yet, or presence failing. A tab that was locked behind someone
+  first catches up as it does when the holder leaves: it reads the latest copy,
+  or, with unsaved work on an older one, shows the outdated notice. While there
+  is no lease, others may save unseen, so the tab catches up again once the
+  lease comes back.
 
 A locked tab shows the document read-only at 75% opacity, with the title and
 body headings further dimmed to 60% opacity. It can be read, scrolled, selected

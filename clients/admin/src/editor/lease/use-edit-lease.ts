@@ -70,8 +70,19 @@ const holds = (lease: LeaseStatus) => typeof lease === 'object' && lease !== nul
 
 /** What a new answer about the lease means for a tab that has seen the earlier ones. */
 export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
-  if (lease === null || lease === 'pending') {
+  if (lease === 'pending') {
     return { ...track, lease, stale: track.stale || track.answered, syncing: false, raced: false };
+  }
+  if (lease === null) {
+    // No lease to obey, but a tab kept from editing may hold an old copy: it catches up first.
+    return {
+      ...track,
+      lease,
+      stale: track.stale || track.answered,
+      raced: false,
+      sync: track.stale ? track.sync + 1 : track.sync,
+      syncing: track.stale,
+    };
   }
   if (lease === 'free') {
     // Nobody holds it, so this tab may edit, once it has caught up on anyone who held it meanwhile.
@@ -252,7 +263,8 @@ export function useEditLease({
         }
         setTrack((current) =>
           current.sync === sync && current.syncing
-            ? { ...current, stale: false, syncing: false, outdated }
+            ? // With no lease to obey, others may still save, so a later answer reads again.
+              { ...current, stale: current.lease === null, syncing: false, outdated }
             : current,
         );
       })();
@@ -262,13 +274,10 @@ export function useEditLease({
     return () => clearTimeout(timer);
   }, [sync, syncing, takenAt, settled]);
 
-  if (track.lease === null) {
-    return { locked: false };
-  }
   if (track.lease === 'pending') {
     return { locked: true, reason: 'pending' };
   }
-  if (track.lease !== 'free' && !track.lease.mine) {
+  if (track.lease !== null && track.lease !== 'free' && !track.lease.mine) {
     return {
       locked: true,
       reason: 'held',

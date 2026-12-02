@@ -52,6 +52,22 @@ describe('advanceLease', () => {
     expect(released).toMatchObject({ syncing: true, sync: 1, lost: false });
   });
 
+  it('catches up a tab kept from editing when the lease stops being kept', () => {
+    expect(advanceLease(INITIAL_TRACK, null)).toMatchObject({ syncing: false, sync: 0 });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, mine), null)).toMatchObject({
+      syncing: false,
+      sync: 0,
+    });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, 'free'), null)).toMatchObject({
+      syncing: false,
+      sync: 0,
+    });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, theirs), null)).toMatchObject({
+      syncing: true,
+      sync: 1,
+    });
+  });
+
   it('counts taking a free lease, and finding a free one held after all', () => {
     const free = advanceLease(INITIAL_TRACK, 'free');
     expect(advanceLease(free, mine)).toMatchObject({ claims: 1, beaten: 0, syncing: false });
@@ -119,6 +135,34 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: true, reason: 'pending' });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('reads the latest copy before opening when presence stops answering about a held document', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: null, active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending' });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('stays locked as outdated when presence stops answering and unsaved work is behind', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('reads again when the lease comes back after a spell with none', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    hook.rerender({ lease: 'free', active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(2);
     expect(hook.result.current).toEqual({ locked: false });
   });
 
