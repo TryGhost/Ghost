@@ -154,8 +154,6 @@ type OutgoingEmail = {
   from: string;
   replyTo?: string;
   tags?: string[];
-  trackOpens?: boolean;
-  listUnsubscribe?: string;
 };
 
 const VERIFIED_SENDER_PROPERTIES = ['sender_reply_to'];
@@ -616,16 +614,7 @@ export class MemberWelcomeEmailService {
     from,
     replyTo,
     tags,
-    trackOpens,
-    listUnsubscribe,
   }: OutgoingEmail): Promise<unknown> {
-    const headers = listUnsubscribe
-      ? {
-          'List-Unsubscribe': `<${listUnsubscribe}>`,
-          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-        }
-      : undefined;
-
     return await this.#transactionalMailer.send({
       to,
       subject,
@@ -633,8 +622,6 @@ export class MemberWelcomeEmailService {
       text,
       forceTextContent: true,
       tags,
-      ...(headers ? { headers } : {}),
-      ...(typeof trackOpens === 'boolean' ? { trackOpens } : {}),
       from,
       replyTo,
     });
@@ -771,29 +758,6 @@ export class MemberWelcomeEmailService {
     const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
     if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
       tags.push(mailgunTagFromConfig);
-    }
-
-    if (process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN === '1') {
-      // The transactional mailer sends to one recipient at a time.
-      await Promise.all(
-        recipients.map(async ({ stepId, member }) => {
-          const { html, text, subject, listUnsubscribe } = this.#renderer.personalize(rendered, {
-            member,
-            automationRunStepId: stepId,
-          });
-          await this.#sendTransactionalEmail({
-            to: member.email,
-            subject,
-            html,
-            text,
-            tags,
-            trackOpens,
-            listUnsubscribe,
-            ...senderOptions,
-          });
-        }),
-      );
-      return new Map(recipients.map(({ stepId }) => [stepId, {}]));
     }
 
     const { replacementDefinitions } = rendered;
