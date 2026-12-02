@@ -23,6 +23,7 @@ const {
 } = matchers;
 const config = require('../../../core/shared/config');
 const models = require('../../../core/server/models');
+const metrics = require('@tryghost/metrics');
 const urlUtilsHelper = require('../../utils/url-utils');
 const escapeRegExp = require('lodash/escapeRegExp');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
@@ -101,6 +102,20 @@ const createMobiledoc = (text) => {
     sections: [[1, 'p', [[0, [], 0, text]]]],
   });
 };
+
+/** The `post-save-collision` metric is recorded after the response, so wait for it. */
+async function collisionRecorded(recorded) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const call = recorded.getCalls().find(({ args }) => args[0] === 'post-save-collision');
+    if (call) {
+      return call.args[1];
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+  }
+  assert.fail('no post-save-collision metric was recorded');
+}
 
 describe('Posts API', function () {
   let agent;
@@ -490,6 +505,42 @@ describe('Posts API', function () {
   });
 
   describe('Update', function () {
+    it('Refuses a save from a stale copy as before, and records the collision', async function () {
+      mockManager.mockLabsEnabled('editorLease');
+      const recorded = sinon.stub(metrics, 'metric');
+      try {
+        const { body: created } = await agent
+          .post('/posts/')
+          .body({ posts: [{ title: 'Collision post' }] })
+          .expectStatus(201);
+        const { id, updated_at: stale } = created.posts[0];
+        // Someone else saved 90 seconds after this copy was read.
+        await models.Base.knex('posts')
+          .where('id', id)
+          .update({ updated_at: new Date(Date.parse(stale) + 90_000) });
+
+        const { body } = await agent
+          .put(`/posts/${id}/`)
+          .body({ posts: [{ title: 'Saved from a stale copy', updated_at: stale }] })
+          .expectStatus(409);
+
+        assert.equal(body.errors[0].code, 'UPDATE_COLLISION');
+        const [row] = await models.Base.knex('posts').where('id', id).select('title');
+        assert.equal(row.title, 'Collision post');
+        assert.deepEqual(await collisionRecorded(recorded), {
+          resource: 'post',
+          actor: 'session',
+          fields: 'content',
+          leaseFlag: true,
+          stalenessS: 90,
+          staleness: '1m-10m',
+          sameUser: true,
+        });
+      } finally {
+        recorded.restore();
+      }
+    });
+
     it('Can update a post with mobiledoc', async function () {
       const originalMobiledoc = createMobiledoc('Original text');
       const updatedMobiledoc = createMobiledoc('Updated text');

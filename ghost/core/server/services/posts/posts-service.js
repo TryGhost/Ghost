@@ -40,6 +40,44 @@ const COPIED_POSTS_FIELDS = [
   'custom_template',
 ];
 
+/** A refused save that changed any of these was refused over what the writer typed. */
+const CONTENT_FIELDS = new Set(['title', 'lexical', 'mobiledoc']);
+
+/** Upper bounds in seconds, so the gap between the writer's copy and the saved one is a keyword. */
+const STALENESS_BUCKETS = [
+  [15, 'under-15s'],
+  [60, '15s-1m'],
+  [600, '1m-10m'],
+  [3600, '10m-1h'],
+  [86400, '1h-1d'],
+];
+
+/**
+ * @param {number} seconds
+ * @returns {string}
+ */
+function stalenessBucket(seconds) {
+  if (seconds < 0) {
+    return 'negative';
+  }
+  const bucket = STALENESS_BUCKETS.find(([bound]) => seconds < bound);
+  return bucket ? bucket[1] : 'over-1d';
+}
+
+/**
+ * @param {{user?: string|null, api_key?: object|null, integration?: object|null}} context
+ * @returns {'session'|'staff-token'|'integration'|'internal'}
+ */
+function actorOf(context) {
+  if (context.integration) {
+    return 'integration';
+  }
+  if (context.api_key && context.user) {
+    return 'staff-token';
+  }
+  return context.user ? 'session' : 'internal';
+}
+
 const COPIED_POSTS_META_FIELDS = [
   'og_image',
   'og_title',
@@ -55,10 +93,15 @@ const COPIED_POSTS_META_FIELDS = [
 ];
 
 class PostsService {
-  constructor({ urlUtils, models, isSet, stats, emailService, postsExporter }) {
+  /**
+   * @param {object} deps
+   * @param {{metric(name: string, value: Record<string, unknown>): void}} [deps.metrics]
+   */
+  constructor({ urlUtils, models, isSet, stats, emailService, postsExporter, metrics }) {
     this.urlUtils = urlUtils;
     this.models = models;
     this.isSet = isSet;
+    this.metrics = metrics;
     this.stats = stats;
     this.emailService = emailService;
     this.postsExporter = postsExporter;
@@ -127,9 +170,16 @@ class PostsService {
       return { model, sendEmail };
     };
 
-    const { model, sendEmail } = frame.options.transacting
-      ? await save(frame.options.transacting)
-      : await this.models.Post.transaction(save);
+    let saved;
+    try {
+      saved = frame.options.transacting
+        ? await save(frame.options.transacting)
+        : await this.models.Post.transaction(save);
+    } catch (err) {
+      this.recordUpdateCollision(err, frame, 'post');
+      throw err;
+    }
+    const { model, sendEmail } = saved;
 
     if (sendEmail && frame.options.transacting) {
       // The caller commits later. Rolling back leaves nothing to send.
@@ -149,6 +199,83 @@ class PostsService {
     }
 
     return dto;
+  }
+
+  /**
+   * @param {import('@tryghost/api-framework').Frame} frame
+   */
+  async editPage(frame) {
+    try {
+      return await this.models.Post.edit(frame.data.pages[0], frame.options);
+    } catch (err) {
+      this.recordUpdateCollision(err, frame, 'page');
+      throw err;
+    }
+  }
+
+  /**
+   * Records a save refused with `UPDATE_COLLISION` as the `post-save-collision` metric. It does
+   * not wait for the metric, which reads who last saved the post, and never throws, so the refused
+   * save answers exactly as it would without it.
+   *
+   * @param {unknown} error
+   * @param {import('@tryghost/api-framework').Frame} frame
+   * @param {'post'|'page'} resource
+   */
+  recordUpdateCollision(error, frame, resource) {
+    if (!this.metrics || /** @type {{code?: unknown}} */ (error)?.code !== 'UPDATE_COLLISION') {
+      return;
+    }
+    this.#recordUpdateCollision(error, frame, resource).catch((err) => logging.error(err));
+  }
+
+  /**
+   * @param {any} error
+   * @param {import('@tryghost/api-framework').Frame} frame
+   * @param {'post'|'page'} resource
+   */
+  async #recordUpdateCollision(error, frame, resource) {
+    const { changedFields = [], clientUpdatedAt, serverUpdatedAt } = error.errorDetails ?? {};
+    const context = frame.options?.context ?? {};
+    const content = changedFields.filter((field) => CONTENT_FIELDS.has(field)).length;
+    const fields = content === 0 ? 'other' : content === changedFields.length ? 'content' : 'both';
+    const gap = Math.round(
+      (new Date(serverUpdatedAt).getTime() - new Date(clientUpdatedAt).getTime()) / 1000,
+    );
+    const sameUser = context.user
+      ? await this.#wasLastSavedBy(frame.options.id, context.user)
+      : undefined;
+
+    this.metrics.metric('post-save-collision', {
+      resource,
+      actor: actorOf(context),
+      fields,
+      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      ...(Number.isFinite(gap) ? { stalenessS: gap, staleness: stalenessBucket(gap) } : {}),
+      ...(sameUser === undefined ? {} : { sameUser }),
+    });
+  }
+
+  /**
+   * Whether the post's last recorded save was by `userId`. Every save of a post or page records
+   * an action under resource type `post`.
+   * @param {string} id
+   * @param {string} userId
+   * @returns {Promise<boolean|undefined>} undefined when it can't be read
+   */
+  async #wasLastSavedBy(id, userId) {
+    try {
+      const row = await this.models.Base.knex('actions')
+        .where({ resource_type: 'post', resource_id: id })
+        .orderBy([
+          { column: 'created_at', order: 'desc' },
+          { column: 'id', order: 'desc' },
+        ])
+        .first('actor_id', 'actor_type');
+      return row ? row.actor_type === 'user' && row.actor_id === userId : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
