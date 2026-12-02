@@ -60,14 +60,24 @@ describe('Stripe webhook events', function () {
       {
         name: 'a donation, marked with true',
         type: COMPLETED,
-        session: { mode: 'payment', metadata: { ghost_donation: true } },
+        session: { mode: 'payment', payment_status: 'paid', metadata: { ghost_donation: true } },
         expected: 'donation_checkout',
       },
       {
         name: "a donation, marked with 'true'",
         type: COMPLETED,
-        session: { mode: 'payment', metadata: { ghost_donation: 'true' } },
+        session: { mode: 'payment', payment_status: 'paid', metadata: { ghost_donation: 'true' } },
         expected: 'donation_checkout',
+      },
+      {
+        name: 'a donation Stripe has not been paid for yet',
+        type: COMPLETED,
+        session: {
+          mode: 'payment',
+          payment_status: 'unpaid',
+          metadata: { ghost_donation: 'true' },
+        },
+        expected: 'donation_not_paid',
       },
       {
         name: "a payment marked with ghost_donation 'false'",
@@ -114,10 +124,22 @@ describe('Stripe webhook events', function () {
         expected: 'gift_not_paid',
       },
       {
-        name: 'a donation whose delayed payment arrived, which only gifts wait for',
+        name: 'a donation whose delayed payment arrived',
         type: PAID_LATER,
         session: { mode: 'payment', payment_status: 'paid', metadata: { ghost_donation: 'true' } },
-        expected: 'not_a_gift',
+        expected: 'donation_checkout',
+      },
+      {
+        name: 'a delayed payment for a paid signup, which starts when its checkout completes',
+        type: PAID_LATER,
+        session: { mode: 'subscription', payment_status: 'paid' },
+        expected: 'not_a_payment_checkout',
+      },
+      {
+        name: 'a delayed payment for a payment without Ghost’s markers, such as a Payment Link sale',
+        type: PAID_LATER,
+        session: { mode: 'payment', payment_status: 'paid', metadata: {} },
+        expected: 'not_a_ghost_checkout',
       },
       {
         name: 'a failed delayed payment',
