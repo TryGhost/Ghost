@@ -15,6 +15,8 @@ import type { ReadonlyDeep } from 'type-fest';
 type ReplacementDefinition = {
   id: string;
   token: RegExp;
+  htmlToken?: RegExp;
+  plaintextToken?: RegExp;
   trusted?: boolean;
 };
 
@@ -58,7 +60,8 @@ export function replaceTokensWithRecipientVariables(
   const isHtml = format === 'html';
   for (const def of replacementDefinitions) {
     const useHtmlVariant = isHtml && !def.trusted;
-    content = content.replace(def.token, `%recipient.${def.id}${useHtmlVariant ? '_html' : ''}%`);
+    const token = (isHtml ? def.htmlToken : def.plaintextToken) ?? def.token;
+    content = content.replace(token, `%recipient.${def.id}${useHtmlVariant ? '_html' : ''}%`);
   }
   return content;
 }

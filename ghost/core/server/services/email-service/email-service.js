@@ -22,6 +22,7 @@ const EmailSegmenter = require('./email-segmenter');
 const SendingService = require('./sending-service');
 const { isSendablePostStatus } = require('./send-eligibility');
 const logging = require('@tryghost/logging');
+const { escapeExpression } = require('handlebars');
 
 const messages = {
   archivedNewsletterError: 'Cannot send email to archived newsletters',
@@ -546,17 +547,27 @@ class EmailService {
    * @param {string} htmlOrPlaintext
    * @param {import('./email-renderer').ReplacementDefinition[]} replacements
    * @param {import('./email-renderer').MemberLike} member
+   * @param {'html'|'plaintext'} [format]
    * @return {string}
    */
-  replaceDefinitions(htmlOrPlaintext, replacements, member) {
+  replaceDefinitions(htmlOrPlaintext, replacements, member, format) {
     if (!replacements.length) {
       return htmlOrPlaintext;
     }
-    const values = replacements.map(({ token, getValue }) => ({ token, value: getValue(member) }));
-    const tokens = new RegExp(
-      replacements.map(({ token }) => `(?:${token.source})`).join('|'),
-      'g',
-    );
+    const getToken = (def) =>
+      (format === 'html' ? def.htmlToken : format === 'plaintext' ? def.plaintextToken : null) ??
+      def.token;
+    const values = replacements.map((def) => {
+      const value = def.getValue(member);
+      return {
+        token: getToken(def),
+        value:
+          format === 'html' && !def.trusted && typeof value === 'string'
+            ? escapeExpression(value)
+            : value,
+      };
+    });
+    const tokens = new RegExp(values.map(({ token }) => `(?:${token.source})`).join('|'), 'g');
 
     // Only match the original body, never placeholders inside inserted member data.
     return htmlOrPlaintext.replace(tokens, (match) => {
@@ -592,8 +603,8 @@ class EmailService {
 
     return {
       subject,
-      html: this.replaceDefinitions(html, replacements, exampleMember),
-      plaintext: this.replaceDefinitions(plaintext, replacements, exampleMember),
+      html: this.replaceDefinitions(html, replacements, exampleMember, 'html'),
+      plaintext: this.replaceDefinitions(plaintext, replacements, exampleMember, 'plaintext'),
     };
   }
 

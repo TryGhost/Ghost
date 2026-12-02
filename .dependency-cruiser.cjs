@@ -155,9 +155,13 @@ const specialistDependencies = [
     owners: [service('oembed/')],
   },
   {
-    // HTML entity decoding for link rewriting and fetched metadata.
+    // HTML entity decoding for link rewriting, email personalization tokens, and fetched metadata.
     dependency: npm('entities'),
-    owners: [core('server/lib/link-replacer.ts'), service('oembed/')],
+    owners: [
+      core('server/lib/link-replacer.ts'),
+      service('email-service/email-renderer.js'),
+      service('oembed/'),
+    ],
   },
 
   // File and token formats.

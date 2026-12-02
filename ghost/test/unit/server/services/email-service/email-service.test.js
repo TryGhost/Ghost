@@ -997,6 +997,37 @@ describe('Email Service', function () {
       assert.equal(data.subject, 'Subject');
     });
 
+    it('escapes untrusted values only in HTML previews and preserves trusted markup', function () {
+      const replacements = [
+        {
+          id: 'first_name_2',
+          token: /%%\{first_name\}%%/g,
+          getValue: () => '<friend> & "co"',
+        },
+        {
+          id: 'subscription_name_html',
+          token: /%%\{subscription_name_html\}%%/g,
+          getValue: () => '<p>Name: Jamie</p>',
+          trusted: true,
+        },
+      ];
+      const member = { name: '' };
+
+      assert.equal(
+        service.replaceDefinitions(
+          'Hi %%{first_name}%% %%{subscription_name_html}%%',
+          replacements,
+          member,
+          'html',
+        ),
+        'Hi &lt;friend&gt; &amp; &quot;co&quot; <p>Name: Jamie</p>',
+      );
+      assert.equal(
+        service.replaceDefinitions('Hi %%{first_name}%%', replacements, member, 'plaintext'),
+        'Hi <friend> & "co"',
+      );
+    });
+
     it('renders using the preview segment mapped for the post', async function () {
       const post = createModel({
         id: '123',
