@@ -128,10 +128,9 @@ describe('Unit: endpoints/utils/serializers/input/utils/url', function () {
   });
 
   describe('forceUrlRelations', function () {
-    it('forces the primary key and uuid into a narrowed fetch', function () {
-      // The URL is looked up by `model.id`, and an unpublished post's URL
-      // is built from its uuid, so both are forced even when no relations
-      // are required.
+    it('forces the primary key into a narrowed fetch', function () {
+      // The URL is looked up by `model.id`, so the primary key is
+      // forced even when no relations are required.
       sinon.stub(Object.getPrototypeOf(urlService), 'getRequiredRelations').returns([]);
       sinon
         .stub(Object.getPrototypeOf(urlService), 'getRequiredFields')
@@ -141,11 +140,8 @@ describe('Unit: endpoints/utils/serializers/input/utils/url', function () {
 
       urlUtil.forceUrlRelations(frame, 'posts');
 
-      assert.deepEqual(frame.options.columns, ['url', 'title', 'status', 'id', 'uuid']);
-      assert.deepEqual(frame.forcedUrlColumns, {
-        routerType: 'posts',
-        columns: ['status', 'id', 'uuid'],
-      });
+      assert.deepEqual(frame.options.columns, ['url', 'title', 'status', 'id']);
+      assert.deepEqual(frame.forcedUrlColumns, { routerType: 'posts', columns: ['status', 'id'] });
     });
 
     it('forces the primary key so the required relations can load', function () {
@@ -159,7 +155,7 @@ describe('Unit: endpoints/utils/serializers/input/utils/url', function () {
       urlUtil.forceUrlRelations(frame, 'posts');
 
       assert.deepEqual(frame.options.withRelated, ['tags']);
-      assert.deepEqual(frame.forcedUrlColumns, { routerType: 'posts', columns: ['id', 'uuid'] });
+      assert.deepEqual(frame.forcedUrlColumns, { routerType: 'posts', columns: ['id'] });
     });
 
     it('never strips the primary key from a read looked up by id', function () {
@@ -174,21 +170,21 @@ describe('Unit: endpoints/utils/serializers/input/utils/url', function () {
 
       urlUtil.forceUrlRelations(frame, 'posts');
 
-      assert.deepEqual(frame.options.columns, ['url', 'title', 'id', 'uuid']);
-      assert.deepEqual(frame.forcedUrlColumns, { routerType: 'posts', columns: ['uuid'] });
+      assert.deepEqual(frame.options.columns, ['url', 'title', 'id']);
+      assert.equal(frame.forcedUrlColumns, undefined);
     });
 
-    it('does not duplicate the primary key or uuid when the caller requested them', function () {
+    it('does not duplicate the primary key when the caller requested it', function () {
       sinon.stub(Object.getPrototypeOf(urlService), 'getRequiredRelations').returns([]);
       sinon
         .stub(Object.getPrototypeOf(urlService), 'getRequiredFields')
         .withArgs('posts')
         .returns([]);
-      const frame = testFrame({ options: { columns: ['url', 'id', 'uuid'] } });
+      const frame = testFrame({ options: { columns: ['url', 'id'] } });
 
       urlUtil.forceUrlRelations(frame, 'posts');
 
-      assert.deepEqual(frame.options.columns, ['url', 'id', 'uuid']);
+      assert.deepEqual(frame.options.columns, ['url', 'id']);
       assert.equal(frame.forcedUrlColumns, undefined);
     });
 
