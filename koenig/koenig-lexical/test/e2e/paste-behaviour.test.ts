@@ -7,7 +7,7 @@ import type {Page} from '@playwright/test';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function typeWithCaretAtStart(page, markdownPrefix, text) {
+async function typeWithCaretAtStart(page: Page, markdownPrefix: string, text: string) {
     await focusEditor(page);
     await page.keyboard.type(`${markdownPrefix}${text}`);
     for (let i = 0; i < text.length; i++) {
@@ -17,16 +17,21 @@ async function typeWithCaretAtStart(page, markdownPrefix, text) {
     await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.anchor.offset === 0);
 }
 
-async function typeHeadingWithCaretAtStart(page, text) {
+async function typeHeadingWithCaretAtStart(page: Page, text: string) {
     await typeWithCaretAtStart(page, '## ', text);
 }
 
 // Lexical ignores programmatic DOM selection changes so drag with the mouse instead
-async function dragSelect(page, from, to) {
+interface TextPoint {
+    selector: string;
+    offset: number;
+}
+
+async function dragSelect(page: Page, from: TextPoint, to: TextPoint) {
     const [start, end] = await page.evaluate(([fromPoint, toPoint]) => {
-        const coords = ({selector, offset}) => {
+        const coords = ({selector, offset}: TextPoint) => {
             const range = document.createRange();
-            const textNode = document.querySelector(selector).firstChild;
+            const textNode = document.querySelector(selector)!.firstChild!;
             range.setStart(textNode, offset);
             range.setEnd(textNode, offset);
             const rect = range.getBoundingClientRect();
@@ -45,7 +50,7 @@ async function dragSelect(page, from, to) {
     });
 }
 
-function lexicalParagraphs(...texts) {
+function lexicalParagraphs(...texts: string[]) {
     return JSON.stringify({
         namespace: 'KoenigEditor',
         nodes: texts.map(text => ({
