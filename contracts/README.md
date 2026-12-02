@@ -20,8 +20,9 @@ Three rules follow from that:
 3. **A contract never imports from `ghost/`**, including type-only imports.
    `pnpm lint:boundaries` enforces this.
 
-Contract source may import only other contracts and the third-party libraries
-the contracts use today (`zod`, `jose` and `libphonenumber-js`). It must not
+Contract source may import only other contracts, the third-party libraries
+the contracts use today (`zod`, `jose` and `libphonenumber-js`), and Node
+built-ins that do no I/O, such as `path` or `module`. It must not
 import from `ghost/`, `clients/`, `framework/` or `packages/`, whether by path or
 by `@tryghost/*` package name and including type-only imports, nor Ghost's `#`
 import aliases, nor Node built-ins that do I/O or read process configuration,
