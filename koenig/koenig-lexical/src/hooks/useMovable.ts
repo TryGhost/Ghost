@@ -17,13 +17,17 @@ export interface Spacing {
     bottom: number;
 }
 
-export interface Position {
+export interface Point {
     x: number;
     y: number;
+}
+
+// What an adjuster is given: the proposed point plus the spacing recorded by the last setPosition
+export interface Position extends Point {
     lastSpacing?: Spacing;
 }
 
-type AdjustPosition = (elem: HTMLElement, position: Position) => Position;
+type AdjustPosition = (elem: HTMLElement, position: Position) => Point;
 
 export interface UseMovableOptions {
     adjustOnResize?: AdjustPosition;
@@ -92,7 +96,7 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
         e.stopPropagation();
     }, []);
 
-    const setPosition = useCallback(({x, y}: Position) => {
+    const setPosition = useCallback(({x, y}: Point) => {
         const elem = ref.current;
         if (!elem) {
             return;
@@ -197,7 +201,7 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
                 return;
             }
 
-            let position: Position = {
+            let position: Point = {
                 x: eventX - offsetX.current,
                 y: eventY - offsetY.current
             };

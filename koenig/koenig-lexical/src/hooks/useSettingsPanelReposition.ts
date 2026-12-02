@@ -2,7 +2,7 @@ import debounce from 'lodash/debounce';
 import useMovable from './useMovable';
 import {getScrollParent} from '../utils/getScrollParent';
 import {useCallback, useLayoutEffect, useRef} from 'react';
-import type {Position, Spacing} from './useMovable';
+import type {Point, Position, Spacing} from './useMovable';
 
 const CARD_SPACING = 20; // default distance between card and settings panel
 const MIN_RIGHT_SPACING = 20;
@@ -75,7 +75,7 @@ function getViewportDimensions(panelElem: HTMLElement | null) {
     };
 }
 
-function keepWithinSpacing(panelElem: HTMLElement | null, {x, y, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing}: KeepWithinSpacingOptions): Position {
+function keepWithinSpacing(panelElem: HTMLElement | null, {x, y, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing}: KeepWithinSpacingOptions): Point {
     const origin = getSelectedCardOrigin();
 
     if (!panelElem) {
@@ -130,7 +130,7 @@ function keepWithinSpacing(panelElem: HTMLElement | null, {x, y, topSpacing, bot
     return {x: x + xAdjustment, y: y + yAdjustment};
 }
 
-function keepWithinSpacingOnDrag(panelElem: HTMLElement | null, {x, y}: Position): Position {
+function keepWithinSpacingOnDrag(panelElem: HTMLElement | null, {x, y}: Point): Point {
     const DISTANCE_FROM_BOUNDARY = 10;
 
     const topSpacing = DISTANCE_FROM_BOUNDARY;
@@ -142,7 +142,7 @@ function keepWithinSpacingOnDrag(panelElem: HTMLElement | null, {x, y}: Position
     return keepWithinSpacing(panelElem, {x, y, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing: undefined});
 }
 
-function keepWithinSpacingOnResize(panelElem: HTMLElement | null, {x, y, lastSpacing}: Position): Position {
+function keepWithinSpacingOnResize(panelElem: HTMLElement | null, {x, y, lastSpacing}: Position): Point {
     return keepWithinSpacingOnDrag(panelElem, keepWithinSpacing(panelElem, {x, y, topSpacing: MIN_TOP_SPACING, bottomSpacing: MIN_BOTTOM_SPACING, rightSpacing: MIN_RIGHT_SPACING, leftSpacing: MIN_LEFT_SPACING, lastSpacing}));
 }
 
@@ -152,7 +152,7 @@ export default function useSettingsPanelReposition({positionToRef}: UseSettingsP
     const previousCardWidth = useRef(cardWidth);
     const previousCardOrigin = useRef({x: 0, y: 0});
 
-    const getInitialPosition = useCallback((panelElem: HTMLElement): Position | undefined => {
+    const getInitialPosition = useCallback((panelElem: HTMLElement): Point | undefined => {
         const panelHeight = panelElem.offsetHeight;
         const cardElement = positionToRef || getPanelCardElement();
         if (!cardElement) {
