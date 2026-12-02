@@ -13,7 +13,7 @@ the contracts use today (`zod`, `jose` and `libphonenumber-js`). It must not
 import from `ghost/`, `clients/`, `framework/` or `packages/`, whether by path or
 by `@tryghost/*` package name, nor Ghost's `#` import aliases, nor Node
 built-ins that do I/O or read process configuration, such as `fs`, `net`,
-`http` or `child_process`. `pnpm lint:boundaries` enforces these rules. A new
+`http`, `child_process` or `os`. `pnpm lint:boundaries` enforces these rules. A new
 third-party library needs a reviewed entry in the rule in
 [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every
 importer of the contract loads it.

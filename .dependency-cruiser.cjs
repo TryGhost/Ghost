@@ -566,7 +566,7 @@ module.exports = {
       from: { path: '^contracts/[^/]+/src/' },
       to: {
         dependencyTypes: ['core'],
-        path: '^(node:)?(fs|net|http|https|http2|tls|dgram|dns|child_process|cluster|worker_threads|readline|repl|inspector|process|sqlite)(/|$)',
+        path: '^(node:)?(fs|net|http|https|http2|tls|dgram|dns|child_process|cluster|worker_threads|readline|repl|inspector|os|process|sqlite)(/|$)',
       },
     },
     // ============================================================
