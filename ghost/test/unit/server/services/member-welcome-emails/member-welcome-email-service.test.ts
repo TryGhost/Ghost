@@ -338,7 +338,7 @@ describe('MemberWelcomeEmailService', function () {
         automationActionRevisionId: 'revision-id',
         recipients,
         ...overrides,
-      }) as Promise<Map<string, { mailgunMessageId?: string }>>;
+      });
 
     beforeEach(async function () {
       Object.assign(settings, {
