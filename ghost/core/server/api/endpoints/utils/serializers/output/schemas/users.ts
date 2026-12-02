@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import type { Reader } from './reader';
 
-const nullableString = z.string().nullable();
-
 const Permission = z.strictObject({
   action_type: z.string(),
   object_type: z.string(),
@@ -12,7 +10,7 @@ const Permission = z.strictObject({
 const Role = z.strictObject({
   id: z.string(),
   name: z.string(),
-  description: nullableString,
+  description: z.string().nullable(),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
   permissions: z.array(Permission).optional(),
@@ -23,22 +21,22 @@ export const PublicUser = z.strictObject({
   id: z.string(),
   name: z.string(),
   slug: z.string(),
-  profile_image: nullableString,
-  cover_image: nullableString,
-  bio: nullableString,
-  website: nullableString,
-  location: nullableString,
-  facebook: nullableString,
-  twitter: nullableString,
-  threads: nullableString,
-  bluesky: nullableString,
-  mastodon: nullableString,
-  tiktok: nullableString,
-  youtube: nullableString,
-  instagram: nullableString,
-  linkedin: nullableString,
-  meta_title: nullableString,
-  meta_description: nullableString,
+  profile_image: z.string().nullable(),
+  cover_image: z.string().nullable(),
+  bio: z.string().nullable(),
+  website: z.string().nullable(),
+  location: z.string().nullable(),
+  facebook: z.string().nullable(),
+  twitter: z.string().nullable(),
+  threads: z.string().nullable(),
+  bluesky: z.string().nullable(),
+  mastodon: z.string().nullable(),
+  tiktok: z.string().nullable(),
+  youtube: z.string().nullable(),
+  instagram: z.string().nullable(),
+  linkedin: z.string().nullable(),
+  meta_title: z.string().nullable(),
+  meta_description: z.string().nullable(),
   url: z.string(),
   count: z.strictObject({ posts: z.number().int() }).optional(),
 });
@@ -47,8 +45,8 @@ export const PublicUser = z.strictObject({
 export const AdminUser = PublicUser.extend({
   email: z.string(),
   status: z.string(),
-  accessibility: nullableString,
-  tour: nullableString,
+  accessibility: z.string().nullable(),
+  tour: z.string().nullable(),
   last_seen: z.iso.datetime().nullable(),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
