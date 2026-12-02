@@ -598,7 +598,7 @@ describe('Member Welcome Emails Integration', function () {
 
       assert.deepEqual([...result.keys()], ['run-step-id']);
       assert.match(
-        result.get('run-step-id').mailgunMessageId,
+        result.get('run-step-id')?.mailgunMessageId,
         /^run-step-id\.[a-f0-9]{32}@mg\.example\.com$/,
       );
     });
