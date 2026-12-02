@@ -5,7 +5,7 @@ const ObjectID = require('bson-objectid').default;
 const PostLink = require('../../../../../core/server/services/link-tracking/post-link');
 const RedirectEvent = require('../../../../../core/server/services/link-redirection/redirect-event');
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
+const { parseFilter } = require('../../../../../core/server/lib/filters');
 const { escapeNqlString } = require('@tryghost/nql-string');
 
 describe('LinkClickTrackingService', function () {
@@ -404,7 +404,10 @@ describe('LinkClickTrackingService', function () {
       });
 
       const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
-      assert.equal(filterOptions.filter, "post_id:'1'+to:'https://example.com/path'");
+      assert.deepEqual(
+        filterOptions.filter.node,
+        parseFilter("post_id:'1'+to:'https://example.com/path'"),
+      );
     });
 
     //test for #parseLinkFilter method
@@ -453,20 +456,12 @@ describe('LinkClickTrackingService', function () {
       });
 
       const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
-      assert.equal(filterOptions.filter, "post_id:'1'+to:'https://example.com/path%2Ftestpath'");
+      assert.deepEqual(
+        filterOptions.filter.node,
+        parseFilter("post_id:'1'+to:'https://example.com/path%2Ftestpath'"),
+      );
     });
 
-    // A single quote is legal in a URL path and is the one hostile character
-    // that survives `new URL()` normalisation. The url is deserialised from
-    // NQL and then re-serialised back into NQL for getFilteredIds, so both
-    // hops have to escape it - otherwise the filter fails to parse and the
-    // edit silently no-ops.
-    //
-    // Only the two single-quote cases regress without the escaping. The `"`
-    // and `\` cases pass either way and are here to pin the normalisation
-    // that makes them harmless (`"` -> %22, `\` -> `/`), so if that ever
-    // changes it surfaces as a failure here rather than as a new way to
-    // break the filter in production.
     [
       { name: 'a single quote', url: "https://example.com/foo-bar-baz/'?ref=Test-newsletter" },
       { name: 'several single quotes', url: "https://example.com/a'b'c?ref=Test-newsletter" },
@@ -479,7 +474,7 @@ describe('LinkClickTrackingService', function () {
         url: 'https://example.com/path\\?ref=Test-newsletter',
       },
     ].forEach(function ({ name, url }) {
-      it(`rebuilds a parseable filter for a url containing ${name}`, async function () {
+      it(`selects the whole url for a url containing ${name}`, async function () {
         const linkRedirectServiceStub = {
           getFilteredIds: sinon.stub().resolves(['id1']),
         };
@@ -512,10 +507,7 @@ describe('LinkClickTrackingService', function () {
 
         const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
 
-        // the rebuilt filter must still parse, and must still select the
-        // url the service resolved rather than a truncated prefix of it
-        const parsed = nql(filterOptions.filter).parse();
-        assert.equal(parsed.$and[1].to, new URL(url).href);
+        assert.equal(filterOptions.filter.node.$and[1].to, new URL(url).href);
       });
     });
 

@@ -1006,7 +1006,7 @@ Post = ghostBookshelf.Model.extend(
           const revisionModels = await ghostBookshelf.model('PostRevision').findAll(
             Object.assign(
               {
-                filter: `post_id:'${model.id}'`,
+                filter: f.eq('post_id', model.id),
                 columns: [
                   'id',
                   'lexical',
