@@ -68,7 +68,9 @@ has reached.
 ## 4. Check results
 
 When a worker reports back, treat its report as a claim to check, not as
-evidence. Confirm each item yourself on GitHub and in the issue:
+evidence. If the worker is blocked before opening a PR, comment on the Linear
+issue with the blocker and the worker session link, and ask your director to
+decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
 
 - Confirm the PR meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified).
