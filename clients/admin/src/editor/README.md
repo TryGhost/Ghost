@@ -352,6 +352,40 @@ first, the confirmation closes.
 The lease is advisory. The server refuses no save because of it, and the
 collision check still decides a save built on an older version.
 
+### What the lease reports
+
+`lease/lease-telemetry.ts` reports to Sentry what the lease did in each editor
+open. It sends lengths, counts and durations, never content.
+
+- While the editor is mounted, every event carries these tags, with the flag on
+  or off:
+  - `editor_lease`: the flag as read when the editor opened
+  - `presence_polling`: the live polling flag
+  - `lease_state`: one of `off`, `none` (flag on but no lease to obey),
+    `pending`, `free`, `mine`, `own_tab`, `other`, `taking` or `outdated`
+  - `others_present`: `0`, `1` or `2+` other users on the post, while polling
+- With the flag on, events also carry a `lease` context: counts of takeovers,
+  losses, race reverts, outdated locks and fail-opens, the last poll's status,
+  the time since the last answer, the others present and the tab id.
+- Each change of `lease_state` leaves an `editor.lease` breadcrumb.
+- A failed save carries the tags of the editor that made it, plus
+  `lease_lost_before_save` with the flag on. The tags travel with the save,
+  since a save can fail after the editor has closed, when the scope says nothing
+  or speaks for another editor. A conflict also carries `collision_gap`: how far
+  the server's copy had moved past the one the save was built on (`<15s` to
+  `>1h`).
+- Messages are grouped by their fixed text. They carry `counted: true`, so
+  Sentry's `Dedupe` keeps a repeat (see the [Sentry README](../sentry/README.md)),
+  and the scope's `lease_state` is still the state the tab was in when the
+  thing happened:
+
+| Message                              | Level   | When                                                                               |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed, with `discard_size` (`<20` to `>200`)     |
+| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)      |
+| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it      |
+| `Editor lease failed open`           | warning | At most once per editor open, for one open in ten (`sample_rate`), with the reason |
+
 ## Editor font
 
 The settings panel's Editor font row offers a choice of three fonts to read the

@@ -6,6 +6,7 @@ import {
   type Event,
 } from '@sentry/react';
 import { loadedKoenigVersion } from '@/settings/components/koenig-loader';
+import { COUNTED_TAG } from './counted';
 
 export type Integration = Extract<NonNullable<BrowserOptions['integrations']>, unknown[]>[number];
 
@@ -14,6 +15,24 @@ const FILTERED_URL_REGEX = /\/e\.ghost\.org|plausible\.io/;
 const LEXICAL_ERROR_REGEX = /Minified Lexical error #\d+/;
 
 export const AUTOMATIONS_MASK_ATTRIBUTE = 'data-sentry-automations-mask';
+
+/**
+ * `Dedupe` drops an event identical to the one before it by message alone. Counted
+ * events pass untouched, and the event they would be compared with stays the last other one.
+ */
+export function countingDedupe(dedupe: Integration): Integration {
+  return {
+    ...dedupe,
+    name: dedupe.name,
+    setupOnce: () => undefined,
+    processEvent: (event, hint, client) => {
+      if (event.tags?.[COUNTED_TAG] === true || !dedupe.processEvent) {
+        return event;
+      }
+      return dedupe.processEvent(event, hint, client);
+    },
+  };
+}
 
 export interface SentryConfigInput {
   dsn: string;
@@ -63,9 +82,11 @@ export function getSentryConfig({
     ],
     integrations: (defaultIntegrations) => [
       // Tests send identical events back to back
-      ...defaultIntegrations.filter(
-        (integration) => !(environment === 'testing' && integration.name === 'Dedupe'),
-      ),
+      ...defaultIntegrations
+        .filter((integration) => !(environment === 'testing' && integration.name === 'Dedupe'))
+        .map((integration) =>
+          integration.name === 'Dedupe' ? countingDedupe(integration) : integration,
+        ),
       ...extraIntegrations,
     ],
   };

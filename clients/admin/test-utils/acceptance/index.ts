@@ -19,6 +19,15 @@ export {
 export type { FakePintura } from './editor';
 export { failModuleLoads, holdModuleLoads } from './module-loads';
 export {
+  SENTRY_ENVELOPE_URL,
+  closeSentry,
+  envelopeItems,
+  fakeSentryIngest,
+  sentryBoot,
+  sentryEvents,
+} from './sentry';
+export type { SentryEnvelopeItem } from './sentry';
+export {
   fakeSegmentWrites,
   holdSegmentsList,
   replaceSavedViewsElsewhere,

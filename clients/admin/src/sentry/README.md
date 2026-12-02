@@ -26,6 +26,11 @@ response. Without a DSN nothing initialises and nothing is sent.
   presence requests that succeeded, which arrive every few seconds and would
   push the rest out of the 100-breadcrumb buffer. Failed presence requests are
   kept.
+- `Dedupe` drops an event identical to the one before it. Events tagged
+  `counted: true` pass it untouched, and are not compared against, because each
+  is one occurrence to count.
+- While the post editor is open, events carry its lease tags and context; see
+  the [editor README](../editor/README.md#what-the-lease-reports).
 - Minified Lexical errors are tagged `lexical: true` with the loaded Koenig
   version, including ones the global error handlers catch. The post editor's
   reports also carry `koenig_instance`: `primary` for the visible instance,

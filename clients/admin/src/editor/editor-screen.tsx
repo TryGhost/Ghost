@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminLink } from '@/shared/admin-link';
-import { seenOthersOn, usePresence } from '@/shared/presence/use-presence';
+import { seenOthersOn, usePresence, usePresenceEnabled } from '@/shared/presence/use-presence';
 import { PresenceAvatars } from '@/shared/presence/presence-avatars';
 import {
   LeaseAvatar,
@@ -20,7 +20,9 @@ import {
   LeaseSettingsNotice,
   LeaseTakeoverConfirm,
 } from './lease/lease-notice';
+import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
 import { useEditLease } from './lease/use-edit-lease';
+import { contentToText } from './session/content-text';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
 import { NotFound } from '@/shared/not-found';
@@ -195,23 +197,27 @@ function EditorContent({
   showExcerpt,
   snippetDialog,
 }: EditorContentProps) {
+  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit.
+  // Turning off `editorPresencePolling` still releases every open tab.
+  const leaseFlag = useFeatureFlag('editorLease');
+  const [leaseEnabled] = useState(leaseFlag);
+  const polling = usePresenceEnabled();
+  const leaseTelemetry = useLeaseTelemetry(leaseEnabled);
   const session = useEditorSession({
     postType,
     record,
     siteUrl: cardConfig.siteUrl,
     currentUserId: currentUser?.id,
+    saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
-  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit.
-  // Turning off `editorPresencePolling` still releases every open tab.
-  const leaseFlag = useFeatureFlag('editorLease');
-  const [leaseEnabled] = useState(leaseFlag);
   // Opening a post does not take it from anyone; the first unsaved edit does.
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
     lease: leaseEnabled,
     wantsLease: session.isDirty(),
+    observer: leaseEnabled ? leaseTelemetry : undefined,
   });
   const showPresence = useFeatureFlag('editorPresence');
   const editLease = useEditLease({
@@ -224,6 +230,22 @@ function EditorContent({
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
     createdHere: record === undefined,
+    onDiscardingTyping: (event, dirtyMs) =>
+      leaseTelemetry.discardingTyping(event, dirtyMs, {
+        before: session.contentText().length,
+        // A lost race puts back the copy the document was loaded at.
+        after: session.loadedRecord
+          ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
+          : null,
+      }),
+  });
+  useLeaseTelemetrySnapshot(leaseTelemetry, {
+    state: leaseState(leaseEnabled, presence.lease, editLease),
+    polling,
+    heard: typeof presence.lease === 'object' && presence.lease?.heard === true,
+    lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
+    dirty: session.isDirty(),
+    others: presence.active.length,
   });
   const heldUserId = editLease.locked && editLease.reason === 'held' ? editLease.userId : null;
   const [confirmationHolder, setConfirmationHolder] = useState<string | null>(null);

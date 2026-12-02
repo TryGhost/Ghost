@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inboundFiltersIntegration, replayIntegration, type Event } from '@sentry/react';
-import { beforeBreadcrumb, beforeSend, getSentryConfig, type Integration } from './sentry-config';
+import {
+  beforeBreadcrumb,
+  beforeSend,
+  countingDedupe,
+  getSentryConfig,
+  type Integration,
+} from './sentry-config';
 
 vi.mock('@sentry/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sentry/react')>()),
@@ -260,6 +266,47 @@ describe('beforeSend', () => {
     const event = { request: { url: 'https://plausible.io/api/event' } } as Event;
 
     expect(beforeSend(event)).toBeNull();
+  });
+});
+
+describe('countingDedupe', () => {
+  /** Drops every event it is asked about, as `Dedupe` does a repeat. */
+  const dropping = () => {
+    const processEvent = vi.fn(() => null);
+    return {
+      processEvent,
+      dedupe: countingDedupe({ name: 'Dedupe', setupOnce: () => undefined, processEvent }),
+    };
+  };
+  const client = {} as never;
+
+  it('passes counted events untouched, leaving the last other event to compare with', () => {
+    const { processEvent, dedupe } = dropping();
+    const counted: Event = { message: 'Editor lease taken over', tags: { counted: true } };
+
+    expect(dedupe.processEvent?.(counted, {}, client)).toBe(counted);
+    expect(processEvent).not.toHaveBeenCalled();
+  });
+
+  it('asks Dedupe about every other event', () => {
+    const { processEvent, dedupe } = dropping();
+    const event: Event = { message: 'Failed', tags: { counted: 'true' } };
+
+    expect(dedupe.processEvent?.(event, {}, client)).toBeNull();
+    expect(processEvent).toHaveBeenCalledExactlyOnceWith(event, {}, client);
+    expect(dedupe.name).toBe('Dedupe');
+  });
+
+  it('wraps the default Dedupe outside tests', () => {
+    const config = getSentryConfig({ dsn: DSN, environment: 'production', version: '6.1' });
+    const processEvent = vi.fn(() => null);
+    const defaults = [
+      { name: 'Dedupe', setupOnce: () => undefined, processEvent },
+    ] as Integration[];
+    const [dedupe] = (config.integrations as (defaults: Integration[]) => Integration[])(defaults);
+
+    expect(dedupe.processEvent?.({ tags: { counted: true } }, {}, client)).not.toBeNull();
+    expect(processEvent).not.toHaveBeenCalled();
   });
 });
 

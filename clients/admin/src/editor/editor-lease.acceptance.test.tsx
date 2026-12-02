@@ -1,10 +1,17 @@
+import * as Sentry from '@sentry/react';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 import { type ConfigResponseType, configDataType } from '@tryghost/admin-x-framework/api/config';
 import {
+  closeSentry,
   currentUserResponse,
+  envelopeItems,
   fakeAdminEndpoint,
+  fakeSentryIngest,
+  sentryBoot,
+  sentryEvents,
+  settleRequests,
   fakeEditorChrome,
   fakeNewsletters,
   fakeTags,
@@ -900,5 +907,99 @@ describe('Post editor lease', () => {
     await expect.poll(() => asked(polls.requests)).toEqual(['watch', undefined]);
     await expect.poll(canvasLocked).toBe(false);
     await expect.element(avatar()).not.toBeInTheDocument();
+  });
+});
+
+describe('Post editor lease, as reported to Sentry', () => {
+  afterEach(closeSentry);
+
+  const sentMessage = (ingest: ReturnType<typeof fakeSentryIngest>, message: string) =>
+    sentryEvents(ingest).find((event) => event.message === message);
+
+  it('reports keys refused while someone else edits, once the post opens again', async () => {
+    fakePublishedPost();
+    alex();
+    const ingest = fakeSentryIngest();
+    const { state } = fakeLease(() => [
+      { userId: OTHER_USER, resourceId: POST_ID, resourceType: 'post', ts: Date.now() },
+    ]);
+    state.other = OTHER_USER;
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    await expect.poll(canvasLocked).toBe(true);
+
+    await userEvent.keyboard('xy');
+    state.other = null;
+    pollNow();
+    await expect.poll(canvasLocked).toBe(false);
+
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor refused typing while locked'))
+      .toMatchObject({
+        level: 'warning',
+        tags: {
+          lock_reason: 'other',
+          editor_lease: 'on',
+          presence_polling: 'on',
+          others_present: '1',
+          counted: true,
+        },
+        contexts: {
+          lease_refused: { keys: 2 },
+          lease: { last_poll_status: 200, presence_others: 1, tab: expect.any(String) as string },
+        },
+      });
+    // Locked behind someone is not losing the lease.
+    expect(sentryEvents(ingest).some((event) => event.tags?.lease_event === 'lost')).toBe(false);
+  });
+
+  it('reports typing a lost race put back, by its length only', async () => {
+    fakePublishedPost();
+    alex();
+    const ingest = fakeSentryIngest();
+    const { state } = fakeLease();
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    await expect.poll(canvasLocked).toBe(false);
+
+    state.other = OTHER_USER;
+    await editorScreen.titleInput().fill('Typed a moment too late');
+    await expect.poll(canvasLocked).toBe(true);
+
+    await expect.poll(() => sentMessage(ingest, 'Editor lease discarded typing')).toBeDefined();
+    const sent = sentMessage(ingest, 'Editor lease discarded typing');
+    expect(sent?.tags).toMatchObject({ lease_event: 'race_revert', discard_size: '<20' });
+    const discard = sent?.contexts?.lease_discard as { chars_before: number; chars_after: number };
+    expect(discard.chars_before - discard.chars_after).toBe(
+      'Typed a moment too late'.length - 'Published example'.length,
+    );
+    expect(ingest.requests.some(({ body }) => String(body).includes('Typed a moment'))).toBe(false);
+  });
+
+  it('tags a flag-off editor’s events with its arm and reports nothing of a lease', async () => {
+    fakePublishedPost();
+    const ingest = fakeSentryIngest();
+    const { polls } = fakeLease();
+    await open({ labs: { editorPresencePolling: true }, boot: sentryBoot() });
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
+    await expect
+      .poll(() => envelopeItems(ingest).some(({ type }) => type === 'session'))
+      .toBe(true);
+    await settleRequests();
+
+    Sentry.captureMessage('Acceptance probe');
+
+    await expect
+      .poll(() => sentMessage(ingest, 'Acceptance probe'))
+      .toMatchObject({
+        tags: {
+          editor_lease: 'off',
+          lease_state: 'off',
+          presence_polling: 'on',
+          others_present: '0',
+        },
+      });
+    expect(sentMessage(ingest, 'Acceptance probe')?.contexts).not.toHaveProperty('lease');
+    expect(
+      sentryEvents(ingest).some(({ message }) => /^Editor (lease|refused)/.test(message ?? '')),
+    ).toBe(false);
   });
 });

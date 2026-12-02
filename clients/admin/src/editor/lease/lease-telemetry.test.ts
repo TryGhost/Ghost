@@ -1,0 +1,411 @@
+import { act, renderHook } from '@testing-library/react';
+import * as Sentry from '@sentry/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FAIL_OPEN_SAMPLE_RATE,
+  LeaseTelemetry,
+  type LeaseSnapshot,
+  type LeaseState,
+  leaseState,
+  useLeaseTelemetry,
+  useLeaseTelemetrySnapshot,
+} from './lease-telemetry';
+
+vi.mock('@sentry/react', () => ({
+  addBreadcrumb: vi.fn(),
+  captureMessage: vi.fn(),
+  setContext: vi.fn(),
+  setTags: vi.fn(),
+}));
+vi.mock('@tryghost/admin-x-framework/api/presence', () => ({ presenceTabId: () => 'this-tab' }));
+
+const ME = 'm'.repeat(24);
+const OTHER = 'o'.repeat(24);
+
+const snapshot = (state: LeaseState, overrides: Partial<LeaseSnapshot> = {}): LeaseSnapshot => ({
+  state,
+  polling: true,
+  heard: false,
+  lost: false,
+  dirty: false,
+  others: 0,
+  ...overrides,
+});
+
+/** A telemetry on a clock the test moves, sampled for fail-open unless told otherwise. */
+function telemetry({ enabled = true, random = 0 } = {}) {
+  let time = 1_000;
+  const subject = new LeaseTelemetry(enabled, { now: () => time, random: () => random });
+  return {
+    subject,
+    advance: (ms: number) => {
+      time += ms;
+    },
+  };
+}
+
+const messages = () => vi.mocked(Sentry.captureMessage).mock.calls;
+const messageNamed = (name: string) => messages().filter(([message]) => message === name);
+/** The one message sent with this text, as its capture context. */
+function onlyMessage(name: string) {
+  const sent = messageNamed(name);
+  expect(sent).toHaveLength(1);
+  return sent[0][1];
+}
+
+describe('leaseState', () => {
+  it('names the lease as this tab lives it', () => {
+    const mine = { userId: ME, mine: true };
+    expect(leaseState(false, mine, { locked: false })).toBe('off');
+    expect(leaseState(true, null, { locked: false })).toBe('none');
+    expect(leaseState(true, 'free', { locked: false })).toBe('free');
+    expect(leaseState(true, 'pending', { locked: false })).toBe('pending');
+    expect(leaseState(true, mine, { locked: false })).toBe('mine');
+    expect(leaseState(true, 'pending', { locked: true, reason: 'pending' })).toBe('pending');
+    expect(leaseState(true, mine, { locked: true, reason: 'taking' })).toBe('taking');
+    expect(leaseState(true, mine, { locked: true, reason: 'outdated' })).toBe('outdated');
+    const held = { locked: true, reason: 'held', lost: false, raced: false } as const;
+    expect(leaseState(true, mine, { ...held, userId: ME, ownTab: true })).toBe('own_tab');
+    expect(leaseState(true, mine, { ...held, userId: OTHER, ownTab: false })).toBe('other');
+  });
+});
+
+describe('LeaseTelemetry', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('tags the scope with the flag, polling and state, and leaves a breadcrumb per change only', () => {
+    const { subject, advance } = telemetry();
+    subject.update(snapshot('pending'));
+    expect(Sentry.setTags).toHaveBeenLastCalledWith({
+      editor_lease: 'on',
+      presence_polling: 'on',
+      lease_state: 'pending',
+      others_present: '0',
+    });
+    expect(Sentry.addBreadcrumb).not.toHaveBeenCalled();
+
+    advance(300);
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('free', { dirty: false }));
+    expect(Sentry.addBreadcrumb).toHaveBeenCalledExactlyOnceWith({
+      category: 'editor.lease',
+      message: 'pending → free',
+      data: { from: 'pending', to: 'free', ms_in_from: 300 },
+    });
+    expect(Sentry.setTags).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lease_state: 'free' }),
+    );
+    expect(messages()).toEqual([]);
+  });
+
+  it('keeps the presence_polling tag on the live flag', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('mine', { polling: false }));
+    expect(Sentry.setTags).toHaveBeenLastCalledWith({
+      editor_lease: 'on',
+      presence_polling: 'off',
+      lease_state: 'mine',
+    });
+  });
+
+  it('tags how many others are present, in both arms, and keeps the count in the context', () => {
+    const { subject } = telemetry({ enabled: false });
+    subject.update(snapshot('off'));
+    subject.update(snapshot('off', { others: 1 }));
+    expect(Sentry.setTags).toHaveBeenLastCalledWith(
+      expect.objectContaining({ others_present: '1' }),
+    );
+    subject.update(snapshot('off', { others: 5 }));
+    expect(Sentry.setTags).toHaveBeenLastCalledWith(
+      expect.objectContaining({ others_present: '2+' }),
+    );
+  });
+
+  it('only tags the scope while the flag is off', () => {
+    const { subject } = telemetry({ enabled: false });
+    subject.update(snapshot('off'));
+    subject.polled(200);
+    expect(Sentry.setTags).toHaveBeenLastCalledWith({
+      editor_lease: 'off',
+      presence_polling: 'on',
+      lease_state: 'off',
+      others_present: '0',
+    });
+    expect(Sentry.setContext).not.toHaveBeenCalled();
+    expect(subject.saveFailureTags()).toEqual({
+      editor_lease: 'off',
+      presence_polling: 'on',
+      lease_state: 'off',
+      others_present: '0',
+    });
+  });
+
+  it('keeps a context of counts and the last poll, with no content', () => {
+    const { subject, advance } = telemetry();
+    subject.update(snapshot('mine', { others: 2 }));
+    subject.polled(200);
+    advance(4_000);
+    subject.polled(503);
+    subject.polled(0);
+    subject.polled(204);
+    subject.polled(503);
+    expect(Sentry.setContext).toHaveBeenLastCalledWith('lease', {
+      takeovers: 0,
+      losses: 0,
+      race_reverts: 0,
+      outdated: 0,
+      fail_opens: 0,
+      last_poll_status: 503,
+      ms_since_last_answer: 0,
+      consecutive_failures: 1,
+      presence_others: 2,
+      tab: 'this-tab',
+    });
+  });
+
+  it('reports a lease taken from this tab once, with whether it had unsaved work', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: false }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      level: 'info',
+      tags: { lease_event: 'lost', own_tab: false, dirty: true, counted: true },
+      contexts: { lease: { losses: 1 } },
+    });
+    expect(subject.saveFailureTags()).toMatchObject({
+      lease_state: 'other',
+      lease_lost_before_save: true,
+    });
+  });
+
+  it('reports a loss once, though a pause shows it again, and again after editing again', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('own_tab', { lost: true }));
+    subject.update(snapshot('pending'));
+    subject.update(snapshot('own_tab', { lost: true }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', own_tab: true },
+    });
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('other', { lost: true }));
+    expect(messageNamed('Editor lease taken over')).toHaveLength(2);
+  });
+
+  it('says a save failed without a lost lease while the tab keeps it', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    expect(subject.saveFailureTags()).toMatchObject({ lease_lost_before_save: false });
+  });
+
+  it('reports a takeover once it opens, with the wait and whether the other tab heard', () => {
+    const { subject, advance } = telemetry();
+    subject.update(snapshot('own_tab'));
+    subject.update(snapshot('taking'));
+    advance(3_200);
+    subject.update(snapshot('mine', { heard: true }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'took', own_tab: true, heard: true },
+      contexts: { lease: { takeovers: 1 }, lease_takeover: { wait_ms: 3_200 } },
+    });
+  });
+
+  it('does not report a takeover that someone else took over in turn', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('other'));
+    subject.update(snapshot('taking'));
+    subject.update(snapshot('other'));
+    expect(messages()).toEqual([]);
+  });
+
+  it('reports keys refused across one lock, once, when the lock ends', () => {
+    const { subject, advance } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.refusedKey();
+    subject.update(snapshot('pending'));
+    subject.refusedKey();
+    advance(1_000);
+    subject.update(snapshot('other'));
+    subject.refusedKey();
+    subject.refusedKey();
+    advance(2_000);
+    subject.update(snapshot('free'));
+    expect(onlyMessage('Editor refused typing while locked')).toMatchObject({
+      level: 'warning',
+      tags: { lock_reason: 'pending' },
+      contexts: { lease_refused: { keys: 3, lock_ms: 3_000 } },
+    });
+  });
+
+  it('counts locks over an older copy', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('outdated'));
+    expect(Sentry.setContext).toHaveBeenLastCalledWith(
+      'lease',
+      expect.objectContaining({ outdated: 1 }),
+    );
+  });
+
+  it('reports a lock still refusing keys when the page goes away', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('pending'));
+    subject.refusedKey();
+    subject.pageHidden();
+    subject.pageHidden();
+    expect(onlyMessage('Editor refused typing while locked')).toMatchObject({
+      tags: { lock_reason: 'pending' },
+    });
+  });
+
+  it('says nothing of a lock nobody typed into', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('other'));
+    subject.update(snapshot('free'));
+    expect(messages()).toEqual([]);
+  });
+
+  it('reports a lock still refusing keys when the editor closes, and clears the scope', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('outdated'));
+    subject.refusedKey();
+    subject.dispose();
+    expect(messageNamed('Editor refused typing while locked')).toHaveLength(1);
+    expect(Sentry.setTags).toHaveBeenLastCalledWith({
+      editor_lease: undefined,
+      presence_polling: undefined,
+      lease_state: undefined,
+      others_present: undefined,
+    });
+    expect(Sentry.setContext).toHaveBeenLastCalledWith('lease', null);
+  });
+
+  it('reports typing a lost race discarded, by length and age only', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 });
+    expect(onlyMessage('Editor lease discarded typing')).toMatchObject({
+      level: 'warning',
+      tags: { lease_event: 'race_revert', dirty_age: '<2s', discard_size: '20-200', counted: true },
+      contexts: {
+        lease: { race_reverts: 1 },
+        lease_discard: { chars_before: 120, chars_after: 80, dirty_ms: 1_500 },
+      },
+    });
+  });
+
+  it.each([
+    [5_000, 130, 120, '2-10s', '<20'],
+    [10_001, 400, 120, '>10s', '>200'],
+  ])('buckets typing %ims old from %i to %i characters', (dirtyMs, before, after, age, size) => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free'));
+    subject.discardingTyping('race_revert', dirtyMs, { before, after });
+    expect(onlyMessage('Editor lease discarded typing')).toMatchObject({
+      tags: { dirty_age: age, discard_size: size },
+    });
+  });
+
+  it('leaves the size out when it cannot tell what is put back', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free'));
+    subject.discardingTyping('race_revert', 500, { before: 40, after: null });
+    const sent = onlyMessage('Editor lease discarded typing') as { tags: object };
+    expect(sent.tags).not.toHaveProperty('discard_size');
+  });
+
+  it('reports failing open once per editor open, with what the tab was doing', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('other'));
+    subject.failedOpen('unsupported');
+    subject.failedOpen('stale');
+    expect(onlyMessage('Editor lease failed open')).toMatchObject({
+      tags: {
+        lease_fail_open: 'unsupported',
+        was_holding: false,
+        was_locked: true,
+        sample_rate: FAIL_OPEN_SAMPLE_RATE,
+      },
+    });
+    expect(Sentry.setContext).toHaveBeenLastCalledWith(
+      'lease',
+      expect.objectContaining({ fail_opens: 2 }),
+    );
+  });
+
+  it('says whether the tab was holding the lease when it failed open', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.failedOpen('stale');
+    expect(onlyMessage('Editor lease failed open')).toMatchObject({
+      tags: { was_holding: true, was_locked: false },
+    });
+  });
+
+  it('only counts failing open in an editor open outside the sample', () => {
+    const { subject } = telemetry({ random: FAIL_OPEN_SAMPLE_RATE });
+    subject.update(snapshot('mine'));
+    subject.failedOpen('first_answer');
+    expect(messages()).toEqual([]);
+    expect(Sentry.setContext).toHaveBeenLastCalledWith(
+      'lease',
+      expect.objectContaining({ fail_opens: 1 }),
+    );
+  });
+});
+
+describe('useLeaseTelemetry', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('is on the scope while mounted, through a StrictMode remount, and off it after', () => {
+    const hook = renderHook(() => useLeaseTelemetry(true), { reactStrictMode: true });
+    expect(Sentry.setTags).toHaveBeenLastCalledWith({ editor_lease: 'on' });
+    hook.unmount();
+    expect(Sentry.setTags).toHaveBeenLastCalledWith(
+      expect.objectContaining({ editor_lease: undefined }),
+    );
+    expect(Sentry.setContext).toHaveBeenLastCalledWith('lease', null);
+  });
+
+  it('reports a lock still refusing keys when the page hides', () => {
+    renderHook(() => {
+      const subject = useLeaseTelemetry(true);
+      useLeaseTelemetrySnapshot(subject, snapshot('other'));
+    });
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(messageNamed('Editor refused typing while locked')).toHaveLength(1);
+  });
+
+  it('counts keys the editor refuses while locked, and none once it opens', () => {
+    const hook = renderHook(
+      ({ state }) => {
+        const subject = useLeaseTelemetry(true);
+        useLeaseTelemetrySnapshot(subject, snapshot(state));
+        return subject;
+      },
+      { initialProps: { state: 'other' as LeaseState } },
+    );
+    const type = (key: string) =>
+      act(() => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+    type('a');
+    type('b');
+    type('Shift');
+    hook.rerender({ state: 'free' });
+    type('c');
+    hook.unmount();
+    expect(onlyMessage('Editor refused typing while locked')).toMatchObject({
+      contexts: { lease_refused: { keys: 2 } },
+    });
+  });
+});

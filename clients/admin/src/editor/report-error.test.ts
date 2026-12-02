@@ -12,6 +12,7 @@ import type { EditorSaveFailure } from '@/editor/session/editor-session';
 import { body, record, sessionHarness } from '@/editor/session/__test-utils__/session-harness';
 import { preloadKoenig } from '@/settings/components/koenig-loader';
 import {
+  collisionGap,
   koenigErrorReporters,
   reportEditorError,
   reportEditorNotice,
@@ -23,6 +24,11 @@ import {
 } from './report-error';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
+
+/** The tags a captured exception was reported with. */
+const exceptionTags = (call: number) =>
+  (vi.mocked(Sentry.captureException).mock.calls[call][1] as { tags?: Record<string, unknown> })
+    .tags;
 
 vi.mock('@/utils/fetch-koenig-lexical', () => ({
   fetchKoenigLexical: () => Promise.resolve({ version: '1.2.3' }),
@@ -273,9 +279,43 @@ describe('reportSaveFailure', () => {
     );
 
     expect(vi.mocked(Sentry.captureException).mock.calls[0][1]).toMatchObject({
+      tags: { collision_gap: '>1h' },
       extra: { post_id: 'post-1', duration_ms: 120, collision },
     });
   });
+
+  it('carries the editor’s own tags on each failure, whatever the scope says by then', () => {
+    const editor = { editor_lease: 'on', lease_state: 'other', lease_lost_before_save: true };
+    const cause = new JSONError(new Response(null, { status: 409 }));
+    reportSaveFailure(
+      failure({ error: { kind: 'conflict', message: 'Something went wrong', cause } }),
+      'post',
+      editor,
+    );
+    reportSaveFailure(failure(), 'post', editor);
+
+    expect(exceptionTags(0)).toMatchObject(editor);
+    // Core gave no details, so there is no gap to tell.
+    expect(exceptionTags(0)).not.toHaveProperty('collision_gap');
+    expect(exceptionTags(1)).toMatchObject(editor);
+  });
+
+  it.each([
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:14.999Z', '<15s'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:15.000Z', '15-60s'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:09:59.000Z', '1-10m'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:10:00.000Z', '10-60m'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z', '>1h'],
+  ])('buckets a copy saved at %s and overtaken at %s as %s', (client, server, bucket) => {
+    expect(collisionGap({ clientUpdatedAt: client, serverUpdatedAt: server })).toBe(bucket);
+  });
+
+  it.each([undefined, {}, { clientUpdatedAt: 'nope', serverUpdatedAt: 'nope' }])(
+    'leaves the gap out when the details do not say (%j)',
+    (details) => {
+      expect(collisionGap(details)).toBeUndefined();
+    },
+  );
 
   it.each<[string, SaveError, string]>([
     [

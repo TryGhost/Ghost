@@ -85,6 +85,11 @@ when there is no lease to obey.
   lease then carries as `heard: true`. Nothing depends on it: in a browser
   without the channel, or between browsers, the tabs learn from their polls.
 
+An `observer` option hears each lease poll's status, and the lease failing open
+for one of four reasons: no first answer (`first_answer`), answers that stopped
+(`stale`), a missing endpoint (`unsupported`) or a refused lease field
+(`lease_field_422`). It is for reporting and never changes what the poller does.
+
 What the editor does with the lease is described in the
 [editor README](../../editor/README.md#the-lease).
 

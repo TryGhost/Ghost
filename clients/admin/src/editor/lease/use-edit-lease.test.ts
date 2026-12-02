@@ -88,6 +88,7 @@ describe('useEditLease', () => {
       reload: vi.fn().mockResolvedValue('reloaded'),
       hasNewerVersion: vi.fn().mockResolvedValue(false),
       revert: vi.fn(() => true),
+      onDiscardingTyping: vi.fn(),
     };
     const hook = renderHook(
       (props: { lease: LeaseStatus; active: ActivePresence[] }) =>
@@ -369,6 +370,11 @@ describe('useEditLease', () => {
     it('puts back what was typed a moment ago, locks, and says so', async () => {
       const { hook, ports } = await beatenAfter(200);
       expect(ports.revert).toHaveBeenCalledTimes(1);
+      // Said before the typing goes, so what is reported is what the writer had.
+      expect(ports.onDiscardingTyping).toHaveBeenCalledExactlyOnceWith('race_revert', 200);
+      expect(ports.onDiscardingTyping.mock.invocationCallOrder[0]).toBeLessThan(
+        ports.revert.mock.invocationCallOrder[0],
+      );
       expect(ports.reload).not.toHaveBeenCalled();
       expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: true });
     });
@@ -381,6 +387,7 @@ describe('useEditLease', () => {
     it('keeps work that is older than a moment', async () => {
       const { hook, ports } = await beatenAfter(RACE_WINDOW_MS + 1);
       expect(ports.revert).not.toHaveBeenCalled();
+      expect(ports.onDiscardingTyping).not.toHaveBeenCalled();
       expect(ports.reload).not.toHaveBeenCalled();
       expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: false });
     });
@@ -390,6 +397,7 @@ describe('useEditLease', () => {
       hook.rerender({ lease: theirs, active: [] });
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(ports.revert).not.toHaveBeenCalled();
+      expect(ports.onDiscardingTyping).not.toHaveBeenCalled();
       expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: false });
     });
   });

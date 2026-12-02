@@ -45,11 +45,23 @@ export type LeaseStatus =
   | 'free'
   | null;
 
+/** Why the lease stopped being kept: no first answer, answers stopped, no endpoint, or no lease field. */
+export type FailOpenReason = 'first_answer' | 'stale' | 'unsupported' | 'lease_field_422';
+
+/** Told how the lease is kept, for reporting. Never changes what the poller does. */
+export interface LeaseObserver {
+  /** Each lease poll's HTTP status; 0 when nothing answered. */
+  polled: (status: number) => void;
+  /** The lease reads as none from here on, so the editor opens for editing. */
+  failedOpen: (reason: FailOpenReason) => void;
+}
+
 export interface PresenceOptions {
   /** Follow the lease on the document this tab is editing. */
   lease?: boolean;
   /** The tab has work of its own, so it asks for the lease rather than only watching who holds it. */
   wantsLease?: boolean;
+  observer?: LeaseObserver;
 }
 
 /** The Labs flag; an older backend without the endpoint answers 404 and polling stops. */
@@ -89,6 +101,10 @@ export function usePresence(
     resourcesRef.current = resources;
   });
   const startRef = useRef<(() => void) | undefined>(undefined);
+  const observerRef = useRef(options.observer);
+  useEffect(() => {
+    observerRef.current = options.observer;
+  });
 
   // Before the polling effect, so the first poll already knows. The claim goes
   // out with the first edit, not with the next poll due.
@@ -153,6 +169,7 @@ export function usePresence(
         () => {
           failOpen = undefined;
           answerWith(null);
+          observerRef.current?.failedOpen(leaseAnswered ? 'stale' : 'first_answer');
         },
         leaseAnswered ? LEASE_STALE_MS : LEASE_PENDING_MS,
       );
@@ -201,6 +218,9 @@ export function usePresence(
             holdingRef.current = false;
             // A server that keeps no lease never answers about one, so there is nothing to wait for.
             answerWith(reason === 'unsupported' || !leaseSupported ? null : 'pending');
+            if (reason === 'unsupported' && leaseSupported) {
+              observerRef.current?.failedOpen('unsupported');
+            }
           }
         },
         async poll(isCurrent) {
@@ -226,9 +246,14 @@ export function usePresence(
               leaseSupported = false;
               disarm();
               answerWith(null);
+              observerRef.current?.polled(422);
+              observerRef.current?.failedOpen('lease_field_422');
               raw = await api.poll(window, current);
             }
             const response = parsePresenceResponse(raw);
+            if (mode && leaseSupported) {
+              observerRef.current?.polled(200);
+            }
             if (isCurrent()) {
               live = mergeActive(live, response, window, Date.now());
               recent = mergeActive(recent, response, window, Date.now());
@@ -271,6 +296,11 @@ export function usePresence(
             }
             return true;
           } catch (error) {
+            if (mode && leaseSupported) {
+              observerRef.current?.polled(
+                error instanceof APIError ? (error.response?.status ?? 0) : 0,
+              );
+            }
             // An expired session is a 403 too, and clears once the editor's re-auth dialog succeeds.
             if (
               error instanceof APIError &&
