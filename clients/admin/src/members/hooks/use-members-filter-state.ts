@@ -11,7 +11,7 @@ interface SetFiltersOptions {
   replace?: boolean;
 }
 
-interface UseMembersFilterStateReturn {
+export interface UseMembersFilterStateReturn {
   filters: Filter[];
   nql: string | undefined;
   search: string;
