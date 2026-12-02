@@ -855,7 +855,7 @@ describe('Post editor lease', () => {
     const { state } = fakeLease();
     state.other = OTHER_USER;
     const app = await open();
-    await expect.poll(canvasLocked).toBe(true);
+    await expect.element(avatar()).toBeVisible();
 
     changeLabs(app, { editorPresencePolling: false, editorLease: false });
 
@@ -868,7 +868,7 @@ describe('Post editor lease', () => {
     const { state } = fakeLease();
     state.other = OTHER_USER;
     await open();
-    await expect.poll(canvasLocked).toBe(true);
+    await expect.element(avatar()).toBeVisible();
 
     state.missing = true;
     pollNow();
@@ -883,7 +883,9 @@ describe('Post editor lease', () => {
     const { state } = fakeLease();
     state.other = OTHER_USER;
     await open();
-    await expect.poll(canvasLocked).toBe(true);
+    // Locked behind Alex, not only waiting for the first answer: a tab that never
+    // learned of a holder has no reason to read again.
+    await expect.element(avatar()).toBeVisible();
 
     current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
     state.missing = true;
