@@ -1,6 +1,6 @@
 // Frozen: groups from migration 3.22/04-populate-settings-groups-and-flags, for importing exports
 // made before 3.22, whose settings carry no group. New settings don't belong here.
-const keyGroupMapping = {
+const keyGroupMapping: Record<string, string> = {
   members_public_key: 'core',
   members_private_key: 'core',
   members_email_auth_secret: 'core',
@@ -58,8 +58,8 @@ const keyGroupMapping = {
   portal_plans: 'portal',
 };
 
-const mapKeyToGroup = (key) => {
-  return keyGroupMapping[key];
+const mapKeyToGroup = (key: string): string | undefined => {
+  return Object.hasOwn(keyGroupMapping, key) ? keyGroupMapping[key] : undefined;
 };
 
-module.exports = mapKeyToGroup;
+export default mapKeyToGroup;
