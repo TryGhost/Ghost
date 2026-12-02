@@ -17,6 +17,7 @@ const validator = require('@tryghost/validator');
 const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { afterCommit } = require('../../../../lib/after-commit');
+const { builder: f } = require('../../../../lib/filters');
 const {
   LabelAddedToMembersEvent,
 } = require('../../../../../shared/events/label-added-to-members-event');
@@ -1316,9 +1317,8 @@ module.exports = class MemberRepository {
     if (data.action === 'unsubscribe') {
       const hasNewsletterSelected = Object.hasOwn(data, 'newsletter') && data.newsletter !== null;
       if (hasNewsletterSelected) {
-        const membersArr = memberIds.map((i) => `'${i}'`).join(',');
         const subscriptions = await this._MemberNewsletter.resolveFilter({
-          filter: `newsletter_id:'${data.newsletter}'+member_id:[${membersArr}]`,
+          filter: f.and(f.eq('newsletter_id', data.newsletter), f.in('member_id', memberIds)),
           transacting,
         });
         const unsubscribeRows = await subscriptions.query();
