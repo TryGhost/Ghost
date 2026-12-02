@@ -12,6 +12,12 @@ export interface ReadRule {
 }
 
 /**
+ * The types of resource a response can hold. Only `user` has a rule so far; the others are named
+ * so that a response can be followed through them to the users they hold.
+ */
+export type ResourceType = 'user' | 'post' | 'page' | 'post_revision';
+
+/**
  * The read rules, by resource type. A type without a rule is not filtered.
  *
  * The rules are data, with literal field names, and a list depends only on the caller and the
@@ -86,7 +92,7 @@ export const READ_RULES = {
       'count',
     ],
   },
-} as const satisfies Record<string, ReadRule>;
+} as const satisfies Partial<Record<ResourceType, ReadRule>>;
 
 type ReadList = 'content' | 'staff';
 
@@ -110,7 +116,7 @@ function listFor(reader: Reader): ReadList {
 /** The fields of a resource type the reader may read, or `undefined` when the type has no rule. */
 export function readableFields(
   reader: Reader,
-  resourceType: string,
+  resourceType: ResourceType,
 ): ReadonlySet<string> | undefined {
   return fieldSets.get(resourceType)?.[listFor(reader)];
 }

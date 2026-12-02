@@ -20,6 +20,7 @@ describe('Read rules', function () {
 
     it('has no answer for a type without a rule', function () {
       assert.equal(readableFields({ contentApi: false }, 'post'), undefined);
+      // @ts-expect-error 'toString' is not a resource type
       assert.equal(readableFields({ contentApi: true }, 'toString'), undefined);
     });
   });

@@ -82,13 +82,14 @@ is. Only users have a rule so far.
 
 The API's output stage applies the rules in `project-response.ts`, which finds
 resources by following the maps in `api/endpoints/utils/resource-types.ts` down
-from the response's root. It filters only what it finds: a resource type
-without a rule, or a root key or relation missing from the maps, is returned as
-its serialiser left it. Users still reach responses unfiltered in the member
-activity feed (`events[].data.userAttribution`) and the database export. The
-user rule also allows `roles`, `permissions` and `count` as whole fields, so
-what they hold isn't filtered until those types have rules and relation
-entries.
+from the response's root. The maps name each type from `ResourceType` in
+`read-rules.ts`, so a misspelt type fails to compile. The projection filters
+only what it finds: a resource type without a rule, or a root key or relation
+missing from the maps, is returned as its serialiser left it. Users still reach
+responses unfiltered in the member activity feed
+(`events[].data.userAttribution`) and the database export. The user rule also
+allows `roles`, `permissions` and `count` as whole fields, so what they hold
+isn't filtered until those types have rules and relation entries.
 
 An app can call only the Admin API routes in `APP_ROUTES`, in the app
 contracts, and only with the scope each route is listed under. `gateAppRequests`

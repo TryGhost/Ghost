@@ -1,5 +1,9 @@
 import isPlainObject from 'lodash/isPlainObject';
-import { readableFields, type Reader } from '../../../../../../auth/policy/read-rules';
+import {
+  readableFields,
+  type Reader,
+  type ResourceType,
+} from '../../../../../../auth/policy/read-rules';
 import {
   RELATION_RESOURCE_TYPES,
   RESPONSE_RESOURCE_TYPES,
@@ -8,7 +12,7 @@ import {
 
 type Json = Record<string, unknown>;
 
-function projectResource(resource: unknown, resourceType: string, reader: Reader) {
+function projectResource(resource: unknown, resourceType: ResourceType, reader: Reader) {
   if (!isPlainObject(resource)) {
     return;
   }

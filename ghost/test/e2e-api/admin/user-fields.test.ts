@@ -3,54 +3,18 @@ import assert from 'node:assert/strict';
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
 
-// The fields the Admin API returns for a user, before any includes
-const STAFF_FIELDS = [
-  'accessibility',
-  'bio',
-  'bluesky',
-  'comment_notifications',
-  'cover_image',
-  'created_at',
-  'donation_notifications',
-  'email',
-  'facebook',
-  'free_member_signup_notification',
-  'gift_subscription_notifications',
-  'id',
-  'instagram',
-  'last_seen',
-  'linkedin',
-  'location',
-  'mastodon',
-  'mention_notifications',
-  'meta_description',
-  'meta_title',
-  'milestone_notifications',
-  'name',
-  'paid_subscription_canceled_notification',
-  'paid_subscription_started_notification',
-  'profile_image',
-  'recommendation_notifications',
-  'slug',
-  'status',
-  'threads',
-  'tiktok',
-  'tour',
-  'twitter',
-  'updated_at',
-  'url',
-  'website',
-  'youtube',
-];
-
-const fieldsOf = (user: object) => Object.keys(user).sort();
-
 type Agent = {
   get(path: string): any;
   post(path: string): any;
   put(path: string): any;
+  loginAs(email: string, password: string): Promise<void>;
   loginAsOwner(): Promise<void>;
 };
+
+async function fetchUser(agent: Agent, id: string, query = '') {
+  const { body } = await agent.get(`users/${id}/${query}`).expectStatus(200);
+  return body.users[0];
+}
 
 describe('User fields in Admin API responses', function () {
   describe('on posts and pages', function () {
@@ -63,22 +27,22 @@ describe('User fields in Admin API responses', function () {
     });
 
     for (const resource of ['posts', 'pages'] as const) {
-      it(`returns ${resource} authors and the primary author with the staff fields`, async function () {
+      it(`returns ${resource} authors and the primary author as the users endpoint returns them`, async function () {
         const { body } = await agent.get(`${resource}/?include=authors&limit=1`).expectStatus(200);
         const [record] = body[resource];
 
-        assert.deepEqual(fieldsOf(record.authors[0]), STAFF_FIELDS);
-        assert.deepEqual(fieldsOf(record.primary_author), STAFF_FIELDS);
+        assert.deepEqual(record.authors[0], await fetchUser(agent, record.authors[0].id));
+        assert.deepEqual(record.primary_author, await fetchUser(agent, record.primary_author.id));
       });
 
-      it(`returns ${resource} authors with their roles when asked`, async function () {
+      it(`returns ${resource} authors with their roles as the users endpoint returns them`, async function () {
         const { body } = await agent
           .get(`${resource}/?include=authors,authors.roles&limit=1`)
           .expectStatus(200);
-        const [record] = body[resource];
+        const [author] = body[resource][0].authors;
 
-        assert.deepEqual(fieldsOf(record.authors[0]), [...STAFF_FIELDS, 'roles'].sort());
-        assert.equal(typeof record.authors[0].roles[0].name, 'string');
+        assert.equal(typeof author.roles[0].name, 'string');
+        assert.deepEqual(author, await fetchUser(agent, author.id, '?include=roles'));
       });
 
       it(`returns a revision author of ${resource} as the users endpoint returns that user`, async function () {
@@ -97,9 +61,8 @@ describe('User fields in Admin API responses', function () {
           .get(`${resource}/${id}/?include=post_revisions,post_revisions.author`)
           .expectStatus(200);
         const revisions = body[resource][0].post_revisions;
-        const { body: me } = await agent.get('users/me/').expectStatus(200);
         // Only the users endpoints work out a user's URL
-        const { url, ...user } = me.users[0];
+        const { url, ...user } = await fetchUser(agent, 'me');
 
         assert(revisions.length > 0);
         for (const revision of revisions) {
@@ -123,25 +86,28 @@ describe('User fields in Admin API responses', function () {
       restore();
     });
 
-    it('returns the new owner with the staff fields', async function () {
+    it('returns the new owner as the users endpoint returns that user', async function () {
       const { body } = await agent
         .post('authentication/setup')
         .body({ setup: [{ ...owner, blogTitle: 'A blog' }] })
         .expectStatus(201);
+      await agent.loginAs(owner.email, owner.password);
+      // Signing in sets last_seen
+      const { last_seen: lastSeen, ...newOwner } = body.users[0];
+      const { last_seen: lastSeenOnSignIn, ...user } = await fetchUser(agent, 'me');
 
-      assert.deepEqual(fieldsOf(body.users[0]), STAFF_FIELDS);
+      assert.equal(lastSeen, null);
+      assert.equal(typeof lastSeenOnSignIn, 'string');
+      assert.deepEqual(newOwner, user);
     });
 
-    it('returns the updated owner with the staff fields', async function () {
-      await fixtureManager.init('users');
-      await agent.loginAsOwner();
-
+    it('returns the updated owner as the users endpoint returns that user', async function () {
       const { body } = await agent
         .put('authentication/setup')
         .body({ setup: [owner] })
         .expectStatus(200);
 
-      assert.deepEqual(fieldsOf(body.users[0]), STAFF_FIELDS);
+      assert.deepEqual(body.users[0], await fetchUser(agent, 'me'));
     });
   });
 });
