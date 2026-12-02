@@ -1,4 +1,5 @@
 import type { Tracer } from '../../lib/tracing/tracer';
+import { SegmentError, SegmentNotFoundError } from './errors';
 
 // The span names and attribute names for segments, which dashboards query. The service reports
 // what happened, and this module decides how it is recorded.
@@ -32,11 +33,6 @@ export type SegmentRejection =
 
 /** What a command that changes a segment reports. */
 export interface SegmentChangeAttempt {
-  /**
-   * Call before throwing the error that rejects the change. The span still fails with that
-   * error, and records `reason`, so a dashboard can distinguish rejected changes from failed ones.
-   */
-  rejecting(reason: SegmentRejection): void;
   /** Call when the change succeeds without writing, because the segment already matches it. */
   unchanged(): void;
 }
@@ -63,16 +59,20 @@ export function segmentsTracking({ tracer }: { tracer: Tracer }) {
       command: keyof typeof CHANGE_SPANS,
       run: (attempt: SegmentChangeAttempt) => Promise<Result>,
     ): Promise<Result> {
-      return tracer.track(CHANGE_SPANS[command], (span) =>
-        run({
-          rejecting(reason) {
-            span.setAttribute('rejection', reason);
-          },
-          unchanged() {
-            span.setAttribute('unchanged', true);
-          },
-        }),
-      );
+      return tracer.track(CHANGE_SPANS[command], async (span) => {
+        try {
+          return await run({
+            unchanged() {
+              span.setAttribute('unchanged', true);
+            },
+          });
+        } catch (err) {
+          if (err instanceof SegmentError || err instanceof SegmentNotFoundError) {
+            span.setAttribute('rejection', err.reason);
+          }
+          throw err;
+        }
+      });
     },
   };
 }
