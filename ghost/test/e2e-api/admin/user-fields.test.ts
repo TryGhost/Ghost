@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import _ from 'lodash';
-import { responseSchema } from '../../../core/server/api/endpoints/utils/serializers/output/schemas';
+import { resourceResponse } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
+import { users } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
@@ -13,13 +14,12 @@ type Agent = {
   loginAsOwner(): Promise<void>;
 };
 
-// Users in the response schema are strict objects, so parsing a response fails on any user field
-// missing from the schema
-const adminResponse = responseSchema({ api: 'admin' });
-
-async function fetchUser(agent: Agent, id: string, query = '') {
+// User records are strict objects, so parsing a response fails on any user field missing from the
+// record
+async function fetchUser(agent: Agent, id: string, include: string[] = []) {
+  const query = include.length ? `?include=${include.join(',')}` : '';
   const { body } = await agent.get(`users/${id}/${query}`).expectStatus(200);
-  adminResponse.parse(body);
+  users.responsesFor({ include }).read.parse(body);
   return body.users[0];
 }
 
@@ -50,7 +50,6 @@ describe('User fields in Admin API responses', function () {
         const { body } = await agent.get(`${resource}/?include=authors&limit=1`).expectStatus(200);
         const [record] = body[resource];
 
-        adminResponse.parse(body);
         assertSameUser(record.authors[0], await fetchUser(agent, record.authors[0].id));
         assertSameUser(record.primary_author, await fetchUser(agent, record.primary_author.id));
       });
@@ -61,9 +60,8 @@ describe('User fields in Admin API responses', function () {
           .expectStatus(200);
         const [author] = body[resource][0].authors;
 
-        adminResponse.parse(body);
         assert.equal(typeof author.roles[0].name, 'string');
-        assertSameUser(author, await fetchUser(agent, author.id, '?include=roles'));
+        assertSameUser(author, await fetchUser(agent, author.id, ['roles']));
       });
 
       it(`returns a revision author of ${resource} as the users endpoint returns that user`, async function () {
@@ -85,7 +83,6 @@ describe('User fields in Admin API responses', function () {
         // Only the users endpoints work out a user's URL
         const { url, ...user } = await fetchUser(agent, 'me');
 
-        adminResponse.parse(body);
         assert(revisions.length > 0);
         for (const revision of revisions) {
           assertSameUser(revision.author, user);
@@ -103,11 +100,12 @@ describe('User fields in Admin API responses', function () {
       await agent.loginAsOwner();
     });
 
-    for (const query of ['', '?include=count.posts,permissions,roles,roles.permissions']) {
-      it(`returns users in the Admin API response schema${query && ` with ${query}`}`, async function () {
+    for (const include of [[], [...users.INCLUDES]]) {
+      it(`returns users as their record declares${include.length ? ` with ${include}` : ''}`, async function () {
+        const query = include.length ? `?include=${include.join(',')}` : '';
         const { body } = await agent.get(`users/${query}`).expectStatus(200);
 
-        adminResponse.parse(body);
+        users.responsesFor({ include }).browse.parse(body);
         assert(body.users.length > 1);
         for (const user of body.users) {
           assertHidesPrivateFields(user);
@@ -141,7 +139,7 @@ describe('User fields in Admin API responses', function () {
       // Signing in sets last_seen, which changes updated_at
       const signedIn = ['last_seen', 'updated_at'];
 
-      adminResponse.parse(body);
+      resourceResponse('users', users.record).parse(body);
       assertHidesPrivateFields(newOwner);
       assertHidesPrivateFields(user);
       assert.equal(newOwner.last_seen, null);
@@ -155,7 +153,6 @@ describe('User fields in Admin API responses', function () {
         .body({ setup: [owner] })
         .expectStatus(200);
 
-      adminResponse.parse(body);
       assertSameUser(body.users[0], await fetchUser(agent, 'me'));
     });
   });
