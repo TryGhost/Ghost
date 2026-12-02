@@ -2752,7 +2752,7 @@ importers:
         specifier: 'catalog:'
         version: 0.3.2
       terser:
-        specifier: ^5.51.4
+        specifier: 5.51.4
         version: 5.51.4
       tldts:
         specifier: 'catalog:'
