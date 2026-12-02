@@ -1,15 +1,10 @@
 import { type Filter } from '@tryghost/shade/patterns';
-import { buildMemberFields, canReadMemberFilter } from '@/members/member-filter-catalog';
-import {
-  hasTimezoneSensitiveMemberFilter,
-  isPredicateEnabled,
-  parseMemberFilter,
-  serializeMemberFilters,
-} from '@/members/member-filter-query';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { canReadMemberFilter } from '@/members/member-filter-catalog';
+import { hasTimezoneSensitiveMemberFilter } from '@/members/member-filter-query';
+import { useCallback, useEffect } from 'react';
 import { useSearchParams } from '@tryghost/admin-x-framework';
+import { useMemberFilterDraft } from './use-member-filter-draft';
 import type { CustomFieldDefinition } from '@/members/custom-fields/filter-fields';
-import type { MemberFields } from '@/members/member-filter-catalog';
 import type { NewsletterDefinition } from '@/members/newsletter-filter-fields';
 
 interface SetFiltersOptions {
@@ -25,14 +20,6 @@ interface UseMembersFilterStateReturn {
   clearFilters: (options?: SetFiltersOptions) => void;
   clearAll: (options?: SetFiltersOptions) => void;
   hasFilterOrSearch: boolean;
-}
-
-interface ToSearchParamsOptions {
-  baseSearchParams: URLSearchParams;
-  filters: Filter[];
-  search: string;
-  timezone: string;
-  fields: MemberFields;
 }
 
 /** What a filter may depend on before it can be read for what it says. */
@@ -77,19 +64,12 @@ export function shouldDelayMembersFilterHydration(
   return waitingForTimezone || !canReadMemberFilter(filterParam, { newsletters, customFields });
 }
 
-function getEnabledFilters(filters: Filter[], fields: MemberFields): Filter[] {
-  return filters.filter((predicate) => isPredicateEnabled(predicate, fields));
-}
-
-function toSearchParams({
-  baseSearchParams,
-  filters,
-  search,
-  timezone,
-  fields,
-}: ToSearchParamsOptions): URLSearchParams {
+function toSearchParams(
+  baseSearchParams: URLSearchParams,
+  filter: string | undefined,
+  search: string,
+): URLSearchParams {
   const params = new URLSearchParams(baseSearchParams);
-  const filter = serializeMemberFilters(getEnabledFilters(filters, fields), timezone, fields);
 
   params.delete('filter');
   params.delete('search');
@@ -110,134 +90,48 @@ export function useMembersFilterState(
   newsletters?: readonly NewsletterDefinition[],
   customFields?: readonly CustomFieldDefinition[],
 ): UseMembersFilterStateReturn {
-  const fields = useMemo(
-    () => buildMemberFields({ newsletters, customFields }),
-    [newsletters, customFields],
-  );
   const [searchParams, setSearchParams] = useSearchParams();
-  const lastWrittenQueryRef = useRef<string | null>(null);
-  // Set when the URL changed from outside (a link, a saved view, back) and the draft is being
-  // replaced from it. The write effect runs in the same commit with the previous draft still
-  // in its closure, and would write those stale filters over the new URL; a navigation that
-  // arrived meanwhile could then be lost. Skipping that one write lets the next render, with
-  // the new draft, normalise the URL instead.
-  const draftReplacedFromUrlRef = useRef(false);
-  const filterParam = useMemo(() => searchParams.get('filter') ?? undefined, [searchParams]);
-  const currentQuery = useMemo(() => searchParams.toString(), [searchParams]);
-
-  const parsedFilters = useMemo(() => {
-    return getEnabledFilters(parseMemberFilter(filterParam, timezone, fields), fields);
-  }, [filterParam, timezone, fields]);
-  const [filters, setDraftFilters] = useState<Filter[]>(parsedFilters);
-
-  const search = useMemo(() => {
-    return searchParams.get('search') ?? '';
-  }, [searchParams]);
-
-  const nql = useMemo(() => {
-    return serializeMemberFilters(getEnabledFilters(filters, fields), timezone, fields);
-  }, [filters, timezone, fields]);
+  const filterParam = searchParams.get('filter') ?? undefined;
+  const search = searchParams.get('search') ?? '';
+  const {
+    filters,
+    nql,
+    normalizedFilter,
+    setFilters: setDraftFilters,
+  } = useMemberFilterDraft(filterParam, timezone, newsletters, customFields);
 
   useEffect(() => {
-    if (currentQuery !== lastWrittenQueryRef.current) {
-      draftReplacedFromUrlRef.current = lastWrittenQueryRef.current !== null;
-      setDraftFilters(parsedFilters);
-      lastWrittenQueryRef.current = currentQuery;
+    if ((filterParam ?? '') !== (normalizedFilter ?? '')) {
+      setSearchParams(toSearchParams(searchParams, normalizedFilter, search), { replace: true });
     }
-  }, [currentQuery, parsedFilters]);
-
-  useEffect(() => {
-    if (draftReplacedFromUrlRef.current) {
-      draftReplacedFromUrlRef.current = false;
-      return;
-    }
-
-    if (lastWrittenQueryRef.current !== null && currentQuery !== lastWrittenQueryRef.current) {
-      return;
-    }
-
-    const nextParams = toSearchParams({
-      baseSearchParams: searchParams,
-      filters,
-      search,
-      timezone,
-      fields,
-    });
-    const nextQuery = nextParams.toString();
-
-    if (nextQuery !== currentQuery) {
-      lastWrittenQueryRef.current = nextQuery;
-      setSearchParams(nextParams, { replace: true });
-    }
-  }, [currentQuery, filters, search, searchParams, setSearchParams, timezone, fields]);
+  }, [filterParam, normalizedFilter, search, searchParams, setSearchParams]);
 
   const setFilters = useCallback(
-    (nextFilters: Filter[], setOptions: SetFiltersOptions = {}) => {
-      const replace = setOptions.replace ?? true;
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: nextFilters,
-        search,
-        timezone,
-        fields,
-      });
-
-      setDraftFilters(nextFilters);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+    (nextFilters: Filter[], { replace = true }: SetFiltersOptions = {}) => {
+      const nextNql = setDraftFilters(nextFilters);
+      setSearchParams(toSearchParams(searchParams, nextNql, search), { replace });
     },
-    [search, searchParams, setSearchParams, timezone, fields],
+    [search, searchParams, setDraftFilters, setSearchParams],
   );
 
   const setSearch = useCallback(
-    (nextSearch: string, setOptions: SetFiltersOptions = {}) => {
-      const replace = setOptions.replace ?? true;
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters,
-        search: nextSearch,
-        timezone,
-        fields,
-      });
-
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+    (nextSearch: string, { replace = true }: SetFiltersOptions = {}) => {
+      setSearchParams(toSearchParams(searchParams, nql, nextSearch), { replace });
     },
-    [filters, searchParams, setSearchParams, timezone, fields],
+    [nql, searchParams, setSearchParams],
   );
 
   const clearFilters = useCallback(
-    ({ replace = true }: SetFiltersOptions = {}) => {
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: [],
-        search,
-        timezone,
-        fields,
-      });
-
-      setDraftFilters([]);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
-    },
-    [search, searchParams, setSearchParams, timezone, fields],
+    (options: SetFiltersOptions = {}) => setFilters([], options),
+    [setFilters],
   );
 
   const clearAll = useCallback(
     ({ replace = true }: SetFiltersOptions = {}) => {
-      const nextParams = toSearchParams({
-        baseSearchParams: searchParams,
-        filters: [],
-        search: '',
-        timezone,
-        fields,
-      });
-
       setDraftFilters([]);
-      lastWrittenQueryRef.current = nextParams.toString();
-      setSearchParams(nextParams, { replace });
+      setSearchParams(toSearchParams(searchParams, undefined, ''), { replace });
     },
-    [searchParams, setSearchParams, timezone, fields],
+    [searchParams, setDraftFilters, setSearchParams],
   );
 
   return {

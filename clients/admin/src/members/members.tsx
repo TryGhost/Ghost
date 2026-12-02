@@ -25,7 +25,10 @@ import {
   shouldDelayMembersFilterHydration,
   useMembersFilterState,
 } from './hooks/use-members-filter-state';
-import { useMemberFilterSources } from './hooks/use-member-filter-sources';
+import {
+  type MemberFilterSources,
+  useMemberFilterSources,
+} from './hooks/use-member-filter-sources';
 import { useActiveMemberView, useMemberViews } from './hooks/use-member-views';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useBrowseMembersInfinite } from '@tryghost/admin-x-framework/api/members';
@@ -38,7 +41,7 @@ import { preloadMapAtlas } from './detail/map-atlas';
 const SEARCH_DEBOUNCE_MS = 250;
 const MEMBERS_HELP_CARDS_LIMIT = 6;
 
-interface MembersPageProps {
+interface MembersPageProps extends MemberFilterSources {
   emailAnalyticsEnabled: boolean;
   hasStripeEnabled: boolean;
   membershipsEnabled: boolean;
@@ -50,6 +53,8 @@ const MembersPage: React.FC<MembersPageProps> = ({
   hasStripeEnabled,
   membershipsEnabled,
   timezone,
+  newsletters,
+  customFields,
 }) => {
   // Under a large title (admin7Design), a roomier row of column labels
   const { largeTitles } = usePageChrome();
@@ -59,14 +64,6 @@ const MembersPage: React.FC<MembersPageProps> = ({
   const setHeaderContentRef = useCallback((node: HTMLDivElement | null) => {
     headerRef.current = node?.closest('[data-list-page="header"]') as HTMLDivElement | null;
   }, []);
-  // Names the custom field columns, and gives the filter catalog the definitions that let a
-  // saved filter on a custom field be read precisely. Archived fields are included so a filter
-  // on one still shows its values, matching the read-only pill the filter bar renders for it.
-  //
-  const [filterSearchParams] = useSearchParams();
-  const { newsletters, customFields } = useMemberFilterSources(
-    filterSearchParams.get('filter') ?? undefined,
-  );
   const { filters, nql, search, setFilters, setSearch, hasFilterOrSearch, clearAll } =
     useMembersFilterState(timezone, newsletters, customFields);
   const location = useLocation();
@@ -386,9 +383,11 @@ const Members: React.FC = () => {
 
   return (
     <MembersPage
+      customFields={gateCustomFields}
       emailAnalyticsEnabled={emailAnalyticsEnabled}
       hasStripeEnabled={hasStripeEnabled}
       membershipsEnabled={membershipsEnabled}
+      newsletters={gateNewsletters}
       timezone={timezone}
     />
   );
