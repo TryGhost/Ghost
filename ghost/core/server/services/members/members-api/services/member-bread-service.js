@@ -7,6 +7,7 @@ const INTERNAL = { kind: 'internal' };
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
+const { builder: f } = require('../../../../lib/filters');
 
 const messages = {
   stripeNotConnected: 'Missing Stripe connection.',
@@ -771,7 +772,7 @@ module.exports = class MemberBREADService {
 
     if (hideComments) {
       await this.commentsService.service.api.bulkUpdateStatus(
-        `member_id:'${memberId}'+status:published`,
+        f.and(f.eq('member_id', memberId), f.eq('status', 'published')),
         'hidden',
       );
     }
