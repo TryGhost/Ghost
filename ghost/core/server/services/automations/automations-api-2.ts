@@ -71,6 +71,48 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    finishStepAndEnqueueNext: async (
+      step: LockedRunStep &
+        Readonly<{ automation_run_id: string; action_id: string; priority: number }>,
+    ): Promise<Date | null> =>
+      await repository.withTransaction(async (trx) => {
+        const finishedAt = new Date();
+        const didFinish = await repository.updateLockedRunStep(trx, step, {
+          status: 'finished',
+          finished_at: finishedAt,
+          updated_at: finishedAt,
+        });
+        if (!didFinish) {
+          return null;
+        }
+
+        const next = await repository.findNextActionRevision(
+          trx,
+          step.action_id,
+          step.automation_run_id,
+        );
+        if (!next) {
+          return null;
+        }
+
+        const now = new Date();
+        const nextReadyAt = getReadyAtForAction(next, now, fakeWaitHoursMultiplier);
+
+        await repository.insertRunSteps(trx, [
+          {
+            id: ObjectId().toHexString(),
+            created_at: now,
+            updated_at: now,
+            automation_run_id: step.automation_run_id,
+            automation_action_revision_id: next.automation_action_revision_id,
+            ready_at: nextReadyAt,
+            priority: step.priority,
+          },
+        ]);
+
+        return nextReadyAt;
+      }),
+
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
         async (connection) => await repository.getMemberEnrollments(connection, memberId),
