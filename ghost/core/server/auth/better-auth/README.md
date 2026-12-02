@@ -411,100 +411,74 @@ make yet, in the app contracts' `src/bridge/server-gaps.ts`.
 
 ### Details
 
-- The provider and the `jwt` plugin it signs with are registered only when the
-  `apps` labs flag is on at boot, so a site that boots without the flag sees
-  no change to sign-in or session reads.
-  Plugins are fixed at boot: turning the flag on or off takes effect at the
-  next restart, and until then a site that turned it off keeps the provider's
-  hooks. The `jwt` plugin sets no header on session reads.
-- Boot reads the flag before remote flags load, so it must come from config
-  or the Labs setting. A flag turned on only through remote flags never
-  registers the provider, however often Ghost restarts.
-- Opaque access tokens carry the `ghost_app_` prefix. App user tokens last
-  the provider's default hour, or until their staff session ends if that's
-  sooner. The provider registers no scopes, `openid`
-  included, so it issues no ID tokens; an ID token would last 5 minutes. No
-  refresh token is issued; Admin renews through Ghost
-  (`POST /apps/installations/:id/tokens/`). Nobody manages clients through the
-  provider's endpoints (`clientPrivileges` refuses every action).
-- Neither plugin's routes are mounted. Ghost issues and validates app tokens
-  through the provider's server API, so every path either plugin declares is
-  in `disabledPaths` (`appOAuthDisabledPaths`): token, authorize,
-  introspection, revocation, userinfo, end-session, consent, registration and
-  client management, `jwt`'s session JWT (`/token`) and signing keys
-  (`/jwks`), and the metadata the provider serves from `onRequest`
-  (`/.well-known/oauth-authorization-server`,
-  `/.well-known/openid-configuration`), so it advertises nothing. The list is
-  read from the plugins, so a route an upgrade adds is disabled too; a test
-  fails if one takes a path parameter, which `disabledPaths` can't match.
-- The provider supports no standard grant (`grantTypes` is empty), so its
-  token endpoint refuses every grant even when called on the server.
-- Registering the provider adds its hooks to every site with the flag on: a
-  request whose body carries `oauth_query` must carry the provider's
-  signature, a response that sets a session cookie resumes a pending
-  authorization (there never is one), and deleting a session runs back-channel
-  logout for clients that registered a URI (none does).
-- `ghostApps` (`plugins/apps.ts`, with `plugins/app-clients.ts`) is the one
-  place that knows the provider's table layout. Its server-only endpoints
-  reconcile an installation's user client and issue and validate app user
-  tokens; one codec maps a client row to its installation and kind. The user
-  client is unowned, public, and lists only a marker grant and no redirect URIs,
-  and its id is lowercase because MySQL compares client ids case-insensitively.
-  With every provider route disabled it can call none of them, `/oauth2/revoke`
-  included, which would take a public client's id alone, and even on the server
-  the token endpoint serves no grant it has.
-  `test/integration/auth/app-oauth-provider.test.ts` compares its row with what
-  the provider's own create-client writes, so an upgrade that changes the layout
-  fails a test.
-- The provider checks no scopes when issuing, so Ghost holds a token to the
-  installation's approved scopes and the client's.
-- `issueAppUserToken` issues and `validateAppToken` accepts a token only
-  while the staff session it's bound to exists, is the user's, is verified and
-  hasn't expired. The session row is parsed, and one that doesn't parse
-  counts as missing.
-- `auth/app-token.ts` acts only on `Bearer ghost_app_…`, ahead of the key
-  check. Every call validates the token, which `validateAppToken` accepts
-  only while the staff session it was issued in exists, is verified and
-  hasn't expired. The middleware then reads the installation (it must be
-  active) and the user again, and takes the scopes from the installation's
-  approved manifest. The user must have one of the active staff statuses in
-  `shared/staff-status.ts`, `warn-*` included. Issuing, the session gate and
-  the sign-in checks read the same list, so no user gets a token that every
-  call refuses or keeps a session the gate would end. The `apps` flag is read
-  per request. A
-  refused token, or a Bearer credential that looks like an app token but is
-  malformed, answers `401 APP_TOKEN_INVALID` and never falls back to the
-  cookie; a failure to read the installation or the user is an error, not a
-  refusal. The principal is `kind: 'app'` with method `app_user_token`,
-  acting for the staff user.
-- The scopes cap the standard permission checks a call meets, through the
-  policy core, on top of the user's role. A method whose permission check is
-  its own or none would see only the staff user the app acts for, so an app
-  must be stopped before such a method runs. The route does that: its
-  declaration writes a permission key, and an app reaches the route only when
-  that permission key is a scope the app was approved for. An app principal
-  enters the API pipeline only through the Admin API's declared routes.
-- Every Admin API route declares what calling it requires, and Ghost won't
-  boot with a route that doesn't. A route whose method runs the standard
-  permission check needs that permission; any other must write a `permission`
-  or declare `access: 'public'` or `'anonymous'`. The Admin API refuses an app
-  on an `anonymous` route, and on a route whose permission or finer scope the
-  app wasn't approved for, before the route's own middleware runs
-  (`accessRefusal` in `web/api/endpoints/admin/declared-routes.ts`). A rate
-  limit keyed on the staff user the app acts for, or an upload being parsed
-  and stored, never acts for an app request that can't succeed, so an app
-  can't spend the user's budget. The error is the one the pipeline would give.
-  An app approved for the scope goes on to the route and spends the budget as
-  the user would.
-- Reconciling an installation that isn't active (suspension at session
-  start, uninstall) disables its client and
-  deletes its tokens, and enabling a disabled client again deletes its tokens
-  too, so none issued while it was disabled comes back. Each security event
-  under [Revocation](#revocation) deletes the user's, but nothing depends on
-  it: the per-call checks are what refuse a token.
+**The `apps` flag**
 
-The provider's per-IP rate limits don't apply: the `customStorage` limiter
-allows every path it doesn't map.
+- The OAuth provider is registered only if the `apps` flag is on at boot, so a
+  site that boots without it sees no change to sign-in or session reads.
+  Turning the flag on or off takes effect at the next restart.
+- The flag has to come from config or the Labs setting. Boot reads it before
+  remote flags load, so a flag set only remotely never registers the provider.
+- The flag is also checked on every request that carries an app token.
+
+**Tokens**
+
+- Access tokens are opaque and start with `ghost_app_`. A token lasts an
+  hour, or until its staff session ends if that is sooner.
+- There are no refresh tokens and no ID tokens. Admin renews a token through
+  Ghost (`POST /apps/installations/:id/tokens/`).
+- A token is valid only while its staff session exists, is verified and
+  hasn't expired, and while the installation and the staff user are active.
+  Every call checks all of this again, so nothing depends on a token having
+  been deleted.
+- "Active" for a staff user means one of the statuses in
+  `shared/staff-status.ts`. Issuing, the session gate and sign-in read the
+  same list.
+- An invalid or malformed app token answers `401 APP_TOKEN_INVALID`. It never
+  falls back to the session cookie. If Ghost can't read the installation or
+  the user, the call fails with an error, not a 401.
+
+**The provider is used only through its server API**
+
+- None of the provider's or the `jwt` plugin's routes are mounted. Every path
+  they declare is in `disabledPaths` (`appOAuthDisabledPaths`), the
+  `.well-known` metadata included. The list is read from the plugins, so a
+  route added by an upgrade is disabled too.
+- The provider supports no standard grant and registers no scopes. Ghost holds
+  a token to the installation's approved scopes itself.
+- Registering the provider adds its hooks to every site with the flag on. They
+  look for an OAuth authorization in progress, or a client to notify on
+  sign-out, and Ghost has neither.
+- The provider's per-IP rate limits don't apply.
+- `ghostApps` (`plugins/apps.ts`, with `plugins/app-clients.ts`) is the only
+  code that knows the provider's table layout.
+  `test/integration/auth/app-oauth-provider.test.ts` fails if an upgrade
+  changes that layout.
+- A client's id is lowercase, because MySQL compares client ids without regard
+  to case.
+
+**What an app can call**
+
+- An app's scopes decide which routes it can call. Every Admin API route declares what calling
+  it requires, and an app reaches a route only when the route's permission key, and its finer
+  scope when it has one, is a scope the app was approved for. The section above describes the
+  check.
+- A route whose method checks permissions itself, or checks none, writes its own permission
+  key. Ghost won't boot if that key is a scope an app can be approved for, so no app reaches
+  such a method.
+- Apart from those, an app can call a `public` route, which is `GET /site` alone. It is
+  refused on an `anonymous` route, on Better Auth's own routes and on a path no route serves.
+- [route-access.md](../../web/api/endpoints/admin/route-access.md) lists the scopes each route
+  needs. It is generated, so it can't fall behind the routes.
+
+**Revocation**
+
+- Suspending or uninstalling an installation disables its client and deletes
+  its tokens. Enabling the client again deletes them once more, so a token
+  issued while it was disabled can't come back.
+- Each security event under [Revocation](#revocation) deletes the user's
+  tokens.
+- Nothing depends on these deletions. The checks on every call are what
+  refuse a token.
 
 ## Running Better Auth locally
 
