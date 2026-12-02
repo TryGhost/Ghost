@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { AutomationStepToRun, AutomationsRepository } from './automations-repository';
@@ -314,7 +315,9 @@ const processStep = async ({
             },
           ],
         });
-        const mailgunMessageId = sendResults.get(step.id)?.mailgunMessageId;
+        const stepResult = sendResults.get(step.id);
+        assert(stepResult, `Missing send result for step ${step.id}`);
+        const { mailgunMessageId } = stepResult;
         // Only Mailgun sends can produce open events for automation emails
         const trackOpensForRecipient = trackOpens && Boolean(mailgunMessageId);
         try {
