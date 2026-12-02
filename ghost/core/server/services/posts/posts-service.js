@@ -40,43 +40,71 @@ const COPIED_POSTS_FIELDS = [
   'custom_template',
 ];
 
-/** A refused save that changed any of these was refused over what the writer typed. */
-const CONTENT_FIELDS = new Set(['title', 'lexical', 'mobiledoc']);
+/** The winning save's action is written once it commits, without being awaited. */
+const COLLISION_RECORD_DELAY_MS = 1000;
+/** How close an action's time must be to the winning save's to be taken as that save. */
+const LAST_SAVE_MATCH_MS = 2000;
 
-/** Upper bounds in seconds, so the gap between the writer's copy and the saved one is a keyword. */
-const STALENESS_BUCKETS = [
+/** Upper bounds in seconds, so the time since the save that won is a keyword. */
+const SINCE_LAST_SAVE_BUCKETS = [
   [15, 'under-15s'],
-  [60, '15s-1m'],
-  [600, '1m-10m'],
-  [3600, '10m-1h'],
-  [86400, '1h-1d'],
+  [60, '15-60s'],
+  [600, '1-10min'],
+  [3600, '10-60min'],
+  [86400, '1-24h'],
 ];
 
 /**
  * @param {number} seconds
  * @returns {string}
  */
-function stalenessBucket(seconds) {
+function sinceLastSaveBucket(seconds) {
   if (seconds < 0) {
     return 'negative';
   }
-  const bucket = STALENESS_BUCKETS.find(([bound]) => seconds < bound);
-  return bucket ? bucket[1] : 'over-1d';
+  const bucket = SINCE_LAST_SAVE_BUCKETS.find(([bound]) => seconds < bound);
+  return bucket ? bucket[1] : 'over-24h';
 }
 
 /**
- * @param {{user?: string|null, api_key?: object|null, integration?: object|null}} context
- * @returns {'session'|'staff-token'|'integration'|'internal'}
+ * How the refused request authenticated, from its principal when it has one.
+ * @param {any} context
+ * @returns {string}
  */
-function actorOf(context) {
+function actorKind(context) {
+  const principal = context.principal;
+  if (principal?.kind === 'user') {
+    return String(principal.method ?? 'user').replace('_', '-');
+  }
+  if (principal?.kind === 'app' || principal?.kind === 'integration') {
+    return principal.kind;
+  }
   if (context.integration) {
     return 'integration';
   }
-  if (context.api_key && context.user) {
-    return 'staff-token';
+  if (context.user) {
+    return context.api_key ? 'staff-token' : 'session';
   }
-  return context.user ? 'session' : 'internal';
+  return 'internal';
 }
+
+/**
+ * Who an action records as having made a request, in the order Bookshelf's `getActor` reads.
+ * @param {any} context
+ * @returns {{type: 'user'|'integration', id: string}|null}
+ */
+function actorOf(context) {
+  if (context.integration?.id) {
+    return { type: 'integration', id: context.integration.id };
+  }
+  return context.user ? { type: 'user', id: context.user } : null;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {number}
+ */
+const millis = (value) => new Date(/** @type {any} */ (value)).getTime();
 
 const COPIED_POSTS_META_FIELDS = [
   'og_image',
@@ -214,9 +242,9 @@ class PostsService {
   }
 
   /**
-   * Records a save refused with `UPDATE_COLLISION` as the `post-save-collision` metric. It does
-   * not wait for the metric, which reads who last saved the post, and never throws, so the refused
-   * save answers exactly as it would without it.
+   * Records a save refused with `UPDATE_COLLISION` as the `post-save-collision` metric. It is
+   * recorded a second later, never awaited and never throws, so the refused save answers exactly
+   * as it would without it.
    *
    * @param {unknown} error
    * @param {import('@tryghost/api-framework').Frame} frame
@@ -226,44 +254,50 @@ class PostsService {
     if (!this.metrics || /** @type {{code?: unknown}} */ (error)?.code !== 'UPDATE_COLLISION') {
       return;
     }
-    this.#recordUpdateCollision(error, frame, resource).catch((err) => logging.error(err));
+    const refusedAt = Date.now();
+    setTimeout(() => {
+      this.#recordUpdateCollision(error, frame, resource, refusedAt).catch((err) =>
+        logging.error(err),
+      );
+    }, COLLISION_RECORD_DELAY_MS).unref();
   }
 
   /**
    * @param {any} error
    * @param {import('@tryghost/api-framework').Frame} frame
    * @param {'post'|'page'} resource
+   * @param {number} refusedAt
    */
-  async #recordUpdateCollision(error, frame, resource) {
-    const { changedFields = [], clientUpdatedAt, serverUpdatedAt } = error.errorDetails ?? {};
+  async #recordUpdateCollision(error, frame, resource, refusedAt) {
+    const { changedFields, clientUpdatedAt, serverUpdatedAt } = error.errorDetails ?? {};
     const context = frame.options?.context ?? {};
-    const content = changedFields.filter((field) => CONTENT_FIELDS.has(field)).length;
-    const fields = content === 0 ? 'other' : content === changedFields.length ? 'content' : 'both';
-    const gap = Math.round(
-      (new Date(serverUpdatedAt).getTime() - new Date(clientUpdatedAt).getTime()) / 1000,
-    );
-    const sameUser = context.user
-      ? await this.#wasLastSavedBy(frame.options.id, context.user)
-      : undefined;
+    // How far the writer's copy was behind, and how long ago the save that won was made.
+    const behindS = Math.round((millis(serverUpdatedAt) - millis(clientUpdatedAt)) / 1000);
+    const sinceLastSaveS = Math.round((refusedAt - millis(serverUpdatedAt)) / 1000);
 
     this.metrics.metric('post-save-collision', {
       resource,
-      actor: actorOf(context),
-      fields,
+      actor: actorKind(context),
+      ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
       leaseFlag: Boolean(this.isSet?.('editorLease')),
-      ...(Number.isFinite(gap) ? { stalenessS: gap, staleness: stalenessBucket(gap) } : {}),
-      ...(sameUser === undefined ? {} : { sameUser }),
+      ...(Number.isFinite(behindS) ? { behindS } : {}),
+      ...(Number.isFinite(sinceLastSaveS)
+        ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
+        : {}),
+      lastSaver: await this.#lastSaver(frame.options?.id, context, millis(serverUpdatedAt)),
     });
   }
 
   /**
-   * Whether the post's last recorded save was by `userId`. Every save of a post or page records
-   * an action under resource type `post`.
+   * Who made the save that won, from the post's newest action. Every save of a post or page by a
+   * staff user or integration records one under resource type `post`; other saves, such as a
+   * scheduled publish, record none, so an action from another time answers `unknown`.
    * @param {string} id
-   * @param {string} userId
-   * @returns {Promise<boolean|undefined>} undefined when it can't be read
+   * @param {any} context
+   * @param {number} savedAt
+   * @returns {Promise<'same-actor'|'other-user'|'integration'|'unknown'>}
    */
-  async #wasLastSavedBy(id, userId) {
+  async #lastSaver(id, context, savedAt) {
     try {
       const row = await this.models.Base.knex('actions')
         .where({ resource_type: 'post', resource_id: id })
@@ -271,10 +305,17 @@ class PostsService {
           { column: 'created_at', order: 'desc' },
           { column: 'id', order: 'desc' },
         ])
-        .first('actor_id', 'actor_type');
-      return row ? row.actor_type === 'user' && row.actor_id === userId : undefined;
+        .first('actor_id', 'actor_type', 'created_at');
+      if (!row || !(Math.abs(millis(row.created_at) - savedAt) <= LAST_SAVE_MATCH_MS)) {
+        return 'unknown';
+      }
+      const caller = actorOf(context);
+      if (caller?.type === row.actor_type && caller.id === row.actor_id) {
+        return 'same-actor';
+      }
+      return row.actor_type === 'integration' ? 'integration' : 'other-user';
     } catch {
-      return undefined;
+      return 'unknown';
     }
   }
 

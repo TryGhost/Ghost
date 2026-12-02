@@ -500,52 +500,67 @@ describe('Posts Service', function () {
   describe('recordUpdateCollision', function () {
     const POST_ID = '6194d3ce51e2700162531a71';
     const USER_ID = '1';
+    const LOADED = Date.parse('2026-12-02T10:00:00.000Z');
+    const SAVED = LOADED + 42_000;
     let metrics;
-    let lastSavedBy;
+    let newestAction;
     let mockModels;
     let flags;
+    let clock;
 
-    const flush = () =>
-      new Promise((resolve) => {
-        setImmediate(resolve);
-      });
+    /** The metric is recorded a second after the save is refused. */
+    const recorded = async () => {
+      await clock.tickAsync(1000);
+      return metrics.metric.getCalls().map(({ args }) => args[1]);
+    };
 
     function collision(errorDetails = {}) {
       return new errors.UpdateCollisionError({
         message: 'Saving failed! Someone else is editing this post.',
         code: 'UPDATE_COLLISION',
         errorDetails: {
-          changedFields: ['lexical'],
-          clientUpdatedAt: '2026-12-02T10:00:00.000Z',
-          serverUpdatedAt: new Date('2026-12-02T10:00:42.000Z'),
+          changedFields: ['lexical', 'feature_image'],
+          clientUpdatedAt: new Date(LOADED).toISOString(),
+          serverUpdatedAt: new Date(SAVED),
           ...errorDetails,
         },
       });
     }
 
-    function frameFor(context = { user: USER_ID, api_key: null, integration: null }) {
+    const session = { user: USER_ID, api_key: null, integration: null };
+
+    function frameFor(context = session) {
       return {
-        data: { posts: [{ title: 'Stale', updated_at: '2026-12-02T10:00:00.000Z' }] },
+        data: { posts: [{ title: 'Stale' }] },
         options: { id: POST_ID, context },
       };
     }
 
     function build() {
-      return new PostsService({
+      const service = new PostsService({
         models: mockModels,
         metrics,
         isSet: (flag) => flags.has(flag),
       });
+      service.postEmailHandler = {
+        validateBeforeSave: sinon.stub().resolves(),
+        createOrRetryEmail: sinon.stub().resolves(),
+      };
+      return service;
     }
 
     beforeEach(function () {
+      // Refused 5 seconds after the save that won.
+      clock = sinon.useFakeTimers({ now: SAVED + 5_000, toFake: ['setTimeout', 'Date'] });
       metrics = { metric: sinon.stub() };
-      lastSavedBy = sinon.stub().resolves({ actor_id: '2', actor_type: 'user' });
+      newestAction = sinon
+        .stub()
+        .resolves({ actor_id: '2', actor_type: 'user', created_at: new Date(SAVED) });
       flags = new Set();
       const query = {
         where: sinon.stub().returnsThis(),
         orderBy: sinon.stub().returnsThis(),
-        first: lastSavedBy,
+        first: newestAction,
       };
       mockModels = {
         Base: { knex: sinon.stub().returns(query) },
@@ -557,18 +572,48 @@ describe('Posts Service', function () {
     });
 
     afterEach(function () {
+      clock.restore();
       sinon.restore();
     });
 
-    it('records a refused post save and rethrows the same error, without waiting for the metric', async function () {
+    it('rethrows the refused save’s own error before recording anything', async function () {
       const error = collision();
       mockModels.Post.edit.rejects(error);
-      lastSavedBy.returns(new Promise(() => {}));
-      const service = build();
-      service.postEmailHandler = { validateBeforeSave: sinon.stub().resolves() };
 
-      await assert.rejects(service.editPost(frameFor()), (err) => err === error);
+      await assert.rejects(build().editPost(frameFor()), (err) => err === error);
       sinon.assert.notCalled(metrics.metric);
+      sinon.assert.notCalled(mockModels.Base.knex);
+    });
+
+    it('records what was refused, from whom, and when the save that won was made', async function () {
+      flags.add('editorLease');
+      build().recordUpdateCollision(collision(), frameFor(), 'post');
+
+      assert.deepEqual(await recorded(), [
+        {
+          resource: 'post',
+          actor: 'session',
+          changedFields: ['feature_image', 'lexical'],
+          leaseFlag: true,
+          behindS: 42,
+          sinceLastSaveS: 5,
+          sinceLastSave: 'under-15s',
+          lastSaver: 'other-user',
+        },
+      ]);
+      sinon.assert.calledWith(mockModels.Base.knex, 'actions');
+      sinon.assert.calledWith(newestAction, 'actor_id', 'actor_type', 'created_at');
+    });
+
+    it('records a refused save on the transaction its caller passed', async function () {
+      const error = collision();
+      mockModels.Post.edit.rejects(error);
+      const frame = frameFor();
+      frame.options.transacting = {};
+
+      await assert.rejects(build().editPost(frame), (err) => err === error);
+      sinon.assert.notCalled(mockModels.Post.transaction);
+      assert.equal((await recorded()).length, 1);
     });
 
     it('edits a page as the model does, and records a refused page save', async function () {
@@ -582,118 +627,133 @@ describe('Posts Service', function () {
       const error = collision();
       mockModels.Post.edit.rejects(error);
       await assert.rejects(service.editPage(frame), (err) => err === error);
-      await flush();
-      sinon.assert.calledOnceWithMatch(metrics.metric, 'post-save-collision', { resource: 'page' });
+      const [value] = await recorded();
+      assert.equal(value.resource, 'page');
+      assert.equal(value.actor, 'internal');
     });
 
-    it('records what was refused, by whom, and how far behind the writer was', async function () {
-      flags.add('editorLease');
-      build().recordUpdateCollision(collision(), frameFor(), 'post');
-      await flush();
-
-      sinon.assert.calledOnceWithExactly(metrics.metric, 'post-save-collision', {
-        resource: 'post',
-        actor: 'session',
-        fields: 'content',
-        leaseFlag: true,
-        stalenessS: 42,
-        staleness: '15s-1m',
-        sameUser: false,
-      });
-      sinon.assert.calledWith(mockModels.Base.knex, 'actions');
-      sinon.assert.calledWith(lastSavedBy, 'actor_id', 'actor_type');
-    });
-
-    it('records a page, a staff token, other fields and the same user', async function () {
-      lastSavedBy.resolves({ actor_id: USER_ID, actor_type: 'user' });
-      build().recordUpdateCollision(
-        collision({ changedFields: ['feature_image', 'tags'] }),
-        frameFor({ user: USER_ID, api_key: { id: 'k', type: 'admin' }, integration: null }),
-        'page',
-      );
-      await flush();
-
-      sinon.assert.calledOnceWithMatch(metrics.metric, 'post-save-collision', {
-        resource: 'page',
-        actor: 'staff-token',
-        fields: 'other',
-        leaseFlag: false,
-        sameUser: true,
-      });
-    });
-
-    it('records an integration without reading who last saved', async function () {
-      build().recordUpdateCollision(
-        collision({ changedFields: ['title', 'slug'] }),
-        frameFor({ user: null, api_key: { id: 'k', type: 'admin' }, integration: { id: 'i' } }),
-        'post',
-      );
-      await flush();
-
-      const [, value] = metrics.metric.firstCall.args;
-      assert.equal(value.actor, 'integration');
-      assert.equal(value.fields, 'both');
-      assert.equal('sameUser' in value, false);
-      sinon.assert.notCalled(mockModels.Base.knex);
-    });
-
-    it('counts a last save by an integration as another user, and nothing when none was recorded', async function () {
-      lastSavedBy.onFirstCall().resolves({ actor_id: USER_ID, actor_type: 'integration' });
-      lastSavedBy.onSecondCall().resolves(undefined);
+    it('names how the refused request authenticated', async function () {
+      const contexts = [
+        [{ principal: { kind: 'user', method: 'staff_token' }, user: USER_ID }, 'staff-token'],
+        [{ principal: { kind: 'user', method: 'sso' }, user: USER_ID }, 'sso'],
+        [{ principal: { kind: 'app', method: 'app_user_token' }, user: USER_ID }, 'app'],
+        [{ principal: { kind: 'integration' }, integration: { id: 'i' } }, 'integration'],
+        [{ user: USER_ID, api_key: { id: 'k', type: 'admin' } }, 'staff-token'],
+        [{ user: null, api_key: { id: 'k' }, integration: { id: 'i' } }, 'integration'],
+        [{ principal: { kind: 'internal' } }, 'internal'],
+      ];
       const service = build();
-      service.recordUpdateCollision(collision(), frameFor(), 'post');
-      await flush();
-      service.recordUpdateCollision(collision(), frameFor(), 'post');
-      await flush();
+      for (const [context] of contexts) {
+        service.recordUpdateCollision(collision(), frameFor(context), 'post');
+      }
 
-      const [first, second] = metrics.metric.getCalls().map(({ args }) => args[1]);
-      assert.equal(first.sameUser, false);
-      assert.equal('sameUser' in second, false);
+      assert.deepEqual(
+        (await recorded()).map(({ actor }) => actor),
+        contexts.map(([, actor]) => actor),
+      );
     });
 
-    it('buckets how far behind the writer was', async function () {
+    it('names who made the save that won, when the newest action is that save', async function () {
+      const actions = [
+        [
+          { actor_id: USER_ID, actor_type: 'user', created_at: new Date(SAVED + 1_000) },
+          session,
+          'same-actor',
+        ],
+        [
+          { actor_id: 'i', actor_type: 'integration', created_at: new Date(SAVED) },
+          session,
+          'integration',
+        ],
+        [
+          { actor_id: 'i', actor_type: 'integration', created_at: new Date(SAVED) },
+          { integration: { id: 'i' } },
+          'same-actor',
+        ],
+        // A scheduled publish records no action, so the newest one is from an earlier save.
+        [
+          { actor_id: USER_ID, actor_type: 'user', created_at: new Date(SAVED - 60_000) },
+          session,
+          'unknown',
+        ],
+        [undefined, session, 'unknown'],
+      ];
+      const service = build();
+      for (const [action, context] of actions) {
+        newestAction
+          .onCall(actions.findIndex(([a, c]) => a === action && c === context))
+          .resolves(action);
+        service.recordUpdateCollision(collision(), frameFor(context), 'post');
+      }
+
+      assert.deepEqual(
+        (await recorded()).map(({ lastSaver }) => lastSaver),
+        actions.map(([, , saver]) => saver),
+      );
+    });
+
+    it('answers unknown when who saved last can’t be read', async function () {
+      newestAction.rejects(new Error('ER_LOCK_WAIT_TIMEOUT'));
+      build().recordUpdateCollision(collision(), frameFor(), 'post');
+      assert.equal((await recorded())[0].lastSaver, 'unknown');
+    });
+
+    it('buckets how long ago the save that won was made', async function () {
       const cases = [
         [-2, 'negative'],
-        [0, 'under-15s'],
-        [59, '15s-1m'],
-        [60, '1m-10m'],
-        [3599, '10m-1h'],
-        [3600, '1h-1d'],
-        [86400, 'over-1d'],
+        [14, 'under-15s'],
+        [15, '15-60s'],
+        [59, '15-60s'],
+        [60, '1-10min'],
+        [599, '1-10min'],
+        [600, '10-60min'],
+        [3600, '1-24h'],
+        [86399, '1-24h'],
+        [86400, 'over-24h'],
       ];
       const service = build();
       for (const [seconds] of cases) {
         service.recordUpdateCollision(
-          collision({
-            serverUpdatedAt: new Date(Date.parse('2026-12-02T10:00:00.000Z') + seconds * 1000),
-          }),
+          collision({ serverUpdatedAt: new Date(Date.now() - seconds * 1000) }),
           frameFor(),
           'post',
         );
       }
-      await flush();
 
       assert.deepEqual(
-        metrics.metric.getCalls().map(({ args }) => [args[1].stalenessS, args[1].staleness]),
+        (await recorded()).map(({ sinceLastSaveS, sinceLastSave }) => [
+          sinceLastSaveS,
+          sinceLastSave,
+        ]),
         cases,
       );
     });
 
-    it('leaves out what it cannot work out, and still records the rest', async function () {
-      lastSavedBy.rejects(new Error('ER_LOCK_WAIT_TIMEOUT'));
+    it('rounds to whole seconds', async function () {
       build().recordUpdateCollision(
-        collision({ clientUpdatedAt: undefined }),
-        frameFor({}),
+        collision({ serverUpdatedAt: new Date(Date.now() - 14_600) }),
+        frameFor(),
         'post',
       );
-      build().recordUpdateCollision(collision(), frameFor(), 'post');
-      await flush();
+      const [value] = await recorded();
+      assert.deepEqual([value.sinceLastSaveS, value.sinceLastSave], [15, '15-60s']);
+    });
 
-      const [first, second] = metrics.metric.getCalls().map(({ args }) => args[1]);
-      assert.equal(first.actor, 'internal');
-      assert.equal('stalenessS' in first, false);
-      assert.equal('staleness' in first, false);
-      assert.equal('sameUser' in second, false);
+    it('leaves out what it cannot work out, and still records the rest', async function () {
+      const service = build();
+      service.recordUpdateCollision(collision({ clientUpdatedAt: undefined }), frameFor(), 'post');
+      service.recordUpdateCollision(
+        new errors.UpdateCollisionError({ code: 'UPDATE_COLLISION' }),
+        frameFor(),
+        'post',
+      );
+
+      const [first, second] = await recorded();
+      assert.equal('behindS' in first, false);
+      assert.equal(first.sinceLastSave, 'under-15s');
+      assert.equal('changedFields' in second, false);
+      assert.equal('sinceLastSaveS' in second, false);
+      assert.equal(second.lastSaver, 'unknown');
     });
 
     it('ignores other errors, and does nothing without metrics', async function () {
@@ -709,9 +769,8 @@ describe('Posts Service', function () {
         frameFor(),
         'post',
       );
-      await flush();
 
-      sinon.assert.notCalled(metrics.metric);
+      assert.deepEqual(await recorded(), []);
       sinon.assert.notCalled(mockModels.Base.knex);
     });
 
@@ -721,12 +780,22 @@ describe('Posts Service', function () {
       metrics.metric.throws(failure);
       const logged = sinon.stub(logging, 'error');
       mockModels.Post.edit.rejects(error);
+
+      await assert.rejects(build().editPost(frameFor()), (err) => err === error);
+      await recorded();
+      sinon.assert.calledOnceWithExactly(logged, failure);
+    });
+
+    it('logs a lease flag that can’t be read', async function () {
+      const failure = new Error('labs unavailable');
+      const logged = sinon.stub(logging, 'error');
       const service = build();
-      service.postEmailHandler = { validateBeforeSave: sinon.stub().resolves() };
+      service.isSet = () => {
+        throw failure;
+      };
+      service.recordUpdateCollision(collision(), frameFor(), 'post');
 
-      await assert.rejects(service.editPost(frameFor()), (err) => err === error);
-      await flush();
-
+      assert.deepEqual(await recorded(), []);
       sinon.assert.calledOnceWithExactly(logged, failure);
     });
 
@@ -736,16 +805,9 @@ describe('Posts Service', function () {
         get: () => null,
         wasChanged: () => false,
       });
-      const service = build();
-      service.postEmailHandler = {
-        validateBeforeSave: sinon.stub().resolves(),
-        createOrRetryEmail: sinon.stub().resolves(),
-      };
 
-      await service.editPost(frameFor());
-      await flush();
-
-      sinon.assert.notCalled(metrics.metric);
+      await build().editPost(frameFor());
+      assert.deepEqual(await recorded(), []);
     });
   });
 
