@@ -21,7 +21,14 @@ const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const { alias, aliasWith, callerTransform, defaultTo, enforce } = require('../lib/filters');
+const {
+  alias,
+  aliasWith,
+  builder: f,
+  callerTransform,
+  defaultTo,
+  enforce,
+} = require('../lib/filters');
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -72,14 +79,16 @@ const relationKeys = alias({
 });
 
 const publishedForPublic = enforce(({ context }) =>
-  context?.public ? { status: 'published' } : undefined,
+  context?.public ? f.eq('status', 'published') : undefined,
 );
 
 const postsByDefault = defaultTo(({ context }) => {
   if (context?.internal) {
     return undefined;
   }
-  return context?.public ? { type: 'post' } : { $and: [{ type: 'post' }, { status: 'published' }] };
+  return context?.public
+    ? f.eq('type', 'post')
+    : f.and(f.eq('type', 'post'), f.eq('status', 'published'));
 });
 
 let Post;
