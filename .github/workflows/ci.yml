@@ -204,6 +204,10 @@ jobs:
               - '!koenig/kg-unsplash-selector/**'
               - '!koenig/kg-simplemde/**'
               - '!koenig/*/test/**'
+              # Framework packages such as Support are runtime deps of ghost
+              # and ship in the release; their tests do not.
+              - 'framework/**'
+              - '!framework/*/test/**'
               # Documentation does not affect Ghost runtime behaviour, even
               # when it lives inside a project root. Keep this after every
               # positive pattern so micromatch cannot add docs files back.

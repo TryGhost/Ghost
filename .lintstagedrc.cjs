@@ -140,6 +140,7 @@ module.exports = {
   },
   'ghost/core/{server,support,shared,frontend}/**/*.{js,ts}': (files) =>
     buildBoundaryCommand(files),
+  'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
     (files) => buildBoundaryCommand(files),
   '*.{mjs,mts,cts,json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
