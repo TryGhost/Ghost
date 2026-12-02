@@ -13,6 +13,9 @@ const labs = require('../../../../../core/shared/labs');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
 const emailAddressService = require('../../../../../core/server/services/email-address');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
+const {
+  MemberWelcomeEmailRenderer,
+}: typeof import('../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer') = require('../../../../../core/server/services/member-welcome-emails/member-welcome-email-renderer');
 const constants = require('../../../../../core/server/services/member-welcome-emails/constants');
 const ROOT_PATH = require.resolve('../../../../../core/server/services/member-welcome-emails');
 
@@ -328,10 +331,6 @@ describe('MemberWelcomeEmailService', function () {
         ...overrides,
       }) as Promise<Map<string, { mailgunMessageId?: string }>>;
 
-    // What Mailgun does with recipient variables: a plain replace, once, for one recipient.
-    const substitute = (content: string, variables: Record<string, string>) =>
-      content.replace(/%recipient\.(\w+)%/g, (match, id) => variables[id] ?? match);
-
     beforeEach(async function () {
       Object.assign(settings, {
         mailgun_api_key: 'key',
@@ -404,34 +403,26 @@ describe('MemberWelcomeEmailService', function () {
       assert.deepEqual(retry.get('step-zoe'), first.get('step-zoe'));
     });
 
-    it('produces the same email as the one-recipient personalize path', async function () {
+    it('matches local personalization for names with HTML characters and quotes', async function () {
+      const render = sinon.spy(MemberWelcomeEmailRenderer.prototype, 'render');
       await sendBatch();
+      const template = await render.firstCall.returnValue;
+      const renderer = render.firstCall.thisValue;
       const [, data] = createMessage.firstCall.args;
       const variables = JSON.parse(data['recipient-variables']);
 
-      // Benchmark mode sends each recipient through the transactional mailer with `personalize`.
-      sinon.stub(process, 'env').value({ ...process.env, GHOST_BENCHMARK_AUTOMATIONS_DRAIN: '1' });
-      const result = await sendBatch();
-      sinon.assert.calledOnce(createMessage);
-      assert.deepEqual(
-        result,
-        new Map([
-          ['step-ann', {}],
-          ['step-zoe', {}],
-        ]),
-      );
-
-      const personalized = sendTransactional.getCalls().map((call) => call.args[0]);
-      assert.deepEqual(
-        personalized.map(({ to }) => to),
-        ['ann@example.com', 'zoe@example.com'],
-      );
-      for (const message of personalized) {
-        const own = variables[message.to];
-        assert.equal(message.html, substitute(data.html, own));
-        assert.equal(message.text, substitute(data.text, own));
-        assert.equal(message.subject, substitute(data.subject, own));
-        assert.equal(message.headers['List-Unsubscribe'], `<${own.list_unsubscribe}>`);
+      for (const { stepId, member: recipient } of recipients) {
+        const expected = renderer.personalize(template, {
+          member: recipient,
+          automationRunStepId: stepId,
+        });
+        const own = variables[recipient.email];
+        const substitute = (content: string) =>
+          content.replace(/%recipient\.(\w+)%/g, (match, id) => own[id] ?? match);
+        assert.equal(substitute(data.html), expected.html);
+        assert.equal(substitute(data.text), expected.text);
+        assert.equal(substitute(data.subject), expected.subject);
+        assert.equal(own.list_unsubscribe, expected.listUnsubscribe);
       }
     });
 
