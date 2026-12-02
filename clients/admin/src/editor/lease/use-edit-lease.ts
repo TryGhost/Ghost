@@ -8,12 +8,14 @@ export const TAKEOVER_GRACE_MS = 3_000;
 export const TAKEOVER_MAX_MS = 12_000;
 /** Work begun this recently is the few characters of a lost race, not work worth keeping in the tab. */
 export const RACE_WINDOW_MS = 10_000;
+/** A read of the latest copy this slow is given up on: the tab opens on the copy it has. */
+export const CATCH_UP_MS = 5_000;
 
 /** Whether this tab may edit the document, and why not when it may not. */
 export type EditLease =
   | { locked: false }
-  /** Not known yet, or this tab is reading the latest copy before it opens. */
-  | { locked: true; reason: 'pending' }
+  /** Not known yet or, with `reading`, this tab is reading the latest copy before it opens. */
+  | { locked: true; reason: 'pending'; reading?: true }
   | {
       locked: true;
       reason: 'held';
@@ -102,12 +104,12 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       lease,
       answered: true,
       stale: true,
-      lost: track.lost || holds(track.lease),
+      // An outdated tab's save could only collide, and having released the lease it raced nobody.
+      lost: track.lost || (holds(track.lease) && !track.outdated),
       holder: lease.userId,
       syncing: false,
-      outdated: false,
       raced: false,
-      beaten: track.lease === 'free' ? track.beaten + 1 : track.beaten,
+      beaten: track.lease === 'free' && !track.outdated ? track.beaten + 1 : track.beaten,
     };
   }
   // The first answer finds the copy the editor has just read; any later one may find it behind.
@@ -122,6 +124,26 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
     syncing: behind || track.syncing,
     claims: track.lease === 'free' ? track.claims + 1 : track.claims,
   };
+}
+
+/**
+ * Whether an outdated tab gives the lease up; null while it is not outdated. Decided as it turns
+ * outdated, so a lease taken over on purpose stays held through answers that say nothing.
+ */
+export function releaseOutdated(
+  previous: boolean | null,
+  outdated: boolean,
+  lease: LeaseStatus,
+): boolean | null {
+  if (!outdated) {
+    return null;
+  }
+  if (typeof lease === 'object' && lease !== null && !lease.mine) {
+    return true;
+  }
+  return (
+    previous ?? !(typeof lease === 'object' && lease?.mine === true && lease.takenAt !== undefined)
+  );
 }
 
 export interface EditLeaseOptions {
@@ -149,9 +171,12 @@ export interface EditLeaseOptions {
  * - While someone else holds it, the tab is locked.
  * - Once it is free again the tab reads the latest copy, then opens. Unsaved
  *   work is not read over: the tab opens as it is when nothing was saved
- *   meanwhile, and stays locked as outdated when something was.
+ *   meanwhile, and stays locked as outdated when something was. A read that
+ *   is slow opens the tab anyway, and the collision check judges its save.
  * - A tab that starts editing a free document checks that its copy is the
  *   latest. When it is not, the tab keeps what it typed and locks as outdated.
+ * - An outdated tab stays locked as outdated, whoever holds the lease, until a
+ *   reload leaves it with nothing unsaved.
  * - A tab that started a moment after someone else did loses the race: what
  *   it typed is put back and it locks. Work older than a moment is kept.
  * - After a takeover the tab first gives the previous holder's editor time to
@@ -258,16 +283,25 @@ export function useEditLease({
       }
       finished.current = sync;
       void (async () => {
-        let outdated = false;
-        if (ports.current.isDirty()) {
-          outdated = await ports.current.hasNewerVersion();
-        } else {
-          await ports.current.reload();
-        }
+        const port = ports.current;
+        // A reload that lands late is refused once the writer has typed.
+        const read = port.isDirty() ? port.hasNewerVersion() : port.reload().then(() => false);
+        let giveUp: ReturnType<typeof setTimeout> | undefined;
+        const slow = new Promise<false>((resolve) => {
+          giveUp = setTimeout(() => resolve(false), CATCH_UP_MS);
+        });
+        const outdated = await Promise.race([read, slow]);
+        clearTimeout(giveUp);
         setTrack((current) =>
           current.sync === sync && current.syncing
             ? // With no lease to obey, others may still save, so a later answer reads again.
-              { ...current, stale: current.lease === null, syncing: false, outdated }
+              // Outdated stays known: a claim's check may have found it while this read was out.
+              {
+                ...current,
+                stale: current.lease === null,
+                syncing: false,
+                outdated: outdated || current.outdated,
+              }
             : current,
         );
       })();
@@ -277,6 +311,10 @@ export function useEditLease({
     return () => clearTimeout(timer);
   }, [sync, syncing, takenAt, settled]);
 
+  // Only a reload ends it, whoever holds the lease meanwhile.
+  if (track.outdated) {
+    return { locked: true, reason: 'outdated' };
+  }
   if (track.lease === 'pending') {
     // A new post's first save brings its lease into play mid-sentence; locking then would drop keys.
     return createdHere && !track.answered ? { locked: false } : { locked: true, reason: 'pending' };
@@ -292,10 +330,9 @@ export function useEditLease({
     };
   }
   if (track.syncing) {
-    return { locked: true, reason: takenAt === undefined ? 'pending' : 'taking' };
-  }
-  if (track.outdated) {
-    return { locked: true, reason: 'outdated' };
+    return takenAt === undefined
+      ? { locked: true, reason: 'pending', reading: true }
+      : { locked: true, reason: 'taking' };
   }
   return { locked: false };
 }

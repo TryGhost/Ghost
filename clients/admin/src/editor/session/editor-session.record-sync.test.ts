@@ -46,6 +46,25 @@ describe('createEditorSession', () => {
     expect(session.isBehind(record({ id: 'another-post', updated_at: THEIR_SAVE_AT }))).toBe(false);
   });
 
+  it('finds no later version while its own save is out, which may be that version', async () => {
+    const committedAt = '2026-01-01T00:00:01.000Z';
+    let whileSaving: boolean | undefined;
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          whileSaving = session.isBehind(record({ updated_at: committedAt }));
+        },
+      },
+    );
+    session.patchTitle('My title');
+
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'saved' });
+    expect(whileSaving).toBe(false);
+    expect(session.isBehind(record({ updated_at: committedAt }))).toBe(false);
+    expect(session.isBehind(record({ updated_at: THEIR_SAVE_AT }))).toBe(true);
+  });
+
   it('reloads over unsaved work only when the writer chose to discard it', () => {
     const { session } = sessionHarness({ record: record(), baseline: record().lexical });
     const later = record({ title: 'Their title', updated_at: THEIR_SAVE_AT });
