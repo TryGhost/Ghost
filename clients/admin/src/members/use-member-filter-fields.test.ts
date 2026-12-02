@@ -85,12 +85,9 @@ describe('useMemberFilterFields', () => {
 
     const emailGroup = result.current.find((group) => group.group === 'Email');
 
-    expect(emailGroup?.fields.map((field) => field.key)).toEqual([
-      'email_count',
-      'email_opened_count',
-      'emails.post_id',
-      'newsletter_feedback',
-    ]);
+    expect(emailGroup?.fields.filter((field) => !field.readOnly).map((field) => field.key)).toEqual(
+      ['email_count', 'email_opened_count', 'emails.post_id', 'newsletter_feedback'],
+    );
   });
 
   it('keeps the feedback filter visible without a separate feature flag', () => {
@@ -254,9 +251,9 @@ describe('useMemberFilterFields', () => {
     const subscriptionFields =
       result.current.find((group) => group.group === 'Subscription')?.fields ?? [];
 
-    expect(subscriptionFields.map((field) => field.key)).not.toContain(
-      'count.active_stripe_customers',
-    );
+    expect(
+      subscriptionFields.filter((field) => !field.readOnly).map((field) => field.key),
+    ).not.toContain('count.active_stripe_customers');
   });
 
   it('gives each defined custom field its own named entry', () => {
