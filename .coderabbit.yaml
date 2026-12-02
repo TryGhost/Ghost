@@ -8,7 +8,7 @@ reviews:
     High risk:
     - Database migrations, schema, backfills, indexes, constraints, execution/rollback; consider locks and existing data.
     - Tinybird queries, pipes, endpoints, datasources, ingestion, especially materialized views: query fixes may not repair historical data.
-    - Stripe, Mailgun, scheduler or other external interactions: webhooks, retries, idempotency, timeouts, execution order.
+    - Stripe, Mailgun, Scheduling Adapater, or other external interactions: webhooks, retries, idempotency, timeouts, execution order.
     - Boot/shutdown, service initialization/dependencies, readiness, job startup, interrupted-work recovery.
     - Authentication, sessions, staff permissions, paid/private content access.
     - Who is charged, which members receive email, whether posts are published/sent.
