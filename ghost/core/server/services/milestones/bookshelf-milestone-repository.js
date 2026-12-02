@@ -1,3 +1,4 @@
+const { builder: f } = require('../../lib/filters');
 const Milestone = require('./milestone');
 
 /**
@@ -74,7 +75,10 @@ module.exports = class BookshelfMilestoneRepository {
 
     if (type === 'arr') {
       milestone = await this.#MilestoneModel.findAll(
-        { filter: `currency:${currency}+type:arr`, order: 'created_at ASC, value DESC' },
+        {
+          filter: f.and(f.eq('currency', currency), f.eq('type', 'arr')),
+          order: 'created_at ASC, value DESC',
+        },
         { require: false },
       );
     } else {
