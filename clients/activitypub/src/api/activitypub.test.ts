@@ -673,6 +673,41 @@ describe('ActivityPubAPI', function () {
     });
   });
 
+  describe('getReplies', function () {
+    const postApId = 'https://example.com/post/1';
+    const repliesUrl = `https://activitypub.api/.ghost/activitypub/v1/replies/${encodeURIComponent(postApId)}`;
+
+    function createApi(url: string) {
+      return new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        Fetch({
+          'https://auth.api/': {
+            response: JSONResponse({ identities: [{ token: 'fake-token' }] }),
+          },
+          [url]: { response: JSONResponse({ next: null }) },
+        }),
+      );
+    }
+
+    test('It requests the reply chain', async function () {
+      const actual = await createApi(repliesUrl).getReplies(postApId);
+
+      expect(actual).toEqual({ next: null });
+    });
+
+    test('It requests the reader format', async function () {
+      const actual = await createApi(`${repliesUrl}?next=cursor&format=reader`).getReplies(
+        postApId,
+        'cursor',
+        'reader',
+      );
+
+      expect(actual).toEqual({ next: null });
+    });
+  });
+
   describe('getFeed', function () {
     test('It returns an array of posts', async function () {
       const fakeFetch = Fetch({
