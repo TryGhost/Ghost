@@ -248,6 +248,11 @@ locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
+The editor reads `editorLease` once, when it opens, so a flag that reaches an
+open tab takes effect the next time the post is opened, never mid-edit.
+`editorPresencePolling` stays live: turning it off, or a server answering 404
+for presence, leaves every open tab with no lease to obey.
+
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
   work. From then on it holds the lease, saved or not, until it leaves or

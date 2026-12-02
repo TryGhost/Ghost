@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
+import { type ConfigResponseType, configDataType } from '@tryghost/admin-x-framework/api/config';
 import {
   currentUserResponse,
   fakeAdminEndpoint,
@@ -41,8 +42,19 @@ type Active = { userId: string; resourceId: string; resourceType: 'post'; ts: nu
  */
 function fakeLease(active: () => Active[] = () => []) {
   const me = currentUserResponse().users[0].id as string;
-  const state: { other: string | null; mine: boolean } = { other: null, mine: false };
+  const state: { other: string | null; mine: boolean; missing: boolean } = {
+    other: null,
+    mine: false,
+    missing: false,
+  };
   const polls = fakeAdminEndpoint('POST', '/presence/', ({ body }) => {
+    // A server whose polling flag is off.
+    if (state.missing) {
+      return new Response(JSON.stringify({ errors: [{ type: 'NotFoundError', message: 'no' }] }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const asked = (body as LeaseRequest).presence[0].lease;
     if (asked === 'take' || (asked === 'hold' && state.other === null)) {
       state.other = null;
@@ -115,8 +127,18 @@ const asked = (requests: { body: unknown }[]) =>
   requests.map((request) => (request.body as LeaseRequest).presence[0].lease);
 
 async function open(options: object = LEASE_ON) {
-  await renderAdminApp(`/editor/post/${POST_ID}`, options);
+  const app = await renderAdminApp(`/editor/post/${POST_ID}`, options);
   await expect.element(editorScreen.titleInput()).toHaveValue('Published example');
+  return app;
+}
+
+/** Labs as a config refetch delivers them to a tab that is already open. */
+function changeLabs(app: Awaited<ReturnType<typeof open>>, labs: Record<string, boolean>) {
+  app.queryClient.setQueriesData<ConfigResponseType>({ queryKey: [configDataType] }, (current) =>
+    current
+      ? { config: { ...current.config, labs: { ...current.config.labs, ...labs } } }
+      : current,
+  );
 }
 
 describe('Post editor lease', () => {
@@ -758,6 +780,51 @@ describe('Post editor lease', () => {
     expect(asked(polls.requests)).toEqual(polls.requests.map(() => undefined));
     expect(canvasLocked()).toBe(false);
     await expect.element(avatar()).not.toBeInTheDocument();
+  });
+
+  it('reads the lease flag once per editor open', async () => {
+    fakePublishedPost();
+    alex();
+    const { polls, state } = fakeLease();
+    state.other = OTHER_USER;
+    const app = await open({ labs: { editorPresencePolling: true } });
+
+    changeLabs(app, { editorLease: true });
+    await editorScreen.titleInput().fill('Typed after the flag arrived');
+    const sent = polls.requests.length;
+    pollNow();
+
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    expect(asked(polls.requests)).toEqual(polls.requests.map(() => undefined));
+    expect(canvasLocked()).toBe(false);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed after the flag arrived');
+  });
+
+  it('opens a locked tab once polling is turned off, whatever the lease flag says', async () => {
+    fakePublishedPost();
+    alex();
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    const app = await open();
+    await expect.poll(canvasLocked).toBe(true);
+
+    changeLabs(app, { editorPresencePolling: false, editorLease: false });
+
+    await expect.poll(canvasLocked).toBe(false);
+  });
+
+  it('opens a locked tab once the server stops answering presence', async () => {
+    fakePublishedPost();
+    alex();
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open();
+    await expect.poll(canvasLocked).toBe(true);
+
+    state.missing = true;
+    pollNow();
+
+    await expect.poll(canvasLocked).toBe(false);
   });
 
   it('stays editable against a server that refuses the lease field', async () => {

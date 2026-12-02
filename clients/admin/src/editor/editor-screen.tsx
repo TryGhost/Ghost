@@ -210,7 +210,10 @@ function EditorContent({
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
-  const leaseEnabled = useFeatureFlag('editorLease');
+  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit.
+  // Turning off `editorPresencePolling` still releases every open tab.
+  const leaseFlag = useFeatureFlag('editorLease');
+  const [leaseEnabled] = useState(leaseFlag);
   // Opening a post does not take it from anyone; the first unsaved edit does.
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
     lease: leaseEnabled,
