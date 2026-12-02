@@ -1,8 +1,16 @@
 import NewNoteModal from '@components/modals/new-note-modal';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActorProperties, ObjectProperties } from '@tryghost/admin-x-framework/api/activitypub';
-import { AnimatedNumber, Button } from '@tryghost/shade/components';
+import { ActorProperties } from '@tryghost/admin-x-framework/api/activitypub';
+import {
+  AnimatedNumber,
+  Button,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+} from '@tryghost/shade/components';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
+import { backendSupportsQuotes, isQuotable } from '@utils/quote-preview';
 import {
   useDerepostMutationForUser,
   useLikeMutationForUser,
@@ -10,10 +18,11 @@ import {
   useUnlikeMutationForUser,
 } from '@hooks/use-activity-pub-queries';
 import { useKeyboardShortcuts } from '@hooks/use-keyboard-shortcuts';
+import type { ObjectWithReplyContext } from '@utils/reply-context';
 
 interface FeedItemStatsProps {
   actor: ActorProperties;
-  object: ObjectProperties;
+  object: ObjectWithReplyContext;
   likeCount: number;
   commentCount: number;
   repostCount: number;
@@ -41,6 +50,7 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
   const [isLiked, setIsLiked] = useState(object.liked);
   const [isReposted, setIsReposted] = useState(object.reposted);
   const [showReplyModal, setShowReplyModal] = useState(false);
+  const [showQuoteModal, setShowQuoteModal] = useState(false);
   const statsRef = useRef<HTMLDivElement>(null);
 
   useKeyboardShortcuts({
@@ -91,6 +101,49 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
 
   const buttonClass = `px-2 gap-1.5 font-normal text-md [&_svg]:size-[18px] transition-color ap-action-button text-reaction-foreground hover:text-reaction-foreground hover:bg-black/[3%] dark:hover:bg-gray-950 ${layout === 'inbox' ? 'rounded-md' : ''} ${buttonClassName}`;
 
+  const handleRepostClick = (e?: React.MouseEvent<HTMLElement>) => {
+    e?.stopPropagation();
+
+    if (!isReposted) {
+      repostMutation.mutate(object.id, {
+        onError() {
+          setIsReposted(false);
+          setRepostCount(repostCount - 1);
+        },
+      });
+      setRepostCount(repostCount + 1);
+    } else {
+      derepostMutation.mutate(object.id);
+      setRepostCount(repostCount - 1);
+    }
+
+    setIsReposted(!isReposted);
+  };
+
+  // Backends that predate quote posts keep the one-click repost
+  const canQuote = backendSupportsQuotes(object) && isQuotable(object);
+
+  const renderRepostButton = (onClick: (e: React.MouseEvent<HTMLElement>) => void) => (
+    <Button
+      className={`${buttonClass} ${isReposted && 'text-green-500 hover:text-green-500'}`}
+      data-testid="repost-button"
+      disabled={disabled}
+      id="repost"
+      title={canQuote ? 'Repost or quote' : isReposted ? 'Undo repost' : 'Repost'}
+      variant="ghost"
+      onClick={onClick}
+    >
+      <LucideIcon.RefreshCw className={`${isReposted && 'text-green-500'}`} />
+      {layout !== 'inbox' && (
+        <AnimatedNumber
+          className={repostCount === 0 ? '-ml-1.5 w-0 overflow-hidden' : ''}
+          spinTiming={{ duration: 300 }}
+          value={repostCount}
+        />
+      )}
+    </Button>
+  );
+
   return (
     <>
       <div ref={statsRef} className={`flex ${layout !== 'inbox' && 'gap-1'}`}>
@@ -129,41 +182,51 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
           <LucideIcon.MessageCircle className="-mr-px" />
           {layout !== 'inbox' && commentCount > 0 && formatNumber(commentCount)}
         </Button>
-        <Button
-          className={`${buttonClass} ${isReposted && 'text-green-500 hover:text-green-500'}`}
-          data-testid="repost-button"
-          disabled={disabled}
-          id="repost"
-          title={`${isReposted ? 'Undo repost' : 'Repost'}`}
-          variant="ghost"
-          onClick={(e?: React.MouseEvent<HTMLElement>) => {
-            e?.stopPropagation();
-
-            if (!isReposted) {
-              repostMutation.mutate(object.id, {
-                onError() {
-                  setIsReposted(false);
-                  setRepostCount(repostCount - 1);
-                },
-              });
-              setRepostCount(repostCount + 1);
-            } else {
-              derepostMutation.mutate(object.id);
-              setRepostCount(repostCount - 1);
-            }
-
-            setIsReposted(!isReposted);
-          }}
-        >
-          <LucideIcon.RefreshCw className={`${isReposted && 'text-green-500'}`} />
-          {layout !== 'inbox' && (
-            <AnimatedNumber
-              className={repostCount === 0 ? '-ml-1.5 w-0 overflow-hidden' : ''}
-              spinTiming={{ duration: 300 }}
-              value={repostCount}
-            />
-          )}
-        </Button>
+        {canQuote ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              {renderRepostButton((e) => e.stopPropagation())}
+            </PopoverTrigger>
+            <PopoverContent
+              align={layout === 'modal' ? 'start' : 'end'}
+              alignOffset={layout === 'modal' ? -12 : 0}
+              className="p-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex w-48 flex-col">
+                <PopoverClose asChild>
+                  <Button
+                    className="justify-start rounded-menu-item"
+                    data-testid="repost-menu-item"
+                    shape="rounded"
+                    variant="ghost"
+                    onClick={handleRepostClick}
+                  >
+                    <LucideIcon.RefreshCw />
+                    {isReposted ? 'Undo repost' : 'Repost'}
+                  </Button>
+                </PopoverClose>
+                <PopoverClose asChild>
+                  <Button
+                    className="justify-start rounded-menu-item"
+                    data-testid="quote-menu-item"
+                    shape="rounded"
+                    variant="ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowQuoteModal(true);
+                    }}
+                  >
+                    <LucideIcon.Quote />
+                    Quote
+                  </Button>
+                </PopoverClose>
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          renderRepostButton(handleRepostClick)
+        )}
       </div>
 
       {showReplyModal && (
@@ -182,6 +245,19 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
           }}
           onReplyError={() => {
             onReplyCountChange?.(-1);
+          }}
+        />
+      )}
+
+      {showQuoteModal && (
+        <NewNoteModal
+          open={showQuoteModal}
+          quoteOf={{
+            object: object,
+            actor: actor,
+          }}
+          onOpenChange={(open) => {
+            setShowQuoteModal(open);
           }}
         />
       )}

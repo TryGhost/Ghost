@@ -1,4 +1,5 @@
 import { Activity, ActorProperties } from '@tryghost/admin-x-framework/api/activitypub';
+import type { Quote } from '../api/activitypub';
 
 export const PENDING_ACTIVITY_PREFIX = 'pending-';
 
@@ -15,6 +16,7 @@ export function generatePendingActivity(
   id: string,
   content: string,
   imageUrl?: string,
+  quote?: Quote,
 ): Activity {
   const actor: ActorProperties = {
     id: actorProps.url,
@@ -68,6 +70,8 @@ export function generatePendingActivity(
       reposted: false,
       repostCount: 0,
       authored: true,
+      // Not part of the ObjectProperties type, but read by the feed item
+      ...(quote ? { quote } : {}),
       // These are not used but needed to comply with the ObjectProperties type
       '@context': '',
     },

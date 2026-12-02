@@ -1,6 +1,7 @@
 import * as FormPrimitive from '@radix-ui/react-form';
 import APAvatar from '@components/global/ap-avatar';
 import FeedItem from '@components/feed/feed-item';
+import QuoteCard from '@components/feed/quote-card';
 import getHandle from '@utils/get-handle';
 import { ActorProperties, ObjectProperties } from '@tryghost/admin-x-framework/api/activitypub';
 import {
@@ -16,24 +17,32 @@ import {
   LoadingIndicator,
   Skeleton,
 } from '@tryghost/shade/components';
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { FILE_SIZE_ERROR_MESSAGE, MAX_FILE_SIZE } from '@utils/image';
 import { LucideIcon } from '@tryghost/shade/utils';
+import { buildQuotePreview } from '@utils/quote-preview';
 import { toast } from 'sonner';
 import {
   uploadFile,
   useAccountForUser,
   useNoteMutationForUser,
+  useQuoteMutationForUser,
   useReplyMutationForUser,
   useUserDataForUser,
 } from '@hooks/use-activity-pub-queries';
 import { useNavigateWithBasePath } from '@src/hooks/use-navigate-with-base-path';
+import type { ObjectWithReplyContext } from '@utils/reply-context';
 
 interface NewNoteModalProps extends ComponentPropsWithoutRef<typeof Dialog> {
   children?: ReactNode;
   replyTo?: {
     object: ObjectProperties;
+    actor: ActorProperties;
+  };
+  /** Compose a quote post of this post instead of a note or reply */
+  quoteOf?: {
+    object: ObjectWithReplyContext;
     actor: ActorProperties;
   };
   onReply?: () => void;
@@ -44,6 +53,7 @@ interface NewNoteModalProps extends ComponentPropsWithoutRef<typeof Dialog> {
 const NewNoteModal: React.FC<NewNoteModalProps> = ({
   children,
   replyTo,
+  quoteOf,
   onReply,
   onReplyError,
   onOpenChange,
@@ -52,6 +62,7 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
   const { data: user } = useUserDataForUser('index');
   const noteMutation = useNoteMutationForUser('index', user);
   const replyMutation = useReplyMutationForUser('index', user);
+  const quoteMutation = useQuoteMutationForUser('index', user);
   const { data: account, isLoading: isLoadingAccount } = useAccountForUser('index', 'me');
   const [isOpen, setIsOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -91,6 +102,11 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
 
   const isDisabled = !content.trim() || !user || isPosting || content.length > MAX_CONTENT_LENGTH;
 
+  const quotePreview = useMemo(
+    () => (quoteOf ? buildQuotePreview(quoteOf.object, quoteOf.actor) : null),
+    [quoteOf],
+  );
+
   const handlePost = useCallback(async () => {
     const trimmedContent = content.trim();
 
@@ -101,7 +117,15 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
     try {
       setIsPosting(true);
 
-      if (replyTo) {
+      if (quoteOf) {
+        await quoteMutation.mutateAsync({
+          id: quoteOf.object.id,
+          content: trimmedContent,
+          imageUrl: uploadedImageUrl || undefined,
+          altText: altText || undefined,
+          preview: quotePreview ?? undefined,
+        });
+      } else if (replyTo) {
         await replyMutation.mutateAsync({
           inReplyTo: replyTo.object.id,
           content: trimmedContent,
@@ -122,7 +146,7 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
       if (onOpenChange) {
         onOpenChange(false);
       }
-      toast.success(replyTo ? 'Reply posted' : 'Note posted');
+      toast.success(quoteOf ? 'Quote posted' : replyTo ? 'Reply posted' : 'Note posted');
     } catch {
       if (replyTo) {
         onReplyError?.();
@@ -136,8 +160,11 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
     content,
     user,
     replyTo,
+    quoteOf,
+    quotePreview,
     replyMutation,
     noteMutation,
+    quoteMutation,
     uploadedImageUrl,
     altText,
     onReply,
@@ -311,7 +338,7 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
     };
   }, [imagePreview]);
 
-  let placeholder = "What's new?";
+  let placeholder = quoteOf ? 'Add a comment...' : "What's new?";
   if (replyTo) {
     const attributedTo = replyTo.object.attributedTo || {};
     if (
@@ -356,7 +383,7 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <DialogHeader className="hidden">
-          <DialogTitle>{replyTo ? 'Reply' : 'New note'}</DialogTitle>
+          <DialogTitle>{quoteOf ? 'Quote' : replyTo ? 'Reply' : 'New note'}</DialogTitle>
           <DialogDescription>Post your thoughts to the Social web</DialogDescription>
         </DialogHeader>
         {replyTo && (
@@ -458,6 +485,7 @@ const NewNoteModal: React.FC<NewNoteModalProps> = ({
             />
           </div>
         )}
+        {quotePreview && <QuoteCard interactive={false} quote={quotePreview} />}
         <DialogFooter
           className={`${isSticky ? 'sticky' : 'static'} bottom-0 flex-row bg-background py-6 dark:bg-surface-elevated-2`}
         >

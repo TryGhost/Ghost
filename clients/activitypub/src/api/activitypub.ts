@@ -638,6 +638,27 @@ export class ActivityPubAPI {
     return (response as { post: Post }).post;
   }
 
+  /**
+   * Quote a post (FEP-044f). Rejects with an `ApiError` carrying
+   * `statusCode` 403 when the author doesn't allow quotes or a block applies.
+   */
+  async quote(
+    id: string,
+    content: string,
+    image?: { url: string; altText?: string },
+  ): Promise<Post> {
+    const url = new URL(
+      `.ghost/activitypub/v1/actions/quote/${encodeURIComponent(id)}`,
+      this.apiUrl,
+    );
+    const body: { content: string; image?: { url: string; altText?: string } } = { content };
+    if (image) {
+      body.image = image;
+    }
+    const response = await this.fetchJSON(url, 'POST', body);
+    return (response as { post: Post }).post;
+  }
+
   async delete(id: string): Promise<void> {
     const url = new URL(`.ghost/activitypub/v1/post/${encodeURIComponent(id)}`, this.apiUrl);
     await this.fetchJSON(url, 'DELETE');

@@ -149,6 +149,28 @@ describe('FeedItem quote', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('opens the quoted post on Enter, but not when Enter comes from a link inside it', () => {
+    render(
+      <FeedItem
+        actor={alice}
+        layout="feed"
+        object={makeObject({
+          ...quote,
+          content: '<p>See <a href="https://example.com/">this</a></p>',
+        })}
+        type="Create"
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('link', { name: 'this' }), { key: 'Enter' });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByTestId('quote-card'), { key: 'Enter' });
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      `/notes/${encodeURIComponent('https://other.example/notes/quoted')}`,
+    );
+  });
+
   it('opens quoted articles in the reader', () => {
     render(
       <FeedItem

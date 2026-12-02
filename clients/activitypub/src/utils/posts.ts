@@ -115,7 +115,9 @@ export function mapPostToActivity(post: Post): Activity {
     authored: post.authoredByMe === true,
     metadata: post.metadata,
     inReplyTo: sanitizeInReplyTo(post.inReplyTo),
-    quote: sanitizeQuote(post.quote),
+    // Stays `undefined` when the backend omits the key, which is how the UI
+    // tells a backend without quote support from a post that quotes nothing
+    quote: post.quote === undefined ? undefined : sanitizeQuote(post.quote),
     // These are not used but needed to comply with the ObjectProperties type
     '@context': '',
   };

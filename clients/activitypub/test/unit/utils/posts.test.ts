@@ -254,8 +254,8 @@ describe('mapPostToActivity', function () {
     ).toBeNull();
   });
 
-  test('it treats an omitted quote as null', function () {
-    expect(mapPostToActivity(post).object.quote).toBeNull();
+  test('it keeps an omitted quote undefined so backends without quote support can be detected', function () {
+    expect(mapPostToActivity(post).object.quote).toBeUndefined();
     expect(mapPostToActivity({ ...post, quote: null }).object.quote).toBeNull();
   });
 

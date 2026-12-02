@@ -1,10 +1,10 @@
 import APAvatar from '../global/ap-avatar';
 import React from 'react';
+import clsx from 'clsx';
 import { PostType, type Quote } from '../../api/activitypub';
 import { openLinksInNewTab, sanitizeHtml } from '../../utils/content-formatters';
 import { useNavigateWithBasePath } from '@src/hooks/use-navigate-with-base-path';
 
-/** Path of the quoted post inside the app. */
 export function getQuotePath(quote: Quote): string {
   const base = quote.type === PostType.Article ? 'reader' : 'notes';
   return `/${base}/${encodeURIComponent(quote.id)}`;
@@ -21,9 +21,11 @@ function getQuoteImageUrl(quote: Quote): string | null {
 
 interface QuoteCardProps {
   quote: Quote;
+  /** A non-interactive card doesn't link to the quoted post (used in the composer). */
+  interactive?: boolean;
 }
 
-const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
+const QuoteCard: React.FC<QuoteCardProps> = ({ quote, interactive = true }) => {
   const navigate = useNavigateWithBasePath();
 
   const isSensitive = quote.sensitive || quote.contentWarning !== null;
@@ -31,20 +33,29 @@ const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
 
   return (
     <div
-      className="mt-3 cursor-pointer rounded-md border border-gray-200 p-4 transition-colors hover:bg-gray-100 dark:border-gray-950 dark:hover:bg-gray-950"
+      className={clsx(
+        'mt-3 min-w-0 rounded-md border border-border-default p-4',
+        interactive &&
+          'cursor-pointer transition-colors hover:bg-interactive-hover focus-visible:ring-1 focus-visible:ring-focus-ring focus-visible:outline-hidden',
+      )}
       data-testid="quote-card"
-      role="link"
-      tabIndex={0}
-      onClick={(e) => {
-        e.stopPropagation();
-        navigate(getQuotePath(quote));
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.stopPropagation();
-          navigate(getQuotePath(quote));
-        }
-      }}
+      {...(interactive
+        ? {
+            role: 'link',
+            tabIndex: 0,
+            onClick: (e: React.MouseEvent) => {
+              e.stopPropagation();
+              navigate(getQuotePath(quote));
+            },
+            onKeyDown: (e: React.KeyboardEvent) => {
+              // Links inside the quoted content handle their own Enter
+              if (e.key === 'Enter' && e.target === e.currentTarget) {
+                e.stopPropagation();
+                navigate(getQuotePath(quote));
+              }
+            },
+          }
+        : {})}
     >
       <div className="mb-2 flex min-w-0 items-center gap-2">
         <APAvatar
@@ -55,13 +66,13 @@ const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
           }}
           size="2xs"
         />
-        <span className="break-anywhere truncate font-semibold dark:text-white">
+        <span className="break-anywhere truncate font-semibold text-foreground">
           {quote.author.name}
         </span>
-        <span className="truncate text-gray-700 dark:text-gray-600">{quote.author.handle}</span>
+        <span className="truncate text-muted-foreground">{quote.author.handle}</span>
       </div>
       {isSensitive ? (
-        <div className="text-gray-700 dark:text-gray-600" data-testid="quote-card-content-warning">
+        <div className="text-muted-foreground" data-testid="quote-card-content-warning">
           {quote.contentWarning || 'Sensitive content'}
         </div>
       ) : quote.type === PostType.Article ? (
@@ -80,7 +91,7 @@ const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
           dangerouslySetInnerHTML={{
             __html: sanitizeHtml(openLinksInNewTab(quote.content || '') ?? ''),
           }}
-          className="ap-note-content break-anywhere line-clamp-[6] leading-[1.4285714286] tracking-[-0.006em] text-pretty text-gray-900 dark:text-gray-300 [&_p+p]:mt-3"
+          className="ap-note-content break-anywhere line-clamp-[6] leading-[1.4285714286] tracking-[-0.006em] text-pretty text-foreground [&_p+p]:mt-3"
           data-testid="quote-card-content"
           onClick={(e) => {
             const target = e.target as HTMLElement;
