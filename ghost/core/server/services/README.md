@@ -362,7 +362,8 @@ earlier overall migration assessment above:
 - `preparation` lists proposed steps to make the dependency boundary explicit;
   an empty list means no separate preparation was identified. These are not
   implemented changes or permission to redesign the capability.
-- `sources` lists evidence relative to `ghost`. `reviewedAt` identifies the
+- `sources` lists evidence relative to `ghost`, which may cite framework code
+  under `../framework/`. `reviewedAt` identifies the
   commit on main inspected for this assessment, independently of the overall
   assessment and `auditedAt`.
 
@@ -451,7 +452,7 @@ The `unverified` facets are open questions:
 | failures      | Which failures abort, continue, retry or disable the capability? |
 
 Recorded summaries link to source and test evidence using paths relative to
-`ghost`. Entry points are relative to this services directory and include
+`ghost`, including framework code under `../framework/`. Entry points are relative to this services directory and include
 separate composition paths reached through deep imports. They are not a list
 of every importable helper, type or job definition. An empty test list means
 the summary has source evidence only, unless it links historical tests. A nonempty
