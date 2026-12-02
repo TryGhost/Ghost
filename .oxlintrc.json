@@ -79,6 +79,7 @@
         "ghost/scripts/**/*.js",
         "ghost/*.js",
         "ghost/core/**/*.ts",
+        "ghost/bootstrap/**/*.ts",
         "ghost/*.ts",
         "packages/adapters/cache-base/src/**/*.ts",
         "packages/adapters/cache-base/test/**/*.ts",
@@ -148,7 +149,7 @@
       ]
     },
     {
-      "files": ["ghost/core/**/*.{js,ts}"],
+      "files": ["ghost/core/**/*.{js,ts}", "ghost/bootstrap/**/*.ts"],
       "rules": {
         "local-filenames/match-regex": ["error", "^[a-z0-9.-]+$", false]
       },
@@ -259,7 +260,7 @@
       }
     },
     {
-      "files": ["ghost/core/**/*.{js,ts}", "ghost/test/**/*.{js,ts}"],
+      "files": ["ghost/core/**/*.{js,ts}", "ghost/bootstrap/**/*.ts", "ghost/test/**/*.{js,ts}"],
       "rules": {
         "ghost/prefer-canonical-types": "error"
       }

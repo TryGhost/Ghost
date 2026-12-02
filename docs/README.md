@@ -40,6 +40,7 @@ Ghost/
 │   ├── comments-ui/    # Comments
 │   └── shade/          # Admin design system
 ├── ghost/             # Ghost server and frontend rendering
+│   ├── bootstrap/      # Puts Ghost together and starts it
 │   ├── core/server/    # APIs, models, and services
 │   ├── core/frontend/  # Theme rendering and helpers
 │   ├── content/        # Default themes, adapters, and local content

@@ -506,6 +506,16 @@ module.exports = {
       from: { path: '^ghost/core/support/' },
       to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
     },
+    // Bootstrap composes Core and never the reverse: ghost/index.js starts Ghost
+    // through bootstrap, which hands Core what it builds.
+    {
+      name: 'core-not-bootstrap',
+      comment:
+        'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
+      severity: 'error',
+      from: { path: '^ghost/core/' },
+      to: { path: '^ghost/bootstrap/' },
+    },
     // ============================================================
     // framework/ — independent of the application it serves
     // ============================================================

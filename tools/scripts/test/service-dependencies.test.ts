@@ -387,6 +387,27 @@ it('keeps framework code independent of the application, and Support independent
   assert.equal(clean.status, 0, clean.stderr);
 });
 
+it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': "import '../core/shared/config.ts'; export type Options = {};",
+    'ghost/core/server/lib/runtime.js': "require('../../../bootstrap/index.ts');",
+    'ghost/core/shared/typed.ts': "import type { Options } from '../../bootstrap/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
+      'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
+  rmSync(path.join(f.root, 'ghost/core/shared/typed.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
 it('resolves #support/* from a service to the Support source the allowlist names', (t) => {
   const support = 'framework/support';
   const f = fixture(t, {
@@ -1705,6 +1726,26 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   assert.deepEqual(committedBuildOutput(f.root), [
     { file: `${alpha}/module.mjs`, source: `${alpha}/module.mts` },
   ]);
+});
+
+it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': 'export {};',
+    'ghost/bootstrap/index.js': '',
+  });
+  for (const args of [
+    ['init', '-q'],
+    ['add', 'ghost'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const committed = f.lint();
+  assert.equal(committed.status, 1, committed.stderr);
+  assert.match(
+    committed.stderr,
+    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+  );
 });
 
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
