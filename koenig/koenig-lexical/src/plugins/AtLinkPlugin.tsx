@@ -1,4 +1,4 @@
-import KoenigComposerContext from '../context/KoenigComposerContext';
+import KoenigComposerContext, {type LinkSearchGroup} from '../context/KoenigComposerContext';
 import Portal from '../components/ui/Portal';
 import React from 'react';
 import trackEvent from '../utils/analytics';
@@ -64,7 +64,7 @@ function noResultOptions() {
 }
 
 // Manages at-link search nodes and display of the search results panel when appropriate
-export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}: {searchLinks: (term?: string) => Promise<unknown>; siteUrl?: string}) => {
+export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}: {searchLinks: (term?: string) => Promise<LinkSearchGroup[] | undefined>; siteUrl?: string}) => {
     const [editor] = useLexicalComposerContext();
     const isEditable = useIsDocumentEditable();
     const [focusedAtLinkNode, setFocusedAtLinkNode] = React.useState<AtLinkNode | null>(null);
@@ -513,8 +513,8 @@ export const AtLinkPlugin = () => {
     const [editor] = useLexicalComposerContext();
 
     // do nothing if we haven't been passed a way to search internal links
-    const enabled = typeof cardConfig?.searchLinks === 'function';
-    if (!enabled) {
+    const searchLinks = cardConfig?.searchLinks;
+    if (typeof searchLinks !== 'function') {
         return null;
     }
 
@@ -523,7 +523,7 @@ export const AtLinkPlugin = () => {
         return null;
     }
 
-    return <KoenigAtLinkPlugin searchLinks={cardConfig.searchLinks as (term?: string) => Promise<unknown>} siteUrl={cardConfig.siteUrl} />;
+    return <KoenigAtLinkPlugin searchLinks={searchLinks} siteUrl={cardConfig.siteUrl} />;
 };
 
 export default AtLinkPlugin;

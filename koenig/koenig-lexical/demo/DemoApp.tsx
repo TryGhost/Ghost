@@ -26,6 +26,7 @@ import {fileTypes, useFileUpload} from './utils/useFileUpload';
 import {klipyConfig} from './utils/gifConfig';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {useSnippets} from './utils/useSnippets';
+import type {LinkSearchGroup} from '../src/context/KoenigComposerContext';
 
 const url = new URL(window.location.href);
 const params = new URLSearchParams(url.search);
@@ -83,7 +84,7 @@ const defaultCardConfig = {
         }
 
         // actual search, simulate a network request delay
-        return new Promise((resolve) => {
+        return new Promise<LinkSearchGroup[]>((resolve) => {
             setTimeout(() => {
                 const posts = [
                     {id: '1', groupName: 'Posts', title: 'TK Reminders', url: 'https://ghost.org/changelog/tk-reminders/'},

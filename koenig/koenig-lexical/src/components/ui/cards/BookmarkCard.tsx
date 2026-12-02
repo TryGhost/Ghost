@@ -3,6 +3,7 @@ import {CardCaptionEditor} from '../CardCaptionEditor';
 import {UrlInput} from '../UrlInput';
 import {UrlSearchInput} from '../UrlSearchInput';
 import type {LexicalEditor} from 'lexical';
+import type {LinkSearchGroup} from '../../../context/KoenigComposerContext';
 
 interface BookmarkCardProps {
     author?: string;
@@ -24,7 +25,7 @@ interface BookmarkCardProps {
     isSelected?: boolean;
     isLoading?: boolean;
     urlError?: boolean;
-    searchLinks?: (term?: string) => Promise<unknown>;
+    searchLinks?: (term?: string) => Promise<LinkSearchGroup[] | undefined>;
 }
 
 export function BookmarkCard({
