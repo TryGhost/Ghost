@@ -3,8 +3,8 @@
 The contracts between Ghost and apps: formats, types and validation shared by
 Ghost core and admin
 
-This contract is pre-public: it stays private until it is promoted and
-published. See the
+Installed apps are on the other side of this contract, so it will be
+published. It is pre-public: it stays private until it is promoted. See the
 [contract package rules](../README.md#package-rules) for its standing architecture and
 maintenance rules.
 

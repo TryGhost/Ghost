@@ -31,10 +31,10 @@ third-party library or built-in needs a reviewed entry in its rule in
 [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every importer
 of the contract loads it and contracts also run in browsers.
 
-| Package                              | Status     | Defines                                                             |
-| ------------------------------------ | ---------- | ------------------------------------------------------------------- |
-| [`app-contracts`](app-contracts)     | Pre-public | Manifests, identity and the bridge between Ghost and installed apps |
-| [`metafield-types`](metafield-types) | Public     | Member custom field types and how a value of each is validated      |
+| Package                              | Status     | Other side     | Defines                                                             |
+| ------------------------------------ | ---------- | -------------- | ------------------------------------------------------------------- |
+| [`app-contracts`](app-contracts)     | Pre-public | Installed apps | Manifests, identity and the bridge between Ghost and installed apps |
+| [`metafield-types`](metafield-types) | Public     | Integrations   | Member custom field types and how a value of each is validated      |
 
 ## Package rules
 
@@ -61,15 +61,18 @@ Contract packages differ from `packages/` in these ways:
 - **Formats, types and validation only.** A contract holds no application
   instances, configuration or I/O, and imports only what the rules above
   allow. That is what lets Ghost Core import it anywhere.
-- **Every contract is meant to be published.** A contract defines what other
-  software outside Ghost builds against, so it ends up as a public package
-  with a semver version and no `private` field, as
-  `@tryghost/metafield-types` is. A contract still being worked on, such as
-  `@tryghost/app-contracts`, is **pre-public**: it stays private, with
-  `"version": "private"` and `"private": true`, until it is promoted.
-  Promoting it is a compatibility and support decision, not a convenience:
-  settle its shape before removing `private`. A public contract needs a
-  changeset whenever it changes; run `pnpm change`, as the
+- **A contract that faces third parties is published.** A contract whose
+  boundary has third-party software on the other side, such as an
+  integration, an installed app or a host, is published as a public package
+  with a semver version and no `private` field, as `@tryghost/metafield-types`
+  is. Until it is promoted it is **pre-public**: it stays private, with
+  `"version": "private"` and `"private": true`, as `@tryghost/app-contracts`
+  does. Promoting it is a compatibility and support decision, not a
+  convenience: settle its shape before removing `private`. A contract with
+  only Ghost's own code on both sides, such as a shape shared by Core and
+  Admin, stays private. Both current contracts face third parties. A public
+  contract needs a changeset whenever it
+  changes; run `pnpm change`, as the
   [contribution workflow](../docs/contributing/workflow.md#record-package-release-intent)
   describes.
 - **Browsers and other packages' tests may consume it.** Admin and the public
