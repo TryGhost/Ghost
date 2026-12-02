@@ -76,13 +76,26 @@ describe('logging', function () {
     }
   });
 
-  it('adopts the logger an earlier legacy import built instead of replacing it', function () {
+  it('returns the logger it built on a repeat call, ignoring the new options', function () {
+    const first = provideLogger({ name: 'First', transports: ['stdout'], level: 'fatal' });
+
+    const second = provideLogger({ name: 'Second', transports: ['file'], level: 'info' });
+
+    expect(second).toBe(first);
+    expect(second.name).toBe('First');
+    expect(second.transports).toEqual(['stdout']);
+    expect(getLogger()).toBe(first);
+  });
+
+  it('throws when a logger it did not build already exists, and leaves that logger in place', function () {
+    // A logger provided earlier in this thread must not make a foreign one acceptable.
+    provideLogger({ name: 'Earlier', transports: ['stdout'], level: 'fatal' });
+    require('@tryghost/logging').resetForTesting();
     const legacy = loadLegacyLogging();
 
-    const logger = provideLogger({ name: 'Unused', transports: ['stdout'] });
-
-    expect(logger).toBe(legacy);
-    expect(logger.name).not.toBe('Unused');
+    expect(() => provideLogger({ name: 'Unused', transports: ['stdout'] })).toThrow(
+      'Something loaded @tryghost/logging before boot provided the logger',
+    );
     expect(getLogger()).toBe(legacy);
   });
 

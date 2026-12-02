@@ -18,7 +18,23 @@ async function main() {
   // Step 0 of core/boot.js
   ghostRequire('./core/shared/config');
   const { provideLogger } = ghostRequire('#foundation/logging');
+  if (early !== undefined) {
+    try {
+      provideLogger(ghostRequire('./loggingrc'));
+    } catch (error) {
+      process.stdout.write(
+        JSON.stringify({
+          builtBeforeBoot,
+          rejectedEarly: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+          legacyStillEarly: ghostRequire('@tryghost/logging') === early,
+        }),
+      );
+      return;
+    }
+  }
   const logging: GhostLogger = provideLogger(ghostRequire('./loggingrc'));
+  // The test harness boots Ghost several times in one process.
+  const repeated = provideLogger(ghostRequire('./loggingrc')) === logging;
   const metrics = ghostRequire('@tryghost/metrics');
 
   const config = ghostRequire('./core/shared/config');
@@ -38,7 +54,7 @@ async function main() {
   process.stdout.write(
     JSON.stringify({
       builtBeforeBoot,
-      adoptedEarly: early === undefined ? null : early === logging,
+      repeated,
       legacyIsProvided: ghostRequire('@tryghost/logging') === logging,
       serviceLogged: errors.length === 1 && /webhookSecret is missing/.test(String(errors[0])),
       logger: {

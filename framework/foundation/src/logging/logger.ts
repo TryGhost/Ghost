@@ -9,29 +9,44 @@ const { GhostLogger, getInstance, setInstance } = loggingFactory;
 export type Logger = loggingFactory.GhostLogger;
 export type LoggerOptions = loggingFactory.GhostLoggerOptions;
 
+// The logger provideLogger() built for this thread. It lives on globalThis,
+// which each worker thread has its own of, under a Symbol.for key so that a
+// source and a compiled copy of this module in one thread agree on it.
+const providedKey = Symbol.for('@tryghost/foundation/logging:provided');
+type ProvidedSlot = { [providedKey]?: Logger };
+
 /**
- * Provides this thread's logger, building it from `options` if it does not
- * exist yet.
+ * Provides this thread's logger, building it from `options` the first time.
  *
  * The logger is registered as the one `require('@tryghost/logging')` returns,
- * so code that still loads the logger directly shares it. Call this before
- * anything loads `@tryghost/logging`. If something already did, that load
- * built the thread's logger, which is adopted and returned unchanged, and
- * `options` are not used: a second logger would open a second writer on the
- * same log files.
+ * so code that still loads the logger directly shares it. A later call returns
+ * the same logger and does not use its `options`.
+ *
+ * Throws if this thread already has a logger that provideLogger() did not
+ * build: something loaded `@tryghost/logging` first, and that logger was not
+ * configured from these options. Call this before anything loads it.
  *
  * Each thread has its own logger. Off the main thread it logs through the
  * `parent` transport, to the logger of the thread that started it.
  */
 export function provideLogger(options: LoggerOptions): Logger {
+  const slot = globalThis as ProvidedSlot;
   const existing = getInstance();
   if (existing) {
-    return existing;
+    if (existing === slot[providedKey]) {
+      return existing;
+    }
+    throw new errors.IncorrectUsageError({
+      message:
+        'Something loaded @tryghost/logging before boot provided the logger, so this thread already has a logger that was not built from the logging configuration. Provide the logger before anything loads @tryghost/logging.',
+    });
   }
 
-  return setInstance(
+  const logger = setInstance(
     new GhostLogger(isMainThread ? options : { ...options, transports: ['parent'] }),
   );
+  slot[providedKey] = logger;
+  return logger;
 }
 
 /**

@@ -48,12 +48,18 @@ to this package.
 
 Built on the side-effect-free `@tryghost/logging/factory` entry point.
 
-- `provideLogger(options)` returns this thread's logger. If none exists yet, it
-  builds one from `options` and registers it as the instance
+- `provideLogger(options)` returns this thread's logger. The first call builds
+  one from `options` and registers it as the instance
   `require('@tryghost/logging')` returns, so code that still loads the logger
-  directly shares it. If an earlier `require('@tryghost/logging')` already
-  built the thread's logger, it adopts that logger unchanged and ignores
-  `options`, rather than open a second writer on the same log files.
+  directly shares it. A later call in the same thread returns that logger and
+  ignores its `options`, so Ghost can boot more than once in one process, as
+  the tests do.
+- If the thread already has a logger that `provideLogger` did not build,
+  because something loaded `@tryghost/logging` first, it throws an
+  `IncorrectUsageError` and leaves that logger in place. That logger was not
+  built from `options`, and a second one would open a second writer on the
+  same log files. Provide the logger before anything loads
+  `@tryghost/logging`; Ghost's test setup files do this too.
 - Each thread has its own logger. Off the main thread, `provideLogger` uses the
   `parent` transport, as the legacy entry point does.
 - `getLogger()` returns the provided logger for composition code to inject. It
