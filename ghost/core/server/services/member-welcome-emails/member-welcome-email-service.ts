@@ -665,8 +665,8 @@ export class MemberWelcomeEmailService {
   /**
    * Sends one automation email to a batch of recipients in one Mailgun call. The email is
    * rendered once; each recipient's values go out as Mailgun recipient variables, and each
-   * recipient gets its own Message-Id, built from its step so a retry reuses it. Throws when the
-   * send fails, which means no recipient in the batch was sent the email.
+   * recipient gets its own Message-Id, built from its step so a retry reuses it. Throws if the
+   * send request fails. A timeout does not rule out Mailgun having accepted the batch.
    *
    * `recipients` holds at most `getBatchSize()`, with no address twice. Resolves to each step's
    * result by step ID; a step has a Mailgun Message-Id only when Mailgun sent it.
