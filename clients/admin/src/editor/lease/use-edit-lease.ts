@@ -70,8 +70,19 @@ const holds = (lease: LeaseStatus) => typeof lease === 'object' && lease !== nul
 
 /** What a new answer about the lease means for a tab that has seen the earlier ones. */
 export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
-  if (lease === null || lease === 'pending') {
+  if (lease === 'pending') {
     return { ...track, lease, stale: track.stale || track.answered, syncing: false, raced: false };
+  }
+  if (lease === null) {
+    // No lease to obey, but a tab kept from editing may hold an old copy: it catches up first.
+    return {
+      ...track,
+      lease,
+      stale: track.stale || track.answered,
+      raced: false,
+      sync: track.stale ? track.sync + 1 : track.sync,
+      syncing: track.stale,
+    };
   }
   if (lease === 'free') {
     // Nobody holds it, so this tab may edit, once it has caught up on anyone who held it meanwhile.
@@ -121,13 +132,13 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: { discardUnsaved?: boolean; onlyIf?: () => boolean }) => Promise<unknown>;
+  reload: (options?: { discardUnsaved?: boolean }) => Promise<unknown>;
   /** Whether the server holds a later version than this tab's document. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
   revert: () => boolean;
-  /** The tab began editing a copy that was behind, and the latest was loaded over what it had typed. */
-  onBehind?: () => void;
+  /** This tab created the document, so nobody else can hold it before the server first answers. */
+  createdHere?: boolean;
 }
 
 /**
@@ -140,7 +151,7 @@ export interface EditLeaseOptions {
  *   work is not read over: the tab opens as it is when nothing was saved
  *   meanwhile, and stays locked as outdated when something was.
  * - A tab that starts editing a free document checks that its copy is the
- *   latest, and loads the latest over what it typed when it is not.
+ *   latest. When it is not, the tab keeps what it typed and locks as outdated.
  * - A tab that started a moment after someone else did loses the race: what
  *   it typed is put back and it locks. Work older than a moment is kept.
  * - After a takeover the tab first gives the previous holder's editor time to
@@ -157,7 +168,7 @@ export function useEditLease({
   reload,
   hasNewerVersion,
   revert,
-  onBehind,
+  createdHere = false,
 }: EditLeaseOptions): EditLease {
   const [track, setTrack] = useState<LeaseTrack>(INITIAL_TRACK);
   const dirty = isDirty();
@@ -170,10 +181,10 @@ export function useEditLease({
     setTrack(next);
   }
 
-  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert, onBehind });
+  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert });
   // Refs may not be written during render; the effects below read the latest callbacks.
   useEffect(() => {
-    ports.current = { isDirty, flush, reload, hasNewerVersion, revert, onBehind };
+    ports.current = { isDirty, flush, reload, hasNewerVersion, revert };
   });
 
   // When the unsaved work began, to tell a lost race from work worth keeping.
@@ -211,16 +222,12 @@ export function useEditLease({
       return;
     }
     let superseded = false;
-    // The check outlives the answer it began under. Once the lease is lost, what the
-    // tab typed is all there is of it, and loading over it would lose it.
-    const wanted = () => !superseded && holding.current;
+    // What the tab typed is kept: the writer decides whether to reload over it.
     void (async () => {
-      if (!(await ports.current.hasNewerVersion()) || !wanted()) {
-        return;
-      }
-      const outcome = await ports.current.reload({ discardUnsaved: true, onlyIf: wanted });
-      if (outcome === 'reloaded') {
-        ports.current.onBehind?.();
+      if ((await ports.current.hasNewerVersion()) && !superseded && holding.current) {
+        setTrack((current) =>
+          current.claims === claims ? { ...current, outdated: true } : current,
+        );
       }
     })();
     return () => {
@@ -259,7 +266,8 @@ export function useEditLease({
         }
         setTrack((current) =>
           current.sync === sync && current.syncing
-            ? { ...current, stale: false, syncing: false, outdated }
+            ? // With no lease to obey, others may still save, so a later answer reads again.
+              { ...current, stale: current.lease === null, syncing: false, outdated }
             : current,
         );
       })();
@@ -269,13 +277,11 @@ export function useEditLease({
     return () => clearTimeout(timer);
   }, [sync, syncing, takenAt, settled]);
 
-  if (track.lease === null) {
-    return { locked: false };
-  }
   if (track.lease === 'pending') {
-    return { locked: true, reason: 'pending' };
+    // A new post's first save brings its lease into play mid-sentence; locking then would drop keys.
+    return createdHere && !track.answered ? { locked: false } : { locked: true, reason: 'pending' };
   }
-  if (track.lease !== 'free' && !track.lease.mine) {
+  if (track.lease !== null && track.lease !== 'free' && !track.lease.mine) {
     return {
       locked: true,
       reason: 'held',

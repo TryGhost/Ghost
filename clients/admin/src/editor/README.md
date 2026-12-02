@@ -248,15 +248,21 @@ locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
+The editor reads `editorLease` once, when it opens, so a flag that reaches an
+open tab takes effect the next time the post is opened, never mid-edit.
+`editorPresencePolling` stays live: turning it off, or a server answering 404
+for presence, leaves every open tab with no lease to obey.
+
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
   work. From then on it holds the lease, saved or not, until it leaves or
   another tab takes over.
 - A tab that takes a free lease checks that its copy is the latest. When a
-  later version was saved by someone it never saw, the latest is loaded over
-  what was just typed, and a notice says so. The check is dropped if the lease
-  is lost before it answers: by then what the tab typed is kept for the writer
-  to copy, not loaded over.
+  later version was saved by someone it never saw, the tab keeps what was just
+  typed and stays read-only with the outdated notice described below, which
+  offers Reload and Copy content. Its next save would collide, and what was
+  typed can be any length, a paste included. The check is dropped if the lease
+  is lost before it answers.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
@@ -289,12 +295,17 @@ into whether this tab is locked.
   runs out; Edit here or Take over does not wait for that.
 - With no lease to obey, the editor behaves as it does without the flag: the
   flag off, a server that does not know the lease, a new post that has not
-  been created yet, or presence failing.
+  been created yet, or presence failing. A tab that was locked behind someone
+  first catches up as it does when the holder leaves: it reads the latest copy,
+  or, with unsaved work on an older one, shows the outdated notice. While there
+  is no lease, others may save unseen, so the tab catches up again once the
+  lease comes back.
 
 A locked tab shows the document read-only at 75% opacity, with the title and
 body headings further dimmed to 60% opacity. It can be read, scrolled, selected
 and copied from, and nothing in it can be changed. The editor is also read-only
-for the moment before the server's first answer. That wait looks like an open
+for the moment before the server's first answer, except on a post this tab
+has just created, which nobody else can be editing. That wait looks like an open
 editor, at full opacity and with usable-looking settings, unless this tab's
 last poll, usually from the posts list, saw someone else on the document.
 
