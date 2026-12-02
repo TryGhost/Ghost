@@ -210,4 +210,66 @@ test.describe('Ghost Admin - Member segments', () => {
       await expectListed(segmentPage.memberNames, ['Vera Reader']);
     });
   });
+
+  test('renames a segment from its page, keeping its link', async ({ page }) => {
+    const sidebar = new SidebarPage(page);
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expect(segmentPage.title('VIPs')).toBeVisible();
+
+    await segmentPage.renameSegment('Very important');
+
+    await expect(segmentPage.title('Very important')).toBeVisible();
+    await expect(sidebar.getNavLink('Very important')).toHaveAttribute('aria-current', 'page');
+    expect(segmentPage.getHashRoute().path).toBe('/members/segments/vips');
+  });
+
+  test('says another segment already has a name', async ({ page }) => {
+    await createSegmentFactory(page.request).create({ name: 'Outsiders', filter: 'label:-[vip]' });
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expect(segmentPage.title('VIPs')).toBeVisible();
+
+    await segmentPage.renameSegment('Outsiders');
+
+    await expect(page.getByText('A segment with this name already exists')).toBeVisible();
+    await expect(segmentPage.title('VIPs')).toBeVisible();
+  });
+
+  test('deletes a segment after confirming, and returns to every member', async ({ page }) => {
+    const sidebar = new SidebarPage(page);
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await expect(segmentPage.title('VIPs')).toBeVisible();
+
+    await segmentPage.openDeleteDialog();
+    await expect(segmentPage.deleteDialog).toContainText(
+      'Deleting this segment removes it for all staff. Your members won’t be changed or removed.',
+    );
+    await segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }).click();
+
+    await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
+    await expect(sidebar.getNavLink('VIPs')).toBeHidden();
+    await expectListed(segmentPage.memberNames, ['Vera Reader', 'Otto Outsider']);
+    await expect(segmentPage.toast('That segment no longer exists')).toBeHidden();
+  });
+
+  test('says a segment deleted elsewhere is gone when it is renamed', async ({ page }) => {
+    const sidebar = new SidebarPage(page);
+    const doomed = await createSegmentFactory(page.request).create({
+      name: 'Doomed',
+      filter: 'label:[vip]',
+    });
+    const segmentPage = new SegmentPage(page, 'doomed');
+    await page.reload();
+    await segmentPage.goto();
+    await expect(segmentPage.title('Doomed')).toBeVisible();
+    await page.request.delete(`/ghost/api/admin/segments/${doomed.id}/`);
+
+    await segmentPage.renameSegment('Very important');
+
+    await expect(segmentPage.toast('That segment no longer exists')).toBeVisible();
+    await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
+    await expect(sidebar.getNavLink('Doomed')).toBeHidden();
+  });
 });
