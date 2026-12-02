@@ -2,6 +2,7 @@ import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
+import { chunk } from 'lodash';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
@@ -22,6 +23,8 @@ import { getReadyAtForAction } from './util/get-ready-at-for-action';
 type Labs = {
   isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
 };
+
+const SEGMENT_ENTERED_BATCH_SIZE = 1000;
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
@@ -74,7 +77,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
   const api = {
     enterMembersIntoSegmentAutomations: async (
-      getMemberIdsInSegment: (segmentId: string) => AsyncIterable<readonly string[]>,
+      getMemberIdsInSegment: (segmentId: string) => Promise<readonly string[]>,
     ): Promise<void> => {
       if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
         return;
@@ -86,8 +89,9 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
       for (const segmentId of segmentIds) {
         try {
-          for await (const memberIds of getMemberIdsInSegment(segmentId)) {
-            await api.notify({ eventName: 'segment_entered', segmentId, memberIds });
+          const memberIds = await getMemberIdsInSegment(segmentId);
+          for (const batch of chunk(memberIds, SEGMENT_ENTERED_BATCH_SIZE)) {
+            await api.notify({ eventName: 'segment_entered', segmentId, memberIds: batch });
           }
         } catch (err) {
           logging.error(

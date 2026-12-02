@@ -95,10 +95,6 @@ describe('automations API', function () {
   });
 
   alphabeticalDescribe('enterMembersIntoSegmentAutomations', function () {
-    const toAsyncIterable = async function* <T>(items: readonly T[]): AsyncIterable<T> {
-      yield* items;
-    };
-
     it.each([
       ['automations', createFakeLabs('automations')],
       ['automationsSegments', createFakeLabs('automationsSegments')],
@@ -111,7 +107,7 @@ describe('automations API', function () {
       expect(getMemberIdsInSegment).not.toHaveBeenCalled();
     });
 
-    it('notifies about every batch of members in each segment that has an active automation', async function () {
+    it('notifies about the members of each segment that has an active automation, in batches of 1000', async function () {
       const findFirstActionRevisions = vi.fn().mockReturnValue([]);
       const fetchAndLockMembers = vi.fn((_connection: unknown, memberIds: Iterable<string>) =>
         [...memberIds].map((id) => ({ id, email: `${id}@example.com` })),
@@ -126,19 +122,18 @@ describe('automations API', function () {
           insertRunSteps: noop,
         }),
       });
-      const batches: Record<string, string[][]> = {
-        'segment-1': [['member-1', 'member-2'], ['member-3']],
-        'segment-2': [['member-4']],
+      const manyMemberIds = Array.from({ length: 1001 }, (_, index) => `member-${index}`);
+      const members: Record<string, string[]> = {
+        'segment-1': manyMemberIds,
+        'segment-2': ['other-member'],
       };
 
-      await api.enterMembersIntoSegmentAutomations((segmentId) =>
-        toAsyncIterable(batches[segmentId] ?? []),
-      );
+      await api.enterMembersIntoSegmentAutomations(async (segmentId) => members[segmentId] ?? []);
 
       expect(fetchAndLockMembers.mock.calls.map(([, memberIds]) => memberIds)).toEqual([
-        ['member-1', 'member-2'],
-        ['member-3'],
-        ['member-4'],
+        manyMemberIds.slice(0, 1000),
+        manyMemberIds.slice(1000),
+        ['other-member'],
       ]);
       expect(findFirstActionRevisions.mock.calls.map(([, options]) => options)).toEqual([
         { eventName: 'segment_entered', segmentId: 'segment-1' },
@@ -160,11 +155,11 @@ describe('automations API', function () {
         }),
       });
 
-      await api.enterMembersIntoSegmentAutomations(async function* (segmentId) {
+      await api.enterMembersIntoSegmentAutomations(async (segmentId) => {
         if (segmentId === 'broken') {
           throw new Error('Segment filter is invalid');
         }
-        yield ['member'];
+        return ['member'];
       });
 
       expect(fetchAndLockMembers).toHaveBeenCalledOnce();
@@ -182,7 +177,10 @@ describe('automations API', function () {
           return automationIds;
         },
       });
-      const api = createApi({ repository, labs: createFakeLabs('automations', 'automationsLeadMagnets') });
+      const api = createApi({
+        repository,
+        labs: createFakeLabs('automations', 'automationsLeadMagnets'),
+      });
 
       assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });

@@ -628,6 +628,41 @@ describe('New automation', () => {
     });
   }
 
+  it('names the selected segment in the stop conditions', async () => {
+    fakeAutomations([]);
+    const locals = {
+      id: '64b6f7b7c8f1a2b3c4d5e6f9',
+      name: 'Hollywood locals',
+      slug: 'hollywood-locals',
+      filter: 'geolocation:~Hollywood',
+    };
+    fakeAdminEndpoint('GET', '/segments/', { segments: [locals] });
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Segment entered', { exact: true }).click();
+    await button('Show automation sidebar').click();
+    await expect
+      .element(
+        page.getByText('Members stop early if they unsubscribe or leave the segment.', {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: locals.name, exact: true }).click();
+    await expect
+      .element(
+        page.getByText(
+          `Members stop early if they unsubscribe or leave the ${locals.name} segment.`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+  });
+
   it('focuses the label picker without opening it when its label is clicked', async () => {
     fakeAutomations([]);
     fakeMembers([]);
