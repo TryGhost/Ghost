@@ -22,6 +22,12 @@ module.exports = async ({
   forceUpdate = config.get('updateCheck:forceUpdate'),
   updateCheckUrl = config.get('updateCheck:url'),
 } = {}) => {
+  // CASE: update check is switched off for this site (e.g. Ghost(Pro), which
+  // runs ahead of every release and has its own channels for notices)
+  if (!isEnabled()) {
+    return;
+  }
+
   if (!forceUpdate) {
     // CASE: The check will not happen if your env is not in the allowed defined environments
     if (!config.isProductionOrDevelopment()) {
@@ -66,6 +72,8 @@ module.exports = async ({
   await updateChecker.check();
 };
 
+const isEnabled = () => config.get('updateCheck:enabled') !== false;
+
 const scheduleRecurringJob = async (jobsService) => {
   // use a random seconds/minutes/hours value to avoid spikes to the update service API
   const s = Math.floor(Math.random() * 60); // 0-59
@@ -83,6 +91,11 @@ const scheduleBootJob = async (jobsService) => {
 };
 
 module.exports.scheduleJobs = async (jobsService) => {
+  if (!isEnabled()) {
+    logging.info('[Background Job] update-check disabled (updateCheck:enabled is false)');
+    return;
+  }
+
   await scheduleRecurringJob(jobsService);
   if (config.get('updateCheck:forceUpdate')) {
     await scheduleBootJob(jobsService);

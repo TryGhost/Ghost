@@ -19,6 +19,7 @@
     "maxFreeSockets": 256
   },
   "updateCheck": {
+    "enabled": true,
     "url": "https://updates.ghost.org",
     "forceUpdate": false
   },
