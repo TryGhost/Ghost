@@ -250,6 +250,12 @@ user token to the approved scopes; the allowlist filters more finely than a
 scope.
 _Avoid_: permissions, blocklist, denylist
 
+**App routes**:
+The Admin API routes an app can call: by scope in `APP_ROUTES`, and for any
+app in `UNSCOPED_APP_ROUTES`. Ghost's server refuses an app's request to any
+other route.
+_Avoid_: route allowlist, open routes
+
 **Feature name**:
 A name in the connect message's list for something an Admin supports beyond
 its exports: a newer argument field, or a newer place an app may send. Every

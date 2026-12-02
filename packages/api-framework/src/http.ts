@@ -27,9 +27,8 @@ export interface RoutedMethod {
 }
 
 /**
- * The controller method a handler from `http()` runs, for middleware that must decide on the
- * request before the route's other middleware does. Undefined for any handler `http()` didn't
- * return.
+ * The controller method a handler from `http()` runs. Ghost's tests read it to tell which method
+ * each route runs. Undefined for any handler `http()` didn't return.
  */
 export function routedMethod(handler: unknown): RoutedMethod | undefined {
   if (typeof handler !== 'function' || !routed.has(handler as HttpHandler)) {

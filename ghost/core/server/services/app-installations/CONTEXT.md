@@ -165,8 +165,10 @@ active and the staff session still exists and is verified. The approved scopes
 as they are now, whatever the token or its OAuth client say, cap the standard
 permission checks the call meets, and a call they don't cover is refused as
 `APP_SCOPE_REQUIRED`, or as `APP_NOT_ALLOWED` when no scope can grant what it
-needs. A route whose check is its own or none refuses apps as
-`APP_NOT_ALLOWED`, unless it's safe for any app. Admin's bridge allowlist still
+needs. Ghost refuses an app's call to a route not listed for apps in the app
+contracts as `APP_NOT_ALLOWED`, before authenticating the token. A route whose
+check is its own or none refuses apps as `APP_NOT_ALLOWED`, unless it's safe
+for any app. Admin's bridge allowlist still
 filters what an app can send. Only Admin holds the token; the app's frame never
 sees it. App tokens and their other kinds are defined in [Authentication and
 Authorization](../../auth/CONTEXT.md).

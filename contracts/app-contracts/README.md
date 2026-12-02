@@ -375,6 +375,15 @@ checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codei
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```
 
+## App routes
+
+`APP_ROUTES` lists the Admin API routes an app can call with each scope.
+`UNSCOPED_APP_ROUTES` lists the routes any app can call, whatever its scopes.
+Ghost's server refuses an app's request to any other route as
+`403 APP_NOT_ALLOWED`. Ghost's server and Admin's bridge both match a request
+to a route with `isRoute`. The root entry point exports all three, so Ghost's
+server can read them without loading the bridge's schemas.
+
 ## Develop
 
 This is a workspace package in the Ghost monorepo. From the package directory:
