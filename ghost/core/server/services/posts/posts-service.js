@@ -42,8 +42,8 @@ const COPIED_POSTS_FIELDS = [
 
 /** The winning save's action is written once it commits, without being awaited. */
 const COLLISION_RECORD_DELAY_MS = 1000;
-/** How close an action's time must be to the winning save's to be taken as that save. */
-const LAST_SAVE_MATCH_MS = 2000;
+/** How far an action's time can be from the winning save's and still be taken as that save. */
+const LAST_SAVE_MATCH_MS = 3000;
 
 /** Upper bounds in seconds, so the time since the save that won is a keyword. */
 const SINCE_LAST_SAVE_BUCKETS = [
@@ -74,7 +74,7 @@ function sinceLastSaveBucket(seconds) {
 function actorKind(context) {
   const principal = context.principal;
   if (principal?.kind === 'user') {
-    return String(principal.method ?? 'user').replace('_', '-');
+    return String(principal.method ?? 'session').replaceAll('_', '-');
   }
   if (principal?.kind === 'app' || principal?.kind === 'integration') {
     return principal.kind;
@@ -254,23 +254,23 @@ class PostsService {
     if (!this.metrics || /** @type {{code?: unknown}} */ (error)?.code !== 'UPDATE_COLLISION') {
       return;
     }
-    const refusedAt = Date.now();
+    const refused = {
+      at: Date.now(),
+      id: frame.options?.id,
+      context: frame.options?.context ?? {},
+      details: /** @type {{errorDetails?: object}} */ (error).errorDetails ?? {},
+    };
     setTimeout(() => {
-      this.#recordUpdateCollision(error, frame, resource, refusedAt).catch((err) =>
-        logging.error(err),
-      );
-    }, COLLISION_RECORD_DELAY_MS).unref();
+      this.#recordUpdateCollision(refused, resource).catch((err) => logging.error(err));
+    }, COLLISION_RECORD_DELAY_MS).unref?.();
   }
 
   /**
-   * @param {any} error
-   * @param {import('@tryghost/api-framework').Frame} frame
+   * @param {{at: number, id: string, context: any, details: any}} refused
    * @param {'post'|'page'} resource
-   * @param {number} refusedAt
    */
-  async #recordUpdateCollision(error, frame, resource, refusedAt) {
-    const { changedFields, clientUpdatedAt, serverUpdatedAt } = error.errorDetails ?? {};
-    const context = frame.options?.context ?? {};
+  async #recordUpdateCollision({ at: refusedAt, id, context, details }, resource) {
+    const { changedFields, clientUpdatedAt, serverUpdatedAt } = details;
     // How far the writer's copy was behind, and how long ago the save that won was made.
     const behindS = Math.round((millis(serverUpdatedAt) - millis(clientUpdatedAt)) / 1000);
     const sinceLastSaveS = Math.round((refusedAt - millis(serverUpdatedAt)) / 1000);
@@ -284,29 +284,35 @@ class PostsService {
       ...(Number.isFinite(sinceLastSaveS)
         ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
         : {}),
-      lastSaver: await this.#lastSaver(frame.options?.id, context, millis(serverUpdatedAt)),
+      lastSaver: await this.#lastSaver(id, context, millis(serverUpdatedAt)),
     });
   }
 
   /**
-   * Who made the save that won, from the post's newest action. Every save of a post or page by a
-   * staff user or integration records one under resource type `post`; other saves, such as a
-   * scheduled publish, record none, so an action from another time answers `unknown`.
+   * Who made the save that won, from the first action recorded for the post at its time. Every
+   * save of a post or page by a staff user or integration records one under resource type `post`,
+   * once it commits; other saves, such as a scheduled publish, record none and answer `unknown`.
    * @param {string} id
    * @param {any} context
    * @param {number} savedAt
    * @returns {Promise<'same-actor'|'other-user'|'integration'|'unknown'>}
    */
   async #lastSaver(id, context, savedAt) {
+    if (!Number.isFinite(savedAt)) {
+      return 'unknown';
+    }
     try {
+      // Both times are stored to the second, so the window opens a second early.
       const row = await this.models.Base.knex('actions')
         .where({ resource_type: 'post', resource_id: id })
+        .where('created_at', '>=', new Date(savedAt - 1000))
+        .where('created_at', '<=', new Date(savedAt + LAST_SAVE_MATCH_MS))
         .orderBy([
-          { column: 'created_at', order: 'desc' },
-          { column: 'id', order: 'desc' },
+          { column: 'created_at', order: 'asc' },
+          { column: 'id', order: 'asc' },
         ])
-        .first('actor_id', 'actor_type', 'created_at');
-      if (!row || !(Math.abs(millis(row.created_at) - savedAt) <= LAST_SAVE_MATCH_MS)) {
+        .first('actor_id', 'actor_type');
+      if (!row) {
         return 'unknown';
       }
       const caller = actorOf(context);

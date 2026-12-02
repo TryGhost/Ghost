@@ -553,9 +553,7 @@ describe('Posts Service', function () {
       // Refused 5 seconds after the save that won.
       clock = sinon.useFakeTimers({ now: SAVED + 5_000, toFake: ['setTimeout', 'Date'] });
       metrics = { metric: sinon.stub() };
-      newestAction = sinon
-        .stub()
-        .resolves({ actor_id: '2', actor_type: 'user', created_at: new Date(SAVED) });
+      newestAction = sinon.stub().resolves({ actor_id: '2', actor_type: 'user' });
       flags = new Set();
       const query = {
         where: sinon.stub().returnsThis(),
@@ -602,7 +600,16 @@ describe('Posts Service', function () {
         },
       ]);
       sinon.assert.calledWith(mockModels.Base.knex, 'actions');
-      sinon.assert.calledWith(newestAction, 'actor_id', 'actor_type', 'created_at');
+      const query = mockModels.Base.knex.firstCall.returnValue;
+      sinon.assert.calledWith(query.where, { resource_type: 'post', resource_id: POST_ID });
+      // The first action from a second before the winning save to three seconds after it.
+      sinon.assert.calledWith(query.where, 'created_at', '>=', new Date(SAVED - 1000));
+      sinon.assert.calledWith(query.where, 'created_at', '<=', new Date(SAVED + 3000));
+      sinon.assert.calledWith(query.orderBy, [
+        { column: 'created_at', order: 'asc' },
+        { column: 'id', order: 'asc' },
+      ]);
+      sinon.assert.calledWith(newestAction, 'actor_id', 'actor_type');
     });
 
     it('records a refused save on the transaction its caller passed', async function () {
@@ -640,6 +647,7 @@ describe('Posts Service', function () {
         [{ principal: { kind: 'integration' }, integration: { id: 'i' } }, 'integration'],
         [{ user: USER_ID, api_key: { id: 'k', type: 'admin' } }, 'staff-token'],
         [{ user: null, api_key: { id: 'k' }, integration: { id: 'i' } }, 'integration'],
+        [{ principal: { kind: 'user' }, user: USER_ID }, 'session'],
         [{ principal: { kind: 'internal' } }, 'internal'],
       ];
       const service = build();
@@ -653,38 +661,20 @@ describe('Posts Service', function () {
       );
     });
 
-    it('names who made the save that won, when the newest action is that save', async function () {
+    it('names who made the save that won, from the action recorded at its time', async function () {
       const actions = [
-        [
-          { actor_id: USER_ID, actor_type: 'user', created_at: new Date(SAVED + 1_000) },
-          session,
-          'same-actor',
-        ],
-        [
-          { actor_id: 'i', actor_type: 'integration', created_at: new Date(SAVED) },
-          session,
-          'integration',
-        ],
-        [
-          { actor_id: 'i', actor_type: 'integration', created_at: new Date(SAVED) },
-          { integration: { id: 'i' } },
-          'same-actor',
-        ],
-        // A scheduled publish records no action, so the newest one is from an earlier save.
-        [
-          { actor_id: USER_ID, actor_type: 'user', created_at: new Date(SAVED - 60_000) },
-          session,
-          'unknown',
-        ],
+        [{ actor_id: USER_ID, actor_type: 'user' }, session, 'same-actor'],
+        [{ actor_id: 'i', actor_type: 'integration' }, session, 'integration'],
+        [{ actor_id: 'i', actor_type: 'integration' }, { integration: { id: 'i' } }, 'same-actor'],
+        [{ actor_id: USER_ID, actor_type: 'user' }, { integration: { id: 'i' } }, 'other-user'],
+        // A scheduled publish records no action, so none is found at its time.
         [undefined, session, 'unknown'],
       ];
       const service = build();
-      for (const [action, context] of actions) {
-        newestAction
-          .onCall(actions.findIndex(([a, c]) => a === action && c === context))
-          .resolves(action);
+      actions.forEach(([action, context], index) => {
+        newestAction.onCall(index).resolves(action);
         service.recordUpdateCollision(collision(), frameFor(context), 'post');
-      }
+      });
 
       assert.deepEqual(
         (await recorded()).map(({ lastSaver }) => lastSaver),
@@ -754,6 +744,7 @@ describe('Posts Service', function () {
       assert.equal('changedFields' in second, false);
       assert.equal('sinceLastSaveS' in second, false);
       assert.equal(second.lastSaver, 'unknown');
+      sinon.assert.calledOnce(mockModels.Base.knex);
     });
 
     it('ignores other errors, and does nothing without metrics', async function () {
