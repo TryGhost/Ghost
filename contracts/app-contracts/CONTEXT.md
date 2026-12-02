@@ -108,41 +108,59 @@ _Avoid_: allowed origin, app origin
 ### Access
 
 **Scope**:
-A named permission an app can be given, such as `post:edit`: the resource, then
-the action, as Platform names the permission in Core. Every scope is defined
-once, in the scope registry. There are no member scopes, and pages come under
-the `post:*` scopes.
+A named permission an app asks for, such as `post:edit`: the resource, then the
+action, as Platform names the permission in Core. Every scope is defined once,
+in the scope registry, and a manifest that names any other, or a wildcard, is
+refused. There are no member scopes, and pages come under the `post:*` scopes.
 _Avoid_: permission, grant, capability
 
 **Permission key**:
 A permission written `object_type:action`, such as `post:edit`, as Platform
-names it in Core. Each scope in the registry is one, and a manifest names a
-scope by its `permission_key`.
+names it in Core. Each scope in the registry is one, and a manifest's `scopes`
+lists them.
 _Avoid_: scope name, key, permission name, permission string
 
 **Resource**:
 The kind of object a scope acts on: Platform's object type, exactly, such as
-`post` or `slug`. Admin's access list shows one line per resource.
+`post` or `slug`. The review screen shows one line per resource.
 _Avoid_: object, entity
 
 **Scope registry**:
-The one list of scopes, with each scope's resource and the words Admin's access
-list uses for it. Admin's access list and the allowlist both read it.
+The one list of scopes, with each scope's resource and the words the review
+screen uses for it. Manifest validation, Admin's review screen, the bridge's
+checks and Ghost's server all read it. The words are Ghost's own, never the
+developer's.
 _Avoid_: permission list, scope list
+
+**Scopes field**:
+The `scopes` a manifest asks for: a list of permission keys, each once, such as
+`["post:browse", "post:edit"]`. `[]` asks for nothing. Every scope is required,
+so approving a manifest approves exactly its scopes. A parsed and a stored
+manifest hold them in the registry's order, so the same scopes always store
+the same way. `optional_scopes` is refused until optional scopes exist.
+_Avoid_: access field, permissions
+
+**Scope change**:
+A scope added or removed between two versions of a manifest. Scopes are
+compared by meaning, not position, so reordering changes nothing. An added
+scope needs approval; a removed one is silent.
+_Avoid_: permission change, scope diff
 
 ### Changes
 
 **Change**:
-One field that differs between two versions of an app's manifest, the manifest
-URL included. Ghost compares and serves a change in the one shape App Contracts
-defines, which names its kind.
+One thing that differs between two versions of an app's manifest: a field, by
+its path, the manifest URL included, or a scope change, by its scope. Each
+kind decides whether it needs approval. Ghost compares, stores and serves a
+change in the one shape App Contracts defines, which names its kind.
 _Avoid_: diff, update
 
 **Silent change**:
 A change that applies without the publisher approving it again. Only the
-description, the accent colour, the name of an icon Admin ships and the backend
-key qualify; anything else that says who the app is, or is a URL Ghost loads or
-links to, does not.
+description, the accent colour, the name of an icon Admin ships, the backend
+key and a removed scope qualify; anything else that says
+who the app is, adds a scope, or is a URL Ghost loads or links to, does
+not.
 _Avoid_: minor change, safe change
 
 **Move**:
@@ -175,8 +193,9 @@ _Avoid_: ack, handshake
 
 **Start**:
 Admin's first call over the bridge. It sends the page the site, the staff
-user's ID and role, the theme, the app session's revision and the app path. Admin
-shows the page once the page has responded.
+user's ID and role, the theme, the app session's revision, the installation's
+approved scopes and the app path. Admin shows the page once the page has
+responded.
 _Avoid_: init, boot, launch
 
 **App session**:
@@ -207,19 +226,38 @@ or URLs, so an app can only open what Admin chooses to offer.
 _Avoid_: route, link, URL
 
 **Fetch escape hatch**:
-The bridge's `fetch`, which calls the Admin API as the signed-in staff user on
-the app's behalf. It stands in for an app's own token until apps have
-permissions, and takes an Admin API path, never a URL.
+The bridge's `fetch`, which calls the Admin API on the app's behalf with the
+app user token from its session, acting for the signed-in staff user. It takes
+an Admin API path, never a URL, and sends any path within the API. Ghost's
+server decides what the app may call, and the app gets the server's answer,
+refusals included.
+Ghost refuses an app with a 403 and a code of its own: `APP_SCOPE_REQUIRED`
+when the app wasn't approved for a scope the call needs, and `APP_NOT_ALLOWED`
+when no app may call the endpoint whatever its scopes.
 _Avoid_: proxy, API access, app token
 
-**Allowlist**:
-The Admin API routes the fetch escape hatch allows, by method, grouped by
-resource and then under the scope registry's names (`post:browse`,
-`post:edit`), in `ADMIN_API_ALLOWLIST`; the site's public details need no
-scope. Everything else is refused. Writes of posts, pages and tags are also
-checked so they can't send email, set code injection or write mobiledoc. It
-stands in for apps' own token, which takes the scopes over.
-_Avoid_: permissions, blocklist, denylist
+**Server gap**:
+Something Ghost's server doesn't check yet in an app's request, which the
+bridge refuses or rewrites until it does, with a plain check in
+`server-gaps.ts`. Each check names the issue that moves it to the server, and
+is deleted when that lands. The checks cover the parameters that email a post
+or take HTML as its content, those that re-render a post or convert it to
+Lexical, code injection and mobiledoc in a post, page or tag write, and the
+scopes a post's includes and sorts need. A related object needs its own scope,
+and how a post performed needs `post:read_stats`. When an app names no
+`include` on a post or page request, the bridge names the includes it may
+have, as Ghost's defaults include how a post performed. It does so whatever
+`fields` says, as Ghost honours `fields` only on a read, and only when it
+parses it as a list, so a write that sends it gets Ghost's defaults. Each check
+finds the route a request is for with `isRoute`, and parses the query as a URL
+parser does. The checks are no list of what apps may call.
+_Avoid_: allowlist, blocklist, permissions
+
+**App routes**:
+The Admin API routes an app can call: by scope in `APP_ROUTES`, and for any
+app in `UNSCOPED_APP_ROUTES`. Ghost's server refuses an app's request to any
+other route.
+_Avoid_: route allowlist, open routes
 
 **Feature name**:
 A name in the connect message's list for something an Admin supports beyond

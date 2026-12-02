@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.79.0-rc.0",
+  "version": "6.81.0-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -20,6 +20,7 @@
     "url": "git://github.com/TryGhost/Ghost.git"
   },
   "files": [
+    "bootstrap/",
     "core/",
     "!core/built/**/*.map",
     "content/*/README.md",
@@ -36,6 +37,10 @@
     "nodemon.json",
     "tsconfig.json"
   ],
+  "imports": {
+    "#support/*": "@tryghost/support/*",
+    "#foundation/*": "@tryghost/foundation/*"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -58,26 +63,28 @@
     "test:unit": "vitest run",
     "test:integration": "vitest run -c vitest.config.db.ts --project integration --project integration-migrations",
     "test:e2e": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --project e2e-isolated",
-    "test:e2e:better-auth": "auth__engine=better-auth vitest run -c vitest.config.db.ts --project e2e-api --project e2e-isolated",
+    "test:e2e:better-auth": "auth__engine=better-auth labs__apps=true vitest run -c vitest.config.db.ts --project e2e-api --project e2e-isolated",
     "test:legacy": "vitest run -c vitest.config.db.ts --project legacy",
     "test:ci:e2e": "COVERAGE_LANE=e2e pnpm test:e2e --coverage",
+    "test:ci:e2e:better-auth": "COVERAGE_LANE=e2e-better-auth pnpm test:e2e:better-auth --coverage",
     "test:ci:integration": "COVERAGE_LANE=integration pnpm test:integration --coverage",
     "test:ci:unit": "vitest run --coverage --coverage.reportsDirectory=coverage-unit --coverage.reporter=cobertura --coverage.reporter=text-summary",
     "test:int:slow": "pnpm test:integration",
     "test:e2e:slow": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --reporter=verbose",
     "test:leg:slow": "vitest run -c vitest.config.db.ts --project legacy --reporter=verbose",
     "test:types": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
-    "lint:kernel": "eslint 'core/kernel/**/*.{js,ts}' --cache",
+    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' 'bootstrap/**/*.ts' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
+    "lint:support": "eslint 'core/support/**/*.{js,ts}' --cache",
     "lint:shared": "eslint 'core/shared/**/*.{js,ts}' --cache",
     "lint:frontend": "eslint 'core/frontend/**/*.{js,ts}' --cache",
     "lint:test": "eslint 'test/**/*.{js,ts}' --cache",
-    "lint:code": "pnpm run '/^lint:(server|kernel|shared|frontend)$/'",
-    "lint": "pnpm run '/^lint:(server|kernel|shared|frontend|test)$/'"
+    "lint:code": "pnpm run '/^lint:(server|support|shared|frontend)$/'",
+    "lint": "pnpm run '/^lint:(server|support|shared|frontend|test)$/'"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1161.0",
     "@better-auth/core": "catalog:",
+    "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",
     "@extractus/oembed-extractor": "catalog:",
     "@faker-js/faker": "catalog:",
@@ -101,6 +108,7 @@
     "@tryghost/debug": "catalog:",
     "@tryghost/domain-events": "workspace:*",
     "@tryghost/errors": "catalog:",
+    "@tryghost/foundation": "workspace:*",
     "@tryghost/helpers": "catalog:",
     "@tryghost/html-to-plaintext": "1.0.17",
     "@tryghost/i18n": "workspace:*",
@@ -119,7 +127,7 @@
     "@tryghost/metrics": "catalog:",
     "@tryghost/mg-clean-html": "catalog:",
     "@tryghost/mongo-knex": "catalog:",
-    "@tryghost/mongo-utils": "0.6.6",
+    "@tryghost/mongo-utils": "0.7.0",
     "@tryghost/mw-error-handler": "3.4.0",
     "@tryghost/mw-vhost": "3.4.0",
     "@tryghost/nodemailer": "2.4.0",
@@ -134,6 +142,7 @@
     "@tryghost/security": "catalog:",
     "@tryghost/social-urls": "0.1.68",
     "@tryghost/string": "catalog:",
+    "@tryghost/support": "workspace:*",
     "@tryghost/tpl": "catalog:",
     "@tryghost/url-utils": "catalog:",
     "@tryghost/validator": "catalog:",
@@ -144,7 +153,6 @@
     "@x402/hono": "catalog:",
     "archiver": "8.0.0",
     "better-auth": "catalog:",
-    "body-parser": "catalog:",
     "bookshelf": "1.2.0",
     "bookshelf-relations": "3.0.0",
     "bson-objectid": "catalog:",
@@ -173,7 +181,7 @@
     "express-lazy-router": "1.0.6",
     "express-session": "1.19.0",
     "fastq": "catalog:",
-    "file-type": "21.3.4",
+    "file-type": "catalog:",
     "form-data": "catalog:",
     "fs-extra": "catalog:",
     "ghost-storage-base": "workspace:*",
@@ -298,7 +306,7 @@
   },
   "engines": {
     "cli": "^1.29.1",
-    "node": "^22.23.5 || ^24.22.3"
+    "node": "^22.23.5 || ^24.22.3 || ^26.13.1"
   },
   "nx": {
     "tags": [
@@ -369,6 +377,15 @@
         ],
         "outputs": [
           "{projectRoot}/coverage-e2e/cobertura-coverage.xml"
+        ]
+      },
+      "test:ci:e2e:better-auth": {
+        "dependsOn": [
+          "build:assets",
+          "^build"
+        ],
+        "outputs": [
+          "{projectRoot}/coverage-e2e-better-auth/cobertura-coverage.xml"
         ]
       },
       "test:ci:integration": {

@@ -214,6 +214,7 @@ const controller = {
     permissions: {
       docName: 'posts',
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
       const result = await postsService.bulkDestroy(frame.options);

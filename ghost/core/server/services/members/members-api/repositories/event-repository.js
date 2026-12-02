@@ -43,7 +43,7 @@ module.exports = class EventRepository {
     memberAttributionService,
     urlService,
     MemberEmailChangeEvent,
-    metafieldValues,
+    metafieldActivity,
     AutomatedEmailRecipient,
     giftSubscriptions,
   }) {
@@ -62,7 +62,7 @@ module.exports = class EventRepository {
     this._EmailSpamComplaintEvent = EmailSpamComplaintEvent;
     this._memberAttributionService = memberAttributionService;
     this._MemberEmailChangeEvent = MemberEmailChangeEvent;
-    this._metafieldValues = metafieldValues;
+    this._metafieldActivity = metafieldActivity;
     this._AutomatedEmailRecipient = AutomatedEmailRecipient;
     this._giftSubscriptions = giftSubscriptions;
     this._knex = db.knex;
@@ -699,7 +699,6 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filterRelations: false,
       filter: 'custom:true',
       useBasicCount: true,
       mongoTransformer: chainTransformers(
@@ -713,7 +712,6 @@ module.exports = class EventRepository {
           'data.post_id': 'post_id',
         }),
       ),
-      useCTE: true,
       // We need to use MIN to make pagination work correctly
       // Note: we cannot do `count(distinct redirect_id) as count__clicks`, because we don't want the created_at filter to affect that count
       // For pagination to work correctly, we also need to return the id of the first event (or the minimum id if multiple events happend at the same time, but should be the first). Just MIN(id) won't work because that value changes if filter created_at < x is applied.
@@ -1026,7 +1024,7 @@ module.exports = class EventRepository {
         )(filter)
       : undefined;
 
-    const { events, total } = await this._metafieldValues.browseChangeEvents({
+    const { events, total } = await this._metafieldActivity.browse({
       // The feed's limit arrives as the request sent it, which can be a numeric string
       // or `all`; the service takes a number, or nothing for every entry.
       limit: options.limit === 'all' ? undefined : Number(options.limit),

@@ -4,14 +4,61 @@ const { afterCommit } = require('../lib/after-commit');
 const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
-const { chainTransformers } = require('@tryghost/mongo-utils');
+const { mapKeyValues } = require('@tryghost/mongo-utils');
+const { alias, aliasWith, callerTransform } = require('../lib/filters');
 const { memberAvatarImage } = require('../services/members/member-avatar');
 const { MemberCommentingCodec } = require('../services/members/commenting');
 const { LabelAddedToMembersEvent } = require('../../shared/events/label-added-to-members-event');
+const { METAFIELDS_RELATION } = require('../services/members-metafields/members-resource');
 const {
-  METAFIELDS_RELATION,
   createMetafieldsFilterTransformer,
-} = require('../services/members-metafields/filter');
+} = require('../services/members-metafields/metafields/filter');
+const { segmentStep, readSegmentsWith } = require('./member-segments');
+
+// `subscribed` isn't a column. `subscribed:true` selects members subscribed to an active
+// newsletter, and `subscribed:false` selects members subscribed to none.
+const mapSubscribedToNewsletterStatus = mapKeyValues({
+  key: {
+    from: 'subscribed',
+    to: 'newsletters.status',
+  },
+  values: [
+    {
+      from: true,
+      to: 'active',
+    },
+    {
+      from: false,
+      to: { $ne: 'active' },
+    },
+  ],
+});
+
+// `opened_emails.post_id` names the post of an email a member opened: the email's post, on a
+// recipient row that was opened. mongo-knex can't compare a joined column with null, so the
+// condition is written as `opened_at:>=0`, which selects the same rows as `opened_at:-null`.
+const openedEmailsPost = aliasWith({
+  key: 'opened_emails.post_id',
+  replacement: 'emails.post_id',
+  condition: 'email_recipients.opened_at:>=0',
+});
+
+// Members filter keys that stand for a relation's column or an aggregate, as filterRelations()
+// names them.
+const relationKeys = alias({
+  label: 'labels.slug',
+  labels: 'labels.slug',
+  product: 'products.slug',
+  products: 'products.slug',
+  tier: 'products.slug',
+  tiers: 'products.slug',
+  tier_id: 'products.id',
+  newsletters: 'newsletters.slug',
+  signup: 'signups.attribution_id',
+  conversion: 'conversions.attribution_id',
+  offer_redemptions: 'offer_redemptions.offer_id',
+  'count.active_stripe_customers': 'active_stripe_customers_count',
+});
 
 const DEEP_OFFSET_THRESHOLD = 1000;
 
@@ -81,6 +128,23 @@ function applyDeferredJoinForDeepOffset(qb) {
     .innerJoin(idSubquery.as('deep_page'), 'members.id', 'deep_page.deep_page_id');
 }
 
+const FREE_SUBSCRIBER_FILTER = '(subscribed:true+email_disabled:0)+status:free';
+const FREE_SUBSCRIBER_SQL =
+  'select * from `members` where ((`members`.`email_disabled` = ? and `members`.`id` in (' +
+  'select `members_newsletters`.`member_id` from `members_newsletters` ' +
+  'inner join `newsletters` on `newsletters`.`id` = `members_newsletters`.`newsletter_id` ' +
+  'where `newsletters`.`status` = ?)) and `members`.`status` = ?)';
+
+function isFreeSubscriberQuery(query) {
+  const { sql, bindings } = query.toSQL();
+  return (
+    sql === FREE_SUBSCRIBER_SQL &&
+    bindings[0] === 0 &&
+    bindings[1] === 'active' &&
+    bindings[2] === 'free'
+  );
+}
+
 const Member = ghostBookshelf.Model.extend(
   {
     tableName: 'members',
@@ -132,80 +196,6 @@ const Member = ghostBookshelf.Model.extend(
       }
 
       return ghostBookshelf.Model.prototype.format.call(this, attrs);
-    },
-
-    filterExpansions() {
-      return [
-        {
-          key: 'label',
-          replacement: 'labels.slug',
-        },
-        {
-          key: 'labels',
-          replacement: 'labels.slug',
-        },
-        {
-          key: 'product',
-          replacement: 'products.slug',
-        },
-        {
-          key: 'products',
-          replacement: 'products.slug',
-        },
-        {
-          key: 'tier',
-          replacement: 'products.slug',
-        },
-        {
-          key: 'tiers',
-          replacement: 'products.slug',
-        },
-        {
-          key: 'tier_id',
-          replacement: 'products.id',
-        },
-        {
-          key: 'newsletters',
-          replacement: 'newsletters.slug',
-        },
-        {
-          key: 'signup',
-          replacement: 'signups.attribution_id',
-        },
-        {
-          key: 'conversion',
-          replacement: 'conversions.attribution_id',
-        },
-        {
-          key: 'opened_emails.post_id',
-          replacement: 'emails.post_id',
-          // Currently we cannot expand on values such as null or a string in mongo-knex
-          // But the line below is essentially the same as: `email_recipients.opened_at:-null`
-          expansion: 'email_recipients.opened_at:>=0',
-        },
-        {
-          key: 'offer_redemptions',
-          replacement: 'offer_redemptions.offer_id',
-        },
-        {
-          key: 'count.active_stripe_customers',
-          replacement: 'active_stripe_customers_count',
-        },
-      ];
-    },
-
-    // Every members query routes its filter through this one method: list, CSV export, bulk
-    // edit and delete, counts and email sends all reach it via findPage or
-    // getFilteredCollectionQuery. Chaining the metafield filter transformer here covers them
-    // all without any call site wiring it.
-    applyDefaultAndCustomFilters(options) {
-      if (options.filter && options.filter.includes(`${METAFIELDS_RELATION.tableNameAs}.`)) {
-        const transformer = createMetafieldsFilterTransformer();
-        options.mongoTransformer = options.mongoTransformer
-          ? chainTransformers(options.mongoTransformer, transformer)
-          : transformer;
-      }
-      return ghostBookshelf.Model.prototype.applyDefaultAndCustomFilters.call(this, options);
     },
 
     filterRelations() {
@@ -497,7 +487,7 @@ const Member = ghostBookshelf.Model.extend(
     onDestroying: function onDestroyed(model) {
       ghostBookshelf.Model.prototype.onDestroying.apply(this, arguments);
 
-      this.handleAttachedModels(model);
+      this.handleAttachedModels(model, false);
     },
 
     onSaving: function onSaving(model, attr, options) {
@@ -524,7 +514,8 @@ const Member = ghostBookshelf.Model.extend(
       });
 
       this.set('labels', labelsToSave);
-      this.handleAttachedModels(model);
+      const isImport = Boolean(options.context?.import || options.context?.importer);
+      this.handleAttachedModels(model, isImport);
 
       if (labelsToSave.length === 0) {
         return;
@@ -554,7 +545,7 @@ const Member = ghostBookshelf.Model.extend(
         });
     },
 
-    handleAttachedModels: function handleAttachedModels(model) {
+    handleAttachedModels: function handleAttachedModels(model, isImport) {
       /**
        * @NOTE:
        * Bookshelf only exposes the object that is being detached on `detaching`.
@@ -574,7 +565,11 @@ const Member = ghostBookshelf.Model.extend(
             label.emitChange('attached', options);
             model.emitChange('label.attached', options);
 
-            const event = new LabelAddedToMembersEvent(label.id, [model.id]);
+            const event = new LabelAddedToMembersEvent({
+              labelId: label.id,
+              memberIds: [model.id],
+              isBulk: isImport,
+            });
             afterCommit(
               options.transacting,
               () => DomainEvents.dispatch(event),
@@ -662,7 +657,96 @@ const Member = ghostBookshelf.Model.extend(
         options = options.concat(['search']);
       }
 
+      if (methodName === 'findPage') {
+        options.push('activeNewsletterIds');
+      }
+
       return options;
+    },
+
+    filterTransforms: [
+      segmentStep,
+      callerTransform,
+      mapSubscribedToNewsletterStatus,
+      createMetafieldsFilterTransformer(),
+      openedEmailsPost,
+      relationKeys,
+    ],
+
+    /**
+     * Gives members filters the segments they name. Boot calls this once the segments service is
+     * ready.
+     * @param {import('./member-segments').FilterSegments} source
+     */
+    readSegmentsWith(source) {
+      readSegmentsWith(source);
+    },
+
+    findPage(options = {}) {
+      if (options.skipPagination || options.limit === 'all') {
+        return ghostBookshelf.Model.findPage.call(this, options);
+      }
+
+      return this.withActiveNewsletterIds(options, (queryOptions) =>
+        ghostBookshelf.Model.findPage.call(this, queryOptions),
+      );
+    },
+
+    async canOptimizeFreeSubscriberFilter(options) {
+      if (
+        options.filter !== FREE_SUBSCRIBER_FILTER ||
+        options.search ||
+        !['mysql', 'mysql2'].includes(ghostBookshelf.knex.client.config.client)
+      ) {
+        return false;
+      }
+
+      // The rewrite only applies to the exact query this filter compiles to today, so the query
+      // is built without the active newsletters' ids, which make the model rewrite it.
+      const filter = await this.resolveFilter(
+        this.filterOptions(_.omit(options, 'activeNewsletterIds'), 'findPage'),
+      );
+      return isFreeSubscriberQuery(filter.query());
+    },
+
+    async activeNewsletterIds(transacting) {
+      return transacting('newsletters').where({ status: 'active' }).pluck('id');
+    },
+
+    async withActiveNewsletterIds(options, read) {
+      const knex = ghostBookshelf.knex;
+      if (options.transacting || !(await this.canOptimizeFreeSubscriberFilter(options))) {
+        return read(options);
+      }
+
+      // Newsletter status and membership must come from the same snapshot.
+      return knex.transaction(
+        async (transacting) => {
+          const activeNewsletterIds = await this.activeNewsletterIds(transacting);
+          return read({ ...options, transacting, activeNewsletterIds });
+        },
+        { isolationLevel: 'repeatable read' },
+      );
+    },
+
+    // Given the active newsletters' ids, read in the same snapshot as the members, the free
+    // subscriber filter's query tests membership of those newsletters directly instead of joining
+    // the newsletters table. Preserve the original filter if the compiler or an additional
+    // constraint produces any other query. The rewrite applies to the count and page.
+    rewriteFilteredQuery(query, options) {
+      if (!options.activeNewsletterIds || !isFreeSubscriberQuery(query)) {
+        return;
+      }
+      const membership = ghostBookshelf
+        .knex('members_newsletters')
+        .select(ghostBookshelf.knex.raw('1'))
+        .whereColumn('members_newsletters.member_id', 'members.id')
+        .whereIn('members_newsletters.newsletter_id', options.activeNewsletterIds);
+      query
+        .clear('where')
+        .where('members.email_disabled', false)
+        .where('members.status', 'free')
+        .whereExists(membership);
     },
 
     add(data, unfilteredOptions = {}) {

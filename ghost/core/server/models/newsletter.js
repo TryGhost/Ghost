@@ -2,6 +2,7 @@ const ghostBookshelf = require('./base');
 const ObjectID = require('bson-objectid').default;
 const crypto = require('crypto');
 const urlUtils = require('../../shared/url-utils').default;
+const { builder: f, callerTransform, enforce } = require('../lib/filters');
 
 const Newsletter = ghostBookshelf.Model.extend(
   {
@@ -57,11 +58,6 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     posts() {
       return this.hasMany('Post');
-    },
-
-    // Force active newsletters for content API
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:active' : null;
     },
 
     async onSaving(model, _attr, options) {
@@ -130,6 +126,11 @@ const Newsletter = ghostBookshelf.Model.extend(
     },
   },
   {
+    filterTransforms: [
+      callerTransform,
+      enforce(({ context }) => (context?.public ? f.eq('status', 'active') : undefined)),
+    ],
+
     /**
      * Returns an array of keys permitted in a method's `options` hash, depending on the current method.
      * @param {string} methodName The name of the method to check valid options for.

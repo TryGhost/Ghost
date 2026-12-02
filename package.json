@@ -11,7 +11,6 @@
     "build": "pnpm nx run-many -t build",
     "dev": "nx run ghost-monorepo:dev:host",
     "dev:docker": "export pnpm_config_enable_global_virtual_store=false GHOST_DEV_LISTEN=0.0.0.0 && pnpm install && pnpm nx run ghost-monorepo:docker:dev",
-    "dev:mailgun": "DEV_COMPOSE_FILES='-f compose.dev.mailgun.yaml' nx run ghost-monorepo:dev:host",
     "dev:fake-mailgun": "DEV_COMPOSE_FILES='-f compose.dev.fake-mailgun.yaml' nx run ghost-monorepo:dev:host",
     "dev:fake-upgrades": "DEV_COMPOSE_FILES='-f compose.dev.fake-upgrades.yaml' nx run ghost-monorepo:dev:host",
     "dev:lexical": "GHOST_DEV_KOENIG_WATCH=1 nx run ghost-monorepo:dev:host:lexical",
@@ -112,7 +111,7 @@
     }
   },
   "engines": {
-    "node": "^22.23.5 || ^24.22.3"
+    "node": "^22.23.5 || ^24.22.3 || ^26.13.1"
   },
   "packageManager": "pnpm@12.16.1+sha512.091d1dee7927575661b25dab3c2ae31cafc1c54d6b71ed6a6600cf0c1cb10434a447eae14015f1b23e2e6bedeed79df94a932e2164d2832280dce3fb32f656d1",
   "monorepo": {
@@ -135,11 +134,13 @@
           "{workspaceRoot}/tools/configs/oxlint/legacy-services.ts",
           "{workspaceRoot}/tools/scripts/ci/service-dependency-resolver.mjs",
           "{workspaceRoot}/ghost/core/**/*",
+          "{workspaceRoot}/ghost/bootstrap/**/*",
           "{workspaceRoot}/ghost/package.json",
           "{workspaceRoot}/packages/**/*",
           "{workspaceRoot}/contracts/**/*",
+          "{workspaceRoot}/framework/**/*",
           "{workspaceRoot}/koenig/**/*",
-          "{workspaceRoot}/apps/**/*",
+          "{workspaceRoot}/clients/**/*",
           "sharedGlobals"
         ],
         "outputs": [],

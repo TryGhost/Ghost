@@ -426,8 +426,6 @@ async function validateCompliantPackage({
 export async function checkInternalPackages(rootDirectory: string): Promise<string[]> {
   rootDirectory = await realpath(rootDirectory);
   const packagesDirectory = path.join(rootDirectory, 'packages');
-  // Contracts are internal packages too; they live apart only to mark their role.
-  const packageRoots = [packagesDirectory, path.join(rootDirectory, 'contracts')];
   let workspacePackages;
   try {
     workspacePackages = await listWorkspacePackages(rootDirectory);
@@ -438,7 +436,7 @@ export async function checkInternalPackages(rootDirectory: string): Promise<stri
   }
   const packageDirectories = workspacePackages
     .map((workspace) => workspace.path)
-    .filter((directory) => packageRoots.some((root) => directory.startsWith(`${root}${path.sep}`)))
+    .filter((directory) => directory.startsWith(`${packagesDirectory}${path.sep}`))
     .sort();
   const packages: { packageDirectory: string; manifest: PackageManifest }[] = [];
   const errors: string[] = [];

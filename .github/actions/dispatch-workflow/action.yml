@@ -64,10 +64,12 @@ runs:
           echo "run-url=$RUN_URL"
         } >> "$GITHUB_OUTPUT"
 
-        # The dispatch API returns the run ID before the run can be read, so
-        # an immediate watch can fail with a 404. Wait until it is readable.
+        # The dispatch API returns the run ID before the run and its jobs can
+        # be read, so an immediate watch can fail with a 404. The jobs endpoint
+        # becomes readable after the run itself, and `gh run watch` reads both,
+        # so wait until the jobs can be read.
         for attempt in $(seq 1 12); do
-          if gh api "repos/$REPO/actions/runs/$RUN_ID" --silent; then
+          if gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --silent; then
             break
           fi
           if [ "$attempt" -eq 12 ]; then

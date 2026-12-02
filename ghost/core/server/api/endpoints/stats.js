@@ -1,7 +1,10 @@
 const omit = require('lodash/omit');
+const nql = require('@tryghost/nql');
+const { getUsedKeys } = require('@tryghost/mongo-utils');
 const statsService = require('../../services/stats').default;
 
-// Every staff user sees the same stats, and permissions run before the cache
+// The caller is left out of the cache key: permissions run before the cache, and these routes
+// answer the same for every caller they let through
 const cacheOptions = (frame) => omit(frame.options, 'context');
 
 // The API pipeline keeps each method's cache by reference when it builds the
@@ -33,14 +36,35 @@ const newsletterBasicCache = {
   },
 };
 
+// Hiding or showing a comment changes only its status, and every status but deleted
+// is counted, so only a status filter changes. An invalid filter is left to the query.
+const filtersOnCommentStatus = (filter) => {
+  try {
+    return getUsedKeys(nql(filter).parse()).includes('status');
+  } catch {
+    return true;
+  }
+};
+
+const commentsStatsCache = {
+  get(key, getResponse) {
+    const { filter } = JSON.parse(key).options;
+    return filter && filtersOnCommentStatus(filter) ? undefined : statsCache.get(key, getResponse);
+  },
+  set(key, response) {
+    const { filter } = JSON.parse(key).options;
+    if (!filter || !filtersOnCommentStatus(filter)) {
+      return statsCache.set(key, response);
+    }
+  },
+};
+
 /**
- * A comments stats method; its cache key covers exactly the options it accepts
- * @param {string} method
  * @param {'getCommentsOverview' | 'getCommentsTopPosts' | 'getCommentsTopCommenters'} serviceMethod
  * @param {string[]} [extraOptions]
  */
-function commentsStatsEndpoint(method, serviceMethod, extraOptions = []) {
-  const options = ['date_from', 'date_to', 'timezone', ...extraOptions];
+function commentsStatsEndpoint(serviceMethod, extraOptions = []) {
+  const options = ['date_from', 'date_to', 'timezone', 'filter', ...extraOptions];
   return {
     headers: {
       cacheInvalidate: false,
@@ -50,15 +74,20 @@ function commentsStatsEndpoint(method, serviceMethod, extraOptions = []) {
       docName: 'comments',
       method: 'browse',
     },
-    cache: statsCache,
+    cache: commentsStatsCache,
     generateCacheKeyData(frame) {
       return {
-        method,
+        method: serviceMethod,
         options: Object.fromEntries(options.map((option) => [option, frame.options[option]])),
       };
     },
     async query(frame) {
-      return await statsService.service.api[serviceMethod](frame.options);
+      const result = await statsService.service.api[serviceMethod](frame.options);
+      return {
+        data: result.data ?? [result],
+        // Admin must detect support: older endpoints silently ignore filter.
+        meta: { filters: true },
+      };
     },
   };
 }
@@ -171,7 +200,6 @@ const controller = {
       'utm_term',
     ],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -185,13 +213,9 @@ const controller = {
       return await statsService.service.api.getTopContent(frame.options);
     },
   },
-  commentsOverview: commentsStatsEndpoint('commentsOverview', 'getCommentsOverview'),
-  commentsTopPosts: commentsStatsEndpoint('commentsTopPosts', 'getCommentsTopPosts', ['limit']),
-  commentsTopCommenters: commentsStatsEndpoint(
-    'commentsTopCommenters',
-    'getCommentsTopCommenters',
-    ['limit'],
-  ),
+  commentsOverview: commentsStatsEndpoint('getCommentsOverview'),
+  commentsTopPosts: commentsStatsEndpoint('getCommentsTopPosts', ['limit']),
+  commentsTopCommenters: commentsStatsEndpoint('getCommentsTopCommenters', ['limit']),
   topPosts: {
     headers: {
       cacheInvalidate: false,
@@ -226,7 +250,6 @@ const controller = {
     },
     options: ['order', 'limit', 'date_from', 'date_to', 'timezone'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -252,7 +275,6 @@ const controller = {
     },
     options: ['order', 'limit', 'date_from', 'date_to', 'timezone', 'newsletter_id'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -289,7 +311,6 @@ const controller = {
       'newsletter_id',
     ],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: newsletterBasicCache,
@@ -319,7 +340,6 @@ const controller = {
     },
     options: ['newsletter_id', 'post_ids', 'fail_on_error'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -343,7 +363,6 @@ const controller = {
     },
     options: ['date_from', 'date_to', 'newsletter_id'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -437,9 +456,12 @@ const controller = {
         },
       },
     },
+    // One post's stats. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
+      identifier: (frame) => frame.data.id,
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -467,9 +489,11 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -504,9 +528,11 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {

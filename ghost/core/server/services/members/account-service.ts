@@ -2,16 +2,14 @@ import _ from 'lodash';
 import { z } from 'zod';
 import { isRecordValue } from '@tryghost/metafield-types/structure';
 import { CHECKOUT_PORTS, matchRequirement } from '@tryghost/checkout';
-import { MEMBERS } from '../members-metafields';
-import type { MetafieldBindingsService } from '../members-metafields/bindings-service';
 import {
   refusalError,
+  type MemberMetafieldValues,
+  type MemberBindings,
   type MetafieldPlan,
-  type MetafieldValuesService,
   type Refusal,
-} from '../members-metafields/values-service';
+} from '../members-metafields';
 import { parseRequest } from '../../lib/parse-request';
-import { COLLECTION_FLAG } from '../stripe-checkout-config/models';
 import type { TierRequirement, TierRequirements } from '../tiers/requirements';
 import type { TierChangeAttempt } from './tracking';
 
@@ -73,8 +71,8 @@ interface EmailSuppressionList {
   removeEmail(email: string): Promise<unknown>;
 }
 
-type MetafieldValues = Pick<MetafieldValuesService, 'unwrapWire' | 'planWrite'>;
-type MetafieldBindings = Pick<MetafieldBindingsService, 'planThrough'>;
+type MetafieldValues = Pick<MemberMetafieldValues, 'unwrapWire' | 'planWrite'>;
+type MetafieldBindings = Pick<MemberBindings, 'planThrough'>;
 
 const AnswersInput = z.object({
   // An answer holds something: a `null` would clear what the field holds, which no answer can.
@@ -95,7 +93,6 @@ export interface MemberAccountServiceDeps {
   metafieldBindings: MetafieldBindings;
   /** What each tier requires of its members, looked up on use, as tiers start later in boot. */
   requirements: () => Pick<TierRequirements, 'forTiers'>;
-  labs: { isSet(flag: string): boolean };
 }
 
 export class MemberAccountService {
@@ -105,7 +102,6 @@ export class MemberAccountService {
   #metafieldValues: MetafieldValues;
   #metafieldBindings: MetafieldBindings;
   #requirements: () => Pick<TierRequirements, 'forTiers'>;
-  #labs: { isSet(flag: string): boolean };
 
   constructor({
     memberBREADService,
@@ -114,7 +110,6 @@ export class MemberAccountService {
     metafieldValues,
     metafieldBindings,
     requirements,
-    labs,
   }: MemberAccountServiceDeps) {
     this.#memberBREADService = memberBREADService;
     this.#members = members;
@@ -122,14 +117,16 @@ export class MemberAccountService {
     this.#metafieldValues = metafieldValues;
     this.#metafieldBindings = metafieldBindings;
     this.#requirements = requirements;
-    this.#labs = labs;
   }
 
   /** Everything a member is shown about themselves. */
   async read(memberId: string): Promise<Record<string, unknown> | null> {
     // As the member rather than as staff: how much of the extra fields a publisher
     // defines is answered depends on which side of Ghost is asking.
-    return this.#memberBREADService.read({ id: memberId }, { metafieldsFor: MEMBERS });
+    return this.#memberBREADService.read(
+      { id: memberId },
+      { metafieldsFor: { kind: 'member', memberId } },
+    );
   }
 
   /** Apply what a member asked to change about themselves, and say what they now hold. */
@@ -141,10 +138,10 @@ export class MemberAccountService {
     const writes =
       data.metafields === undefined
         ? []
-        : await this.#metafieldValues.planWrite(
-            this.#metafieldValues.unwrapWire(data.metafields),
-            MEMBERS,
-          );
+        : await this.#metafieldValues.planWrite(this.#metafieldValues.unwrapWire(data.metafields), {
+            kind: 'member',
+            memberId,
+          });
 
     // Saved through the members service, like a staff edit, so the change reaches webhooks.
     await this.#memberBREADService.updateWithMetafields(
@@ -172,8 +169,7 @@ export class MemberAccountService {
    * field, is dropped. A requirement answered in part, an answer the field can't hold, or an answer
    * a requirement refuses, such as a shipping address outside its countries, is refused, with
    * every refusal at once, each naming the answer as the request did, such as
-   * `answers.checkout.shipping.address.country`. Nothing is written while checkouts don't collect
-   * answers, as the bindings outlive that flag and a save goes wherever they point.
+   * `answers.checkout.shipping.address.country`.
    */
   async planAnswers(
     given: unknown,
@@ -181,9 +177,6 @@ export class MemberAccountService {
     tier: { id: string; type: string },
     attempt: Pick<TierChangeAttempt, 'answering'>,
   ): Promise<MetafieldPlan[]> {
-    if (!this.#labs.isSet(COLLECTION_FLAG)) {
-      return [];
-    }
     const { answers } = parseRequest(AnswersInput, { answers: given }, 'answers');
     const required = (await this.#requirements().forTiers([tier])).get(tier.id) ?? [];
     const asked = required.flatMap(({ ports }) => Object.values(ports).map(({ port }) => port));

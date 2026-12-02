@@ -326,7 +326,7 @@ describe('a refused argument', () => {
 
 describe('when Admin refuses a call', () => {
   it.each([
-    ['blocked', 'Apps can’t use /db/'],
+    ['blocked', 'Apps can’t use PUT /posts/bulk/'],
     ['invalid_path', 'Expected an Admin API path within the Admin API'],
     ['invalid_argument', 'Expected a method of: GET'],
     ['network_error', 'Couldn’t reach the Admin API: TypeError'],
@@ -336,7 +336,7 @@ describe('when Admin refuses a call', () => {
     host.fetch.mockRejectedValue(new Error(`${code}: ${detail}`));
     const { ghost } = await started(host);
 
-    const error = await ghost.fetch('/db/').catch((caught: unknown) => caught);
+    const error = await ghost.fetch('/posts/').catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(sdk.GhostAppError);
     expect(error).toMatchObject({ code, message: detail });
     expect(ghost.connected).toBe(true);
@@ -665,7 +665,9 @@ describe('the Ghost object an app gets', () => {
       'onSessionEnd',
       'onThemeChange',
       'open',
+      'overlay',
       'path',
+      'scopes',
       'session',
       'site',
       'theme',
@@ -685,6 +687,7 @@ describe('the context', () => {
       [ghost.site, 'title'],
       [ghost.user, 'role'],
       [ghost.session, 'revision'],
+      [ghost.scopes, '0'],
       [ghost.theme, 'mode'],
     ];
     for (const [value, key] of writes) {
@@ -695,6 +698,59 @@ describe('the context', () => {
     }
     expect(ghost.site.title).toBe('Example');
     expect(ghost.session.revision).toBe(3);
+    expect(ghost.scopes).toEqual(['post:browse', 'post:edit']);
+  });
+});
+
+describe('safe area', () => {
+  const insets = () =>
+    ['top', 'right', 'bottom', 'left'].map((edge) =>
+      document.documentElement.style.getPropertyValue(`--ghost-safe-area-inset-${edge}`),
+    );
+
+  beforeEach(() => {
+    document.documentElement.removeAttribute('style');
+  });
+
+  it("sets Admin's safe area as CSS variables on the page's root before the app starts", async () => {
+    frame();
+    admin = new FakeAdmin(hostExports());
+    let atStart: string[] = [];
+    const connecting = sdk.connect().then((ghost) => {
+      atStart = insets();
+      return ghost;
+    });
+    admin.connect();
+    await admin.start(startContext());
+    await connecting;
+
+    expect(atStart).toEqual(['0px', '0px', '57px', '285px']);
+  });
+
+  it('follows the layout as Admin changes it', async () => {
+    const { admin: fake } = await started();
+
+    await fake.thread.imports.layoutChanged({
+      safeArea: { top: 0, right: 24, bottom: 57.5, left: 24 },
+      overlaySafeArea: { top: 44, right: 32, bottom: 65.5, left: 32 },
+    });
+
+    expect(insets()).toEqual(['0px', '24px', '57.5px', '24px']);
+  });
+
+  it('refuses a layout it does not understand, keeping the one it has', async () => {
+    const { admin: fake } = await started();
+    for (const layout of [
+      null,
+      {},
+      { ...startContext().layout, safeArea: { top: 0, right: 0, bottom: -1, left: 0 } },
+      { safeArea: startContext().layout.safeArea },
+    ]) {
+      await expect(fake.thread.imports.layoutChanged(layout as never)).rejects.toThrow(
+        "invalid_argument: Ghost sent a layout this SDK doesn't understand",
+      );
+    }
+    expect(insets()).toEqual(['0px', '0px', '57px', '285px']);
   });
 });
 

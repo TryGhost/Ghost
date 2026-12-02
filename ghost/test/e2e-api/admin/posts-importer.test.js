@@ -1101,8 +1101,7 @@ describe('Posts Importer API', function () {
     await mockManager.assert.sentEmailEventually({ subject: /^Your content import/ });
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Content check post'`,
-      status: 'all',
+      filter: `title:~'Content check post'+status:[published,draft,scheduled,sent]`,
       limit: 'all',
       withRelated: ['tags', 'authors'],
     });
@@ -1178,8 +1177,7 @@ describe('Posts Importer API', function () {
     await vi.waitFor(() => mockManager.assert.sentEmailCount(2), { timeout: 5000 });
 
     const { data: posts } = await models.Post.findPage({
-      filter: "slug:'csv-deduplication-check'",
-      status: 'all',
+      filter: "slug:'csv-deduplication-check'+status:[published,draft,scheduled,sent]",
       limit: 'all',
     });
 
@@ -1644,8 +1642,7 @@ describe('Posts Importer API', function () {
     await mockManager.assert.sentEmailEventually({ subject: /^Your content import/ });
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Bad rows check'`,
-      status: 'all',
+      filter: `title:~'Bad rows check'+status:[published,draft,scheduled,sent]`,
       limit: 'all',
     });
 
@@ -1663,7 +1660,7 @@ describe('Posts Importer API', function () {
       meta: {
         pagination: { total: before },
       },
-    } = await models.Post.findPage({ limit: 1, status: 'all' });
+    } = await models.Post.findPage({ filter: 'status:[published,draft,scheduled,sent]', limit: 1 });
 
     const garbageCsvPath = await csvFile(
       'posts-import-garbage.csv',
@@ -1678,7 +1675,7 @@ describe('Posts Importer API', function () {
       meta: {
         pagination: { total: after },
       },
-    } = await models.Post.findPage({ limit: 1, status: 'all' });
+    } = await models.Post.findPage({ filter: 'status:[published,draft,scheduled,sent]', limit: 1 });
     assert.equal(after, before, 'no posts were created from garbage rows');
   });
 
@@ -1702,8 +1699,7 @@ describe('Posts Importer API', function () {
     assert.match(body.errors[0].message, /more than 100 posts/);
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Over cap post'`,
-      status: 'all',
+      filter: `title:~'Over cap post'+status:[published,draft,scheduled,sent]`,
       limit: 'all',
     });
     assert.equal(posts.length, 0, 'no posts were written from the rejected file');

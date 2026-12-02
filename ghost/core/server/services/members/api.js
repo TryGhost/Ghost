@@ -28,6 +28,7 @@ const signingKeys = require('../signing-keys').default;
 const { t } = require('../../../shared/i18n');
 const sentry = require('../../../shared/sentry');
 const { tracer, meter } = require('../../lib/tracing');
+const { stripeRefusalOf } = require('../stripe/stripe-refusals');
 const { stripeTracking } = require('../stripe/tracking');
 const { membersTracking } = require('./tracking');
 
@@ -288,6 +289,8 @@ function createApiInstance(config) {
     // two together in boot order. Metafields is initialised in initCore, the
     // members API is built in initServices, so this is always the live instance.
     metafieldValues: metafieldsService.values,
+    // And the feed those values' writes leave, read as part of each member's activity.
+    metafieldActivity: metafieldsService.activity,
     // And the bindings, through which a member's own answers to what a tier asks are saved, as
     // a checkout saves them.
     metafieldBindings: metafieldsService.bindings,
@@ -297,8 +300,9 @@ function createApiInstance(config) {
     // Read here for the same reason: the Stripe Checkout config is also initialised in
     // initCore, so its guarded service is ready when the members API is built.
     checkouts: stripeCheckoutConfig.service.checkouts,
+    pendingCheckouts: stripeService.pendingCheckouts,
     tracking: stripeTracking({ tracer, meter }),
-    membersTracking: membersTracking({ tracer }),
+    membersTracking: membersTracking({ tracer, stripeRefusalOf }),
   });
 
   return membersApiInstance;

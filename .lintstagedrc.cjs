@@ -15,7 +15,7 @@ function normalize(p) {
 }
 
 // Parse the `packages:` list from pnpm-workspace.yaml. We only need the simple
-// glob shapes pnpm allows here (`apps/*`, `ghost`, `e2e`); anything fancier
+// glob shapes pnpm allows here (`clients/*`, `ghost`, `e2e`); anything fancier
 // would warrant a real YAML parser.
 function loadWorkspacePatterns() {
   const yaml = fs.readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
@@ -138,14 +138,17 @@ module.exports = {
       ),
     ];
   },
-  'ghost/core/{server,kernel,shared,frontend}/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
-  'apps/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
+  'ghost/core/{server,support,shared,frontend}/**/*.{js,ts}': (files) =>
+    buildBoundaryCommand(files),
+  'ghost/bootstrap/**/*.ts': (files) => buildBoundaryCommand(files),
+  'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
+  'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
     (files) => buildBoundaryCommand(files),
   '*.{mjs,mts,cts,json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
   '**/*.md': (files) => [buildOxfmtCommand(files), ...buildMarkdownCommands(files)],
   '{**/AGENTS.md,tools/scripts/ci/check-agent-guidance.ts}': () => 'pnpm lint:agent-guidance',
   '{.agents/skills/**,.claude/skills/**,tools/scripts/ci/check-agent-skill-links.ts}': () =>
     'pnpm lint:agent-skills',
-  '{package.json,pnpm-workspace.yaml,packages/**/package.json,contracts/*/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
+  '{package.json,pnpm-workspace.yaml,packages/**/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
     () => 'pnpm lint:packages',
 };

@@ -94,7 +94,7 @@ Some libraries are allowed only in one form:
 
 - **Lodash:** import individual functions, such as `lodash/pick`. The whole
   `lodash` package is not allowed. Plain JavaScript is often simpler.
-- **Dates and times:** use the [kernel clock](../../ghost/core/kernel/clock.ts).
+- **Dates and times:** use the [Support clock](../../ghost/core/support/clock.ts).
   Do not import Moment, Moment Timezone, Luxon or any other date library
   elsewhere. The clock's deprecated `moment` export keeps existing date logic
   working while it moves.
@@ -105,6 +105,10 @@ Some libraries are allowed only in one form:
   A library that reads or writes files itself, such as `glob` or `gscan`, is
   passed in the same way. So is anything taken from the machine or the network,
   such as a temporary folder.
+- **Better Auth:** import values from a subpath, such as `better-auth/api` or
+  `@better-auth/core/context`. The root `better-auth` entry point also loads
+  Better Auth's Kysely adapter, about 260 modules that Ghost never uses, each
+  time Ghost boots. Types may come from the root.
 
 ## Where the rules are checked
 
@@ -129,9 +133,10 @@ type is not a runtime dependency:
 - `specialist-dependencies`;
 - `service-roots-in-services`;
 - `core-sharp-via-image-transform`;
+- `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`.
 
-Every other rule, such as `kernel-not-application`, covers types as well.
+Every other rule, such as `support-not-application`, covers types as well.
 
 Mark an import that is used only for types as type-only. The compiler drops an
 ordinary import whose names are used only as types, but the scan reads the

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import type * as Framework from '../../utils/e2e-framework';
+import type { FailureOwner, RefusalOwner } from '../../../core/server/lib/tracing/outcome';
+import type { FailureReason } from '../../../core/server/services/stripe/failures';
+import type { CheckoutSessionRefusalReason } from '../../../core/server/services/stripe/tracking';
 
 // Loaded with `require` rather than `import`, because under Vitest an `import` of a CommonJS
 // module gets a separate copy of it. With `require`, the test shares the module instances Ghost
@@ -160,11 +163,7 @@ describe('Checkout session outcomes', function () {
 
     assert.deepEqual(
       metrics.tracked('stripe_checkout.complete').map(({ labels }) => labels),
-      [
-        { type: 'donation', shipping: 'none', phone: 'none' },
-        { shipping: 'none', phone: 'none' },
-        { shipping: 'none', phone: 'none' },
-      ],
+      [{ type: 'donation', shipping: 'none', phone: 'none', result: 'handled' }],
     );
   });
 
@@ -282,7 +281,7 @@ describe('Checkout session outcomes', function () {
     ]);
   });
 
-  it('records a session Stripe failed without naming why, even sent without the checkout’s parts', async function () {
+  it('records a session Stripe refused without naming why, even sent without the checkout’s parts', async function () {
     await setDesign();
     stripeMocker.checkoutSessionError = {
       type: 'invalid_request_error',
@@ -291,7 +290,10 @@ describe('Checkout session outcomes', function () {
     await startCheckout(400);
 
     expect(sessions()).toMatchObject([
-      { event: { outcome: 'failure' }, labels: { design: 'dropped' } },
+      {
+        event: { outcome: 'success' },
+        labels: { design: 'dropped', result: 'refused', reason: 'live_charges_disabled' },
+      },
     ]);
   });
 
@@ -299,9 +301,9 @@ describe('Checkout session outcomes', function () {
     await setDesign();
     stripeMocker.checkoutSessionError = {
       type: 'invalid_request_error',
-      code: 'email_invalid',
-      param: 'customer_email',
-      message: 'Invalid email address: member@example',
+      code: 'parameter_missing',
+      param: 'currency',
+      message: 'Missing required param: currency.',
     };
     await startCheckout(400);
 
@@ -310,12 +312,132 @@ describe('Checkout session outcomes', function () {
     ]);
     assert.deepEqual(
       sessions().map((session) => session.error),
-      [{ type: 'email_invalid' }],
+      [{ type: 'parameter_missing' }],
     );
   });
 
+  /** Stripe's answer when it refuses a request as invalid. */
+  const refusal = (error: { code?: string; param?: string; message: string }) =>
+    [400, { error: { type: 'invalid_request_error', ...error } }] as const;
+  const refused = (reason: CheckoutSessionRefusalReason, owner: RefusalOwner) => ({
+    event: { outcome: 'success' },
+    labels: { result: 'refused', reason, owner },
+  });
+  const failed = (reason: FailureReason, owner: FailureOwner) => ({
+    event: { outcome: 'failure' },
+    labels: { result: 'failed', reason, owner },
+  });
+  const donation = { type: 'donation', customerEmail: 'donor@example.com', metadata: {} };
+
+  // Each answer is what Stripe sends at Ghost's pinned API version, measured in Stripe's test
+  // mode. Test mode can't refuse for the state of the publisher's account, so those two answers
+  // are as production's exception logs show them, with no code. Stripe sets a code on few
+  // refusals, so most are told apart by the words their message starts with.
+  const turnedDown = [
+    {
+      name: 'a buyer whose Stripe customer pays in another currency than the price',
+      reply: refusal({
+        message:
+          'The currency of the selected prices (brl) does not match the customer currency (usd).',
+      }),
+      span: refused('customer_currency_mismatch', 'site'),
+    },
+    {
+      name: 'a currency the publisher has activated no payment method for',
+      reply: refusal({ message: 'No valid payment method types for this Checkout Session.' }),
+      span: refused('payment_methods_unavailable', 'site'),
+    },
+    {
+      name: 'a Stripe account that can’t take live payments yet',
+      reply: refusal({ message: 'Your account cannot currently make live charges.' }),
+      span: refused('live_charges_disabled', 'site'),
+    },
+    {
+      name: 'an email address the buyer mistyped',
+      reply: refusal({
+        code: 'email_invalid',
+        param: 'customer_email',
+        message: 'Invalid email address: member@example',
+      }),
+      span: refused('buyer_email_invalid', 'buyer'),
+    },
+    {
+      name: 'the publisher revoking Ghost’s access to their Stripe account',
+      reply: [
+        401,
+        {
+          error: {
+            type: 'invalid_request_error',
+            code: 'platform_api_key_expired',
+            message:
+              'Expired API Key provided: sk_live_***. Platform access may have been revoked.',
+          },
+        },
+      ] as const,
+      span: refused('stripe_access_revoked', 'site'),
+    },
+    {
+      name: 'Stripe being too busy to answer',
+      reply: [
+        429,
+        {
+          error: {
+            type: 'invalid_request_error',
+            code: 'lock_timeout',
+            message:
+              'This object cannot be accessed right now because another API request or Stripe process is currently accessing it.',
+          },
+        },
+      ] as const,
+      span: failed('stripe_unavailable', 'dependency'),
+    },
+    {
+      name: 'metadata longer than Stripe takes',
+      reply: refusal({
+        param: 'metadata',
+        message:
+          'Metadata values can have up to 500 characters, but you passed in a value that is 501 characters.',
+      }),
+      span: failed('unclassified', 'ghost'),
+    },
+    {
+      name: 'a parameter Ghost left out',
+      reply: refusal({
+        code: 'parameter_missing',
+        param: 'currency',
+        message: 'Missing required param: currency.',
+      }),
+      span: failed('unclassified', 'ghost'),
+    },
+    {
+      // An archived price stays Ghost's: Ghost replaces a tier's archived price before it creates
+      // a session, and could do the same for the donation price.
+      name: 'a donation price archived in Stripe',
+      checkout: donation,
+      reply: refusal({
+        param: 'line_items[0][price]',
+        message: 'The price specified is inactive. This field only accepts active prices.',
+      }),
+      span: failed('unclassified', 'ghost'),
+    },
+  ];
+
+  // Named with `%s`, as Vitest quotes and shortens a name it reads from an object with `$name`.
+  it.each(turnedDown.map((session) => [session.name, session] as const))(
+    'records who can fix a session Stripe turned down for %s',
+    async function (_name, { checkout = { tierId: paidTierId, cadence: 'month' }, reply, span }) {
+      stripeMocker.failures.push({ resource: 'checkout/sessions', reply });
+      await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body(checkout)
+        .expectStatus(400);
+
+      expect(sessions()).toMatchObject([span]);
+    },
+  );
+
   it('logs a failed session’s exception once for each span it fails, with Stripe’s message as the line and that span’s ids', async function () {
-    const reason = 'Your account cannot currently make live charges.';
+    const reason = 'The price specified is inactive. This field only accepts active prices.';
     const errors = sinon.stub(logging, 'error');
     stripeMocker.checkoutSessionError = { type: 'invalid_request_error', message: reason };
     await startCheckout(400);

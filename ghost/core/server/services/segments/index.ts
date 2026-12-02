@@ -1,40 +1,36 @@
-import logging from '@tryghost/logging';
-import { defineService } from '../../../kernel/define-service';
-import schema from '../../data/schema/schema';
+import { defineService } from '../../../support/define-service';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordSegmentChanges } from '../../lib/action-log/segments';
+import { transactionOf } from '../../lib/ensure-transaction';
+import { tracer } from '../../lib/tracing';
+import type {
+  FilterOptions,
+  FilterTarget,
+  ResolvedFilter,
+} from '../../models/base/plugins/resolved-filter';
 import { SegmentsService } from './service';
-import { refreshSettingsCache } from './settings-cache';
-import { SettingsSegmentRepository } from './settings-repository';
+import { segmentsTracking } from './tracking';
 
-/** The setting the segments are stored in, as Admin's saved member views. */
-const SETTING_KEY = 'shared_views';
+/** The members model, as far as reading a segment's members uses it. */
+interface MemberModel {
+  resolveFilter(options: FilterOptions): Promise<ResolvedFilter<FilterTarget>>;
+}
 
-// Needs the database connection and the settings cache, which boot has ready before
-// initServices.
+// Needs the database connection and the models, which boot has ready before initServices.
 export default defineService('Segments', () => {
   const db: typeof import('../../data/db') = require('../../data/db');
-  const settingsCache: typeof import('../../../shared/settings-cache') = require('../../../shared/settings-cache');
-  const recordHistory = recordSegmentChanges(new ActionLog(), SETTING_KEY);
-  const refreshCache = refreshSettingsCache({
-    knex: db.knex,
-    cache: settingsCache,
-    logging,
-    settingKey: SETTING_KEY,
-  });
+  const { Member }: { Member: MemberModel } = require('../../models');
+
+  const recordHistory = recordSegmentChanges(new ActionLog());
 
   return new SegmentsService({
     knex: db.knex,
-    repository: new SettingsSegmentRepository({
-      key: SETTING_KEY,
-      logging,
-      maxValueLength: schema.settings.value.maxlength,
-    }),
-    // Each change is logged as a staff action inside the command that made it, and the settings
-    // cache is refreshed once the command's transaction has committed.
-    onSegmentUpdated: async (trx, context, change) => {
-      await recordHistory(trx, context, change);
-      await refreshCache(trx, context, change);
-    },
+    tracking: segmentsTracking({ tracer }),
+    // Each change is logged as a staff action inside the command that made it.
+    onSegmentUpdated: recordHistory,
+    // The members model compiles the filter as it does for the members list, so a segment's
+    // members are the ones the members list shows for it.
+    resolveMembersFilter: (filter, executor) =>
+      Member.resolveFilter({ filter, transacting: transactionOf(executor) }),
   });
 });
