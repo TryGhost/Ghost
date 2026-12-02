@@ -127,8 +127,9 @@ _Avoid_: object, entity
 
 **Scope registry**:
 The one list of scopes, with each scope's resource and the words the review
-screen uses for it. Manifest validation, Admin's review screen and the
-allowlist all read it. The words are Ghost's own, never the developer's.
+screen uses for it. Manifest validation, Admin's review screen, the bridge's
+checks and Ghost's server all read it. The words are Ghost's own, never the
+developer's.
 _Avoid_: permission list, scope list
 
 **Scopes field**:
@@ -227,28 +228,30 @@ _Avoid_: route, link, URL
 **Fetch escape hatch**:
 The bridge's `fetch`, which calls the Admin API on the app's behalf with the
 app user token from its session, acting for the signed-in staff user. It takes
-an Admin API path, never a URL.
+an Admin API path, never a URL, and sends any path within the API. Ghost's
+server decides what the app may call, and the app gets the server's answer,
+refusals included.
 Ghost refuses an app with a 403 and a code of its own: `APP_SCOPE_REQUIRED`
 when the app wasn't approved for a scope the call needs, and `APP_NOT_ALLOWED`
 when no app may call the endpoint whatever its scopes.
 _Avoid_: proxy, API access, app token
 
-**Allowlist**:
-The Admin API routes the fetch escape hatch allows, by method, grouped by
-resource and then under the scope registry's names (`post:browse`,
-`post:edit`), in `ADMIN_API_ALLOWLIST`; the site's public details need no
-scope. Every scope in the registry opens a route, an `include` or a sort, so
-none can be approved and grant nothing. What a resource's objects can include
-or be sorted by is listed once for the resource. Everything else is refused, and
-so is a route, an `include` or a sort whose scope the installation wasn't
-approved for: a related object needs its own scope, and how a post performed
-needs `post:read_stats`. When an app names no `include` and no `fields`, the
-bridge names the includes it may have, as Ghost's defaults include how a post
-performed. Writes of posts, pages and tags are also checked so they can't send
-email, set code injection or write mobiledoc. The server also holds the app
-user token to the approved scopes; the allowlist filters more finely than a
-scope.
-_Avoid_: permissions, blocklist, denylist
+**Server gap**:
+Something Ghost's server doesn't check yet in an app's request, which the
+bridge refuses or rewrites until it does, with a plain check in
+`server-gaps.ts`. Each check names the issue that moves it to the server, and
+is deleted when that lands. The checks cover the parameters that email a post
+or take HTML as its content, those that re-render a post or convert it to
+Lexical, code injection and mobiledoc in a post, page or tag write, and the
+scopes a post's includes and sorts need. A related object needs its own scope,
+and how a post performed needs `post:read_stats`. When an app names no
+`include` on a post or page request, the bridge names the includes it may
+have, as Ghost's defaults include how a post performed. It does so whatever
+`fields` says, as Ghost honours `fields` only on a read, and only when it
+parses it as a list, so a write that sends it gets Ghost's defaults. Each check
+finds the route a request is for with `isRoute`, and parses the query as a URL
+parser does. The checks are no list of what apps may call.
+_Avoid_: allowlist, blocklist, permissions
 
 **App routes**:
 The Admin API routes an app can call: by scope in `APP_ROUTES`, and for any

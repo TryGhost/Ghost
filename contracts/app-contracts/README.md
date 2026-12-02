@@ -339,16 +339,11 @@ What Admin sends has no schema, because Admin builds it and never parses it;
 what a page sends does, and those schemas build on the same rules, so both
 sides read a path, a header or a refusal the same way.
 
-`fetch` takes an Admin API path, never a URL. Admin checks each request with
-`checkAdminApiRequest({ path, method, body }, apiRoot, approvedScopes)`, which
-returns the URL to request, or the reason it refused. An app can only reach
-the routes in `ADMIN_API_ALLOWLIST`, and only the routes, includes and sorts
-its installation's approved scopes cover. Writes of posts, pages and tags are
-also checked for code injection and mobiledoc (`content.ts`). The server also
-holds the app user token Admin sends the calls with to the approved scopes;
-these checks filter more finely than a scope. The exact rules, and what the
-security review must look at, are in the header of `src/bridge/allowlist.ts`
-and in `src/bridge/resolve.ts`.
+`fetch` takes an Admin API path, never a URL, and Admin sends it with the app
+session's token. Ghost's server decides what an app may call, so Admin sends
+any path within the API and the app gets the server's answer. Ghost refuses a
+route that isn't one of the [app routes](#app-routes), and a listed route the
+app's scopes don't cover.
 
 Ghost refuses an app with a 403 whose first error has a code of its own:
 
@@ -361,16 +356,46 @@ A refusal because the staff user's role doesn't allow the call has no code,
 and a refused token is `401 APP_TOKEN_INVALID`, which Admin handles by
 renewing the token.
 
+Admin makes the checks the server doesn't make yet, with
+`checkAdminApiRequest({ path, method, body }, apiRoot, approvedScopes)`, which
+returns the URL to request, or the reason it refused. The checks are plain
+functions in `src/bridge/server-gaps.ts`, each naming the issue that moves it
+to the server: the parameters that email a post or take HTML as its content,
+those that re-render a post or convert it to Lexical, code injection and
+mobiledoc in a write, and the scopes a post's includes and sorts need. When the
+server takes a check over, the check and its tests are deleted.
+
+The checks parse the query as a URL parser does, so an unusual spelling such
+as `include[]` gets past them. They mark what the server must check, and the
+issue each names makes it safe before apps open to outside developers.
+
+The bridge sends the query as the app wrote it, except on a post or page
+request that names no `include`: there it names the includes the app may have,
+as Ghost's own defaults include how a post performed. It does so whatever
+`fields` says, as Ghost honours `fields` only on a read, and only when it
+parses it as a list, so a write that sends it gets Ghost's defaults. A read
+that asks for some `fields` comes back with those fields and the relations the
+bridge named.
+
+Tests in Ghost check the bridge against the server.
+`ghost/test/unit/server/app-bridge/fields.test.ts` compares the includes and
+sorts the bridge knows, and the includes it names by default, with Ghost's.
+`ghost/test/e2e-api/admin/app-bridge-requests.test.ts` sends requests through
+`checkAdminApiRequest` and on to the Admin API with a real token, and fails
+when an answer contains something the app has no scope for.
+
 ```ts
 import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';
 
 const root = new URL('https://site.example/ghost/api/admin/');
 const approved = new Set(['post:browse', 'post:add']);
-checkAdminApiRequest({ path: '/posts/?limit=5' }, root, approved);
-// { url: …/ghost/api/admin/posts/?limit=5&include=authors, pathname: '/posts/', group: { scope: 'post:browse', … } }
+checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved);
+// { url: …/ghost/api/admin/posts/?limit=5&filter=tag%3Anews&include=authors, pathname: '/posts/' }
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
-// { problem: 'blocked', pathname: '/db/', detail: "Apps can't use GET /db/" }
+// { url: …/ghost/api/admin/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
+checkAdminApiRequest({ path: '/posts/?source=html', method: 'POST', body: '{"posts":[{}]}' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the source parameter on POST /posts/" }
 checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root, approved);
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```
