@@ -134,6 +134,7 @@
           "{workspaceRoot}/tools/configs/oxlint/legacy-services.ts",
           "{workspaceRoot}/tools/scripts/ci/service-dependency-resolver.mjs",
           "{workspaceRoot}/ghost/core/**/*",
+          "{workspaceRoot}/ghost/bootstrap/**/*",
           "{workspaceRoot}/ghost/package.json",
           "{workspaceRoot}/packages/**/*",
           "{workspaceRoot}/contracts/**/*",

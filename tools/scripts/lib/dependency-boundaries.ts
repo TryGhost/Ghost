@@ -105,13 +105,17 @@ export function compareKnownViolations(
 // repository nothing is committed and there is nothing to report. Any other
 // Git failure stops the check, so it cannot pass without having looked.
 export function committedBuildOutput(repository: string) {
-  const result = spawnSync('git', ['ls-files', '-z', '--', 'ghost/core', 'framework'], {
-    cwd: repository,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    // Git's messages are matched below, so keep them untranslated.
-    env: { ...process.env, LC_ALL: 'C' },
-  });
+  const result = spawnSync(
+    'git',
+    ['ls-files', '-z', '--', 'ghost/core', 'ghost/bootstrap', 'framework'],
+    {
+      cwd: repository,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      // Git's messages are matched below, so keep them untranslated.
+      env: { ...process.env, LC_ALL: 'C' },
+    },
+  );
   if (result.error) {
     throw new Error(`Could not list tracked files: ${result.error.message}`);
   }
@@ -184,11 +188,13 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      // A checkout without framework/, such as a test fixture, has none to scan.
+      // A checkout without framework/ or ghost/bootstrap/, such as a test
+      // fixture, has none to scan.
       ...(files.length
         ? files
         : [
             'ghost/core',
+            ...(existsSync(path.join(repository, 'ghost/bootstrap')) ? ['ghost/bootstrap'] : []),
             'clients',
             ...(existsSync(path.join(repository, 'framework')) ? ['framework'] : []),
           ]),

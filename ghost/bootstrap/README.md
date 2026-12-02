@@ -1,0 +1,55 @@
+# Bootstrap
+
+`ghost/bootstrap/` is Ghost's application composition root: the code that puts
+Ghost together and starts it. Ghost's entry point, `ghost/index.js`, starts
+Ghost through `boot()` in [`index.ts`](index.ts).
+
+Today `boot()` delegates to the service boot in
+[`core/boot.js`](../core/boot.js), which still owns every boot phase and its
+order: config and logging, database checks, maintenance mode, services, the
+readiness notification, background jobs and failure handling. `boot()` passes
+its options through and returns or fails exactly as `core/boot.js` does. Tests
+and tools that call `core/boot.js` directly keep working.
+
+## What belongs here
+
+- **Ghost's composition.** Code that selects mechanisms, configures them for
+  Ghost and hands the results to the code that uses them. A
+  [Foundation](../../framework/foundation/README.md) mechanism knows how to build
+  a kind of dependency, such as a logger, from the options it is given;
+  bootstrap decides which ones Ghost uses and how they are configured.
+- **One module per concern**, named after what it composes, such as
+  `logging.ts` or `adapters.ts`. A module exports named functions that build or
+  start its concern when called. Importing a bootstrap module constructs,
+  connects and starts nothing.
+- **TypeScript.** Bootstrap compiles with the rest of the `ghost` package:
+  `build:tsc` emits a `.js` beside each `.ts`, and the release runs that
+  JavaScript with plain Node.
+
+Composition moves here from `core/boot.js` and service roots one concern at a
+time, when a change has a concrete reason to move it. Until then the existing
+boot and service roots remain the supported path.
+
+## What does not
+
+- Generic mechanisms that do not know about Ghost belong in
+  [`framework/`](../../framework/README.md).
+- Product behavior belongs in services under `core/server/services/`, which
+  receive what bootstrap composes rather than importing it.
+- Bootstrap is not a second service lifecycle. It adds no container, provider
+  registry, generic application API or site context.
+
+## Verify
+
+Bootstrap is part of the `ghost` package, so the package's checks cover it:
+
+```bash
+cd ghost
+pnpm test:types
+pnpm lint:server
+pnpm exec vitest run test/unit/cli/entrypoints.test.ts test/unit/boot
+```
+
+A change here also changes how Ghost starts. Boot Ghost from source with
+`pnpm dev`, and check the compiled release with `pnpm archive` as the
+[shipping guide](../../docs/contributing/shipping.md) describes.

@@ -1707,6 +1707,26 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   ]);
 });
 
+it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': 'export {};',
+    'ghost/bootstrap/index.js': '',
+  });
+  for (const args of [
+    ['init', '-q'],
+    ['add', 'ghost'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const committed = f.lint();
+  assert.equal(committed.status, 1, committed.stderr);
+  assert.match(
+    committed.stderr,
+    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+  );
+});
+
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
   const f = fixture(t, { [`${alpha}/index.ts`]: 'export {};' });
   // Not a repository: nothing is committed, so there is nothing to check.
