@@ -1,5 +1,11 @@
+import { arrayMove } from '@dnd-kit/sortable';
 import { useLocation } from '@tryghost/admin-x-framework';
-import { useMemo } from 'react';
+import {
+  useInvalidateSegments,
+  useReorderSegments,
+} from '@tryghost/admin-x-framework/api/segments';
+import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useMemo, useState } from 'react';
 import { isSameFilter } from '@/shared/filters';
 import { useMemberViews } from '@/members/api';
 import { type NavSavedView } from './nav-saved-views';
@@ -17,16 +23,52 @@ function isMemberViewActive(pathname: string, currentSearch: string, filter: str
   return applied !== null && isSameFilter(applied, filter);
 }
 
+export interface MemberSidebarView extends NavSavedView {
+  id: string;
+}
+
 export function useMemberSidebarViews() {
   const location = useLocation();
   const memberViews = useMemberViews();
 
-  return useMemo<NavSavedView[]>(() => {
+  return useMemo<MemberSidebarView[]>(() => {
     return memberViews.map((view) => ({
+      id: view.id,
       key: `${view.name}:${view.filter}`,
       name: view.name,
       to: getMemberViewUrl(view.filter),
       isActive: isMemberViewActive(location.pathname, location.search, view.filter),
     }));
   }, [location.pathname, location.search, memberViews]);
+}
+
+const ORDER_NOT_SAVED_MESSAGE = "Couldn't save the new order";
+
+export function useMemberViewOrder(saved: MemberSidebarView[]) {
+  const { mutateAsync: reorder } = useReorderSegments();
+  const invalidate = useInvalidateSegments();
+  const handleError = useHandleError();
+  const [drawn, setDrawn] = useState<string[] | null>(null);
+  const place = (view: MemberSidebarView) => drawn?.indexOf(view.id) ?? -1;
+  const views = drawn ? [...saved].sort((a, b) => place(a) - place(b)) : saved;
+
+  const move = (id: string, overId: string) => {
+    const ids = views.map((view) => view.id);
+    const from = ids.indexOf(id);
+    const to = ids.indexOf(overId);
+    if (from === -1 || to === -1 || from === to) {
+      return;
+    }
+
+    const order = arrayMove(ids, from, to);
+    setDrawn(order);
+    reorder(order)
+      .catch((error: unknown) => {
+        handleError(error, { displayedMessage: ORDER_NOT_SAVED_MESSAGE });
+        invalidate();
+      })
+      .finally(() => setDrawn((current) => (current === order ? null : current)));
+  };
+
+  return { views, move };
 }

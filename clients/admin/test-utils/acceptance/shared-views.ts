@@ -419,6 +419,36 @@ function deleteSegment(id: string): Response {
   return new HttpResponse(null, { status: 204 });
 }
 
+function reorderSegments(body: unknown): Response {
+  const entries: unknown[] = isRecord(body) && Array.isArray(body.segments) ? body.segments : [];
+  const ids = entries.map((entry) => (isRecord(entry) ? entry.id : undefined));
+  const ordered = ids.flatMap((id) => segmentViews.filter((segment) => segment.id === id));
+  const namesEachOnce =
+    new Set(ids).size === ids.length &&
+    ids.length === segmentViews.length &&
+    ordered.length === segmentViews.length;
+  if (!namesEachOnce) {
+    return HttpResponse.json(
+      {
+        errors: [
+          ghostError({
+            type: 'ValidationError',
+            message: 'Validation error, cannot edit segment.',
+            context: 'The order must name every segment exactly once. Reload and try again.',
+            code: 'SEGMENT_ORDER_OUT_OF_DATE',
+            property: 'id',
+            details: null,
+          }),
+        ],
+      },
+      { status: 422 },
+    );
+  }
+
+  segmentViews = ordered;
+  return HttpResponse.json({ segments: ordered });
+}
+
 const SEGMENT_PATH = /^\/segments\/(?:([^/?]+)\/)?$/;
 
 export interface SegmentWrite {
@@ -448,7 +478,7 @@ export interface FakeSegmentWritesOptions {
 }
 
 /**
- * Handles `POST /segments/`, `PUT /segments/:id/` and `DELETE /segments/:id/` the way Ghost does:
+ * Handles `POST /segments/`, `PUT /segments/`, `PUT /segments/:id/` and `DELETE /segments/:id/` the way Ghost does:
  * each changes the fake's segments, and a write Ghost would refuse is answered with Ghost's error
  * body. Captures every write.
  */
@@ -459,6 +489,7 @@ export function fakeSegmentWrites({
   const requests: SegmentWrite[] = [];
 
   registerRoute('POST', '/segments/');
+  registerRoute('PUT', '/segments/');
   registerRoute('PUT', '/segments/:id/');
   registerRoute('DELETE', '/segments/:id/');
   registerAdminApiHandler(async (request, apiPath) => {
@@ -475,8 +506,8 @@ export function fakeSegmentWrites({
     if (request.method === 'POST' && id === undefined) {
       return addSegment(body, filtersAreUnique);
     }
-    if (request.method === 'PUT' && id !== undefined) {
-      return renameSegment(id, body);
+    if (request.method === 'PUT') {
+      return id === undefined ? reorderSegments(body) : renameSegment(id, body);
     }
     if (request.method === 'DELETE' && id !== undefined) {
       return deleteSegment(id);
