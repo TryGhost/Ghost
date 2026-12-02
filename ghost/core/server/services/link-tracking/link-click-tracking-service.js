@@ -4,7 +4,7 @@ const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const nql = require('@tryghost/nql');
-const { escapeNqlString } = require('@tryghost/nql-string');
+const { builder: f } = require('../../lib/filters');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
@@ -31,7 +31,7 @@ const moment = require('moment');
  * @prop {(to: URL, slug: string) => Promise<ILinkRedirect>} addRedirect
  * @prop {() => Promise<string>} getSlug
  * @prop {({filter: string}) => Promise<ILinkRedirect[]>} getAll
- * @prop {({filter: string}) => Promise<string[]>} getFilteredIds
+ * @prop {({filter: import('../../lib/filters').Condition}) => Promise<string[]>} getFilteredIds
  */
 
 /**
@@ -173,15 +173,9 @@ class LinkClickTrackingService {
 
     // manages transformation of current url to relative for comparision
     const transformedOldUrl = this.#urlUtils.absoluteToTransformReady(redirectUrl.href);
-    // the url is re-serialised into NQL here, so it needs escaping again -
-    // quotes are legal in a URL and would otherwise break the filter.
-    // postId is String()d because nql parses an unquoted `post_id:123` to a
-    // number, and escapeNqlString operates on strings
-    const filterQuery = `post_id:${escapeNqlString(String(postId))}+to:${escapeNqlString(transformedOldUrl)}`;
-
     const updatedFilterOptions = {
       ...filterOptions,
-      filter: filterQuery,
+      filter: f.and(f.eq('post_id', String(postId)), f.eq('to', transformedOldUrl)),
     };
 
     // get new redirect link with proper attribution
