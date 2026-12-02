@@ -243,17 +243,36 @@ describe('MemberWelcomeEmailService', function () {
       findDesign.resetHistory();
     });
 
-    it('sends the legacy welcome email through the transactional mailer only', async function () {
+    it('sends the legacy welcome email through the transactional mailer only, personalized for the member', async function () {
       const sendBulk = sinon.stub(MailgunClient.prototype, 'send').resolves({ id: '<bulk-id>' });
+      (models.Automation.findOne as sinon.SinonStub).resolves(
+        welcomeRow({ subject: 'Welcome {first_name} to {site_title}' }),
+      );
+      (lexicalLib.render as sinon.SinonStub).resolves(
+        '<p>Hi {first_name}, you are {name} ({email}).</p>',
+      );
+      await api.loadMemberWelcomeEmails();
 
-      const result = await api.send({ member, memberStatus: 'free' });
+      const result = await api.send({
+        member: { ...member, name: 'Jamie <b>& Co</b>' },
+        memberStatus: 'free',
+      });
 
       assert.equal(result, undefined);
       sinon.assert.notCalled(sendBulk);
       sinon.assert.calledOnce(sendTransactional);
       const message = sendTransactional.firstCall.args[0];
       assert.equal(message.to, member.email);
-      assert.equal(message.subject, 'Welcome to Test Site');
+      assert.equal(message.subject, 'Welcome Jamie to Test Site');
+      // Member values are filled in before sending, escaped in the HTML body only.
+      assert.ok(
+        message.html.includes(
+          'Hi Jamie, you are Jamie &lt;b&gt;&amp; Co&lt;/b&gt; (jamie@example.com).',
+        ),
+      );
+      assert.ok(message.text.includes('Hi Jamie, you are Jamie <b>& Co</b> (jamie@example.com).'));
+      assert.doesNotMatch(`${message.subject}${message.html}${message.text}`, /%%\{|%recipient\./);
+      assert.equal('trackOpens' in message, false);
       assert.equal(message.forceTextContent, true);
       assert.deepEqual(message.tags, [constants.MEMBER_WELCOME_EMAIL_TAG]);
       assert.equal(message.from, '"First Sender" <first@example.com>');
