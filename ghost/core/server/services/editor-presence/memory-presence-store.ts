@@ -35,9 +35,9 @@ export class MemoryPresenceStore implements PresenceStore {
     return result;
   }
 
-  async remove(member: string): Promise<boolean> {
+  async remove(member: string, since: number): Promise<boolean> {
     this.entries.delete(member);
-    return this.release(member);
+    return this.release(member, since);
   }
 
   async hold(member: string, { now, since }: LeaseTime, take = false): Promise<HoldResult> {
@@ -56,13 +56,14 @@ export class MemoryPresenceStore implements PresenceStore {
       .map(({ member }) => member);
   }
 
-  async release(member: string): Promise<boolean> {
+  async release(member: string, since: number): Promise<boolean> {
     const document = documentOf(member);
-    if (this.holds.get(document)?.member !== member) {
+    const held = this.holds.get(document);
+    if (held?.member !== member) {
       return false;
     }
     this.holds.delete(document);
-    return true;
+    return held.renewed >= since;
   }
 
   get size(): number {

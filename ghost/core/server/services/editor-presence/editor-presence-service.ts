@@ -60,21 +60,22 @@ export interface PresenceMetrics {
 
 /** What a lease request did, recorded on each poll that asked about the lease. */
 export type LeaseResult =
-  /** `hold`: the caller's tab now holds a document that was free, or whose holder had lapsed. */
+  /** `hold`: the caller's tab now holds a document that was free, or whose holder had lapsed or let go. */
   | 'acquired'
-  /** `hold`: the caller's tab already held the document and still does. */
+  /** `hold` or `take`: the caller's tab already held the document and still does. */
   | 'renewed'
+  /** `hold`, or a `take` that another tab's take overtook: someone else holds the document. */
   | 'held-by-other-user'
   | 'held-by-own-tab'
-  /** `take`: nobody else held the document. */
+  /** `take`: nobody held the document. */
   | 'took'
   | 'took-from-other-user'
   | 'took-from-own-tab'
   /** `hold` or `take` that left nobody holding the document, as when the caller's claim was dropped twice. */
   | 'unheld'
-  /** `watch`: the caller's tab gave up its hold. */
+  /** `watch`: the caller's tab gave up a hold it still had. */
   | 'released'
-  /** `watch`: the caller's tab held nothing. */
+  /** `watch`: the caller's tab held nothing, or its hold had already gone. */
   | 'watched';
 
 export interface EditorPresenceServiceOptions {
@@ -154,7 +155,8 @@ function isFor(member: string, resource: { id: string; type: ResourceType }): bo
 }
 
 function sameUser(member: string, other: string): boolean {
-  return decodeMember(member)?.userId === decodeMember(other)?.userId;
+  const userId = decodeMember(member)?.userId;
+  return userId !== undefined && userId === decodeMember(other)?.userId;
 }
 
 /** `holder` is the member holding the caller's document once the hold is done, `previous` the one before it. */
@@ -170,11 +172,14 @@ function holdResult(
   if (holder !== caller) {
     return sameUser(holder, caller) ? 'held-by-own-tab' : 'held-by-other-user';
   }
-  if (!take) {
-    return previous === caller ? 'renewed' : 'acquired';
+  if (previous === caller) {
+    return 'renewed';
   }
-  if (previous === null || previous === caller) {
-    return 'took';
+  if (previous === null) {
+    return take ? 'took' : 'acquired';
+  }
+  if (!take) {
+    return 'acquired';
   }
   return sameUser(previous, caller) ? 'took-from-own-tab' : 'took-from-other-user';
 }
@@ -326,26 +331,33 @@ export class EditorPresenceService {
     if (!holders.includes(caller)) {
       return { holders, result: 'watched' };
     }
-    await this.fromStore('release', () => this.store.release(caller));
+    const released = await this.fromStore('release', () => this.store.release(caller, since));
     // Read again: what was read before giving it up may not be who holds it now.
     return {
       holders: await this.fromStore('holders', () => this.store.holders(since)),
-      result: 'released',
+      result: released ? 'released' : 'watched',
     };
   }
 
   async leave(userId: string, input: unknown): Promise<void> {
     const { resource, tab } = parse(leaveSchema, input);
     const started = performance.now();
+    const measured = this.leaseFlag ? { leaseFlag: this.leaseFlag() } : {};
+    const since = this.now() - this.leaseWindowMs;
     try {
       const released = await this.fromStore('remove', () =>
         this.store.remove(
           encodeMember({ type: resource.type, resourceId: resource.id, userId, tab }),
+          since,
         ),
       );
-      this.record('presence-leave', performance.now() - started, { outcome: 'ok', released });
+      this.record('presence-leave', performance.now() - started, {
+        outcome: 'ok',
+        released,
+        ...measured,
+      });
     } catch (error) {
-      this.record('presence-leave', performance.now() - started, { outcome: 'error' });
+      this.record('presence-leave', performance.now() - started, { outcome: 'error', ...measured });
       throw error;
     }
   }

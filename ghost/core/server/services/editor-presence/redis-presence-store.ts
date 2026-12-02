@@ -67,6 +67,8 @@ interface Claim {
   member: string;
   document: string;
   number: number;
+  /** When the tab last asked for the lease. */
+  asked: number;
 }
 
 /**
@@ -94,6 +96,7 @@ function leases(flat: unknown): Leases {
         member,
         document: documentOf(member),
         number: Number(element.slice(cut + 1)),
+        asked: score,
       });
     }
   }
@@ -133,10 +136,10 @@ export class RedisPresenceStore implements PresenceStore {
     return scored(flat).map(([member, ts]) => ({ member, ts }));
   }
 
-  async remove(member: string): Promise<boolean> {
+  async remove(member: string, since: number): Promise<boolean> {
     const [, released] = await Promise.all([
       this.client.zrem(this.key, member),
-      this.release(member),
+      this.release(member, since),
     ]);
     return released;
   }
@@ -206,7 +209,7 @@ export class RedisPresenceStore implements PresenceStore {
     return holding(await this.live(since)).map((claim) => claim.member);
   }
 
-  async release(member: string): Promise<boolean> {
+  async release(member: string, since: number): Promise<boolean> {
     const found = leases(
       await this.client.zrangebyscore(this.leaseKey, '-inf', '+inf', 'WITHSCORES'),
     );
@@ -214,7 +217,7 @@ export class RedisPresenceStore implements PresenceStore {
     if (own.length === 0) {
       return false;
     }
-    const held = holding(found).some((claim) => claim.member === member);
+    const held = holding(found).some((claim) => claim.member === member && claim.asked >= since);
     const pipeline = this.client.pipeline();
     for (const { number } of own) {
       // The lock goes only while it still names this claim.

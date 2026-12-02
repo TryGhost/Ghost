@@ -40,8 +40,11 @@ export interface PresenceStore {
   touch(member: string, now: number, retentionMs: number): Promise<void>;
   /** Members with a heartbeat at or after `since`. */
   read(since: number): Promise<StoredPresence[]>;
-  /** Forget a member: its heartbeat and its hold. Answers whether it held its document. */
-  remove(member: string): Promise<boolean>;
+  /**
+   * Forget a member: its heartbeat and its hold. Answers whether it held its
+   * document with a hold renewed at or after `since`.
+   */
+  remove(member: string, since: number): Promise<boolean>;
   /**
    * Hold the member's document if nobody does, or keep holding it, and answer
    * the member holding each document. With `take`, hold it whoever does. Of
@@ -53,9 +56,10 @@ export interface PresenceStore {
   holders(since: number): Promise<string[]>;
   /**
    * Give up the member's hold on its document, if it has one, and answer
-   * whether it had one, lapsed or not.
+   * whether it had one renewed at or after `since`. A lapsed hold is given up
+   * all the same, and answers false.
    */
-  release(member: string): Promise<boolean>;
+  release(member: string, since: number): Promise<boolean>;
 }
 
 export function isResourceType(value: string): value is ResourceType {

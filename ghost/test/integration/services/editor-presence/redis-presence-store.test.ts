@@ -44,7 +44,7 @@ describe.skipIf(process.env.GHOST_TEST_REDIS_AVAILABLE !== '1')(
       const ttl = await cache.redisClient.pttl(store.key);
       assert.ok(ttl > 0 && ttl <= 60_000, `expected a TTL within 60s, got ${ttl}`);
 
-      await store.remove('post:a:u2');
+      await store.remove('post:a:u2', 0);
       assert.deepEqual(await store.read(0), []);
     });
 
@@ -61,14 +61,14 @@ describe.skipIf(process.env.GHOST_TEST_REDIS_AVAILABLE !== '1')(
       const ttl = await cache.redisClient.pttl(store.leaseKey);
       assert.ok(ttl > 0 && ttl <= 60_000, `expected a TTL within 60s, got ${ttl}`);
 
-      assert.deepEqual((await store.hold(A2, at(4_000), true)).holders, [A2]);
+      assert.deepEqual(await store.hold(A2, at(4_000), true), { holders: [A2], previous: A1 });
       assert.deepEqual((await store.hold(A1, at(5_000))).holders, [A2]);
       // The tab it was taken from lets go of nothing that is no longer its own.
-      await store.release(A1);
+      assert.equal(await store.release(A1, 0), false);
       assert.deepEqual(await store.holders(0), [A2]);
 
       await store.touch(A2, 5_000, 60_000);
-      await store.remove(A2);
+      assert.equal(await store.remove(A2, 0), true);
       assert.deepEqual(await store.holders(0), []);
       assert.deepEqual(await store.read(0), []);
       // The lock went by its number, which only works if Redis kept that number exactly.

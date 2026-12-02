@@ -11,6 +11,7 @@ import {
 } from '../../../../../core/server/services/editor-presence/editor-presence-service';
 import { MemoryPresenceStore } from '../../../../../core/server/services/editor-presence/memory-presence-store';
 import type {
+  HoldResult,
   LeaseTime,
   PresenceStore,
 } from '../../../../../core/server/services/editor-presence/presence-store';
@@ -491,7 +492,7 @@ describe('EditorPresenceService lease', function () {
   it('holds nothing for a tab whose hold failed after its heartbeat', async function () {
     class FailsOnce extends MemoryPresenceStore {
       failing = false;
-      async hold(member: string, time: LeaseTime, whoever?: boolean): Promise<string[]> {
+      async hold(member: string, time: LeaseTime, whoever?: boolean): Promise<HoldResult> {
         if (this.failing) {
           this.failing = false;
           throw new Error('ECONNRESET');
@@ -740,10 +741,10 @@ describe('EditorPresenceService lease', function () {
         resume = resolve;
       });
       class PausedRelease extends MemoryPresenceStore {
-        async release(member: string): Promise<void> {
+        async release(member: string, since: number): Promise<boolean> {
           reach();
           await paused;
-          return super.release(member);
+          return super.release(member, since);
         }
       }
       const { service } = build({ store: new PausedRelease(), leaseWindowMs: LEASE_WINDOW });
@@ -848,7 +849,7 @@ describe('EditorPresenceService lease metrics', function () {
       [USER_2, TAB_2, 'hold', 'held-by-other-user'],
       [USER_1, TAB_2, 'hold', 'held-by-own-tab'],
       [USER_2, TAB_2, 'take', 'took-from-other-user'],
-      [USER_2, TAB_2, 'take', 'took'],
+      [USER_2, TAB_2, 'take', 'renewed'],
       [USER_2, TAB_1, 'take', 'took-from-own-tab'],
       [USER_1, TAB_1, 'watch', 'watched'],
       [USER_2, TAB_1, 'watch', 'released'],
@@ -900,6 +901,28 @@ describe('EditorPresenceService lease metrics', function () {
     );
   });
 
+  it('records a watch whose hold went before it let go as watched', async function () {
+    const store = new MemoryPresenceStore();
+    const { service, recorded } = build({ store, leaseWindowMs: LEASE_WINDOW });
+    await service.poll(USER_1, ask(TAB_1, 'hold'));
+    store.release = async () => false;
+    await service.poll(USER_1, ask(TAB_1, 'watch'));
+    assert.equal(polls(recorded)[1].leaseResult, 'watched');
+  });
+
+  it('records no lease result or count of others when the read fails after the lease', async function () {
+    const store = new MemoryPresenceStore();
+    const { service, recorded } = build({ store, leaseWindowMs: LEASE_WINDOW });
+    store.read = async () => {
+      throw new Error('ECONNRESET');
+    };
+    await assert.rejects(service.poll(USER_1, ask(TAB_1, 'hold')), { statusCode: 503 });
+    const [poll] = polls(recorded);
+    assert.equal(poll.outcome, 'error');
+    assert.equal('leaseResult' in poll, false);
+    assert.equal('others' in poll, false);
+  });
+
   it('records whether the lease flag is on at each poll, and nothing without one', async function () {
     let on = false;
     const { service, recorded } = build({ leaseFlag: () => on });
@@ -941,15 +964,27 @@ describe('EditorPresenceService lease metrics', function () {
     );
   });
 
-  it('records whether a leave gave up a hold', async function () {
-    const { service, recorded } = build({ leaseWindowMs: LEASE_WINDOW });
+  it('records whether a leave gave up a hold it still had, and the lease flag', async function () {
+    const { service, recorded, advance } = build({
+      leaseWindowMs: LEASE_WINDOW,
+      leaseFlag: () => true,
+    });
     await service.poll(USER_1, ask(TAB_1, 'hold'));
     await service.poll(USER_2, ask(TAB_2, 'hold'));
     await service.leave(USER_2, { resource: editing, tab: TAB_2 });
     await service.leave(USER_1, { resource: editing, tab: TAB_1 });
+    await service.poll(USER_3, ask(TAB_1, 'hold'));
+    advance(LEASE_WINDOW + 1);
+    await service.leave(USER_3, { resource: editing, tab: TAB_1 });
     assert.deepEqual(
-      recorded.filter(({ name }) => name === 'presence-leave').map(({ value }) => value.released),
-      [false, true],
+      recorded
+        .filter(({ name }) => name === 'presence-leave')
+        .map(({ value }) => [value.released, value.leaseFlag]),
+      [
+        [false, true],
+        [true, true],
+        [false, true],
+      ],
     );
   });
 });

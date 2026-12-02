@@ -105,8 +105,8 @@ for (const { label, build } of scenarios) {
     it('removes a member', async function () {
       const { store } = build();
       await store.touch('post:a:u1', 1_000, RETENTION);
-      await store.remove('post:a:u1');
-      await store.remove('post:a:never');
+      await store.remove('post:a:u1', 0);
+      await store.remove('post:a:never', 0);
       assert.deepEqual(await store.read(0), []);
     });
 
@@ -152,11 +152,11 @@ for (const { label, build } of scenarios) {
       const { store } = build();
       await store.touch(A1, 1_000, RETENTION);
       await store.hold(A1, at(1_000));
-      await store.release(A2);
-      await store.release('post:a:never:t');
+      await store.release(A2, 0);
+      await store.release('post:a:never:t', 0);
       assert.deepEqual(await store.holders(0), [A1]);
 
-      await store.release(A1);
+      await store.release(A1, 0);
       assert.deepEqual(await store.holders(0), []);
       assert.deepEqual(await store.read(0), [{ member: A1, ts: 1_000 }]);
       assert.deepEqual((await store.hold(A2, at(2_000))).holders, [A2]);
@@ -178,25 +178,45 @@ for (const { label, build } of scenarios) {
       assert.deepEqual(await store.hold(A2, at(151_000)), { holders: [A2], previous: null });
     });
 
-    it('answers whether giving up or removing a member gave up a hold', async function () {
+    it('answers whether giving up or removing a member gave up a hold it still had', async function () {
       const { store } = build();
       await store.hold(A1, at(1_000));
       await store.hold(A2, at(1_000));
-      assert.equal(await store.release(A2), false);
-      assert.equal(await store.release('post:a:never:t'), false);
-      assert.equal(await store.remove(A2), false);
-      assert.equal(await store.release(A1), true);
-      assert.equal(await store.release(A1), false);
+      assert.equal(await store.release(A2, 0), false);
+      assert.equal(await store.release('post:a:never:t', 0), false);
+      assert.equal(await store.remove(A2, 0), false);
+      assert.equal(await store.release(A1, 0), true);
+      assert.equal(await store.release(A1, 0), false);
 
       await store.hold(B3, at(2_000));
-      assert.equal(await store.remove(B3), true);
+      assert.equal(await store.remove(B3, 0), true);
+    });
+
+    it('answers false for a member whose document was taken from it', async function () {
+      const { store } = build();
+      await store.hold(A1, at(1_000));
+      await store.hold(A2, at(2_000), true);
+      assert.equal(await store.release(A1, 0), false);
+      assert.deepEqual(await store.holders(0), [A2]);
+    });
+
+    it('answers false for a hold that lapsed, whether or not it was since dropped', async function () {
+      const { store } = build();
+      await store.hold(A1, at(0));
+      assert.equal(await store.release(A1, 1), false);
+
+      await store.hold(A1, at(0));
+      // Another document's hold drops lapsed holds on the way.
+      await store.hold(B3, at(WINDOW + 1));
+      assert.equal(await store.remove(A1, 1), false);
+      assert.deepEqual(await store.holders(1), [B3]);
     });
 
     it('drops the hold of a removed member', async function () {
       const { store } = build();
       await store.touch(A1, 1_000, RETENTION);
       await store.hold(A1, at(1_000));
-      await store.remove(A1);
+      await store.remove(A1, 0);
       assert.deepEqual(await store.holders(0), []);
       assert.deepEqual(await store.read(0), []);
     });
@@ -312,10 +332,12 @@ describe('RedisPresenceStore pipeline', function () {
       // Both read the document as free; the first stops before it writes.
       const slow = store.hold(A1, at(1_000));
       await paused.reached;
-      assert.deepEqual((await store.hold(A2, at(1_000))).holders, [A2]);
+      assert.deepEqual(await store.hold(A2, at(1_000)), { holders: [A2], previous: null });
       paused.release();
 
-      assert.deepEqual((await slow).holders, [A2]);
+      assert.deepEqual(await slow, { holders: [A2], previous: null });
+      // The claim that lost the race holds nothing, and goes when its tab lets go.
+      assert.equal(await store.release(A1, 0), false);
       assert.deepEqual((await store.hold(A1, at(2_000))).holders, [A2]);
       assert.deepEqual((await store.hold(A2, at(2_000))).holders, [A2]);
     });
@@ -367,7 +389,8 @@ describe('RedisPresenceStore pipeline', function () {
       assert.deepEqual((await store.hold(A2, at(2_000), true)).holders, [A2]);
       paused.release();
 
-      assert.deepEqual((await renewing).holders, [A2]);
+      // Read as its own before the take, so the service records it as kept out.
+      assert.deepEqual(await renewing, { holders: [A2], previous: A1 });
     });
 
     it('holds a document again when its claim was dropped just as it was renewed', async function () {
@@ -380,7 +403,9 @@ describe('RedisPresenceStore pipeline', function () {
       await store.hold(B3, at(WINDOW + 1));
       paused.release();
 
-      assert.deepEqual((await renewing).holders.sort(), [A1, B3]);
+      const again = await renewing;
+      assert.deepEqual(again.holders.sort(), [A1, B3]);
+      assert.equal(again.previous, A1);
     });
 
     it('drops nothing made since when its own write lands late', async function () {
@@ -403,11 +428,12 @@ describe('RedisPresenceStore pipeline', function () {
       const { client, store } = build();
       await store.hold(A1, at(1_000));
       const paused = pause(client, 2);
-      const leaving = store.release(A1);
+      const leaving = store.release(A1, 0);
       await paused.reached;
       assert.deepEqual((await store.hold(A2, at(2_000), true)).holders, [A2]);
       paused.release();
-      await leaving;
+      // It held the document when it read, so it answers that it gave a hold up.
+      assert.equal(await leaving, true);
 
       assert.deepEqual(await store.holders(0), [A2]);
     });
