@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const ghostRoot = path.join(__dirname, '../../..');
-const fixture = path.join(ghostRoot, 'test/utils/fixtures/logging-composition.js');
+const fixture = path.join(ghostRoot, 'test/utils/fixtures/logging-composition.ts');
 
 // Each case runs in a fresh process: the logger is per thread and lives on
 // globalThis, so only a new process shows what boot does on a cold start.

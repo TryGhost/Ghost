@@ -2,8 +2,13 @@
 // reports what the legacy import, metrics and the export requests service got.
 // Run from ghost/ with `--conditions=source --import=tsx`; pass `early` to load
 // @tryghost/logging before boot provides the logger, as an early import would.
-const ghostRoot = require('node:path').join(__dirname, '../../..');
-const ghostRequire = require('node:module').createRequire(require.resolve(`${ghostRoot}/index.js`));
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import type { GhostLogger } from '@tryghost/logging';
+
+const ghostRoot = path.join(__dirname, '../../..');
+// Loads modules as boot does, from Ghost's own root.
+const ghostRequire = createRequire(path.join(ghostRoot, 'index.js'));
 
 async function main() {
   const loggingFactory = ghostRequire('@tryghost/logging/factory');
@@ -13,14 +18,16 @@ async function main() {
   // Step 0 of core/boot.js
   ghostRequire('./core/shared/config');
   const { provideLogger } = ghostRequire('#foundation/logging');
-  const logging = provideLogger(ghostRequire('./loggingrc'));
+  const logging: GhostLogger = provideLogger(ghostRequire('./loggingrc'));
   const metrics = ghostRequire('@tryghost/metrics');
 
   const config = ghostRequire('./core/shared/config');
   config.set('hostSettings:export:webhookUrl', 'https://export.example/');
   config.set('hostSettings:export:webhookSecret', '');
-  const errors = [];
-  logging.error = (message) => errors.push(message);
+  const errors: unknown[] = [];
+  logging.error = (message: unknown) => {
+    errors.push(message);
+  };
   const exportRequests = ghostRequire('./core/server/services/export-requests').default;
   await exportRequests.init();
   await exportRequests.service
@@ -33,7 +40,7 @@ async function main() {
       builtBeforeBoot,
       adoptedEarly: early === undefined ? null : early === logging,
       legacyIsProvided: ghostRequire('@tryghost/logging') === logging,
-      serviceLogged: errors.length === 1 && /webhookSecret is missing/.test(errors[0]),
+      serviceLogged: errors.length === 1 && /webhookSecret is missing/.test(String(errors[0])),
       logger: {
         env: logging.env,
         domain: logging.domain,
@@ -49,7 +56,7 @@ async function main() {
   );
 }
 
-main().catch((error) => {
-  process.stderr.write(String(error && error.stack));
+main().catch((error: unknown) => {
+  process.stderr.write(String(error instanceof Error ? error.stack : error));
   process.exitCode = 1;
 });
