@@ -61,6 +61,8 @@ export interface PresenceOptions {
   lease?: boolean;
   /** The tab has work of its own, so it asks for the lease rather than only watching who holds it. */
   wantsLease?: boolean;
+  /** The tab cannot edit for now, so it only watches, and gives the lease up if it holds it. */
+  releaseLease?: boolean;
   observer?: LeaseObserver;
 }
 
@@ -75,7 +77,8 @@ export function usePresenceEnabled(): boolean {
  * users active on the requested resources; the server never returns the caller.
  * With `lease`, the tab also learns who holds the edited document and keeps
  * polling while hidden so it does not lose the lease. It only watches until it
- * `wantsLease`; from then, and for as long as it holds the lease, it asks for it.
+ * `wantsLease`; from then, and for as long as it holds the lease, it asks for it,
+ * unless it says to `releaseLease`.
  */
 export function usePresence(
   resources: PresenceResource[],
@@ -93,6 +96,7 @@ export function usePresence(
     enabled && options.lease && editingId && editingType ? `${editingType}:${editingId}` : null;
   const takeRef = useRef(false);
   const wantsRef = useRef(false);
+  const releaseRef = useRef(false);
   const holdingRef = useRef(false);
   const pollerRef = useRef<ActivityPoller | undefined>(undefined);
   const resourcesRef = useRef(resources);
@@ -109,12 +113,15 @@ export function usePresence(
   // Before the polling effect, so the first poll already knows. The claim goes
   // out with the first edit, not with the next poll due.
   const wantsLease = options.wantsLease ?? false;
+  const releaseLease = options.releaseLease ?? false;
   useEffect(() => {
     wantsRef.current = wantsLease;
-    if (wantsLease && !holdingRef.current) {
+    releaseRef.current = releaseLease;
+    // A hold still in flight is followed by the release.
+    if (releaseLease || (wantsLease && !holdingRef.current)) {
       pollerRef.current?.pollNow();
     }
-  }, [wantsLease]);
+  }, [wantsLease, releaseLease]);
 
   useEffect(() => {
     if (!enabled) {
@@ -230,7 +237,7 @@ export function usePresence(
           }
           const asking = takeRef.current
             ? 'take'
-            : holdingRef.current || wantsRef.current
+            : !releaseRef.current && (holdingRef.current || wantsRef.current)
               ? 'hold'
               : 'watch';
           const mode = leaseKey && leaseSupported ? asking : undefined;

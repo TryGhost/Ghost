@@ -215,7 +215,10 @@ export interface EditorSession {
   dispatchRevert: () => Promise<SaveCompletion>;
   getLiveLexical: () => string | null;
   recordRefetched: (record: EditorRecord) => boolean;
-  /** Whether `record` is a later version of this post than the one the document was read or saved at. */
+  /**
+   * Whether `record` is a later version of this post than the one the document was read or saved
+   * at. False while a save is out: that save may be what the record shows, and its answer says.
+   */
   isBehind: (record: EditorRecord) => boolean;
   /** Replaces the whole document when the server copy safely advances this session. */
   recordReloaded: (record: EditorRecord, options?: ReloadOptions) => boolean;
@@ -1156,6 +1159,7 @@ export function createEditorSession({
 
     isBehind: (next) =>
       !disposed &&
+      inFlightSince === null &&
       identity.id === next.id &&
       isLaterToken(next.updated_at ?? null, identity.updatedAt),
 

@@ -300,6 +300,66 @@ describe('usePresence lease', () => {
     hook.unmount();
   });
 
+  it('gives the lease up at once while released, and asks for it again afterwards', async () => {
+    const hook = renderHook(
+      ({ releaseLease }) =>
+        usePresence([resource], resource, { lease: true, wantsLease: !releaseLease, releaseLease }),
+      { initialProps: { releaseLease: false } },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+
+    mocks.poll.mockResolvedValue(answer(null));
+    await act(async () => {
+      hook.rerender({ releaseLease: true });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // Not ten seconds later, with the poll that was due.
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'watch');
+    expect(hook.result.current.lease).toBe('free');
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'watch');
+
+    mocks.poll.mockResolvedValue(answer(mine));
+    await act(async () => {
+      hook.rerender({ releaseLease: false });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+    hook.unmount();
+  });
+
+  it('follows a hold still in flight with the release', async () => {
+    let answerHold!: (value: unknown) => void;
+    mocks.poll.mockResolvedValueOnce(answer(null)).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerHold = resolve;
+      }),
+    );
+    const hook = renderHook(
+      ({ wantsLease, releaseLease }) =>
+        usePresence([resource], resource, { lease: true, wantsLease, releaseLease }),
+      { initialProps: { wantsLease: false, releaseLease: false } },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(async () => {
+      hook.rerender({ wantsLease: true, releaseLease: false });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+
+    mocks.poll.mockResolvedValue(answer(null));
+    hook.rerender({ wantsLease: true, releaseLease: true });
+    await act(async () => {
+      answerHold(answer(mine));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'watch');
+    hook.unmount();
+  });
+
   it('asks about no lease, and reports none, unless the caller follows one', async () => {
     const hook = renderHook(() => usePresence([resource], resource, { lease: false }));
     await act(() => vi.advanceTimersByTimeAsync(0));

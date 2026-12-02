@@ -60,6 +60,10 @@ when there is no lease to obey.
   poll asks to hold. The first of those is sent at once, not with the poll
   that was due. A tab that neither holds the lease nor wants it goes back to
   watching, which gives up the lease if it had it.
+- With `releaseLease` the tab watches even while it holds the lease, and the
+  next poll, sent at once, gives it up. `takeOver()` still asks to take it.
+  The editor does this while its unsaved work is outdated, so nobody else is
+  kept waiting on it.
 - `takeOver()` makes the next poll, sent at once, ask to take the lease.
 - The tab keeps polling at the 30-second cadence while it is hidden and does
   not send a leave, so switching tabs does not give the document away. The

@@ -197,12 +197,16 @@ function EditorContent({
   showExcerpt,
   snippetDialog,
 }: EditorContentProps) {
-  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit.
-  // Turning off `editorPresencePolling` still releases every open tab.
+  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit. Polling
+  // turned off releases the tab for the rest of the open; turned back on, it does not lock it again.
   const leaseFlag = useFeatureFlag('editorLease');
-  const [leaseEnabled] = useState(leaseFlag);
+  const [leaseArm] = useState(leaseFlag);
   const polling = usePresenceEnabled();
-  const leaseTelemetry = useLeaseTelemetry(leaseEnabled);
+  const [leaseEnabled, setLeaseEnabled] = useState(leaseArm && polling);
+  if (leaseEnabled && !polling) {
+    setLeaseEnabled(false);
+  }
+  const leaseTelemetry = useLeaseTelemetry(leaseArm);
   const session = useEditorSession({
     postType,
     record,
@@ -213,10 +217,13 @@ function EditorContent({
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
+  // An outdated tab keeps nobody waiting, unless the writer took the lease over to get here.
+  const [releasing, setReleasing] = useState(false);
   // Opening a post does not take it from anyone; the first unsaved edit does.
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
     lease: leaseEnabled,
     wantsLease: session.isDirty(),
+    releaseLease: releasing,
     observer: leaseEnabled ? leaseTelemetry : undefined,
   });
   const showPresence = useFeatureFlag('editorPresence');
@@ -240,13 +247,21 @@ function EditorContent({
       }),
   });
   useLeaseTelemetrySnapshot(leaseTelemetry, {
-    state: leaseState(leaseEnabled, presence.lease, editLease),
+    state: leaseState(leaseArm, presence.lease, editLease),
     polling,
     heard: typeof presence.lease === 'object' && presence.lease?.heard === true,
     lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
     dirty: session.isDirty(),
     others: presence.active.length,
   });
+  const tookOver =
+    typeof presence.lease === 'object' &&
+    presence.lease?.mine === true &&
+    presence.lease.takenAt !== undefined;
+  const release = editLease.locked && editLease.reason === 'outdated' && !tookOver;
+  if (release !== releasing) {
+    setReleasing(release);
+  }
   const heldUserId = editLease.locked && editLease.reason === 'held' ? editLease.userId : null;
   const [confirmationHolder, setConfirmationHolder] = useState<string | null>(null);
   const confirmingTakeover = confirmationHolder !== null && confirmationHolder === heldUserId;
@@ -281,7 +296,10 @@ function EditorContent({
   }
   const lockShown =
     editLease.locked &&
-    (editLease.reason !== 'pending' || othersOnEntry || presence.active.length > 0);
+    (editLease.reason !== 'pending' ||
+      editLease.reading === true ||
+      othersOnEntry ||
+      presence.active.length > 0);
   const currentViewer =
     currentUser && hasOtherPeople && !currentUserShownAsEditor
       ? { id: currentUser.id, name: currentUser.name, image: currentUser.profile_image ?? null }
