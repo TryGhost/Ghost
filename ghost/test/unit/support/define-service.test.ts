@@ -28,6 +28,17 @@ describe('defineService', function () {
     sinon.assert.calledOnce(create);
   });
 
+  it('builds from the dependencies boot passes to the first init', async function () {
+    const bus = { name: 'events' };
+    const root = defineService('Example', ({ events }: { events: object }) => ({ events }));
+
+    expectTypeOf(root.init).parameters.toEqualTypeOf<[{ events: object }]>();
+    await root.init({ events: bus });
+    await root.init({ events: { name: 'other events' } });
+
+    assert.equal(root.service.events, bus);
+  });
+
   it('exposes typed extras without constructing the service or evaluating its getter', async function () {
     const instance = { value: 42 };
     const create = sinon.stub().returns(instance);

@@ -33,7 +33,7 @@ Ghost's application composition imports Foundation by category through its
 `#foundation/*` subpath import, using named exports:
 
 ```js
-const { provideLogger } = require('#foundation/logging');
+const { createLogger } = require('#foundation/logging');
 ```
 
 `#foundation/*` is the only supported way for Ghost code to use Foundation; do
@@ -43,7 +43,7 @@ to this package.
 | Category          | Exports                                                                                                                                                                          |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adapter-manager` | `AdapterManager`, `loadAdapterClass()`, `resolveAdapterEntryPoint()`, `resolveAdapterExport()`, `resolveAdapterOptions()`, `getConfiguredFeatures()`; adapter and registry types |
-| `logging`         | `provideLogger()`, `getLogger()`; types `Logger`, `LoggerOptions`                                                                                                                |
+| `logging`         | `createLogger()`; types `Logger`, `LoggerOptions`                                                                                                                                |
 
 ### Adapter manager
 
@@ -88,26 +88,15 @@ by self-reference, and only to a file inside that directory.
 
 Built on the side-effect-free `@tryghost/logging/factory` entry point.
 
-- `provideLogger(options)` returns this thread's logger. The first call builds
-  one from `options` and registers it as the instance
-  `require('@tryghost/logging')` returns, so code that still loads the logger
-  directly shares it. A later call in the same thread returns that logger and
-  ignores its `options`, so Ghost can boot more than once in one process, as
-  the tests do.
-- If the thread already has a logger that `provideLogger` did not build,
-  because something loaded `@tryghost/logging` first, it throws an
-  `IncorrectUsageError` and leaves that logger in place. That logger was not
-  built from `options`, and a second one would open a second writer on the
-  same log files. Provide the logger before anything loads
-  `@tryghost/logging`; Ghost's test setup files do this too.
-- Each thread has its own logger. Off the main thread, `provideLogger` uses the
-  `parent` transport, as the legacy entry point does.
-- `getLogger()` returns the provided logger for composition code to inject. It
-  builds nothing and throws if no logger has been provided.
+- `createLogger(options)` builds a logger from `options`. Each call builds a
+  new one; it registers nothing and remembers nothing.
+- Off the main thread, the logger uses the `parent` transport instead of the
+  configured ones, so it logs through the logger of the thread that started
+  it. `options` is not changed.
 
-Ghost provides the logger in step 0 of `ghost/core/boot.js`, with the options
-from `ghost/loggingrc.js`. The export requests service root injects
-`getLogger()` into its service.
+Ghost's logging composition lives in
+[`ghost/bootstrap/logging.ts`](../../ghost/bootstrap/logging.ts), which builds
+the logger from `ghost/loggingrc.js` and decides how Ghost shares it.
 
 ## Develop
 
