@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { vi } from 'vitest';
 
+const { parseCondition } = require('../../core/server/lib/filters');
 const logging = require('@tryghost/logging');
 const DomainEvents = require('@tryghost/domain-events');
 const {
@@ -43,7 +44,9 @@ function waitUntil(condition: () => unknown, timeout = 8000) {
 }
 
 async function batchStatuses(emailId: string) {
-  const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailId}'` });
+  const batches = await models.EmailBatch.findAll({
+    filter: parseCondition(`email_id:'${emailId}'`),
+  });
   return batches.models.map((batch: any) => batch.get('status')).sort();
 }
 

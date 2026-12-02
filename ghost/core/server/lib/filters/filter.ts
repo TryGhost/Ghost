@@ -1,16 +1,23 @@
+import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import { Condition } from './condition';
-import { type ParsedFilter, parseFilter } from './parse';
+import type { ParsedFilter } from './parse';
 import { type FilterTables, forSql, querySQL } from './sql';
 import type { FilterContext, Transform } from './steps';
 
 const EVERY_ROW: ParsedFilter = Object.freeze({});
 
-function parsedFrom(filter: string | Condition | undefined): ParsedFilter {
-  if (filter instanceof Condition) {
-    return structuredClone(filter.node);
+function parsedFrom(filter: Condition | undefined): ParsedFilter {
+  if (filter === undefined || filter === null) {
+    return EVERY_ROW;
   }
-  return filter ? parseFilter(filter) : EVERY_ROW;
+  if (!(filter instanceof Condition)) {
+    throw new errors.IncorrectUsageError({
+      message:
+        'A filter must be a Condition: build it with the filter builder, or read filter text with parseCondition.',
+    });
+  }
+  return structuredClone(filter.node);
 }
 
 export class Filter {
@@ -21,7 +28,7 @@ export class Filter {
   }
 
   static async resolve(
-    filter: string | Condition | undefined,
+    filter: Condition | undefined,
     transforms: readonly Transform[],
     context: FilterContext,
   ): Promise<Filter> {

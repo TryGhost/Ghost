@@ -12,7 +12,7 @@ export type { Transform };
 
 /** The query options a filter is resolved from. Models read other options besides these. */
 export interface FilterOptions {
-  filter?: string | Condition;
+  filter?: Condition;
   transacting?: Knex.Transaction;
   /** Locks the rows the query selects, when it runs in a transaction. */
   forUpdate?: boolean;

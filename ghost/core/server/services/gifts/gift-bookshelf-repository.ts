@@ -100,7 +100,7 @@ type GiftEventQueryOptions = GiftEventBrowseOptions & {
 
 type BookshelfFindOptions = RepositoryTransactionOptions & {
   columns?: string[];
-  filter?: string | Condition;
+  filter?: Condition;
   require?: boolean;
 };
 
