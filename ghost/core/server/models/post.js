@@ -1230,7 +1230,7 @@ Post = ghostBookshelf.Model.extend(
     ],
 
     getBulkActionExtraContext: function (options) {
-      if (options && options.filter && options.filter.includes('type:page')) {
+      if (typeof options?.filter === 'string' && options.filter.includes('type:page')) {
         return {
           type: 'page',
         };
@@ -1261,12 +1261,15 @@ Post = ghostBookshelf.Model.extend(
         'posts.id DESC';
 
       // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both tags
-      if (options.filter && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
+      if (typeof options.filter === 'string' && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
         order = `(SELECT count(*) FROM posts_tags WHERE post_id = posts.id) DESC, ${order}`;
       }
 
       // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both authors
-      if (options.filter && options.filter.match(/(authors|author):\s?\[.*\]/)) {
+      if (
+        typeof options.filter === 'string' &&
+        options.filter.match(/(authors|author):\s?\[.*\]/)
+      ) {
         order = `(SELECT count(*) FROM posts_authors WHERE post_id = posts.id) DESC, ${order}`;
       }
 

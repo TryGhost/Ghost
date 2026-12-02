@@ -1,3 +1,5 @@
+export * as builder from './builder';
+export { type Condition } from './condition';
 export { Filter } from './filter';
 export { type ParsedFilter, parseFilter } from './parse';
 export { type FilterRelations } from './sql';

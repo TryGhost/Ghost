@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
+import { Condition } from './condition';
 import { type ParsedFilter, isParsedFilter, parseFilter, unreadableFilter } from './parse';
 import { type FilterTables, forSql, querySQL } from './sql';
 import type { FilterContext, Transform } from './steps';
@@ -28,6 +29,13 @@ async function transformed(
   return resolved;
 }
 
+function parsedFrom(filter: string | Condition | undefined): ParsedFilter {
+  if (filter instanceof Condition) {
+    return structuredClone(filter.node);
+  }
+  return filter ? parseFilter(filter) : EVERY_ROW;
+}
+
 export class Filter {
   readonly #parsed: ParsedFilter;
 
@@ -36,11 +44,11 @@ export class Filter {
   }
 
   static async resolve(
-    text: string | undefined,
+    filter: string | Condition | undefined,
     transforms: readonly Transform[],
     context: FilterContext,
   ): Promise<Filter> {
-    let parsed = text ? parseFilter(text) : EVERY_ROW;
+    let parsed = parsedFrom(filter);
     for (const transform of transforms) {
       parsed = await transformed(parsed, transform, context);
     }

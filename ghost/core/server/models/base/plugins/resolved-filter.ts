@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { FilterContext, Transform } from '../../../lib/filters';
+import type { Condition, FilterContext, Transform } from '../../../lib/filters';
 
 // A model's filter is resolved before it builds a query, because resolving can be asynchronous,
 // such as reading records the filter names, and building a model's query is not.
@@ -12,7 +12,7 @@ export type { Transform };
 
 /** The query options a filter is resolved from. Models read other options besides these. */
 export interface FilterOptions {
-  filter?: string;
+  filter?: string | Condition;
   /** The caller's rewrite of the parsed filter, such as the Admin API's check for restricted fields. */
   mongoTransformer?: Transform;
   transacting?: Knex.Transaction;
