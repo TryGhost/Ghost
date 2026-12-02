@@ -264,21 +264,41 @@ describe('beforeSend', () => {
 });
 
 describe('beforeBreadcrumb', () => {
+  // The SDK's shape: fetch and XHR breadcrumbs are typed `http`, categorised by transport.
+  const request = (url: string, status?: number, category = 'fetch') => ({
+    category,
+    type: 'http',
+    data: { method: 'POST', url, status_code: status },
+  });
+  const PRESENCE = 'https://example.com/ghost/api/admin/presence/';
+
   it.each(['https://e.ghost.org/pg/injest/i/v0/e/', 'https://plausible.io/api/event'])(
-    'drops http breadcrumbs for %s',
+    'drops request breadcrumbs for %s',
     (url) => {
-      expect(beforeBreadcrumb({ category: 'http', data: { url } })).toBeNull();
+      expect(beforeBreadcrumb(request(url, 202))).toBeNull();
+      expect(beforeBreadcrumb(request(url, 202, 'xhr'))).toBeNull();
     },
   );
 
+  it.each([200, 204])('drops presence requests answered %i', (status) => {
+    expect(beforeBreadcrumb(request(PRESENCE, status))).toBeNull();
+    expect(beforeBreadcrumb(request(`${PRESENCE}leave/`, status))).toBeNull();
+  });
+
+  it.each([403, 404, 422, 429, 503, undefined])('keeps presence requests answered %s', (status) => {
+    const breadcrumb = request(PRESENCE, status);
+
+    expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);
+  });
+
   it('keeps other breadcrumbs', () => {
-    const breadcrumb = { category: 'http', data: { url: '/ghost/api/admin/posts/' } };
+    const breadcrumb = request('/ghost/api/admin/posts/', 200);
 
     expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);
     expect(beforeBreadcrumb({ category: 'ui.click' })).toEqual({ category: 'ui.click' });
   });
 
-  it('keeps non-http breadcrumbs for filtered URLs', () => {
+  it('keeps non-request breadcrumbs for filtered URLs', () => {
     const breadcrumb = { category: 'navigation', data: { url: 'https://plausible.io/api/event' } };
 
     expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);

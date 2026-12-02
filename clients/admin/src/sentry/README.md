@@ -22,6 +22,10 @@ response. Without a DSN nothing initialises and nothing is sent.
   events already shown to the user (except the publish flow's, which reports
   only unexpected failures) and events about analytics requests, and replaces
   post/page ids in messages so they group together.
+- `beforeBreadcrumb` leaves out request breadcrumbs for analytics requests and
+  presence requests that succeeded, which arrive every few seconds and would
+  push the rest out of the 100-breadcrumb buffer. Failed presence requests are
+  kept.
 - Minified Lexical errors are tagged `lexical: true` with the loaded Koenig
   version, including ones the global error handlers catch. The post editor's
   reports also carry `koenig_instance`: `primary` for the visible instance,

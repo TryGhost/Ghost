@@ -93,9 +93,23 @@ export function getSentryConfig({
   return config;
 }
 
+/** Presence polls every few seconds; their answered requests would push the rest out of the buffer. */
+const PRESENCE_URL_REGEX = /\/ghost\/api\/admin\/presence\//;
+
 export function beforeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
+  // Fetch and XHR breadcrumbs are typed `http`; their category is `fetch` or `xhr`
+  if (breadcrumb.type !== 'http') {
+    return breadcrumb;
+  }
   const url: unknown = breadcrumb.data?.url;
-  if (breadcrumb.category === 'http' && typeof url === 'string' && FILTERED_URL_REGEX.test(url)) {
+  if (typeof url !== 'string') {
+    return breadcrumb;
+  }
+  if (FILTERED_URL_REGEX.test(url)) {
+    return null;
+  }
+  const status: unknown = breadcrumb.data?.status_code;
+  if (PRESENCE_URL_REGEX.test(url) && typeof status === 'number' && status >= 200 && status < 300) {
     return null;
   }
   return breadcrumb;
