@@ -1,5 +1,6 @@
 import {
   documentOf,
+  type HoldResult,
   type LeaseTime,
   type PresenceStore,
   type StoredPresence,
@@ -34,18 +35,19 @@ export class MemoryPresenceStore implements PresenceStore {
     return result;
   }
 
-  async remove(member: string): Promise<void> {
+  async remove(member: string): Promise<boolean> {
     this.entries.delete(member);
-    await this.release(member);
+    return this.release(member);
   }
 
-  async hold(member: string, { now, since }: LeaseTime, take = false): Promise<string[]> {
+  async hold(member: string, { now, since }: LeaseTime, take = false): Promise<HoldResult> {
     const document = documentOf(member);
     const held = this.holds.get(document);
-    if (take || !held || held.renewed < since || held.member === member) {
+    const previous = held && held.renewed >= since ? held.member : null;
+    if (take || previous === null || previous === member) {
       this.holds.set(document, { member, renewed: now });
     }
-    return this.holders(since);
+    return { holders: await this.holders(since), previous };
   }
 
   async holders(since: number): Promise<string[]> {
@@ -54,11 +56,13 @@ export class MemoryPresenceStore implements PresenceStore {
       .map(({ member }) => member);
   }
 
-  async release(member: string): Promise<void> {
+  async release(member: string): Promise<boolean> {
     const document = documentOf(member);
-    if (this.holds.get(document)?.member === member) {
-      this.holds.delete(document);
+    if (this.holds.get(document)?.member !== member) {
+      return false;
     }
+    this.holds.delete(document);
+    return true;
   }
 
   get size(): number {

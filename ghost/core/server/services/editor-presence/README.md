@@ -189,8 +189,23 @@ saving never depend on presence, and clients treat 503 as a signal to back off.
 ## Metrics
 
 `presence-poll` and `presence-leave` carry `feature: presence`, the store kind,
-duration and outcome; a poll also says which lease it asked for (`hold`,
-`take`, `watch` or `none`).
+duration and outcome. A poll also carries:
+
+- `lease`: which lease it asked for (`hold`, `take`, `watch` or `none`).
+- `leaseResult`, when it asked for one and the store answered: what the
+  request did. `hold` gives `acquired` (the document was free, or its holder
+  had lapsed), `renewed`, `held-by-other-user` or `held-by-own-tab`; `take`
+  gives `took`, `took-from-other-user` or `took-from-own-tab`; either gives
+  `unheld` if nobody holds the document afterwards. `watch` gives `released`
+  when the tab gave up its hold and `watched` otherwise.
+- `leaseFlag`: whether the `editorLease` Labs flag is on, so polls from sites
+  with the lease can be told from polls without it. A tab with an older
+  config can still ask for the lease after the flag goes off, or not ask
+  after it comes on.
+- `others`, on a poll that names the document being edited: how many other
+  users were active on it.
+
+A leave carries `released`: whether the tab held its document, lapsed or not.
 `presence-degraded` records each store failure with the operation (`touch`,
 `read`, `remove`, `hold`, `holders`, `release`) and a reason: `noperm`, `offline` (disconnected with the
 offline queue off), `timeout`, a socket error code, the first word of a Redis

@@ -3,6 +3,7 @@ import { InternalServerError, ValidationError } from '@tryghost/errors';
 import {
   RESOURCE_TYPES,
   decodeMember,
+  documentOf,
   encodeMember,
   type PresenceStore,
   type ResourceType,
@@ -57,9 +58,30 @@ export interface PresenceMetrics {
   metric(name: string, value: Record<string, unknown>): void;
 }
 
+/** What a lease request did, recorded on each poll that asked about the lease. */
+export type LeaseResult =
+  /** `hold`: the caller's tab now holds a document that was free, or whose holder had lapsed. */
+  | 'acquired'
+  /** `hold`: the caller's tab already held the document and still does. */
+  | 'renewed'
+  | 'held-by-other-user'
+  | 'held-by-own-tab'
+  /** `take`: nobody else held the document. */
+  | 'took'
+  | 'took-from-other-user'
+  | 'took-from-own-tab'
+  /** `hold` or `take` that left nobody holding the document, as when the caller's claim was dropped twice. */
+  | 'unheld'
+  /** `watch`: the caller's tab gave up its hold. */
+  | 'released'
+  /** `watch`: the caller's tab held nothing. */
+  | 'watched';
+
 export interface EditorPresenceServiceOptions {
   store: PresenceStore;
   metrics?: PresenceMetrics;
+  /** Whether the `editorLease` Labs flag is on, recorded on each poll to tell sites with the lease from sites without. */
+  leaseFlag?: () => boolean;
   now?: () => number;
   /** Heartbeats newer than this are reported as active. */
   activeWindowMs?: number;
@@ -131,6 +153,32 @@ function isFor(member: string, resource: { id: string; type: ResourceType }): bo
   return decoded?.type === resource.type && decoded.resourceId === resource.id;
 }
 
+function sameUser(member: string, other: string): boolean {
+  return decodeMember(member)?.userId === decodeMember(other)?.userId;
+}
+
+/** `holder` is the member holding the caller's document once the hold is done, `previous` the one before it. */
+function holdResult(
+  caller: string,
+  take: boolean,
+  previous: string | null,
+  holder: string | undefined,
+): LeaseResult {
+  if (holder === undefined) {
+    return 'unheld';
+  }
+  if (holder !== caller) {
+    return sameUser(holder, caller) ? 'held-by-own-tab' : 'held-by-other-user';
+  }
+  if (!take) {
+    return previous === caller ? 'renewed' : 'acquired';
+  }
+  if (previous === null || previous === caller) {
+    return 'took';
+  }
+  return sameUser(previous, caller) ? 'took-from-own-tab' : 'took-from-other-user';
+}
+
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) {
@@ -149,6 +197,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 export class EditorPresenceService {
   private readonly store: PresenceStore;
   private readonly metrics?: PresenceMetrics;
+  private readonly leaseFlag?: () => boolean;
   private readonly now: () => number;
   private readonly activeWindowMs: number;
   private readonly leaseWindowMs: number;
@@ -159,6 +208,7 @@ export class EditorPresenceService {
     this.store = options.store;
     this.now = options.now ?? Date.now;
     this.metrics = options.metrics;
+    this.leaseFlag = options.leaseFlag;
     this.activeWindowMs = options.activeWindowMs ?? DEFAULT_ACTIVE_WINDOW_MS;
     this.leaseWindowMs = options.leaseWindowMs ?? DEFAULT_LEASE_WINDOW_MS;
     this.retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS;
@@ -189,19 +239,23 @@ export class EditorPresenceService {
     }
 
     const started = performance.now();
-    const measured = { write: Boolean(editing), lease: lease ?? 'none' };
+    const measured = {
+      write: Boolean(editing),
+      lease: lease ?? 'none',
+      ...(this.leaseFlag ? { leaseFlag: this.leaseFlag() } : {}),
+    };
     try {
       const caller =
         editing && encodeMember({ type: editing.type, resourceId: editing.id, userId, tab });
       if (caller) {
         await this.fromStore('touch', () => this.store.touch(caller, now, this.retentionMs));
       }
-      const holders = caller && lease ? await this.lease(caller, lease, now) : undefined;
+      const answer = caller && lease ? await this.lease(caller, lease, now) : undefined;
       const stored = await this.fromStore('read', () => this.store.read(now - this.activeWindowMs));
-      const holder = editing && holders?.find((member) => isFor(member, editing));
+      const holder = editing && answer?.holders.find((member) => isFor(member, editing));
       const who = holder ? decodeMember(holder) : null;
       const held = who ? { userId: who.userId, mine: holder === caller } : null;
-      this.record('presence-poll', started, { outcome: 'ok', ...measured });
+      const elapsed = performance.now() - started;
 
       // A user with the document open in several tabs is reported once, with the latest heartbeat.
       const activeSince = now - this.activeWindowMs;
@@ -227,13 +281,22 @@ export class EditorPresenceService {
           });
         }
       }
+      const active = [...latest.values()];
+      this.record('presence-poll', elapsed, {
+        outcome: 'ok',
+        ...measured,
+        ...(answer ? { leaseResult: answer.result } : {}),
+        ...(editing
+          ? { others: active.filter(({ resourceId }) => resourceId === editing.id).length }
+          : {}),
+      });
       return {
-        active: [...latest.values()],
-        ...(holders ? { lease: held } : {}),
+        active,
+        ...(answer ? { lease: held } : {}),
         serverTime: now,
       };
     } catch (error) {
-      this.record('presence-poll', started, { outcome: 'error', ...measured });
+      this.record('presence-poll', performance.now() - started, { outcome: 'error', ...measured });
       throw error;
     }
   }
@@ -248,33 +311,41 @@ export class EditorPresenceService {
     caller: string,
     mode: 'hold' | 'take' | 'watch',
     now: number,
-  ): Promise<string[]> {
+  ): Promise<{ holders: string[]; result: LeaseResult }> {
     const since = now - this.leaseWindowMs;
     if (mode !== 'watch') {
       const time = { now, since, retentionMs: this.retentionMs };
-      return this.fromStore('hold', () => this.store.hold(caller, time, mode === 'take'));
+      const take = mode === 'take';
+      const { holders, previous } = await this.fromStore('hold', () =>
+        this.store.hold(caller, time, take),
+      );
+      const holder = holders.find((member) => documentOf(member) === documentOf(caller));
+      return { holders, result: holdResult(caller, take, previous, holder) };
     }
     const holders = await this.fromStore('holders', () => this.store.holders(since));
     if (!holders.includes(caller)) {
-      return holders;
+      return { holders, result: 'watched' };
     }
     await this.fromStore('release', () => this.store.release(caller));
     // Read again: what was read before giving it up may not be who holds it now.
-    return this.fromStore('holders', () => this.store.holders(since));
+    return {
+      holders: await this.fromStore('holders', () => this.store.holders(since)),
+      result: 'released',
+    };
   }
 
   async leave(userId: string, input: unknown): Promise<void> {
     const { resource, tab } = parse(leaveSchema, input);
     const started = performance.now();
     try {
-      await this.fromStore('remove', () =>
+      const released = await this.fromStore('remove', () =>
         this.store.remove(
           encodeMember({ type: resource.type, resourceId: resource.id, userId, tab }),
         ),
       );
-      this.record('presence-leave', started, { outcome: 'ok' });
+      this.record('presence-leave', performance.now() - started, { outcome: 'ok', released });
     } catch (error) {
-      this.record('presence-leave', started, { outcome: 'error' });
+      this.record('presence-leave', performance.now() - started, { outcome: 'error' });
       throw error;
     }
   }
@@ -302,11 +373,11 @@ export class EditorPresenceService {
     }
   }
 
-  private record(name: string, started: number, extra: Record<string, unknown>): void {
+  private record(name: string, durationMs: number, extra: Record<string, unknown>): void {
     this.metrics?.metric(name, {
       feature: 'presence',
       store: this.store.kind,
-      value: performance.now() - started,
+      value: durationMs,
       ...extra,
     });
   }

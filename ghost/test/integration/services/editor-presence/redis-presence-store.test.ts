@@ -54,15 +54,15 @@ describe.skipIf(process.env.GHOST_TEST_REDIS_AVAILABLE !== '1')(
     const A2 = 'post:a:u2:t';
 
     it('holds, takes and gives up a document, and expires the key', async function () {
-      assert.deepEqual(await store.hold(A1, at(1_000)), [A1]);
-      assert.deepEqual(await store.hold(A2, at(2_000)), [A1]);
-      assert.deepEqual(await store.hold(A1, at(3_000)), [A1]);
+      assert.deepEqual((await store.hold(A1, at(1_000))).holders, [A1]);
+      assert.deepEqual((await store.hold(A2, at(2_000))).holders, [A1]);
+      assert.deepEqual((await store.hold(A1, at(3_000))).holders, [A1]);
 
       const ttl = await cache.redisClient.pttl(store.leaseKey);
       assert.ok(ttl > 0 && ttl <= 60_000, `expected a TTL within 60s, got ${ttl}`);
 
-      assert.deepEqual(await store.hold(A2, at(4_000), true), [A2]);
-      assert.deepEqual(await store.hold(A1, at(5_000)), [A2]);
+      assert.deepEqual((await store.hold(A2, at(4_000), true)).holders, [A2]);
+      assert.deepEqual((await store.hold(A1, at(5_000))).holders, [A2]);
       // The tab it was taken from lets go of nothing that is no longer its own.
       await store.release(A1);
       assert.deepEqual(await store.holders(0), [A2]);
@@ -80,10 +80,10 @@ describe.skipIf(process.env.GHOST_TEST_REDIS_AVAILABLE !== '1')(
       await store.touch(A1, 151_000, WINDOW);
       assert.deepEqual(await store.holders(151_000 - WINDOW), []);
 
-      assert.deepEqual(await store.hold(A2, at(151_000)), [A2]);
+      assert.deepEqual((await store.hold(A2, at(151_000))).holders, [A2]);
       // The lapsed claim and its lock went as the new ones were made.
       assert.equal(await cache.redisClient.zcard(store.leaseKey), 2);
-      assert.deepEqual(await store.hold(A1, at(152_000)), [A2]);
+      assert.deepEqual((await store.hold(A1, at(152_000))).holders, [A2]);
     });
 
     it('tells exactly one of the tabs that ask for a document together that it is theirs', async function () {

@@ -14,6 +14,13 @@ export interface StoredPresence {
   ts: number;
 }
 
+export interface HoldResult {
+  /** The member holding each document once the call is done. */
+  holders: string[];
+  /** The member that held the caller's document before the call, or null when nobody did. */
+  previous: string | null;
+}
+
 export interface LeaseTime {
   now: number;
   /** A hold last renewed before this has lapsed. */
@@ -33,19 +40,22 @@ export interface PresenceStore {
   touch(member: string, now: number, retentionMs: number): Promise<void>;
   /** Members with a heartbeat at or after `since`. */
   read(since: number): Promise<StoredPresence[]>;
-  /** Forget a member: its heartbeat and its hold. */
-  remove(member: string): Promise<void>;
+  /** Forget a member: its heartbeat and its hold. Answers whether it held its document. */
+  remove(member: string): Promise<boolean>;
   /**
    * Hold the member's document if nobody does, or keep holding it, and answer
    * the member holding each document. With `take`, hold it whoever does. Of
    * two members that ask for a free document at once the store lets one in;
    * it is never left to what each of them read.
    */
-  hold(member: string, time: LeaseTime, take?: boolean): Promise<string[]>;
+  hold(member: string, time: LeaseTime, take?: boolean): Promise<HoldResult>;
   /** The member holding each document, for holds renewed at or after `since`. */
   holders(since: number): Promise<string[]>;
-  /** Give up the member's hold on its document, if it has one. */
-  release(member: string): Promise<void>;
+  /**
+   * Give up the member's hold on its document, if it has one, and answer
+   * whether it had one, lapsed or not.
+   */
+  release(member: string): Promise<boolean>;
 }
 
 export function isResourceType(value: string): value is ResourceType {

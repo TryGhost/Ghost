@@ -26,7 +26,9 @@ const USER_3 = '3'.repeat(24);
 const TAB_1 = 'tab-one-0001';
 const TAB_2 = 'tab-two-0002';
 
-function build(overrides: { store?: PresenceStore; leaseWindowMs?: number } = {}) {
+function build(
+  overrides: { store?: PresenceStore; leaseWindowMs?: number; leaseFlag?: () => boolean } = {},
+) {
   let now = 1_000_000;
   const recorded: Array<{ name: string; value: Record<string, unknown> }> = [];
   const metrics: PresenceMetrics = {
@@ -40,6 +42,7 @@ function build(overrides: { store?: PresenceStore; leaseWindowMs?: number } = {}
     activeWindowMs: 60_000,
     leaseWindowMs: overrides.leaseWindowMs,
     retentionMs: overrides.leaseWindowMs ?? 60_000,
+    leaseFlag: overrides.leaseFlag,
   });
   return {
     service,
@@ -194,6 +197,7 @@ describe('EditorPresenceService', function () {
           outcome: 'ok',
           write: true,
           lease: 'none',
+          others: 0,
           value: 'number',
         },
         {
@@ -201,6 +205,7 @@ describe('EditorPresenceService', function () {
           feature: 'presence',
           store: 'memory',
           outcome: 'ok',
+          released: false,
           value: 'number',
         },
       ],
@@ -212,10 +217,10 @@ describe('EditorPresenceService', function () {
       kind: 'redis',
       touch: async () => undefined,
       read: async () => [],
-      remove: async () => undefined,
-      hold: async () => [],
+      remove: async () => false,
+      hold: async () => ({ holders: [], previous: null }),
       holders: async () => [],
-      release: async () => undefined,
+      release: async () => false,
       ...failure,
     };
   }
@@ -809,12 +814,12 @@ describe('EditorPresenceService lease', function () {
         kind: 'redis',
         touch: async () => undefined,
         read: async () => [],
-        remove: async () => undefined,
+        remove: async () => false,
         hold: async () => {
           throw new Error("NOPERM User 1 has no permissions to run the 'zadd' command");
         },
         holders: async () => [],
-        release: async () => undefined,
+        release: async () => false,
       },
     });
     await assert.rejects(failing.service.poll(USER_1, hold(TAB_1)), { statusCode: 503 });
@@ -824,6 +829,127 @@ describe('EditorPresenceService lease', function () {
         ['presence-degraded', 'hold'],
         ['presence-poll', 'hold'],
       ],
+    );
+  });
+});
+
+describe('EditorPresenceService lease metrics', function () {
+  const LEASE_WINDOW = 150_000;
+  const editing = { id: POST_A, type: 'post' as const };
+  const ask = (tab: string, lease: 'hold' | 'take' | 'watch') => ({ editing, tab, lease });
+  const polls = (recorded: Array<{ name: string; value: Record<string, unknown> }>) =>
+    recorded.filter(({ name }) => name === 'presence-poll').map(({ value }) => value);
+
+  it('records what each lease request did', async function () {
+    const { service, recorded, advance } = build({ leaseWindowMs: LEASE_WINDOW });
+    const steps: Array<[string, string, 'hold' | 'take' | 'watch', string]> = [
+      [USER_1, TAB_1, 'hold', 'acquired'],
+      [USER_1, TAB_1, 'hold', 'renewed'],
+      [USER_2, TAB_2, 'hold', 'held-by-other-user'],
+      [USER_1, TAB_2, 'hold', 'held-by-own-tab'],
+      [USER_2, TAB_2, 'take', 'took-from-other-user'],
+      [USER_2, TAB_2, 'take', 'took'],
+      [USER_2, TAB_1, 'take', 'took-from-own-tab'],
+      [USER_1, TAB_1, 'watch', 'watched'],
+      [USER_2, TAB_1, 'watch', 'released'],
+      [USER_3, TAB_1, 'take', 'took'],
+    ];
+    for (const [userId, tab, lease] of steps) {
+      advance(1_000);
+      await service.poll(userId, ask(tab, lease));
+    }
+    assert.deepEqual(
+      polls(recorded).map(({ lease, leaseResult }) => [lease, leaseResult]),
+      steps.map(([, , lease, result]) => [lease, result]),
+    );
+  });
+
+  it('records a hold on a document whose holder lapsed as acquired', async function () {
+    const { service, recorded, advance } = build({ leaseWindowMs: LEASE_WINDOW });
+    await service.poll(USER_1, ask(TAB_1, 'hold'));
+    advance(LEASE_WINDOW + 1);
+    await service.poll(USER_2, ask(TAB_2, 'hold'));
+    assert.deepEqual(
+      polls(recorded).map(({ leaseResult }) => leaseResult),
+      ['acquired', 'acquired'],
+    );
+  });
+
+  it('records a hold that left nobody holding the document as unheld', async function () {
+    const store = new MemoryPresenceStore();
+    store.hold = async () => ({ holders: [], previous: null });
+    const { service, recorded } = build({ store });
+    await service.poll(USER_1, ask(TAB_1, 'hold'));
+    assert.equal(polls(recorded)[0].leaseResult, 'unheld');
+  });
+
+  it('records no lease result for a poll that did not ask, or whose hold failed', async function () {
+    const store = new MemoryPresenceStore();
+    const { service, recorded } = build({ store });
+    await service.poll(USER_1, { editing, tab: TAB_1 });
+    store.hold = async () => {
+      throw new Error('ECONNRESET');
+    };
+    await assert.rejects(service.poll(USER_1, ask(TAB_1, 'hold')), { statusCode: 503 });
+    assert.deepEqual(
+      polls(recorded).map((value) => [value.outcome, 'leaseResult' in value]),
+      [
+        ['ok', false],
+        ['error', false],
+      ],
+    );
+  });
+
+  it('records whether the lease flag is on at each poll, and nothing without one', async function () {
+    let on = false;
+    const { service, recorded } = build({ leaseFlag: () => on });
+    await service.poll(USER_1, { editing });
+    on = true;
+    await service.poll(USER_1, { resources: [editing] });
+    const failing = new MemoryPresenceStore();
+    failing.read = async () => {
+      throw new Error('ECONNRESET');
+    };
+    const broken = build({ store: failing, leaseFlag: () => on });
+    await assert.rejects(broken.service.poll(USER_1, { editing }), { statusCode: 503 });
+
+    assert.deepEqual(
+      polls(recorded).map(({ leaseFlag }) => leaseFlag),
+      [false, true],
+    );
+    assert.equal(polls(broken.recorded)[0].leaseFlag, true);
+
+    const unflagged = build();
+    await unflagged.service.poll(USER_1, { editing });
+    assert.equal('leaseFlag' in polls(unflagged.recorded)[0], false);
+  });
+
+  it('counts the other users active on the edited document', async function () {
+    const { service, recorded } = build();
+    await service.poll(USER_2, { editing, tab: TAB_1 });
+    await service.poll(USER_2, { editing, tab: TAB_2 });
+    await service.poll(USER_3, { editing });
+    await service.poll(USER_3, { editing: { id: POST_B, type: 'post' } });
+    await service.poll(USER_1, { editing, tab: TAB_2 });
+    recorded.length = 0;
+
+    await service.poll(USER_1, { editing, tab: TAB_1, resources: [{ id: POST_B, type: 'post' }] });
+    await service.poll(USER_1, { resources: [editing] });
+    assert.deepEqual(
+      polls(recorded).map(({ others }) => others),
+      [2, undefined],
+    );
+  });
+
+  it('records whether a leave gave up a hold', async function () {
+    const { service, recorded } = build({ leaseWindowMs: LEASE_WINDOW });
+    await service.poll(USER_1, ask(TAB_1, 'hold'));
+    await service.poll(USER_2, ask(TAB_2, 'hold'));
+    await service.leave(USER_2, { resource: editing, tab: TAB_2 });
+    await service.leave(USER_1, { resource: editing, tab: TAB_1 });
+    assert.deepEqual(
+      recorded.filter(({ name }) => name === 'presence-leave').map(({ value }) => value.released),
+      [false, true],
     );
   });
 });
