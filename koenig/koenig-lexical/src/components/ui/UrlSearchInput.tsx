@@ -4,6 +4,7 @@ import trackEvent from '../../utils/analytics';
 import {InputList} from './InputList';
 import {LinkInputSearchItem} from './LinkInputSearchItem';
 import {useSearchLinks} from '../../hooks/useSearchLinks';
+import type {LinkSearchGroup} from '../../context/KoenigComposerContext';
 
 export interface UrlSearchInputProps {
     dataTestId?: string;
@@ -16,11 +17,11 @@ export interface UrlSearchInputProps {
     handleRetry?: () => void;
     handleClose?: () => void;
     isLoading?: boolean;
-    searchLinks: (term?: string) => Promise<unknown>;
+    searchLinks: (term?: string) => Promise<LinkSearchGroup[] | undefined>;
 }
 
 export function UrlSearchInput({dataTestId, value, placeholder, handleUrlChange, handleUrlSubmit, hasError, handlePasteAsLink, handleRetry, handleClose, isLoading, searchLinks}: UrlSearchInputProps) {
-    const {isSearching, listOptions} = useSearchLinks(value || '', searchLinks as Parameters<typeof useSearchLinks>[1]);
+    const {isSearching, listOptions} = useSearchLinks(value || '', searchLinks);
 
     React.useEffect(() => {
         if (!value) {
@@ -87,7 +88,7 @@ export function UrlSearchInput({dataTestId, value, placeholder, handleUrlChange,
         }
     };
 
-    const getItem = (item: {value: string | null; label: string; [key: string]: unknown}, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => {
+    const getItem = (item: {value: string | null; label: string}, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => {
         return (
             <LinkInputSearchItem
                 key={item.value}

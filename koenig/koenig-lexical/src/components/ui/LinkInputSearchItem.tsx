@@ -12,7 +12,6 @@ interface LinkInputSearchItemProps {
         metaText?: string;
         MetaIcon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
         metaIconTitle?: string;
-        [key: string]: unknown;
     };
     highlightString?: string;
     selected?: boolean;

@@ -18,7 +18,7 @@ export function LinkInputWithSearch({href, update, cancel}: LinkInputWithSearchP
 
     // store the href/query in state so we can update it without affecting the saved editor value
     const [_href, setHref] = React.useState(href);
-    const {isSearching, listOptions} = useSearchLinks(_href || '', searchLinks as (term?: string) => Promise<unknown>);
+    const {isSearching, listOptions} = useSearchLinks(_href || '', searchLinks as Parameters<typeof useSearchLinks>[1]);
 
     // add refs for input and container
     const containerRef = React.useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ export function LinkInputWithSearch({href, update, cancel}: LinkInputWithSearchP
         update(item.value, item.type);
     };
 
-    const getItem = (item: {value: string | null; label: string; [key: string]: unknown}, selected: boolean, onMouseOver: () => void, scrollIntoView: boolean) => {
+    const getItem = (item: {value: string | null; label: string}, selected: boolean, onMouseOver: () => void, scrollIntoView: boolean) => {
         return (
             <LinkInputSearchItem
                 key={item.value}
