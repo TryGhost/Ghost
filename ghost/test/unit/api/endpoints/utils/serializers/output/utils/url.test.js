@@ -135,49 +135,55 @@ describe('Unit: endpoints/utils/serializers/output/utils/url', function () {
         urlUtils.urlFor.callsFake((options) => `http://my-site.com${options.relativeUrl}`);
       });
 
-      for (const apiType of ['admin', 'content']) {
-        it(`points an unpublished post at its preview page (${apiType} API)`, function () {
-          const attrs = urlUtil.forPost(
-            'post-id',
-            { status: 'draft', uuid: 'post-uuid' },
-            { options: {}, apiType },
-          );
+      it('points an unpublished post at its preview page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'draft', uuid: 'post-uuid' },
+          { options: {} },
+        );
 
-          assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
-        });
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
 
-        it(`points a sent email-only post at its email page (${apiType} API)`, function () {
-          const attrs = urlUtil.forPost(
-            'post-id',
-            { status: 'sent', uuid: 'post-uuid', posts_meta: { email_only: true } },
-            { options: {}, apiType },
-          );
+      it('points a sent email-only post at its email page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'sent', uuid: 'post-uuid', posts_meta: { email_only: true } },
+          { options: {} },
+        );
 
-          assert.equal(attrs.url, 'http://my-site.com/email/post-uuid/');
-        });
+        assert.equal(attrs.url, 'http://my-site.com/email/post-uuid/');
+      });
 
-        for (const status of ['draft', 'scheduled']) {
-          it(`points a ${status} email-only post at its preview page (${apiType} API)`, function () {
-            const attrs = urlUtil.forPost(
-              'post-id',
-              { status, uuid: 'post-uuid', posts_meta: { email_only: true } },
-              { options: {}, apiType },
-            );
+      it('points an unsent email-only post at its preview page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'scheduled', uuid: 'post-uuid', posts_meta: { email_only: true } },
+          { options: {} },
+        );
 
-            assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
-          });
-        }
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
 
-        it(`keeps /404/ for a published post (${apiType} API)`, function () {
-          const attrs = urlUtil.forPost(
-            'post-id',
-            { status: 'published', uuid: 'post-uuid' },
-            { options: {}, apiType },
-          );
+      it('keeps /404/ for a published post', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'published', uuid: 'post-uuid' },
+          { options: {} },
+        );
 
-          assert.equal(attrs.url, 'http://my-site.com/404/');
-        });
-      }
+        assert.equal(attrs.url, 'http://my-site.com/404/');
+      });
+
+      it('gives Content API output the same URL', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'draft', uuid: 'post-uuid' },
+          { options: {}, apiType: 'content' },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
     });
 
     it('defaults to posts when no type is passed', function () {

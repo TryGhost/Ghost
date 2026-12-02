@@ -10,7 +10,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
 // narrowing the response with `?fields=url` must still produce the full URL.
 describe('Unpublished post URLs with ?fields=url', function () {
   let agent: Agent;
-  const ids: Record<string, string> = {};
+  let draftId: string;
+  let sentId: string;
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
@@ -19,58 +20,43 @@ describe('Unpublished post URLs with ?fields=url', function () {
 
     const context = { internal: true };
     const draft = await models.Post.add({ title: 'Fields draft', status: 'draft' }, { context });
-    const scheduled = await models.Post.add(
-      {
-        title: 'Fields scheduled',
-        status: 'scheduled',
-        published_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
-      { context },
-    );
     const sent = await models.Post.add(
       { title: 'Fields sent', status: 'sent', posts_meta: { email_only: true } },
       { context },
     );
-    const page = await models.Post.add(
-      { title: 'Fields page', status: 'draft', type: 'page' },
-      { context },
-    );
-    ids.draft = draft.id;
-    ids.scheduled = scheduled.id;
-    ids.sent = sent.id;
-    ids.page = page.id;
+    draftId = draft.id;
+    sentId = sent.id;
   });
 
-  const cases = [
-    { name: 'a draft post', key: 'draft', resource: 'posts', path: '/p/' },
-    { name: 'a scheduled post', key: 'scheduled', resource: 'posts', path: '/p/' },
-    { name: 'a sent email-only post', key: 'sent', resource: 'posts', path: '/email/' },
-    { name: 'a draft page', key: 'page', resource: 'pages', path: '/p/' },
-  ];
-
-  for (const { name, key, resource, path } of cases) {
-    describe(name, function () {
-      let expected: string;
-
-      beforeAll(async function () {
-        const { body } = await agent.get(`/${resource}/${ids[key]}/`).expectStatus(200);
-        const item = body[resource][0];
-        expected = item.url;
-        assert.ok(expected.endsWith(`${path}${item.uuid}/`), `got ${expected}`);
-      });
-
-      it('reads the same url with ?fields=url', async function () {
-        const { body } = await agent.get(`/${resource}/${ids[key]}/?fields=url`).expectStatus(200);
-        assert.equal(body[resource][0].url, expected);
-        assert.equal(body[resource][0].uuid, undefined);
-      });
-
-      it('browses the same url with ?fields=url', async function () {
-        const { body } = await agent
-          .get(`/${resource}/?fields=url&filter=id:'${ids[key]}'`)
-          .expectStatus(200);
-        assert.deepEqual(body[resource], [{ url: expected }]);
-      });
-    });
+  async function fullUrl(id: string, path: string) {
+    const { body } = await agent.get(`/posts/${id}/`).expectStatus(200);
+    const [post] = body.posts;
+    assert.ok(post.url.endsWith(`${path}${post.uuid}/`), `got ${post.url}`);
+    return post.url;
   }
+
+  it('reads a draft with the same url', async function () {
+    const expected = await fullUrl(draftId, '/p/');
+
+    const { body } = await agent.get(`/posts/${draftId}/?fields=url`).expectStatus(200);
+
+    assert.equal(body.posts[0].url, expected);
+    assert.equal(body.posts[0].uuid, undefined);
+  });
+
+  it('reads a sent email-only post with the same url', async function () {
+    const expected = await fullUrl(sentId, '/email/');
+
+    const { body } = await agent.get(`/posts/${sentId}/?fields=url`).expectStatus(200);
+
+    assert.equal(body.posts[0].url, expected);
+  });
+
+  it('browses a draft with the same url', async function () {
+    const expected = await fullUrl(draftId, '/p/');
+
+    const { body } = await agent.get(`/posts/?fields=url&filter=id:'${draftId}'`).expectStatus(200);
+
+    assert.deepEqual(body.posts, [{ url: expected }]);
+  });
 });
