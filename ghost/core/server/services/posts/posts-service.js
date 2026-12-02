@@ -173,6 +173,10 @@ class PostsService {
     }
   }
 
+  #actionOptions(options) {
+    return { context: options.context, actionContext: { type: options.postType ?? 'post' } };
+  }
+
   #mergeFilters(...filters) {
     return filters
       .filter((filter) => filter)
@@ -188,13 +192,14 @@ class PostsService {
       PostsBulkUnfeaturedEvent,
       PostsBulkUnscheduledEvent,
     } = require('../../../shared/events-ts');
+    const actionOptions = this.#actionOptions(options);
 
     if (data.action === 'unpublish') {
       const updateResult = await this.#updatePosts(
         { status: 'draft' },
         {
           filter: this.#mergeFilters('status:published', options.filter),
-          context: options.context,
+          ...actionOptions,
           actionName: 'unpublished',
         },
       );
@@ -207,7 +212,7 @@ class PostsService {
         { status: 'draft', published_at: null },
         {
           filter: this.#mergeFilters('status:scheduled', options.filter),
-          context: options.context,
+          ...actionOptions,
           actionName: 'unscheduled',
         },
       );
@@ -225,7 +230,7 @@ class PostsService {
     if (data.action === 'feature') {
       const updateResult = await this.#updatePosts(
         { featured: true },
-        { filter: options.filter, context: options.context, actionName: 'featured' },
+        { filter: options.filter, ...actionOptions, actionName: 'featured' },
       );
       DomainEvents.dispatch(PostsBulkFeaturedEvent.create(updateResult.editIds));
 
@@ -234,7 +239,7 @@ class PostsService {
     if (data.action === 'unfeature') {
       const updateResult = await this.#updatePosts(
         { featured: false },
-        { filter: options.filter, context: options.context, actionName: 'unfeatured' },
+        { filter: options.filter, ...actionOptions, actionName: 'unfeatured' },
       );
       DomainEvents.dispatch(PostsBulkUnfeaturedEvent.create(updateResult.editIds));
 
@@ -257,7 +262,7 @@ class PostsService {
       }
       return await this.#updatePosts(
         { visibility: data.meta.visibility, tiers },
-        { filter: options.filter, context: options.context },
+        { filter: options.filter, ...actionOptions },
       );
     }
     if (data.action === 'addTag') {
@@ -291,7 +296,7 @@ class PostsService {
 
       const bulkResult = await this.#bulkAddTags(
         { tags: data.meta.tags },
-        { filter: options.filter, context: options.context },
+        { filter: options.filter, ...actionOptions },
       );
       DomainEvents.dispatch(PostsBulkAddTagsEvent.create(bulkResult.editIds));
 
@@ -498,7 +503,7 @@ class PostsService {
   }
 
   async bulkDestroy(options) {
-    const result = await this.#bulkDestroy(options);
+    const result = await this.#bulkDestroy({ ...options, ...this.#actionOptions(options) });
     const { PostsBulkDestroyedEvent } = require('../../../shared/events-ts');
     DomainEvents.dispatch(PostsBulkDestroyedEvent.create(result.deleteIds));
 
