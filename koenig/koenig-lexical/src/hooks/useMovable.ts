@@ -92,28 +92,26 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
         e.stopPropagation();
     }, []);
 
-    const setTranslate = useCallback((xPos: number, yPos: number) => {
-        ref.current!.style.transform = `translate(${xPos}px, ${yPos}px)`;
-    }, [ref]);
-
     const setPosition = useCallback(({x, y}: Position) => {
+        const elem = ref.current;
+        if (!elem) {
+            return;
+        }
+
         currentX.current = x;
         currentY.current = y;
-
-        const width = ref.current!.offsetWidth;
-        const height = ref.current!.offsetHeight;
 
         // Update spacing
         const spacing: Spacing = {
             top: y,
             left: x,
-            right: window.innerWidth - x - width,
-            bottom: window.innerHeight - y - height
+            right: window.innerWidth - x - elem.offsetWidth,
+            bottom: window.innerHeight - y - elem.offsetHeight
         };
         lastSpacing.current = spacing;
 
-        setTranslate(x, y);
-    }, [setTranslate]);
+        elem.style.transform = `translate(${x}px, ${y}px)`;
+    }, [ref]);
 
     // undefined until the first setPosition call
     const getPosition = useCallback((): Position | undefined => {
@@ -194,13 +192,18 @@ export default function useMovable({adjustOnResize, adjustOnDrag}: UseMovableOpt
         }
 
         if (active.current) {
+            const elem = ref.current;
+            if (!elem) {
+                return;
+            }
+
             let position: Position = {
                 x: eventX - offsetX.current,
                 y: eventY - offsetY.current
             };
 
             if (adjustOnDrag) {
-                position = adjustOnDrag(ref.current!, {...position, lastSpacing: lastSpacing.current});
+                position = adjustOnDrag(elem, {...position, lastSpacing: lastSpacing.current});
             }
 
             setPosition(position);
