@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 import { type ConfigResponseType, configDataType } from '@tryghost/admin-x-framework/api/config';
@@ -690,6 +690,38 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked).toBe(false);
   });
 
+  it('stays outdated and only watches while someone else holds the post, and after they leave', async () => {
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    fakePublishedPost(() => current);
+    alex();
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    await editorScreen.titleInput().fill('Typed on the old copy');
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect.element(notice).toBeVisible();
+    await expect.poll(() => asked(polls.requests).at(-1)).toBe('watch');
+
+    // Alex takes the lease this tab let go, moments after its typing began.
+    state.other = OTHER_USER;
+    let sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    await expect.element(notice).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+    await expect.element(card()).not.toBeInTheDocument();
+
+    state.other = null;
+    sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    await expect.element(notice).toBeVisible();
+    expect(asked(polls.requests.slice(sent))).not.toContain('hold');
+    expect(state.mine).toBe(false);
+    expect(canvasLocked()).toBe(true);
+  });
+
   describe('with unsaved work when the lease is taken', () => {
     /** Edits the title, which takes the lease, then loses it to Alex. */
     async function loseLeaseWithUnsavedTitle(
@@ -942,6 +974,39 @@ describe('Post editor lease', () => {
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect.poll(canvasLocked).toBe(false);
+  });
+
+  it('takes the lease up again once presence answers after a 404, with no config read', async () => {
+    // The poller reads the clock it started with, so the clock is moved from the start.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    fakePublishedPost();
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    await editorScreen.titleInput().fill('Typed before the outage');
+    await expect.poll(() => state.mine).toBe(true);
+
+    state.missing = true;
+    const sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    await editorScreen.titleInput().fill('Typed during the outage');
+    expect(canvasLocked()).toBe(false);
+
+    // Polling is back on the server, and the lease window has passed; Admin's config is untouched.
+    state.missing = false;
+    state.mine = false;
+    const outage = polls.requests.length;
+    vi.setSystemTime(Date.now() + 5 * 60_000 + 1_000);
+    document.dispatchEvent(new KeyboardEvent('keydown'));
+
+    await expect.poll(() => asked(polls.requests.slice(outage))).toContain('hold');
+    await expect.poll(() => state.mine).toBe(true);
+    await expect.poll(canvasLocked).toBe(false);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed during the outage');
   });
 
   it('shows the lock while it reads the latest copy', async () => {
