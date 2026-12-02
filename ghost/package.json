@@ -37,7 +37,8 @@
     "tsconfig.json"
   ],
   "imports": {
-    "#support/*": "@tryghost/support/*"
+    "#support/*": "@tryghost/support/*",
+    "#foundation/*": "@tryghost/foundation/*"
   },
   "publishConfig": {
     "access": "public",
@@ -106,6 +107,7 @@
     "@tryghost/debug": "catalog:",
     "@tryghost/domain-events": "workspace:*",
     "@tryghost/errors": "catalog:",
+    "@tryghost/foundation": "workspace:*",
     "@tryghost/helpers": "catalog:",
     "@tryghost/html-to-plaintext": "1.0.17",
     "@tryghost/i18n": "workspace:*",

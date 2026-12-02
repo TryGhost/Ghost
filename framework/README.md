@@ -5,8 +5,8 @@ code. It is its own architectural area with its own rules.
 
 - [`support/`](support/README.md) is code Ghost imports and uses directly.
   It holds no configured application instances or site-specific state.
-- [`foundation/`](foundation/README.md) is the home for mechanisms that
-  construct runtime dependencies for injection.
+- [`foundation/`](foundation/README.md) holds mechanisms that construct
+  runtime dependencies for injection, such as the logger.
 
 Framework code must not import from `ghost/`, `clients/` or Ghost's `#` import
 aliases. Support must not depend on Foundation; Foundation may use Support.
@@ -37,13 +37,16 @@ Framework packages differ from `packages/` in these ways:
   `source`, `types` and `default` conditions in that order. A package has no
   `"."` export, so it has no `main` or `types` field either. It has no `./*`
   wildcard and no default exports; categories use named exports.
-- **Ghost consumes Support only through `#support/*`.** `ghost/package.json`
-  maps `#support/*` to `@tryghost/support/*`. Ghost code imports a category
-  through that alias, and never imports `@tryghost/support` by name:
+- **Ghost consumes framework packages only through `#support/*` and
+  `#foundation/*`.** `ghost/package.json` maps `#support/*` to
+  `@tryghost/support/*` and `#foundation/*` to `@tryghost/foundation/*`. Ghost
+  code imports a category through those aliases, and never imports
+  `@tryghost/support` or `@tryghost/foundation` by name:
 
   ```js
   import { promisePool, validateMaxConcurrency } from '#support/async';
   const { promisePool } = require('#support/async');
+  const { provideLogger } = require('#foundation/logging');
   ```
 
 - **No golden-path metadata.** Framework packages do not declare
@@ -66,5 +69,5 @@ pnpm lint
 ```
 
 When exports or runtime files change, also verify Ghost's consumers through
-`#support/*` in source mode and as compiled code, and check the `pnpm archive`
+`#support/*` and `#foundation/*` in source mode and as compiled code, and check the `pnpm archive`
 release, as the [golden path](../packages/README.md#verification) describes.

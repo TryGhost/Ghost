@@ -28,6 +28,7 @@
     "../packages/limit-service/src",
     "../packages/metafield-csv/src",
     "../contracts/metafield-types/src",
+    "../framework/foundation/src",
     "../framework/support/src",
     "../packages/nql-string/src",
     "../packages/parse-email-address/src"

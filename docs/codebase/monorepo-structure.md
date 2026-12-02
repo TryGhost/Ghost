@@ -95,8 +95,9 @@ points. See [`contracts/README.md`](../../contracts/README.md).
 depend on Ghost application code, with its own package rules.
 [`framework/support/`](../../framework/support/README.md) is code Ghost
 imports and uses directly through its `#support/*` import alias.
-[`framework/foundation/`](../../framework/foundation/README.md) is reserved for
-mechanisms that construct runtime dependencies for injection.
+[`framework/foundation/`](../../framework/foundation/README.md) holds mechanisms
+that construct runtime dependencies for injection, such as the logger; Ghost's
+boot composes them through its `#foundation/*` import alias.
 
 Read [`packages/README.md`](../../packages/README.md) before adding or
 modernizing an internal package. New internal packages start from

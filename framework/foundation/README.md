@@ -1,7 +1,11 @@
-# Foundation
+# @tryghost/foundation
 
-Foundation is the home for framework mechanisms that construct runtime
-dependencies for injection. It has no package or code yet.
+Foundation holds framework mechanisms that construct runtime dependencies for
+injection. It does not depend on Ghost application code.
+
+This is a framework workspace package. See the
+[framework package rules](../README.md#package-rules) for its standing
+architecture and maintenance rules.
 
 ## The rule
 
@@ -22,3 +26,49 @@ dependencies for injection. It has no package or code yet.
 
 Existing Ghost services and boot remain the supported path for product code.
 Add a mechanism here only when a concrete consumer needs it, not in advance.
+
+## Use
+
+Ghost's application composition imports Foundation by category through its
+`#foundation/*` subpath import, using named exports:
+
+```js
+const { provideLogger } = require('#foundation/logging');
+```
+
+`#foundation/*` is the only supported way for Ghost code to use Foundation; do
+not import `@tryghost/foundation` by name. `ghost/package.json` maps the alias
+to this package.
+
+| Category  | Exports                                                           |
+| --------- | ----------------------------------------------------------------- |
+| `logging` | `provideLogger()`, `getLogger()`; types `Logger`, `LoggerOptions` |
+
+### Logging
+
+Built on the side-effect-free `@tryghost/logging/factory` entry point.
+
+- `provideLogger(options)` returns this thread's logger. If none exists yet, it
+  builds one from `options` and registers it as the instance
+  `require('@tryghost/logging')` returns, so code that still loads the logger
+  directly shares it. If an earlier `require('@tryghost/logging')` already
+  built the thread's logger, it adopts that logger unchanged and ignores
+  `options`, rather than open a second writer on the same log files.
+- Each thread has its own logger. Off the main thread, `provideLogger` uses the
+  `parent` transport, as the legacy entry point does.
+- `getLogger()` returns the provided logger for composition code to inject. It
+  builds nothing and throws if no logger has been provided.
+
+Ghost provides the logger in step 0 of `ghost/core/boot.js`, with the options
+from `ghost/loggingrc.js`. The export requests service root injects
+`getLogger()` into its service.
+
+## Develop
+
+This is a workspace package in the Ghost monorepo. From the package directory:
+
+```bash
+pnpm build   # compile to build/ with tsc (ESM)
+pnpm test    # type-check + unit tests
+pnpm lint    # lint source and tests
+```

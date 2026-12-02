@@ -689,9 +689,11 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     config = require('./shared/config');
     debug('End: Load config');
 
-    // Logging is also used absolutely everywhere
+    // Logging is also used absolutely everywhere. Provide the logger before
+    // anything loads @tryghost/logging, which then returns this same instance.
     debug('Begin: Load logging');
-    logging = require('@tryghost/logging');
+    const { provideLogger } = require('#foundation/logging');
+    logging = provideLogger(require('../loggingrc'));
     metrics = require('@tryghost/metrics');
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
