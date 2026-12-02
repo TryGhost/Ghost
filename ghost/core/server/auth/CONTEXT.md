@@ -240,31 +240,6 @@ It can narrow or widen what is granted, and runs only once the scopes allow
 the permission key. None exists yet.
 _Avoid_: row-level security, guard
 
-**Read rule**:
-The response of one resource type, written as groups of fields, each with its
-type. Every reader, staff included, reads only the fields of the groups it
-passes, so any field not in a group reaches no one. It depends on the reader
-and the resource type, never on the resource.
-_Avoid_: field permissions, serializer whitelist
-
-**Read group**:
-Fields of a read rule that share an audience, and the gate that says who reads
-them: whether the Content API returns them, and on the Admin API either anyone
-who reached the resource or only a reader whose scopes hold a named key.
-_Avoid_: field set, visibility level
-
-**Reader**:
-Who a response is for: the surface it is served on, and on the Admin API the
-scopes of its principal.
-_Avoid_: viewer, audience
-
-**Projection**:
-The step in the API's output stage that follows the resource type maps from
-the response's root and removes, from each resource it finds, every field its
-reader may not read. A resource under a key missing from the maps is not
-filtered.
-_Avoid_: cleaning, sanitising
-
 **Permissible hook**:
 The older place a model makes that final decision. Each one is due to become a
 row rule.

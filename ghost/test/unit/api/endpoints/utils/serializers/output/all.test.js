@@ -108,7 +108,7 @@ describe('Unit: endpoints/utils/serializers/output/all', function () {
       assertExists(response.post.title);
     });
 
-    it('removes the fields the reader may not read', function () {
+    it('removes the user fields missing from the response schema of the reader', function () {
       const user = () => ({ id: 'user-1', email: 'joe@example.com', visibility: 'public' });
       const admin = { users: [user()] };
       const content = { posts: [{ title: 'xxx', authors: [user()] }] };

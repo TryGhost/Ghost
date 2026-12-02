@@ -1,9 +1,11 @@
-import { readSchema } from '../../../core/server/auth/policy/read-rules';
+import { responseSchema } from '../../../core/server/api/endpoints/utils/serializers/output/schemas';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const configUtils = require('../../utils/config-utils');
 
-const publicUser = readSchema({ surface: 'content' }, 'user');
+// Users in the response schema are strict objects, so parsing a response fails on any user field
+// missing from the schema
+const contentResponse = responseSchema({ api: 'content' });
 
 describe('User fields in Content API responses', function () {
   let agent: { get(path: string): any; authenticate(): Promise<void> };
@@ -23,23 +25,19 @@ describe('User fields in Content API responses', function () {
   });
 
   for (const query of ['', '?include=count.posts']) {
-    it(`returns authors in the public shape of the read rule${query && ` with ${query}`}`, async function () {
+    it(`returns authors in the Content API response schema${query && ` with ${query}`}`, async function () {
       const { body } = await agent.get(`authors/${query}`).expectStatus(200);
 
       expect(body.authors.length).toBeGreaterThan(0);
-      for (const author of body.authors) {
-        publicUser.parse(author);
-      }
+      contentResponse.parse(body);
     });
   }
 
-  it('returns post authors in the public shape of the read rule', async function () {
+  it('returns post authors in the Content API response schema', async function () {
     const { body } = await agent.get('posts/?include=authors&limit=3').expectStatus(200);
 
-    for (const post of body.posts) {
-      for (const author of [...post.authors, post.primary_author]) {
-        publicUser.parse(author);
-      }
-    }
+    expect(body.posts[0].authors.length).toBeGreaterThan(0);
+    expect(body.posts[0].primary_author).toBeTruthy();
+    contentResponse.parse(body);
   });
 });
