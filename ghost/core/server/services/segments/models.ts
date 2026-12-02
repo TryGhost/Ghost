@@ -2,8 +2,9 @@ import { z } from 'zod';
 import type { ActionVerb } from '../../lib/action-log/kinds';
 import { DbDate } from '../../lib/db-types/date';
 import { maxBytes } from '../../lib/db-types/text';
-import { parseFilter } from '../../lib/filters';
+import { type ParsedFilter, parseFilter } from '../../lib/filters';
 import { slugSchema } from '../../lib/slug';
+import { FilterNamesSegmentError, FilterUnparseableError } from './errors';
 
 /** What identifies a segment in the API. Callers treat it as opaque. */
 export const SegmentId = z.string().brand('SegmentId');
@@ -72,8 +73,7 @@ export const MAX_FILTER_BYTES = 65535;
 /**
  * The NQL filter that selects a segment's members, as a request gives it and an import reads it:
  * text that isn't empty and fits the column. It isn't checked against the members' fields, so
- * any filter Admin can save is accepted. A filter a segment is saved with also has to satisfy
- * `isParseableFilter`.
+ * any filter Admin can save is accepted.
  */
 export const SegmentFilter = z
   .string({ error: 'Filter must be a string' })
@@ -84,20 +84,67 @@ export const SegmentFilter = z
   .brand('SegmentFilter');
 export type SegmentFilter = z.infer<typeof SegmentFilter>;
 
-/**
- * Whether the filter parser that reads every members filter can read `filter`: whether it is
- * valid NQL. Only its syntax is checked, so a key that is no member field passes. A filter is
- * checked when a segment is saved with it, not when a stored segment is read: a stored filter
- * that fails, such as one saved before the check or one the migration moved from the saved views
- * setting, keeps loading, and fails only when a members query uses it.
- */
-export function isParseableFilter(filter: SegmentFilter): boolean {
+// Only plain objects and arrays are walked. A RegExp or a Date is a value and stays as it is.
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  );
+}
+
+/** Calls `visit` with the value of every `segment` statement in a parsed filter. */
+export function eachSegmentStatement(node: unknown, visit: (value: unknown) => void): void {
+  if (Array.isArray(node)) {
+    node.forEach((child) => eachSegmentStatement(child, visit));
+    return;
+  }
+  if (!isPlainObject(node)) {
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (key === SEGMENT_KEY) {
+      visit(value);
+    } else {
+      eachSegmentStatement(value, visit);
+    }
+  }
+}
+
+/** Whether a parsed filter names a segment anywhere. */
+export function namesSegment(filter: ParsedFilter): boolean {
+  let found = false;
+  eachSegmentStatement(filter, () => {
+    found = true;
+  });
+  return found;
+}
+
+/** Whether `filter` is filter text that names a segment. Text that doesn't parse names none. */
+export function filterNamesSegment(filter: string): boolean {
   try {
-    parseFilter(filter);
-    return true;
+    return namesSegment(parseFilter(filter));
   } catch {
     return false;
   }
+}
+
+const ValidSegmentFilter = z.custom<ParsedFilter>().brand('ValidSegmentFilter');
+export type ValidSegmentFilter = z.infer<typeof ValidSegmentFilter>;
+
+export function segmentFilter(text: string): ValidSegmentFilter {
+  let parsed: ParsedFilter;
+  try {
+    parsed = parseFilter(text);
+  } catch {
+    throw new FilterUnparseableError();
+  }
+  // A segment's filter can't name a segment, so a filter is expanded once and never recurses
+  if (namesSegment(parsed)) {
+    throw new FilterNamesSegmentError();
+  }
+  return ValidSegmentFilter.parse(parsed);
 }
 
 /** A named filter over members. */

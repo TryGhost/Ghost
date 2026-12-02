@@ -1,8 +1,16 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { type ParsedFilter, parseFilter } from '../../lib/filters';
-import { SegmentFilterInvalidError } from './errors';
-import { SEGMENT_KEY, type Segment, SegmentSlug } from './models';
+import type { ParsedFilter } from '../../lib/filters';
+import { FilterNamesSegmentError, SegmentError, SegmentFilterInvalidError } from './errors';
+import {
+  eachSegmentStatement,
+  isPlainObject,
+  SEGMENT_KEY,
+  type Segment,
+  segmentFilter,
+  SegmentSlug,
+  type ValidSegmentFilter,
+} from './models';
 
 // A members filter names a segment with the `segment` key, whose value is the segment's slug, as
 // in `segment:all-paid` or `segment:[all-paid,engaged]`, and leaves one out with
@@ -18,52 +26,6 @@ import { SEGMENT_KEY, type Segment, SegmentSlug } from './models';
 export type SegmentSource = (slugs: readonly SegmentSlug[]) => Promise<readonly Segment[]>;
 
 type ParsedNode = Record<string, unknown>;
-
-// Only plain objects and arrays are walked. A RegExp or a Date is a value and stays as it is.
-function isPlainObject(value: unknown): value is ParsedNode {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
-  );
-}
-
-/** Calls `visit` with the value of every `segment` statement in a parsed filter. */
-function eachSegmentStatement(node: unknown, visit: (value: unknown) => void): void {
-  if (Array.isArray(node)) {
-    node.forEach((child) => eachSegmentStatement(child, visit));
-    return;
-  }
-  if (!isPlainObject(node)) {
-    return;
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === SEGMENT_KEY) {
-      visit(value);
-    } else {
-      eachSegmentStatement(value, visit);
-    }
-  }
-}
-
-/** Whether a parsed filter names a segment anywhere. */
-export function namesSegment(filter: ParsedFilter): boolean {
-  let found = false;
-  eachSegmentStatement(filter, () => {
-    found = true;
-  });
-  return found;
-}
-
-/** Whether `filter` is filter text that names a segment. Text that doesn't parse names none. */
-export function filterNamesSegment(filter: string): boolean {
-  try {
-    return namesSegment(parseFilter(filter));
-  } catch {
-    return false;
-  }
-}
 
 const SegmentSlugs = z.array(z.string()).min(1);
 
@@ -119,28 +81,28 @@ function statementOf(value: unknown) {
  * A segment's own filter, parsed. Fails with a SegmentFilterInvalidError for a filter that isn't
  * valid or names a segment, which every members query that uses the segment checks.
  */
-export function definitionOf(segment: Segment): ParsedFilter {
-  let parsed: ParsedFilter;
+export function definitionOf(segment: Segment): ValidSegmentFilter {
   try {
-    parsed = parseFilter(segment.filter);
-  } catch {
-    throw new SegmentFilterInvalidError({
-      context: `Segment ${segment.slug} has an invalid filter.`,
-    });
+    return segmentFilter(segment.filter);
+  } catch (err) {
+    if (err instanceof FilterNamesSegmentError) {
+      throw new SegmentFilterInvalidError({
+        context: `Segment ${segment.slug} has a filter that names another segment.`,
+      });
+    }
+    if (err instanceof SegmentError) {
+      throw new SegmentFilterInvalidError({
+        context: `Segment ${segment.slug} has an invalid filter.`,
+      });
+    }
+    throw err;
   }
-  // A segment's filter can't name a segment, so a filter is expanded once and never recurses
-  if (namesSegment(parsed)) {
-    throw new SegmentFilterInvalidError({
-      context: `Segment ${segment.slug} has a filter that names another segment.`,
-    });
-  }
-  return parsed;
 }
 
 /** Replaces each `segment` statement in `node`, and in the filters it holds, with its segments' filters. */
 function expandObject(
   node: ParsedFilter,
-  definitions: ReadonlyMap<string, ParsedFilter>,
+  definitions: ReadonlyMap<string, ValidSegmentFilter>,
 ): ParsedFilter {
   const conditions: ParsedFilter[] = [];
   const rest: ParsedNode = {};
@@ -161,7 +123,7 @@ function expandObject(
 }
 
 /** Replaces each `segment` statement in `node`, a filter, a list of filters or a value. */
-function expandNode(node: unknown, definitions: ReadonlyMap<string, ParsedFilter>): unknown {
+function expandNode(node: unknown, definitions: ReadonlyMap<string, ValidSegmentFilter>): unknown {
   if (Array.isArray(node)) {
     return node.map((child) => expandNode(child, definitions));
   }
@@ -174,7 +136,7 @@ function expandNode(node: unknown, definitions: ReadonlyMap<string, ParsedFilter
 /** The filter that selects the members a `segment` statement names, or leaves out. */
 function expandStatement(
   value: unknown,
-  definitions: ReadonlyMap<string, ParsedFilter>,
+  definitions: ReadonlyMap<string, ValidSegmentFilter>,
 ): ParsedFilter {
   const { slugs, match } = statementOf(value);
   const filters = slugs.map((slug) => {

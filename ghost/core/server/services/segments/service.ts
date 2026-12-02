@@ -10,10 +10,8 @@ import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
-import { definitionOf, filterNamesSegment } from './expansion';
+import { definitionOf } from './expansion';
 import {
-  FilterNamesSegmentError,
-  FilterUnparseableError,
   NameTakenError,
   NoFreeSlugError,
   OrderOutOfDateError,
@@ -23,11 +21,11 @@ import {
   SlugUnusableError,
 } from './errors';
 import {
-  isParseableFilter,
   readsBackInFilter,
   Segment,
   SEGMENT_HISTORY_EVENTS,
   type SegmentFilter,
+  segmentFilter,
   SegmentHistoryEntry,
   SegmentId,
   type SegmentInclusion,
@@ -292,14 +290,7 @@ export class SegmentsService {
   add(context: RequestContext, input: NewSegment, executor: Knex = this.knex): Promise<Segment> {
     return this.tracking.change('add', () =>
       ensureTransaction(executor, async (trx) => {
-        if (!isParseableFilter(input.filter)) {
-          throw new FilterUnparseableError();
-        }
-        // Expansion replaces a segment with its filter once, without recursing, so a segment's
-        // filter can't name another segment
-        if (filterNamesSegment(input.filter)) {
-          throw new FilterNamesSegmentError();
-        }
+        segmentFilter(input.filter);
         if (input.slug !== undefined && !readsBackInFilter(input.slug)) {
           throw new SlugUnusableError();
         }
@@ -342,12 +333,7 @@ export class SegmentsService {
       ensureTransaction(executor, async (trx) => {
         const previous = (await this.lock(id, trx)) ?? notFound();
         if (input.filter !== undefined && input.filter !== previous.filter) {
-          if (!isParseableFilter(input.filter)) {
-            throw new FilterUnparseableError();
-          }
-          if (filterNamesSegment(input.filter)) {
-            throw new FilterNamesSegmentError();
-          }
+          segmentFilter(input.filter);
         }
         if (input.slug !== undefined && input.slug !== previous.slug) {
           throw new SlugChangedError();

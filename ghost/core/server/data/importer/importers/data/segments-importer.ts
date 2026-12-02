@@ -1,14 +1,19 @@
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import segments from '../../../../services/segments';
-import { filterNamesSegment } from '../../../../services/segments/expansion';
-import { NameTakenError, SlugRejectedError } from '../../../../services/segments/errors';
 import {
-  isParseableFilter,
+  FilterNamesSegmentError,
+  FilterUnparseableError,
+  NameTakenError,
+  SegmentError,
+  SlugRejectedError,
+} from '../../../../services/segments/errors';
+import {
   MAX_NAME_LENGTH,
   normalizeName,
   type Segment,
   SegmentFilter,
+  segmentFilter,
   SegmentName,
   SegmentSlug,
 } from '../../../../services/segments/models';
@@ -73,6 +78,18 @@ function exportedSegments(allDataFromFile: unknown): ExportedSegment[] {
 function numbered(name: string, number: number): string {
   const suffix = number === 1 ? '' : ` (${number})`;
   return [...name.trim()].slice(0, MAX_NAME_LENGTH - suffix.length).join('') + suffix;
+}
+
+function filterRejection(filter: SegmentFilter): SegmentError | undefined {
+  try {
+    segmentFilter(filter);
+    return undefined;
+  } catch (err) {
+    if (err instanceof SegmentError) {
+      return err;
+    }
+    throw err;
+  }
 }
 
 interface ImportProblem {
@@ -162,15 +179,16 @@ export class SegmentsImporter {
     const wanted: { segment: ExportedSegment; filter: SegmentFilter; number?: number }[] = [];
     for (const segment of this.toImport) {
       const filter = SegmentFilter.safeParse(segment.filter);
+      const rejection = filter.success ? filterRejection(filter.data) : undefined;
       if (!filter.success || !SegmentName.safeParse(numbered(segment.name, 1)).success) {
         this.skipped(segment, 'Segment was not imported because its name or filter is invalid.');
-      } else if (filterNamesSegment(filter.data)) {
+      } else if (rejection instanceof FilterNamesSegmentError) {
         // A segment's filter can't name another segment, and the segment ids in an import don't
         // match the site's segments anyway
         this.skipped(segment, 'Segment was not imported because its filter names another segment.');
       } else if (isHeld(segment.name, filter.data)) {
         this.skipped(segment, 'Segment was not imported because the site already has it.');
-      } else if (!isParseableFilter(filter.data)) {
+      } else if (rejection instanceof FilterUnparseableError) {
         // After `isHeld`, as a stored segment can have a filter that isn't valid NQL. Before
         // names are numbered, as the service would reject it, so a segment that is left out
         // takes no name from one that is added.
