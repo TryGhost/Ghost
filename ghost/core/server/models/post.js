@@ -873,7 +873,7 @@ Post = ghostBookshelf.Model.extend(
         ops.push(async () => {
           const newsletter = await Newsletter.findOne(
             { slug: options.newsletter },
-            { transacting: options.transacting, filter: 'status:active' },
+            { transacting: options.transacting, filter: f.eq('status', 'active') },
           );
           if (!newsletter) {
             throw new BadRequestError({
@@ -1006,7 +1006,7 @@ Post = ghostBookshelf.Model.extend(
           const revisionModels = await ghostBookshelf.model('PostRevision').findAll(
             Object.assign(
               {
-                filter: `post_id:'${model.id}'`,
+                filter: f.eq('post_id', model.id),
                 columns: [
                   'id',
                   'lexical',

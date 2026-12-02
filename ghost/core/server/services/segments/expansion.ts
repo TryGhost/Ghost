@@ -1,13 +1,13 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { ParsedFilter } from '../../lib/filters';
-import { FilterNamesSegmentError, SegmentError, SegmentFilterInvalidError } from './errors';
 import {
+  decodeOrReject,
   eachSegmentStatement,
   isPlainObject,
+  Segment,
   SEGMENT_KEY,
-  type Segment,
-  segmentFilter,
+  type SegmentData,
   SegmentSlug,
   type ValidSegmentFilter,
 } from './models';
@@ -23,7 +23,7 @@ import {
  * Reads the segments with any of `slugs`, from the segments table or from a copy of them, such as
  * the one an email will keep of the segments it was sent to.
  */
-export type SegmentSource = (slugs: readonly SegmentSlug[]) => Promise<readonly Segment[]>;
+export type SegmentSource = (slugs: readonly SegmentSlug[]) => Promise<readonly SegmentData[]>;
 
 type ParsedNode = Record<string, unknown>;
 
@@ -77,28 +77,6 @@ function statementOf(value: unknown) {
   return { ...parsed.data, slugs: parsed.data.slugs.map((slug) => slug.toLowerCase()) };
 }
 
-/**
- * A segment's own filter, parsed. Fails with a SegmentFilterInvalidError for a filter that isn't
- * valid or names a segment, which every members query that uses the segment checks.
- */
-export function definitionOf(segment: Segment): ValidSegmentFilter {
-  try {
-    return segmentFilter(segment.filter);
-  } catch (err) {
-    if (err instanceof FilterNamesSegmentError) {
-      throw new SegmentFilterInvalidError({
-        context: `Segment ${segment.slug} has a filter that names another segment.`,
-      });
-    }
-    if (err instanceof SegmentError) {
-      throw new SegmentFilterInvalidError({
-        context: `Segment ${segment.slug} has an invalid filter.`,
-      });
-    }
-    throw err;
-  }
-}
-
 /** Replaces each `segment` statement in `node`, and in the filters it holds, with its segments' filters. */
 function expandObject(
   node: ParsedFilter,
@@ -147,7 +125,7 @@ function expandStatement(
       });
     }
     // A copy for each place that names a segment, so changing one copy can't change another
-    return structuredClone(definition);
+    return structuredClone(definition.parsed);
   });
   if (match === 'none') {
     return { $nor: filters };
@@ -163,8 +141,7 @@ function expandStatement(
  * statement replaced by the segment's own filter. Throws a ValidationError when a text value is no
  * stored segment's slug, as a segment's id in quotes isn't, so a filter never runs without a
  * segment it names. Throws a BadRequestError for a value that isn't text, such as an unquoted
- * value the filter parser reads as a number, or an operator `segment` doesn't support, and a
- * SegmentFilterInvalidError for a segment whose own filter is invalid or names another segment.
+ * value the filter parser reads as a number, or an operator `segment` doesn't support.
  */
 export async function expandSegments(
   filter: ParsedFilter,
@@ -190,7 +167,7 @@ export async function expandSegments(
   const definitions = new Map(
     slugs
       .flatMap((slug) => found.get(slug) ?? [])
-      .map((segment) => [segment.slug, definitionOf(segment)]),
+      .map((segment) => [segment.slug, decodeOrReject(Segment, segment, segment).filter]),
   );
   return expandObject(filter, definitions);
 }

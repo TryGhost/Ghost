@@ -1,3 +1,5 @@
+import { type Condition, builder as f } from './filters';
+
 type PostLike = {
   id: string;
   lexical: string;
@@ -49,7 +51,7 @@ type AuthorRemovalOptions = {
 };
 
 type RevisionAuthorModel = {
-  findAll(options: AuthorRemovalOptions & { filter: string; columns: string[] }): Promise<{
+  findAll(options: AuthorRemovalOptions & { filter: Condition; columns: string[] }): Promise<{
     toJSON(): Array<{ id: string }>;
   }>;
   bulkEdit(
@@ -69,7 +71,7 @@ export async function removeAuthorFromRevisions(
   options: AuthorRemovalOptions,
 ): Promise<void> {
   const revisions = await model.findAll({
-    filter: `author_id:'${authorId}'`,
+    filter: f.on('post_revisions').eq('author_id', authorId),
     columns: ['id'],
     transacting: options.transacting,
   });

@@ -1,8 +1,9 @@
-import { expandFilters, mergeFilters } from '@tryghost/mongo-utils';
+import errors from '@tryghost/errors';
+import { expandFilters, getUsedKeys, mergeFilters } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
-import { type ParsedFilter, parseFilter } from './parse';
+import { type ParsedFilter, parseFilter, unreadableFilter } from './parse';
 
 export interface FilterContext {
   readonly transacting?: Knex.Transaction;
@@ -21,6 +22,32 @@ export const callerTransform: Transform = (filter, context) =>
 export function alias(renames: Readonly<Record<string, string>>): Transform {
   const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));
   return (filter) => expandFilters(filter, expansions);
+}
+
+function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): ParsedFilter {
+  const rejected = getUsedKeys(filter).find(rejects);
+  if (rejected !== undefined) {
+    throw unreadableFilter(
+      new errors.BadRequestError({ context: `Filtering by ${rejected} is not allowed.` }),
+    );
+  }
+  return filter;
+}
+
+export function only(keys: Iterable<string>): Transform {
+  const allowed = new Set(keys);
+  return (filter) => rejectKeys(filter, (key) => !allowed.has(key));
+}
+
+export function never(keys: Iterable<string>): Transform {
+  const forbidden = new Set([...keys].map((key) => key.toLowerCase()));
+  return (filter) =>
+    rejectKeys(filter, (key) =>
+      key
+        .toLowerCase()
+        .split('.')
+        .some((segment) => forbidden.has(segment)),
+    );
 }
 
 /** A filter key that stands for another key together with a condition. */

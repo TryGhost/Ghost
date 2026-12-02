@@ -17,6 +17,7 @@ const validator = require('@tryghost/validator');
 const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { afterCommit } = require('../../../../lib/after-commit');
+const { builder: f } = require('../../../../lib/filters');
 const {
   LabelAddedToMembersEvent,
 } = require('../../../../../shared/events/label-added-to-members-event');
@@ -769,7 +770,11 @@ module.exports = class MemberRepository {
   async getSubscribeOnSignupNewsletters(browseOptions) {
     // By default subscribe to all active auto opt-in newsletters with members visibility
     //TODO: Will mostly need to be updated later for paid-only newsletters
-    browseOptions.filter = 'status:active+subscribe_on_signup:true+visibility:members';
+    browseOptions.filter = f.and(
+      f.eq('status', 'active'),
+      f.eq('subscribe_on_signup', true),
+      f.eq('visibility', 'members'),
+    );
     const newsletters = await this._newslettersService.getAll(browseOptions);
     return newsletters || [];
   }
@@ -1316,9 +1321,8 @@ module.exports = class MemberRepository {
     if (data.action === 'unsubscribe') {
       const hasNewsletterSelected = Object.hasOwn(data, 'newsletter') && data.newsletter !== null;
       if (hasNewsletterSelected) {
-        const membersArr = memberIds.map((i) => `'${i}'`).join(',');
         const subscriptions = await this._MemberNewsletter.resolveFilter({
-          filter: `newsletter_id:'${data.newsletter}'+member_id:[${membersArr}]`,
+          filter: f.and(f.eq('newsletter_id', data.newsletter), f.in('member_id', memberIds)),
           transacting,
         });
         const unsubscribeRows = await subscriptions.query();

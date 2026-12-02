@@ -7,7 +7,7 @@ const { LinkRedirect } = require('./link-redirect');
  * @prop {(url: URL) => Promise<LinkRedirect|undefined>} getByURL
  * @prop {(automationActionRevisionId: string, url: URL) => Promise<LinkRedirect|undefined>} getByAutomationActionRevisionAndURL
  * @prop {({filter: string}) => Promise<LinkRedirect[]>} getAll
- * @prop {({filter: string}) => Promise<String[]>} getFilteredIds
+ * @prop {({filter: import('../../lib/filters').Condition}) => Promise<String[]>} getFilteredIds
  * @prop {(linkRedirect: LinkRedirect) => Promise<void>} save
  */
 

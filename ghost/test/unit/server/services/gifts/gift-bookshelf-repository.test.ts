@@ -929,7 +929,10 @@ describe('GiftBookshelfRepository', function () {
 
       sinon.assert.calledOnce(GiftModel.findAll);
       const callArg = GiftModel.findAll.firstCall.args[0];
-      assert.equal(callArg.filter, `redeemer_member_id:['member_1','member_2']+status:redeemed`);
+      assert.deepEqual(
+        callArg.filter.node,
+        parseFilter(`redeemer_member_id:['member_1','member_2']+status:redeemed`),
+      );
     });
 
     it('keys returned gifts by their redeemer_member_id', async function () {

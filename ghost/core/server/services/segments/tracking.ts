@@ -1,25 +1,11 @@
+import errors from '@tryghost/errors';
 import type { Tracer } from '../../lib/tracing/tracer';
 import { SegmentError, SegmentNotFoundError } from './errors';
+import { FILTER_NAMES_SEGMENT, FILTER_UNPARSEABLE } from './models';
 
 // The span names and attribute names for segments, which dashboards query. The service reports
 // what happened, and this module decides how it is recorded.
 
-/**
- * Why a change to a segment was rejected:
- *
- * - `not_found`: no segment has the id in the request.
- * - `name_taken`: another segment already has the name, or a name the database counts as the
- *   same.
- * - `filter_unparseable`: the filter the segment would be saved with isn't valid NQL.
- * - `slug_changed`: the request has a slug that isn't the segment's own.
- * - `slug_taken`: another segment has the slug the new segment was given.
- * - `slug_unusable`: a filter can't name a segment by the slug the new segment was given.
- * - `no_free_slug`: every slug minted from the new segment's name is taken.
- * - `filter_names_segment`: the filter the segment would be saved with names a segment.
- * - `order_out_of_date`: a new order doesn't name every segment exactly once.
- *
- * Any other error is a failure.
- */
 export type SegmentRejection =
   | 'not_found'
   | 'name_taken'
@@ -29,7 +15,12 @@ export type SegmentRejection =
   | 'slug_unusable'
   | 'no_free_slug'
   | 'filter_names_segment'
-  | 'order_out_of_date';
+  | 'order_out_of_date'
+  | 'invalid';
+
+const RULE_REJECTIONS = new Map<string | null, SegmentRejection>(
+  [FILTER_UNPARSEABLE, FILTER_NAMES_SEGMENT].map(({ code, reason }) => [code, reason]),
+);
 
 /** What a command that changes a segment reports. */
 export interface SegmentChangeAttempt {
@@ -69,6 +60,8 @@ export function segmentsTracking({ tracer }: { tracer: Tracer }) {
         } catch (err) {
           if (err instanceof SegmentError || err instanceof SegmentNotFoundError) {
             span.setAttribute('rejection', err.reason);
+          } else if (err instanceof errors.ValidationError) {
+            span.setAttribute('rejection', RULE_REJECTIONS.get(err.code) ?? 'invalid');
           }
           throw err;
         }

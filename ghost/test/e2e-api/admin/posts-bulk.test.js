@@ -51,7 +51,7 @@ describe('Posts Bulk API', function () {
         filter: 'featured:true+status:[published,draft,scheduled,sent]',
       });
 
-      await agent
+      const { body } = await agent
         .put('/posts/bulk/?filter=' + encodeURIComponent('authors.password:abcd'))
         .body({
           bulk: {
@@ -60,6 +60,7 @@ describe('Posts Bulk API', function () {
         })
         .expectStatus(400);
 
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
       const featuredAfter = await models.Post.findAll({
         filter: 'featured:true+status:[published,draft,scheduled,sent]',
       });

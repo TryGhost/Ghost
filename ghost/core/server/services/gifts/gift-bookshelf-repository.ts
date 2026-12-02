@@ -221,9 +221,8 @@ export class GiftBookshelfRepository implements GiftRepository {
       return map;
     }
 
-    const idList = memberIds.map((id) => `'${id}'`).join(',');
     const collection = await this.model.findAll({
-      filter: `redeemer_member_id:[${idList}]+status:redeemed`,
+      filter: gifts.and(gifts.in('redeemer_member_id', memberIds), gifts.eq('status', 'redeemed')),
       ...options,
     });
 
