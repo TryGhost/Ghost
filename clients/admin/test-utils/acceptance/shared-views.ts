@@ -48,10 +48,26 @@ function slugFor(name: string, others: Segment[]): string {
   return slug;
 }
 
+/** A segment as the API returns one, for a spec's fixture: its slug is minted from its name. */
+export function segmentFixture(
+  fields: Pick<Segment, 'id' | 'name' | 'filter'> & Partial<Segment>,
+): Segment {
+  const at = '2026-01-01T00:00:00.000Z';
+  return { slug: slugFor(fields.name, []), created_at: at, updated_at: at, ...fields };
+}
+
 /** A new segment under `slug`, with an id no other segment of the test has, as Ghost gives each. */
 function newSegment(name: string, filter: string, slug: string): Segment {
   segmentsAdded += 1;
-  return { id: segmentsAdded.toString(16).padStart(24, '0'), name, slug, filter };
+  const now = new Date().toISOString();
+  return {
+    id: segmentsAdded.toString(16).padStart(24, '0'),
+    name,
+    slug,
+    filter,
+    created_at: now,
+    updated_at: now,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

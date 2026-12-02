@@ -31,7 +31,7 @@ function useExport() {
   const { filters } = useMembersScreen();
   return useCallback(async () => {
     try {
-      await exportMembers(filters.nql, filters.search);
+      await exportMembers(filters.listFilter, filters.search);
     } catch (e) {
       toast.error('Export failed', {
         description:
@@ -39,7 +39,7 @@ function useExport() {
       });
       throw e;
     }
-  }, [filters.nql, filters.search]);
+  }, [filters.listFilter, filters.search]);
 }
 
 function BulkDialogs({
@@ -64,7 +64,7 @@ function BulkDialogs({
   const { mutate: bulkDelete, isPending: isBulkDeleting } = useBulkDeleteMembers();
   const [isUnsubscribing, setIsUnsubscribing] = useState(false);
   const memberOperationParams = buildMemberOperationParams({
-    nql: filters.nql,
+    nql: filters.listFilter,
     search: filters.search,
   });
 
@@ -177,7 +177,7 @@ function BulkDialogs({
       <RemoveLabelModal
         isLoading={isBulkEditing}
         memberCount={memberCount}
-        nql={filters.nql}
+        nql={filters.listFilter}
         open={open === 'removeLabel'}
         search={filters.search}
         onConfirm={(labelIds) => void handleRemoveLabel(labelIds)}
@@ -283,7 +283,7 @@ export function BulkMemberItems() {
       <DropdownMenuSeparator />
       <DropdownMenuItem
         className="text-destructive focus:text-destructive"
-        disabled={!canBulkDeleteMembers(filters.filters, filters.nql)}
+        disabled={!canBulkDeleteMembers(filters.filters, filters.listFilter)}
         onClick={() => openDialog('delete')}
       >
         <LucideIcon.Trash2 className="mr-2 size-4" />

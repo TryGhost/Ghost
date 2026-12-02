@@ -6,6 +6,7 @@ import type { MembersPageSettings } from './hooks/use-members-page-settings';
 interface MembersScreenFilters {
   filters: Filter[];
   nql: string | undefined;
+  listFilter: string | undefined;
   search: string;
   hasFilterOrSearch: boolean;
   setFilters: (filters: Filter[], options?: { replace?: boolean }) => void;

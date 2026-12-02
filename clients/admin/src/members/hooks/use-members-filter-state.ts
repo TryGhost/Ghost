@@ -1,8 +1,8 @@
 import { type Filter } from '@tryghost/shade/patterns';
 import { canReadMemberFilter } from '@/members/member-filter-catalog';
 import { hasTimezoneSensitiveMemberFilter } from '@/members/member-filter-query';
-import { useCallback, useEffect } from 'react';
-import { useSearchParams } from '@tryghost/admin-x-framework';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import { useMemberFilterDraft } from './use-member-filter-draft';
 import type { CustomFieldDefinition } from '@/members/custom-fields/filter-fields';
 import type { NewsletterDefinition } from '@/members/newsletter-filter-fields';
@@ -14,6 +14,8 @@ interface SetFiltersOptions {
 export interface UseMembersFilterStateReturn {
   filters: Filter[];
   nql: string | undefined;
+  listFilter: string | undefined;
+  isDraft: boolean;
   search: string;
   setFilters: (filters: Filter[], options?: SetFiltersOptions) => void;
   setSearch: (search: string, options?: SetFiltersOptions) => void;
@@ -74,7 +76,7 @@ function toSearchParams(
   params.delete('filter');
   params.delete('search');
 
-  if (filter) {
+  if (filter !== undefined) {
     params.set('filter', filter);
   }
 
@@ -89,36 +91,75 @@ export function useMembersFilterState(
   timezone: string,
   newsletters?: readonly NewsletterDefinition[],
   customFields?: readonly CustomFieldDefinition[],
+  segmentFilter?: string,
 ): UseMembersFilterStateReturn {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterParam = searchParams.get('filter') ?? undefined;
   const search = searchParams.get('search') ?? '';
+  const isViewingSegment = segmentFilter !== undefined && filterParam === undefined;
   const {
     filters,
     nql,
     normalizedFilter,
+    normalize,
     setFilters: setDraftFilters,
-  } = useMemberFilterDraft(filterParam, timezone, newsletters, customFields);
+  } = useMemberFilterDraft(
+    isViewingSegment ? segmentFilter : filterParam,
+    timezone,
+    newsletters,
+    customFields,
+  );
+  const segmentNql = useMemo(
+    () => (segmentFilter === undefined ? undefined : normalize(segmentFilter)),
+    [normalize, segmentFilter],
+  );
+  const toUrlFilter = useCallback(
+    (filter: string | undefined) => {
+      if (segmentFilter === undefined) {
+        return filter || undefined;
+      }
+      return filter !== undefined && filter === segmentNql ? undefined : (filter ?? '');
+    },
+    [segmentFilter, segmentNql],
+  );
 
   useEffect(() => {
-    if ((filterParam ?? '') !== (normalizedFilter ?? '')) {
-      setSearchParams(toSearchParams(searchParams, normalizedFilter, search), { replace: true });
+    const urlFilter = toUrlFilter(normalizedFilter);
+    const isCanonical =
+      segmentFilter === undefined
+        ? (filterParam ?? '') === (urlFilter ?? '')
+        : filterParam === urlFilter;
+    if (!isViewingSegment && !isCanonical) {
+      setSearchParams(toSearchParams(searchParams, urlFilter, search), {
+        replace: true,
+      });
     }
-  }, [filterParam, normalizedFilter, search, searchParams, setSearchParams]);
+  }, [
+    filterParam,
+    isViewingSegment,
+    normalizedFilter,
+    search,
+    searchParams,
+    segmentFilter,
+    setSearchParams,
+    toUrlFilter,
+  ]);
 
   const setFilters = useCallback(
     (nextFilters: Filter[], { replace = true }: SetFiltersOptions = {}) => {
       const nextNql = setDraftFilters(nextFilters);
-      setSearchParams(toSearchParams(searchParams, nextNql, search), { replace });
+      setSearchParams(toSearchParams(searchParams, toUrlFilter(nextNql), search), { replace });
     },
-    [search, searchParams, setDraftFilters, setSearchParams],
+    [search, searchParams, setDraftFilters, setSearchParams, toUrlFilter],
   );
 
   const setSearch = useCallback(
     (nextSearch: string, { replace = true }: SetFiltersOptions = {}) => {
-      setSearchParams(toSearchParams(searchParams, nql, nextSearch), { replace });
+      const filter = isViewingSegment ? undefined : toUrlFilter(nql);
+      setSearchParams(toSearchParams(searchParams, filter, nextSearch), { replace });
     },
-    [nql, searchParams, setSearchParams],
+    [isViewingSegment, nql, searchParams, setSearchParams, toUrlFilter],
   );
 
   const clearFilters = useCallback(
@@ -128,20 +169,28 @@ export function useMembersFilterState(
 
   const clearAll = useCallback(
     ({ replace = true }: SetFiltersOptions = {}) => {
+      if (segmentFilter !== undefined) {
+        navigate('/members', { replace });
+        return;
+      }
       setDraftFilters([]);
       setSearchParams(toSearchParams(searchParams, undefined, ''), { replace });
     },
-    [searchParams, setDraftFilters, setSearchParams],
+    [navigate, searchParams, segmentFilter, setDraftFilters, setSearchParams],
   );
+
+  const listFilter = isViewingSegment ? segmentFilter : nql;
 
   return {
     filters,
     nql,
+    listFilter,
+    isDraft: filterParam !== undefined,
     search,
     setFilters,
     setSearch,
     clearFilters,
     clearAll,
-    hasFilterOrSearch: Boolean(nql) || search.length > 0,
+    hasFilterOrSearch: Boolean(listFilter) || search.length > 0,
   };
 }

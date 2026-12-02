@@ -33,7 +33,8 @@ interface MembersScreenProps {
 
 export function MembersScreen({ settings, filterState, children }: MembersScreenProps) {
   const { largeTitles } = usePageChrome();
-  const { filters, nql, search, setSearch, setFilters, clearAll, hasFilterOrSearch } = filterState;
+  const { filters, nql, listFilter, search, setSearch, setFilters, clearAll, hasFilterOrSearch } =
+    filterState;
   const [mobileFilterBar, setMobileFilterBar] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
 
@@ -62,8 +63,8 @@ export function MembersScreen({ settings, filterState, children }: MembersScreen
   });
 
   const searchParams = useMemo(
-    () => buildMemberListSearchParams({ filters, nql, search }),
-    [filters, nql, search],
+    () => buildMemberListSearchParams({ filters, nql: listFilter, search }),
+    [filters, listFilter, search],
   );
   const query = useBrowseMembersInfinite({ searchParams, placeholderData: keepPreviousData });
   const { refetch } = query;
@@ -71,7 +72,7 @@ export function MembersScreen({ settings, filterState, children }: MembersScreen
   const state: MembersScreenState = {
     settings,
     headerRef,
-    filters: { filters, nql, search, hasFilterOrSearch, setFilters, clearAll },
+    filters: { filters, nql, listFilter, search, hasFilterOrSearch, setFilters, clearAll },
     list: {
       query,
       members: query.data?.members,
@@ -255,7 +256,7 @@ export function MembersSubscriptionsBanner() {
     <MultipleActiveSubscriptionsBanner
       count={multipleActiveSubscriptions.count}
       hasResolvedCount={multipleActiveSubscriptions.hasResolvedCount}
-      nql={filters.nql}
+      nql={filters.listFilter}
       search={filters.search}
     />
   );
