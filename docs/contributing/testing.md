@@ -235,9 +235,15 @@ There, check only the projects your branch affects, one task at a time, and
 leave the full `pnpm check` to CI:
 
 ```bash
-pnpm format:check && pnpm lint:oxlint &&
+pnpm format:check && pnpm lint:oxlint && pnpm lint:boundaries &&
+  pnpm lint:dependencies && pnpm lint:packages && pnpm lint:versioning &&
+  pnpm lint:docs &&
   pnpm nx affected -t lint test:unit test:types --base=origin/main --parallel=1
 ```
+
+The first lines run the repository-wide checks from `pnpm lint`, each in
+under 1.2 GB. The last line runs the project targets of `pnpm lint` and
+`pnpm test` for affected projects only.
 
 With the development stack running, this check on an Admin change peaked at
 about 6.7 GB of 8 GB. Under that load a slow test can exceed its timeout; rerun
