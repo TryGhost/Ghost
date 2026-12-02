@@ -3,6 +3,7 @@ import { Badge, Link } from '@tryghost/shade/components';
 import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { cn } from '@tryghost/shade/utils';
 import { supportLink } from '@/apps/lib/developer';
+import type { Readable } from '@/apps/lib/unreadable-manifest';
 import { type AppIconSource, AppNavIcon } from './app-icon';
 
 /*
@@ -33,7 +34,7 @@ const DEVELOPMENT_CLASS_NAME = cn(
  * Says which app the page comes from: its icon, its name and its developer, who links to wherever
  * the developer takes support. It wraps rather than cutting a name short.
  */
-export const AppFooter: React.FC<{ app: AppIconSource }> = ({ app }) => {
+export const AppFooter: React.FC<{ app: Readable<AppIconSource> }> = ({ app }) => {
   const { name, author, development } = app.manifest;
   const support = supportLink(app.manifest);
   return (
@@ -64,10 +65,10 @@ export const AppFooter: React.FC<{ app: AppIconSource }> = ({ app }) => {
 };
 
 /** An app page's content, filling the height above the footer. */
-export const WithAppFooter: React.FC<{ app: AppIconSource; children: React.ReactNode }> = ({
-  app,
-  children,
-}) => (
+export const WithAppFooter: React.FC<{
+  app: Readable<AppIconSource>;
+  children: React.ReactNode;
+}> = ({ app, children }) => (
   <Stack className="size-full" gap="none">
     <Box className="min-h-0 flex-1 overflow-auto" data-testid="app-content">
       {children}

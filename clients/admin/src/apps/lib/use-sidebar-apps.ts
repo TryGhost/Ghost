@@ -5,9 +5,10 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { canSeeApps } from '@/apps/permissions';
 import { appRoute } from './routes';
 import { useInstalledApps } from './use-app-pins';
+import { isReadable, type Readable } from './unreadable-manifest';
 
 export interface SidebarApp {
-  installation: AppInstallation;
+  installation: Readable<AppInstallation>;
   to: string;
   isActive: boolean;
   isPinned: boolean;
@@ -55,7 +56,10 @@ export function useSidebarApps(): SidebarApps {
   const { data: currentUser } = useCurrentUser();
   const visibleToUser = canSeeApps(currentUser, enabled);
   // Any failure just hides the section.
-  const { installations, pins } = useInstalledApps({ enabled: visibleToUser });
+  const { installations: installed, pins } = useInstalledApps({ enabled: visibleToUser });
+  // An app whose manifest Ghost can no longer read has nothing to show here, so it's only on the
+  // Apps list
+  const installations = installed.filter(isReadable);
   const { pathname, search } = useLocation();
 
   const inApps = pathname === '/apps' || pathname.startsWith('/apps/');

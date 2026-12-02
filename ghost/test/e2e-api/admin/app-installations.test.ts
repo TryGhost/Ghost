@@ -2754,6 +2754,155 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
     });
   });
 
+  describe('an approved manifest Ghost can no longer read', function () {
+    /**
+     * Installs the app and another beside it, then makes the app's stored approved manifest
+     * name a scope the registry doesn't know, as one approved before a scope was renamed does.
+     */
+    const installUnreadable = async () => {
+      const stale = await install({ scopes: ['post:read'] });
+      const other = await install({ id: 'com.example.other', name: 'Other' });
+      const { manifest_id: manifestId } = await installationRow(stale.id);
+      const stored = await models.Base.knex('app_installation_manifests')
+        .where({ id: manifestId })
+        .first();
+      await models.Base.knex('app_installation_manifests')
+        .where({ id: manifestId })
+        .update({
+          manifest: JSON.stringify({ ...JSON.parse(stored.manifest), scopes: ['post:renamed'] }),
+        });
+      return { stale, other };
+    };
+
+    it('lists it without a manifest, beside the apps Ghost can read', async function () {
+      const { stale, other } = await installUnreadable();
+
+      const { body } = await agent.get('apps/installations/').expectStatus(200);
+
+      assert.deepEqual(
+        body.app_installations.map((each: any) => [
+          each.id,
+          each.app_id,
+          each.manifest?.name ?? null,
+        ]),
+        [
+          [stale.id, 'com.example.podcast', null],
+          [other.id, 'com.example.other', 'Other'],
+        ],
+      );
+    });
+
+    it('shows it with its history', async function () {
+      const { stale } = await installUnreadable();
+
+      const { body } = await agent
+        .get(`apps/installations/${stale.id}/?include=history`)
+        .expectStatus(200);
+
+      assert.equal(body.app_installations[0].manifest, null);
+      assert.deepEqual(
+        body.app_installations[0].history.map((entry: any) => entry.event),
+        ['installed'],
+      );
+    });
+
+    it('uninstalls it, leaving the other app installed', async function () {
+      const { stale, other } = await installUnreadable();
+
+      await agent.delete(`apps/installations/${stale.id}/`).expectStatus(204);
+
+      const { body } = await agent.get('apps/installations/').expectStatus(200);
+      assert.deepEqual(
+        body.app_installations.map((each: any) => each.id),
+        [other.id],
+      );
+      assert.equal((await installationRow(stale.id)).status, 'uninstalled');
+    });
+
+    it('fails to open as unavailable while the app serves what Ghost can’t read, and opens the other app', async function () {
+      const { stale, other } = await installUnreadable();
+      serve(manifest({ scopes: ['post:renamed'] }));
+
+      const { body } = await start(stale.id, 409);
+
+      assert.equal(body.errors[0].code, 'APP_MANIFEST_INVALID');
+      assert.equal((await installationRow(stale.id)).revision, 0);
+      serve(manifest({ id: 'com.example.other', name: 'Other' }));
+      const { body: opened } = await start(other.id);
+      assert.equal(opened.app_sessions[0].installation.status, 'active');
+    });
+
+    it('asks for approval of what the app serves once Ghost can read it, as for an install, then runs it', async function () {
+      const { stale } = await installUnreadable();
+      serve(manifest({ scopes: ['post:browse'] }));
+
+      const { body } = await start(stale.id);
+
+      const [session] = body.app_sessions;
+      assert.equal(session.installation.status, 'suspended');
+      assert.equal(session.installation.manifest, null);
+      assert.equal(session.token, null);
+      assert.equal(session.preview.installation.manifest, null);
+      assert.deepEqual(session.preview.installation.changes, [
+        { kind: 'scope', scope: 'post:browse', change: 'added' },
+      ]);
+
+      serve(manifest({ scopes: ['post:browse'] }));
+      const { body: approved } = await agent
+        .put(`apps/installations/${stale.id}/`)
+        .body({
+          app_installations: [
+            {
+              manifest_url: MANIFEST_URL,
+              digest: session.preview.digest,
+              revision: session.preview.installation.revision,
+            },
+          ],
+        })
+        .expectStatus(200);
+      assert.equal(approved.app_installations[0].status, 'active');
+      assert.deepEqual(approved.app_installations[0].manifest.scopes, ['post:browse']);
+    });
+
+    it('asks for approval of a manifest with no scopes, rather than keeping the one it can’t read', async function () {
+      const { stale } = await installUnreadable();
+      serve(manifest());
+
+      const { body } = await start(stale.id);
+
+      assert.equal(body.app_sessions[0].installation.status, 'suspended');
+      assert.deepEqual(body.app_sessions[0].preview.installation.changes, []);
+      serve(manifest());
+      const { body: approved } = await agent
+        .put(`apps/installations/${stale.id}/`)
+        .body({
+          app_installations: [
+            {
+              manifest_url: MANIFEST_URL,
+              digest: body.app_sessions[0].preview.digest,
+              revision: body.app_sessions[0].preview.installation.revision,
+            },
+          ],
+        })
+        .expectStatus(200);
+      assert.equal(approved.app_installations[0].status, 'active');
+      assert.equal(approved.app_installations[0].manifest.name, 'Podcast');
+    });
+
+    it('previews the app from its install link, with the installation it would approve', async function () {
+      const { stale } = await installUnreadable();
+      serve(manifest({ scopes: ['post:read'] }));
+
+      const reviewed = await preview();
+
+      assert.equal(reviewed.installation.id, stale.id);
+      assert.equal(reviewed.installation.manifest, null);
+      assert.deepEqual(reviewed.installation.changes, [
+        { kind: 'scope', scope: 'post:read', change: 'added' },
+      ]);
+    });
+  });
+
   describe('GET /apps/installations/', function () {
     it('lists the active installations', async function () {
       const ended = await install({ id: 'com.example.ended' });
@@ -3026,11 +3175,11 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await service().read(installation.id)).status, 'active');
     });
 
-    it('refuses to read a stored manifest it cannot make sense of', async function () {
+    it('reads a stored manifest that is not JSON as one it can no longer read', async function () {
       const installation = await install();
       await models.Base.knex('app_installation_manifests').update({ manifest: '{"id":' });
 
-      await assert.rejects(service().read(installation.id), { name: 'ZodError' });
+      assert.equal((await service().read(installation.id)).manifest, null);
     });
   });
 

@@ -23,7 +23,7 @@ export const AlreadyInstalled: React.FC<{
     <DialogHeader className="gap-3">
       <Inline gap="md">
         <AppIcon app={installation} size="lg" />
-        <DialogTitle>{installation.manifest.name} is already installed</DialogTitle>
+        <DialogTitle>{installation.manifest?.name ?? 'This app'} is already installed</DialogTitle>
       </Inline>
       <DialogDescription>There’s nothing to install. You can open it from here.</DialogDescription>
     </DialogHeader>

@@ -14,7 +14,7 @@ export function changesFrom(
   approved: Approved,
   reviewed: Pick<LoadedManifest, 'manifest'>,
 ): ManifestChange[] {
-  return compareManifests(approved.manifest, reviewed.manifest).changes;
+  return compareManifests(approved.manifest ?? undefined, reviewed.manifest).changes;
 }
 
 /** What an install grants: every scope it declares, as added. */
@@ -49,13 +49,19 @@ export type ManifestDecision =
  *
  * These are the outcomes for the re-check. An approval applies a `suspend` decision
  * instead of leaving it pending.
+ *
+ * Ghost can't tell what changed from an approved manifest it can no longer read, so any loaded
+ * manifest needs approval then, with its changes listed as an install's.
  */
 export function decideOnManifest({ current, pending, loaded }: Manifests): ManifestDecision {
-  const { changes, requiresApproval } = compareManifests(current.manifest, loaded.manifest);
+  const { changes, requiresApproval } = compareManifests(
+    current.manifest ?? undefined,
+    loaded.manifest,
+  );
   if (pending && pending.digest === loaded.digest) {
     return { kind: 'use_pending', changes, pendingManifestId: pending.id };
   }
-  if (requiresApproval) {
+  if (requiresApproval || current.manifest === null) {
     return { kind: 'suspend', changes };
   }
   if (pending) {
@@ -103,7 +109,8 @@ export function approvalWrite(manifests: Manifests): ApprovalWrite {
     case 'apply':
     case 'resume':
     case 'suspend':
-      if (decision.changes.length === 0) {
+      // An approved manifest Ghost can't read is never kept, so the reviewed one gets a row.
+      if (decision.changes.length === 0 && manifests.current.manifest !== null) {
         return { kind: 'approve_existing', manifestId: manifests.current.manifest_id };
       }
       return {

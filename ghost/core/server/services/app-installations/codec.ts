@@ -25,10 +25,15 @@ export const ApprovedManifestFields = DbAppInstallationManifest.pick({
 /**
  * An installation joined with its approved manifest, as the repository reads it. Decoding
  * converts the dates, the status and the manifest JSON.
+ *
+ * The manifest is null when Ghost can no longer read it, as when it names a scope that has since
+ * been renamed. Reading it as null rather than failing keeps that installation from breaking the
+ * list and every other app, and lets it be uninstalled or re-checked.
  */
 export const InstallationRow = z.object({
   ...InstallationFields.shape,
   ...ApprovedManifestFields.shape,
+  manifest: ApprovedManifestFields.shape.manifest.nullable().catch(null),
 });
 
 /** An installation with its approved manifest. Loaded manifests are compared against it. */

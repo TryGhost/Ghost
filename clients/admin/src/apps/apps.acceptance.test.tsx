@@ -257,7 +257,7 @@ describe('Managing apps', () => {
     await fakeAppPage(
       installation({
         revision: 3,
-        manifest: { ...installation().manifest, scopes: ['post:browse', 'tag:browse'] },
+        manifest: manifest({ scopes: ['post:browse', 'tag:browse'] }),
       }),
     );
 
@@ -3066,5 +3066,110 @@ describe('Managing apps', () => {
     await renderAdminApp('/apps/details/missing', { labs });
 
     await expect.element(page.getByText('Page not found')).toBeVisible();
+  });
+});
+
+describe('An installed app whose manifest Ghost can no longer read', () => {
+  const unreadable = (overrides: Partial<AppInstallation> = {}) =>
+    installation({ manifest: null, ...overrides });
+  const other = installation({
+    id: 'installation-2',
+    app_id: 'com.example.other',
+    manifest: manifest({ id: 'com.example.other', name: 'Other' }),
+  });
+  const UNREADABLE =
+    'Ghost can no longer read this app’s details. It won’t open until its developer updates it. You can uninstall it.';
+
+  it('is listed by its ID, saying why it won’t open, beside the other apps', async () => {
+    fakeInstallations([unreadable(), other]);
+
+    await renderAdminApp('/apps', { labs });
+
+    await expect(appsScreen.rows()).toHaveCount(2);
+    await expect.element(appsScreen.row('com.example.podcast')).toHaveTextContent('Unavailable');
+    await expect.element(appsScreen.row('com.example.podcast')).toHaveTextContent(UNREADABLE);
+    await expect.element(appsScreen.row('Other')).toBeVisible();
+    // The sidebar has nothing to show for it
+    await expect.element(appsScreen.sidebarApp('Other')).toBeVisible();
+    await expect(appsScreen.sidebarAppItems()).toHaveCount(1);
+  });
+
+  it('uninstalls from the list, leaving the other app', async () => {
+    const installations = fakeInstallations([unreadable(), other]);
+    const uninstallApi = fakeAdminEndpoint('DELETE', '/apps/installations/installation-1/', () => {
+      installations.set([other]);
+      return new Response(null, { status: 204 });
+    });
+
+    await renderAdminApp('/apps', { labs });
+    await appsScreen.rowActions('com.example.podcast').click();
+    await appsScreen.menuItem('Uninstall').click();
+    const dialog = appsScreen.uninstallDialog();
+    await expect.element(dialog).toHaveTextContent('Uninstall com.example.podcast?');
+    await dialog.getByRole('button', { name: 'Uninstall' }).click();
+
+    await expect.element(page.getByText('com.example.podcast uninstalled')).toBeVisible();
+    await expect(appsScreen.rows()).toHaveCount(1);
+    await expect.element(appsScreen.row('Other')).toBeVisible();
+    expect(uninstallApi.requests).toHaveLength(1);
+  });
+
+  it('shows its details by its ID, saying why it won’t open, with its history', async () => {
+    fakeInstallations([unreadable()]);
+    fakeDetails(unreadable({ history: [installedOn('2026-10-01T10:00:00.000Z')] }));
+
+    await renderAdminApp(DETAILS_ROUTE, { labs });
+
+    await expect.element(appsScreen.details()).toHaveTextContent('com.example.podcast');
+    await expect.element(appsScreen.details()).toHaveTextContent(UNREADABLE);
+    await expect.element(page.getByText('Permissions')).not.toBeInTheDocument();
+    await expect(appsScreen.historyEntries()).toHaveCount(1);
+    await appsScreen.detailsActions().click();
+    await expect.element(appsScreen.menuItem('Uninstall')).toBeVisible();
+  });
+
+  it('says it isn’t available while the app serves what Ghost can’t read, sending the publisher back to Apps', async () => {
+    fakeInstallations([unreadable()]);
+    const { sessionsApi } = await fakeAppPage(unreadable());
+    sessionsApi.set(apiError(409, 'The manifest is not valid.', 'APP_MANIFEST_INVALID'));
+
+    await renderAdminApp(APP_ROUTE, { labs });
+
+    await expect
+      .element(appsScreen.unavailable())
+      .toHaveTextContent('com.example.podcast isn’t available right now');
+    await expect.element(page.getByRole('link', { name: 'Back to Apps' })).toBeVisible();
+    await expect.element(appsScreen.footer()).not.toBeInTheDocument();
+  });
+
+  it('asks for approval of what the app serves once Ghost can read it, listing its access as new, and loads it once approved', async () => {
+    const suspended = unreadable({ status: 'suspended', revision: 1 });
+    fakeInstallations([suspended]);
+    const { set } = await fakeAppPage({
+      installation: suspended,
+      preview: pendingPreview(suspended, {
+        manifest: manifest({ scopes: ['post:browse'] }),
+        installation: {
+          ...pendingPreview(suspended).installation,
+          changes: [{ kind: 'scope', scope: 'post:browse', change: 'added' }],
+        },
+      }),
+    });
+    const approved = installation({ manifest: manifest({ scopes: ['post:browse'] }), revision: 2 });
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => {
+      set(approved);
+      return { app_installations: [approved] };
+    });
+
+    await renderAdminApp(APP_ROUTE, { labs });
+
+    await expect.element(appsScreen.needsApproval()).toHaveTextContent('Podcast needs approval');
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast by');
+    await expect.element(appsScreen.newAccess()).toBeVisible();
+    await expect(appsScreen.changes()).toHaveCount(0);
+
+    await appsScreen.approveChangesButton().click();
+
+    await expect.element(appsScreen.frame()).toBeVisible();
   });
 });

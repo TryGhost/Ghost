@@ -5,6 +5,7 @@ import { AppFooter } from './app-footer';
 import { sameLayout } from '@/apps/lib/layout';
 import { clippingAncestors } from '@/apps/lib/overlay-clip';
 import type { AppIconSource } from './app-icon';
+import type { Readable } from '@/apps/lib/unreadable-manifest';
 
 /*
  * Bleeds to the content area's edges, so the page shows through the pinned navigation's glass.
@@ -45,7 +46,7 @@ function visibleBox(element: HTMLElement, clips: HTMLElement[]) {
  * overlay's safe area leaves out what Admin's card clips.
  */
 export const AppCanvas: React.FC<{
-  app: AppIconSource;
+  app: Readable<AppIconSource>;
   /** Must keep its identity: a new one measures again. */
   onLayoutChange: (layout: Layout) => void;
   placeholder?: React.ReactNode;

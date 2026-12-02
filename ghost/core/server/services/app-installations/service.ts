@@ -68,7 +68,8 @@ export interface AppInstallationPreview {
      */
     revision: number;
     manifest_url: string;
-    manifest: AppManifest;
+    /** Null when Ghost can no longer read it, so the changes are listed as an install's. */
+    manifest: AppManifest | null;
     icon_data_url: string | null;
     /** Field changes by path, then scope changes in the registry's order. */
     changes: ManifestChange[];

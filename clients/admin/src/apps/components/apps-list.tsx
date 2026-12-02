@@ -22,6 +22,7 @@ import { AppIcon } from './app-icon';
 import { PinMenuItem } from './pin-menu-item';
 import { appDetailsRoute, appRoute } from '@/apps/lib/routes';
 import type { AppPinsState } from '@/apps/lib/use-app-pins';
+import { appName, UNREADABLE_MANIFEST } from '@/apps/lib/unreadable-manifest';
 
 interface AppsListProps {
   installations: AppInstallation[];
@@ -38,6 +39,7 @@ const AppRow: React.FC<
   { installation: AppInstallation } & Pick<AppsListProps, 'onUninstall' | 'pins'>
 > = ({ installation, onUninstall, pins }) => {
   const { id, status, manifest } = installation;
+  const name = appName(installation);
   const [isHovered, setIsHovered] = useState(false);
   const rowRef = useRef<HTMLTableRowElement>(null);
   return (
@@ -57,14 +59,19 @@ const AppRow: React.FC<
             <Inline gap="xs">
               <RowPrimaryAction asChild>
                 <Link className="text-md font-semibold" to={appRoute(id)}>
-                  {manifest.name}
+                  {name}
                 </Link>
               </RowPrimaryAction>
-              {manifest.development && <Badge variant="secondary">Development</Badge>}
-              <span className="text-sm text-muted-foreground">{manifest.author.name}</span>
+              {manifest?.development && <Badge variant="secondary">Development</Badge>}
+              {manifest ? (
+                <span className="text-sm text-muted-foreground">{manifest.author.name}</span>
+              ) : (
+                <Badge variant="warning">Unavailable</Badge>
+              )}
             </Inline>
             <span className="relative z-10 block max-w-2xl text-balance text-muted-foreground">
-              {manifest.description}
+              {/* Once the developer has updated it, it's suspended, and the button says what to do */}
+              {manifest?.description ?? (status === 'active' ? UNREADABLE_MANIFEST : null)}
             </span>
           </span>
         </Inline>
@@ -94,7 +101,7 @@ const AppRow: React.FC<
             <DropdownMenuTrigger asChild>
               {/* Quiet until the row is hovered, then outlined, as a post's action is */}
               <Button
-                aria-label={`More actions for ${manifest.name}`}
+                aria-label={`More actions for ${name}`}
                 className={cn(
                   'text-muted-foreground hover:bg-background hover:text-foreground',
                   isHovered && 'bg-background',

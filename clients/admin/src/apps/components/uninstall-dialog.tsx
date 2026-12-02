@@ -18,6 +18,7 @@ import {
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { getErrorMessage } from '@tryghost/admin-x-framework/errors';
 import { AdminLink } from '@/shared/admin-link';
+import { appName } from '@/apps/lib/unreadable-manifest';
 
 interface UninstallDialogProps {
   installation: AppInstallation | null;
@@ -46,7 +47,7 @@ export const UninstallDialog: React.FC<UninstallDialogProps> = ({
     if (!installation) {
       return;
     }
-    const { name } = installation.manifest;
+    const name = appName(installation);
     try {
       await uninstall(installation.id);
     } catch (error) {
@@ -71,7 +72,7 @@ export const UninstallDialog: React.FC<UninstallDialogProps> = ({
     >
       <AlertDialogContent data-testid="app-uninstall-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Uninstall {shown?.manifest.name}?</AlertDialogTitle>
+          <AlertDialogTitle>Uninstall {shown && appName(shown)}?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <Stack gap="sm">
               <p>

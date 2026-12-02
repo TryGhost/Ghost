@@ -2,6 +2,7 @@ import type {
   AppInstallationChange,
   OnAppInstallationUpdated,
 } from '../../services/app-installations/changes';
+import type { Installation } from '../../services/app-installations/codec';
 import type { ApprovalContext } from '../../services/app-installations/history';
 import type { ActionLog, ActionRow } from './action-log';
 
@@ -20,10 +21,7 @@ export function recordAppInstallationChanges(actionLog: ActionLog): OnAppInstall
 function actionFor(change: AppInstallationChange): AppInstallationAction {
   switch (change.type) {
     case 'AppInstalled':
-      return appAction('installed', change.next.id, {
-        id: change.next.app_id,
-        name: change.next.manifest.name,
-      });
+      return appAction('installed', change.next.id, appOf(change.next));
     case 'AppChangesApproved':
       return appAction(
         'changes_approved',
@@ -35,11 +33,13 @@ function actionFor(change: AppInstallationChange): AppInstallationAction {
         },
       );
     case 'AppUninstalled':
-      return appAction('uninstalled', change.previous.id, {
-        id: change.previous.app_id,
-        name: change.previous.manifest.name,
-      });
+      return appAction('uninstalled', change.previous.id, appOf(change.previous));
   }
+}
+
+/** The app's ID, and its name, or its ID again when Ghost can no longer read its manifest. */
+function appOf(installation: Installation): { id: string; name: string } {
+  return { id: installation.app_id, name: installation.manifest?.name ?? installation.app_id };
 }
 
 /**

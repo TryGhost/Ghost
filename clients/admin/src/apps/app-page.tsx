@@ -22,7 +22,7 @@ import {
 } from '@tryghost/admin-x-framework';
 import {
   type ActiveAppSession,
-  type AppInstallation,
+  type AppManifest,
   type AppSession,
   type ApprovalPreview,
   isActiveAppSession,
@@ -73,6 +73,7 @@ import {
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
 import { appPageUrl, servedFrom } from './lib/served-from';
+import { appName, isReadable } from './lib/unreadable-manifest';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
   children,
@@ -84,7 +85,7 @@ const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
 );
 
 /** How a publisher reaches the developer from a screen where the app couldn't open. */
-const ContactSupport: React.FC<{ manifest: AppInstallation['manifest'] }> = ({ manifest }) => {
+const ContactSupport: React.FC<{ manifest: AppManifest }> = ({ manifest }) => {
   const support = supportLink(manifest);
   return (
     <Button variant="outline" asChild>
@@ -100,7 +101,7 @@ const ContactSupport: React.FC<{ manifest: AppInstallation['manifest'] }> = ({ m
 };
 
 const NotResponding: React.FC<{
-  installation: AppInstallation;
+  installation: ActiveAppSession['installation'];
   startedAt: Date;
   onRetry: () => void;
 }> = ({ installation, startedAt, onRetry }) => (
@@ -143,9 +144,12 @@ const Unavailable: React.FC<{
 }> = ({ installationId, failure, onRetry }) => {
   const { data, isLoading } = useBrowseAppInstallations({ defaultErrorHandler: false });
   const installation = data?.app_installations.find(({ id }) => id === installationId);
-  const name = installation?.manifest.name ?? 'This app';
+  const name = installation ? appName(installation) : 'This app';
+  // The developer's link is in the manifest, so an app whose manifest Ghost can no longer read
+  // offers Back to Apps instead
+  const manifest = installation?.manifest ?? null;
   const offersSupport = !failure.unconfirmed;
-  const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
+  const at = manifest ? ` at ${servedFrom(manifest)}` : '';
   const explanation = failure.unconfirmed
     ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
     : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
@@ -159,8 +163,8 @@ const Unavailable: React.FC<{
               <Button className="invisible" tabIndex={-1} variant="outline" aria-hidden>
                 Contact support
               </Button>
-            ) : offersSupport && installation ? (
-              <ContactSupport manifest={installation.manifest} />
+            ) : offersSupport && manifest ? (
+              <ContactSupport manifest={manifest} />
             ) : (
               <Button variant="outline" asChild>
                 <Link to="/apps">Back to Apps</Link>
@@ -179,7 +183,7 @@ const Unavailable: React.FC<{
         }
         title={
           failure.unconfirmed
-            ? `Ghost couldn’t confirm this is ${installation?.manifest.name ?? 'the app you installed'}`
+            ? `Ghost couldn’t confirm this is ${installation ? appName(installation) : 'the app you installed'}`
             : `${name} isn’t available right now`
         }
       >
@@ -199,8 +203,8 @@ function appMoveOf(state: unknown): number | undefined {
  * Shows the app page's title as the document title while the page is open, once the page has set
  * one. Admin's own title comes back when the page closes.
  */
-function useAppTitle(appName: string, title: string | undefined) {
-  usePageTitle(title === undefined ? undefined : title ? `${title} · ${appName}` : appName);
+function useAppTitle(name: string, title: string | undefined) {
+  usePageTitle(title === undefined ? undefined : title ? `${title} · ${name}` : name);
 }
 
 /** A session with when it arrived, by `Date.now()`, which its token's lifetime counts from. */
@@ -438,7 +442,9 @@ const AppFrame: React.FC<{
  * The page of an app that shouldn't be framed: it's on Ghost's own host, so it would be
  * Ghost, or be sent Ghost's cookies. Nothing of it loads.
  */
-const NotFramed: React.FC<{ installation: AppInstallation }> = ({ installation }) => (
+const NotFramed: React.FC<{ installation: ActiveAppSession['installation'] }> = ({
+  installation,
+}) => (
   <Centered testId="app-not-framed">
     <EmptyIndicator
       actions={
@@ -545,7 +551,7 @@ const ActiveApp: React.FC<{
  * shows next. A review that replaces an outdated one says the app changed.
  */
 const NeedsApproval: React.FC<{
-  installation: AppInstallation;
+  installation: AppSession['installation'];
   preview: ApprovalPreview;
   afterOutdatedReview: boolean;
   onRestart: () => void;
@@ -557,7 +563,7 @@ const NeedsApproval: React.FC<{
       <EmptyIndicator
         actions={<Button onClick={onRestart}>Review changes</Button>}
         description="It’s been updated and needs your approval before it can open."
-        title={`${installation.manifest.name} needs approval`}
+        title={`${installation.manifest?.name ?? preview.manifest.name} needs approval`}
       >
         <LucideIcon.ShieldAlert />
       </EmptyIndicator>
@@ -771,7 +777,10 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     body = <ActiveApp session={session} onEnded={restart} />;
   } else if (session?.preview) {
     body = (
-      <WithAppFooter app={session.installation}>
+      // The manifest under review stands in for an approved one Ghost can no longer read
+      <WithAppFooter
+        app={isReadable(session.installation) ? session.installation : session.preview}
+      >
         <NeedsApproval
           afterOutdatedReview={restartedAfter === 'outdated-review'}
           installation={session.installation}
