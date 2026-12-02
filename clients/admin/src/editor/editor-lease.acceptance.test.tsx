@@ -927,7 +927,8 @@ describe('Post editor lease, as reported to Sentry', () => {
     ]);
     state.other = OTHER_USER;
     await open({ ...LEASE_ON, boot: sentryBoot() });
-    await expect.poll(canvasLocked).toBe(true);
+    // Locked behind Alex, not only waiting for the first answer, or the keys count as `pending`.
+    await expect.element(avatar()).toBeVisible();
 
     await userEvent.keyboard('xy');
     state.other = null;
