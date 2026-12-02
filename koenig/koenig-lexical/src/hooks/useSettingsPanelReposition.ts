@@ -1,13 +1,28 @@
 import debounce from 'lodash/debounce';
-import useMovable from './useMovable.js';
-import {getScrollParent} from '../utils/getScrollParent.js';
+import useMovable from './useMovable';
+import {getScrollParent} from '../utils/getScrollParent';
 import {useCallback, useLayoutEffect, useRef} from 'react';
+import type {Position, Spacing} from './useMovable';
 
 const CARD_SPACING = 20; // default distance between card and settings panel
 const MIN_RIGHT_SPACING = 20;
 const MIN_TOP_SPACING = 66; // 66 is publish menu and word count size
 const MIN_BOTTOM_SPACING = 20;
 const MIN_LEFT_SPACING = 20;
+
+interface KeepWithinSpacingOptions {
+    x: number;
+    y: number;
+    topSpacing: number;
+    bottomSpacing: number;
+    rightSpacing: number;
+    leftSpacing: number;
+    lastSpacing?: Spacing;
+}
+
+interface UseSettingsPanelRepositionOptions {
+    positionToRef?: Element;
+}
 
 function isMobile() {
     return window.innerWidth < 768 && window.innerHeight > window.innerWidth;
@@ -24,7 +39,7 @@ const getPanelCardElement = () => {
 
 // if the card element has a transform applied (e.g. wide cards) our panel elem becomes positioned
 // relative to the card element rather than the window
-const getCardOrigin = (cardElement) => {
+const getCardOrigin = (cardElement: Element | null) => {
     const origin = {x: 0, y: 0};
 
     if (!cardElement) {
@@ -43,15 +58,15 @@ const getCardOrigin = (cardElement) => {
 
 const getSelectedCardOrigin = () => getCardOrigin(getPanelCardElement());
 
-function getWindowWidthAdjustment(panelElem) {
+function getWindowWidthAdjustment(panelElem: HTMLElement | null) {
     if (!panelElem) {
         return 0;
     }
 
-    return parseInt(window.getComputedStyle(panelElem).getPropertyValue('--kg-breakout-adjustment') || 0, 10);
+    return parseInt(window.getComputedStyle(panelElem).getPropertyValue('--kg-breakout-adjustment') || '0', 10);
 }
 
-function getViewportDimensions(panelElem) {
+function getViewportDimensions(panelElem: HTMLElement | null) {
     const windowWidthAdjustment = getWindowWidthAdjustment(panelElem);
 
     return {
@@ -60,8 +75,8 @@ function getViewportDimensions(panelElem) {
     };
 }
 
-function keepWithinSpacing(panelElem, {x, y, origin = {x: 0, y: 0}, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing}) {
-    origin = getSelectedCardOrigin();
+function keepWithinSpacing(panelElem: HTMLElement | null, {x, y, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing}: KeepWithinSpacingOptions): Position {
+    const origin = getSelectedCardOrigin();
 
     if (!panelElem) {
         return {x: x + origin.x, y: y + origin.y};
@@ -115,7 +130,7 @@ function keepWithinSpacing(panelElem, {x, y, origin = {x: 0, y: 0}, topSpacing, 
     return {x: x + xAdjustment, y: y + yAdjustment};
 }
 
-function keepWithinSpacingOnDrag(panelElem, {x, y, origin}) {
+function keepWithinSpacingOnDrag(panelElem: HTMLElement | null, {x, y}: Position): Position {
     const DISTANCE_FROM_BOUNDARY = 10;
 
     const topSpacing = DISTANCE_FROM_BOUNDARY;
@@ -124,20 +139,20 @@ function keepWithinSpacingOnDrag(panelElem, {x, y, origin}) {
     const leftSpacing = DISTANCE_FROM_BOUNDARY;
 
     // Last spacing is ignored
-    return keepWithinSpacing(panelElem, {x, y, origin, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing: undefined});
+    return keepWithinSpacing(panelElem, {x, y, topSpacing, bottomSpacing, rightSpacing, leftSpacing, lastSpacing: undefined});
 }
 
-function keepWithinSpacingOnResize(panelElem, {x, y, origin, lastSpacing}) {
-    return keepWithinSpacingOnDrag(panelElem, keepWithinSpacing(panelElem, {x, y, origin, topSpacing: MIN_TOP_SPACING, bottomSpacing: MIN_BOTTOM_SPACING, rightSpacing: MIN_RIGHT_SPACING, leftSpacing: MIN_LEFT_SPACING, lastSpacing}));
+function keepWithinSpacingOnResize(panelElem: HTMLElement | null, {x, y, lastSpacing}: Position): Position {
+    return keepWithinSpacingOnDrag(panelElem, keepWithinSpacing(panelElem, {x, y, topSpacing: MIN_TOP_SPACING, bottomSpacing: MIN_BOTTOM_SPACING, rightSpacing: MIN_RIGHT_SPACING, leftSpacing: MIN_LEFT_SPACING, lastSpacing}));
 }
 
-export default function useSettingsPanelReposition({positionToRef} = {}, cardWidth) {
+export default function useSettingsPanelReposition({positionToRef}: UseSettingsPanelRepositionOptions = {}, cardWidth?: string) {
     const {ref, getPosition, setPosition} = useMovable({adjustOnResize: keepWithinSpacingOnResize, adjustOnDrag: keepWithinSpacingOnDrag});
     const previousViewport = useRef(getViewportDimensions(ref.current));
     const previousCardWidth = useRef(cardWidth);
     const previousCardOrigin = useRef({x: 0, y: 0});
 
-    const getInitialPosition = useCallback((panelElem) => {
+    const getInitialPosition = useCallback((panelElem: HTMLElement): Position | undefined => {
         const panelHeight = panelElem.offsetHeight;
         const cardElement = positionToRef || getPanelCardElement();
         if (!cardElement) {
@@ -166,11 +181,17 @@ export default function useSettingsPanelReposition({positionToRef} = {}, cardWid
         // position to right of panel
         let x = containerRect.right + CARD_SPACING - origin.x;
 
-        return keepWithinSpacingOnResize(panelElem, {x, y, origin});
+        return keepWithinSpacingOnResize(panelElem, {x, y});
     }, [positionToRef]);
 
-    const onResize = useCallback((panelElem) => {
-        let {x, y, lastSpacing} = getPosition();
+    const onResize = useCallback((panelElem: HTMLElement) => {
+        const position = getPosition();
+        if (!position) {
+            return;
+        }
+
+        let {x, y} = position;
+        const {lastSpacing} = position;
 
         const viewport = getViewportDimensions(panelElem);
 
@@ -212,8 +233,11 @@ export default function useSettingsPanelReposition({positionToRef} = {}, cardWid
         const container = getScrollParent(ref.current) || document.body;
         let prevWidth = 0;
 
-        const panelRepositionDebounced = debounce((newWidth) => {
+        const panelRepositionDebounced = debounce((newWidth: number) => {
             prevWidth = newWidth;
+            if (!ref.current) {
+                return;
+            }
             onResize(ref.current);
         }, 100, {leading: true, trailing: true});
 
@@ -241,7 +265,10 @@ export default function useSettingsPanelReposition({positionToRef} = {}, cardWid
             return;
         }
         try {
-            setPosition(getInitialPosition(ref.current));
+            const initialPosition = getInitialPosition(ref.current);
+            if (initialPosition) {
+                setPosition(initialPosition);
+            }
         } catch (e) {
             console.error(e);
         }
@@ -250,6 +277,8 @@ export default function useSettingsPanelReposition({positionToRef} = {}, cardWid
     // account for wide cards using a transform so we need to adjust the origin position
     //  NOTE: we want to make sure this doesn't happen on the first render so previousCardWidth must start as undefined
     useLayoutEffect(() => {
+        const position = getPosition();
+
         if (cardWidth === 'wide' && previousCardWidth.current !== 'wide') {
             // offset origin to account for wide card (origin = card origin)
             const cardElement = document.querySelector('[data-kg-card-editing="true"]');
@@ -260,14 +289,18 @@ export default function useSettingsPanelReposition({positionToRef} = {}, cardWid
             const origin = {x: containerRect.left + 2, y: containerRect.top + 1}; // not sure why 2,1 offsets mild bounce in positioning
             previousCardOrigin.current = origin;
 
-            const x = getPosition().x - origin.x;
-            const y = getPosition().y - origin.y;
-            setPosition(keepWithinSpacingOnResize(ref.current, {x, y, origin}));
+            if (position) {
+                const x = position.x - origin.x;
+                const y = position.y - origin.y;
+                setPosition(keepWithinSpacingOnResize(ref.current, {x, y}));
+            }
         } else if (previousCardWidth.current === 'wide' && cardWidth !== 'wide') {
             // reset origin to window origin
-            const x = getPosition().x + previousCardOrigin.current.x;
-            const y = getPosition().y + previousCardOrigin.current.y;
-            setPosition(keepWithinSpacingOnResize(ref.current, {x, y, origin: {x: 0, y: 0}}));
+            if (position) {
+                const x = position.x + previousCardOrigin.current.x;
+                const y = position.y + previousCardOrigin.current.y;
+                setPosition(keepWithinSpacingOnResize(ref.current, {x, y}));
+            }
         }
         previousCardWidth.current = cardWidth;
     }, [cardWidth, getPosition, getInitialPosition, setPosition, ref]);
