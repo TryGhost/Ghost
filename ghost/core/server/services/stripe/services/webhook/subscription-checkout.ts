@@ -1,28 +1,24 @@
 import { CHECKOUT_PORT } from '@tryghost/checkout';
-import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
+import { Attribution } from '../../../../lib/db-types/attribution';
 import {
   canWelcomeEmailReplaceSignupPaidEmail,
   SIGNUP_CONTEXTS,
 } from '../../../../lib/member-signup-contexts';
 import type { MemberBindings, MetafieldPlan } from '../../../members-metafields';
-import { COLLECTION_FLAG } from '../../../stripe-checkout-config/models';
+import type { PendingCheckoutRepository } from '../../pending-checkouts/repository';
 import type { StripeCustomer } from '../../stripe-api-responses';
 import type {
   CheckoutCompletionAttempt,
   CheckoutWallet,
   CollectedPhoneOutcome,
+  SignupRead,
   StripeTracking,
-  WebhookOutcome,
 } from '../../tracking';
 import { collectedOf } from '../../webhook/completed-session';
-import { FAILURE_CODES } from '../../webhook/failures';
-import type { SubscriptionCheckout } from '../../webhook/webhook-event';
-import {
-  linkOrConflict,
-  type MemberAttribution,
-  type SubscriptionLinks,
-} from './link-subscription';
+import { completingCheckout, type WebhookOutcome } from '../../webhook/outcome';
+import type { Signup, SubscriptionCheckout } from '../../webhook/webhook-event';
+import { linkOrConflict, type SubscriptionLinks } from './link-subscription';
 
 /** A Stripe customer that Stripe still has: a deleted customer has only its id. */
 type Customer = Exclude<StripeCustomer, { deleted: true }>;
@@ -49,7 +45,7 @@ interface MemberRepository extends SubscriptionLinks {
   create(member: {
     email: string;
     name: string | null;
-    attribution: MemberAttribution;
+    attribution: Attribution;
     newsletters?: { id: string }[];
     stripeCustomer: Customer;
     offerId: string | undefined;
@@ -73,7 +69,6 @@ export interface SubscriptionCheckoutDeps {
   sendSignupEmail(email: string): Promise<unknown>;
   /** Whether the site's welcome email for new paid members is on. */
   isPaidWelcomeEmailActive(): Promise<boolean>;
-  labs: { isSet(flag: string): boolean };
   metafieldBindings: Pick<MemberBindings, 'planThrough'>;
   memberBREADService: {
     updateWithMetafields(
@@ -83,6 +78,7 @@ export interface SubscriptionCheckoutDeps {
     ): Promise<unknown>;
   };
   tracking: Pick<StripeTracking, 'checkoutCompletion' | 'collectedPhone'>;
+  pendingCheckouts: Pick<PendingCheckoutRepository, 'get'>;
 }
 
 /**
@@ -90,7 +86,7 @@ export interface SubscriptionCheckoutDeps {
  *
  * - `send`: Ghost marked the buyer as having no sure way to sign in, as a direct checkout without
  *   Portal's signup gives none, or the checkout has no signup context, as one opened by an older
- *   Ghost version.
+ *   Ghost version, or one whose pending checkout Ghost can't read back.
  * - `unless_welcome_email`: only while the site's paid welcome email is off. The buyer can already
  *   sign in, signed in before the checkout or with the magic link Portal sent before it, and the
  *   welcome email greets them instead.
@@ -106,11 +102,13 @@ type SignupEmail = 'send' | 'unless_welcome_email' | 'none';
 function signupEmailFor({
   upgrade,
   signupContext,
-}: Pick<SubscriptionCheckout, 'upgrade' | 'signupContext'>): SignupEmail {
+}: Pick<Signup, 'upgrade' | 'signupContext'>): SignupEmail {
   if (upgrade && signupContext !== SIGNUP_CONTEXTS.NEEDS_MAGIC_LINK_EMAIL) {
     return 'none';
   }
-  return canWelcomeEmailReplaceSignupPaidEmail(signupContext) ? 'unless_welcome_email' : 'send';
+  return canWelcomeEmailReplaceSignupPaidEmail(signupContext ?? undefined)
+    ? 'unless_welcome_email'
+    : 'send';
 }
 
 /**
@@ -155,19 +153,41 @@ function phoneOutcome(
 }
 
 /**
- * Where the buyer came from, as the member repository saves it: the page they bought from and the
- * referrer that brought them there. The repository records the UTM parameters of a paid member's
- * subscription from the Stripe subscription, where Ghost writes them too, but not on the member's
- * signup, as Ghost doesn't pass them here.
+ * A pending checkout outlives every event Stripe can send about it, so one that's missing was
+ * opened by another site with this site's uuid, such as a copy of it, or written by a later version
+ * of Ghost before a downgrade. The buyer has paid, and failing the event would only make Stripe
+ * retry it until it gives up, so they become a member on the site's defaults and get the signup
+ * email, which signs them in.
  */
-function memberAttributionOf({ attribution }: SubscriptionCheckout): MemberAttribution {
+async function signupOf(
+  deps: Pick<SubscriptionCheckoutDeps, 'pendingCheckouts'>,
+  { signup: source, sessionId }: SubscriptionCheckout,
+): Promise<{ read: SignupRead; signup: Signup }> {
+  if (!('checkoutId' in source)) {
+    return source;
+  }
+  const signup = await deps.pendingCheckouts.get(source.checkoutId);
+  if (signup) {
+    return { read: 'pending_checkout', signup };
+  }
+  logging.error(
+    {
+      event: { name: 'stripe_checkout.pending_checkout.missing' },
+      checkout_id: source.checkoutId,
+      session_id: sessionId,
+    },
+    "Completed a checkout on the site's defaults, as Ghost can't read back what its buyer gave",
+  );
   return {
-    id: attribution.attributionId,
-    url: attribution.attributionUrl,
-    type: attribution.attributionType,
-    referrerSource: attribution.referrerSource,
-    referrerMedium: attribution.referrerMedium,
-    referrerUrl: attribution.referrerUrl,
+    read: 'missing',
+    signup: {
+      upgrade: false,
+      signupContext: null,
+      name: null,
+      newsletters: null,
+      offerId: null,
+      attribution: Attribution.parse({}),
+    },
   };
 }
 
@@ -180,10 +200,9 @@ export async function completeSubscriptionCheckout(
   deps: SubscriptionCheckoutDeps,
   checkout: SubscriptionCheckout,
 ): Promise<WebhookOutcome> {
-  return deps.tracking.checkoutCompletion(async (attempt) => {
+  return completingCheckout(deps.tracking, (attempt) => {
     attempt.completing('subscription');
-    await complete(deps, checkout, attempt);
-    return { result: 'handled' };
+    return complete(deps, checkout, attempt);
   });
 }
 
@@ -191,18 +210,22 @@ async function complete(
   deps: SubscriptionCheckoutDeps,
   checkout: SubscriptionCheckout,
   attempt: CheckoutCompletionAttempt,
-) {
+): Promise<WebhookOutcome> {
   const { api, memberRepository } = deps;
+  const { read, signup } = await signupOf(deps, checkout);
+  attempt.readingSignup(read);
   const customer = await api.getCustomer(checkout.customerId, {
     expand: ['subscriptions.data.default_payment_method'],
   });
   // A member is saved under an email address. Stripe Checkout collects one for every
-  // subscription, so this refuses only a customer deleted, or left without one, since.
-  if (customer.deleted || !customer.email) {
-    throw new errors.ValidationError({
-      code: FAILURE_CODES.unusableCustomer,
-      message: "The checkout's Stripe customer has no email address for the member.",
-    });
+  // subscription, so this refuses only a customer deleted, or left without one, since. Ghost
+  // fetches the customer again on each attempt, so Stripe is asked to retry while the publisher
+  // can still give the customer an email address. A deleted customer never comes back.
+  if (customer.deleted) {
+    return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: false };
+  }
+  if (!customer.email) {
+    return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: true };
   }
   const email = customer.email;
   const member = await memberRepository.get({ email });
@@ -216,12 +239,12 @@ async function complete(
   // member didn't start signed in links their subscription and saves what it collected into
   // custom fields, but can't change their name.
   const buyerVerified =
-    !memberPreexisted || checkout.signupContext === SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED;
+    !memberPreexisted || signup.signupContext === SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED;
   attempt.buying({ existing: memberPreexisted, verified: buyerVerified });
 
   const memberId = member
-    ? await linkSubscriptions(deps, member, customer, email, checkout, buyerVerified)
-    : await createPaidMember(deps, customer, email, checkout);
+    ? await linkSubscriptions(deps, member, customer, email, signup, buyerVerified)
+    : await createPaidMember(deps, customer, email, signup);
 
   // After the subscription work and apart from it: a throw here would fail the webhook, and
   // Stripe's retry could repeat the payment work.
@@ -230,7 +253,7 @@ async function complete(
     attempt,
   });
 
-  const signupEmail = signupEmailFor(checkout);
+  const signupEmail = signupEmailFor(signup);
   if (
     signupEmail === 'send' ||
     (signupEmail === 'unless_welcome_email' && !(await deps.isPaidWelcomeEmailActive()))
@@ -238,6 +261,7 @@ async function complete(
     // Not awaited: the checkout is complete whether or not the email goes out.
     void deps.sendSignupEmail(email);
   }
+  return { result: 'handled' };
 }
 
 /**
@@ -248,41 +272,17 @@ async function createPaidMember(
   deps: Pick<SubscriptionCheckoutDeps, 'memberRepository'>,
   customer: Customer,
   email: string,
-  checkout: SubscriptionCheckout,
+  signup: Signup,
 ) {
-  const newsletters = chosenNewsletters(checkout);
   const member = await deps.memberRepository.create({
     email,
-    name: checkout.name || cardholderOf(customer) || null,
-    attribution: memberAttributionOf(checkout),
-    ...(newsletters ? { newsletters } : {}),
+    name: signup.name || cardholderOf(customer) || null,
+    attribution: signup.attribution,
+    ...(signup.newsletters ? { newsletters: signup.newsletters } : {}),
     stripeCustomer: customer,
-    offerId: checkout.offerId,
+    offerId: signup.offerId ?? undefined,
   });
   return member.id;
-}
-
-/**
- * The newsletters a new member chose, or undefined for the site's default newsletters, which a
- * member gets too when Ghost can't read the newsletters their checkout names.
- */
-function chosenNewsletters({ newsletters, sessionId }: SubscriptionCheckout) {
-  switch (newsletters.state) {
-    case 'chosen':
-      return newsletters.newsletters;
-    case 'unreadable':
-      logging.error(
-        {
-          event: { name: 'stripe_checkout.session.newsletters_unreadable' },
-          newsletters: newsletters.given,
-          session_id: sessionId,
-        },
-        "Gave a new member the site's default newsletters, as Ghost couldn't read those their checkout named",
-      );
-      return undefined;
-    case 'absent':
-      return undefined;
-  }
 }
 
 /**
@@ -295,7 +295,7 @@ async function linkSubscriptions(
   member: Member,
   customer: Customer,
   email: string,
-  checkout: SubscriptionCheckout,
+  signup: Signup,
   buyerVerified: boolean,
 ) {
   const { memberRepository } = deps;
@@ -311,13 +311,12 @@ async function linkSubscriptions(
     email,
   });
 
-  const attribution = memberAttributionOf(checkout);
   for (const subscription of customer.subscriptions.data) {
     await linkOrConflict(memberRepository, {
       id: member.id,
       subscription,
-      offerId: checkout.offerId,
-      attribution,
+      offerId: signup.offerId ?? undefined,
+      attribution: signup.attribution,
     });
   }
 
@@ -337,18 +336,12 @@ async function linkSubscriptions(
  * Never throws: a failed webhook makes Stripe retry it, which could repeat the payment work.
  */
 async function saveCollected(
-  deps: Pick<
-    SubscriptionCheckoutDeps,
-    'labs' | 'metafieldBindings' | 'memberBREADService' | 'tracking'
-  >,
+  deps: Pick<SubscriptionCheckoutDeps, 'metafieldBindings' | 'memberBREADService' | 'tracking'>,
   memberId: string,
   { collected, sessionId }: SubscriptionCheckout,
   { wallet, attempt }: { wallet: CheckoutWallet; attempt: CheckoutCompletionAttempt },
 ) {
   try {
-    if (!deps.labs.isSet(COLLECTION_FLAG)) {
-      return;
-    }
     const { answers, phone } = collectedOf(collected);
     if (answers.length === 0) {
       return;

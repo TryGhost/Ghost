@@ -101,6 +101,7 @@ const controller = {
     },
     permissions: {
       method: 'browse',
+      finerScope: 'post:export',
     },
     validation: {},
     async query(frame) {
@@ -118,7 +119,7 @@ const controller = {
     },
     permissions: {
       docName: 'content_imports',
-      method: 'importContent',
+      method: 'import_content',
     },
     async query(frame) {
       // The content-import service stages and validates the upload before this response;
@@ -281,6 +282,7 @@ const controller = {
     options: ['filter'],
     permissions: {
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
       const result = await postsService.bulkDestroy(frame.options);

@@ -323,7 +323,7 @@ flowchart TD
     READ -- no --> R401
     READ -- yes --> PRINCIPAL["Principal: kind 'app',<br/>acting for the staff user,<br/>with the installation's scopes"]
     PRINCIPAL --> BLOCK{"On the staff token<br/>blocklist?"}
-    BLOCK -- yes --> R403["403 no permission"]
+    BLOCK -- yes --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
     BLOCK -- no --> EARLY{"refuseAppEarly:<br/>is the route's method in the pipeline,<br/>and could its permission check<br/>ever allow this app?"}
     EARLY -- no --> R403
     EARLY -- yes --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
@@ -332,14 +332,29 @@ flowchart TD
     PIPE -- allowed --> OK["The controller runs<br/>as the app, for the user"]
 ```
 
-The scopes only cap the standard permission check. A method whose check is
-its own, or that has none, would see only the staff user. So apps are refused
-there unless the method is on the allowlist in
-`api/endpoints/utils/permissions.js`, which is empty. A controller outside the
-pipeline has no permission stage at all, so apps are refused there too.
-`refuseAppEarly` makes those refusals, and the one for a scope the app wasn't
-approved for, before the route's own middleware runs. A rate limit or an
-upload then never runs for an app request that can't succeed.
+### How Ghost limits what an app can call
+
+An app's token carries the scopes an Administrator approved. Ghost checks them
+twice:
+
+1. **Before the route's middleware runs** (`refuseAppEarly`). A call the app
+   could never be allowed is refused here, so it doesn't use up the staff
+   user's rate limits or start an upload.
+2. **In the API pipeline's permission check.** The app needs the scope for the
+   permission the route checks, and the staff user's role has to allow it too.
+
+Ghost refuses an app with one of two codes:
+
+| Code                 | Meaning                                                                          |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `APP_SCOPE_REQUIRED` | The app wasn't approved for a scope the call needs. The message names the scope. |
+| `APP_NOT_ALLOWED`    | No app may make this call, whatever its scopes.                                  |
+
+A refusal because of the staff user's role has no code, as for any staff
+request.
+
+A route that checks permissions itself, or checks none, is closed to apps
+unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which is empty.
 
 ### The types
 
@@ -419,8 +434,12 @@ upload then never runs for an app request that can't succeed.
   check. Every call validates the token, which `validateAppToken` accepts
   only while the staff session it was issued in exists, is verified and
   hasn't expired. The middleware then reads the installation (it must be
-  active) and the user (active) again, and takes the scopes from the
-  installation's approved manifest. The `apps` flag is read per request. A
+  active) and the user again, and takes the scopes from the installation's
+  approved manifest. The user must have one of the active staff statuses in
+  `shared/staff-status.ts`, `warn-*` included. Issuing, the session gate and
+  the sign-in checks read the same list, so no user gets a token that every
+  call refuses or keeps a session the gate would end. The `apps` flag is read
+  per request. A
   refused token, or a Bearer credential that looks like an app token but is
   malformed, answers `401 APP_TOKEN_INVALID` and never falls back to the
   cookie; a failure to read the installation or the user is an error, not a

@@ -839,6 +839,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_refund_test',
             payment_intent: paymentIntentId,
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -884,6 +885,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_non_gift',
             payment_intent: 'pi_non_gift_charge',
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -923,6 +925,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_sub_refund',
             payment_intent: 'pi_sub_charge',
             invoice: 'in_123',
+            refunded: true,
           },
         },
       });

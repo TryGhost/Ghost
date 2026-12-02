@@ -2290,6 +2290,37 @@ describe(`Admin Comments API`, function () {
       assert.equal(res.body.comments[0].html, '<p>Reported published</p>');
     });
 
+    // Admin's comments list groups the filter bar's conditions before adding its date bounds
+    it('Can filter by report count inside a grouped AND filter', async function () {
+      const author = fixtureManager.get('members', 0);
+      const otherAuthor = fixtureManager.get('members', 2);
+      const reportedComment = await dbFns.addComment({
+        member_id: author.id,
+        html: '<p>Reported by author</p>',
+      });
+      await dbFns.addComment({
+        member_id: author.id,
+        html: '<p>Not reported by author</p>',
+      });
+      const otherReportedComment = await dbFns.addComment({
+        member_id: otherAuthor.id,
+        html: '<p>Reported by other author</p>',
+      });
+      for (const comment of [reportedComment, otherReportedComment]) {
+        await models.CommentReport.add({
+          comment_id: comment.id,
+          member_id: fixtureManager.get('members', 1).id,
+        });
+      }
+
+      const filter = `(count.reports:>0+member_id:'${author.id}')+created_at:>='2000-01-01T00:00:00.000Z'`;
+      const res = await adminApi.get('/comments/?filter=' + encodeURIComponent(filter));
+      assert.deepEqual(
+        res.body.comments.map((comment) => comment.html),
+        ['<p>Reported by author</p>'],
+      );
+    });
+
     // The report count is applied as one comparison, so a filter that needs more than one is
     // rejected rather than run without its report count condition
     it.each([

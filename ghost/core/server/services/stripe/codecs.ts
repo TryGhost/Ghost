@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import tables from '../../data/schema/schema';
-import { truncateCharacters } from '../../lib/truncate-characters';
+import { fitted } from '../../lib/db-types/text';
 
 /**
  * The longest name Ghost stores for a person from Stripe: the shortest of the name columns those
@@ -16,20 +16,15 @@ const NAME_LENGTH = Math.min(
   tables.donation_payment_events.name.maxlength,
 );
 
-function fitName(name: string): string {
-  return truncateCharacters(name, NAME_LENGTH);
-}
-
 /**
- * A name from Stripe, shortened to the length Ghost stores. Stripe accepts longer names than
- * Ghost does, and no one in Ghost can shorten them: by the time Stripe sends the webhook for a
- * checkout the buyer has paid, and staff linking a Stripe customer to a member didn't write the
- * customer's name. Refusing the name would fail the webhook on every retry, or the link, so Ghost
- * shortens it. That includes the name a buyer typed into the site's signup form, which reaches
- * Ghost through Stripe after they've paid. Names entered in Ghost and saved directly, such as in
- * Admin or through the Admin API, are still refused when they're too long.
+ * A name from Stripe, cut to the length Ghost stores. Stripe accepts longer names than Ghost, and
+ * nobody in Ghost can shorten one: the buyer has already paid when the webhook arrives, and staff
+ * linking a Stripe customer to a member didn't write its name. Refusing the name would fail the
+ * webhook on every retry, or the link. That includes the name a buyer typed into the site's signup
+ * form when a Checkout session's metadata carries it. Names entered in Admin or through the Admin
+ * API are still refused when they're too long.
  */
-export const StripeName = z.string().transform(fitName);
+export const StripeName = fitted(NAME_LENGTH);
 
 /** A time Stripe sends as a timestamp in seconds, read as a date. */
 export const StripeTimestamp = z.number().transform((seconds) => new Date(seconds * 1000));

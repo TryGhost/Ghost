@@ -8,7 +8,7 @@ import {
 } from '../../../../../../core/server/services/recommendations/service/bookshelf-repository';
 import {
   type FilterOptions,
-  type FilterTransformer,
+  type Transform,
   ResolvedFilter,
 } from '../../../../../../core/server/models/base/plugins/resolved-filter';
 
@@ -124,7 +124,7 @@ class Model implements ModelClass<string> {
     return Promise.resolve(item);
   }
 
-  async resolveFilter(options: { filter?: string; mongoTransformer?: FilterTransformer }) {
+  async resolveFilter(options: { filter?: string; mongoTransformer?: Transform }) {
     return new ResolvedFilter(
       { ...options },
       {

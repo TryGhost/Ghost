@@ -49,9 +49,21 @@ export async function failureOfResponse(response: Response): Promise<Failure | u
   }
 }
 
-/** Ghost refused the call's app token, rather than the call itself. */
+/**
+ * Ghost refused the call's app token, rather than the call itself. A refusal of the call, such
+ * as `APP_NOT_ALLOWED` or `APP_SCOPE_REQUIRED`, comes with a token Ghost accepted, so it says
+ * nothing about the session.
+ */
 export function isRefusedToken(failure: Failure | undefined): boolean {
   return failure?.code === 'APP_TOKEN_INVALID';
+}
+
+/**
+ * Ghost's permission check refused the staff user's role. Ghost gives that refusal no code, so a
+ * refusal with a code, such as one of an app's scopes, isn't this.
+ */
+function refusesRole(failure: Failure | undefined): boolean {
+  return failure?.type === 'NoPermissionError' && failure.code === undefined;
 }
 
 /**
@@ -125,7 +137,7 @@ export function refusesStaffUser(error: unknown): boolean {
     return false;
   }
   const failure = failureOf(error);
-  return failure?.code === 'APP_STAFF_SESSION_REQUIRED' || failure?.type === 'NoPermissionError';
+  return failure?.code === 'APP_STAFF_SESSION_REQUIRED' || refusesRole(failure);
 }
 
 /** Codes that end an open app session: nothing it can do opens it again as it was. */
@@ -146,7 +158,7 @@ export function endsAppSession(error: unknown): boolean {
   const failure = failureOf(error);
   return (
     (failure?.code !== undefined && ENDS_SESSION.has(failure.code)) ||
-    failure?.type === 'NoPermissionError' ||
+    refusesRole(failure) ||
     isUncodedNotFound(error)
   );
 }

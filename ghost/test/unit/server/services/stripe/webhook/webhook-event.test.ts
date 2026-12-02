@@ -175,6 +175,32 @@ describe('Stripe webhook events', function () {
     }
   });
 
+  describe('Refunded charges', function () {
+    /** The webhook event for a `charge.refunded` event carrying `charge`. */
+    function refund(charge: Record<string, unknown>): WebhookEvent {
+      const type = 'charge.refunded';
+      return toWebhookEvent(
+        type,
+        { type, data: { object: { id: 'ch_1', payment_intent: 'pi_1', ...charge } } },
+        thisSite,
+      );
+    }
+
+    it('reads a fully refunded charge as a refund', function () {
+      assert.deepEqual(refund({ amount: 500, amount_refunded: 500, refunded: true }), {
+        kind: 'refund',
+        paymentIntentId: 'pi_1',
+      });
+    });
+
+    it('reads a partly refunded charge as ignored', function () {
+      assert.deepEqual(refund({ amount: 500, amount_refunded: 100, refunded: false }), {
+        kind: 'ignored',
+        reason: 'partial_refund',
+      });
+    });
+  });
+
   it('reads an event type Ghost has no command for as ignored', function () {
     assert.deepEqual(
       toWebhookEvent('product.created', { type: 'product.created', data: {} }, thisSite),

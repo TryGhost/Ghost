@@ -3,9 +3,11 @@ import sinon from 'sinon';
 import MemberController from '../../../../../../../core/server/services/members/members-api/controllers/member-controller';
 import { createTracer } from '../../../../../../../core/server/lib/tracing/create-tracer';
 import { membersTracking } from '../../../../../../../core/server/services/members/tracking';
+import { stripeRefusalOf } from '../../../../../../../core/server/services/stripe/stripe-refusals';
 
 const tracking = membersTracking({
   tracer: createTracer({ transport: { metric: async () => null }, logging: { error() {} } }),
+  stripeRefusalOf,
 });
 
 describe('MemberController', function () {

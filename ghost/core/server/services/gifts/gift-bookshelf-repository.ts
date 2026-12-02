@@ -5,8 +5,11 @@ import { Gift } from './gift';
 import { decodeGiftRow, encodeGift } from './gift-codec';
 import type { GiftCadence, GiftRow } from './gift-schema';
 import { toDatabaseDate } from '../../lib/db-types/date';
+import { type Condition, builder as f } from '../../lib/filters';
 
 type ParsedNqlFilter = unknown;
+
+const gifts = f.on('gifts');
 
 export interface GiftEventBrowseOptions {
   filter?: string;
@@ -101,7 +104,7 @@ type GiftEventQueryOptions = GiftEventBrowseOptions & {
 
 type BookshelfFindOptions = RepositoryTransactionOptions & {
   columns?: string[];
-  filter?: string;
+  filter?: string | Condition;
   require?: boolean;
 };
 
@@ -266,7 +269,7 @@ export class GiftBookshelfRepository implements GiftRepository {
     const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:<'${now.toISOString()}'`,
+      filter: gifts.and(gifts.eq('status', 'redeemed'), gifts.lt('consumes_at', now)),
     });
 
     return collection.models.map((model) => this.toGift(model));
@@ -276,7 +279,7 @@ export class GiftBookshelfRepository implements GiftRepository {
     const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:purchased+expires_at:<'${now.toISOString()}'`,
+      filter: gifts.and(gifts.eq('status', 'purchased'), gifts.lt('expires_at', now)),
     });
 
     return collection.models.map((model) => this.toGift(model));
@@ -288,11 +291,16 @@ export class GiftBookshelfRepository implements GiftRepository {
     reminderFloorMs,
     transacting,
   }: FindPendingReminderOptions): Promise<Gift[]> {
-    const upper = new Date(now.getTime() + reminderLeadMs).toISOString();
-    const lower = new Date(now.getTime() + reminderFloorMs).toISOString();
+    const upper = new Date(now.getTime() + reminderLeadMs);
+    const lower = new Date(now.getTime() + reminderFloorMs);
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:<='${upper}'+consumes_at:>'${lower}'+consumes_soon_reminder_sent_at:null`,
+      filter: gifts.and(
+        gifts.eq('status', 'redeemed'),
+        gifts.lte('consumes_at', upper),
+        gifts.gt('consumes_at', lower),
+        gifts.isNull('consumes_soon_reminder_sent_at'),
+      ),
       transacting,
     });
 
@@ -300,10 +308,14 @@ export class GiftBookshelfRepository implements GiftRepository {
   }
 
   async findUnsentReminders(): Promise<Gift[]> {
-    const now = new Date().toISOString();
+    const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:>'${now}'+consumes_soon_reminder_sent_at:null`,
+      filter: gifts.and(
+        gifts.eq('status', 'redeemed'),
+        gifts.gt('consumes_at', now),
+        gifts.isNull('consumes_soon_reminder_sent_at'),
+      ),
     });
 
     return collection.models.map((model) => this.toGift(model));

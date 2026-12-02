@@ -330,7 +330,9 @@ the root entry point exports them as well:
   `BRIDGE_ERROR_CODES` all of them;
 - the shapes Admin sends the page, `Theme`, `StartContext`, `ConnectMessage`
   and `FetchResponse`, with a guard for each (`isTheme`, `isStartContext`,
-  `isConnectMessage`, `isFetchResponse`).
+  `isConnectMessage`, `isFetchResponse`). The start context carries the
+  installation's approved `scopes`, so an app knows what Ghost will let it
+  call.
 
 The SDK checks what it sends and what Admin sends it with these, without zod.
 What Admin sends has no schema, because Admin builds it and never parses it;
@@ -347,6 +349,17 @@ holds the app user token Admin sends the calls with to the approved scopes;
 these checks filter more finely than a scope. The exact rules, and what the
 security review must look at, are in the header of `src/bridge/allowlist.ts`
 and in `src/bridge/resolve.ts`.
+
+Ghost refuses an app with a 403 whose first error has a code of its own:
+
+| Code                 | Ghost refused the call because                                         |
+| -------------------- | ---------------------------------------------------------------------- |
+| `APP_SCOPE_REQUIRED` | the app wasn't approved for a scope the call needs; the error names it |
+| `APP_NOT_ALLOWED`    | no app may call the endpoint, whatever its scopes                      |
+
+A refusal because the staff user's role doesn't allow the call has no code,
+and a refused token is `401 APP_TOKEN_INVALID`, which Admin handles by
+renewing the token.
 
 ```ts
 import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';

@@ -56,7 +56,7 @@ async function getSiteUrl() {
 function createActivityPubAPI(handle: string, siteUrl: string) {
   return new ActivityPubAPI(
     new URL(siteUrl),
-    new URL('/ghost/api/admin/identities/', window.location.origin),
+    new URL('/ghost/api/admin/identities/?audience=activitypub', window.location.origin),
     handle,
   );
 }
@@ -85,6 +85,9 @@ const QUERY_KEYS = {
     }
     return ['profile_posts', profileHandle];
   },
+  // Nested under profilePosts so prefix-matched cache updates (likes, reposts,
+  // follows, deletes) also apply to the "Replies" tab
+  profileReplies: (profileHandle: string) => ['profile_posts', profileHandle, 'replies'],
   account: (handle: string) => ['account', handle],
   accountAliases: (handle: string) => ['account_aliases', handle],
   accountMigration: (handle: string) => ['account_migration', handle],
@@ -1685,6 +1688,9 @@ export function useReplyMutationForUser(handle: string, actorProps?: ActorProper
 
       // Invalidate reply chain cache to refetch with new reply
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.replyChain(variables.inReplyTo) });
+
+      // Refetch the "Replies" profile tab so it includes the new reply
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.profileReplies('index') });
     },
     onError(error: { message: string; statusCode: number }, variables) {
       // eslint-disable-next-line no-console
@@ -2117,8 +2123,14 @@ export function useDiscoveryFeedForUser(options: { enabled: boolean; topic: stri
   return { discoveryFeedQuery, updateDiscoveryFeedActivity };
 }
 
-export function usePostsByAccount(profileHandle: string, options: { enabled: boolean }) {
-  const queryKey = QUERY_KEYS.profilePosts(profileHandle === 'me' ? 'index' : profileHandle);
+export function usePostsByAccount(
+  profileHandle: string,
+  options: { enabled: boolean; onlyReplies?: boolean },
+) {
+  const queryHandle = profileHandle === 'me' ? 'index' : profileHandle;
+  const queryKey = options.onlyReplies
+    ? QUERY_KEYS.profileReplies(queryHandle)
+    : QUERY_KEYS.profilePosts(queryHandle);
   const queryClient = useQueryClient();
 
   const postsByAccountQuery = useInfiniteQuery({
@@ -2127,8 +2139,10 @@ export function usePostsByAccount(profileHandle: string, options: { enabled: boo
     async queryFn({ pageParam }: { pageParam?: string }) {
       const siteUrl = await getSiteUrl();
       const api = createActivityPubAPI('index', siteUrl);
-      return api
-        .getPostsByAccount(profileHandle, pageParam)
+      const request = options.onlyReplies
+        ? api.getRepliesByAccount(profileHandle, pageParam)
+        : api.getPostsByAccount(profileHandle, pageParam);
+      return request
         .then((response) => {
           return {
             posts: response.posts.map(mapPostToActivity),

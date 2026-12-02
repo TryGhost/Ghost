@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.80.0-rc.0",
+  "version": "6.80.1-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -146,7 +146,6 @@
     "@x402/hono": "catalog:",
     "archiver": "8.0.0",
     "better-auth": "catalog:",
-    "body-parser": "catalog:",
     "bookshelf": "1.2.0",
     "bookshelf-relations": "3.0.0",
     "bson-objectid": "catalog:",
@@ -175,7 +174,7 @@
     "express-lazy-router": "1.0.6",
     "express-session": "1.19.0",
     "fastq": "catalog:",
-    "file-type": "21.3.4",
+    "file-type": "catalog:",
     "form-data": "catalog:",
     "fs-extra": "catalog:",
     "ghost-storage-base": "workspace:*",
@@ -300,7 +299,7 @@
   },
   "engines": {
     "cli": "^1.29.1",
-    "node": "^22.23.5 || ^24.22.3"
+    "node": "^22.23.5 || ^24.22.3 || ^26.13.1"
   },
   "nx": {
     "tags": [

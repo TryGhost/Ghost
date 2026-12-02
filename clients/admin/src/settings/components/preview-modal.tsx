@@ -276,16 +276,21 @@ export const PreviewModalContent: React.FC<PreviewModalProps> = ({
           {preview}
         </Box>
         {sidebar && (
-          <Box className="relative flex size-full flex-col border-l border-border-default bg-surface-elevated-2 [@media(min-width:801px)]:w-auto [@media(min-width:801px)]:basis-[400px]">
+          <Box className="relative flex size-full flex-col border-l border-border-default bg-surface-elevated-2 in-data-[admin7-mobile=true]:max-[801px]:border-l-0 [@media(min-width:801px)]:w-auto [@media(min-width:801px)]:basis-[400px]">
             {sidebarHeader ? (
               sidebarHeader
             ) : (
-              <Inline align="center" className="max-h-[82px] px-7 py-6" gap="md" justify="between">
+              <Inline
+                align="center"
+                className="max-h-[82px] px-7 py-6 in-data-[admin7-mobile=true]:max-sm:p-4"
+                gap="md"
+                justify="between"
+              >
                 <Text
                   as={`h${titleHeadingLevel}` as TextElement}
                   className={cn(
                     headingClasses[titleHeadingLevel],
-                    'in-data-[admin7-design=true]:font-title',
+                    'in-data-[admin7-design=true]:font-title in-data-[admin7-mobile=true]:max-sm:text-lg in-data-[admin7-mobile=true]:max-sm:font-semibold in-data-[admin7-mobile=true]:max-sm:tracking-[0.1px]',
                   )}
                   leading={headingLeading[titleHeadingLevel]}
                   size={headingSizes[titleHeadingLevel]}
@@ -319,8 +324,9 @@ export const PreviewModalContent: React.FC<PreviewModalProps> = ({
             <Box
               className={cn(
                 'flex flex-col justify-between overflow-y-auto',
-                !sidebarHeader && 'absolute inset-x-0 top-[80px] bottom-0 grow',
-                sidebarPadding && 'p-7 pt-0',
+                !sidebarHeader &&
+                  'absolute inset-x-0 top-[80px] bottom-0 grow in-data-[admin7-mobile=true]:max-sm:top-16',
+                sidebarPadding && 'p-7 pt-0 in-data-[admin7-mobile=true]:max-sm:px-4',
                 sidebarContentClasses,
               )}
             >

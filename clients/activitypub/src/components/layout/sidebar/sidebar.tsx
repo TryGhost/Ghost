@@ -98,14 +98,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
             </SidebarMenuLink>
             {showExternalExplore ? (
               <Button
-                className={
-                  admin7Design
-                    ? cn(
-                        sidebarMenuLinkClassName({ admin7Design }),
-                        'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left',
-                      )
-                    : 'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left font-medium text-gray-800 transition-colors hover:bg-gray-100 dark:text-gray-500 dark:hover:bg-gray-950/70'
-                }
+                className={cn(
+                  sidebarMenuLinkClassName({}),
+                  !admin7Design && 'h-(--control-height) [&_svg]:size-4',
+                  'inline-flex w-full items-center gap-2 px-3 py-2.5 text-left',
+                )}
                 shape="rounded"
                 variant="ghost"
                 asChild
@@ -136,7 +133,7 @@ const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
             </SidebarMenuLink>
           </div>
           <NewNoteModal>
-            <Button className="h-9 rounded-full bg-purple-500 px-3 text-white hover:bg-purple-600 dark:hover:bg-purple-600">
+            <Button className="h-9 rounded-full bg-action-accent px-3 text-action-accent-foreground hover:bg-action-accent-hover">
               <LucideIcon.FilePen />
               New note
             </Button>

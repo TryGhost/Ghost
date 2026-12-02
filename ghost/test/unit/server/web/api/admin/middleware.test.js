@@ -44,6 +44,7 @@ const createApp = ({ apiKey = null, user = null, auth = undefined } = {}) => {
       error: {
         message: err.message,
         statusCode: err.statusCode,
+        ...(err.code ? { code: err.code } : {}),
       },
     });
   });
@@ -145,6 +146,7 @@ describe('Admin API Middleware', function () {
       const blocked = {
         message: 'Apps are not allowed to access this endpoint',
         statusCode: 403,
+        code: 'APP_NOT_ALLOWED',
       };
 
       for (const [method, paths] of [
@@ -264,7 +266,7 @@ describe('Admin API Middleware', function () {
         browse: { permissions: true, query: () => ({ ran: true }) },
         upload: { permissions: false, query: () => ({ ran: true }) },
         importCSV: {
-          permissions: { docName: 'content_imports', method: 'importContent' },
+          permissions: { docName: 'content_imports', method: 'import_content' },
           query: () => ({ ran: true }),
         },
         bare: () => ({ ran: true }),
@@ -305,7 +307,9 @@ describe('Admin API Middleware', function () {
       app.use('/mounted', mounted);
       app.use((err, req, res, _next) => {
         void _next;
-        res.status(err.statusCode).json({ type: err.errorType, message: err.message });
+        res
+          .status(err.statusCode)
+          .json({ type: err.errorType, code: err.code, message: err.message });
       });
       return { app, ran };
     };
@@ -317,11 +321,20 @@ describe('Admin API Middleware', function () {
 
       await request(routes).get('/posts').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'You do not have permission to browse posts',
+        code: 'APP_SCOPE_REQUIRED',
+        message: 'This app was not approved for the post:browse scope',
       });
+      assert.deepEqual(ran, []);
+    });
+
+    // No approval can grant a key the scope registry doesn't list
+    it('refuses an app as APP_NOT_ALLOWED on a method whose key no scope names', async function () {
+      const { app: routes, ran } = createRoutes(app(['tag:browse']));
+
       await request(routes).post('/import').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'You do not have permission to importContent content_imports',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       assert.deepEqual(ran, []);
     });
@@ -331,14 +344,15 @@ describe('Admin API Middleware', function () {
 
       await request(routes).post('/upload').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'Apps do not have permission to upload posts',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       assert.deepEqual(ran, []);
     });
 
     it('lets an app with the scope through to the route', async function () {
       const { app: routes, ran } = createRoutes(
-        app(['post:browse', 'content_import:importContent']),
+        app(['post:browse', 'content_import:import_content']),
       );
 
       await request(routes).get('/posts').expect(200);
@@ -354,7 +368,8 @@ describe('Admin API Middleware', function () {
       await request(routes).post('/any').expect(200);
       await request(routes).post('/multi').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'Apps do not have permission to upload posts',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       assert.deepEqual(ran, ['/multi', '/multi', '/any']);
     });
@@ -364,7 +379,8 @@ describe('Admin API Middleware', function () {
 
       await request(routes).post('/bare').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'Apps do not have permission to bare posts',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       assert.deepEqual(ran, []);
     });
@@ -374,11 +390,13 @@ describe('Admin API Middleware', function () {
 
       await request(routes).post('/outside').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'Apps do not have permission to call this endpoint',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       await request(routes).get('/missing').expect(403).expect({
         type: 'NoPermissionError',
-        message: 'Apps do not have permission to call this endpoint',
+        code: 'APP_NOT_ALLOWED',
+        message: 'Apps are not allowed to access this endpoint',
       });
       assert.deepEqual(ran, []);
     });

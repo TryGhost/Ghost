@@ -174,6 +174,12 @@ export const createDatabaseAutomationsRepository2 = ({
   knex: Knex;
 }>) => {
   return {
+    async clearLabelReferences(connection, labelId) {
+      await connection('automation_trigger_rules')
+        .where('label_id', labelId)
+        .update({ label_id: null });
+    },
+
     async deleteTriggerRules(connection, automationId) {
       await connection('automation_trigger_rules').where('automation_id', automationId).delete();
     },
@@ -272,9 +278,29 @@ export const createDatabaseAutomationsRepository2 = ({
       return rows.map((row) => nextActionRevisionRowSchema.parse(row));
     },
 
+    async getMemberEnrollments(connection, memberId) {
+      const ids = await connection('automation_runs')
+        .distinct()
+        .where('member_id', memberId)
+        .pluck('automation_id');
+      return z.array(z.string()).parse(ids);
+    },
+
     async getNumberOfAutomations(connection) {
       const result = await connection('automations').count({ count: '*' }).first();
       return Number(result?.count ?? 0);
+    },
+
+    async hasActiveLabelAutomation(connection, labelId) {
+      const active = await connection('automations')
+        .join('automation_trigger_rules as rules', 'rules.automation_id', 'automations.id')
+        .where('rules.label_id', labelId)
+        .where('automations.status', 'active')
+        .select('automations.id')
+        .orderBy('automations.id')
+        .forUpdate()
+        .first();
+      return Boolean(active);
     },
 
     async incrementEmailClickedCount(connection, revisionId) {
@@ -381,6 +407,22 @@ export const createDatabaseAutomationsRepository2 = ({
         .forUpdate();
     },
 
+    async lockAutomationChanges(connection) {
+      // The existing site_uuid row gives automation edits and label deletion one
+      // shared lock, preventing publication while a trigger label is being deleted.
+      // Enrollment and email execution do not take this lock.
+      const site = await connection('settings')
+        .select('id')
+        .where('key', 'site_uuid')
+        .forUpdate()
+        .first();
+      if (!site) {
+        throw new errors.InternalServerError({
+          message: 'Cannot lock automation changes: site UUID setting is missing.',
+        });
+      }
+    },
+
     async lockNotYetOpenedEmailRecipients(connection, automatedEmailRecipientIds) {
       if (automatedEmailRecipientIds.length === 0) {
         return new Set<string>();
@@ -425,6 +467,32 @@ export const createDatabaseAutomationsRepository2 = ({
       await connection('automated_email_recipients')
         .where('id', automatedEmailRecipientId)
         .update(updates);
+    },
+
+    async updateLockedRunStep(connection, step, changes) {
+      const statusChanges =
+        changes.status === 'pending'
+          ? {
+              status: changes.status,
+              started_at: changes.started_at,
+              finished_at: changes.finished_at,
+              ready_at: toDatabaseDate(changes.ready_at),
+            }
+          : {
+              status: changes.status,
+              finished_at: toDatabaseDate(changes.finished_at),
+            };
+      const updated = await connection('automation_run_steps')
+        .update({
+          ...statusChanges,
+          updated_at: toDatabaseDate(changes.updated_at),
+          locked_by: null,
+          locked_at: null,
+        })
+        .where('id', step.id)
+        .where('status', 'pending')
+        .where('locked_by', step.locked_by);
+      return updated > 0;
     },
 
     withConnection: (fn) => fn(knex),

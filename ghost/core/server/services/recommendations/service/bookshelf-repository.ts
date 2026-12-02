@@ -1,10 +1,7 @@
 import type { Knex } from 'knex';
 import { mapKeys, chainTransformers } from '@tryghost/mongo-utils';
 import errors from '@tryghost/errors';
-import type {
-  FilterTransformer,
-  ResolvedFilter,
-} from '../../../models/base/plugins/resolved-filter';
+import type { Transform, ResolvedFilter } from '../../../models/base/plugins/resolved-filter';
 
 type Entity<T> = {
   id: T;
@@ -29,7 +26,7 @@ export type ModelClass<T> = {
   add: (data: object) => Promise<ModelInstance<T>>;
   resolveFilter: (options: {
     filter?: string;
-    mongoTransformer?: FilterTransformer;
+    mongoTransformer?: Transform;
   }) => Promise<ResolvedFilter<FilteredCollection<T>>>;
 };
 

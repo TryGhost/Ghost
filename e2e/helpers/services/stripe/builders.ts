@@ -584,6 +584,8 @@ export function buildInvoicePaymentSucceededEvent(opts: {
         subscription: opts.subscription.id,
         customer: opts.subscription.customer,
         paid: true,
+        // As Stripe bills a subscription's first invoice, which follows its checkout.
+        billing_reason: 'subscription_create',
         amount_paid: opts.amount ?? price?.unit_amount ?? 0,
         currency: price?.currency ?? 'usd',
         lines: {

@@ -1,11 +1,12 @@
 import {useCallback} from 'react';
+import type {MenuTextMatch} from '@lexical/react/LexicalTypeaheadMenuPlugin';
 
 // adapted from lexical-react/src/LexicalTypeaheadMenuPlugin
 //  we need the ability to match on punctuation, as well as a leading space, which was not possible using lexical's version
 
-export default function useBasicTypeaheadTriggerMatch(trigger,{minLength = 1, maxLength = 75}) {
+export default function useBasicTypeaheadTriggerMatch(trigger: string, {minLength = 1, maxLength = 75}: {minLength?: number; maxLength?: number}) {
     return useCallback(
-        (text) => {
+        (text: string): MenuTextMatch | null => {
             const invalidChars = '[^' + trigger + '\\s]'; // escaped set - these cannot be present in the matched string
             const TypeaheadTriggerRegex = new RegExp(
                 '[' + trigger + ']' +

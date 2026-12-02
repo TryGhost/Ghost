@@ -22,7 +22,8 @@ import { Inline, Stack } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { type Offer, useBrowseOffers } from '@tryghost/admin-x-framework/api/offers';
 import { type RetentionOffer, getRetentionOffers } from './offers-retention';
-import { SettingsModal } from '@tryghost/shade/patterns';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { PageHeader, SettingsModal } from '@tryghost/shade/patterns';
 import {
   type Tier,
   getPaidActiveTiers,
@@ -40,6 +41,7 @@ import { useOffersShowArchived, useSortingState } from '@/settings/providers/set
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 
 const OffersFilterMenu: React.FC<{
+  inHeader?: boolean;
   showArchived: boolean;
   setShowArchived: (show: boolean) => void;
   sortOption: string;
@@ -47,6 +49,7 @@ const OffersFilterMenu: React.FC<{
   onSortChange: (option: string) => void;
   onDirectionChange: () => void;
 }> = ({
+  inHeader = false,
   showArchived,
   setShowArchived,
   sortOption,
@@ -57,15 +60,21 @@ const OffersFilterMenu: React.FC<{
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          aria-label="Filter options"
-          className="text-muted-foreground hover:text-foreground"
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <LucideIcon.ListFilter size={16} strokeWidth={1.5} />
-        </Button>
+        {inHeader ? (
+          <PageHeader.Action label="Filter options" iconOnly>
+            <LucideIcon.ListFilter />
+          </PageHeader.Action>
+        ) : (
+          <Button
+            aria-label="Filter options"
+            className="text-muted-foreground hover:text-foreground"
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <LucideIcon.ListFilter size={16} strokeWidth={1.5} />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="z-[9999] min-w-[200px] normal-case">
         <DropdownMenuLabel className="text-xs tracking-wide text-muted-foreground uppercase">
@@ -396,6 +405,7 @@ const sortOfferListItems = (
 };
 
 export const OffersIndexModal: React.FC = () => {
+  const mobileHardening = useFeatureFlag('admin7Mobile');
   const { updateRoute } = useSettingsNavigation();
   const { data: { offers: allOffers = [] } = {} } = useBrowseOffers();
   const { data: { tiers: allTiers } = {}, isLoading: isTiersLoading } = useBrowseTiers();
@@ -472,11 +482,24 @@ export const OffersIndexModal: React.FC = () => {
     return offer.status === 'archived' || offerTier?.active === false;
   };
 
+  const filterMenu = (
+    <OffersFilterMenu
+      inHeader={mobileHardening}
+      setShowArchived={setShowArchived}
+      showArchived={showArchived}
+      sortDirection={sortDirection}
+      sortOption={sortOption}
+      onDirectionChange={handleDirectionChange}
+      onSortChange={handleSortChange}
+    />
+  );
+
   const actions = (
-    <Inline gap="md">
+    <Inline gap={mobileHardening ? 'sm' : 'md'}>
+      {mobileHardening && filterMenu}
       <Button
         type="button"
-        variant="outline"
+        variant={mobileHardening ? 'ghost' : 'outline'}
         onClick={() => {
           updateRoute('offers');
         }}
@@ -484,6 +507,8 @@ export const OffersIndexModal: React.FC = () => {
         Close
       </Button>
       <Button
+        aria-label="New offer"
+        className={mobileHardening ? 'max-sm:size-(--control-height) max-sm:p-0' : undefined}
         disabled={isTiersLoading}
         type="button"
         onClick={() => {
@@ -494,20 +519,10 @@ export const OffersIndexModal: React.FC = () => {
           }
         }}
       >
-        New offer
+        {mobileHardening && <LucideIcon.Plus className="size-4 sm:hidden" />}
+        <span className={mobileHardening ? 'max-sm:hidden' : undefined}>New offer</span>
       </Button>
     </Inline>
-  );
-
-  const filterMenu = (
-    <OffersFilterMenu
-      setShowArchived={setShowArchived}
-      showArchived={showArchived}
-      sortDirection={sortDirection}
-      sortOption={sortOption}
-      onDirectionChange={handleDirectionChange}
-      onSortChange={handleSortChange}
-    />
   );
 
   const listLayoutOutput = (
@@ -531,7 +546,7 @@ export const OffersIndexModal: React.FC = () => {
             <TableHead className="h-auto p-0 px-5 pb-2.5 uppercase">
               <Inline align="center" justify="between">
                 Status
-                {filterMenu}
+                {!mobileHardening && filterMenu}
               </Inline>
             </TableHead>
           </TableRow>
@@ -582,18 +597,15 @@ export const OffersIndexModal: React.FC = () => {
       size="lg"
       testId="offers-modal"
       title="Offers"
-      topRightContent={actions}
+      topRightContent={
+        mobileHardening ? <PageHeader.Actions>{actions}</PageHeader.Actions> : actions
+      }
       width={1140}
       onClose={() => {
         updateRoute('offers');
       }}
     >
-      <Stack className="h-full pt-8">
-        <Inline className="hidden in-data-[admin7-mobile=true]:max-sm:flex" justify="end">
-          {filterMenu}
-        </Inline>
-        {listLayoutOutput}
-      </Stack>
+      <Stack className="h-full pt-8">{listLayoutOutput}</Stack>
     </SettingsModal>
   );
 };

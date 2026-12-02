@@ -113,6 +113,21 @@ describe('Commands and transactions', function () {
     return (await segments.default.service.add(context, newSegment())).id;
   }
 
+  /** A segment of paid members, a free member, and a change that makes the member paid. */
+  async function memberJoiningSegment() {
+    const memberId = await createMember();
+    const { id } = await segments.default.service.add(context, {
+      name: SegmentName.parse('Paid'),
+      filter: SegmentFilter.parse('status:paid'),
+    });
+    return {
+      id,
+      memberId,
+      change: (trx: Knex.Transaction) =>
+        trx('members').where({ id: memberId }).update({ status: 'paid' }),
+    };
+  }
+
   // Every row of each table, in an order that doesn't depend on how the database returns them.
   const snapshot = (tables: string[]) =>
     Promise.all(
@@ -672,10 +687,31 @@ describe('Commands and transactions', function () {
             id = (await segments.default.service.add(context, newSegment(), trx)).id;
           },
           read: (executor) =>
-            segments.default.service.read(id, executor).then(
+            segments.default.service.read(id, {}, executor).then(
               (segment) => segment.name,
               () => 'not found',
             ),
+        };
+      },
+    },
+    {
+      name: 'segments: members',
+      arrange: async () => {
+        const { id, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: async (executor) =>
+            (await segments.default.service.members(id, executor)).memberIds,
+        };
+      },
+    },
+    {
+      name: 'segments: hasMember',
+      arrange: async () => {
+        const { id, memberId, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: (executor) => segments.default.service.hasMember(id, memberId, executor),
         };
       },
     },
@@ -739,6 +775,7 @@ describe('Commands and transactions', function () {
         onSegmentUpdated: async () => {
           throw new Error('Reporting the change failed');
         },
+        resolveMembersFilter: () => Promise.reject(new Error('This test reads no members')),
       });
 
       await assert.rejects(failing.add(context, newSegment()), /Reporting the change failed/);

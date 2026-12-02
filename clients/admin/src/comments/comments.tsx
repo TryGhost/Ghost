@@ -24,7 +24,6 @@ import { serializeCommentFilters } from './comment-filter-query';
 import { shouldDelayCommentDateFilterHydration, useFilterState } from './hooks/use-filter-state';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useCommentsAnalytics } from './analytics/use-comments-analytics';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useSearchParams } from '@tryghost/admin-x-framework';
 import { useWideLayout } from './analytics/use-wide-layout';
 import { STATS_RANGES } from '@/shared/analytics/constants';
@@ -45,7 +44,7 @@ const CommentsPage: React.FC<{
   const [searchParams, setSearchParams] = useSearchParams();
   const { filters, nql, setFilters } = useFilterState(timezone);
   const dislikesEnabled = true;
-  const analyticsEnabled = useFeatureFlag('commentsAnalytics') && !singleCommentId;
+  const analyticsEnabled = !singleCommentId;
   const wideLayout = useWideLayout();
   const [analyticsSheetOpen, setAnalyticsSheetOpen] = useState(false);
   // Narrow screens fetch nothing until the sheet first opens
@@ -168,7 +167,7 @@ const CommentsPage: React.FC<{
       >
         <LucideIcon.MessageSquare />
       </EmptyIndicator>
-      {singleCommentId && (
+      {(singleCommentId || hasSharedFilters) && (
         <Button className="mt-4" variant="outline" onClick={handleShowAllComments}>
           Show all comments
         </Button>

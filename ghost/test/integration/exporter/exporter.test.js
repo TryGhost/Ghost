@@ -91,6 +91,7 @@ describe('Exporter', function () {
       'offers',
       'offer_redemptions',
       'outbox',
+      'pending_checkouts',
       'permissions',
       'permissions_roles',
       'permissions_users',

@@ -259,16 +259,37 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
+            # Dependency and Node pin changes are what usually break the
+            # non-default Node lines, so they run the full matrix on PRs.
+            node-matrix:
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'ghost/package.json'
+              - '.nvmrc'
+              - '.node-version'
 
       - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance suites must keep passing on.
+        # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
+        # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
+        # the node-matrix filter or carry the node-matrix label; pushes and tags
+        # run every line, which gates releases on all of them.
         # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
         id: node_matrix
+        env:
+          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
-          echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\"]" >> $GITHUB_OUTPUT
+          if [ "$FULL_MATRIX" = "true" ]; then
+            echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\", \"26.13.1\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[\"${NODE_VERSION}\"]" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost'
+        # Only groups runs in the Nx Cloud dashboard; an Nx Cloud outage shouldn't fail CI.
+        continue-on-error: true
+        timeout-minutes: 1
         run: pnpm nx start-ci-run
 
       - name: Determine Affected Projects
@@ -2803,7 +2824,8 @@ jobs:
         job_e2e_tests,
         publish_continuous,
       ]
-    if: always()
+    # Runs only to fail: a skipped job satisfies a required check, so green runs need no runner.
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-slim
     steps:
       - name: Output needs
@@ -2811,8 +2833,7 @@ jobs:
           NEEDS_JSON: ${{ toJson(needs) }}
         run: printf '%s\n' "$NEEDS_JSON"
 
-      - name: Check if any required jobs failed or been cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail because a required job failed or was cancelled
         run: |
           echo "One of the dependent jobs have failed or been cancelled. You may need to re-run it." && exit 1
 

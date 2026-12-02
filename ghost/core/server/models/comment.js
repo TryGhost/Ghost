@@ -2,6 +2,11 @@ const ghostBookshelf = require('./base');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
+const { rejectStatements } = require('@tryghost/mongo-utils');
+const { callerTransform } = require('../lib/filters');
+
+const rejectParentId = (filter, options) =>
+  options.parentId === undefined ? filter : rejectStatements(filter, (key) => key === 'parent_id');
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -123,6 +128,10 @@ const Comment = ghostBookshelf.Model.extend(
           );
         }
 
+        if (options.parentId !== undefined) {
+          qb.where('comments.parent_id', options.parentId);
+        }
+
         // Filter by report count (extracted from filter in controller)
         if (options.reportCount !== undefined) {
           const subquery =
@@ -194,18 +203,6 @@ const Comment = ghostBookshelf.Model.extend(
 
       return result;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      // Convenience option to merge all filters with parent_id:null filter
-      if (options.parentId !== undefined) {
-        if (options.parentId === null) {
-          return 'parent_id:null';
-        }
-        return "parent_id:'" + options.parentId + "'";
-      }
-
-      return null;
-    },
   },
   {
     destroy: function destroy(unfilteredOptions) {
@@ -226,6 +223,8 @@ const Comment = ghostBookshelf.Model.extend(
 
       return softDelete();
     },
+
+    filterTransforms: [callerTransform, rejectParentId],
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
       // we want to apply filters when fetching replies so we don't expose data that should be hidden

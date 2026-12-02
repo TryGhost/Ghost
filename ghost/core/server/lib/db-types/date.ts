@@ -59,3 +59,13 @@ export const DbDate = z.codec(databaseDateInput, z.date(), {
   decode: fromDatabaseDate,
   encode: (date) => date,
 });
+
+/**
+ * A datetime as text in the database's format, where no driver turns it into a Date, as inside
+ * JSON a query builds: MySQL writes `2026-11-30 10:00:00.000000`, SQLite the text it stores. Read
+ * as UTC, and written back as `toDatabaseDate` writes it.
+ */
+export const DbDateText = z.codec(z.string(), z.date(), {
+  decode: fromDatabaseDate,
+  encode: toDatabaseDate,
+});

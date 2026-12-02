@@ -19,7 +19,6 @@ import {
 import type { StaffRoleName } from '@tryghost/test-data';
 import type { MemberActivityEvent } from '@tryghost/admin-x-framework/api/members';
 import { activityScreen as screen } from './member-activity.screen';
-import { CUSTOM_FIELDS_FLAG } from '@/shared/member-custom-fields/availability';
 
 const EVENTS = /^\/members\/events\//;
 const permittedRoles: StaffRoleName[] = ['Owner', 'Administrator', 'Super Editor'];
@@ -192,29 +191,8 @@ describe('Member activity', () => {
     await expect.poll(() => excludedTypes()?.split(',').sort()).toEqual(preview);
   });
 
-  // Admin goes live before the servers it talks to, and a server that hasn't released custom
-  // fields reports their flag off.
-  it('offers no custom field changes on a server that has not released them', async () => {
-    world([]);
-    await renderAdminApp('/members-activity', { labs: { [CUSTOM_FIELDS_FLAG]: false } });
-    await expect.element(screen.heading('No member activity yet')).toBeVisible();
-    await screen.filterButton().click();
-
-    await expect.element(screen.eventType('Welcome email received')).toBeVisible();
-    await expect.element(screen.eventType('Custom fields updated')).not.toBeInTheDocument();
-  });
-
-  it('offers custom field changes once custom fields are released', async () => {
-    world([]);
-    await renderAdminApp('/members-activity');
-    await expect.element(screen.heading('No member activity yet')).toBeVisible();
-    await screen.filterButton().click();
-
-    await expect.element(screen.eventType('Custom fields updated')).toBeVisible();
-  });
-
   // While the host switches custom fields off every field reads as archived, and changes to
-  // an archived field stay in a member's history like any other.
+  // an archived field stay in a member's history like any other, and can be filtered for.
   it('keeps showing custom field changes while the host switches custom fields off', async () => {
     world();
     const change = event('company-change', 'metafield_change_event');
@@ -236,6 +214,8 @@ describe('Member activity', () => {
     });
 
     await expect.element(screen.text('Updated Company in Portal')).toBeVisible();
+    await screen.filterButton().click();
+    await expect.element(screen.eventType('Custom fields updated')).toBeVisible();
   });
 
   it('renders absent members and unknown event types without unsafe links', async () => {
@@ -445,5 +425,38 @@ describe('Member activity', () => {
     await expect.element(screen.eventType('Signups')).toBeVisible();
     await userEvent.keyboard('{Escape}');
     await expect.element(screen.search()).toBeVisible();
+  });
+  it('opens mobile search, restores focus on Escape, and retains event filters after selecting a member', async () => {
+    world();
+    fakeMembers(({ search }) => (search === 'Grace' ? [grace] : []));
+    await page.viewport(390, 844);
+    await renderAdminApp('/members-activity', { labs: { admin7Mobile: true } });
+    const searchTrigger = page.getByRole('button', { name: 'Show member search' });
+    await expect.element(screen.search()).not.toBeInTheDocument();
+    await searchTrigger.click();
+    await expect.element(screen.search()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(searchTrigger).toHaveFocus();
+    await searchTrigger.click();
+    await screen.search().fill('Grace');
+    await screen.memberOption(/Grace Hopper/).click();
+    await expect.poll(currentRoute).toBe('/members-activity?member=grace');
+    await screen.filterButton().click();
+    await page.getByRole('checkbox', { name: 'Signups', exact: true }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Filter events' })).toBeVisible();
+    await expect
+      .element(page.getByRole('checkbox', { name: 'Signups', exact: true }))
+      .not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Logins', exact: true }).click();
+    await expect.element(page.getByRole('dialog', { name: 'Filter events' })).toBeVisible();
+    await expect
+      .poll(() => {
+        const params = new URLSearchParams(currentRoute().split('?')[1]);
+        return {
+          member: params.get('member'),
+          excluded: params.get('excludedEvents')?.split(',').sort(),
+        };
+      })
+      .toEqual({ member: 'grace', excluded: ['login_event', 'signup_event'] });
   });
 });

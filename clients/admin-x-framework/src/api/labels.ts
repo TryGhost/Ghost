@@ -34,7 +34,7 @@ const LabelsResponseSchema = z.object({
 export type Label = z.infer<typeof LabelSchema>;
 export type LabelsResponseType = z.infer<typeof LabelsResponseSchema>;
 
-const ReadLabelResponseSchema = LabelsResponseSchema.extend({
+export const ReadLabelResponseSchema = LabelsResponseSchema.extend({
   labels: z.array(LabelSchema).length(1),
 });
 

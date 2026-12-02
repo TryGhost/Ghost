@@ -26,6 +26,7 @@ function getInitialTriggerRules(triggerType: PickedTrigger): AutomationTriggerRu
     case 'paid_subscription_changed':
       return buildTriggerRules({ triggerType, selection: { from: [], to: [] } });
     case 'label_added':
+    case 'segment_entered':
       return [];
     default:
       return buildTriggerRules({ triggerType });
@@ -61,18 +62,27 @@ const LABEL_ADDED_OPTION = [
   'When a label is added to a member',
 ] as const;
 
+const SEGMENT_ENTERED_OPTION = [
+  'segment_entered',
+  LucideIcon.Users,
+  'Segment entered',
+  'When a member enters a segment',
+] as const;
+
 const TriggerPicker: React.FC<{
   automation: AutomationDetail;
   labelTriggerEnabled: boolean;
+  segmentTriggerEnabled: boolean;
   stripeEnabled: boolean;
   // `cardTop`: where the card sits, so the editor can open with the trigger in the same place.
   onPick: (trigger: PickedTrigger, cardTop: number) => void;
-}> = ({ automation, labelTriggerEnabled, stripeEnabled, onPick }) => {
+}> = ({ automation, labelTriggerEnabled, segmentTriggerEnabled, stripeEnabled, onPick }) => {
   const { dialogProps } = useUnsavedChangesGuard({ when: true });
   const options: Array<
     | (typeof TRIGGER_OPTIONS)[number]
     | typeof SUBSCRIPTION_CHANGED_OPTION
     | typeof LABEL_ADDED_OPTION
+    | typeof SEGMENT_ENTERED_OPTION
   > = [TRIGGER_OPTIONS[0]];
   if (stripeEnabled) {
     options.push(TRIGGER_OPTIONS[1]);
@@ -80,6 +90,9 @@ const TriggerPicker: React.FC<{
   }
   if (labelTriggerEnabled) {
     options.push(LABEL_ADDED_OPTION);
+  }
+  if (segmentTriggerEnabled) {
+    options.push(SEGMENT_ENTERED_OPTION);
   }
   const cardRef = React.useRef<HTMLDivElement>(null);
   return (
@@ -177,7 +190,8 @@ const NewAutomationSession: React.FC<
   }
 > = ({ children, automations, stripeEnabled, isStripeReady }) => {
   const isLeadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
-  const shouldShowChooser = stripeEnabled || isLeadMagnetsEnabled;
+  const isSegmentsEnabled = useFeatureFlag('automationsSegments');
+  const shouldShowChooser = stripeEnabled || isLeadMagnetsEnabled || isSegmentsEnabled;
   const [initialAutomation, setInitialAutomation] = React.useState<AutomationDetail | null>(null);
   // Where the trigger was picked, once it has been.
   const [triggerTop, setTriggerTop] = React.useState<number | null>(null);
@@ -203,6 +217,7 @@ const NewAutomationSession: React.FC<
       <TriggerPicker
         automation={initialAutomation}
         labelTriggerEnabled={isLeadMagnetsEnabled}
+        segmentTriggerEnabled={isSegmentsEnabled}
         stripeEnabled={stripeEnabled}
         onPick={(trigger, cardTop) => {
           setTriggerTop(cardTop);

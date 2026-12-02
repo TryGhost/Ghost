@@ -117,8 +117,7 @@ describe('CSV content import side-effects', function () {
 
     // Guard against a vacuous pass: the import actually ran
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Side effect check'`,
-      status: 'all',
+      filter: `title:~'Side effect check'+status:[published,draft,scheduled,sent]`,
       limit: 'all',
     });
     assert.equal(posts.length, 2, 'both rows imported');

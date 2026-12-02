@@ -8,6 +8,8 @@ import MemberNewslettersField from './member-newsletters-field';
 import MemberSubscriptionsSection from './member-subscriptions-section';
 import MemberMapHeader from './member-map-header';
 import React from 'react';
+import { useMemberLabelAutomations } from '@/automations/api';
+import { MemberLabelAutomationDialog } from './member-label-automation-dialog';
 import {
   Avatar,
   Breadcrumb,
@@ -27,7 +29,7 @@ import { Box, Container, Inline } from '@tryghost/shade/primitives';
 import { cn } from '@tryghost/shade/utils';
 import { DetailPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { Link, useLocation, useNavigate, useParams } from '@tryghost/admin-x-framework';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { DirtyConfirmDialog, PageHeader } from '@tryghost/shade/patterns';
 import {
   buildMemberFieldEditPayload,
@@ -231,6 +233,21 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
     ? getEmailErrorMessage(draft.email, emailTouched, member?.email ?? undefined)
     : null;
 
+  const [confirmingMemberId, setConfirmingMemberId] = React.useState<string | null>(null);
+  const isConfirming = confirmingMemberId === memberId;
+  const [isCheckingAutomations, setCheckingAutomations] = React.useState(false);
+  const isSaving = activeMutation.isPending || isCheckingAutomations;
+  const handleError = useHandleError();
+  const savedLabelNames = new Set(member?.labels?.map(({ name }) => name.trim().toLowerCase()));
+  const addedLabelNames = (draft?.labels ?? [])
+    .filter(({ name }) => !savedLabelNames.has(name.trim().toLowerCase()))
+    .map(({ name }) => name);
+  const automationLookup = useMemberLabelAutomations({
+    labelNames: addedLabelNames,
+    memberId,
+    enabled: !isCreating && !!member && emailValid,
+  });
+
   // The identity block (avatar + heading) reads from a "committed"
   // copy of name/email that only advances on blur, not per keystroke.
   // Live-updating the avatar's gravatar/initials on every character felt
@@ -267,7 +284,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
   };
 
-  const onSave = () => {
+  const saveMember = () => {
     if (!draft || !hasUnsavedChanges || !emailValid || activeMutation.isPending) {
       return;
     }
@@ -331,6 +348,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             lastServerSliceRef.current = savedSlice;
             setDraft(savedSlice);
           }
+          setConfirmingMemberId(null);
           toast.success('Member updated');
         },
         onError: () => {
@@ -340,18 +358,35 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
     );
   };
 
+  const checkAndSaveMember = async () => {
+    if (isSaving) {
+      return;
+    }
+    setCheckingAutomations(true);
+    try {
+      const matches = isCreating ? [] : await automationLookup.check();
+      if (draftMemberIdRef.current !== memberId) {
+        return;
+      }
+      if (matches.length > 0 && !isConfirming) {
+        setConfirmingMemberId(memberId);
+        return;
+      }
+      saveMember();
+    } finally {
+      setCheckingAutomations(false);
+    }
+  };
+
+  const onSave = () => {
+    checkAndSaveMember().catch(handleError);
+  };
+
   // Save button state (Save / Saving / Saved / Retry).
   let saveLabel: React.ReactNode = 'Save';
   let saveVariant: ButtonProps['variant'] = 'default';
   let saveDisabled = true;
-  if (activeMutation.isPending) {
-    saveLabel = (
-      <>
-        <LoadingIndicator size="sm" />
-        <span className="sr-only">Saving</span>
-      </>
-    );
-  } else if (hasUnsavedChanges) {
+  if (hasUnsavedChanges) {
     saveLabel = activeMutation.isError ? 'Retry' : 'Save';
     saveVariant = activeMutation.isError ? 'destructive' : 'default';
     saveDisabled = !emailValid;
@@ -480,6 +515,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                         <Button
                           className="min-w-16"
                           disabled={saveDisabled}
+                          loading={isSaving || automationLookup.isLoading}
                           variant={saveVariant}
                           onClick={onSave}
                         >
@@ -515,7 +551,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             )}
 
             {showEditor && draft && (
-              <div className="flex flex-1 flex-col gap-8 in-data-[admin7-design=true]:[--text-section-heading:var(--text-section-heading-lg)] lg:flex-row lg:items-start lg:gap-12 in-data-[admin7-design=true]:lg:gap-20">
+              <div className="flex flex-1 flex-col gap-8 in-data-[admin7-design=true]:[--text-section-heading:var(--text-section-heading-lg)] in-data-[admin7-mobile=true]:max-[1440px]:flex-col! in-data-[admin7-mobile=true]:max-[1440px]:items-stretch! in-data-[admin7-mobile=true]:max-[1440px]:gap-8! lg:flex-row lg:items-start lg:gap-12 in-data-[admin7-design=true]:lg:gap-20">
                 {!admin7Design && sidebar}
                 <div className="flex min-w-0 flex-1 flex-col gap-8 in-data-[admin7-design=true]:gap-18">
                   {/* First card: name, email, labels, note. Admin 7 gives it a heading
@@ -536,9 +572,14 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                       className={admin7Design ? 'border-t-0' : undefined}
                       variant={admin7Design ? 'ruled' : 'outline'}
                     >
-                      <CardContent className={admin7Design ? 'pt-0' : 'p-6'}>
+                      <CardContent
+                        className={cn(
+                          'in-data-[admin7-mobile=true]:@container/member-form',
+                          admin7Design ? 'pt-0' : 'p-6',
+                        )}
+                      >
                         <MemberDetailForm
-                          disabled={activeMutation.isPending}
+                          disabled={isSaving}
                           draft={draft}
                           emailError={emailError}
                           onChange={onFieldChange}
@@ -562,7 +603,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                     // is already cached, starts it on the five-field preview again.
                     <MemberCustomFieldsField
                       key={member.id}
-                      disabled={activeMutation.isPending}
+                      disabled={isSaving}
                       memberId={member.id}
                       metafields={member.metafields}
                     />
@@ -574,7 +615,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                                     subscription set at creation. */}
                   {newslettersUiEnabled && (isCreating || member) && (
                     <MemberNewslettersField
-                      disabled={activeMutation.isPending}
+                      disabled={isSaving}
                       emailSuppression={member?.email_suppression}
                       memberId={member?.id}
                       subscribedIds={draft.newsletters}
@@ -625,6 +666,19 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             )}
           </DetailPage.Body>
 
+          <MemberLabelAutomationDialog
+            confirmLabel={saveLabel}
+            isLoading={automationLookup.isLoading}
+            isSaving={isSaving}
+            matches={automationLookup.matches}
+            open={isConfirming}
+            onConfirm={onSave}
+            onOpenChange={(open) => {
+              if (!open && !isSaving) {
+                setConfirmingMemberId(null);
+              }
+            }}
+          />
           <DirtyConfirmDialog {...dialogProps} />
         </DetailPage>
       </Container>

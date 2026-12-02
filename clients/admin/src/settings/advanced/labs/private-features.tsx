@@ -25,6 +25,11 @@ const features: Feature[] = [
     flag: 'automationsLeadMagnets',
   },
   {
+    title: 'Automations segments',
+    description: 'Use member segments in automations.',
+    flag: 'automationsSegments',
+  },
+  {
     title: 'Stripe Automatic Tax (private beta)',
     description: 'Use Stripe Automatic Tax at Stripe Checkout. Needs to be enabled in Stripe',
     flag: 'stripeAutomaticTax',
@@ -112,11 +117,6 @@ const features: Feature[] = [
     description:
       'Let one editor tab at a time edit a post or page. Others open it read-only and can take over. Needs editor presence polling.',
     flag: 'editorLease',
-  },
-  {
-    title: 'Comments analytics',
-    description: 'Show comment volume, top posts and top commenters beside the comments list.',
-    flag: 'commentsAnalytics',
   },
   {
     title: 'OAuth bridge',

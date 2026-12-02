@@ -138,7 +138,7 @@ describe('MembersActions', () => {
     handleImportClose?.({
       importLabel: { slug: 'import-2026-03-17' },
     });
-    expect(navigate).toHaveBeenCalledWith('/members?filter=label%3A%5Bimport-2026-03-17%5D', {
+    expect(navigate).toHaveBeenCalledWith('/members?filter=label%3A%5B%27import-2026-03-17%27%5D', {
       replace: true,
     });
   });

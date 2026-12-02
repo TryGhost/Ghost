@@ -196,7 +196,7 @@ describe('Editor publish journeys', () => {
     expect(submittedPost(saveApi)).toMatchObject({ status: 'published' });
     const params = new URL(saveApi.lastRequest?.url ?? '').searchParams;
     expect(params.get('newsletter')).toBe('weekly');
-    expect(params.get('email_segment')).toBe('tier:gold,label:vip');
+    expect(params.get('email_segment')).toBe("tier:'gold',label:'vip'");
   });
 
   it('publishes and sends to default recipients saved as a bare tier id', async () => {
@@ -222,7 +222,7 @@ describe('Editor publish journeys', () => {
 
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
     const params = new URL(saveApi.lastRequest?.url ?? '').searchParams;
-    expect(params.get('email_segment')).toBe(`tier_id:${gold.id},label:vip`);
+    expect(params.get('email_segment')).toBe(`tier_id:${gold.id},label:'vip'`);
   });
 
   it('sends an editor who emails a post to the posts list, not post analytics', async () => {
@@ -355,7 +355,10 @@ describe('Editor publish journeys', () => {
 
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
     const params = new URL(saveApi.lastRequest?.url ?? '').searchParams;
-    expect(params.get('email_segment')?.split(',').sort()).toEqual(['tier:gold', 'tier:silver']);
+    expect(params.get('email_segment')?.split(',').sort()).toEqual([
+      "tier:'gold'",
+      "tier:'silver'",
+    ]);
   });
 
   it('defaults the recipients to an access change a failed save left, saving it first', async () => {

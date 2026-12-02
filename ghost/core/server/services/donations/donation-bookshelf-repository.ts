@@ -1,3 +1,5 @@
+import type { z } from 'zod';
+import { AttributionColumns } from '../../lib/db-types/attribution';
 import { DonationPaymentEvent } from './donation-payment-event';
 
 type DonationRepository = {
@@ -16,19 +18,7 @@ type DonationEventModelInstance = BookshelfModelInstance & {
   amount: number;
   currency: string;
   donation_message: string | null;
-
-  attribution_id: string | null;
-  attribution_url: string | null;
-  attribution_type: string | null;
-  referrer_source: string | null;
-  referrer_medium: string | null;
-  referrer_url: string | null;
-  utm_source: string | null;
-  utm_medium: string | null;
-  utm_campaign: string | null;
-  utm_term: string | null;
-  utm_content: string | null;
-};
+} & z.output<typeof AttributionColumns>;
 type DonationPaymentEventBookshelfModel = BookshelfModel<DonationEventModelInstance>;
 
 export class DonationBookshelfRepository implements DonationRepository {
@@ -51,17 +41,7 @@ export class DonationBookshelfRepository implements DonationRepository {
       currency: event.currency,
       donation_message: event.donationMessage,
 
-      attribution_id: event.attributionId,
-      attribution_url: event.attributionUrl,
-      attribution_type: event.attributionType,
-      referrer_source: event.referrerSource,
-      referrer_medium: event.referrerMedium,
-      referrer_url: event.referrerUrl,
-      utm_source: event.utmSource,
-      utm_medium: event.utmMedium,
-      utm_campaign: event.utmCampaign,
-      utm_term: event.utmTerm,
-      utm_content: event.utmContent,
+      ...AttributionColumns.parse(event.attribution),
     });
   }
 }

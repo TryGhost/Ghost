@@ -3,8 +3,14 @@ import logging from '@tryghost/logging';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { firstError } from '../../lib/first-error';
-import type { StripeTracking, WebhookOutcome } from './tracking';
-import { classifyFailure, FAILURE_CODES } from './webhook/failures';
+import type { StripeTracking, WebhookAttempt } from './tracking';
+import { classifyFailure, FAILURE_CODES, type Failure } from './failures';
+import {
+  answeringStripeRefusals,
+  type RetriedReason,
+  type WebhookOutcome,
+  type WebhookRefusal,
+} from './webhook/outcome';
 import {
   readEnvelope,
   toWebhookEvent,
@@ -24,7 +30,7 @@ export interface WebhookControllerDeps {
   };
   commands: WebhookCommands;
   tracking: Pick<StripeTracking, 'webhook'>;
-  sentry: { captureException(err: unknown): unknown };
+  sentry: { captureException(err: unknown, context: { tags: Failure }): unknown };
 }
 
 /** The command that handles each kind of webhook event, which takes the kind's input. */
@@ -39,12 +45,15 @@ type Commands = {
  */
 export type WebhookCommands = Omit<Commands, 'ignored'>;
 
-/** Runs the command for the event's kind. */
+/**
+ * Runs the command for the event's kind, and answers Stripe refusing a request the command makes
+ * the same way for every command (see `answeringStripeRefusals`).
+ */
 function run<K extends WebhookEventKind>(
   commands: Commands,
   event: WebhookEvent<K>,
 ): Promise<WebhookOutcome> {
-  return commands[event.kind](event);
+  return answeringStripeRefusals(() => commands[event.kind](event));
 }
 
 const WithStatus = z.object({ statusCode: z.number() });
@@ -54,17 +63,60 @@ const SignatureVerificationError = z.object({
   type: z.literal('StripeSignatureVerificationError'),
 });
 
+/** The error the webhook manager throws when the site has no webhook secret to verify with. */
+const WebhookSecretMissing = z.object({ code: z.literal(FAILURE_CODES.webhookSecretMissing) });
+
+/**
+ * The HTTP status the webhook responds with to a refusal when it asks Stripe to send the event
+ * again. Any status other than 2xx makes Stripe retry, and Stripe shows the status to the
+ * publisher in their webhook's list of deliveries, so it describes the refusal.
+ */
+const RETRY_STATUS: Record<RetriedReason, number> = {
+  webhook_secret_missing: 401,
+  signature_mismatch: 401,
+  stripe_access_revoked: 401,
+  no_member_for_customer: 404,
+  unusable_customer: 422,
+};
+
+/**
+ * The HTTP status for what the webhook did with a request: 200 for an event it handled or
+ * ignored, and for a refusal a retry can't get past, so Stripe stops sending it. A refusal that a
+ * later attempt could get past responds with an error status, which makes Stripe retry it (see
+ * `RETRY_STATUS`).
+ */
+function statusOf(outcome: WebhookOutcome): number {
+  return outcome.result === 'refused' && outcome.retry ? RETRY_STATUS[outcome.reason] : 200;
+}
+
 /** The HTTP status for a failed event. Any status other than 2xx makes Stripe retry the event. */
-function statusOf(err: unknown): number {
+function statusOfFailure(err: unknown): number {
   const parsed = WithStatus.safeParse(err);
   return (parsed.success && parsed.data.statusCode) || 500;
 }
 
 /**
+ * Logs a refusal, with the event it refused once Ghost has read it. A refusal fails no span and
+ * logs no exception, so this line is where a site without Ghost(Pro)'s metrics can see one.
+ */
+function logRefusal(refusal: WebhookRefusal, envelope?: StripeEventEnvelope): void {
+  logging.warn(
+    {
+      event: { name: 'stripe.webhook.refused' },
+      refusal: { reason: refusal.reason, retry: refusal.retry },
+      ...(envelope ? { stripe_event_type: envelope.type, stripe_event_id: envelope.id } : {}),
+    },
+    'Refused a Stripe webhook',
+  );
+}
+
+/**
  * Ghost's Stripe webhook. It verifies that each request came from Stripe, parses the event into a
- * webhook event kind, runs the command for that kind, and responds to Stripe: 200 when Ghost
- * handled or ignored the event, or the error's status when it failed, which makes Stripe retry the
- * event later. The `stripe.webhook` span records each step (see `StripeTracking.webhook`).
+ * webhook event kind, runs the command for that kind, and responds to Stripe with the status for
+ * the outcome the command reports (see `statusOf`). When an error Ghost didn't expect stops it,
+ * the webhook reports the error to Sentry and responds with the error's status, which makes
+ * Stripe retry the event later. The `stripe.webhook` span records each step (see
+ * `StripeTracking.webhook`).
  */
 export class WebhookController {
   readonly #deps: WebhookControllerDeps;
@@ -95,13 +147,18 @@ export class WebhookController {
       return;
     }
     try {
-      await this.#deps.tracking.webhook(async (attempt) => {
-        const verified = await this.#verify(req.body, signature);
+      const outcome = await this.#deps.tracking.webhook(async (attempt) => {
+        const verification = await this.#verify(req.body, signature);
+        if ('refused' in verification) {
+          logRefusal(verification.refused);
+          return verification.refused;
+        }
+        const { verified } = verification;
         const envelope = readEnvelope(verified);
-        attempt.receiving(envelope.type);
+        attempt.receiving(envelope);
         // Before the event is parsed into its kind, so a mismatch is still logged when it's the
         // reason the event doesn't parse.
-        this.#checkApiVersion(envelope);
+        this.#checkApiVersion(envelope, attempt);
         const event = toWebhookEvent(envelope.type, verified, {
           siteUuid: this.#deps.siteUuid(),
           listedCustomers: this.#listedCustomers,
@@ -125,41 +182,52 @@ export class WebhookController {
             'Ignored a Stripe webhook for a customer on stripeWebhookCustomerIgnoreList',
           );
         }
-        return run(this.#commands, event);
+        const handled = await run(this.#commands, event);
+        if (handled.result === 'refused') {
+          logRefusal(handled, envelope);
+        }
+        return handled;
       });
-      res.writeHead(200);
+      res.writeHead(statusOf(outcome));
       res.end();
     } catch (thrown) {
-      // The span has already recorded the failure and logged the error. The failure is classified,
-      // reported and answered as the error Ghost reads from what was thrown (see `firstError`).
-      // Only failures whose reason is set to report go to Sentry, and Ghost's Sentry setup also
-      // drops every Ghost error whose status isn't 500.
+      // The span has already recorded the failure and logged the error. The webhook reports its
+      // refusals as outcomes, so only an error Ghost didn't expect gets here, and every one is
+      // passed to Sentry. It's passed on and answered as the error Ghost reads from what was
+      // thrown (see `firstError`).
       const err = firstError(thrown);
-      if (classifyFailure(err).sentry) {
-        this.#deps.sentry.captureException(err);
-      }
-      res.writeHead(statusOf(err));
+      this.#deps.sentry.captureException(err, { tags: classifyFailure(err) });
+      res.writeHead(statusOfFailure(err));
       res.end();
     }
   }
 
-  /** Returns the event in `body` after verifying its signature with the site's webhook secret. */
-  async #verify(body: unknown, signature: string): Promise<unknown> {
+  /**
+   * Returns the event in `body` once its signature verifies with the site's webhook secret, or
+   * the webhook's refusal of a request it can't verify because of the site's setup. Stripe is
+   * asked to send the event again, as it can succeed once the site's secret is put right.
+   */
+  async #verify(
+    body: unknown,
+    signature: string,
+  ): Promise<{ verified: unknown } | { refused: WebhookRefusal }> {
     try {
-      return await this.#deps.webhookManager.parseWebhook(body, signature);
+      return { verified: await this.#deps.webhookManager.parseWebhook(body, signature) };
     } catch (err) {
-      if (classifyFailure(err).reason === 'webhook_secret_missing') {
-        throw err;
+      const refused = (reason: RetriedReason): { refused: WebhookRefusal } => ({
+        refused: { result: 'refused', reason, owner: 'site', retry: true },
+      });
+      if (WebhookSecretMissing.safeParse(err).success) {
+        return refused('webhook_secret_missing');
       }
-      // Only a signature that doesn't verify is the site's setup. Anything else that stops the
-      // check, such as Ghost clearing its Stripe client while disconnecting, stays Ghost's.
-      const mismatched = SignatureVerificationError.safeParse(err).success;
+      if (SignatureVerificationError.safeParse(err).success) {
+        return refused('signature_mismatch');
+      }
+      // Anything else that stops the check, such as Ghost clearing its Stripe client while
+      // disconnecting, is Ghost's.
       throw new errors.UnauthorizedError({
         ...(err instanceof Error ? { err } : {}),
-        ...(mismatched ? { code: FAILURE_CODES.signatureMismatch } : {}),
-        message: mismatched
-          ? "The webhook's signature doesn't show that Stripe sent it to this site."
-          : "Ghost couldn't check the webhook's signature.",
+        message: "Ghost couldn't check the webhook's signature.",
       });
     }
   }
@@ -169,8 +237,9 @@ export class WebhookController {
    * version means the event didn't come through the endpoint Ghost registered, so fields may not be
    * where Ghost expects them.
    */
-  #checkApiVersion(envelope: StripeEventEnvelope): void {
+  #checkApiVersion(envelope: StripeEventEnvelope, attempt: WebhookAttempt): void {
     if (envelope.api_version !== this.#deps.apiVersion) {
+      attempt.atUnexpectedApiVersion(envelope.api_version);
       logging.error(
         {
           event: { name: 'stripe.webhook.api_version_mismatch' },

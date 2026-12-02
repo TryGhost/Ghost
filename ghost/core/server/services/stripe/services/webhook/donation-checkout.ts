@@ -1,7 +1,6 @@
-import errors from '@tryghost/errors';
 import { DonationPaymentEvent } from '../../../donations/donation-payment-event';
-import type { StripeTracking, WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../webhook/failures';
+import type { StripeTracking } from '../../tracking';
+import { completingCheckout, type WebhookOutcome } from '../../webhook/outcome';
 import type { DonationCheckout } from '../../webhook/webhook-event';
 
 /** A member, whose name and email a donation they make is recorded under. */
@@ -29,17 +28,22 @@ export async function recordDonation(
   deps: DonationCheckoutDeps,
   { amount, currency, customerId, donor, message, attribution }: DonationCheckout,
 ): Promise<WebhookOutcome> {
-  return deps.tracking.checkoutCompletion(async (attempt) => {
+  return completingCheckout(deps.tracking, async (attempt) => {
     attempt.completing('donation');
     const member = customerId ? await deps.memberRepository.get({ customer_id: customerId }) : null;
     const email = member?.get('email') ?? donor.email;
     // A donation is recorded under an email address. A member always has one, and Stripe
     // collects one on every payment checkout, so this refuses only a checkout sent without it.
+    // The donor's email comes from the event, which Stripe sends unchanged when it retries, so
+    // Stripe is asked to retry only when the donor's Stripe customer could still become a
+    // member's, whose email Ghost would then use.
     if (email === null) {
-      throw new errors.ValidationError({
-        code: FAILURE_CODES.unusableCustomer,
-        message: "The donation's checkout has no email address for the donor.",
-      });
+      return {
+        result: 'refused',
+        reason: 'unusable_customer',
+        owner: 'site',
+        retry: customerId !== null,
+      };
     }
 
     const donation = DonationPaymentEvent.create({
@@ -49,7 +53,7 @@ export async function recordDonation(
       amount,
       currency,
       donationMessage: message,
-      ...attribution,
+      attribution,
     });
     await deps.donationRepository.save(donation);
     await deps.staffServiceEmails.notifyDonationReceived({

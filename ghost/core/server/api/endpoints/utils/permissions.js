@@ -3,14 +3,12 @@ const _ = require('lodash');
 const permissions = require('../../../auth/permissions');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
-const { capabilities, capabilityKey } = require('../../../auth/policy/capabilities');
-const { scopesAllow } = require('../../../auth/policy/scopes');
-const { noPermission } = require('../../../auth/policy/authorize');
+const { capabilityKey } = require('../../../auth/policy/capabilities');
+const { scopeRefusal } = require('../../../auth/policy/authorize');
+const { appNotAllowed } = require('../../../auth/policy/app-refusals');
 
 const messages = {
   noPermissionToCall: 'You do not have permission to {method} {docName}',
-  appsCannotCall: 'Apps do not have permission to {method} {docName}',
-  appsCannotCallOutside: 'Apps do not have permission to call this endpoint',
 };
 
 /**
@@ -26,6 +24,19 @@ const APP_UNCHECKED_ALLOWLIST = new Set();
 const singularOf = (docName) =>
   docName.match(/ies$/) ? docName.replace(/ies$/, 'y') : docName.replace(/s$/, '');
 
+/** The action a method checks: its name in snake_case, e.g. `exportContent` → `export_content` */
+const actionOf = (method) => _.snakeCase(method);
+
+/**
+ * The permission key the standard check asks for, such as `post:browse`.
+ *
+ * @param {{docName: string, method: string}} apiConfig - Docname & method of API ctrl, or the
+ * ones its `permissions` names in their place
+ * @return {string}
+ */
+const permissionKey = (apiConfig) =>
+  capabilityKey(singularOf(apiConfig.docName), actionOf(apiConfig.method));
+
 /**
  * @description Handle requests, which need authentication.
  *
@@ -37,6 +48,7 @@ const nonePublicAuth = async (apiConfig, frame) => {
   debug('check admin permissions');
 
   const singular = singularOf(apiConfig.docName);
+  const action = actionOf(apiConfig.method);
   let permissionIdentifier = frame.options.id;
 
   // CASE: Target ctrl can override the identifier. The identifier is the unique identifier of the target resource
@@ -57,8 +69,13 @@ const nonePublicAuth = async (apiConfig, frame) => {
   }
 
   try {
-    const permissionCheck = permissions.canThis(frame.options.context)[apiConfig.method][singular];
-    const result = await permissionCheck(permissionIdentifier, unsafeAttrObject);
+    const permissionCheck = permissions.canThis(frame.options.context)[action][singular];
+    // Scoped principals also need the route's finer scope, if it has one
+    const result = await permissionCheck(
+      permissionIdentifier,
+      unsafeAttrObject,
+      apiConfig.finerScope,
+    );
 
     /*
      * Allow the permissions function to return a list of excluded attributes.
@@ -78,10 +95,14 @@ const nonePublicAuth = async (apiConfig, frame) => {
     }
   } catch (err) {
     if (err instanceof errors.NoPermissionError) {
-      err.message = tpl(messages.noPermissionToCall, {
-        method: apiConfig.method,
-        docName: apiConfig.docName,
-      });
+      // An app's refusal keeps its message, which names the scope the app lacks. Ghost's error
+      // handler rewords a refusal of a standard action anyway, with this message as its context
+      if (err.code !== 'APP_SCOPE_REQUIRED' && err.code !== 'APP_NOT_ALLOWED') {
+        err.message = tpl(messages.noPermissionToCall, {
+          method: action,
+          docName: apiConfig.docName,
+        });
+      }
       throw err;
     }
 
@@ -134,21 +155,17 @@ module.exports = {
     if (APP_UNCHECKED_ALLOWLIST.has(`${apiConfig.docName}.${apiConfig.method}`)) {
       return;
     }
-    throw new errors.NoPermissionError({
-      message: tpl(messages.appsCannotCall, {
-        method: apiConfig.method,
-        docName: apiConfig.docName,
-      }),
-    });
+    throw appNotAllowed();
   },
 
   /**
    * @description Refuses an app, ahead of the route's other middleware, on a method whose
    * permission stage would refuse it whatever the request: one it may not call unchecked, or one
    * whose standard check needs a scope the app wasn't approved for. Rate limits and uploads on
-   * the route then never act for a request that can't succeed. The error is the one the stage
-   * would throw; the role and row checks still run in the stage. A controller outside the
-   * pipeline has no permission stage and no name the allowlist could hold, so it refuses apps.
+   * the route then never act for a request that can't succeed. Its code is the one the stage
+   * would give; its message may not be, as the stage words some refusals itself. The role and
+   * row checks still run in the stage. A controller outside the pipeline has no permission stage
+   * and no name the allowlist could hold, so it refuses apps.
    *
    * @param {import('@tryghost/api-framework').RoutedMethod} routed
    * @param {Object} principal - The request's principal
@@ -158,7 +175,7 @@ module.exports = {
       return;
     }
     if (!routed.docName || !routed.method) {
-      throw new errors.NoPermissionError({ message: tpl(messages.appsCannotCallOutside) });
+      throw appNotAllowed();
     }
     const { permissions: own, docName, method } = routed;
     // A method with no permissions of its own is written as a single function, which checks none
@@ -169,16 +186,14 @@ module.exports = {
       );
     }
     const config = Object.assign({ docName, method }, typeof own === 'object' ? own : {});
-    const key = capabilityKey(singularOf(config.docName), config.method);
-    if (!scopesAllow(capabilities(principal).scopes, key)) {
-      const err = noPermission();
-      err.message = tpl(messages.noPermissionToCall, {
-        method: config.method,
-        docName: config.docName,
-      });
-      throw err;
+    // A route with a finer scope needs two scopes. The refusal names the one the app lacks.
+    const refusal = scopeRefusal(principal, permissionKey(config), config.finerScope);
+    if (refusal) {
+      throw refusal;
     }
   },
 
   APP_UNCHECKED_ALLOWLIST,
+  actionOf,
+  permissionKey,
 };

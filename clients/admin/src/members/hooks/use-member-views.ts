@@ -2,6 +2,7 @@ import { type Segment, useBrowseSegments } from '@tryghost/admin-x-framework/api
 import { canManageMembers, hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useEffect, useMemo } from 'react';
+import { isSameFilter } from '@/shared/filters';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 
 /**
@@ -50,13 +51,16 @@ export function useCanChangeMemberViews(): boolean {
  */
 export const MEMBER_VIEW_NAME_MAX_LENGTH = 191;
 
-/** The saved view whose filter is the one applied, if there is one. */
+/**
+ * The saved view whose filter is the one applied, if there is one. A view saved before Admin wrote
+ * a label's slug in quotes is still the view of the filter Admin writes for it now.
+ */
 export function useActiveMemberView(views: Segment[], nql: string | undefined): Segment | null {
   return useMemo(() => {
     if (!nql || views.length === 0) {
       return null;
     }
 
-    return views.find((view) => view.filter === nql) ?? null;
+    return views.find((view) => isSameFilter(view.filter, nql)) ?? null;
   }, [views, nql]);
 }

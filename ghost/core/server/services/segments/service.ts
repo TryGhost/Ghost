@@ -1,14 +1,16 @@
+import DatabaseInfo from '@tryghost/database-info';
 import errors from '@tryghost/errors';
 import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { RequestContext } from '../../lib/actor';
 import { uniqueViolationColumn } from '../../lib/db-errors';
-import { databaseNow, toDatabaseDate } from '../../lib/db-types/date';
+import { databaseNow, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
+import { DbJson } from '../../lib/db-types/json';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';
-import { filterNamesSegment } from './expansion';
+import { definitionOf, filterNamesSegment } from './expansion';
 import {
   FilterNamesSegmentError,
   FilterUnparseableError,
@@ -16,6 +18,7 @@ import {
   NoFreeSlugError,
   OrderOutOfDateError,
   type SegmentError,
+  SegmentNotFoundError,
   SlugChangedError,
   SlugTakenError,
   SlugUnusableError,
@@ -24,10 +27,14 @@ import {
   isParseableFilter,
   readsBackInFilter,
   Segment,
-  SegmentId,
+  SEGMENT_HISTORY_EVENTS,
   type SegmentFilter,
+  SegmentHistoryEntry,
+  SegmentId,
+  type SegmentInclusion,
   type SegmentName,
   type SegmentSlug,
+  type SegmentWithHistory,
 } from './models';
 import { slugsForName } from './slugs';
 import type { SegmentChangeAttempt, SegmentsTracking } from './tracking';
@@ -60,11 +67,37 @@ export interface SegmentCriteria {
   slugs?: readonly SegmentSlug[];
 }
 
+/**
+ * A members filter, compiled as the members list compiles it. Each call of `query()` returns a
+ * new query of the members it selects, with no columns selected, which runs in the transaction
+ * the filter was resolved in, or on the default connection when there was none.
+ */
+export interface MembersFilter {
+  query(): Knex.QueryBuilder;
+}
+
+/**
+ * Resolves a members filter's text, in `executor` when that is a transaction. A query builder
+ * can't be what a promise resolves to, because awaiting one runs it.
+ */
+export type ResolveMembersFilter = (filter: string, executor: Knex) => Promise<MembersFilter>;
+
+/**
+ * A segment as a read of its members read it, and the ids of every member its filter selected,
+ * from one statement that selects only the members' ids, in whatever order the database returned
+ * them.
+ */
+export interface SegmentMembers {
+  segment: Segment;
+  memberIds: readonly string[];
+}
+
 interface SegmentsServiceDeps {
   knex: Knex;
   tracking: Pick<SegmentsTracking, 'change'>;
   /** Called with each change a command makes, inside the command's transaction. */
   onSegmentUpdated: OnSegmentUpdated;
+  resolveMembersFilter: ResolveMembersFilter;
 }
 
 const TABLE = 'segments';
@@ -73,9 +106,62 @@ const TABLE = 'segments';
 const COLUMNS = Segment.keyof().options;
 
 const StoredSegment = Segment.optional();
-const StoredSegments = z.array(Segment);
 
-const notFoundError = () => new errors.NotFoundError({ message: 'Segment not found.' });
+/**
+ * Newest first. Times go down to the second, so ties are broken by id: ObjectIds increase over
+ * time, so a higher id is newer.
+ */
+const newestFirst = (a: SegmentHistoryEntry, b: SegmentHistoryEntry) =>
+  b.created_at.getTime() - a.created_at.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
+/**
+ * A segment's history, as a read includes it: one column of JSON holding each action History
+ * holds for the segment that a history lists, with the name of the staff user who made it.
+ */
+const history = {
+  select(query: Knex.QueryBuilder, db: Knex) {
+    const entry = `JSON_OBJECT('id', actions.id, 'event', actions.event, 'actor', JSON_OBJECT('id', actions.actor_id, 'name', users.name), 'created_at', actions.created_at)`;
+    // MySQL's driver hands over a JSON result already parsed, so it is cast to the text that
+    // SQLite hands over. MySQL gives NULL for a segment with no entries, and SQLite `[]`.
+    const entries = DatabaseInfo.isMySQL(db)
+      ? `CAST(JSON_ARRAYAGG(${entry}) AS CHAR)`
+      : `JSON_GROUP_ARRAY(${entry})`;
+    query.select(
+      db('actions')
+        // Left join, so actions by deleted users still show, just without a name.
+        .leftJoin('users', 'users.id', 'actions.actor_id')
+        .where('actions.resource_type', 'segment')
+        .whereIn('actions.event', SEGMENT_HISTORY_EVENTS)
+        .where('actions.resource_id', db.ref(`${TABLE}.id`))
+        .select(db.raw(entries))
+        .as('history'),
+    );
+  },
+  /**
+   * The column as the segment's history, newest first, which the schema sorts because MySQL can't
+   * order the entries of an aggregate.
+   */
+  field: DbJson(z.array(SegmentHistoryEntry.extend({ created_at: DbDateText })), {
+    message: "A segment's history is not JSON.",
+  })
+    .nullable()
+    .transform((entries) => (entries ?? []).sort(newestFirst)),
+};
+
+/**
+ * What a read of a segment can include, by the name a request gives. Each adds itself to the
+ * read's query, so the read stays one query whatever it includes.
+ */
+const INCLUSIONS = { history } satisfies Record<
+  SegmentInclusion,
+  { select(query: Knex.QueryBuilder, db: Knex): void }
+>;
+
+/** Segments as a query returns them, each with its history when the query selected it. */
+const StoredSegments = z.array(Segment.extend({ history: history.field.optional() }));
+
+/** Members' ids, as the reads of a segment's members pluck them. */
+const MemberIds = z.array(z.string());
 
 /** A new segment's id. */
 const newId = () => SegmentId.parse(new ObjectID().toHexString());
@@ -83,7 +169,7 @@ const newId = () => SegmentId.parse(new ObjectID().toHexString());
 /** Rejects a change because no segment has the id in the request. */
 function notFound(attempt: SegmentChangeAttempt): never {
   attempt.rejecting('not_found');
-  throw notFoundError();
+  throw new SegmentNotFoundError();
 }
 
 /** Rejects a change with `error`, after recording on the change's span why it was rejected. */
@@ -125,12 +211,14 @@ export class SegmentsService {
   private readonly knex: Knex;
   private readonly tracking: Pick<SegmentsTracking, 'change'>;
   private readonly onSegmentUpdated: OnSegmentUpdated;
+  private readonly resolveMembersFilter: ResolveMembersFilter;
   private readonly rows = sortable(TABLE);
 
-  constructor({ knex, tracking, onSegmentUpdated }: SegmentsServiceDeps) {
+  constructor({ knex, tracking, onSegmentUpdated, resolveMembersFilter }: SegmentsServiceDeps) {
     this.knex = knex;
     this.tracking = tracking;
     this.onSegmentUpdated = onSegmentUpdated;
+    this.resolveMembersFilter = resolveMembersFilter;
   }
 
   /** The segments `criteria` selects, in order: every segment without any criteria. */
@@ -145,16 +233,61 @@ export class SegmentsService {
     return StoredSegments.parse(await query.select(...COLUMNS));
   }
 
-  /** The segment with `id`. Fails with a NotFoundError when there's no such segment. */
-  async read(id: string, executor: Knex = this.knex): Promise<Segment> {
-    const row: unknown = await executor(TABLE)
-      .where('id', id)
-      .first(...COLUMNS);
-    const segment = StoredSegment.parse(row);
+  /**
+   * The segment with `id`, read in one query with what `include` names joined to it. Fails with a
+   * SegmentNotFoundError when there's no such segment.
+   */
+  async read(
+    id: string,
+    { include = [] }: { include?: readonly SegmentInclusion[] } = {},
+    executor: Knex = this.knex,
+  ): Promise<SegmentWithHistory> {
+    const query = executor(TABLE)
+      .where(`${TABLE}.id`, id)
+      .select(COLUMNS.map((column) => `${TABLE}.${column}`));
+    for (const name of include) {
+      INCLUSIONS[name].select(query, executor);
+    }
+    const [segment] = StoredSegments.parse(await query);
     if (!segment) {
-      throw notFoundError();
+      throw new SegmentNotFoundError();
     }
     return segment;
+  }
+
+  /**
+   * The segment with `id` and the ids of every member its filter selects now, which are the
+   * members the members list shows for `segment:<slug>`. The ids are read whole, by one statement
+   * after the segment's, so they are the members the returned segment's filter selects. Fails
+   * with a SegmentNotFoundError when there's no such segment, and with a SegmentFilterInvalidError
+   * when its stored filter can't be read as a members filter.
+   */
+  async members(id: SegmentId, executor: Knex = this.knex): Promise<SegmentMembers> {
+    const { segment, members } = await this.membersOf(id, executor);
+    const memberIds = MemberIds.parse(await members.query().pluck('members.id'));
+    return { segment, memberIds };
+  }
+
+  /**
+   * Which of `memberIds` the filter of the segment with `id` selects now, read in one statement.
+   * An id no member has isn't selected. Fails as `members` does.
+   */
+  async membersAmong(
+    id: SegmentId,
+    memberIds: readonly string[],
+    executor: Knex = this.knex,
+  ): Promise<Set<string>> {
+    const { members } = await this.membersOf(id, executor);
+    const query = members.query().whereIn('members.id', memberIds);
+    return new Set(MemberIds.parse(await query.pluck('members.id')));
+  }
+
+  /**
+   * Whether the filter of the segment with `id` selects the member with `memberId` now. False
+   * for an id no member has. Fails as `members` does.
+   */
+  async hasMember(id: SegmentId, memberId: string, executor: Knex = this.knex): Promise<boolean> {
+    return (await this.membersAmong(id, [memberId], executor)).has(memberId);
   }
 
   /**
@@ -362,6 +495,19 @@ export class SegmentsService {
       }
       throw err;
     }
+  }
+
+  /**
+   * The segment with `id`, and its filter resolved as a members filter. A stored filter the
+   * members list would reject for this segment is rejected before it is resolved.
+   */
+  private async membersOf(
+    id: SegmentId,
+    executor: Knex,
+  ): Promise<{ segment: Segment; members: MembersFilter }> {
+    const segment = await this.read(id, {}, executor);
+    definitionOf(segment);
+    return { segment, members: await this.resolveMembersFilter(segment.filter, executor) };
   }
 
   /** The segment with `id`, if there is one, with its row locked until `trx` ends. */
