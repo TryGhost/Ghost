@@ -83,10 +83,11 @@ decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
 - Comment on the Linear issue with a short summary, the PR link and the worker
   session link.
 - Report what still needs a decision from your director.
-- When the PR merges, or the issue is closed or abandoned, archive the worker
-  session. Keep it open until then: send follow-ups such as rebases, review
-  fixes and your director's decisions to the worker that already has the
-  context.
+
+Whether or not a PR exists, archive the worker session when its PR merges or
+its issue is closed or abandoned. Keep it open until then: send follow-ups such
+as rebases, review fixes and your director's decisions to the worker that
+already has the context.
 
 ## 5. Improve the guidance
 
