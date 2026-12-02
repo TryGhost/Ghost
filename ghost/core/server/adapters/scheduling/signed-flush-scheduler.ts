@@ -104,7 +104,7 @@ export class SignedFlushScheduler {
       // recovery pass will handle work whose flush never ran.
       fireAndForget(() => this.#adapter.schedule(job));
     } catch (err) {
-      // Key and job-construction failures bust not escape into the caller.
+      // Key and job-construction failures must not escape into the caller.
       // Remove any marker so a later call can retry; the caller's recovery
       // pass handles the work if it does not.
       logging.error(
