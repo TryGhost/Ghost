@@ -1,10 +1,12 @@
 import { expect } from 'vitest';
+import { userEvent, type Locator } from 'vitest/browser';
 import { z } from 'zod';
 
 import {
   currentUserResponse,
   fakeAdminEndpoint,
   renderAdminApp,
+  settleAnimations,
   staffRole,
   withSavedViews,
   type RenderAdminAppOptions,
@@ -121,4 +123,22 @@ export function fakePreferencesApi() {
       return SavedPreferences.parse(JSON.parse(user.accessibility)).navigation;
     },
   };
+}
+
+/** The numbers of the views on show, in the order the sidebar lists them. */
+export const listedViews = (prefix: 'Group' | 'Topic') =>
+  sidebarScreen
+    .shellNav()
+    .getByRole('link', { name: new RegExp(`^${prefix} \\d+$`) })
+    .elements()
+    .map((link) => Number(link.textContent?.replace(`${prefix} `, '')));
+
+export async function dragView(name: string, onto: string | Locator) {
+  // Views that have just loaded are still making room for themselves.
+  await settleAnimations(sidebarScreen.shellNav().element());
+  await userEvent.dragAndDrop(
+    sidebarScreen.navLink(name),
+    typeof onto === 'string' ? sidebarScreen.navLink(onto) : onto,
+    { steps: 10 },
+  );
 }

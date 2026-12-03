@@ -6,6 +6,7 @@ export { lazyPostAnalyticsRoot, postAnalyticsRouteChildren } from './analytics/r
 export { POST_VIEW_PARAMS } from './list/post-view-params';
 export { getPostListReturnUrl, getStickyPostFilterUrl } from './list/posts-sticky-filters';
 export type { PostResource } from './list/post-resource';
+export { useReorderPostViews } from './list/hooks/use-post-views';
 export { PublishPhaseIcon } from './email-sending-status/publish-phase-icon';
 export { POST_METRIC_ICONS } from './list/post-metric-icons';
 

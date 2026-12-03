@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
-import { page, userEvent, type Locator } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { z } from 'zod';
 
 import {
   fakeAdminEndpoint,
   fakeAdminStats,
   fakeMembers,
-  fakePosts,
-  fakePostsListScreen,
   fakeSegmentWrites,
   holdSegmentsList,
   replaceSavedViewsElsewhere,
@@ -18,7 +16,9 @@ import { sidebarScreen } from './sidebar.screen';
 import {
   beforeDrawn,
   DESIGNS,
+  dragView,
   fakePreferencesApi,
+  listedViews,
   memberFilter,
   memberViews,
   postViews,
@@ -50,24 +50,6 @@ function fakeSegmentsApi(options?: Parameters<typeof fakeSegmentWrites>[0]) {
         .filter(({ method, path }) => method === 'PUT' && path === '/segments/')
         .map(({ body }) => SegmentOrder.parse(body).segments.map(({ id }) => parseInt(id, 16))),
   };
-}
-
-const viewLinks = (prefix: string) =>
-  sidebarScreen.shellNav().getByRole('link', { name: new RegExp(`^${prefix} \\d+$`) });
-
-const listedViews = (prefix = 'Group') =>
-  viewLinks(prefix)
-    .elements()
-    .map((link) => Number(link.textContent?.replace(`${prefix} `, '')));
-
-async function dragView(name: string, onto: string | Locator) {
-  // Views that have just loaded are still making room for themselves.
-  await settleAnimations(sidebarScreen.shellNav().element());
-  await userEvent.dragAndDrop(
-    sidebarScreen.navLink(name),
-    typeof onto === 'string' ? sidebarScreen.navLink(onto) : onto,
-    { steps: 10 },
-  );
 }
 
 interface Point {
@@ -283,12 +265,12 @@ describe('Sidebar member views', () => {
       async ({ labs }) => {
         const segments = fakeSegmentsApi();
         await renderWithViews('/members', memberViews(4), { labs });
-        await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4]);
+        await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4]);
 
         await dragView('Group 3', 'Group 1');
 
         await expect.poll(() => segments.savedOrders()).toEqual([[3, 1, 2, 4]]);
-        await expect.poll(() => listedViews()).toEqual([3, 1, 2, 4]);
+        await expect.poll(() => listedViews('Group')).toEqual([3, 1, 2, 4]);
         await expect
           .element(sidebarScreen.navLink('Group 3'))
           .not.toHaveAttribute('aria-current', 'page');
@@ -298,7 +280,7 @@ describe('Sidebar member views', () => {
     it('opens a view from the keyboard without moving it', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(4));
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4]);
 
       sidebarScreen.navLink('Group 2').element().focus();
       await userEvent.keyboard('{Enter}');
@@ -317,12 +299,12 @@ describe('Sidebar member views', () => {
         }),
       });
       await renderWithViews('/members', memberViews(3));
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
 
       await dragView('Group 3', 'Group 1');
-      await expect.poll(() => listedViews()).toEqual([3, 1, 2]);
+      await expect.poll(() => listedViews('Group')).toEqual([3, 1, 2]);
       await dragView('Group 2', 'Group 3');
-      await expect.poll(() => listedViews()).toEqual([2, 3, 1]);
+      await expect.poll(() => listedViews('Group')).toEqual([2, 3, 1]);
 
       answerSaves();
 
@@ -332,13 +314,13 @@ describe('Sidebar member views', () => {
           [3, 1, 2],
           [2, 3, 1],
         ]);
-      await expect.poll(() => listedViews()).toEqual([2, 3, 1]);
+      await expect.poll(() => listedViews('Group')).toEqual([2, 3, 1]);
     });
 
     it('fetches the list again when the order was refused because the list had changed', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(3));
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
       replaceSavedViewsElsewhere(...memberViews(4));
 
       await dragView('Group 3', 'Group 1');
@@ -347,7 +329,7 @@ describe('Sidebar member views', () => {
       await expect
         .element(sidebarScreen.errorToast())
         .toHaveTextContent("Couldn't save the new order");
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4]);
     });
 
     it('puts the list back and says so when the order cannot be saved', async () => {
@@ -358,7 +340,7 @@ describe('Sidebar member views', () => {
         { status: 500 },
       );
       await renderWithViews('/members', memberViews(3));
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
 
       await dragView('Group 3', 'Group 1');
 
@@ -367,7 +349,7 @@ describe('Sidebar member views', () => {
         .element(sidebarScreen.errorToast())
         .toHaveTextContent("Couldn't save the new order");
       await expect.element(sidebarScreen.errorToast()).not.toHaveTextContent('ER_LOCK_DEADLOCK');
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
     });
 
     it('moves a view among the rows a folded list shows, leaving the hidden ones in order', async () => {
@@ -378,7 +360,7 @@ describe('Sidebar member views', () => {
       await dragView('Group 7', 'Group 2');
 
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 7, 2, 3, 4, 5, 6, 8]]);
-      await expect.poll(() => listedViews()).toEqual([1, 7, 2, 3, 4]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 7, 2, 3, 4]);
       await expect.element(showButton()).toHaveTextContent('Show 3 more');
     });
 
@@ -416,19 +398,19 @@ describe('Sidebar member views', () => {
       await dragView('Group 2', showButton());
 
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 3, 4, 5, 2, 6, 7, 8]]);
-      await expect.poll(() => listedViews()).toEqual([1, 3, 4, 5, 2]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 3, 4, 5, 2]);
       await expect.element(showButton()).toHaveTextContent('Show 3 more');
     });
 
     it('moves a view across the fold once the whole list shows', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(7), { showAllMemberViews: true });
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
       await dragView('Group 7', 'Group 4');
 
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 2, 3, 7, 4, 5, 6]]);
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3, 7, 4, 5, 6]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 7, 4, 5, 6]);
     });
 
     it.each(DESIGNS)(
@@ -436,7 +418,7 @@ describe('Sidebar member views', () => {
       async ({ labs }) => {
         const segments = fakeSegmentsApi();
         await renderWithViews('/members', memberViews(7), { labs, showAllMemberViews: true });
-        await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+        await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4, 5, 6, 7]);
         await settleAnimations(sidebarScreen.shellNav().element());
         const fifth = centreOf('Group 5');
         const seventh = centreOf('Group 7');
@@ -451,34 +433,19 @@ describe('Sidebar member views', () => {
         drop();
 
         await expect.poll(() => segments.savedOrders()).toEqual([[1, 2, 3, 4, 6, 7, 5]]);
-        await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 6, 7, 5]);
+        await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4, 6, 7, 5]);
       },
     );
 
     it('gives a Super Editor a list that cannot be dragged', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(3), { role: 'Super Editor' });
-      await expect.poll(() => listedViews()).toEqual([1, 2, 3]);
+      await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
 
       await dragView('Group 3', 'Group 1');
 
-      expect(listedViews()).toEqual([1, 2, 3]);
+      expect(listedViews('Group')).toEqual([1, 2, 3]);
       expect(segments.savedOrders()).toEqual([]);
-    });
-
-    it('leaves the posts views where they are', async () => {
-      fakePostsListScreen();
-      fakePosts([]);
-      const segments = fakeSegmentsApi();
-      const settingsApi = fakeAdminEndpoint('PUT', '/settings/', ({ body }) => body);
-      await renderWithViews('/posts', [...postViews(3), ...memberViews(3)]);
-      await expect.poll(() => listedViews('Topic')).toEqual([1, 2, 3]);
-
-      await dragView('Topic 3', 'Topic 1');
-
-      expect(listedViews('Topic')).toEqual([1, 2, 3]);
-      expect(segments.savedOrders()).toEqual([]);
-      expect(settingsApi.requests).toEqual([]);
     });
   });
 });
