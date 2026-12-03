@@ -121,9 +121,10 @@ describe('Content Check service root', function () {
     events.emit(EVENT_NAME, model);
     events.emit(EVENT_NAME, model, { importing: false });
     events.emit(EVENT_NAME, model, { importing: true });
-    sinon.assert.calledTwice(send);
+    sinon.assert.calledThrice(send);
     sinon.assert.calledWithExactly(send.firstCall, model);
     sinon.assert.calledWithExactly(send.secondCall, model);
+    sinon.assert.calledWithExactly(send.thirdCall, model);
     assert.equal(events.listeners(EVENT_NAME).filter((entry) => entry === listener).length, 1);
   });
 
@@ -178,7 +179,7 @@ describe('Content Check service root', function () {
     sinon.assert.calledOnce(send);
   });
 
-  it('POSTs a signed site.title_changed payload through the wired request helper', async function () {
+  it('POSTs a signed settings.title.edited payload through the wired request helper', async function () {
     const { service, request, logging: loggingFake } = createService();
 
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
@@ -195,7 +196,7 @@ describe('Content Check service root', function () {
     assert.equal(requestUrl, WEBHOOK_URL);
     assert.equal(requestOptions.method, 'POST');
     assert.deepEqual(JSON.parse(requestOptions.body), {
-      type: 'site.title_changed',
+      type: 'settings.title.edited',
       siteId: SITE_ID,
       siteUrl: SITE_URL,
       title: SAMPLE_TITLE,
@@ -249,17 +250,24 @@ describe('Content Check service root', function () {
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.calledTwice(loggingFake.warn);
+  });
 
-    getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(WEBHOOK_SECRET);
+  it('sends an empty siteId when hostSettings:siteId is missing', async function () {
     getConfig.withArgs('hostSettings:siteId').returns(undefined);
+    const { service, request, logging: loggingFake } = createService();
+
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
-    sinon.assert.notCalled(request);
-    sinon.assert.calledThrice(loggingFake.warn);
+
+    sinon.assert.calledOnce(request);
+    const [, requestOptions] = request.firstCall.args as [string, { body: string }];
+    assert.equal(JSON.parse(requestOptions.body).siteId, '');
+    sinon.assert.notCalled(loggingFake.warn);
 
     getConfig.withArgs('hostSettings:siteId').returns(null);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
-    sinon.assert.notCalled(request);
-    assert.equal(loggingFake.warn.callCount, 4);
+    sinon.assert.calledTwice(request);
+    const [, secondOptions] = request.secondCall.args as [string, { body: string }];
+    assert.equal(JSON.parse(secondOptions.body).siteId, '');
   });
 
   it('swallows rejected sendTitleChanged from the event handler', async function () {

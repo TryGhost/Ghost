@@ -19,15 +19,15 @@ type SettingsModel = {
   get(field: string): unknown;
 };
 
-type ModelEventListener = (model: SettingsModel, options?: { importing?: boolean }) => void;
+type ModelEventListener = (model: SettingsModel) => void;
 
 type ModelEvents = {
   removeListener(event: string, listener: ModelEventListener): ModelEvents;
   on(event: string, listener: ModelEventListener): ModelEvents;
 };
 
-type SiteTitleChangedBody = {
-  type: 'site.title_changed';
+type SettingsTitleEditedBody = {
+  type: 'settings.title.edited';
   siteId: string;
   siteUrl: string;
   title: string;
@@ -58,11 +58,7 @@ export class ContentCheckService {
     this.#listener = this.handleTitleEdited.bind(this);
   }
 
-  handleTitleEdited(model: SettingsModel, options?: { importing?: boolean }): void {
-    if (options?.importing) {
-      return;
-    }
-
+  handleTitleEdited(model: SettingsModel): void {
     this.sendTitleChanged(model).catch(() => {
       // Errors are already logged inside sendTitleChanged.
     });
@@ -76,9 +72,9 @@ export class ContentCheckService {
         return;
       }
 
-      if (!webhookSecret || !siteId) {
+      if (!webhookSecret) {
         this.#logging.warn(
-          'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret or siteId is missing.',
+          'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret is missing.',
         );
         return;
       }
@@ -89,8 +85,8 @@ export class ContentCheckService {
         return;
       }
 
-      const payload: SiteTitleChangedBody = {
-        type: 'site.title_changed',
+      const payload: SettingsTitleEditedBody = {
+        type: 'settings.title.edited',
         siteId,
         siteUrl: this.#urlUtils.getSiteUrl(),
         title,
@@ -130,7 +126,7 @@ export class ContentCheckService {
   #readContentCheckConfig(): {
     webhookUrl: string | null;
     webhookSecret: string | null;
-    siteId: string | null;
+    siteId: string;
   } {
     const webhookUrl = this.#config.get('hostSettings:contentCheck:webhookUrl');
     const webhookSecret = this.#config.get('hostSettings:contentCheck:webhookSecret');
@@ -145,7 +141,7 @@ export class ContentCheckService {
           ? siteId
           : typeof siteId === 'number' && Number.isFinite(siteId)
             ? String(siteId)
-            : null,
+            : '',
     };
   }
 }

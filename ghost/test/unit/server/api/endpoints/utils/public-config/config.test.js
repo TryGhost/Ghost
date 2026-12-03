@@ -296,9 +296,6 @@ describe('Public-config response builders', function () {
           webhookType: 'email_verification',
           webhookUrl: 'https://example.com/verify',
         },
-        contentCheck: {
-          webhookUrl: 'https://example.com/content-check',
-        },
       });
     });
   });
