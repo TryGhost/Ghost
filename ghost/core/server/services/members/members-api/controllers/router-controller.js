@@ -233,7 +233,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -339,7 +339,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -574,7 +574,9 @@ module.exports = class RouterController {
         if (!options.isAuthenticated && options.email) {
           try {
             await this._sendEmailWithMagicLink({
-              email: options.email,
+              // The member's stored address: the lookup by the typed address also matches
+              // spellings that differ in accents or `ß`, which are other mailboxes.
+              email: member.get('email'),
               requestedType: 'signin',
               referrer: options.referrer,
             });
@@ -747,14 +749,9 @@ module.exports = class RouterController {
             }
             const email = claims && claims.sub;
             if (email) {
-              member = await this._memberRepository.get(
-                {
-                  email,
-                },
-                {
-                  withRelated: ['stripeCustomers', 'products'],
-                },
-              );
+              member = await this._memberRepository.getByEmail(email, {
+                withRelated: ['stripeCustomers', 'products'],
+              });
               isAuthenticated = true;
             }
           } else if (req.body.customerEmail) {
@@ -1124,7 +1121,7 @@ module.exports = class RouterController {
       includeOTC = true;
     }
 
-    const member = await this._memberRepository.get({ email: normalizedEmail });
+    const member = await this._memberRepository.getByEmail(normalizedEmail);
 
     if (!member) {
       // Return a fake otcRef when OTC was requested so the response
@@ -1244,17 +1241,14 @@ module.exports = class RouterController {
     }
 
     // Get member with subscriptions
-    const member = await this._memberRepository.get(
-      { email },
-      {
-        withRelated: [
-          'stripeSubscriptions',
-          'stripeSubscriptions.stripePrice',
-          'stripeSubscriptions.stripePrice.stripeProduct',
-          'stripeSubscriptions.stripePrice.stripeProduct.product',
-        ],
-      },
-    );
+    const member = await this._memberRepository.getByEmail(email, {
+      withRelated: [
+        'stripeSubscriptions',
+        'stripeSubscriptions.stripePrice',
+        'stripeSubscriptions.stripePrice.stripeProduct',
+        'stripeSubscriptions.stripePrice.stripeProduct.product',
+      ],
+    });
 
     if (!member) {
       res.writeHead(404);

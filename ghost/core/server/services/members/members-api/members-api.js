@@ -20,6 +20,7 @@ const { EmailSuppressedEvent } = require('../../email-suppression-list/email-sup
 const MagicLink = require('../../../lib/magic-link/magic-link');
 const DomainEvents = require('@tryghost/domain-events');
 const automationsApi = require('../../automations/automations-api');
+const { isSameEmailAddress } = require('./utils/same-email-address');
 
 // The geolocation stored on a member: country and region of the IP they signed up from
 async function getGeolocationFromIP(ip) {
@@ -263,7 +264,7 @@ module.exports = function MembersAPI({
   }) {
     let type = requestedType;
     if (!options.forceEmailType) {
-      const member = await users.get({ email });
+      const member = await users.getByEmail(email);
       if (member) {
         type = 'signin';
       } else if (type !== 'subscribe') {
@@ -313,9 +314,11 @@ module.exports = function MembersAPI({
       return null;
     }
 
-    const member = oldEmail
-      ? await getMemberIdentityData(oldEmail)
-      : await getMemberIdentityData(email);
+    // The lookup also matches addresses that differ in accents or `ß`; only the member stored
+    // under this address (ignoring case) is its member. The row is kept to check signups below.
+    const lookupEmail = oldEmail || email;
+    const found = await memberBREADService.read({ email: lookupEmail }, { metafieldsFor: null });
+    const member = found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
 
     if (member) {
       if (oldEmail && (!type || type === 'updateEmail')) {
@@ -340,6 +343,14 @@ module.exports = function MembersAPI({
     if (type && !['signup', 'subscribe'].includes(type)) {
       // Don't allow sign up
       // Note that we use the type from inside the magic token so this behaviour can't be changed
+      return null;
+    }
+
+    // Another member's address is equal to this one under the database collation (it differs
+    // only in accents or `ß`), so this address can't be stored as a new member. The link was
+    // sent to this address, not to that member's, so it doesn't sign in as them either.
+    // Without an old email the lookup above already searched this address.
+    if (oldEmail ? await users.get({ email }) : found) {
       return null;
     }
 
@@ -386,7 +397,13 @@ module.exports = function MembersAPI({
   }
 
   async function getMemberIdentityData(email) {
-    return memberBREADService.read({ email }, { metafieldsFor: null });
+    const member = await memberBREADService.read({ email }, { metafieldsFor: null });
+    // The lookup also matches addresses that differ in accents or `ß`; only the member stored
+    // under this address (ignoring case) is its member.
+    if (!member || !isSameEmailAddress(member.email, email)) {
+      return null;
+    }
+    return member;
   }
 
   async function getMemberIdentity(transientId) {
