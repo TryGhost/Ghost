@@ -16,7 +16,6 @@ const emailRecipientClickRowSchema = z.object({
 });
 
 const nextActionRevisionRowBaseSchema = z.object({
-  automation_id: z.string(),
   action_id: z.string(),
   automation_action_revision_id: z.string(),
 });
@@ -30,6 +29,10 @@ const nextActionRevisionRowSchema = z.discriminatedUnion('type', [
     wait_hours: z.null(),
   }),
 ]);
+
+const firstActionRevisionRowSchema = nextActionRevisionRowSchema.and(
+  z.object({ automation_id: z.string() }),
+);
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -280,7 +283,7 @@ export const createDatabaseAutomationsRepository2 = ({
             .where('action_id', connection.ref('actions.id')),
         )
         .orderBy(['actions.created_at', 'actions.id']);
-      return rows.map((row) => nextActionRevisionRowSchema.parse(row));
+      return rows.map((row) => firstActionRevisionRowSchema.parse(row));
     },
 
     async getMemberEnrollments(connection, memberId) {

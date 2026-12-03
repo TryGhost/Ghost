@@ -115,22 +115,6 @@ export function filterNamesSegment(filter: string): boolean {
   }
 }
 
-export const FILTER_UNPARSEABLE = {
-  code: 'SEGMENT_FILTER_UNPARSEABLE',
-  reason: 'filter_unparseable',
-  message: "A segment's filter is not valid NQL.",
-} as const;
-
-export const FILTER_NAMES_SEGMENT = {
-  code: 'SEGMENT_FILTER_NAMES_SEGMENT',
-  reason: 'filter_names_segment',
-  message: "A segment's filter cannot name another segment.",
-} as const;
-
-function ruleIssue(input: string, { code, message }: { code: string; message: string }) {
-  return { code: 'custom' as const, input, message, params: { code } };
-}
-
 const ValidSegmentFilter = z
   .custom<{ text: string; parsed: ParsedFilter }>()
   .brand('ValidSegmentFilter');
@@ -155,12 +139,20 @@ export const SegmentFilter = z.codec(
       try {
         parsed = parseFilter(text);
       } catch {
-        payload.issues.push(ruleIssue(text, FILTER_UNPARSEABLE));
+        payload.issues.push({
+          code: 'custom',
+          input: text,
+          message: "A segment's filter is not valid NQL.",
+        });
         return z.NEVER;
       }
       // A segment's filter can't name a segment, so a filter is expanded once and never recurses
       if (namesSegment(parsed)) {
-        payload.issues.push(ruleIssue(text, FILTER_NAMES_SEGMENT));
+        payload.issues.push({
+          code: 'custom',
+          input: text,
+          message: "A segment's filter cannot name another segment.",
+        });
         return z.NEVER;
       }
       return { text, parsed };
@@ -222,11 +214,6 @@ export const Segment = SegmentData.omit({ history: true }).extend({
 });
 export type Segment = z.output<typeof Segment>;
 
-const RuleParams = z.object({ code: z.string() });
-
-export const ruleCode = (issue: z.core.$ZodIssue | undefined) =>
-  RuleParams.safeParse(issue?.code === 'custom' ? issue.params : undefined).data?.code;
-
 export function decodeOrReject<Schema extends z.ZodType>(
   schema: Schema,
   data: z.input<Schema>,
@@ -240,7 +227,6 @@ export function decodeOrReject<Schema extends z.ZodType>(
   throw new errors.ValidationError({
     message: issue.message,
     property: issue.path.join('.'),
-    code: ruleCode(issue),
     context: stored && `Segment: ${stored.slug}`,
   });
 }

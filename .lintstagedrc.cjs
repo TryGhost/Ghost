@@ -95,6 +95,11 @@ function buildOxfmtCommand(files) {
   return `node tools/scripts/format.ts --no-error-on-unmatched-pattern -- ${shellQuote(relativeFiles)}`;
 }
 
+function buildOxlintCommand(files) {
+  const relativeFiles = files.map((file) => normalize(path.relative(ROOT, file)));
+  return `pnpm lint:oxlint --no-error-on-unmatched-pattern -- ${shellQuote(relativeFiles)}`;
+}
+
 function buildBoundaryCommand(files) {
   const relativeFiles = files.map((file) => normalize(path.relative(ROOT, file)));
   // Not depcruise directly: the checker applies the known violations, so a
@@ -133,6 +138,7 @@ module.exports = {
     }
     return [
       buildOxfmtCommand(files),
+      buildOxlintCommand(files),
       ...[...groups.entries()].map(([workspace, wsFiles]) =>
         buildCommand(workspace || null, wsFiles),
       ),
@@ -144,7 +150,8 @@ module.exports = {
   'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
     (files) => buildBoundaryCommand(files),
-  '*.{mjs,mts,cts,json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
+  '*.{mjs,mts,cts}': (files) => [buildOxfmtCommand(files), buildOxlintCommand(files)],
+  '*.{json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
   '**/*.md': (files) => [buildOxfmtCommand(files), ...buildMarkdownCommands(files)],
   '{**/AGENTS.md,tools/scripts/ci/check-agent-guidance.ts}': () => 'pnpm lint:agent-guidance',
   '{.agents/skills/**,.claude/skills/**,tools/scripts/ci/check-agent-skill-links.ts}': () =>

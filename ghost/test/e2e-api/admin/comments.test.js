@@ -418,6 +418,28 @@ describe(`Admin Comments API`, function () {
       assert.equal(res.body.comments.length, 2);
     });
 
+    it('returns the filtered comments of a post whose id is all digits', async function () {
+      const post = await models.Post.add(
+        { id: '692912345678901234567891', title: 'All-digit id', status: 'published' },
+        { context: { internal: true } },
+      );
+      const comment = await dbFns.addComment({
+        post_id: post.id,
+        member_id: fixtureManager.get('members', 0).id,
+      });
+      await dbFns.addComment({ member_id: fixtureManager.get('members', 0).id });
+
+      const res = await adminApi
+        .get(`/comments/post/${post.id}/?filter=${encodeURIComponent('status:published')}`)
+        .expectStatus(200);
+
+      assert.deepEqual(
+        res.body.comments.map((c) => c.id),
+        [comment.id],
+      );
+      assert.equal(res.body.meta.pagination.total, 1);
+    });
+
     it('orders pinned comments first for front-end staff browsing', async function () {
       const unpinnedOlder = await dbFns.addComment({
         member_id: fixtureManager.get('members', 0).id,

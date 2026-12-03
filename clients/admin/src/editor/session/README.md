@@ -400,13 +400,16 @@ nothing, since the query by then belongs to whichever editor opens the post next
 
 With no collision to recover from, a reload replaces only a document with
 nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,
-for a caller that has had the writer confirm it. A caller that may stop wanting
-the reload while it reads passes `onlyIf`, asked once the latest copy is in
-hand: false abandons it and leaves the document as it is. `hasNewerVersion()` asks the
+for a caller that has had the writer confirm it. `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
-its own that adopts nothing, and answers false when that read fails. `revert()` puts back
-the copy the document was last loaded at, dropping unsaved work with no
-request; it answers false when the session has since saved past that copy.
+its own that adopts nothing. It answers false when that read fails, and when
+the answer arrives while a save is out, since that save may be the later
+version and its own answer says whether it collided. Nor is the copy a later
+version when it is exactly what an update of this session would have left, one
+whose answer was lost: that update landed, and a later save reads it back.
+`revert()` puts back the copy the document was last loaded at, dropping unsaved
+work with no request; it answers false when the session has since saved past
+that copy.
 
 The screen's query also refetches on its own, after every save that lands and
 on reconnect once it is stale. Opening a post always sends a read of its own,

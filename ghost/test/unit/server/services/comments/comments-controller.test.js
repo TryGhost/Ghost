@@ -128,33 +128,6 @@ describe('Comments Service: CommentsController', function () {
     });
   });
 
-  it('composes post scoping with existing mongo transformers', async function () {
-    const { controller, service } = createController();
-    const frame = createFrame({
-      options: {
-        post_id: 'post-id',
-        filter: 'status:published',
-        mongoTransformer: (query) => ({ existing: query }),
-      },
-    });
-
-    await controller.browse(frame);
-
-    const options = service.getComments.firstCall.args[0];
-    assert.deepEqual(options.mongoTransformer({ status: 'published' }), {
-      $and: [
-        {
-          post_id: 'post-id',
-        },
-        {
-          existing: {
-            status: 'published',
-          },
-        },
-      ],
-    });
-  });
-
   it('uses one service method for admin reply visibility', async function () {
     const { controller, service } = createController();
     const frame = createFrame();

@@ -486,23 +486,24 @@ describe('Comments API', function () {
         ]);
       });
 
-      // Replies are listed by their own endpoint, so a post's list keeps to top-level comments
-      // in place of the parent a filter names
-      it('lists the top-level comments of a post whatever parent the filter names', async function () {
-        const { parent } = await dbFns.addCommentWithReplies({
+      it('lists the comments of a post whose id is all digits', async function () {
+        const post = await models.Post.add(
+          { id: '692912345678901234567890', title: 'All-digit id', status: 'published' },
+          { context: { internal: true } },
+        );
+        const comment = await dbFns.addComment({
+          post_id: post.id,
           member_id: fixtureManager.get('members', 0).id,
-          replies: [{ member_id: fixtureManager.get('members', 1).id }],
         });
-        const filter = encodeURIComponent(`parent_id:'${parent.id}'`);
+        await dbFns.addComment({ member_id: fixtureManager.get('members', 0).id });
 
-        const { body } = await membersAgent
-          .get(`/api/comments/post/${postId}/?filter=${filter}`)
-          .expectStatus(200);
+        const { body } = await membersAgent.get(`/api/comments/post/${post.id}/`).expectStatus(200);
 
         assert.deepEqual(
-          body.comments.map((comment) => comment.id),
-          [parent.id],
+          body.comments.map((c) => c.id),
+          [comment.id],
         );
+        assert.equal(body.meta.pagination.total, 1);
       });
 
       it('excludes hidden comments', async function () {

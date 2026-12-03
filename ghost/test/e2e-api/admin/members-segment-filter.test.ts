@@ -344,9 +344,11 @@ describe('Members filtered by segment', function () {
 
       try {
         const error = await listError('segment:nested', 422);
-        assert.equal(error.code, 'SEGMENT_FILTER_NAMES_SEGMENT');
         assert.equal(error.property, 'filter');
-        assert.match(error.context, /Segment: nested$/);
+        assert.equal(
+          error.context,
+          "A segment's filter cannot name another segment. Segment: nested",
+        );
       } finally {
         await models.Base.knex('segments').where({ id: nested }).del();
       }
@@ -481,7 +483,7 @@ describe('Members filtered by segment', function () {
         .body({ segments: [{ name: 'Nested', filter: `segment:${segments.vip}+status:paid` }] })
         .expectStatus(422);
       assert.equal(body.errors[0].property, 'filter');
-      assert.equal(body.errors[0].code, 'SEGMENT_FILTER_NAMES_SEGMENT');
+      assert.equal(body.errors[0].context, "A segment's filter cannot name another segment.");
     });
 
     it('rejects an edit that gives a filter naming another segment', async function () {
@@ -495,7 +497,10 @@ describe('Members filtered by segment', function () {
         .body({ segments: [{ filter: `segment:${segments.vip}+status:paid` }] })
         .expectStatus(422);
       assert.equal(body.errors[0].property, 'filter');
-      assert.equal(body.errors[0].code, 'SEGMENT_FILTER_NAMES_SEGMENT');
+      assert.equal(
+        body.errors[0].context,
+        "A segment's filter cannot name another segment. Segment: nested-later",
+      );
     });
 
     it('selects the members of the filter an edit gives the segment, under the same slug', async function () {

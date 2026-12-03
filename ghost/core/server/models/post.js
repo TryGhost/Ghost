@@ -1238,16 +1238,6 @@ Post = ghostBookshelf.Model.extend(
       postsByDefault,
     ],
 
-    getBulkActionExtraContext: function (options) {
-      if (typeof options?.filter === 'string' && options.filter.includes('type:page')) {
-        return {
-          type: 'page',
-        };
-      }
-      return {
-        type: 'post',
-      };
-    },
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 
     orderDefaultOptions: function orderDefaultOptions() {
@@ -1259,30 +1249,15 @@ Post = ghostBookshelf.Model.extend(
       };
     },
 
-    orderDefaultRaw: function (options) {
-      let order =
-        '' +
+    orderDefaultRaw: function () {
+      return (
         "CASE WHEN posts.status = 'scheduled' THEN 1 " +
         "WHEN posts.status = 'draft' THEN 2 " +
         'ELSE 3 END ASC,' +
         "CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC," +
         'posts.updated_at DESC,' +
-        'posts.id DESC';
-
-      // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both tags
-      if (typeof options.filter === 'string' && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
-        order = `(SELECT count(*) FROM posts_tags WHERE post_id = posts.id) DESC, ${order}`;
-      }
-
-      // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both authors
-      if (
-        typeof options.filter === 'string' &&
-        options.filter.match(/(authors|author):\s?\[.*\]/)
-      ) {
-        order = `(SELECT count(*) FROM posts_authors WHERE post_id = posts.id) DESC, ${order}`;
-      }
-
-      return order;
+        'posts.id DESC'
+      );
     },
 
     /**

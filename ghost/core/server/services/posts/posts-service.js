@@ -40,6 +40,72 @@ const COPIED_POSTS_FIELDS = [
   'custom_template',
 ];
 
+/** The winning save's action is written once it commits, without being awaited. */
+const COLLISION_RECORD_DELAY_MS = 1000;
+/** How far an action's time can be from the winning save's and still be taken as that save. */
+const LAST_SAVE_MATCH_MS = 3000;
+
+/** Upper bounds in seconds, so the time since the save that won is a keyword. */
+const SINCE_LAST_SAVE_BUCKETS = [
+  [15, 'under-15s'],
+  [60, '15-60s'],
+  [600, '1-10min'],
+  [3600, '10-60min'],
+  [86400, '1-24h'],
+];
+
+/**
+ * @param {number} seconds
+ * @returns {string}
+ */
+function sinceLastSaveBucket(seconds) {
+  if (seconds < 0) {
+    return 'negative';
+  }
+  const bucket = SINCE_LAST_SAVE_BUCKETS.find(([bound]) => seconds < bound);
+  return bucket ? bucket[1] : 'over-24h';
+}
+
+/**
+ * How the refused request authenticated, from its principal when it has one.
+ * @param {any} context
+ * @returns {string}
+ */
+function actorKind(context) {
+  const principal = context.principal;
+  if (principal?.kind === 'user') {
+    return String(principal.method ?? 'session').replaceAll('_', '-');
+  }
+  if (principal?.kind === 'app' || principal?.kind === 'integration') {
+    return principal.kind;
+  }
+  if (context.integration) {
+    return 'integration';
+  }
+  if (context.user) {
+    return context.api_key ? 'staff-token' : 'session';
+  }
+  return 'internal';
+}
+
+/**
+ * Who an action records as having made a request, in the order Bookshelf's `getActor` reads.
+ * @param {any} context
+ * @returns {{type: 'user'|'integration', id: string}|null}
+ */
+function actorOf(context) {
+  if (context.integration?.id) {
+    return { type: 'integration', id: context.integration.id };
+  }
+  return context.user ? { type: 'user', id: context.user } : null;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {number}
+ */
+const millis = (value) => new Date(/** @type {any} */ (value)).getTime();
+
 const COPIED_POSTS_META_FIELDS = [
   'og_image',
   'og_title',
@@ -55,10 +121,15 @@ const COPIED_POSTS_META_FIELDS = [
 ];
 
 class PostsService {
-  constructor({ urlUtils, models, isSet, stats, emailService, postsExporter }) {
+  /**
+   * @param {object} deps
+   * @param {{metric(name: string, value: Record<string, unknown>): void}} [deps.metrics]
+   */
+  constructor({ urlUtils, models, isSet, stats, emailService, postsExporter, metrics }) {
     this.urlUtils = urlUtils;
     this.models = models;
     this.isSet = isSet;
+    this.metrics = metrics;
     this.stats = stats;
     this.emailService = emailService;
     this.postsExporter = postsExporter;
@@ -127,9 +198,16 @@ class PostsService {
       return { model, sendEmail };
     };
 
-    const { model, sendEmail } = frame.options.transacting
-      ? await save(frame.options.transacting)
-      : await this.models.Post.transaction(save);
+    let saved;
+    try {
+      saved = frame.options.transacting
+        ? await save(frame.options.transacting)
+        : await this.models.Post.transaction(save);
+    } catch (err) {
+      this.recordUpdateCollision(err, frame, 'post');
+      throw err;
+    }
+    const { model, sendEmail } = saved;
 
     if (sendEmail && frame.options.transacting) {
       // The caller commits later. Rolling back leaves nothing to send.
@@ -149,6 +227,102 @@ class PostsService {
     }
 
     return dto;
+  }
+
+  /**
+   * @param {import('@tryghost/api-framework').Frame} frame
+   */
+  async editPage(frame) {
+    try {
+      return await this.models.Post.edit(frame.data.pages[0], frame.options);
+    } catch (err) {
+      this.recordUpdateCollision(err, frame, 'page');
+      throw err;
+    }
+  }
+
+  /**
+   * Records a save refused with `UPDATE_COLLISION` as the `post-save-collision` metric. It is
+   * recorded a second later, never awaited and never throws, so the refused save answers exactly
+   * as it would without it.
+   *
+   * @param {unknown} error
+   * @param {import('@tryghost/api-framework').Frame} frame
+   * @param {'post'|'page'} resource
+   */
+  recordUpdateCollision(error, frame, resource) {
+    if (!this.metrics || /** @type {{code?: unknown}} */ (error)?.code !== 'UPDATE_COLLISION') {
+      return;
+    }
+    const refused = {
+      at: Date.now(),
+      id: frame.options?.id,
+      context: frame.options?.context ?? {},
+      details: /** @type {{errorDetails?: object}} */ (error).errorDetails ?? {},
+    };
+    setTimeout(() => {
+      this.#recordUpdateCollision(refused, resource).catch((err) => logging.error(err));
+    }, COLLISION_RECORD_DELAY_MS).unref?.();
+  }
+
+  /**
+   * @param {{at: number, id: string, context: any, details: any}} refused
+   * @param {'post'|'page'} resource
+   */
+  async #recordUpdateCollision({ at: refusedAt, id, context, details }, resource) {
+    const { changedFields, clientUpdatedAt, serverUpdatedAt } = details;
+    // How far the writer's copy was behind, and how long ago the save that won was made.
+    const behindS = Math.round((millis(serverUpdatedAt) - millis(clientUpdatedAt)) / 1000);
+    const sinceLastSaveS = Math.round((refusedAt - millis(serverUpdatedAt)) / 1000);
+
+    this.metrics.metric('post-save-collision', {
+      resource,
+      actor: actorKind(context),
+      ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
+      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      ...(Number.isFinite(behindS) ? { behindS } : {}),
+      ...(Number.isFinite(sinceLastSaveS)
+        ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
+        : {}),
+      lastSaver: await this.#lastSaver(id, context, millis(serverUpdatedAt)),
+    });
+  }
+
+  /**
+   * Who made the save that won, from the first action recorded for the post at its time. Every
+   * save of a post or page by a staff user or integration records one under resource type `post`,
+   * once it commits; other saves, such as a scheduled publish, record none and answer `unknown`.
+   * @param {string} id
+   * @param {any} context
+   * @param {number} savedAt
+   * @returns {Promise<'same-actor'|'other-user'|'integration'|'unknown'>}
+   */
+  async #lastSaver(id, context, savedAt) {
+    if (!Number.isFinite(savedAt)) {
+      return 'unknown';
+    }
+    try {
+      // Both times are stored to the second, so the window opens a second early.
+      const row = await this.models.Base.knex('actions')
+        .where({ resource_type: 'post', resource_id: id })
+        .where('created_at', '>=', new Date(savedAt - 1000))
+        .where('created_at', '<=', new Date(savedAt + LAST_SAVE_MATCH_MS))
+        .orderBy([
+          { column: 'created_at', order: 'asc' },
+          { column: 'id', order: 'asc' },
+        ])
+        .first('actor_id', 'actor_type');
+      if (!row) {
+        return 'unknown';
+      }
+      const caller = actorOf(context);
+      if (caller?.type === row.actor_type && caller.id === row.actor_id) {
+        return 'same-actor';
+      }
+      return row.actor_type === 'integration' ? 'integration' : 'other-user';
+    } catch {
+      return 'unknown';
+    }
   }
 
   /**
@@ -173,6 +347,10 @@ class PostsService {
     }
   }
 
+  #actionOptions(options) {
+    return { context: options.context, actionContext: { type: options.postType ?? 'post' } };
+  }
+
   #mergeFilters(...filters) {
     return filters
       .filter((filter) => filter)
@@ -188,13 +366,14 @@ class PostsService {
       PostsBulkUnfeaturedEvent,
       PostsBulkUnscheduledEvent,
     } = require('../../../shared/events-ts');
+    const actionOptions = this.#actionOptions(options);
 
     if (data.action === 'unpublish') {
       const updateResult = await this.#updatePosts(
         { status: 'draft' },
         {
           filter: this.#mergeFilters('status:published', options.filter),
-          context: options.context,
+          ...actionOptions,
           actionName: 'unpublished',
         },
       );
@@ -207,7 +386,7 @@ class PostsService {
         { status: 'draft', published_at: null },
         {
           filter: this.#mergeFilters('status:scheduled', options.filter),
-          context: options.context,
+          ...actionOptions,
           actionName: 'unscheduled',
         },
       );
@@ -225,7 +404,7 @@ class PostsService {
     if (data.action === 'feature') {
       const updateResult = await this.#updatePosts(
         { featured: true },
-        { filter: options.filter, context: options.context, actionName: 'featured' },
+        { filter: options.filter, ...actionOptions, actionName: 'featured' },
       );
       DomainEvents.dispatch(PostsBulkFeaturedEvent.create(updateResult.editIds));
 
@@ -234,7 +413,7 @@ class PostsService {
     if (data.action === 'unfeature') {
       const updateResult = await this.#updatePosts(
         { featured: false },
-        { filter: options.filter, context: options.context, actionName: 'unfeatured' },
+        { filter: options.filter, ...actionOptions, actionName: 'unfeatured' },
       );
       DomainEvents.dispatch(PostsBulkUnfeaturedEvent.create(updateResult.editIds));
 
@@ -257,7 +436,7 @@ class PostsService {
       }
       return await this.#updatePosts(
         { visibility: data.meta.visibility, tiers },
-        { filter: options.filter, context: options.context },
+        { filter: options.filter, ...actionOptions },
       );
     }
     if (data.action === 'addTag') {
@@ -291,7 +470,7 @@ class PostsService {
 
       const bulkResult = await this.#bulkAddTags(
         { tags: data.meta.tags },
-        { filter: options.filter, context: options.context },
+        { filter: options.filter, ...actionOptions },
       );
       DomainEvents.dispatch(PostsBulkAddTagsEvent.create(bulkResult.editIds));
 
@@ -498,7 +677,7 @@ class PostsService {
   }
 
   async bulkDestroy(options) {
-    const result = await this.#bulkDestroy(options);
+    const result = await this.#bulkDestroy({ ...options, ...this.#actionOptions(options) });
     const { PostsBulkDestroyedEvent } = require('../../../shared/events-ts');
     DomainEvents.dispatch(PostsBulkDestroyedEvent.create(result.deleteIds));
 

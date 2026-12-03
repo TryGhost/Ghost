@@ -137,21 +137,13 @@ const FILTER_TABLES = {
 
 // Same NQL parser and SQL compiler as the comments list. The compiler qualifies
 // columns with the query's table name, so the queries it filters keep `comments` unaliased.
-async function matchingComments(knex: Knex, options: unknown): Promise<Matching | undefined> {
+async function matchingComments(options: unknown): Promise<Matching | undefined> {
   const { filter } = parse(filterSchema, options);
   if (!filter) {
     return undefined;
   }
-  try {
-    const query = await Filter.resolve(filter, FILTER_TRANSFORMS, {});
-    query.querySQL(knex('comments'), FILTER_TABLES);
-    return (builder) => query.querySQL(builder, FILTER_TABLES);
-  } catch (error) {
-    throw new errors.ValidationError({
-      message: 'Invalid comments stats filter.',
-      context: error instanceof errors.BadRequestError ? error.context : undefined,
-    });
-  }
+  const query = await Filter.resolve(filter, FILTER_TRANSFORMS, {});
+  return (builder) => query.querySQL(builder, FILTER_TABLES);
 }
 
 function parse<T extends z.ZodType>(schema: T, options: unknown): z.output<T> {
@@ -244,7 +236,7 @@ export class CommentsAnalyticsService {
   }
 
   async getOverview(options: unknown): Promise<CommentsOverview> {
-    const matching = await matchingComments(this.knex, options);
+    const matching = await matchingComments(options);
     const window = await this.getWindow(parseCommentsStatsRange(options), matching);
     const [periods, series, reported] = await Promise.all([
       this.countPeriods(window, matching),
@@ -287,7 +279,7 @@ export class CommentsAnalyticsService {
   }
 
   async getTopPosts(options: unknown): Promise<{ data: TopCommentedPost[] }> {
-    const rows = await this.ranked('post_id', options, await matchingComments(this.knex, options))
+    const rows = await this.ranked('post_id', options, await matchingComments(options))
       .join('posts as p', 'p.id', 't.post_id')
       .select('t.post_id', 'p.title', 't.comment_count');
 
@@ -302,7 +294,7 @@ export class CommentsAnalyticsService {
 
   async getTopCommenters(options: unknown): Promise<{ data: TopCommenter[] }> {
     // Email is used only to derive the same avatar as the members list.
-    const rows = await this.ranked('member_id', options, await matchingComments(this.knex, options))
+    const rows = await this.ranked('member_id', options, await matchingComments(options))
       .join('members as m', 'm.id', 't.member_id')
       .select('t.member_id', 'm.name', 'm.email', 't.comment_count');
 
