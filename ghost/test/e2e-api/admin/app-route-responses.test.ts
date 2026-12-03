@@ -114,6 +114,11 @@ describe.skipIf(!isBetterAuth)('What every route listed for apps returns an app'
     ids.posts = await knex()('posts').where({ id: postId }).first('id', 'slug', 'uuid');
     ids.pages = await knex()('posts').where({ type: 'page' }).first('id', 'slug', 'uuid');
     ids.tags = await knex()('tags').first('id', 'slug');
+    ids.tiers = await knex()('products').where({ type: 'paid' }).first('id', 'slug');
+    ids.newsletters = await knex()('newsletters').first('id', 'slug');
+    ids.users = await knex()('users')
+      .where({ id: fixtureManager.get('users', 0).id })
+      .first('id', 'slug');
 
     const users = await knex()('users').select('id', 'email');
     staffIds = new Set(users.map((user: { id: string }) => user.id));

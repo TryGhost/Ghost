@@ -173,12 +173,14 @@ describe('the include and order of a post, page or newsletter request', () => {
   // Ghost's default includes for a post hold its stats.
   // So the bridge names the includes the app has scopes for, in place of Ghost's defaults.
   it('names the includes the app has scopes for when the request names none', () => {
-    expect(included('/posts/')).toBe('tags,authors,tiers,newsletter');
-    expect(included(`/posts/${ID}/`)).toBe('tags,authors,tiers,newsletter');
+    expect(included('/posts/')).toBe('tags,authors,email,tiers,newsletter');
+    expect(included(`/posts/${ID}/`)).toBe('tags,authors,email,tiers,newsletter');
     expect(included('/pages/?include=,')).toBe('tags,authors,tiers');
-    expect(included('/posts/?include=%20')).toBe('tags,authors,tiers,newsletter');
-    expect(included('/posts/?include')).toBe('tags,authors,tiers,newsletter');
-    expect(included('/posts/', { approved: new Set(['post:browse']) })).toBe('authors');
+    expect(included('/posts/?include=%20')).toBe('tags,authors,email,tiers,newsletter');
+    expect(included('/posts/?include')).toBe('tags,authors,email,tiers,newsletter');
+    expect(included('/posts/', { approved: new Set(['post:browse']) })).toBe(
+      'tags,authors,email,tiers,newsletter',
+    );
     expect(included('/posts/', { approved: new Set([...APPROVED, 'post:read_stats']) })).toBe(
       'tags,authors,email,tiers,newsletter,count.clicks',
     );
@@ -189,21 +191,25 @@ describe('the include and order of a post, page or newsletter request', () => {
 
   it('keeps the rest of the query, and puts its own include where the app’s was', () => {
     expect(sent('/posts/?limit=5&include=&filter=tag:news')).toBe(
-      '?limit=5&include=tags%2Cauthors%2Ctiers%2Cnewsletter&filter=tag%3Anews',
+      '?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter&filter=tag%3Anews',
     );
-    expect(sent('/posts/?limit=5')).toBe('?limit=5&include=tags%2Cauthors%2Ctiers%2Cnewsletter');
+    expect(sent('/posts/?limit=5')).toBe(
+      '?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+    );
   });
 
   // Ghost leaves out its defaults for some values of `fields`, and only on a read.
   // The bridge names the includes on every request, so it doesn't have to copy that rule.
   it('names the includes whatever fields says, on a read and on a write', () => {
     for (const fields of ['id,title', '', 'false', 'true', '%20']) {
-      expect(included(`/posts/?fields=${fields}`), fields).toBe('tags,authors,tiers,newsletter');
+      expect(included(`/posts/?fields=${fields}`), fields).toBe(
+        'tags,authors,email,tiers,newsletter',
+      );
       expect(included(`/pages/${ID}/?fields=${fields}`), fields).toBe('tags,authors,tiers');
     }
     const body = '{"posts":[{"title":"Hi"}]}';
     expect(included('/posts/?fields=id', { method: 'POST', body })).toBe(
-      'tags,authors,tiers,newsletter',
+      'tags,authors,email,tiers,newsletter',
     );
     expect(included(`/pages/${ID}/?fields=id`, { method: 'PUT', body })).toBe('tags,authors,tiers');
   });
@@ -215,16 +221,14 @@ describe('the include and order of a post, page or newsletter request', () => {
     expect(included('/newsletters/?include=count.posts')).toBe('count.posts');
   });
 
-  it('refuses an include of a related object the app has no scope for', () => {
+  // A post names each related object it holds, so Ghost returns those it holds outside the
+  // app's scopes with only their id, name and slug
+  it('sends an include of a related object whatever the app’s other scopes', () => {
     const only = (scope: AppPermissionKey) => ({ approved: new Set<AppPermissionKey>([scope]) });
-    expect(included('/posts/?include=tags', only('post:browse'))).toEqual(
-      refused("This app wasn't approved for tag:browse, which including tags needs"),
-    );
-    expect(included('/pages/?include=authors,tiers', only('post:browse'))).toEqual(
-      refused("This app wasn't approved for product:browse, which including tiers needs"),
-    );
-    expect(included(`/posts/${ID}/?include=newsletter`, only('post:read'))).toEqual(
-      refused("This app wasn't approved for newsletter:browse, which including newsletter needs"),
+    expect(included('/posts/?include=tags', only('post:browse'))).toBe('tags');
+    expect(included('/pages/?include=authors,tiers', only('post:browse'))).toBe('authors,tiers');
+    expect(included(`/posts/${ID}/?include=newsletter,email`, only('post:read'))).toBe(
+      'newsletter,email',
     );
     expect(included('/posts/?include=authors,post_revisions', only('post:browse'))).toBe(
       'authors,post_revisions',
@@ -241,23 +245,25 @@ describe('the include and order of a post, page or newsletter request', () => {
     expect(included('/pages/?include=tags,post_revisions.author')).toEqual(
       refused("Apps can't include post_revisions.author on GET /pages/"),
     );
-    // A newsletter's member counts are member data, which no scope grants.
-    for (const count of ['count.members', 'count.active_members', 'count.posts,count.members']) {
-      expect(included(`/newsletters/?include=${count}`), count).toEqual(
-        refused(/^Apps can't include count\.(active_)?members on GET /),
-      );
+  });
+
+  it('refuses a newsletter’s member counts without post:read_stats', () => {
+    const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
+    for (const path of ['/newsletters/', `/newsletters/${ID}/`]) {
+      for (const count of ['count.members', 'count.active_members']) {
+        expect(included(`${path}?include=count.posts,${count}`), count).toEqual(
+          refused(`This app wasn't approved for post:read_stats, which including ${count} needs`),
+        );
+        expect(included(`${path}?include=count.posts,${count}`, stats), count).toBe(
+          `count.posts,${count}`,
+        );
+      }
     }
   });
 
   it('refuses an include or order of post stats without post:read_stats', () => {
     const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
-    for (const include of [
-      'email',
-      'email.open_rate',
-      'count.clicks',
-      'COUNT.Signups',
-      'sentiment',
-    ]) {
+    for (const include of ['email.open_rate', 'count.clicks', 'COUNT.Signups', 'sentiment']) {
       expect(included(`/posts/?include=${include}`), include).toEqual(
         refused(`This app wasn't approved for post:read_stats, which including ${include} needs`),
       );
@@ -280,8 +286,8 @@ describe('the include and order of a post, page or newsletter request', () => {
     expect(sent('/posts/?include=sentiment', { method: 'POST', body })).toEqual(
       refused("This app wasn't approved for post:read_stats, which including sentiment needs"),
     );
-    expect(sent(`/pages/${ID}/?include=email`, { method: 'PUT', body })).toEqual(
-      refused("This app wasn't approved for post:read_stats, which including email needs"),
+    expect(sent(`/pages/${ID}/?include=count.signups`, { method: 'PUT', body })).toEqual(
+      refused("This app wasn't approved for post:read_stats, which including count.signups needs"),
     );
   });
 });
