@@ -433,3 +433,160 @@ export function readsIn(sql: string) {
   }
   return { tables, selected, wildcards };
 }
+
+/** A column a statement reads, with its table's alias resolved. */
+export interface ColumnRead {
+  table: string;
+  column: string;
+}
+
+/** A filter or order key a route accepts, and the columns Ghost reads to apply it. */
+export interface QueryKey {
+  key: string;
+  reads: ColumnRead[];
+}
+
+/**
+ * Every column a statement reads: each `table`.`column` it names, through its aliases, and each
+ * column of a table it reads that it names without a table, as a subquery's `AVG(score)` does.
+ */
+export function columnsReadBy(sql: string): ColumnRead[] {
+  return [
+    ...new Map(columnMentions(sql).map((read) => [`${read.table}.${read.column}`, read])).values(),
+  ];
+}
+
+/** Each time a statement names a column, through its aliases. */
+function columnMentions(sql: string): ColumnRead[] {
+  const aliases = new Map<string, string>();
+  for (const [, table, alias] of sql.matchAll(/`(\w+)`\s+as\s+`(\w+)`/gi)) {
+    aliases.set(alias as string, table as string);
+  }
+  const reads: ColumnRead[] = [];
+  const add = (table: string, column: string) => reads.push({ table, column });
+  for (const [, table, column] of sql.matchAll(/`(\w+)`\.`(\w+)`/g)) {
+    add(aliases.get(table as string) ?? (table as string), column as string);
+  }
+  const words = new Set(sql.match(/\b\w+\b/g));
+  for (const [, table] of sql.matchAll(/\b(?:from|join)\s+`(\w+)`/gi)) {
+    if (table && table in schema) {
+      for (const column of columnsOf(table as TableName)) {
+        if (words.has(column)) {
+          add(table, column);
+        }
+      }
+    }
+  }
+  return reads;
+}
+
+/** The columns the `after` statements name more often than the `before` ones do. */
+function namedMoreOften(before: string[], after: string[]): ColumnRead[] {
+  const counts = new Map<string, number>();
+  for (const { table, column } of before.flatMap(columnMentions)) {
+    counts.set(`${table}.${column}`, (counts.get(`${table}.${column}`) ?? 0) + 1);
+  }
+  const more = new Map<string, ColumnRead>();
+  for (const read of after.flatMap(columnMentions)) {
+    const name = `${read.table}.${read.column}`;
+    const left = counts.get(name) ?? 0;
+    if (left > 0) {
+      counts.set(name, left - 1);
+    } else {
+      more.set(name, read);
+    }
+  }
+  return [...more.values()];
+}
+
+/**
+ * The filter and order keys a browse route accepts, found by trying names from the schema and
+ * the route's own response rather than read from the models. A key counts when Ghost answers
+ * 200 and reads a column it didn't read without the key; those columns are what the key reads.
+ * A key Ghost refuses or ignores can't depend on data, so it needn't be tried again.
+ *
+ * `send` makes the request with every scope an app can hold and returns the statements it ran.
+ */
+export async function discoverQueryKeys(
+  send: (query: string) => Promise<{ status: number; body: any; statements: string[] }>,
+  includes: readonly string[],
+): Promise<{ filters: QueryKey[]; orders: QueryKey[] }> {
+  const base = 'limit=1';
+  const { statements: baseline } = await send(base);
+  const { body } = await send(includes.length ? `${base}&include=${includes}` : base);
+  const orderOf = (statements: string[]) =>
+    statements.flatMap((sql) => sql.match(/\border by\b[\s\S]*/i)?.[0] ?? []);
+
+  const tables = Object.keys(schema);
+  const record = Object.values(body).find(Array.isArray)?.[0] ?? {};
+  const names = new Set([
+    ...tables,
+    ...tables.map((table) => table.replace(/s$/, '')),
+    ...Object.keys(record).filter((key) => record[key] && typeof record[key] === 'object'),
+  ]);
+  // Every key and nested key of the response, such as `sentiment` and `count.clicks`
+  const paths = Object.entries(record).flatMap(([key, value]) => {
+    const nested = Array.isArray(value) ? value[0] : value;
+    return nested && typeof nested === 'object'
+      ? [key, ...Object.keys(nested).map((each) => `${key}.${each}`)]
+      : [key];
+  });
+  const bare = new Set([
+    ...names,
+    ...paths,
+    ...tables.flatMap((table) => columnsOf(table as TableName)),
+  ]);
+
+  async function tryKey(kind: 'filter' | 'order', key: string) {
+    const query =
+      kind === 'filter'
+        ? `${base}&filter=${encodeURIComponent(`${key}:-null`)}`
+        : `${base}&order=${encodeURIComponent(`${key} asc`)}`;
+    const { status, statements } = await send(query);
+    if (status !== 200) {
+      return { reads: [], statements };
+    }
+    const reads =
+      kind === 'filter'
+        ? namedMoreOften(baseline, statements)
+        : namedMoreOften(orderOf(baseline), orderOf(statements));
+    return { reads, statements };
+  }
+
+  /** The table a relation name stands for in the statements: its alias, or a table of that name. */
+  function tableNamed(name: string, statements: string[]) {
+    const sql = statements.join(';');
+    const aliased = sql.match(new RegExp(`\`(\\w+)\`\\s+as\\s+\`${name}\``, 'i'))?.[1];
+    if (aliased) {
+      return aliased;
+    }
+    return name in schema && new RegExp(`\\b(?:from|join)\\s+\`${name}\``, 'i').test(sql)
+      ? name
+      : undefined;
+  }
+
+  const found = { filters: [] as QueryKey[], orders: [] as QueryKey[] };
+  for (const kind of ['filter', 'order'] as const) {
+    const keys = kind === 'filter' ? found.filters : found.orders;
+    for (const key of bare) {
+      const { reads } = await tryKey(kind, key);
+      if (reads.length) {
+        keys.push({ key, reads });
+      }
+    }
+    // A relation answers for its id, and then for every column of the table it joins
+    for (const name of names) {
+      const { reads, statements } = await tryKey(kind, `${name}.id`);
+      const joined = reads.length ? tableNamed(name, statements) : undefined;
+      if (joined && joined in schema) {
+        for (const column of columnsOf(joined as TableName)) {
+          keys.push({
+            key: `${name}.${column}`,
+            reads: [{ table: joined, column }, ...reads.filter((read) => read.table !== joined)],
+          });
+        }
+      }
+    }
+  }
+  return found;
+}
