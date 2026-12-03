@@ -3,7 +3,7 @@ import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-instal
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { canSeeApps } from '@/apps/permissions';
-import { appRoute } from './routes';
+import { BROWSE_ROUTE, appRoute } from './routes';
 import { useInstalledApps } from './use-app-pins';
 
 export interface SidebarApp {
@@ -14,10 +14,15 @@ export interface SidebarApp {
 }
 
 export interface SidebarApps {
-  /** False while there's nothing to show, or it hasn't loaded. */
+  /** False until the installations have loaded, and if they fail to. */
   visible: boolean;
   /** On the Apps page itself, where the eyebrow is the current page. */
   onAppsPage: boolean;
+  /**
+   * Browse, listed under the eyebrow only until an app is installed. After that, Browse is
+   * reached from the Apps page.
+   */
+  browse?: { to: string; isActive: boolean };
   apps: SidebarApp[];
   canPinMore: boolean;
   setPinned: (installationId: string, pinned: boolean) => void;
@@ -32,6 +37,9 @@ function openInstallationId(
   search: string,
   installations: AppInstallation[],
 ): string | undefined {
+  if (isBrowsePage(pathname)) {
+    return undefined;
+  }
   if (/^\/apps\/install\/?$/.test(pathname)) {
     const manifestUrl = new URLSearchParams(search).get('manifest');
     return installations.find((installation) => installation.manifest_url === manifestUrl)?.id;
@@ -43,12 +51,17 @@ function openInstallationId(
   return /^\/apps\/([^/]+)(?:\/|$)/.exec(pathname)?.[1];
 }
 
+function isBrowsePage(pathname: string): boolean {
+  return pathname.replace(/\/$/, '') === BROWSE_ROUTE;
+}
+
 /**
  * The apps the sidebar lists under "Apps", for the Owner and Administrators
  * with the `apps` Labs flag on. On the Apps page that's every installed app,
  * pinned ones first; elsewhere only the pinned apps, plus the open app if it
- * isn't pinned. Hidden until something is installed, except on Apps' own pages,
- * so uninstalling the last app doesn't pull the link out from under you.
+ * isn't pinned. With nothing installed, Browse is listed under the eyebrow
+ * instead, so there's a way in from anywhere. Hidden while the installations
+ * load, or if they fail to.
  */
 export function useSidebarApps(): SidebarApps {
   const enabled = useFeatureFlag('apps');
@@ -58,7 +71,6 @@ export function useSidebarApps(): SidebarApps {
   const { installations, pins } = useInstalledApps({ enabled: visibleToUser });
   const { pathname, search } = useLocation();
 
-  const inApps = pathname === '/apps' || pathname.startsWith('/apps/');
   const onAppsPage = /^\/apps\/?$/.test(pathname);
   const openId = openInstallationId(pathname, search, installations);
 
@@ -69,9 +81,14 @@ export function useSidebarApps(): SidebarApps {
     ? [...pinned, ...unpinned]
     : [...pinned, ...unpinned.filter((installation) => installation.id === openId)];
 
+  const visible = visibleToUser && pins.isLoaded;
   return {
-    visible: visibleToUser && pins.isLoaded && (installations.length > 0 || inApps),
+    visible,
     onAppsPage,
+    browse:
+      visible && installations.length === 0
+        ? { to: BROWSE_ROUTE, isActive: isBrowsePage(pathname) }
+        : undefined,
     apps: listed.map((installation) => ({
       installation,
       to: appRoute(installation.id),
