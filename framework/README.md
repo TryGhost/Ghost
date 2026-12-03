@@ -46,7 +46,7 @@ Framework packages differ from `packages/` in these ways:
   ```js
   import { promisePool, validateMaxConcurrency } from '#support/async';
   const { promisePool } = require('#support/async');
-  const { provideLogger } = require('#foundation/logging');
+  const { createLogger } = require('#foundation/logging');
   ```
 
 - **No golden-path metadata.** Framework packages do not declare

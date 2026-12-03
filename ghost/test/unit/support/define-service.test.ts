@@ -3,7 +3,9 @@ import { setImmediate } from 'node:timers/promises';
 import { IncorrectUsageError } from '@tryghost/errors';
 import sinon from 'sinon';
 import { expectTypeOf } from 'vitest';
+import type { Logger } from '#foundation/logging';
 import { defineService } from '../../../core/support/define-service';
+import type { FoundationDependencies } from '../../../core/support/define-service';
 
 describe('defineService', function () {
   it('constructs only at init and reuses the ready instance', async function () {
@@ -26,6 +28,33 @@ describe('defineService', function () {
     await root.init();
     assert.equal(root.service, instance);
     sinon.assert.calledOnce(create);
+  });
+
+  it('builds from the Foundation dependencies boot passes to the first init', async function () {
+    const logging: Logger = require('@tryghost/logging');
+    const root = defineService('Example', ({ logging: logger }: FoundationDependencies) => ({
+      logger,
+    }));
+
+    expectTypeOf(root.init).parameters.toEqualTypeOf<[dependencies?: FoundationDependencies]>();
+    await root.init({ logging });
+    await root.init({ logging: Object.create(logging) });
+
+    assert.equal(root.service.logger, logging);
+  });
+
+  it('accepts no dependencies beyond what Foundation provides', function () {
+    const create = () => {
+      // @ts-expect-error A root cannot declare its own dependencies, such as config.
+      defineService('Example', ({ config }: { config: object }) => config);
+      const withRequest = ({ request }: FoundationDependencies & { request: unknown }) => request;
+      // @ts-expect-error Nor ask for more alongside the Foundation dependencies, such as request.
+      defineService('Example', withRequest);
+      // @ts-expect-error A lifecycle's create follows the same rule.
+      defineService('Example', { create: ({ config }: { config: object }) => config });
+    };
+    // Only the types are under test; nothing here runs.
+    assert.equal(typeof create, 'function');
   });
 
   it('exposes typed extras without constructing the service or evaluating its getter', async function () {
