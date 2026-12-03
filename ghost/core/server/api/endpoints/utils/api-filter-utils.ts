@@ -198,7 +198,7 @@ export const withoutNewslettersContentApiRestrictedFields = drop(
   isNewslettersContentApiRestrictedKey,
 );
 
-const neverWithheld = never(ADMIN_API_RESTRICTED_FIELDS);
+export const neverWithheld = never(ADMIN_API_RESTRICTED_FIELDS);
 
 /**
  * `@tryghost/bookshelf-order` resolves an order field to the first order
