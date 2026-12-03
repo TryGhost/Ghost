@@ -820,6 +820,45 @@ describe('Create Stripe Checkout Session', function () {
       }
     }
 
+    describe('an identity that no longer names a member', function () {
+      for (const victim of ['free@test.com', 'paid@test.com']) {
+        it(`refuses it, and mints no sign-in link for ${victim}`, async function () {
+          const email = `stale-${victim.split('@')[0]}@example.com`;
+          const attacker = await models.Member.add({
+            email,
+            status: 'free',
+            email_disabled: false,
+          });
+          const identity = await identityOf(email);
+          await models.Member.edit({ email: `moved-${email}` }, { id: attacker.id });
+
+          const tokens = (await models.SingleUseToken.findAll()).length;
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout({ identity, customerEmail: victim }).expectStatus(401);
+
+          assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+          assert.equal(stripeMocker.checkoutSessions.length, sessions);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+
+      it('refuses an identity whose member was deleted', async function () {
+        const email = 'stale-deleted@example.com';
+        const member = await models.Member.add({ email, status: 'free', email_disabled: false });
+        const identity = await identityOf(email);
+        await models.Member.destroy({ id: member.id });
+
+        const tokens = (await models.SingleUseToken.findAll()).length;
+
+        await startCheckout({ identity, customerEmail: 'someone-new@example.com' }).expectStatus(
+          401,
+        );
+
+        assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+      });
+    });
+
     describe('return URLs', function () {
       const site = () => new URL(urlUtils.getSiteUrl());
 

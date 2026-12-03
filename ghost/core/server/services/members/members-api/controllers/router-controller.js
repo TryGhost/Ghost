@@ -546,8 +546,9 @@ module.exports = class RouterController {
         ? SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED
         : SIGNUP_CONTEXTS.NEEDS_MAGIC_LINK_EMAIL;
 
-    if (!member && options.email) {
-      // Create a signup link if there is no member with this email address
+    if (!member && !options.isAuthenticated && options.email) {
+      // Create a signup link if there is no member with this email address. A signed-in buyer
+      // always has a member, so the email only stands for a new buyer when nobody signed in.
       options.successUrl = await this._magicLinkService.getMagicLink({
         tokenData: {
           email: options.email,
@@ -747,13 +748,21 @@ module.exports = class RouterController {
               logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
               throw new UnauthorizedError({ err });
             }
+            // An identity token stays validly signed after its member changes email or is
+            // deleted, so it only authenticates a member it still names. Anything else is
+            // refused, as the member endpoints do, rather than treated as a new buyer.
             const email = claims && claims.sub;
             if (email) {
               member = await this._memberRepository.getByEmail(email, {
                 withRelated: ['stripeCustomers', 'products'],
               });
-              isAuthenticated = true;
             }
+            if (!member) {
+              throw new UnauthorizedError({
+                message: tpl(messages.signInRequired),
+              });
+            }
+            isAuthenticated = true;
           } else if (req.body.customerEmail) {
             member = await this._memberRepository.get(
               {
