@@ -10,11 +10,19 @@ const getHashData = () => {
   };
 };
 
-const getURLParam = ({ searchParams, hashParams }, name) => {
+type URLParamSources = { searchParams: URLSearchParams; hashParams: URLSearchParams };
+
+const getURLParam = ({ searchParams, hashParams }: URLParamSources, name: string) => {
   return searchParams.get(name) ?? hashParams.get(name);
 };
 
-export const handleGiftRedemptionAction = ({ success, errorCode }) => {
+export const handleGiftRedemptionAction = ({
+  success,
+  errorCode,
+}: {
+  success: boolean;
+  errorCode: string | null | undefined;
+}) => {
   return {
     type: 'giftRedeem',
     status: success ? 'success' : 'error',
@@ -24,7 +32,13 @@ export const handleGiftRedemptionAction = ({ success, errorCode }) => {
   };
 };
 
-export const handleAuthActions = ({ action, status }) => {
+export const handleAuthActions = ({
+  action,
+  status,
+}: {
+  action: string;
+  status: string | null | undefined;
+}) => {
   if (status && ['true', 'false'].includes(status)) {
     const successStatus = JSON.parse(status);
     const notification = {
@@ -39,7 +53,13 @@ export const handleAuthActions = ({ action, status }) => {
   return {};
 };
 
-export const handleStripeActions = ({ status, billingOnly }) => {
+export const handleStripeActions = ({
+  status,
+  billingOnly,
+}: {
+  status: string;
+  billingOnly: boolean;
+}) => {
   if (!billingOnly && ['success'].includes(status)) {
     const statusVal = ['success'].includes(status) ? 'success' : 'warning';
     return {
@@ -63,9 +83,11 @@ export const handleStripeActions = ({ status, billingOnly }) => {
       closeable: true,
     };
   }
+
+  return undefined;
 };
 
-export const clearURLParams = (paramsToClear = []) => {
+export const clearURLParams = (paramsToClear: string[] = []) => {
   const qsParams = new URLSearchParams(window.location.search || '');
   const { hashPath, hashParams } = getHashData();
 

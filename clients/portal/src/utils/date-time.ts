@@ -1,17 +1,17 @@
-export const getDateString = (isoDate) => {
+export const getDateString = (isoDate: string | number | Date | null | undefined) => {
   if (!isoDate) {
     return '';
   }
   const event = new Date(isoDate);
-  const options = { year: 'numeric', month: 'short', day: 'numeric' };
+  const options = { year: 'numeric', month: 'short', day: 'numeric' } as const;
   return event.toLocaleDateString('en-GB', options);
 };
 
 const DEFAULT_DATE_LOCALE = 'en-GB';
 const DEFAULT_TIMEZONE = 'Etc/UTC';
-const DATE_FORMAT = { year: 'numeric', month: 'short', day: 'numeric' };
+const DATE_FORMAT = { year: 'numeric', month: 'short', day: 'numeric' } as const;
 
-const dateFormatterFor = (locale, timeZone) => {
+const dateFormatterFor = (locale: string, timeZone: string) => {
   try {
     return new Intl.DateTimeFormat(locale, { ...DATE_FORMAT, timeZone });
   } catch (err) {
@@ -21,7 +21,7 @@ const dateFormatterFor = (locale, timeZone) => {
 
 // "2026-08-03" as a local date. `new Date(string)` would read it as UTC and
 // land on the previous day for anyone west of Greenwich.
-export const parseDateValue = (value) => {
+export const parseDateValue = (value: string | null | undefined) => {
   const [year, month, day] = (value || '').split('-').map(Number);
   if (!year || !month || !day) {
     return null;
@@ -29,7 +29,7 @@ export const parseDateValue = (value) => {
   return new Date(year, month - 1, day);
 };
 
-export const toDateValue = (date) => {
+export const toDateValue = (date: Date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -38,8 +38,8 @@ export const toDateValue = (date) => {
 
 // Calendar-day arithmetic on a `YYYY-MM-DD` value. Runs through UTC so the
 // result never depends on the viewer's DST transitions.
-export const addCalendarDays = (value, days) => {
-  const [year, month, day] = value.split('-').map(Number);
+export const addCalendarDays = (value: string, days: number) => {
+  const [year = NaN, month = NaN, day = NaN] = value.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
 };
@@ -47,12 +47,12 @@ export const addCalendarDays = (value, days) => {
 // Cached by timezone: construction is the expensive part. The browser's ICU
 // may reject a server-validated zone, so fall back to UTC rather than throw
 // mid-render.
-const dateInputFormatters = new Map();
+const dateInputFormatters = new Map<string, Intl.DateTimeFormat>();
 
-const dateInputFormatterFor = (timeZone) => {
+const dateInputFormatterFor = (timeZone: string) => {
   let formatter = dateInputFormatters.get(timeZone);
   if (!formatter) {
-    const options = { year: 'numeric', month: '2-digit', day: '2-digit' };
+    const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
     try {
       formatter = new Intl.DateTimeFormat('en-CA', { ...options, timeZone });
     } catch (err) {
@@ -63,13 +63,20 @@ const dateInputFormatterFor = (timeZone) => {
   return formatter;
 };
 
-export const getDateInputValue = (date, timeZone = DEFAULT_TIMEZONE) => {
+export const getDateInputValue = (date: Date, timeZone = DEFAULT_TIMEZONE) => {
   const parts = dateInputFormatterFor(timeZone).formatToParts(date);
-  const part = (type) => parts.find((item) => item.type === type)?.value;
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
-export const getSiteDateString = (isoDate, { locale, timezone } = {}) => {
+export const getSiteDateString = (
+  isoDate: string | number | Date | null | undefined,
+  {
+    locale,
+    timezone,
+  }: { locale?: string | null | undefined; timezone?: string | null | undefined } = {},
+) => {
   if (!isoDate) {
     return '';
   }

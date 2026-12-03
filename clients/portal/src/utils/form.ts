@@ -1,7 +1,14 @@
 import * as Validator from './validator';
 import { t } from './i18n';
 
-export const FormInputError = ({ field }) => {
+type FormField = {
+  name: string;
+  type?: string | undefined;
+  value?: string | null | undefined;
+  required?: boolean | undefined;
+};
+
+export const FormInputError = ({ field }: { field: FormField }) => {
   if (field.required && !field.value) {
     switch (field.name) {
       case 'name':
@@ -27,8 +34,8 @@ export const FormInputError = ({ field }) => {
  * @param {Array} fields
  * @returns {Object} errors
  */
-export const ValidateInputForm = ({ fields }) => {
-  const errors = {};
+export const ValidateInputForm = ({ fields }: { fields: FormField[] }) => {
+  const errors: Record<string, string | null> = {};
   fields.forEach((field) => {
     const name = field.name;
     const fieldError = FormInputError({ field });

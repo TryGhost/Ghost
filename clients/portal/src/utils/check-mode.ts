@@ -12,9 +12,9 @@ export const isOfferPreviewMode = function () {
   return path === '/portal/preview/offer';
 };
 
-/* eslint-disable no-undef */
+type ModeOptions = { customSiteUrl?: string | undefined };
 
-export const isDevMode = function ({ customSiteUrl = '' } = {}) {
+export const isDevMode = function ({ customSiteUrl = '' }: ModeOptions = {}) {
   if (customSiteUrl && process.env.NODE_ENV === 'development') {
     return false;
   }
@@ -25,16 +25,14 @@ export const isTestMode = function () {
   return process.env.NODE_ENV === 'test';
 };
 
-/* eslint-enable no-undef */
-
-const modeFns = {
+const modeFns: Record<string, (options: ModeOptions) => boolean> = {
   preview: isPreviewMode,
   offerPreview: isOfferPreviewMode,
   dev: isDevMode,
   test: isTestMode,
 };
 
-export const hasMode = (modes = [], options = {}) => {
+export const hasMode = (modes: string[] = [], options: ModeOptions = {}) => {
   return modes.some((mode) => {
     const modeFn = modeFns[mode];
     return !!(modeFn && modeFn(options));

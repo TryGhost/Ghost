@@ -1,3 +1,10 @@
+declare namespace NodeJS {
+  interface ProcessEnv {
+    // Replaced at build time by Vite; `test` under Vitest.
+    NODE_ENV?: string;
+  }
+}
+
 declare module '*.svg' {
   const src: string;
   export default src;

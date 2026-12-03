@@ -1,5 +1,5 @@
-function calculateDiscount(monthly, yearly) {
-  if (isNaN(monthly) || isNaN(yearly)) {
+function calculateDiscount(monthly: number | undefined, yearly: number | undefined) {
+  if (monthly === undefined || yearly === undefined || isNaN(monthly) || isNaN(yearly)) {
     return 0;
   }
 
