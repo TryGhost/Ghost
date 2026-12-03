@@ -9,7 +9,7 @@ const admin = { api: 'admin', kind: 'user', scopes: 'unlimited' } as const;
 const scopedIntegration: Reader = {
   api: 'admin',
   kind: 'integration',
-  scopes: new Set(['tag:browse']),
+  scopes: new Set(['tag:browse', 'product:browse']),
 };
 
 const user = () => ({
@@ -74,5 +74,19 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(reported, ['tags[].a_new_column']);
     assert.equal(forAdmin.tags[0].a_new_column, 'value');
     assert.equal(Object.hasOwn(forScoped.tags[0], 'a_new_column'), false);
+  });
+
+  it("leaves out a post's tier Stripe price IDs for a reader with a scope list", function () {
+    const posts = () => ({
+      posts: [{ tiers: [{ id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' }] }],
+    });
+    const fail = (path: string) => assert.fail(path);
+
+    const [forAdmin] = stripToSchema(posts(), responseSchema(admin), fail).posts[0].tiers;
+    const [forScoped] = stripToSchema(posts(), responseSchema(scopedIntegration), fail).posts[0]
+      .tiers;
+
+    assert.deepEqual(forAdmin, { id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' });
+    assert.deepEqual(forScoped, { id: 'tier-1' });
   });
 });
