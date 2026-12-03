@@ -67,10 +67,13 @@ E2E test scripts automatically sync Tinybird tokens when Tinybird is running.
 
 Use build mode when you don’t want to run dev servers. It uses a prebuilt Ghost image and serves public assets from `/ghost/assets`.
 
+`build:docker` builds the `e2e` target of `Dockerfile.production`, public apps
+included. On its own it builds the server and Admin from source; set
+`GHOST_E2E_BASE_IMAGE` to layer the current public apps onto an existing Ghost
+image instead.
+
 ```bash
 # From repository root
-pnpm build
-pnpm --filter @tryghost/e2e build:apps
 GHOST_E2E_BASE_IMAGE=<ghost-image> pnpm --filter @tryghost/e2e build:docker
 GHOST_E2E_MODE=build pnpm --filter @tryghost/e2e infra:up
 
@@ -256,12 +259,11 @@ Tests run automatically in GitHub Actions on every PR and commit to `main`.
 ### CI Process
 
 1. **Setup**: Ubuntu runner with Node.js and Docker
-2. **Build Assets**: Build server/admin assets and public app UMD bundles
-3. **Build E2E Image**: `pnpm --filter @tryghost/e2e build:docker` (layers public apps into Ghost's built admin assets, served from `/ghost/assets`)
-4. **Prepare E2E Runtime**: Pull Playwright/gateway images in parallel, start infra, and sync Tinybird state (`pnpm --filter @tryghost/e2e preflight:build`)
-5. **Shard Planning**: Split the `main` project's files across shards by recorded duration (`tools/scripts/ci/e2e-shards.ts`)
-6. **Test Execution**: Run Playwright E2E tests inside the official Playwright container
-7. **Artifacts**: Upload Playwright traces and reports on failure
+2. **Build E2E Image**: the `e2e` target of `Dockerfile.production` builds the server, Admin and the public app UMD bundles, which Ghost serves from `/ghost/assets`
+3. **Prepare E2E Runtime**: Pull Playwright/gateway images in parallel, start infra, and sync Tinybird state (`pnpm --filter @tryghost/e2e preflight:build`)
+4. **Shard Planning**: Split the `main` project's files across shards by recorded duration (`tools/scripts/ci/e2e-shards.ts`)
+5. **Test Execution**: Run Playwright E2E tests inside the official Playwright container
+6. **Artifacts**: Upload Playwright traces and reports on failure
 
 `main` shards balance on per-file durations that each `main` branch run records
 into the Actions cache. A file without a recorded time is estimated from its test

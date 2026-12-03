@@ -6,11 +6,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 SKIP_IMAGE_BUILD="${GHOST_E2E_SKIP_IMAGE_BUILD:-false}"
 
-if [[ "$SKIP_IMAGE_BUILD" != "true" && -z "${GHOST_E2E_BASE_IMAGE:-}" ]]; then
-  echo "GHOST_E2E_BASE_IMAGE is required when building the E2E image in-job" >&2
-  exit 1
-fi
-
 cd "$REPO_ROOT"
 
 echo "Preparing CI E2E job"
@@ -18,7 +13,7 @@ echo "E2E image: ${GHOST_E2E_IMAGE:-ghost-e2e:local}"
 echo "Skip image build: ${SKIP_IMAGE_BUILD}"
 
 if [[ "$SKIP_IMAGE_BUILD" != "true" ]]; then
-    echo "Base image: ${GHOST_E2E_BASE_IMAGE}"
+    echo "Base image: ${GHOST_E2E_BASE_IMAGE:-built from source}"
 fi
 
 pids=()
@@ -46,10 +41,9 @@ run_bg "runtime-preflight" bash "$REPO_ROOT/e2e/scripts/prepare-ci-e2e-build-mod
 run_bg "app-sdk" pnpm --filter '@tryghost/app-sdk...' run build
 
 if [[ "$SKIP_IMAGE_BUILD" == "true" ]]; then
-    echo "Using prebuilt E2E image; skipping app and Docker image build."
+    echo "Using prebuilt E2E image; skipping the Docker image build."
 else
-    # Build the assets + E2E image layer while IO-heavy prep is running.
-    pnpm --filter @tryghost/e2e build:apps
+    # Build the E2E image, public apps included, while IO-heavy prep is running.
     pnpm --filter @tryghost/e2e build:docker
 fi
 
