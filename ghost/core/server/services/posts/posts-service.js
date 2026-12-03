@@ -375,21 +375,18 @@ class PostsService {
       return updateResult;
     }
     if (data.action === 'unschedule') {
-      const updateResult = await this.#updatePosts(
-        { status: 'draft', published_at: null },
-        {
-          filter: refine(options.filter, narrow(f.eq('status', 'scheduled'))),
+      const filter = refine(options.filter, narrow(f.eq('status', 'scheduled')));
+      const postRows = await this.#findBulkPostRows({ filter, transacting: options.transacting });
+      const unschedule = (transacting) =>
+        this.#unschedulePosts({
           ...actionOptions,
           actionName: 'unscheduled',
-        },
-      );
-      // makes sure `email_only` value is reverted for the unscheduled posts
-      await this.models.Post.bulkEdit(updateResult.editIds, 'posts_meta', {
-        data: { email_only: false },
-        column: 'post_id',
-        transacting: options.transacting,
-        throwErrors: true,
-      });
+          postIds: postRows.map((post) => post.id),
+          transacting,
+        });
+      const updateResult = options.transacting
+        ? await unschedule(options.transacting)
+        : await this.models.Post.transaction(unschedule);
       DomainEvents.dispatch(PostsBulkUnscheduledEvent.create(updateResult.editIds));
 
       return updateResult;
@@ -682,6 +679,36 @@ class PostsService {
     return await this.postsExporter.export(options);
   }
 
+  async #unschedulePosts(options) {
+    const result = await this.#updatePosts({ status: 'draft', published_at: null }, options);
+    const postIds = result.editIds;
+    if (postIds.length === 0) {
+      return result;
+    }
+    await this.models.Post.bulkEdit(postIds, 'posts_meta', {
+      data: { email_only: false },
+      column: 'post_id',
+      transacting: options.transacting,
+      throwErrors: true,
+    });
+    const emailed = await options
+      .transacting('emails')
+      .whereIn('post_id', postIds)
+      .forUpdate()
+      .pluck('post_id');
+    const unsent = postIds.filter((id) => !emailed.includes(id));
+    if (unsent.length > 0) {
+      await options
+        .transacting('posts')
+        .whereIn('id', unsent)
+        .update({ newsletter_id: null, email_recipient_filter: 'all' });
+    }
+    for (const postId of unsent) {
+      await this.models.Post.releaseSegments(postId, options.transacting);
+    }
+    return result;
+  }
+
   async #updatePosts(data, options) {
     if (!options.transacting) {
       return await this.models.Post.transaction(async (transacting) => {
@@ -692,9 +719,7 @@ class PostsService {
       });
     }
 
-    const postRows = await this.#findBulkPostRows(options);
-
-    const editIds = postRows.map((row) => row.id);
+    const editIds = options.postIds ?? (await this.#findBulkPostRows(options)).map((row) => row.id);
 
     let tiers = undefined;
     if (data.tiers) {
