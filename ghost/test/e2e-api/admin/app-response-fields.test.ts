@@ -1,4 +1,8 @@
-import { tags } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import assert from 'node:assert/strict';
+import {
+  tags,
+  tiers,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
@@ -20,7 +24,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'posts');
+    await fixtureManager.init('users', 'posts', 'members');
   });
 
   afterAll(async function () {
@@ -51,5 +55,12 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     const body = await getAs(['tag:browse'], 'tags/?include=count.posts');
 
     tags.responsesFor({ include: ['count.posts'] }).browse.parse(body);
+  });
+
+  it('returns tiers as the tier record', async function () {
+    const body = await getAs(['product:browse'], 'tiers/?include=requirements');
+
+    assert(body.tiers.length > 1);
+    tiers.responsesFor({ include: ['requirements'] }).browse.parse(body);
   });
 });

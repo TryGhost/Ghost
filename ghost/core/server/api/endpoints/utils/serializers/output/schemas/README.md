@@ -2,8 +2,9 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Users and tags have full schemas so far, so the schemas decide which
-of their fields each caller receives, wherever one sits in a response.
+declares. Users, tags and tiers have full schemas so far, so the schemas
+decide which of their fields each caller receives, wherever one sits in a
+response.
 
 This folder has two parts:
 
@@ -15,8 +16,8 @@ This folder has two parts:
   a stand-in for the package's file of the same name.
 - The files beside it are Core's: `reader.ts` says who a response is for,
   a schema function per resource, such as `userSchema` and `tagSchema`, picks
-  its record for a reader, `postSchema` declares where a post holds users and
-  tags, and `responseSchema` is the schema applied to every response.
+  its record for a reader, `postSchema` declares where a post holds other
+  resources, and `responseSchema` is the schema applied to every response.
 
 ## Contracts
 
@@ -26,7 +27,12 @@ API returns staff users as `authors`, and the Admin API as `users`; they are
 two resources, and the Admin API's `users.record` extends the Content API's
 `authors.record`, so a field both APIs return is written once. Tags follow the
 same pattern: the Admin API's `tags.record` extends the Content API's with
-the tag's timestamps.
+the tag's timestamps. Both APIs return the same tier, so the Admin API's
+`tiers.record` is the Content API's.
+
+A resource returned in two shapes has a record for each. A post's tiers are
+the tier's stored row, so they have `tiers.postTierRecord`, with every price
+field and no benefits.
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
@@ -71,8 +77,8 @@ directly, so they call `forReader` themselves.
 
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema. `postSchema` is a loose object
-that declares only the post fields that hold users or tags, as a stand-in
-until posts get a full schema.
+that declares only the post fields that hold other resources: its authors,
+tags and tiers, as a stand-in until posts get a full schema.
 
 ## Report-only records
 
