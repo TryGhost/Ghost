@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const testUtils = require('../../utils');
 const Models = require('../../../core/server/models');
+const { builder: f } = require('../../../core/server/lib/filters');
 
 const KnexMigrator = require('knex-migrator');
 const path = require('path');
@@ -70,7 +71,7 @@ describe('Migrations', function () {
           Models.Post.findAll({ withRelated: ['tags'] }),
           Models.Tag.findAll(),
           Models.User.findAll({
-            filter: 'status:inactive',
+            filter: f.eq('status', 'inactive'),
             context: { internal: true },
             withRelated: ['roles'],
           }),

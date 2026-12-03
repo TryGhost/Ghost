@@ -27,7 +27,6 @@ import {
   DEFAULT_TITLE,
   isCollisionToken,
   type LeaveDecision,
-  type ReloadOptions,
   type SaveCompletion,
   type SaveEngineState,
 } from '@/editor/engine/save-engine';
@@ -59,9 +58,27 @@ import { syncSearchIndexes } from '@/shared/search-index';
 /**
  * What a reload found: the server's copy, a post that is no longer there, or a
  * read that failed. `abandoned` means the writer left the editor before the read
- * came back, so there was nothing left to replace.
+ * came back, so there was nothing left to replace. `superseded` means the writer
+ * edited the document while the read was out, so it was kept; `withdrawn` means
+ * the caller's `onlyIf` no longer wanted the copy when it came.
  */
-export type ReloadOutcome = 'reloaded' | 'gone' | 'failed' | 'abandoned';
+export type ReloadOutcome =
+  | 'reloaded'
+  | 'gone'
+  | 'failed'
+  | 'abandoned'
+  | 'superseded'
+  | 'withdrawn';
+
+export interface DocumentReloadOptions {
+  /**
+   * The server's copy may replace what was unsaved when the reload began: the writer confirmed it,
+   * or (the race fallback) the lease decided it. Edits made after the reload began are kept.
+   */
+  discardUnsaved?: boolean;
+  /** Asked as the read lands, before anything is replaced: false withdraws a reload whose reason has passed. */
+  onlyIf?: () => boolean;
+}
 
 interface EditorReadResponse {
   posts?: EditorRecord[];
@@ -97,10 +114,13 @@ export interface EditorSessionHandle {
   hasUnsavedContent: () => boolean;
   /** The unsaved title and body as plain text, for the writer to keep. */
   contentText: () => string;
-  /** Replaces the document with the server's copy, or says why it could not. Unsaved work is kept unless the writer chose to discard it. */
-  reload: (options?: ReloadOptions) => Promise<ReloadOutcome>;
-  /** Asks the server whether a later version than this document's was saved. False when the read fails. */
-  hasNewerVersion: () => Promise<boolean>;
+  /**
+   * Replaces the document with the server's copy, or says why it could not. Unsaved work is kept
+   * unless the writer chose to discard it, and an edit made while the read was out always is.
+   */
+  reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
+  /** Asks the server whether a later version than this document's was saved. Null when the read fails. */
+  hasNewerVersion: () => Promise<boolean | null>;
   /** Puts back the copy the document was last loaded at, dropping unsaved work, with no request. False when it could not. */
   revert: () => boolean;
   /** A later version was saved elsewhere, and a reload onto it would lose nothing. */
@@ -108,6 +128,8 @@ export interface EditorSessionHandle {
   /** Puts a revision's content back into the editor and saves it; true once persisted. */
   restoreRevision: (restored: RestoredRevision) => Promise<boolean>;
   patchFeatureImage: EditorSession['patchFeatureImage'];
+  /** The session's current epoch; surfaces pin it as `contentKey` moves. */
+  documentEpoch: EditorSession['documentEpoch'];
   /** The feature image's alt text and caption the session holds, another writer's once adopted. */
   featureImageAlt: string | null;
   featureImageCaption: string | null;
@@ -460,10 +482,12 @@ export function useEditorSession({
 
   // Its own request: a query refetch would land before the session could refuse the copy.
   const reload = useCallback(
-    async (options?: ReloadOptions): Promise<ReloadOutcome> => {
+    async ({ discardUnsaved, onlyIf }: DocumentReloadOptions = {}): Promise<ReloadOutcome> => {
       if (!persistedId) {
         return 'failed';
       }
+      // Whatever the writer does to the document from here on is not what they chose to discard.
+      const readAtVersion = session.getSaveSnapshot().version;
 
       // The writer may leave while the read is out. Whatever it finds no longer
       // concerns them, and the query belongs to whatever editor opens the post next:
@@ -501,8 +525,15 @@ export function useEditorSession({
         fresh = cached;
       }
 
-      if (!session.recordReloaded(fresh, options)) {
-        return 'failed';
+      if (onlyIf?.() === false) {
+        // Not taken, but still news: a later version shows the newer-version notice once clean.
+        if (session.isBehind(fresh)) {
+          session.recordRefetched(fresh);
+        }
+        return 'withdrawn';
+      }
+      if (!session.recordReloaded(fresh, { discardUnsaved, readAtVersion })) {
+        return session.getSaveSnapshot().version === readAtVersion ? 'failed' : 'superseded';
       }
       // The loader owns the same query. Seed it with the accepted document so a
       // quick close and reopen cannot resurrect the stale version it first read.
@@ -528,7 +559,7 @@ export function useEditorSession({
   }, [loadedRecord, session]);
 
   // Its own request, and nothing is adopted: the document may hold unsaved work.
-  const hasNewerVersion = useCallback(async (): Promise<boolean> => {
+  const hasNewerVersion = useCallback(async (): Promise<boolean | null> => {
     if (!persistedId) {
       return false;
     }
@@ -537,8 +568,9 @@ export function useEditorSession({
       const data = await fetchApi<EditorReadResponse>(url, EDITOR_REQUEST_OPTIONS);
       const fresh = recordIn(postType, data);
       return !!fresh && session.isBehind(fresh);
-    } catch {
-      return false;
+    } catch (error) {
+      // A post that is gone has no later version; any other failure tells nothing.
+      return error instanceof APIError && error.response?.status === 404 ? false : null;
     }
   }, [fetchApi, persistedId, postType, session]);
 
@@ -569,36 +601,53 @@ export function useEditorSession({
     [session, title],
   );
 
+  // Read as `contentKey` moves, not at each render: a render between the replacement
+  // and the remount must keep the outgoing surface on its own epoch.
+  const [surface, setSurface] = useState(() => ({
+    key: contentKey,
+    epoch: session.documentEpoch(),
+  }));
+  if (surface.key !== contentKey) {
+    setSurface({ key: contentKey, epoch: session.documentEpoch() });
+  }
+  const { epoch } = surface;
+
   const isNew = !record;
   const onTitleChange = useCallback(
     (next: string) => {
-      setTitle(next);
-      session.patchTitle(next);
+      if (session.patchTitle(next, epoch)) {
+        setTitle(next);
+      }
     },
-    [session],
+    [epoch, session],
   );
 
-  const onExcerptChange = useCallback((next: string) => session.patchExcerpt(next), [session]);
+  const onExcerptChange = useCallback(
+    (next: string) => void session.patchExcerpt(next, epoch),
+    [epoch, session],
+  );
 
   const onTitleBlur = useCallback(() => {
-    session.commitTitle(title);
-    session.commitField();
-  }, [session, title]);
+    if (session.commitTitle(title, epoch)) {
+      session.commitField();
+    }
+  }, [epoch, session, title]);
 
   const onLexicalChange = useCallback(
     (lexical: unknown) => {
-      session.patchLexical(lexical);
-      session.dispatchAutosave();
+      if (session.patchLexical(lexical, epoch)) {
+        session.dispatchAutosave();
+      }
     },
-    [session],
+    [epoch, session],
   );
 
   const onSecondaryChange = useCallback(
-    (lexical: unknown) => session.setBaseline(lexical as LexicalInput),
-    [session],
+    (lexical: unknown) => void session.setBaseline(lexical as LexicalInput, epoch),
+    [epoch, session],
   );
 
-  const onSecondaryError = useCallback(() => session.baselineFailed(), [session]);
+  const onSecondaryError = useCallback(() => void session.baselineFailed(epoch), [epoch, session]);
 
   const dispatchPublish = useMemo(
     () =>
@@ -690,6 +739,7 @@ export function useEditorSession({
       newerVersionAvailable,
       restoreRevision,
       patchFeatureImage: session.patchFeatureImage,
+      documentEpoch: session.documentEpoch,
       featureImageAlt,
       featureImageCaption,
       settings,

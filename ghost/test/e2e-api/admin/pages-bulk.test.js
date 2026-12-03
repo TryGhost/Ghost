@@ -1,6 +1,7 @@
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
 const assert = require('node:assert/strict');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 const forcePageFilter = (filter) => {
   if (filter) {
@@ -42,7 +43,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -66,7 +67,7 @@ describe('Pages Bulk API', function () {
       );
 
       // Fetch all pages and check if they are featured
-      const pages = await models.Post.findAll({ filter: forcePageFilter(filter) });
+      const pages = await models.Post.findAll({ filter: parseCondition(forcePageFilter(filter)) });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
 
       for (const page of pages) {
@@ -79,7 +80,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -103,7 +104,7 @@ describe('Pages Bulk API', function () {
       );
 
       // Fetch all pages and check if they are featured
-      const pages = await models.Post.findAll({ filter: forcePageFilter(filter) });
+      const pages = await models.Post.findAll({ filter: parseCondition(forcePageFilter(filter)) });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
 
       for (const page of pages) {
@@ -116,7 +117,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -143,7 +144,7 @@ describe('Pages Bulk API', function () {
       );
 
       // Fetch all pages and check if they have the correct access
-      const pages = await models.Post.findAll({ filter: forcePageFilter(filter) });
+      const pages = await models.Post.findAll({ filter: parseCondition(forcePageFilter(filter)) });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
 
       for (const page of pages) {
@@ -163,7 +164,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -199,7 +200,7 @@ describe('Pages Bulk API', function () {
 
       // Fetch all pages and check if they have the correct access
       const pages = await models.Post.findAll({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         withRelated: ['tiers'],
       });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
@@ -217,7 +218,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -249,7 +250,7 @@ describe('Pages Bulk API', function () {
 
       // Fetch all pages and check if they have the tag
       const pages = await models.Post.findAll({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         withRelated: ['tags'],
       });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
@@ -275,7 +276,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -309,14 +310,14 @@ describe('Pages Bulk API', function () {
       );
 
       // Check if the new tag was created
-      const newTags = await models.Tag.findAll({ filter: `name:'${newTag.name}'` });
+      const newTags = await models.Tag.findAll({ filter: parseCondition(`name:'${newTag.name}'`) });
       assert.equal(newTags.length, 1, `Expect tag to be created`);
 
       const newTagModel = newTags.models[0];
 
       // Fetch all pages and check if they have the tag
       const pages = await models.Post.findAll({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         withRelated: ['tags'],
       });
       assert.equal(pages.length, amount, `Expect all matching pages (${amount}) to be changed`);
@@ -338,7 +339,7 @@ describe('Pages Bulk API', function () {
     it('Can unpublish pages', async function () {
       const filter = 'status:[published]';
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -362,7 +363,7 @@ describe('Pages Bulk API', function () {
       );
 
       // Fetch all pages and check if they are unpublished
-      const pages = await models.Post.findAll({ filter: forcePageFilter(filter) });
+      const pages = await models.Post.findAll({ filter: parseCondition(forcePageFilter(filter)) });
       assert.equal(pages.length, 0, `Expect all matching pages (${amount}) to be unpublished`);
     });
   });
@@ -370,7 +371,7 @@ describe('Pages Bulk API', function () {
   describe('Delete', function () {
     it('Rejects restricted filter fields without broadening the operation', async function () {
       const pagesBefore = await models.Post.findAll({
-        filter: 'type:page+status:[published,draft,scheduled,sent]',
+        filter: parseCondition('type:page+status:[published,draft,scheduled,sent]'),
       });
 
       await agent
@@ -378,7 +379,7 @@ describe('Pages Bulk API', function () {
         .expectStatus(400);
 
       const pagesAfter = await models.Post.findAll({
-        filter: 'type:page+status:[published,draft,scheduled,sent]',
+        filter: parseCondition('type:page+status:[published,draft,scheduled,sent]'),
       });
       assert.deepEqual(pagesAfter.pluck('id'), pagesBefore.pluck('id'));
     });
@@ -389,7 +390,9 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: `${forcePageFilter(filter)}+status:[published,draft,scheduled,sent]`,
+        filter: parseCondition(
+          `${forcePageFilter(filter)}+status:[published,draft,scheduled,sent]`,
+        ),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -409,7 +412,9 @@ describe('Pages Bulk API', function () {
 
       // Check if all pages were deleted
       const pages = await models.Post.findPage({
-        filter: `${forcePageFilter(filter)}+status:[published,draft,scheduled,sent]`,
+        filter: parseCondition(
+          `${forcePageFilter(filter)}+status:[published,draft,scheduled,sent]`,
+        ),
       });
       assert.equal(
         pages.meta.pagination.total,
@@ -423,7 +428,7 @@ describe('Pages Bulk API', function () {
 
       // Check all the pages that should be affected
       const changedPages = await models.Post.findPage({
-        filter: forcePageFilter(filter),
+        filter: parseCondition(forcePageFilter(filter)),
         limit: 1,
       });
       const amount = changedPages.meta.pagination.total;
@@ -442,7 +447,7 @@ describe('Pages Bulk API', function () {
       );
 
       // Check if all pages were deleted
-      const pages = await models.Post.findPage({ filter: forcePageFilter(filter) });
+      const pages = await models.Post.findPage({ filter: parseCondition(forcePageFilter(filter)) });
       assert.equal(
         pages.meta.pagination.total,
         0,

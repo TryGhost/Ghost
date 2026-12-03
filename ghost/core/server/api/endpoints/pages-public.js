@@ -2,12 +2,14 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
 const models = require('../../models');
-const { rejectPagesContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutPagesContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
 const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
+const pagesOnly = narrow(f.eq('type', 'page'));
 
 const messages = {
   pageNotFound: 'Page not found.',
@@ -33,6 +35,7 @@ const controller = {
       'order',
       'debug',
     ],
+    filterTransforms: pagesOnly,
     validation: {
       options: {
         include: {
@@ -47,7 +50,7 @@ const controller = {
     query(frame) {
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPagesContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPagesContentApiRestrictedFields),
       };
       return models.Post.findPage(options);
     },
@@ -76,6 +79,7 @@ const controller = {
     },
     options: ['include', 'fields', 'formats', 'debug', 'absolute_urls'],
     data: ALLOWED_READ_FIELDS,
+    filterTransforms: pagesOnly,
     validation: {
       options: {
         include: {
@@ -97,7 +101,7 @@ const controller = {
 
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPagesContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPagesContentApiRestrictedFields),
       };
       const model = await models.Post.findOne(data, options);
       if (!model) {

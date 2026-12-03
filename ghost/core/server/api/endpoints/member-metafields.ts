@@ -1,5 +1,6 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
 import { actingContext } from '../../lib/actor';
+import type { Condition } from '../../lib/filters';
 import { booted, callerOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
@@ -8,7 +9,7 @@ const permissionsService = require('../../auth/permissions');
 interface MemberMetafieldOptions {
   namespace: string;
   key: string;
-  filter?: string;
+  filter?: Condition;
   context: unknown;
   [key: string]: unknown;
 }

@@ -31,13 +31,15 @@ function port(held: { alt?: string | null; caption?: string | null } = {}) {
   const session = {
     featureImageAlt: held.alt ?? null,
     featureImageCaption: held.caption ?? null,
-    patchFeatureImage: vi.fn((patch: FeatureImagePatch) => {
+    documentEpoch: () => 0,
+    patchFeatureImage: vi.fn((patch: FeatureImagePatch, _epoch?: number) => {
       if ('feature_image_alt' in patch) {
         session.featureImageAlt = patch.feature_image_alt ?? null;
       }
       if ('feature_image_caption' in patch) {
         session.featureImageCaption = patch.feature_image_caption ?? null;
       }
+      return true;
     }),
     commitField: vi.fn(),
   };
@@ -127,9 +129,12 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageChange('https://example.com/a.png'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith({
-      feature_image: 'https://example.com/a.png',
-    });
+    expect(session.patchFeatureImage).toHaveBeenCalledWith(
+      {
+        feature_image: 'https://example.com/a.png',
+      },
+      0,
+    );
     expect(session.commitField).toHaveBeenCalledTimes(1);
     expect(result.current.featureImage).toBe('https://example.com/a.png');
   });
@@ -149,11 +154,14 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageClear());
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith({
-      feature_image: null,
-      feature_image_alt: null,
-      feature_image_caption: null,
-    });
+    expect(session.patchFeatureImage).toHaveBeenCalledWith(
+      {
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      },
+      0,
+    );
     expect(session.commitField).toHaveBeenCalledTimes(1);
     expect(result.current.featureImageCaption).toBeNull();
   });
@@ -164,9 +172,12 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageAltChange('A field of grass'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith({
-      feature_image_alt: 'A field of grass',
-    });
+    expect(session.patchFeatureImage).toHaveBeenCalledWith(
+      {
+        feature_image_alt: 'A field of grass',
+      },
+      0,
+    );
     expect(session.commitField).toHaveBeenCalledTimes(1);
   });
 
@@ -176,7 +187,12 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageCaptionChange('<p>A caption</p>'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith({ feature_image_caption: 'A caption' });
+    expect(session.patchFeatureImage).toHaveBeenCalledWith(
+      {
+        feature_image_caption: 'A caption',
+      },
+      0,
+    );
     expect(session.commitField).not.toHaveBeenCalled();
 
     act(() => result.current.onFeatureImageCaptionBlur());
@@ -222,9 +238,12 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageCaptionChange('<p><a href="/j">Jane</a> shot this</p>'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith({
-      feature_image_caption: '<a href="/j">Jane</a> shot this',
-    });
+    expect(session.patchFeatureImage).toHaveBeenCalledWith(
+      {
+        feature_image_caption: '<a href="/j">Jane</a> shot this',
+      },
+      0,
+    );
   });
 
   it('shows the alt text and caption the session took from another writer', () => {
@@ -308,6 +327,7 @@ describe('useFeatureImageBinding through the session', () => {
         {
           featureImageAlt: view.featureImageAlt,
           featureImageCaption: view.featureImageCaption,
+          documentEpoch: session.documentEpoch,
           patchFeatureImage: session.patchFeatureImage,
           commitField: session.commitField,
         },
@@ -384,6 +404,72 @@ describe('useFeatureImageBinding through the session', () => {
     expect(state.updates[0].payload).toMatchObject({
       feature_image: IMAGE,
       feature_image_alt: 'A field of grass',
+    });
+  });
+
+  it('drops uploads and field edits from the surface a reload replaced, and records the new one’s', () => {
+    const loaded = sessionRecord({ feature_image: IMAGE, feature_image_caption: 'My caption' });
+    const theirs = sessionRecord({
+      feature_image: 'https://example.com/theirs.png',
+      feature_image_caption: 'Their caption',
+      updated_at: '2026-01-02T00:00:00.000Z',
+    });
+    const { session } = sessionHarness({ record: loaded, baseline: loaded.lexical });
+    const { result, rerender } = renderHook(
+      ({ held, contentKey }: { held: EditorRecord; contentKey: number }) => {
+        const view = useSyncExternalStore(session.subscribe, session.getView);
+        return useFeatureImageBinding(
+          {
+            featureImageAlt: view.featureImageAlt,
+            featureImageCaption: view.featureImageCaption,
+            documentEpoch: session.documentEpoch,
+            patchFeatureImage: session.patchFeatureImage,
+            commitField: session.commitField,
+          },
+          held,
+          contentKey,
+        );
+      },
+      { initialProps: { held: loaded, contentKey: 0 } },
+    );
+    const seeded = result.current;
+
+    // The session's notification renders the outgoing surface again before it remounts.
+    act(() => {
+      session.recordReloaded(theirs);
+    });
+    const outgoing = result.current;
+    expect(outgoing).not.toBe(seeded);
+    rerender({ held: theirs, contentKey: 1 });
+    const captionKey = result.current.featureImageCaptionKey;
+    act(() => outgoing.onFeatureImageChange('https://example.com/late-upload.png'));
+    act(() => outgoing.onFeatureImageCaptionChange('<p>My caption, and a late keystroke</p>'));
+    act(() => outgoing.onFeatureImageAltChange('My alt, and a late keystroke'));
+    act(() => outgoing.onFeatureImageClear());
+
+    expect(result.current.featureImage).toBe(theirs.feature_image);
+    expect(session.getFields()).toMatchObject({
+      feature_image: theirs.feature_image,
+      feature_image_alt: null,
+      feature_image_caption: 'Their caption',
+    });
+    expect(session.isDirty()).toBe(false);
+    expect(result.current.featureImageCaptionKey).toBe(captionKey);
+
+    act(() => result.current.onFeatureImageChange('https://example.com/mine.png'));
+    act(() => result.current.onFeatureImageAltChange('My alt'));
+    act(() => result.current.onFeatureImageCaptionChange('<p>My new caption</p>'));
+    expect(session.getFields()).toMatchObject({
+      feature_image: 'https://example.com/mine.png',
+      feature_image_alt: 'My alt',
+      feature_image_caption: 'My new caption',
+    });
+
+    act(() => result.current.onFeatureImageClear());
+    expect(session.getFields()).toMatchObject({
+      feature_image: null,
+      feature_image_alt: null,
+      feature_image_caption: null,
     });
   });
 });

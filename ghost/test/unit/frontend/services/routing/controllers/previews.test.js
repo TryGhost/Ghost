@@ -76,6 +76,17 @@ describe('Unit - services/routing/controllers/previews', function () {
   });
 
   it('should render post', async function () {
+    req.query = { member_status: 'free' };
+    previewStub
+      .withArgs({
+        uuid: req.params.uuid,
+        status: 'all',
+        include: 'authors,tags,tiers',
+        member_status: 'free',
+        member_tier: undefined,
+      })
+      .resolves(apiResponse);
+
     const next = sinon.stub();
     await controllers.previews(req, res, next);
     sinon.assert.called(renderStub);

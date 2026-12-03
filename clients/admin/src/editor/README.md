@@ -277,10 +277,20 @@ and the key must never be registered or reused.
   offers Reload and Copy content. Its next save would collide, and what was
   typed can be any length, a paste included. The check is dropped if the lease
   is lost before it answers.
+- A tab that held the lease and was given it back after its polls stopped long
+  enough for it to lapse treats its copy as possibly behind, since someone may
+  have taken the free document and saved meanwhile. It locks while it asks
+  whether a later version was saved. If one was, a tab with nothing unsaved
+  loads it, and one with unsaved work keeps that work and shows the outdated
+  notice. If none was, the tab opens as it is. If the question fails or takes
+  over five seconds, the tab opens and asks again, as described below.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
   more than ten seconds earlier is not a lost race and is kept in the tab.
+  When the loaded copy cannot be put back, the tab reads the latest one
+  instead, and that read is dropped if the tab is no longer locked when it
+  lands.
 - When the holder leaves, every tab watching reads the latest copy and may
   edit, and the first of them to type takes the lease.
 - After a takeover the tab waits before reading, so the previous holder can
@@ -314,12 +324,21 @@ and the key must never be registered or reused.
   the outdated notice, with no editing avatar or takeover card, and whoever
   holds the lease meanwhile appears among the viewers.
 - While a tab that becomes free to edit catches up, it is locked and dimmed.
-  Each read or question is given up after five seconds, which opens the tab
-  on the copy it has: a tab that then takes the lease asks again, as any claim
-  does, and otherwise the collision check judges its next save. A tab already
-  known to be outdated stays so. An answer that arrives while a save from
-  this tab is still out finds no later version, since that save may be the
-  later version and its own answer says whether it collided.
+  Each read or question is given up after five seconds, which opens the tab on
+  the copy it has. A read given up on replaces nothing when it lands later; if
+  it found a later version, a tab with nothing unsaved offers it with the
+  newer-version notice. A tab whose read failed or was given up on, or whose
+  claim's question failed, asks again ten seconds later while it may edit,
+  until it is told. Each ask that tells nothing, including one slower than
+  five seconds, doubles the wait before the next, up to a minute. With unsaved
+  work on an older copy it becomes outdated. With nothing unsaved it is
+  offered the later version, never given it, and asks once more at the
+  writer's first edit, becoming outdated if the copy is still behind. A reload
+  whose copy was kept off typing begun meanwhile counts as no answer, and a
+  post that is gone as no later version. A tab already known to be outdated
+  stays so. An answer that arrives while a save from this tab is still out
+  finds no later version, since that save may be the later version and its own
+  answer says whether it collided.
 - Closing or reloading the tab gives the lease up at once. A tab that dies
   without telling the server keeps the lease until the server's lease window
   runs out; Edit here or Take over does not wait for that.
@@ -327,10 +346,11 @@ and the key must never be registered or reused.
   flag off, a server that does not know the lease, a new post that has not
   been created yet, or presence failing. A tab that was locked behind someone
   first catches up as it does when the holder leaves: it reads the latest copy,
-  or, with unsaved work on an older one, shows the outdated notice. While there
-  is no lease, others may save unseen, so the tab catches up again once the
-  lease comes back. A tab with unsaved work from that spell that finds someone
-  else holding the returned lease locks and keeps that work, with Copy
+  or, with unsaved work on an older one, shows the outdated notice. If that
+  read fails it asks again, as above. While there is no lease, others may save
+  unseen, so the tab catches up again once the lease comes back. A tab with
+  unsaved work from that spell that finds someone else holding the returned
+  lease locks and keeps that work, with Copy
   content; it saves nothing, since the holder claimed a free lease and reads
   no later copy.
 

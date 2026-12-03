@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import knex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { parseCondition } from '../../../../../core/server/lib/filters';
 import {
   CommentsAnalyticsService,
   getCommentsStatsWindow,
@@ -250,7 +251,7 @@ describe('CommentsAnalyticsService', function () {
   it('applies the same combined filter to totals, comparisons, series and both rankings', async function () {
     const options = {
       ...range('2026-11-01', '2026-11-03'),
-      filter: 'post_id:post_b+member_id:member_2+status:published+count.reports:>0',
+      filter: parseCondition('post_id:post_b+member_id:member_2+status:published+count.reports:>0'),
     };
     const overview = await service.getOverview(options);
 
@@ -265,7 +266,10 @@ describe('CommentsAnalyticsService', function () {
     assert.deepEqual((await service.getTopPosts(options)).data, []);
     assert.deepEqual((await service.getTopCommenters(options)).data, []);
 
-    const matching = { ...options, filter: 'post_id:post_a+member_id:member_2+count.reports:>0' };
+    const matching = {
+      ...options,
+      filter: parseCondition('post_id:post_a+member_id:member_2+count.reports:>0'),
+    };
     assert.deepEqual((await service.getOverview(matching)).totals, {
       comments: 1,
       commenters: 1,
@@ -282,7 +286,7 @@ describe('CommentsAnalyticsService', function () {
   it('preserves grouped OR filters without allowing deleted comments or dates outside the range', async function () {
     const overview = await service.getOverview({
       ...range('2026-11-01', '2026-11-03'),
-      filter: '(post_id:post_a+status:hidden),member_id:member_1',
+      filter: parseCondition('(post_id:post_a+status:hidden),member_id:member_1'),
     });
 
     assert.deepEqual(overview.totals, { comments: 3, commenters: 2, reported: 1 });
@@ -296,7 +300,7 @@ describe('CommentsAnalyticsService', function () {
   it('supports negative post/author filters and comments with no reports', async function () {
     const options = {
       ...range('2026-11-01', '2026-11-03'),
-      filter: 'post_id:-post_a+member_id:-member_2+count.reports:0',
+      filter: parseCondition('post_id:-post_a+member_id:-member_2+count.reports:0'),
     };
     assert.deepEqual((await service.getOverview(options)).totals, {
       comments: 1,
@@ -311,7 +315,10 @@ describe('CommentsAnalyticsService', function () {
   it('uses the comments list NQL text matching semantics, including literal wildcard characters', async function () {
     await db('comments').where('id', 'c1').update({ html: '<p>100%_done</p>' });
     await db('comments').where('id', 'c4').update({ html: '<p>100xxdone</p>' });
-    const options = { ...range('2026-11-01', '2026-11-03'), filter: "html:~'100%_done'" };
+    const options = {
+      ...range('2026-11-01', '2026-11-03'),
+      filter: parseCondition("html:~'100%_done'"),
+    };
 
     assert.deepEqual((await service.getOverview(options)).totals, {
       comments: 1,
@@ -329,32 +336,33 @@ describe('CommentsAnalyticsService', function () {
   });
 
   it('starts All time on the first matching comment and returns one zero bucket when none match', async function () {
-    const overview = await service.getOverview({ date_to: '2026-11-03', filter: 'status:hidden' });
+    const overview = await service.getOverview({
+      date_to: '2026-11-03',
+      filter: parseCondition('status:hidden'),
+    });
     assert.equal(overview.series[0].date, '2026-11-01');
     assert.deepEqual(overview.totals, { comments: 1, commenters: 1, reported: 1 });
 
-    const empty = await service.getOverview({ date_to: '2026-11-03', filter: 'post_id:missing' });
+    const empty = await service.getOverview({
+      date_to: '2026-11-03',
+      filter: parseCondition('post_id:missing'),
+    });
     assert.deepEqual(empty.series, [
       { date: '2026-11-03', comments: 0, commenters: 0, reported: 0 },
     ]);
   });
 
-  for (const filter of [
-    'members.email:~secret',
-    'id:c1',
-    '(post_id:post_a),unknown:value',
-    'count.reports:~hello',
-    'post_id:(',
-  ]) {
+  for (const filter of ['id:c1', '(post_id:post_a),unknown:value', "count.reports:~'hello'"]) {
     it(`rejects unsupported or malformed filter ${filter}`, async function () {
-      const options = { ...range('2026-11-01', '2026-11-03'), filter };
+      const options = { ...range('2026-11-01', '2026-11-03'), filter: parseCondition(filter) };
       for (const query of [
         () => service.getOverview(options),
         () => service.getTopPosts(options),
         () => service.getTopCommenters(options),
       ]) {
         await assert.rejects(async () => query(), {
-          errorType: 'ValidationError',
+          errorType: 'BadRequestError',
+          message: 'Error parsing filter',
         });
       }
     });

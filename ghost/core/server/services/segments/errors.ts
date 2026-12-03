@@ -55,6 +55,20 @@ export class OrderOutOfDateError extends SegmentError {
   }
 }
 
+export class SegmentInUseError extends SegmentError {
+  readonly reason = 'in_use';
+  readonly code = 'SEGMENT_IN_USE';
+
+  constructor() {
+    super({
+      message: 'A segment that a post is waiting to be emailed to cannot be deleted.',
+      context:
+        "A post's email that has not been sent yet names this segment. Unschedule the post, or wait until its email is sent, then delete the segment.",
+      property: 'id',
+    });
+  }
+}
+
 /** A new segment can't have the slug it was given, or no slug could be minted for it. */
 export abstract class SlugRejectedError extends SegmentError {
   constructor(message: string) {

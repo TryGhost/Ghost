@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { boot } from '../../../bootstrap';
+import { provideLogger } from '../../../bootstrap/logging';
 
 const legacyBootPath = require.resolve(path.resolve(__dirname, '../../../core/boot'));
 
@@ -28,14 +29,16 @@ describe('bootstrap boot()', function () {
     }
   });
 
-  it('passes its options to the legacy boot and returns what it returns', async function () {
+  it('passes its options and logging composition to the legacy boot and returns what it returns', async function () {
     const rootApp = { name: 'root app' };
     result = async () => rootApp;
     const options = { backend: false, frontend: true, server: false };
 
     assert.equal(await boot(options), rootApp);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], options);
+    assert.deepEqual(calls[0], [{ ...options, provideLogger }]);
+    // Bootstrap leaves its caller's options alone.
+    assert.deepEqual(options, { backend: false, frontend: true, server: false });
   });
 
   it('rejects with the legacy boot error unchanged', async function () {

@@ -1,7 +1,7 @@
+import assert from 'node:assert/strict';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { AutomationStepToRun, AutomationsRepository } from './automations-repository';
-import { getMailgunMessageId } from '../../lib/mailgun/mailgun-message-id';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
@@ -12,22 +12,24 @@ import { Member } from '../../models';
 const settingsCache = require('../../../shared/settings-cache');
 
 type MemberWelcomeEmailService = {
-  sendAutomationEmail: (options: {
+  sendAutomationEmailBatch: (options: {
     email: {
       designSettingId: string | null;
       lexical: string;
       subject: string;
     };
-    member: {
-      email: string;
-      name: string | null;
-      uuid: string;
-    };
+    automationActionRevisionId: string;
     trackOpens: boolean;
     trackClicks: boolean;
-    automationActionRevisionId: string;
-    automationRunStepId: string;
-  }) => Promise<unknown>;
+    recipients: {
+      stepId: string;
+      member: {
+        email: string;
+        name: string | null;
+        uuid: string;
+      };
+    }[];
+  }) => Promise<Map<string, { mailgunMessageId?: string }>>;
 };
 
 type MemberModel = {
@@ -292,24 +294,30 @@ const processStep = async ({
         }
         const trackClicks = Boolean(settingsCache.get('email_track_clicks'));
         const trackOpens = Boolean(settingsCache.get('email_track_opens'));
-        const sendResult = await memberWelcomeEmailService.sendAutomationEmail({
+        const sendResults = await memberWelcomeEmailService.sendAutomationEmailBatch({
           email: {
             designSettingId: step.email_design_setting_id,
             lexical: step.email_lexical,
             subject: step.email_subject,
           },
-          member: {
-            // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
-            email: member.get('email'),
-            name: member.get('name'),
-            uuid: member.get('uuid'),
-          },
+          automationActionRevisionId: step.automation_action_revision_id,
           trackOpens,
           trackClicks,
-          automationActionRevisionId: step.automation_action_revision_id,
-          automationRunStepId: step.id,
+          recipients: [
+            {
+              stepId: step.id,
+              member: {
+                // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
+                email: member.get('email'),
+                name: member.get('name'),
+                uuid: member.get('uuid'),
+              },
+            },
+          ],
         });
-        const mailgunMessageId = getMailgunMessageId(sendResult);
+        const stepResult = sendResults.get(step.id);
+        assert(stepResult, `Missing send result for step ${step.id}`);
+        const { mailgunMessageId } = stepResult;
         // Only Mailgun sends can produce open events for automation emails
         const trackOpensForRecipient = trackOpens && Boolean(mailgunMessageId);
         try {

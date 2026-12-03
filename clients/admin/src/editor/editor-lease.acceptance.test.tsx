@@ -30,6 +30,7 @@ import {
   editorLeaseReloadConfirm,
   settingsTagsList,
 } from '@tryghost/test-data/selectors/editor';
+import { deferred } from '@/utils/deferred';
 import { editorScreen } from './editor.screen';
 import { publishScreen } from './publish/publish.screen';
 
@@ -180,6 +181,31 @@ describe('Post editor lease', () => {
     expect(state.mine).toBe(true);
     expect(canvasLocked()).toBe(false);
     await expect.element(editorScreen.titleInput()).toHaveValue('My first edit');
+  });
+
+  it('takes the post with a settings edit and keeps it once that edit is saved', async () => {
+    fakePublishedPost();
+    const saves = fakeAdminEndpoint('PUT', new RegExp(`^/posts/${POST_ID}/\\?`), ({ body }) => ({
+      posts: [{ ...(body as { posts: object[] }).posts[0], updated_at: SAVED_LATER_AT }],
+    }));
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    await editorScreen.settingsToggle().click();
+
+    await editorScreen.settingsFeatured().click();
+
+    await expect.poll(() => asked(polls.requests)).toContain('hold');
+    expect(state.mine).toBe(true);
+    await expect.poll(() => saves.requests.length).toBe(1);
+    await settleRequests();
+
+    const before = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(before);
+    expect(new Set(asked(polls.requests.slice(before)))).toEqual(new Set(['hold']));
+    expect(state.mine).toBe(true);
+    await expect.element(editorScreen.settingsFeatured()).toBeEnabled();
   });
 
   describe('while someone else is editing', () => {
@@ -697,6 +723,37 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked).toBe(false);
   });
 
+  it('checks its copy when a hold that lapsed while the laptop slept comes back', async () => {
+    // The poller reads the clock it started with, so the clock is moved from the start.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    const reads = fakePublishedPost(() => current);
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    const loaded = reads.requests.length;
+    await editorScreen.titleInput().fill('Typed before the laptop slept');
+    await expect.poll(() => state.mine).toBe(true);
+    // The claim's own check finds the copy current.
+    await expect.poll(() => reads.requests.length).toBeGreaterThan(loaded);
+    await settleRequests();
+    expect(page.getByTestId(editorLeaseOutdated).query()).toBeNull();
+
+    // Asleep past the lease window: someone took the free post, saved it and left.
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    vi.setSystemTime(Date.now() + 200_000);
+    const sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+
+    await expect.element(page.getByTestId(editorLeaseOutdated)).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed before the laptop slept');
+    expect(canvasLocked()).toBe(true);
+  });
+
   it('stays outdated and only watches while someone else holds the post, and after they leave', async () => {
     let current = { title: 'Published example', updated_at: LOADED_AT };
     fakePublishedPost(() => current);
@@ -1099,6 +1156,99 @@ describe('Post editor lease', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect.element(editorScreen.settingsTagsInput()).not.toHaveAttribute('disabled');
   });
+
+  it('keeps typing that collided while a read it stopped waiting for was still out', async () => {
+    fakeEditorChrome();
+    fakeAdminEndpoint('POST', '/presence/leave/', () => new Response(null, { status: 204 }));
+    alex();
+    const read = new RegExp(`^/posts/${POST_ID}/\\?`);
+    const draft = post({
+      id: POST_ID,
+      status: 'draft',
+      published_at: null,
+      title: 'Published example',
+      updated_at: LOADED_AT,
+    });
+    fakeAdminEndpoint('GET', read, () => ({ posts: [draft] }));
+    const saves = fakeAdminEndpoint(
+      'PUT',
+      read,
+      {
+        errors: [
+          {
+            type: 'UpdateCollisionError',
+            code: 'UPDATE_COLLISION',
+            message: 'Saving failed! Someone else is editing this post.',
+          },
+        ],
+      },
+      { status: 409 },
+    );
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open({ ...LEASE_ON, autosaveDebounceMs: 60_000 });
+    await expect.element(avatar()).toBeVisible();
+
+    // Alex saved and left; the read of their copy is slower than the tab waits for.
+    const slow = deferred<{ posts: object[] }>();
+    const reads = fakeAdminEndpoint('GET', read, () => slow.promise);
+    state.other = null;
+    pollNow();
+    await expect.poll(() => reads.requests.length).toBe(1);
+    await expect.poll(canvasLocked, { timeout: 10_000 }).toBe(false);
+
+    await editorScreen.titleInput().fill('Typed after the tab opened');
+    await userEvent.keyboard('{Meta>}s{/Meta}');
+    await expect.poll(() => saves.requests.length).toBe(1);
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
+
+    slow.resolve({ posts: [{ ...draft, title: 'Saved by Alex', updated_at: SAVED_LATER_AT }] });
+    await settleRequests();
+
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed after the tab opened');
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
+  });
+
+  it('asks again whether the copy is current after its reads failed, and locks once it is told it is behind', async () => {
+    fakePublishedPost();
+    alex();
+    const published = post({
+      id: POST_ID,
+      status: 'published',
+      published_at: LOADED_AT,
+      title: 'Published example',
+      updated_at: LOADED_AT,
+    });
+    let answer: 'loaded' | 'failing' | 'newer' = 'loaded';
+    const reads = fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/\\?`), () => {
+      if (answer === 'failing') {
+        return new Response(null, { status: 500 });
+      }
+      return answer === 'loaded'
+        ? { posts: [published] }
+        : { posts: [{ ...published, title: 'Saved by Alex', updated_at: SAVED_LATER_AT }] };
+    });
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open(LEASE_ON);
+    await expect.element(avatar()).toBeVisible();
+
+    // Alex saved and left, and neither the catch-up read nor the claim's question gets an answer.
+    const answered = reads.requests.length;
+    answer = 'failing';
+    state.other = null;
+    pollNow();
+    await expect.poll(canvasLocked, { timeout: 10_000 }).toBe(false);
+    await editorScreen.titleInput().fill('Typed on the old copy');
+    await expect.poll(() => state.mine).toBe(true);
+    await expect.poll(() => reads.requests.length).toBeGreaterThanOrEqual(answered + 2);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+
+    answer = 'newer';
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect.element(notice, { timeout: 15_000 }).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+  }, 30_000);
 
   it('stays editable against a server that refuses the lease field', async () => {
     fakePublishedPost();

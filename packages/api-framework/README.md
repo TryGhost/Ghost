@@ -13,6 +13,7 @@ Composable framework for Ghost API controllers, request framing, validation/seri
 Each request goes through the following stages:
 
 - input validation
+- filter
 - input serialisation
 - permissions
 - query
@@ -96,11 +97,18 @@ edit: {
   headers: object,
   options: Array,
   data: Array,
+  filterTransforms: function | Array,
   validation: object | function,
   permissions: boolean | object | function,
   query: function
 }
 ```
+
+`filterTransforms` is one transform, or a list of them applied in order, that shapes the method's
+`filter` option before the query runs. The framework does not know what a transform is: the filter
+stage passes the method's transforms, or an empty list, to the `prepareFilter` function in the API
+utilities with the frame. A method with transforms fails with an `IncorrectUsageError` when the
+utilities have no `prepareFilter` function.
 
 #### Examples
 

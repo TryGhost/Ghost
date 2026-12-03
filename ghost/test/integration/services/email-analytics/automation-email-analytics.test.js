@@ -7,6 +7,9 @@ const { agentProvider } = require('../../../utils/e2e-framework');
 const testUtils = require('../../../utils');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
 const {
+  buildRecipientMessageId,
+} = require('../../../../core/server/lib/mailgun/mailgun-recipient-message-id');
+const {
   AUTOMATION_EMAIL_TAG,
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
 } = require('../../../../core/server/services/member-welcome-emails/constants');
@@ -419,6 +422,62 @@ describe('Automation email analytics', function () {
 
     const updatedSecond = await readRecipient(second.id);
     assert.equal(updatedSecond.delivered_at, null, 'an unrelated recipient should be untouched');
+  });
+
+  it('routes events from one batch send to each recipient by its own Message-Id', async function () {
+    const revision = await createSendEmailRevision();
+    const sent = [];
+    for (let i = 0; i < 2; i++) {
+      const member = await createMember();
+      const step = await createRunStep({ revision, member });
+      // As the poller records a batch send: one id per recipient, built from its step.
+      const mailgunMessageId = buildRecipientMessageId({
+        emailId: step.id,
+        recipientEmail: member.email,
+        domain: 'mg.example.com',
+      });
+      await automationsApi.recordEmailSent({
+        automationActionRevisionId: revision.id,
+        automationRunStepId: step.id,
+        mailgunMessageId,
+        memberEmail: member.email,
+        memberId: member.id,
+        memberName: member.name,
+        memberUuid: member.uuid,
+        trackClicks: true,
+        trackOpens: true,
+      });
+      const recipient = await testUtils
+        .knex('automated_email_recipients')
+        .where({ automation_run_step_id: step.id })
+        .first();
+      sent.push({ recipient, mailgunMessageId });
+    }
+    const [first, second] = sent;
+
+    mailgunEvents = [
+      mailgunEvent({
+        type: 'delivered',
+        messageId: second.mailgunMessageId,
+        recipientEmail: second.recipient.member_email,
+      }),
+      mailgunEvent({
+        type: 'opened',
+        messageId: first.mailgunMessageId,
+        recipientEmail: first.recipient.member_email,
+      }),
+    ];
+
+    await emailAnalytics.getAutomations().fetchLatestNonOpenedEvents();
+    await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+
+    const updatedFirst = await readRecipient(first.recipient.id);
+    const updatedSecond = await readRecipient(second.recipient.id);
+    assert.equal(updatedFirst.delivered_at, null);
+    assertDateEqual(updatedFirst.opened_at, EVENT_DATE, 'the first recipient opened');
+    assertDateEqual(updatedSecond.delivered_at, EVENT_DATE, 'the second recipient was delivered');
+    assert.equal(updatedSecond.opened_at, null);
+    assert.equal((await readRevision(revision.id)).email_opened_count, 1);
   });
 
   it('ignores events that are not tagged as automation emails', async function () {

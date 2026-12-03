@@ -18,7 +18,6 @@ const {
   ASYNC_EXPORT_COMPONENTS,
 } = require('../../data/exporter/export-components');
 const { getExportFileName } = require('./utils/csv-export-filename');
-const { rejectAdminApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
 const {
   createCSVTransform: createMembersCSVTransform,
 } = require('./utils/serializers/output/members-csv-transform');
@@ -87,14 +86,10 @@ function createSiteExporter() {
     exportMembersCSV: async () =>
       toCSVStream('members', await membersService.export(), createMembersCSVTransform()),
     // Pass limit: 'all' to keep the post export from stopping at its default page size.
-    // Apply the same restricted-fields guard as the `/posts/export/` endpoint.
     exportPostAnalyticsCSV: async () =>
       toCSVStream(
         'post analytics',
-        await postsService.export({
-          limit: 'all',
-          mongoTransformer: rejectAdminApiRestrictedFieldsTransformer,
-        }),
+        await postsService.export({ limit: 'all' }),
         createPostsCSVTransform(),
       ),
     listThemes: () => Object.keys(themeList.getAll()),

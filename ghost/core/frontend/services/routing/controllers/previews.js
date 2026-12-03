@@ -3,6 +3,18 @@ const config = require('../../../../shared/config');
 const { routerManager } = require('../');
 const urlUtils = require('../../../../shared/url-utils').default;
 const renderer = require('../../rendering');
+const { settingsCache } = require('../../proxy');
+
+// A preview link without a member_status is shared for anyone to read the
+// post. It opens the paid member view, or the free member view on a site
+// without paid membership. A 302 keeps browsers from caching that default,
+// which follows a setting.
+function redirectToMemberView(req, res) {
+  const url = new URL(req.originalUrl, urlUtils.getSiteUrl());
+  const memberStatus = settingsCache.get('paid_members_enabled') ? 'paid' : 'free';
+  url.searchParams.set('member_status', memberStatus);
+  return res.redirect(302, `${url.pathname}${url.search}`);
+}
 
 /**
  * @description Preview Controller.
@@ -65,9 +77,8 @@ module.exports = function previewController(req, res, next) {
         return urlUtils.redirect301(res, urlUtils.urlJoin('/email', post.uuid, '/'));
       }
 
-      // Preserve the old behavior of assuming the user has access to the post if member_status is not provided
       if (!req.query?.member_status) {
-        post.access = !!post.html;
+        return redirectToMemberView(req, res);
       }
 
       return renderer.renderEntry(req, res)(post);

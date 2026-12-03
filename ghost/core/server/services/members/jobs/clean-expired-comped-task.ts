@@ -47,7 +47,9 @@ export interface CleanExpiredCompedResult {
 // affected members from comped to free and records a comped->free status
 // event for each of them. The three writes commit or roll back together, so a
 // failed run leaves the source rows in place and a repeat run redoes the whole
-// unit of work instead of finishing a half-applied one.
+// unit of work instead of finishing a half-applied one. Expired entries of
+// paid and free members are removed without a status change. Those of gift
+// members are left for clean-gifts.
 async function cleanExpiredComped({
   db,
   models,
@@ -76,10 +78,9 @@ async function cleanExpiredComped({
         };
       }
 
-      const rowIds = expiredCompedRows.map((d) => d.id);
       const memberIds = expiredCompedRows.map((d) => d.member_id);
 
-      // Every member losing a tier is locked, in id order, before the
+      // Every member with an expired tier is locked, in id order, before the
       // members_products delete: an edit of the member locks its row but not
       // its tiers, and this transaction must take locks in the same
       // members -> members_products order as the member-edit flows (Bookshelf
@@ -92,8 +93,19 @@ async function cleanExpiredComped({
         .orderBy('id')
         .forUpdate();
 
-      // Only members still in the comped status change; anyone already paid,
-      // free or deleted is left untouched
+      // A gift member's tier expires when their gift ends, and clean-gifts
+      // ends the gift by removing that tier, which is what moves the member
+      // to free. Removing it here would leave clean-gifts no tier change to
+      // derive the status from, and the member would keep the gift status.
+      const giftMemberIds = new Set(
+        lockedMembers.filter((member) => member.status === 'gift').map((member) => member.id),
+      );
+      const rowIds = expiredCompedRows
+        .filter((row) => !giftMemberIds.has(row.member_id))
+        .map((row) => row.id);
+
+      // Only members still in the comped status change; anyone already paid
+      // or free loses the expired tier and keeps their status
       const compedMembers = lockedMembers.filter((member) => member.status === 'comped');
 
       const deletedCount = await trx('members_products').whereIn('id', rowIds).del();

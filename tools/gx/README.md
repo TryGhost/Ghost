@@ -131,7 +131,12 @@ finish.
 
 Wait steps use one millisecond per configured hour.
 
-Email steps use configured development mail transport.
+Email steps send through the bulk Mailgun client, as in production. Without
+Mailgun configured they finish without sending, so the timing covers rendering
+but not delivery. To include delivery without sending real email, start
+[fake Mailgun](../../docs/contributing/testing-email.md) and run the benchmark with
+`DEV_COMPOSE_FILES='-f compose.dev.fake-mailgun.yaml'`. With real Mailgun
+credentials in your environment, the benchmark sends through real Mailgun.
 
 Automation and members remain in development database under `Drain benchmark
 <automation-id>` and member emails beginning `benchmark-<automation-id>-`.

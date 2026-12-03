@@ -185,6 +185,12 @@ DDL and DML operations in the same migration. Performance measured against a
 small local database is not evidence that a migration is safe for large sites;
 flag uncertain changes explicitly for reviewer attention.
 
+A raw `ALTER TABLE` may name `ALGORITHM=INPLACE`, but must leave out the `LOCK`
+clause. MySQL then takes the weakest lock the operation allows, so adding or
+dropping an index still lets writes continue. Percona XtraDB Cluster and other
+Galera-based servers reject `LOCK=NONE` on every in-place change, and
+`LOCK=SHARED` blocks writes on standard MySQL for the whole change.
+
 ### Idempotency
 
 It must be safe to run a migration twice. A migration may stop partway through

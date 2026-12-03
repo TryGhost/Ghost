@@ -4,6 +4,7 @@ const errors = require('@tryghost/errors');
 const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const ALLOWED_INCLUDES = [
   'tags',
   'authors',
@@ -15,6 +16,14 @@ const ALLOWED_INCLUDES = [
   'post_revisions.author',
 ];
 const UNSAFE_ATTRS = ['status', 'authors', 'visibility'];
+const pagesOnly = narrow(f.eq('type', 'page'));
+const pageFilterTransforms = [
+  pagesOnly,
+  defaultUnless(
+    (key) => key.endsWith('status'),
+    f.in('status', ['draft', 'published', 'scheduled']),
+  ),
+];
 
 const messages = {
   pageNotFound: 'Page not found.',
@@ -41,6 +50,7 @@ const controller = {
       'debug',
       'absolute_urls',
     ],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -75,6 +85,7 @@ const controller = {
       'transacting',
     ],
     data: ['id', 'slug', 'uuid'],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -147,6 +158,7 @@ const controller = {
       'forUpdate',
       'transacting',
     ],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -185,6 +197,7 @@ const controller = {
       cacheInvalidate: true,
     },
     options: ['filter'],
+    filterTransforms: pagesOnly,
     data: ['action', 'meta'],
     validation: {
       data: {
@@ -203,7 +216,10 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, { ...frame.options, postType: 'page' });
+      return await postsService.bulkEdit(frame.data.bulk, {
+        ...restrictAdminApiQueryOptions(frame.options),
+        postType: 'page',
+      });
     },
   },
 
@@ -213,13 +229,17 @@ const controller = {
       cacheInvalidate: true,
     },
     options: ['filter'],
+    filterTransforms: pagesOnly,
     permissions: {
       docName: 'posts',
       method: 'destroy',
       finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy({ ...frame.options, postType: 'page' });
+      const result = await postsService.bulkDestroy({
+        ...restrictAdminApiQueryOptions(frame.options),
+        postType: 'page',
+      });
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }

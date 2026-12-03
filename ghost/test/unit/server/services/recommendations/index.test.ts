@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { IncorrectUsageError } from '@tryghost/errors';
 import sinon from 'sinon';
+import { parseCondition } from '../../../../../core/server/lib/filters';
 import type { IncomingRecommendationService as IncomingService } from '../../../../../core/server/services/recommendations/service/incoming-recommendation-service';
 
 // Use the same classes and dependency objects as the root.
@@ -472,7 +473,7 @@ describe('Recommendations service root', function () {
     });
 
     sinon.assert.calledOnceWithExactly(mentionsApi.listMentions, {
-      filter: `source:~$'/.well-known/recommendations.json'`,
+      filter: parseCondition(`source:~$'/.well-known/recommendations.json'`),
       page: 2,
       limit: 1,
     });
