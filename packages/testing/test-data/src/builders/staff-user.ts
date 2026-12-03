@@ -56,6 +56,8 @@ export interface StaffUser {
   youtube: string | null;
   tiktok: string | null;
   mastodon: string | null;
+  /** Only with `include=two_factor` */
+  two_factor_enabled?: boolean;
 }
 
 export interface StaffInvite {

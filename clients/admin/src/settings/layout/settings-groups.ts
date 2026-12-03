@@ -22,7 +22,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
     id: 'general',
     path: 'general-settings',
     title: 'General settings',
-    sections: ['general', 'timezone', 'publication-language', 'staff', 'analytics'],
+    sections: ['general', 'timezone', 'publication-language', 'security', 'staff', 'analytics'],
   },
   {
     id: 'site',

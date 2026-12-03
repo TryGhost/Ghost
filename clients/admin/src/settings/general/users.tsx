@@ -43,6 +43,8 @@ import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 import { withErrorBoundary } from '@/settings/components/with-error-boundary';
+import { TwoStepBadge } from './security/two-step-badge';
+import { useStaffTwoFactorAvailable } from './security/use-staff-two-factor';
 
 interface OwnerProps {
   user: User;
@@ -83,7 +85,8 @@ const Owner: React.FC<OwnerProps> = ({ user }) => {
       <Avatar className="size-12" {...memberAvatarProps(user)} src={user.profile_image} />
       <div className="flex flex-col">
         <span>
-          {user.name} &mdash; <strong>Owner</strong>{' '}
+          {user.name} &mdash; <strong>Owner</strong>
+          <TwoStepBadge user={user} />{' '}
           {hasAdminAccess(currentUser) && (
             <Button
               className="ml-2 group-hover:visible in-data-[admin7-mobile=true]:max-lg:hidden md:invisible"
@@ -153,7 +156,10 @@ const UsersList: React.FC<UsersListProps> = ({ users, groupname }) => {
                     src={user.profile_image}
                   />
                   <span className="min-w-0 grow">
-                    <span className="block">{title}</span>
+                    <span className="block">
+                      {title}
+                      <TwoStepBadge user={user} />
+                    </span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {user.email}
                     </span>
@@ -167,7 +173,10 @@ const UsersList: React.FC<UsersListProps> = ({ users, groupname }) => {
                     src={user.profile_image}
                   />
                   <span className="min-w-0 grow">
-                    <span className="block">{title}</span>
+                    <span className="block">
+                      {title}
+                      <TwoStepBadge user={user} />
+                    </span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {user.email}
                     </span>
@@ -368,6 +377,10 @@ const Users: React.FC<{ keywords: string[]; highlight?: boolean }> = ({
   };
 
   const require2fa = getSettingValue<boolean>(settings, 'require_email_mfa') || false;
+  // Settings > Security holds this switch where the server has authenticator apps
+  const securityGroupShown = useStaffTwoFactorAvailable();
+  const showEmail2faSwitch =
+    !securityGroupShown && config?.security?.staffDeviceVerification && hasAdminAccess(currentUser);
 
   const updateRequire2fa = async (newValue: boolean) => {
     try {
@@ -468,7 +481,7 @@ const Users: React.FC<{ keywords: string[]; highlight?: boolean }> = ({
         >{`Load more (showing ${formatNumber(invites.length)}/${formatNumber(totalInvites)} invites)`}</Button>
       )}
 
-      {config?.security?.staffDeviceVerification && hasAdminAccess(currentUser) && (
+      {showEmail2faSwitch && (
         <div
           className={`flex flex-col gap-6 ${users.length > 1 || invites.length > 0 ? '-mt-6' : ''}`}
         >
