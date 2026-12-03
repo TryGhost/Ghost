@@ -143,6 +143,7 @@ RUN CI=true NX_BRANCH="$NX_BRANCH" pnpm nx run-many --target=build --projects='t
 FROM node:$NODE_VERSION-trixie-slim AS core
 
 ENV NODE_ENV=production
+ENV NODE_OPTIONS=--disable-proto=delete
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libjemalloc2 fontconfig && \
