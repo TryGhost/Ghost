@@ -1051,6 +1051,17 @@ describe('useEditLease', () => {
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
     });
 
+    it('asks again after the question about a lapsed hold failed', async () => {
+      const { hook, ports } = setup(mine);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(false);
+      hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      expect(ports.reload).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
     it('asks again after a claim whose question failed', async () => {
       const { hook, ports } = setup('free', true);
       ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
