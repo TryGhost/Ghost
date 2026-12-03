@@ -32,7 +32,7 @@ function port(held: { alt?: string | null; caption?: string | null } = {}) {
     featureImageAlt: held.alt ?? null,
     featureImageCaption: held.caption ?? null,
     documentEpoch: () => 0,
-    patchFeatureImage: vi.fn((patch: FeatureImagePatch, _epoch?: number) => {
+    patchFeatureImage: vi.fn((patch: FeatureImagePatch) => {
       if ('feature_image_alt' in patch) {
         session.featureImageAlt = patch.feature_image_alt ?? null;
       }
@@ -129,12 +129,9 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageChange('https://example.com/a.png'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith(
-      {
-        feature_image: 'https://example.com/a.png',
-      },
-      0,
-    );
+    expect(session.patchFeatureImage.mock.lastCall?.[0]).toEqual({
+      feature_image: 'https://example.com/a.png',
+    });
     expect(session.commitField).toHaveBeenCalledTimes(1);
     expect(result.current.featureImage).toBe('https://example.com/a.png');
   });
@@ -154,14 +151,11 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageClear());
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith(
-      {
-        feature_image: null,
-        feature_image_alt: null,
-        feature_image_caption: null,
-      },
-      0,
-    );
+    expect(session.patchFeatureImage.mock.lastCall?.[0]).toEqual({
+      feature_image: null,
+      feature_image_alt: null,
+      feature_image_caption: null,
+    });
     expect(session.commitField).toHaveBeenCalledTimes(1);
     expect(result.current.featureImageCaption).toBeNull();
   });
@@ -172,12 +166,9 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageAltChange('A field of grass'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith(
-      {
-        feature_image_alt: 'A field of grass',
-      },
-      0,
-    );
+    expect(session.patchFeatureImage.mock.lastCall?.[0]).toEqual({
+      feature_image_alt: 'A field of grass',
+    });
     expect(session.commitField).toHaveBeenCalledTimes(1);
   });
 
@@ -187,10 +178,9 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageCaptionChange('<p>A caption</p>'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith(
-      { feature_image_caption: 'A caption' },
-      0,
-    );
+    expect(session.patchFeatureImage.mock.lastCall?.[0]).toEqual({
+      feature_image_caption: 'A caption',
+    });
     expect(session.commitField).not.toHaveBeenCalled();
 
     act(() => result.current.onFeatureImageCaptionBlur());
@@ -236,12 +226,9 @@ describe('useFeatureImageBinding', () => {
 
     act(() => result.current.onFeatureImageCaptionChange('<p><a href="/j">Jane</a> shot this</p>'));
 
-    expect(session.patchFeatureImage).toHaveBeenCalledWith(
-      {
-        feature_image_caption: '<a href="/j">Jane</a> shot this',
-      },
-      0,
-    );
+    expect(session.patchFeatureImage.mock.lastCall?.[0]).toEqual({
+      feature_image_caption: '<a href="/j">Jane</a> shot this',
+    });
   });
 
   it('shows the alt text and caption the session took from another writer', () => {

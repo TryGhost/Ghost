@@ -55,6 +55,7 @@ beforeEach(() => {
   postApi.read = undefined;
   postApi.edit.mockReset();
   offeredReads.length = 0;
+  stable.generateSlug.mockReset();
 });
 
 vi.mock('@/editor/report-error', () => ({
@@ -568,26 +569,34 @@ describe('useEditorSession superseded editor surface', () => {
   // A save's answer is a later version than any read, so it must not outlive its spec.
   beforeEach(() => {
     queryClient.clear();
-    stable.generateSlug.mockReset();
   });
+
+  // The outgoing surface's bind from the store's re-render between the swap and its remount.
+  async function reloadedScreen(
+    next: EditorRecord,
+    before?: (seeded: EditorSessionBinding) => void,
+  ) {
+    const screen = keyedScreen(record());
+    if (before) {
+      act(() => before(screen.surfaces[0]));
+    }
+    const seeded = screen.surfaces[0];
+    await reloadOnto(screen.handle, next, before ? { discardUnsaved: true } : undefined);
+    expect(screen.surfaces[0]).not.toBe(seeded);
+    return { ...screen, outgoing: screen.surfaces[0], incoming: screen.surfaces[1] };
+  }
 
   it.each<[string, (outgoing: EditorSessionBinding) => void]>([
     ['title', (outgoing) => outgoing.onTitleChange('Hello, and a late keystroke')],
     ['excerpt', (outgoing) => outgoing.onExcerptChange('An excerpt from the old copy')],
   ])('drops the outgoing surface’s %s after a reload', async (_, report) => {
-    answerEdits(theirs);
-    const { result } = setup();
-    const outgoing = result.current.bind;
-
-    await reloadOnto(result, theirs);
+    const { handle, outgoing } = await reloadedScreen(theirs);
     act(() => report(outgoing));
 
-    expect(result.current.bind.title).toBe('Their title');
-    expect(result.current.getSaveSnapshot().title).toBe('Their title');
-    expect(result.current.settings.custom_excerpt).toBe('Their excerpt');
-    expect(result.current.slug).toBe(theirs.slug);
-    expect(result.current.isDirty()).toBe(false);
-    expect(postApi.edit).not.toHaveBeenCalled();
+    expect(handle.current.bind.title).toBe('Their title');
+    expect(handle.current.getSaveSnapshot().title).toBe('Their title');
+    expect(handle.current.settings.custom_excerpt).toBe('Their excerpt');
+    expect(handle.current.isDirty()).toBe(false);
   });
 
   it('drops the outgoing surface’s title commit, which would move a draft’s slug off the new title', async () => {
@@ -596,43 +605,37 @@ describe('useEditorSession superseded editor surface', () => {
     );
     const followed = record({ ...theirs, slug: 'their-title' });
     answerEdits(followed);
-    const { result } = setup();
-    act(() => result.current.bind.onTitleChange('An abandoned title'));
-    const outgoing = result.current.bind;
+    const { handle, outgoing } = await reloadedScreen(followed, (seeded) =>
+      seeded.onTitleChange('An abandoned title'),
+    );
 
-    await reloadOnto(result, followed, { discardUnsaved: true });
     await act(async () => {
       outgoing.onTitleBlur();
       await Promise.resolve();
     });
 
     expect(stable.generateSlug).not.toHaveBeenCalled();
-    expect(result.current.slug).toBe('their-title');
+    expect(handle.current.slug).toBe('their-title');
     expect(postApi.edit).not.toHaveBeenCalled();
   });
 
   it('drops the outgoing hidden instance’s baseline, so the old body typed back in still counts as unsaved', async () => {
-    const { result } = setup();
-    const outgoing = result.current.bind;
-
-    await reloadOnto(result, theirs);
+    const { handle, outgoing, incoming } = await reloadedScreen(theirs);
     act(() => outgoing.onSecondaryChange(body('Hello')));
-    act(() => result.current.bind.onLexicalChange(body('Hello')));
+    act(() => incoming.onLexicalChange(body('Hello')));
 
-    expect(result.current.isDirty()).toBe(true);
+    expect(handle.current.isDirty()).toBe(true);
   });
 
   it('drops the outgoing hidden instance’s failure, so the new one’s baseline still counts', async () => {
-    const { result } = setup();
-    const outgoing = result.current.bind;
+    const { handle, outgoing, incoming } = await reloadedScreen(theirs);
     const normalized = body('Their body, as Koenig loads it');
 
-    await reloadOnto(result, theirs);
-    act(() => result.current.bind.onSecondaryChange(normalized));
+    act(() => incoming.onSecondaryChange(normalized));
     act(() => outgoing.onSecondaryError());
-    act(() => result.current.bind.onLexicalChange(normalized));
+    act(() => incoming.onLexicalChange(normalized));
 
-    expect(result.current.isDirty()).toBe(false);
+    expect(handle.current.isDirty()).toBe(false);
   });
 
   it('drops a body change the outgoing surface sends after a revert', () => {

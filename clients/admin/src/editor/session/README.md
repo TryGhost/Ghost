@@ -403,15 +403,16 @@ or a restored revision replaces the document, and can still report a keystroke
 or a finished upload. Such a change describes the replaced copy, and the next
 save would send it under the new version token, overwriting the other writer
 with no collision. Koenig reports its whole body as the new instance mounts,
-which repairs the body, but nothing repairs the title, excerpt, slug or feature
-image. A restore's harm is the reverse: the next save quietly undoes the
-revision. The session's document epoch therefore moves in the same step as the
-replacement. The surface's body, title, excerpt, title commit, baseline and
-feature image reports carry the epoch the surface was seeded at, read as
-`contentKey` moves. The session drops any that carry an older one, and any that
-arrive while a restored revision is being saved, so a feature image upload
-finishing after a reload is not applied. The settings sidebar is not part of the
-surface.
+which usually repairs the body, but nothing repairs the title, excerpt, slug or
+feature image. A restore's harm is the reverse: the next save quietly undoes the
+revision. The session's document epoch therefore moves with each replacement:
+inside a reload's adoption, and once a restore's save lands. The surface's body,
+title, excerpt, title commit, baseline and feature image reports carry the epoch
+the surface was seeded at, read as `contentKey` moves, and the session drops any
+that carry another. It also drops them while a restore saves; if that restore
+fails, the last body reported meanwhile is kept, since the surface still shows
+it. A feature image upload finishing after a reload is therefore not applied.
+The settings sidebar is not part of the surface.
 
 With no collision to recover from, a reload replaces only a document with
 nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,

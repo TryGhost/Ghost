@@ -269,31 +269,25 @@ describe('Post editor update collision', () => {
 
   it('replaces the post with the server copy, ignores the outgoing editor and saves against its version next', async () => {
     const { readApi, saveApi } = fakeCollidingPost();
-    const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
     await collide(saveApi);
     const readsBefore = readApi.requests.length;
     expect(featureImageSrc()).toBe(MY_IMAGE);
 
-    // Seeding the query follows the swap; a keystroke queued behind the store's re-render
-    // reaches the outgoing title before the editor remounts.
+    // The banner goes in the store's re-render, before the editor remounts: a keystroke
+    // then reaches the outgoing title.
+    const banner = editorScreen.conflictBanner().element();
     const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
     let typedBetween = false;
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      const data = event.query.state.data as { posts?: Array<{ updated_at: string }> } | undefined;
-      if (
-        event.type === 'updated' &&
-        event.action.type === 'success' &&
-        event.action.manual &&
-        data?.posts?.[0]?.updated_at === THEIR_SAVE_AT
-      ) {
-        unsubscribe();
-        queueMicrotask(() => {
-          typedBetween =
-            outgoingTitle.isConnected && editorScreen.conflictBanner().query() === null;
-          typeInto(outgoingTitle, 'Hello from React, retitled late');
-        });
+    const observer = new MutationObserver(() => {
+      if (banner.isConnected) {
+        return;
       }
+      observer.disconnect();
+      typedBetween = outgoingTitle.isConnected;
+      typeInto(outgoingTitle, 'Hello from React, retitled late');
     });
+    observer.observe(document.body, { childList: true, subtree: true });
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
@@ -306,7 +300,7 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
     await expect.poll(featureImageSrc).toBe(THEIR_IMAGE);
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
-    unsubscribe();
+    observer.disconnect();
     expect(typedBetween).toBe(true);
 
     await appendToBody(' plus mine');

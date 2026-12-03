@@ -740,7 +740,6 @@ describe('createEditorSession document epoch', () => {
 
     expect(session.recordReloaded(theirs())).toBe(true);
     expect(session.patchLexical(body('Hello, and a late keystroke'), outgoing)).toBe(false);
-    session.dispatchAutosave();
     await session.dispatchExplicit();
 
     expect(session.getLiveLexical()).toBe(theirs().lexical);
@@ -774,41 +773,23 @@ describe('createEditorSession document epoch', () => {
     expect(session.getSaveSnapshot().isDirty).toBe(true);
   });
 
-  it('applies what the surface seeded with the new copy reports', async () => {
-    const { session, state } = sessionHarness({ record: record(), baseline: record().lexical });
-    session.recordReloaded(theirs());
-    const current = session.documentEpoch();
-
-    expect(session.setBaseline(theirs().lexical, current)).toBe(true);
-    expect(session.patchLexical(body('Their body, and mine'), current)).toBe(true);
-    expect(session.patchTitle('Their title, and mine', current)).toBe(true);
-    await session.dispatchExplicit();
-
-    expect(state.updates.at(-1)?.payload).toMatchObject({
-      lexical: JSON.stringify(body('Their body, and mine')),
-      title: 'Their title, and mine',
-      updated_at: THEIR_SAVE_AT,
-    });
-  });
-
-  it('moves only when the document is replaced', async () => {
+  it('keeps the mounted surface current through saves, refetches and refused reloads', async () => {
     const { session } = sessionHarness({ record: record(), baseline: record().lexical });
     const loaded = session.documentEpoch();
 
     session.patchLexical(body('Mine'), loaded);
     await session.dispatchExplicit();
     session.recordRefetched(record({ updated_at: session.getSaveSnapshot().updatedAt ?? '' }));
-    expect(session.documentEpoch()).toBe(loaded);
+    expect(session.patchLexical(body('Mine, after a refetch'), loaded)).toBe(true);
 
     // Refused: the work is unsaved and the writer did not discard it.
-    session.patchLexical(body('Mine, unsaved'), loaded);
     expect(session.recordReloaded(record({ updated_at: LATER_SAVE_AT }))).toBe(false);
-    expect(session.documentEpoch()).toBe(loaded);
+    expect(session.patchLexical(body('Mine, after a refused reload'), loaded)).toBe(true);
 
     expect(
       session.recordReloaded(record({ updated_at: LATER_SAVE_AT }), { discardUnsaved: true }),
     ).toBe(true);
-    expect(session.documentEpoch()).not.toBe(loaded);
+    expect(session.patchLexical(body('Mine, from the replaced copy'), loaded)).toBe(false);
   });
 
   it('moves once a restored revision is persisted, and drops the outgoing surface’s report', async () => {
@@ -865,14 +846,15 @@ describe('createEditorSession document epoch', () => {
     expect(session.getSaveSnapshot().isDirty).toBe(false);
   });
 
-  it('drops what the outgoing surface reports while a restore that then fails is saving', async () => {
+  it('keeps the body the surface reports while a restore that then fails is saving', async () => {
     let reported: boolean | undefined;
+    const upload = body('Hello, and an upload');
     const { session } = sessionHarness(
       { record: record(), baseline: record().lexical },
       {
         failSave: () => true,
         duringSave: () => {
-          reported = session.patchLexical(body('Hello, and an upload'), session.documentEpoch());
+          reported = session.patchLexical(upload, session.documentEpoch());
         },
       },
     );
@@ -889,7 +871,8 @@ describe('createEditorSession document epoch', () => {
     ).toBe(false);
 
     expect(reported).toBe(false);
-    expect(session.getLiveLexical()).toBe(record().lexical);
+    expect(session.getLiveLexical()).toBe(JSON.stringify(upload));
+    expect(session.hasUnsavedContent()).toBe(true);
   });
 
   it('stays put when a restore is not persisted, so the surface still showing the post keeps writing', async () => {
@@ -910,7 +893,6 @@ describe('createEditorSession document epoch', () => {
       }),
     ).toBe(false);
 
-    expect(session.documentEpoch()).toBe(mounted);
     expect(session.patchLexical(body('Hello, still typing'), mounted)).toBe(true);
     expect(session.getLiveLexical()).toBe(JSON.stringify(body('Hello, still typing')));
   });

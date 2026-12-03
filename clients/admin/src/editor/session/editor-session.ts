@@ -372,6 +372,8 @@ export function createEditorSession({
   let excerptOnCanvas = false;
   // A restore's own save holds the revision, not the writer's work.
   let restoringRevision = false;
+  // The last body the mounted surface reported while a restore saved, kept if it fails.
+  let bodyDuringRestore: string | null = null;
   // A failing save re-enters a held conflict; one copy per conflict is enough.
   let flushedConflictError: unknown = null;
   // The engine is holding an error a settings save met.
@@ -1096,6 +1098,9 @@ export function createEditorSession({
     },
     getPublishedAt: livePublishedAt,
     patchLexical: (lexical, from) => {
+      if (restoringRevision && from === epoch) {
+        bodyDuringRestore = JSON.stringify(lexical);
+      }
       if (superseded(from)) {
         return false;
       }
@@ -1133,7 +1138,9 @@ export function createEditorSession({
         const completion = await engine.dispatch('explicit');
         if (completion.kind !== 'saved') {
           // The editor surface never adopted the revision, so nothing may keep it.
-          patchLive(previous);
+          patchLive(
+            bodyDuringRestore === null ? previous : { ...previous, lexical: bodyDuringRestore },
+          );
           slug.titleReplaced(previous.title);
           return false;
         }
@@ -1144,6 +1151,7 @@ export function createEditorSession({
         return true;
       } finally {
         restoringRevision = false;
+        bodyDuringRestore = null;
       }
     },
 
