@@ -9,7 +9,7 @@ const {
   reportUndeclaredKey,
 }: typeof import('../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/report-undeclared-key') = require('../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/report-undeclared-key');
 
-const reader = { api: 'admin', kind: 'user', scopes: 'unlimited' } as const;
+const reader = { api: 'admin', scopes: 'unlimited' } as const;
 
 describe('Unit: endpoints/utils/serializers/output/utils/report-undeclared-key', function () {
   afterEach(async function () {

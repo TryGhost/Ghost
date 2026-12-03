@@ -9,7 +9,7 @@ import { postTierSchema } from './tiers';
 import { userSchema } from './users';
 
 /** The record with the stats and resources a post holds, each as the reader may receive it. */
-function withRelations(reader: Reader, api: Reader['api'], record: z.ZodObject) {
+function withRelations(reader: Reader, api: Reader['api'], { record, emailSegment }: OwnRecord) {
   const stats = api === 'content' ? contentPosts.stats : adminPosts.stats;
   const records = {
     author: userSchema(reader),
@@ -17,7 +17,8 @@ function withRelations(reader: Reader, api: Reader['api'], record: z.ZodObject) 
     tier: postTierSchema(reader),
     newsletter: newsletterSchema(reader),
     email: emailSchema(reader),
-    // Report-only for staff like the post, while the user record under it stays enforced
+    // Report-only like the post for a reader with unlimited scopes, while the user under it stays
+    // enforced
     revision: enforcedForScoped(reader, adminPosts.revisionRecord),
   };
   const relations: Record<string, z.ZodType> =
@@ -31,49 +32,53 @@ function withRelations(reader: Reader, api: Reader['api'], record: z.ZodObject) 
     ...(holds(reader, 'product:browse') && { tiers }),
     ...(newsletter && holds(reader, 'newsletter:browse') && { newsletter }),
     ...(email && readsStats && { email }),
+    ...(emailSegment && holds(reader, 'email:read') && { email_segment: emailSegment }),
     ...(readsStats && enforcedForScoped(reader, stats).shape),
   });
 }
 
-/** A post's own record for each reader. An app never receives who the post's email went to. */
+interface OwnRecord {
+  record: z.ZodObject;
+  emailSegment?: z.ZodType;
+}
+
+/**
+ * A post's own record, apart from its `email_segment`. The segment is the filter of members the
+ * post's email went to, so `withRelations` adds it back as a scope condition.
+ */
+function ownRecord(record: z.ZodObject): OwnRecord {
+  const { email_segment: emailSegment } = record.shape;
+
+  return emailSegment ? { record: record.omit({ email_segment: true }), emailSegment } : { record };
+}
+
 const records = {
-  posts: {
-    content: contentPosts.record,
-    admin: adminPosts.record,
-    app: adminPosts.record.omit({ email_segment: true }),
-  },
-  pages: { content: contentPages.record, admin: adminPages.record, app: adminPages.record },
+  posts: { content: ownRecord(contentPosts.record), admin: ownRecord(adminPosts.record) },
+  pages: { content: ownRecord(contentPages.record), admin: ownRecord(adminPages.record) },
   previews: {
-    content: contentPosts.previewRecord,
-    admin: adminPosts.previewRecord,
-    app: adminPosts.previewRecord.omit({ email_segment: true }),
-  },
-  emailPosts: {
-    content: adminPosts.emailPostRecord,
-    admin: adminPosts.emailPostRecord,
-    app: adminPosts.emailPostRecord.omit({ email_segment: true }),
+    content: ownRecord(contentPosts.previewRecord),
+    admin: ownRecord(adminPosts.previewRecord),
   },
 };
 
-const recordOf = (reader: Reader, resource: keyof typeof records) =>
-  records[resource][reader.kind === 'app' ? 'app' : reader.api];
+const emailPostRecord = ownRecord(adminPosts.emailPostRecord);
 
 /** A post as the reader may receive it. */
 export function postSchema(reader: Reader) {
-  return withRelations(reader, reader.api, recordOf(reader, 'posts'));
+  return withRelations(reader, reader.api, records.posts[reader.api]);
 }
 
 /** A page as the reader may receive it. */
 export function pageSchema(reader: Reader) {
-  return withRelations(reader, reader.api, recordOf(reader, 'pages'));
+  return withRelations(reader, reader.api, records.pages[reader.api]);
 }
 
 /** A post or page previewed on the site. */
 export function previewSchema(reader: Reader) {
-  return withRelations(reader, reader.api, recordOf(reader, 'previews'));
+  return withRelations(reader, reader.api, records.previews[reader.api]);
 }
 
 /** A post sent as an email, as its web version shows it. It takes the Admin API's shape. */
 export function emailPostSchema(reader: Reader) {
-  return withRelations(reader, 'admin', recordOf(reader, 'emailPosts'));
+  return withRelations(reader, 'admin', emailPostRecord);
 }

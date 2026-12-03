@@ -1,22 +1,35 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
+import { readerOf } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
 import { responseSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
 import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
 
-const content = { api: 'content', kind: 'integration', scopes: 'unlimited' } as const;
-const admin = { api: 'admin', kind: 'user', scopes: 'unlimited' } as const;
-// A reader with a scope list that isn't an app, such as an integration given scopes
-const scopedIntegration: Reader = {
-  api: 'admin',
-  kind: 'integration',
-  scopes: new Set(['tag:browse', 'product:browse']),
-};
-const app: Reader = { api: 'admin', kind: 'app', scopes: new Set(['user:browse']) };
-const readsPrivate: Reader = {
-  ...scopedIntegration,
-  scopes: new Set(['user:browse', 'user:read_private']),
-};
+const content = { api: 'content', scopes: 'unlimited' } as const;
+const admin = { api: 'admin', scopes: 'unlimited' } as const;
+const app = readerOf('admin', {
+  kind: 'app',
+  method: 'oauth_client_credentials',
+  app: { id: 'installation' },
+  actingFor: null,
+  scopes: ['user:browse'],
+});
+
+/** A staff user holding scopes, as staff will once they sign in through OAuth: not an app. */
+const scopedStaff = (scopes: string[]) =>
+  readerOf('admin', {
+    kind: 'user',
+    method: 'bearer_token',
+    user: {
+      id: 'staff-1',
+      email: 'staff@example.com',
+      name: 'Staff',
+      status: 'active',
+      roles: [{ id: 'role-1', name: 'Administrator' }],
+    },
+    scopes,
+  });
+const scopedReader = scopedStaff(['tag:browse', 'product:browse']);
+const readsPrivate = scopedStaff(['user:browse', 'user:read_private']);
 
 const user = () => ({
   id: 'user-1',
@@ -35,7 +48,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         [content, ['id', 'name']],
         [admin, ['id', 'name', 'email']],
         [app, ['id', 'name']],
-        [scopedIntegration, ['id', 'name']],
+        [scopedReader, ['id', 'name']],
         [readsPrivate, ['id', 'name', 'email']],
       ] as const) {
         const response = stripToSchema(
@@ -76,7 +89,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     const reported: string[] = [];
 
     const forAdmin = stripToSchema(tags(), responseSchema(admin), (path) => reported.push(path));
-    const forScoped = stripToSchema(tags(), responseSchema(scopedIntegration), (path) =>
+    const forScoped = stripToSchema(tags(), responseSchema(scopedReader), (path) =>
       assert.fail(path),
     );
 
@@ -92,8 +105,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     const fail = (path: string) => assert.fail(path);
 
     const [forAdmin] = stripToSchema(posts(), responseSchema(admin), fail).posts[0].tiers;
-    const [forScoped] = stripToSchema(posts(), responseSchema(scopedIntegration), fail).posts[0]
-      .tiers;
+    const [forScoped] = stripToSchema(posts(), responseSchema(scopedReader), fail).posts[0].tiers;
 
     assert.deepEqual(forAdmin, { id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' });
     assert.deepEqual(forScoped, { id: 'tier-1' });
@@ -124,7 +136,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
   });
 
   it('returns a reader with a scope list only the root keys it declares', function () {
-    for (const reader of [app, scopedIntegration]) {
+    for (const reader of [app, scopedReader]) {
       const stripped = stripToSchema(
         { tags: [], api_keys: [{ secret: 'x' }], meta: { pagination: { page: 1 } } },
         responseSchema(reader),
@@ -157,5 +169,28 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     })(responseSchema(app), '');
 
     assert.deepEqual(keptWhole, []);
+  });
+
+  it("gives a reader with a scope list an email's recipients and content only with email:read", function () {
+    const delivery = { status: 'submitted', email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
+    const email = () => ({ ...delivery, id: 'email-1', recipient_filter: 'all', subject: 'Hi' });
+    const response = () => ({
+      emails: [email()],
+      posts: [{ email_segment: 'all', email: email() }],
+    });
+    const fail = (path: string) => assert.fail(path);
+
+    for (const [scopes, received] of [
+      [['post:read_stats'], { email: delivery, post: { email: delivery } }],
+      [
+        ['post:read_stats', 'email:read'],
+        { email: email(), post: { email_segment: 'all', email: email() } },
+      ],
+    ] as const) {
+      const stripped = stripToSchema(response(), responseSchema(scopedStaff([...scopes])), fail);
+
+      assert.deepEqual(stripped.emails[0], received.email, scopes.join());
+      assert.deepEqual(stripped.posts[0], received.post, scopes.join());
+    }
   });
 });

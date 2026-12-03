@@ -80,10 +80,14 @@ users.responsesFor({ include: ['roles'] }).read.parse(body);
 ## Readers
 
 A reader is who a response is for: the API whose shape the response takes,
-the principal's `kind` (`user`, `integration`, `app`, `internal` or
-`anonymous`), and the scopes the policy core gives that principal. A call
-from Ghost's own code carries no principal, so the output stage gives it an
-`internal` one, or an `anonymous` one when the call isn't marked internal.
+and the scopes the policy core gives the caller's principal. A reader has
+either a scope list, as an app has, or unlimited scopes, as staff sessions,
+staff tokens, integration keys and the Content API have today. What a reader
+receives follows from its scopes, never from the kind of caller, so a staff
+user or another OAuth client holding scopes reads what those scopes cover. A
+call from Ghost's own code carries no principal, so the output stage gives it
+an `internal` one, or an `anonymous` one when the call isn't marked internal;
+both have unlimited scopes.
 
 A schema function adds fields or relations for a reader with ordinary code.
 
@@ -107,24 +111,28 @@ a contract record:
 ...(holds(reader, 'tag:browse') && { tags, primary_tag: primaryTag }),
 ```
 
-Each condition asks `holds(reader, scope)`, never the reader's kind, since
-staff will hold scopes too. Staff and the Content API hold every scope today,
-so their responses are as before. The conditions so far:
+Each condition asks `holds(reader, scope)`, never the kind of caller. A
+reader with unlimited scopes holds every scope, so the conditions restrict only
+readers with a scope list, and the responses of staff, integrations and the
+Content API are as before. The conditions so far:
 
+- A staff user's private details need `user:read_private`, wherever a user
+  sits, as [Readers](#readers) explains.
 - A post's tags need `tag:browse`, its tiers `product:browse` and its
   newsletter `newsletter:browse`.
 - Member-derived stats need `post:read_stats`: a post's email record, its
   `count` and `sentiment`, and a newsletter's `count.members` and
   `count.active_members`, wherever a newsletter appears.
+- Who an email went to and what it said need `email:read`. Without it a reader
+  receives an email as `emails.emailDelivery`, its status, counts and
+  timestamps, and a post without its `email_segment`, the filter of members
+  its email went to. A post's `email_subject` needs no more than the post, as
+  its author wrote it.
 
-What no scope opens is chosen by the reader's kind:
-
-- An app reads an email as `emails.emailDelivery`: its status, counts and
-  timestamps, never who it went to or what it said, so never the email's
-  `subject`.
-- An app reads a post's `email_subject`, which the post's author wrote and an
-  app can write, but never its `email_segment`, which says who the email went
-  to.
+No scope opens a tier's Stripe price IDs under a post, so a reader with a
+scope list never receives them; readers with unlimited scopes keep them.
+Neither `user:read_private` nor `email:read` is in the app scope registry, so
+no app can hold them.
 
 ## How a response is stripped
 

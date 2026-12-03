@@ -6,11 +6,24 @@ const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 // Email records are strict objects, so parsing a response fails on any email field missing from
 // the record
 describe('Email fields in Admin API responses', function () {
-  let agent: { get(path: string): any; loginAsOwner(): Promise<void> };
+  let agent: {
+    get(path: string): any;
+    loginAsOwner(): Promise<void>;
+    useStaffTokenForOwner(): Promise<void>;
+    useZapierAdminAPIKey(): Promise<void>;
+  };
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
-    await fixtureManager.init('posts', 'newsletters', 'members', 'members:emails:failed');
+    await fixtureManager.init(
+      'posts',
+      'newsletters',
+      'members',
+      'members:emails:failed',
+      'users',
+      'integrations',
+      'api_keys',
+    );
     await agent.loginAsOwner();
   });
 
@@ -39,4 +52,22 @@ describe('Email fields in Admin API responses', function () {
       emails.record.parse(post.email);
     }
   });
+
+  // Both have unlimited scopes, so they hold email:read
+  for (const [caller, use] of [
+    ['a staff token', () => agent.useStaffTokenForOwner()],
+    ['an integration key', () => agent.useZapierAdminAPIKey()],
+  ] as const) {
+    it(`returns ${caller} a sent post's whole email and its email_segment`, async function () {
+      await use();
+      const { body } = await agent.get('posts/?include=email&limit=all').expectStatus(200);
+      const sent = body.posts.filter((post: { email: unknown }) => post.email);
+
+      assert(sent.length > 0);
+      for (const post of sent) {
+        emails.record.parse(post.email);
+        assert.equal(typeof post.email_segment, 'string');
+      }
+    });
+  }
 });

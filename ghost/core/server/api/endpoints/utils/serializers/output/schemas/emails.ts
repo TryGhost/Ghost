@@ -1,10 +1,12 @@
 import { emails } from './api-contracts/admin';
-import { enforcedForScoped, type Reader } from './reader';
+import { enforcedForScoped, holds, type Reader } from './reader';
 
 /**
- * An email as the reader may receive it. Only the Admin API returns emails. An app receives how
- * sending went, never who the email went to or what it said.
+ * An email as the reader may receive it. Only the Admin API returns emails. Who an email went to
+ * and what it said need `email:read`, so any other reader receives how sending went.
  */
 export function emailSchema(reader: Reader) {
-  return enforcedForScoped(reader, reader.kind === 'app' ? emails.emailDelivery : emails.record);
+  const record = holds(reader, 'email:read') ? emails.record : emails.emailDelivery;
+
+  return enforcedForScoped(reader, record);
 }
