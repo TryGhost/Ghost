@@ -482,8 +482,6 @@ type KnexQuery = {
   sql?: string;
 };
 
-// These tests are partly coupled to the *fake* repository. We should be able to
-// modify it once we have the real repository.
 describe('automations repository', function () {
   let knex: Knex;
   let repo: AutomationsRepository;
