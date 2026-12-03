@@ -115,9 +115,7 @@ async function loadRuntime() {
   });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
     ...createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: 1 }),
-    markStepTerminal: automationsApi2.markStepTerminal,
-    recordEmailSent: automationsApi2.recordEmailSent,
-    retryStep: automationsApi2.retryStep,
+    ...automationsApi2,
   };
 
   return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };
