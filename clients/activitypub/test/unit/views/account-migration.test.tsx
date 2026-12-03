@@ -60,10 +60,19 @@ const pendingMisskeyMove: MigrationStatus = {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   mocks.outboundMoveEnabled = true;
   mocks.account = loadedQuery({ handle: '@index@ghost.example' });
   mocks.migration = loadedQuery(noMove);
