@@ -1,0 +1,26 @@
+import { z } from 'zod';
+
+/** What the Admin API and the Members API show anyone about the site. */
+export const record = z.strictObject({
+  title: z.string(),
+  description: z.string().nullable(),
+  logo: z.string().nullable(),
+  icon: z.string().nullable(),
+  cover_image: z.string().nullable(),
+  accent_color: z.string().nullable(),
+  locale: z.string(),
+  timezone: z.string(),
+  url: z.string(),
+  version: z.string(),
+  allow_external_signup: z.boolean(),
+  sentry_dsn: z.string().optional(),
+  sentry_env: z.string().optional(),
+  site_uuid: z.string(),
+});
+
+export const responses = {
+  read: z.strictObject({ site: record }),
+};
+
+export type SiteRecord = z.output<typeof record>;
+export type SiteResponse = z.output<typeof responses.read>;

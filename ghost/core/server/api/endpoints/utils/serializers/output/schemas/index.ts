@@ -4,6 +4,8 @@ import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
 import { isScoped, type Reader } from './reader';
+import { siteSchema } from './site';
+import { slugSchema } from './slugs';
 import { tagSchema } from './tags';
 import { tierSchema } from './tiers';
 import { userSchema } from './users';
@@ -30,8 +32,8 @@ export function responseSchema(reader: Reader) {
     tiers: z.array(tierSchema(reader)).optional(),
     newsletters: z.array(newsletterSchema(reader)).optional(),
     emails: z.array(emailSchema(reader)).optional(),
-    slugs: unrecorded,
-    site: unrecorded,
+    slugs: z.array(slugSchema(reader)).optional(),
+    site: siteSchema(reader).optional(),
     stats: unrecorded,
     // Each staff endpoint adds its own keys to meta, so only a scoped reader's meta has a record
     meta: isScoped(reader) ? meta.optional() : unrecorded,
