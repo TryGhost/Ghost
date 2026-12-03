@@ -3,7 +3,12 @@ import { dequal } from 'dequal';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { APIError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import { presenceTabId, usePresenceApi } from '@tryghost/admin-x-framework/api/presence';
-import { startActivityPoller, type ActivityPoller } from './activity-poller';
+import {
+  ACTIVE_INTERVAL_MS,
+  MAX_BACKOFF_MS,
+  startActivityPoller,
+  type ActivityPoller,
+} from './activity-poller';
 import { openLeaseChannel } from './lease-channel';
 import { mergeActive, type LivePresence } from './merge-active';
 import {
@@ -17,6 +22,8 @@ const EMPTY: ActivePresence[] = [];
 
 /** What this tab's polls last saw, kept across screens. */
 let recent: LivePresence[] = [];
+/** Until when the server refuses this user's polls; a screen's new poller waits for it too. */
+let refusedUntil = 0;
 
 /** Whether a recent poll from any screen in this tab saw someone else on `resource`. */
 export function seenOthersOn(resource: PresenceResource): boolean {
@@ -68,6 +75,14 @@ export interface PresenceOptions {
   /** The tab cannot edit for now, so it only watches, and gives the lease up if it holds it. */
   releaseLease?: boolean;
   observer?: LeaseObserver;
+}
+
+/** The wait a 429 asks for; Retry-After is in seconds, and may be missing when the header is not exposed. */
+function retryAfterMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(Math.max(seconds * 1000, 1000), MAX_BACKOFF_MS)
+    : ACTIVE_INTERVAL_MS;
 }
 
 /** The Labs flag; an older backend without the endpoint answers 404 and polling stops. */
@@ -228,6 +243,11 @@ export function usePresence(
       }
       poller = startActivityPoller({
         keepAliveWhileHidden: leaseKey !== null,
+        onHeld() {
+          if (leaseKey && leaseSupported) {
+            armFailOpen();
+          }
+        },
         onPause(reason) {
           clear();
           if (current && reason !== 'unsupported') {
@@ -254,6 +274,18 @@ export function usePresence(
           if (window.length === 0) {
             return undefined;
           }
+          const waitLeft = refusedUntil - Date.now();
+          // Longer than any wait asked for, the clock was set back.
+          if (waitLeft > MAX_BACKOFF_MS) {
+            refusedUntil = 0;
+          } else if (waitLeft > 0) {
+            if (leaseKey && leaseSupported && isCurrent()) {
+              // Refused in advance, so a fail-open that follows reads as a rate limit, not a hang.
+              observerRef.current?.polled(429);
+              armFailOpen();
+            }
+            return { retryAfterMs: waitLeft };
+          }
           const asking = takeRef.current
             ? 'take'
             : !releaseRef.current && (holdingRef.current || wantsRef.current)
@@ -279,6 +311,7 @@ export function usePresence(
               }
               raw = await api.poll(window, current);
             }
+            refusedUntil = 0;
             const response = parsePresenceResponse(raw);
             if (mode && leaseSupported && alive) {
               observerRef.current?.polled(200);
@@ -348,6 +381,16 @@ export function usePresence(
               [403, 404].includes(error.response?.status ?? 0)
             ) {
               return false;
+            }
+            // Too many polls from this user's tabs. What the last answer showed stays until it expires.
+            const refused = error instanceof APIError ? error.response : undefined;
+            if (refused?.status === 429) {
+              if (leaseKey && leaseSupported && isCurrent()) {
+                armFailOpen();
+              }
+              const wait = retryAfterMs(refused);
+              refusedUntil = Date.now() + wait;
+              return { retryAfterMs: wait };
             }
             if (isCurrent()) {
               clear();

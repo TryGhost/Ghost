@@ -165,6 +165,51 @@ describe('usePresence', () => {
     hook.unmount();
   });
 
+  it('waits as long as a 429 asks, keeping what it last saw', async () => {
+    const tooMany = (headers: Record<string, string>) =>
+      new APIError(new Response(null, { status: 429, headers }));
+    mocks.poll.mockResolvedValueOnce({ presence: [{ active: [other], serverTime: 0 }] });
+    mocks.poll.mockRejectedValueOnce(tooMany({ 'Retry-After': '25' }));
+    mocks.poll.mockRejectedValueOnce(tooMany({}));
+    const hook = renderHook(() => usePresence([resource], resource));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.active).toEqual([other]);
+    // Leaving and coming back to the tab asks nothing while the server's wait runs.
+    await act(async () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(24_999);
+    });
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    // Returning to the tab started the streak afresh, so a missing Retry-After waits ten seconds.
+    await act(() => vi.advanceTimersByTimeAsync(9_999));
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(4);
+    hook.unmount();
+  });
+
+  it('keeps a screen opened during the wait from asking until it has passed', async () => {
+    mocks.poll.mockRejectedValueOnce(
+      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '3' } })),
+    );
+    const list = renderHook(() => usePresence([resource]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    list.unmount();
+    const editor = renderHook(() => usePresence([resource], resource));
+    await act(() => vi.advanceTimersByTimeAsync(2_999));
+    expect(mocks.poll).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    expect(editor.result.current.active).toEqual([other]);
+    editor.unmount();
+  });
+
   it('keeps entries for rows outside the current poll until a poll covers them again', async () => {
     mocks.poll.mockImplementation(() =>
       Promise.resolve({ presence: [{ active: [], serverTime: Date.now() }] }),
@@ -725,6 +770,58 @@ describe('usePresence lease', () => {
     hook.unmount();
   });
 
+  it('opens for editing when every first answer is refused for its rate', async () => {
+    mocks.poll.mockRejectedValue(
+      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+    );
+    const hook = withLease();
+    await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS - 1));
+    expect(hook.result.current.lease).toBe('pending');
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(hook.result.current.lease).toBeNull();
+    // The wait is kept for the whole tab; an answered poll ends it for the tests after this one.
+    mocks.poll.mockResolvedValue(answer(holder));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(hook.result.current.lease).toEqual(holder);
+    hook.unmount();
+  });
+
+  it('drops an answer that only 429s have followed for a minute', async () => {
+    mocks.poll.mockResolvedValueOnce(answer(holder));
+    mocks.poll.mockRejectedValue(
+      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+    );
+    const hook = withLease();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(hook.result.current.lease).toEqual(holder);
+    await act(() => vi.advanceTimersByTimeAsync(LEASE_STALE_MS));
+    expect(hook.result.current.lease).toBeNull();
+    // Idle by now, so the next poll is on the 30 s cadence.
+    mocks.poll.mockResolvedValue(answer(holder));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(hook.result.current.lease).toEqual(holder);
+    hook.unmount();
+  });
+
+  it('takes over once a wait without Retry-After has passed', async () => {
+    mocks.poll.mockResolvedValueOnce(answer(holder));
+    mocks.poll.mockRejectedValueOnce(new APIError(new Response(null, { status: 429 })));
+    const hook = withLease();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    mocks.poll.mockResolvedValue(answer(mine, 20_000));
+    await act(async () => {
+      hook.result.current.takeOver();
+      await vi.advanceTimersByTimeAsync(9_999);
+    });
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'take');
+    expect(hook.result.current.lease).toEqual({ ...mine, takenAt: 20_000 });
+    hook.unmount();
+  });
+
   it('keeps the last answer through a short failure and drops it after a long one', async () => {
     mocks.poll.mockResolvedValueOnce(answer(holder));
     mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 503 })));
@@ -806,6 +903,24 @@ describe('usePresence lease', () => {
       await act(() => vi.advanceTimersByTimeAsync(LEASE_STALE_MS));
       expect(observer.polled).not.toHaveBeenCalled();
       expect(observer.failedOpen).not.toHaveBeenCalled();
+    });
+
+    it('hears of a first poll held back by a refusal, before the lease fails open', async () => {
+      mocks.poll.mockRejectedValueOnce(
+        new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+      );
+      const list = renderHook(() => usePresence([resource]));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      list.unmount();
+      mocks.poll.mockResolvedValue(answer(mine));
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS));
+      expect(observer.polled).toHaveBeenCalledExactlyOnceWith(429);
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('first_answer');
+      // The wait ends with an answered poll, which also clears it for the tests after this one.
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
     });
 
     it('hears each poll’s status, with 0 when nothing answered', async () => {
