@@ -1,4 +1,8 @@
-const TestAgent = require('./test-agent');
+import type { TestAgent as TestAgentType } from './test-agent';
+
+const TestAgent: typeof TestAgentType = require('./test-agent');
+
+type TestAgentArgs = ConstructorParameters<typeof TestAgentType>;
 
 /**
  * NOTE: this class is not doing much at the moment. It's rather a placeholder to test
@@ -11,9 +15,10 @@ const TestAgent = require('./test-agent');
  * @param {string} options.originURL
  */
 class GhostAPITestAgent extends TestAgent {
-  constructor(app, options) {
+  constructor(app: TestAgentArgs[0], options: TestAgentArgs[1]) {
     super(app, options);
   }
 }
 
 module.exports = GhostAPITestAgent;
+export type { GhostAPITestAgent };
