@@ -9,6 +9,7 @@ import {
   hiddenLeafTables,
   includesFor,
   LISTED_ROUTES,
+  firstListedBy,
   readRequestFor,
   readsFor,
   removeAppTokens,
@@ -248,6 +249,9 @@ describe.skipIf(!isBetterAuth)(
     let agent: Agent;
     const knex = () => models.Base.knex;
     const tokenFor = appTokens(knex, () => fixtureManager.get('users', 0).id);
+    const firstListed = firstListedBy(async (listPath) =>
+      agent.get(listPath).header('Authorization', await tokenFor([...APP_PERMISSION_KEYS])),
+    );
 
     beforeAll(async function () {
       agent = (await agentProvider.getAdminAPIAgent()) as Agent;
@@ -295,7 +299,7 @@ describe.skipIf(!isBetterAuth)(
       if (QUERY_KEYS.has(route)) {
         return;
       }
-      const read = await readRequestFor(knex(), route);
+      const read = await readRequestFor(knex(), route, firstListed);
       const token = await tokenFor([...APP_PERMISSION_KEYS]);
       const send = async (query: string) => {
         let response: any;
@@ -328,7 +332,7 @@ describe.skipIf(!isBetterAuth)(
 
     /** The HTTP request for a generated request, built from the data as it is before any change. */
     async function build(request: Request) {
-      const read = await readRequestFor(knex(), request.route);
+      const read = await readRequestFor(knex(), request.route, firstListed);
       assert(read, `${request.route} is not a read`);
       const query = new URLSearchParams();
       if (request.include.length) {
@@ -493,6 +497,14 @@ describe.skipIf(!isBetterAuth)(
         direction: 'desc' as const,
       };
       await property({ ...posts, order }, [{ kind: 'delete rows', table: 'members_feedback' }]);
+    });
+
+    // Fails today: a post names its tags to an app without a tag scope, but its primary tag is
+    // null when the first tag is internal, which tells the app each tag's visibility
+    it('names a post’s primary tag whatever the tag’s visibility', async function () {
+      await property({ ...posts, limit: 'all' }, [
+        { kind: 'set', table: 'tags', column: 'visibility', to: 'value', value: 'internal' },
+      ]);
     });
 
     // Fails today: the users list is sorted by when each staff user was last seen, which is

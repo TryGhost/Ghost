@@ -6,6 +6,7 @@ import {
   includesFor,
   LISTED_ROUTES,
   primaryKey,
+  firstListedBy,
   readRequestFor,
   readsFor,
   removeAppTokens,
@@ -43,6 +44,9 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
   let agent: Agent;
   const knex = () => models.Base.knex;
   const tokenFor = appTokens(knex, () => fixtureManager.get('users', 0).id);
+  const firstListed = firstListedBy(async (listPath) =>
+    agent.get(listPath).header('Authorization', await tokenFor([...APP_PERMISSION_KEYS])),
+  );
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
@@ -127,7 +131,8 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       for (const scopes of [needed, [...new Set([...needed, ...APP_PERMISSION_KEYS])]]) {
         const { canRead } = readsFor(scopes);
         for (const include of [[], includesFor(route)]) {
-          const request = (await readRequestFor(knex(), route)) ?? (await writeRequestFor(route));
+          const request =
+            (await readRequestFor(knex(), route, firstListed)) ?? (await writeRequestFor(route));
           const path = include.length ? `${request.path}?include=${include}` : request.path;
           let call = agent[request.method](path).header('Authorization', await tokenFor(scopes));
           if (request.body) {
@@ -151,7 +156,7 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       }
     }
     // Markers reach responses where scopes open their columns, so their absence elsewhere counts
-    for (const column of ['tags.name', 'newsletters.sender_email', 'products.description']) {
+    for (const column of ['tags.description', 'newsletters.sender_email', 'products.description']) {
       assert(seen.has(column), `No response held ${column}`);
     }
     const report = [...leaks].map(
