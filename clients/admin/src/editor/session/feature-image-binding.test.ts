@@ -407,7 +407,7 @@ describe('useFeatureImageBinding through the session', () => {
     });
   });
 
-  it('drops uploads and field edits from the surface a reload replaced', () => {
+  it('drops uploads and field edits from the surface a reload replaced, and records the new one’s', () => {
     const loaded = sessionRecord({ feature_image: IMAGE, feature_image_caption: 'My caption' });
     const theirs = sessionRecord({
       feature_image: 'https://example.com/theirs.png',
@@ -457,6 +457,19 @@ describe('useFeatureImageBinding through the session', () => {
     expect(result.current.featureImageCaptionKey).toBe(captionKey);
 
     act(() => result.current.onFeatureImageChange('https://example.com/mine.png'));
-    expect(session.getFields().feature_image).toBe('https://example.com/mine.png');
+    act(() => result.current.onFeatureImageAltChange('My alt'));
+    act(() => result.current.onFeatureImageCaptionChange('<p>My new caption</p>'));
+    expect(session.getFields()).toMatchObject({
+      feature_image: 'https://example.com/mine.png',
+      feature_image_alt: 'My alt',
+      feature_image_caption: 'My new caption',
+    });
+
+    act(() => result.current.onFeatureImageClear());
+    expect(session.getFields()).toMatchObject({
+      feature_image: null,
+      feature_image_alt: null,
+      feature_image_caption: null,
+    });
   });
 });

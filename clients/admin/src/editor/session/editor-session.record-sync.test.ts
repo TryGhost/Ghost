@@ -848,7 +848,7 @@ describe('createEditorSession document epoch', () => {
     expect(session.getSaveSnapshot().isDirty).toBe(false);
   });
 
-  it('keeps the body the surface reports while a restore that then fails is saving, once', async () => {
+  it('keeps the body the surface reports while a restore that then fails is saving, and forgets it by the next restore', async () => {
     let reported: boolean | undefined;
     let uploading = true;
     const upload = body('Hello, and an upload');

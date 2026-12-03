@@ -108,7 +108,7 @@ export interface EditorSessionHandle {
   /** Puts a revision's content back into the editor and saves it; true once persisted. */
   restoreRevision: (restored: RestoredRevision) => Promise<boolean>;
   patchFeatureImage: EditorSession['patchFeatureImage'];
-  /** Which copy of the document the editor surface is seeded with; see the session's. */
+  /** The current document's epoch, read as `contentKey` moves; see the session's. */
   documentEpoch: EditorSession['documentEpoch'];
   /** The feature image's alt text and caption the session holds, another writer's once adopted. */
   featureImageAlt: string | null;

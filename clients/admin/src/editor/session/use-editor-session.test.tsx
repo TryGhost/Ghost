@@ -636,6 +636,17 @@ describe('useEditorSession superseded editor surface', () => {
     expect(handle.current.isDirty()).toBe(false);
   });
 
+  it('records the incoming hidden instance’s failure after a reload', async () => {
+    const { handle, incoming } = await reloadedScreen(theirs);
+    const normalized = body('Their body, as Koenig loads it');
+
+    act(() => incoming.onSecondaryChange(normalized));
+    act(() => incoming.onSecondaryError());
+    act(() => incoming.onLexicalChange(normalized));
+
+    expect(handle.current.isDirty()).toBe(true);
+  });
+
   it('drops a body change the outgoing surface sends after a revert', () => {
     const loaded = record();
     const { surfaces, handle } = keyedScreen(loaded);
@@ -684,6 +695,7 @@ describe('useEditorSession superseded editor surface', () => {
     const mine = body('Their body, and mine');
     act(() => result.current.bind.onLexicalChange(mine));
     act(() => result.current.bind.onTitleChange('Their title, and mine'));
+    act(() => result.current.bind.onExcerptChange('Their excerpt, and mine'));
 
     expect(result.current.getLiveLexical()).toBe(JSON.stringify(mine));
     expect(result.current.bind.title).toBe('Their title, and mine');
@@ -693,6 +705,7 @@ describe('useEditorSession superseded editor surface', () => {
       post: {
         lexical: JSON.stringify(mine),
         title: 'Their title, and mine',
+        custom_excerpt: 'Their excerpt, and mine',
         updated_at: theirs.updated_at,
       },
     });

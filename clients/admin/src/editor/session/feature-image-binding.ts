@@ -13,7 +13,7 @@ export interface FeatureImagePort {
   /** The alt text and caption the session holds, which a read or a save may move. */
   featureImageAlt: string | null;
   featureImageCaption: string | null;
-  /** Which copy of the document the editor surface is seeded with. */
+  /** The current document's epoch, read as `contentKey` moves. */
   documentEpoch: () => number;
   /** False when the surface's epoch is superseded, so the patch was dropped. */
   patchFeatureImage: (patch: FeatureImagePatch, epoch?: number) => boolean;

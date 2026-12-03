@@ -173,8 +173,8 @@ export interface EditorSession {
   /** Dirty for a reason other than the failed save itself: work a reload would discard. */
   hasUnsavedContent: () => boolean;
   /**
-   * Moves with each replacement of the document. Entry points given another epoch, or any
-   * while a restore saves, drop the change and return false.
+   * Moves with each replacement of the document. Entry points given an epoch drop the change
+   * and return false when it is not the current one, or while a restore saves.
    */
   documentEpoch: () => number;
   patchTitle: (title: string, epoch?: number) => boolean;

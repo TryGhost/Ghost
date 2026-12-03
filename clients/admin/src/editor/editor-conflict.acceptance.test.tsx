@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
@@ -288,6 +288,7 @@ describe('Post editor update collision', () => {
       typeInto(outgoingTitle, 'Hello from React, retitled late');
     });
     observer.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
@@ -300,7 +301,6 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
     await expect.poll(featureImageSrc).toBe(THEIR_IMAGE);
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
-    observer.disconnect();
     expect(typedBetween).toBe(true);
 
     await appendToBody(' plus mine');
