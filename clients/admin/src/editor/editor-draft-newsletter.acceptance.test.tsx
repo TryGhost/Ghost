@@ -3,8 +3,10 @@ import { page } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
 import {
+  currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeEmailPreview,
   fakeLabels,
   fakeNewsletters,
@@ -126,14 +128,19 @@ describe('Remembered draft newsletter', () => {
     // As left by an earlier visit, so this one reads it from storage.
     writeDraftNewsletter(localStorage, POST_ID, 'monthly-roundup');
     const saveApi = fakeEmailDraft();
+    // Sending lands on the post's analytics.
+    fakeAdminStats.postReferrers(POST_ID, []);
+    fakeAdminStats.postGrowth(POST_ID);
+    fakeAdminStats.mrr();
     await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
     await openFlowNewsletters();
     await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
 
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
-    await expect.poll(() => saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
-    await expect.poll(() => readDraftNewsletter(localStorage, POST_ID)).toBeNull();
+    await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}`);
+    expect(saveApi.lastRequest?.url).toContain('newsletter=monthly-roundup');
+    expect(readDraftNewsletter(localStorage, POST_ID)).toBeNull();
   });
 
   it('opens the publish flow on the newsletter picked in the preview', async () => {
