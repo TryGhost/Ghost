@@ -1650,6 +1650,15 @@ describe('database automations repository', function () {
 
       await expect(
         repository.updateLockedRunStep(knex, step, {
+          status: 'pending',
+          started_at: null,
+          finished_at: null,
+          ready_at: retryAt,
+          updated_at: changedAt,
+        }),
+      ).resolves.toBe(false);
+      await expect(
+        repository.updateLockedRunStep(knex, step, {
           status: 'failed',
           finished_at: changedAt,
           updated_at: changedAt,
