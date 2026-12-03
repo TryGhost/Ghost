@@ -420,16 +420,12 @@ const prepareStep = async (
 const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
-  scheduleAutomationEmailAnalyticsJob,
   emailSends,
 }: Readonly<
-  Pick<
-    PollOptions,
-    'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
-  > & {
+  Pick<PollOptions, 'automationsApi' | 'memberWelcomeEmailService'> & {
     emailSends: readonly EmailSend[];
   }
->): Promise<(StepOutcome | null)[]> => {
+>): Promise<{ outcomes: (StepOutcome | null)[]; sentWithMailgun: boolean }> => {
   const retry = (step: SendEmailStep, err: unknown) =>
     runStep(step, async (): Promise<StepOutcome> => ({
       nextReadyAt: await handleStepExecutionFailure({ automationsApi, err, step }),
@@ -443,7 +439,8 @@ const sendEmails = async ({
     };
   } catch (err) {
     // Nothing can be sent, so every step retries.
-    return await Promise.all(emailSends.map(({ step }) => retry(step, err)));
+    const outcomes = await Promise.all(emailSends.map(({ step }) => retry(step, err)));
+    return { outcomes, sentWithMailgun: false };
   }
   const { trackClicks, trackOpens } = settings;
 
@@ -470,10 +467,11 @@ const sendEmails = async ({
         });
       } catch (err) {
         // One call sends the whole chunk, so every step in it failed, and no step outside it did.
-        return await Promise.all(chunk.map(({ step }) => retry(step, err)));
+        const outcomes = await Promise.all(chunk.map(({ step }) => retry(step, err)));
+        return { outcomes, sentWithMailgun: false };
       }
 
-      return await Promise.all(
+      const outcomes = await Promise.all(
         chunk.map((emailSend) =>
           runStep(emailSend.step, async (): Promise<StepOutcome> => {
             const { step } = emailSend;
@@ -493,31 +491,21 @@ const sendEmails = async ({
               // Only Mailgun sends can produce open events for automation emails
               trackOpens: trackOpens && Boolean(mailgunMessageId),
             });
-            if (mailgunMessageId) {
-              try {
-                await scheduleAutomationEmailAnalyticsJob();
-              } catch (err) {
-                logging.error(
-                  {
-                    err,
-                    system: {
-                      event: 'automations.poll.analytics_scheduling_failed',
-                      member_id: emailSend.memberId,
-                      step_id: step.id,
-                    },
-                  },
-                  `[AUTOMATIONS] Failed to schedule email analytics job for step ${step.id}`,
-                );
-              }
-            }
             return { nextReadyAt: await finishStep(automationsApi, step) };
           }),
         ),
       );
+      const sentWithMailgun = [...sendResults.values()].some(({ mailgunMessageId }) =>
+        Boolean(mailgunMessageId),
+      );
+      return { outcomes, sentWithMailgun };
     }),
   );
 
-  return chunkResults.flat();
+  return {
+    outcomes: chunkResults.flatMap(({ outcomes }) => outcomes),
+    sentWithMailgun: chunkResults.some(({ sentWithMailgun }) => sentWithMailgun),
+  };
 };
 
 const dateMin = (a: Date | null, b: Date | null): Date | null => {
@@ -565,15 +553,26 @@ export const poll = async ({
   // Phase 2: send each chunk in one call, then record and finish each of its steps.
   const sent =
     emailSends.length > 0
-      ? await sendEmails({
-          automationsApi,
-          memberWelcomeEmailService,
-          scheduleAutomationEmailAnalyticsJob,
-          emailSends,
-        })
-      : [];
+      ? await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends })
+      : { outcomes: [], sentWithMailgun: false };
 
-  const nextPollAt = [...prepared, ...sent]
+  if (sent.sentWithMailgun) {
+    try {
+      await scheduleAutomationEmailAnalyticsJob();
+    } catch (err) {
+      logging.error(
+        {
+          err,
+          system: {
+            event: 'automations.poll.analytics_scheduling_failed',
+          },
+        },
+        '[AUTOMATIONS] Failed to schedule email analytics job',
+      );
+    }
+  }
+
+  const nextPollAt = [...prepared, ...sent.outcomes]
     .map((outcome) => outcome?.nextReadyAt ?? null)
     .reduce(dateMin, dateMin(nextStepReadyAt, fullBatchPollAt));
   if (nextPollAt) {
