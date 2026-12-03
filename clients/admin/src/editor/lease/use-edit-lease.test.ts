@@ -362,6 +362,25 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: false });
   });
 
+  it('withdraws the reload of a lapsed hold whose question came back after the tab opened', async () => {
+    const { hook, ports } = setup(mine);
+    let answer!: (newer: boolean) => void;
+    ports.hasNewerVersion.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+    expect(hook.result.current).toEqual({ locked: false });
+    await act(async () => {
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(ports.reload.mock.calls[0][0]?.onlyIf?.()).toBe(false);
+  });
+
   it('leaves a clean tab as it is when its hold lapsed and nobody saved', async () => {
     const { hook, ports } = setup(mine);
     hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
