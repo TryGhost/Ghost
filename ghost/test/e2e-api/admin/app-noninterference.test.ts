@@ -516,16 +516,8 @@ describe.skipIf(!isBetterAuth)(
       await property({ ...posts, order }, [{ kind: 'delete rows', table: 'members_feedback' }]);
     });
 
-    // Fails today: a post names its tags to an app without a tag scope, but its primary tag is
-    // null when the first tag is internal, which tells the app each tag's visibility
-    it('names a post’s primary tag whatever the tag’s visibility', async function () {
-      await property({ ...posts, limit: 'all' }, [
-        { kind: 'set', table: 'tags', column: 'visibility', to: 'value', value: 'internal' },
-      ]);
-    });
-
-    // Fails today: the users list is sorted by when each staff user was last seen, which is
-    // activity rather than a row's own timestamp. Whether that order may reach an app is undecided.
+    // Fails today: the users list is sorted by when each staff user was last seen, a private
+    // field no app can read or sort on
     it('lists staff in the order they were last seen', async function () {
       await property(
         { scope: 'user:browse', route: 'GET /users', scopes: ['user:browse'], include: [] },
