@@ -265,12 +265,24 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(4);
   });
 
-  it('keeps its own cadence when the wait asked for is shorter', async () => {
+  it('polls again as soon as a short wait has passed', async () => {
     const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 2_000 }).mockResolvedValue(true);
     ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
-    await vi.advanceTimersByTimeAsync(9_999);
+    await vi.advanceTimersByTimeAsync(1_999);
     expect(poll).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait out a clock set back during a wait', async () => {
+    vi.setSystemTime(2 * 60 * 60_000);
+    const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 10_000 }).mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn() });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(60 * 60_000);
+    poller.pollNow();
+    await vi.advanceTimersByTimeAsync(0);
     expect(poll).toHaveBeenCalledTimes(2);
   });
 

@@ -262,8 +262,15 @@ export function usePresence(
           if (window.length === 0) {
             return undefined;
           }
-          if (Date.now() < refusedUntil) {
-            return { retryAfterMs: refusedUntil - Date.now() };
+          const waitLeft = refusedUntil - Date.now();
+          // Longer than any wait asked for, the clock was set back.
+          if (waitLeft > MAX_BACKOFF_MS) {
+            refusedUntil = 0;
+          } else if (waitLeft > 0) {
+            if (leaseKey && leaseSupported && isCurrent()) {
+              armFailOpen();
+            }
+            return { retryAfterMs: waitLeft };
           }
           const asking = takeRef.current
             ? 'take'

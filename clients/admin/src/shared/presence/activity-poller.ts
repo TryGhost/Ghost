@@ -75,7 +75,10 @@ export function startActivityPoller({
       return;
     }
     const throttled = throttledUntil - now();
-    if (throttled > 0) {
+    // A wait longer than any asked for means the clock was set back; it must not hold polling for the jump.
+    if (throttled > MAX_BACKOFF_MS) {
+      throttledUntil = 0;
+    } else if (throttled > 0) {
       clearTimeout(nextPoll);
       nextPoll = setTimeout(() => void run(), throttled);
       return;
@@ -97,7 +100,7 @@ export function startActivityPoller({
         failures = 0;
       }
       if (typeof served === 'object') {
-        throttledUntil = now() + served.retryAfterMs;
+        throttledUntil = now() + Math.min(served.retryAfterMs, MAX_BACKOFF_MS);
       }
     } catch {
       if (isCurrent()) {
@@ -107,10 +110,13 @@ export function startActivityPoller({
       inFlight = false;
       if (active && eligible()) {
         // Poll at once when the tab became active again, or a poll was asked for, during this request.
+        // After a wait, the next poll goes once it has passed.
         const delay =
           requestGeneration !== generation || again
             ? 0
-            : Math.min(interval() * 2 ** failures, MAX_BACKOFF_MS);
+            : throttledUntil > now()
+              ? throttledUntil - now()
+              : Math.min(interval() * 2 ** failures, MAX_BACKOFF_MS);
         nextPoll = setTimeout(() => void run(), delay);
       }
     }

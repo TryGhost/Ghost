@@ -179,7 +179,7 @@ describe('usePresence', () => {
     expect(mocks.poll).toHaveBeenCalledTimes(2);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
-    // Without a Retry-After the tab waits its ordinary interval.
+    // Without a Retry-After the tab waits ten seconds.
     await act(() => vi.advanceTimersByTimeAsync(9_999));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
     await act(() => vi.advanceTimersByTimeAsync(1));
@@ -189,13 +189,13 @@ describe('usePresence', () => {
 
   it('keeps a screen opened during the wait from asking until it has passed', async () => {
     mocks.poll.mockRejectedValueOnce(
-      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '20' } })),
+      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '3' } })),
     );
     const list = renderHook(() => usePresence([resource]));
     await act(() => vi.advanceTimersByTimeAsync(0));
     list.unmount();
     const editor = renderHook(() => usePresence([resource], resource));
-    await act(() => vi.advanceTimersByTimeAsync(19_999));
+    await act(() => vi.advanceTimersByTimeAsync(2_999));
     expect(mocks.poll).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(2);
