@@ -758,8 +758,9 @@ describe('Post editor update collision, as reported to Sentry', () => {
         }),
       );
     expect(replaced()?.contexts?.reload).toEqual({
-      chars_before: expect.any(Number) as number,
-      chars_after: expect.any(Number) as number,
+      // 'Hello from React' over 'Hello from React and more'; their title over their body.
+      chars_before: 43,
+      chars_after: 50,
       dirty_ms: expect.any(Number) as number,
       read_ms: expect.any(Number) as number,
     });

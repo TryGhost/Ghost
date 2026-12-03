@@ -525,6 +525,55 @@ describe('useEditorSession reload', () => {
     });
   });
 
+  it('finds no later version in a refused copy at the version the document holds', async () => {
+    // A later copy an earlier spec cached would stand in for this read.
+    queryClient.clear();
+    stable.fetchApi.mockResolvedValueOnce({ posts: [record({ title: 'Same version' })] });
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Unsaved'));
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload({ source: 'newer_version' });
+    });
+
+    expect(outcome).toBe('failed');
+    // Not news: the reporter sends nothing for it.
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: 'refused', unsaved: true, newer: false }),
+    );
+  });
+
+  it('times the read and counts an untitled copy by its words alone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const newer = record({ title: '(Untitled)', updated_at: '2026-01-02T00:00:00.000Z' });
+      const read = deferred<{ posts: EditorRecord[] }>();
+      stable.fetchApi.mockReturnValueOnce(read.promise);
+      const { result } = setup();
+      act(() => result.current.bind.onTitleChange('Confirmed away'));
+
+      let reloading!: Promise<string>;
+      act(() => {
+        reloading = result.current.reload({ source: 'conflict_banner', discardUnsaved: true });
+      });
+      vi.advanceTimersByTime(1_234);
+      await act(async () => {
+        read.resolve({ posts: [newer] });
+        await reloading;
+      });
+
+      expect(reportReload).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          readMs: 1_234,
+          charsAfter: charsOf('', newer.lexical),
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps an edit made after a confirmed discard began reading', async () => {
     const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
     const read = deferred<{ posts: EditorRecord[] }>();

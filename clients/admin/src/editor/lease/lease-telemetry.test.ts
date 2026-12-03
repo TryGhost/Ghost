@@ -188,6 +188,8 @@ describe('LeaseTelemetry', () => {
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
       tags: {
+        // As the tab was when it lost the lease, not when its flush settled.
+        lease_state: 'mine',
         lease_event: 'lost',
         own_tab: false,
         dirty: true,
@@ -232,6 +234,7 @@ describe('LeaseTelemetry', () => {
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
       tags: {
+        lease_state: 'mine',
         lease_event: 'lost',
         own_tab: false,
         dirty: false,
@@ -241,6 +244,16 @@ describe('LeaseTelemetry', () => {
       },
       contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
     });
+  });
+
+  it('reports a loss with the counts as they were when it happened', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.failedOpen('stale');
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    const sent = onlyMessage('Editor lease taken over') as { contexts: { lease: object } };
+    expect(sent.contexts.lease).toMatchObject({ losses: 1, fail_opens: 0 });
   });
 
   it('gives a flush with no loss waiting to no later loss', () => {
@@ -684,6 +697,16 @@ describe('useLeaseTelemetry', () => {
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
       tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
     });
+    visibility.mockRestore();
+  });
+
+  it('stops listening for the page hiding once the editor closes', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const hook = renderHook(() => useLeaseTelemetry(true));
+    hook.unmount();
+    expect(removed).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+    removed.mockRestore();
     visibility.mockRestore();
   });
 

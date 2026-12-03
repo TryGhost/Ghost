@@ -1306,6 +1306,7 @@ describe('Post editor lease, as reported to Sentry', () => {
           lease_event: 'took',
           own_tab: true,
           heard: true,
+          took_result: 'mine',
           // The state the tab was in as it happened: the scope moves on after.
           lease_state: 'taking',
           counted: true,
@@ -1461,5 +1462,6 @@ describe('Post editor lease, as reported to Sentry', () => {
       }),
     );
     expect(typedIn(ingest, 'Typed on the old')).toBe(false);
+    expect(typedIn(ingest, 'Saved by Alex')).toBe(false);
   });
 });

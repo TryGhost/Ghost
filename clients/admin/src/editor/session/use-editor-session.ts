@@ -498,23 +498,24 @@ export function useEditorSession({
       fresh: EditorRecord,
       startedAt: number,
     ): Omit<ReloadReport, 'outcome'> => {
-      const fields = session.getFields();
+      const snapshot = session.getSaveSnapshot();
+      const unsaved = session.hasUnsavedContent();
+      // By version alone, while a save is out too: the copy stays unread either way.
+      const newer = isLaterToken(fresh.updated_at, snapshot.updatedAt);
+      // Lengths only where a report can follow: they read the whole document.
+      const length = (heading: string, lexical: string | null) =>
+        unsaved || newer
+          ? contentToText(heading === DEFAULT_TITLE ? '' : heading, lexical).length
+          : 0;
       return {
         source,
         postType,
-        postStatus: session.getSaveSnapshot().status,
-        unsaved: session.hasUnsavedContent(),
+        postStatus: snapshot.status,
+        unsaved,
         unsavedMs: session.unsavedFor(),
-        // By version alone, while a save is out too: the copy stays unread either way.
-        newer: isLaterToken(fresh.updated_at, session.getSaveSnapshot().updatedAt),
-        charsBefore: contentToText(
-          fields.title === DEFAULT_TITLE ? '' : fields.title,
-          session.getLiveLexical(),
-        ).length,
-        charsAfter: contentToText(
-          fresh.title === DEFAULT_TITLE ? '' : fresh.title,
-          fresh.lexical ?? null,
-        ).length,
+        newer,
+        charsBefore: length(session.getFields().title, session.getLiveLexical()),
+        charsAfter: length(fresh.title, fresh.lexical ?? null),
         readMs: Date.now() - startedAt,
       };
     },

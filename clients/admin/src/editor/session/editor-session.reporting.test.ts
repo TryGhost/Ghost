@@ -221,4 +221,39 @@ describe('createEditorSession unsaved age', () => {
 
     expect(session.unsavedFor()).toBe(1_000);
   });
+
+  it('counts a publish-time edit made while a save was out as unsaved from then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          session.editPublishedAt('2030-01-01T10:00:00.000Z');
+          vi.advanceTimersByTime(2_000);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(2_000);
+  });
+
+  it('keeps counting canvas work a settings save left for Update', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const published = record({ status: 'published', published_at: '2025-12-01T00:00:00.000Z' });
+    const { session } = reporting({ record: published, baseline: published.lexical });
+    session.patchLexical(body('Unsaved canvas work'));
+    vi.advanceTimersByTime(40 * 60_000);
+    session.patchFields({ featured: true });
+
+    session.commitSettings();
+    await vi.waitFor(() => expect(session.getState().kind).toBe('idle'));
+
+    expect(session.getSaveSnapshot().isDirty).toBe(true);
+    expect(session.unsavedFor()).toBeGreaterThanOrEqual(40 * 60_000);
+  });
 });

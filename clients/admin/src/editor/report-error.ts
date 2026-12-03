@@ -156,10 +156,10 @@ export function discardSizeBucket(chars: number): string {
   if (chars < 20) {
     return 'under-20';
   }
-  if (chars <= 200) {
+  if (chars < 200) {
     return '20-200';
   }
-  return chars <= 2000 ? '200-2000' : 'over-2000';
+  return chars < 2000 ? '200-2000' : 'over-2000';
 }
 
 /** What asked for a reload of the document from the server. */

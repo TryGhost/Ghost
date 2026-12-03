@@ -736,12 +736,23 @@ describe('reportReload', () => {
     reportReload(
       landed({ source: 'catch_up', outcome: 'withdrawn', unsaved: false, unsavedMs: null }),
     );
-    expect(vi.mocked(Sentry.captureMessage).mock.calls[0]).toEqual([
+    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
       'Editor reload left a newer version unread',
-      expect.objectContaining({
-        tags: expect.not.objectContaining({ dirty_age: expect.anything() as unknown }) as unknown,
-      }),
-    ]);
+      {
+        level: 'warning',
+        tags: {
+          counted: true,
+          reload_source: 'catch_up',
+          reload_outcome: 'withdrawn',
+          unsaved: false,
+          post_type: 'post',
+          post_status: 'published',
+        },
+        contexts: {
+          reload: { chars_before: 2_600, chars_after: 400, dirty_ms: null, read_ms: 85 },
+        },
+      },
+    );
   });
 
   it.each([
@@ -779,10 +790,10 @@ describe('loss buckets', () => {
   it.each([
     [19, 'under-20'],
     [20, '20-200'],
-    [200, '20-200'],
-    [201, '200-2000'],
-    [2_000, '200-2000'],
-    [2_001, 'over-2000'],
+    [199, '20-200'],
+    [200, '200-2000'],
+    [1_999, '200-2000'],
+    [2_000, 'over-2000'],
   ])('buckets a change of %i characters as %s', (chars, bucket) => {
     expect(discardSizeBucket(chars)).toBe(bucket);
   });

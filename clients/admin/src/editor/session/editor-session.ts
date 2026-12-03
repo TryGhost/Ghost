@@ -909,8 +909,11 @@ export function createEditorSession({
     // The tracker now holds the retained edits as well as the rebase, so its
     // compare can decide adoption after the request's window closes.
     inFlightSince = null;
-    // What is unsaved now is only what was typed while this save was out.
-    unsavedSince = editedInFlightAt;
+    // What is unsaved now is only what was typed while this save was out, unless it left the
+    // canvas for Update, as a settings save on a post that is not a draft does.
+    if ('lexical' in prepared.projection) {
+      unsavedSince = editedInFlightAt;
+    }
     adoptFields(acknowledged, isAdoptable);
     machine.saveAcknowledged({ ...answered, ...submitted }, answered);
 

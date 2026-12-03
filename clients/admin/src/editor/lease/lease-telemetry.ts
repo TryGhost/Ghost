@@ -111,7 +111,9 @@ export interface DocumentFacts {
 
 /** A loss waits for its flush to settle, so the report says whether the work was saved. */
 interface PendingLoss {
+  /** Read as the loss happened, as the scope and context would have said then. */
   tags: Record<string, string | boolean>;
+  context: Record<string, unknown>;
   flush: string | null;
 }
 
@@ -174,7 +176,7 @@ export class LeaseTelemetry implements LeaseObserver {
    * render that saw the loss, so a result with no loss waiting belongs to none.
    */
   flushed(completion: SaveCompletion): void {
-    if (this.disposed || !this.pendingLoss) {
+    if (!this.pendingLoss) {
       return;
     }
     this.pendingLoss.flush = flushResult(completion);
@@ -340,7 +342,9 @@ export class LeaseTelemetry implements LeaseObserver {
       // An earlier loss whose flush is still out is sent as it stands.
       this.reportLoss();
       this.pendingLoss = {
+        context: this.context(),
         tags: {
+          lease_state: previous.state,
           lease_event: 'lost',
           own_tab: next.state === 'own_tab',
           dirty: next.dirty,
@@ -447,10 +451,12 @@ export class LeaseTelemetry implements LeaseObserver {
       return;
     }
     this.pendingLoss = null;
-    this.message('Editor lease taken over', 'info', {
-      ...loss.tags,
-      flush_outcome: loss.flush ?? 'unsettled',
-    });
+    this.message(
+      'Editor lease taken over',
+      'info',
+      { ...loss.tags, flush_outcome: loss.flush ?? 'unsettled' },
+      { lease: loss.context },
+    );
   }
 
   private endLock(now: number): void {
