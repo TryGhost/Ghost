@@ -117,11 +117,17 @@ describe('User fields in Admin API responses', function () {
   describe('on setup', function () {
     const owner = { name: 'Owner', email: 'setup-owner@example.com', password: 'thisissupersafe' };
     let agent: Agent;
+    let setupBody: { users: Record<string, unknown>[] };
 
     beforeAll(async function () {
       mockMail();
       // A fresh agent resets the database, so the site is not set up
       agent = await agentProvider.getAdminAPIAgent();
+      ({ body: setupBody } = await agent
+        .post('authentication/setup')
+        .body({ setup: [{ ...owner, blogTitle: 'A blog' }] })
+        .expectStatus(201));
+      await agent.loginAs(owner.email, owner.password);
     });
 
     afterAll(function () {
@@ -129,17 +135,12 @@ describe('User fields in Admin API responses', function () {
     });
 
     it('returns the new owner as the users endpoint returns that user', async function () {
-      const { body } = await agent
-        .post('authentication/setup')
-        .body({ setup: [{ ...owner, blogTitle: 'A blog' }] })
-        .expectStatus(201);
-      await agent.loginAs(owner.email, owner.password);
-      const newOwner = body.users[0];
+      const newOwner = setupBody.users[0];
       const user = await fetchUser(agent, 'me');
       // Signing in sets last_seen, which changes updated_at
       const signedIn = ['last_seen', 'updated_at'];
 
-      resourceResponse('users', users.record).parse(body);
+      resourceResponse('users', users.record).parse(setupBody);
       assertHidesPrivateFields(newOwner);
       assertHidesPrivateFields(user);
       assert.equal(newOwner.last_seen, null);
