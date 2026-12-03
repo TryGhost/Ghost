@@ -91,9 +91,10 @@ return enforcedForApps(reader, record);
 `reportOnly(record)` makes every object in the record report-only: the strip
 keeps each key missing from one of them and reports its path, such as
 `tags[].count.members`. A record extended onto it afterwards, such as a
-relation, keeps its own behaviour. In tests a report throws, so any test that
-receives an undeclared field fails. Elsewhere Ghost logs a warning once per
-field per process:
+relation, keeps its own behaviour. In development and tests a report throws,
+so a developer or a test that receives an undeclared field sees it fail and
+fixes the record before the field ships. Any other environment, production
+included, keeps the field and logs a warning once per field per process:
 
 ```text
 The admin API response field tags[].a_new_column is missing from its record

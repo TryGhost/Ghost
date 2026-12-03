@@ -17,11 +17,17 @@ describe('Unit: endpoints/utils/serializers/output/utils/report-undeclared-key',
     await configUtils.restore();
   });
 
-  it('throws in tests, so a test that receives an undeclared field fails', function () {
+  it('throws in tests', function () {
     assert.throws(() => reportUndeclaredKey(reader, 'tags[].parent'), /tags\[\]\.parent/);
   });
 
-  it('logs each field once per process elsewhere', function () {
+  it('throws in development', function () {
+    configUtils.set('env', 'development');
+
+    assert.throws(() => reportUndeclaredKey(reader, 'tags[].parent'), /tags\[\]\.parent/);
+  });
+
+  it('logs each field once per process in production', function () {
     configUtils.set('env', 'production');
     const warn = sinon.stub(logging, 'warn');
 
@@ -30,5 +36,14 @@ describe('Unit: endpoints/utils/serializers/output/utils/report-undeclared-key',
     reportUndeclaredKey({ ...reader, api: 'content' }, 'tags[].a_new_column');
 
     assert.equal(warn.callCount, 2);
+  });
+
+  it('logs rather than throws in any other environment', function () {
+    configUtils.set('env', 'staging');
+    const warn = sinon.stub(logging, 'warn');
+
+    reportUndeclaredKey(reader, 'tags[].another_new_column');
+
+    assert.equal(warn.callCount, 1);
   });
 });
