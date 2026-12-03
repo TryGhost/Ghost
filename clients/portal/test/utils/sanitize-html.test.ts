@@ -178,17 +178,14 @@ describe('validateHexColor', () => {
     expect(validateHexColor('#AABBCCDD')).toBe('#AABBCCDD');
   });
 
-  test('returns empty string for null', () => {
-    // @ts-expect-error Deliberately passing the wrong type.
+  test('returns empty string for null or undefined', () => {
     expect(validateHexColor(null)).toBe('');
+    expect(validateHexColor(undefined)).toBe('');
   });
 
   test('returns empty string for non-string', () => {
-    // @ts-expect-error Deliberately passing the wrong type.
     expect(validateHexColor(123)).toBe('');
-    // @ts-expect-error Deliberately passing the wrong type.
     expect(validateHexColor({})).toBe('');
-    // @ts-expect-error Deliberately passing the wrong type.
     expect(validateHexColor([])).toBe('');
   });
 
