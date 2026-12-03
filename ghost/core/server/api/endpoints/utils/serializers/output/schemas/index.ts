@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { newsletterSchema } from './newsletters';
 import { postSchema } from './posts';
 import type { Reader } from './reader';
 import { tagSchema } from './tags';
@@ -23,5 +24,6 @@ export function responseSchema(reader: Reader) {
     previews: posts,
     email_posts: posts,
     tiers: z.array(tierSchema(reader)).optional(),
+    newsletters: z.array(newsletterSchema(reader)).optional(),
   });
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  newsletters,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
@@ -24,7 +25,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'posts', 'members');
+    await fixtureManager.init('users', 'posts', 'members', 'newsletters');
   });
 
   afterAll(async function () {
@@ -83,5 +84,12 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     for (const tier of body.posts[0].tiers) {
       assert(!('monthly_price_id' in tier) && !('yearly_price_id' in tier));
     }
+  });
+
+  it('returns newsletters as the Admin API newsletter record', async function () {
+    const body = await getAs(['newsletter:browse'], `newsletters/?include=${newsletters.INCLUDES}`);
+
+    assert(body.newsletters.length > 1);
+    newsletters.responsesFor({ include: newsletters.INCLUDES }).browse.parse(body);
   });
 });

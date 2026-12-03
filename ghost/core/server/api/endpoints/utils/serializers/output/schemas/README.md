@@ -2,9 +2,9 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Users, tags and tiers have full schemas so far, so the schemas
-decide which of their fields each caller receives, wherever one sits in a
-response.
+declares. Users, tags, tiers and newsletters have full schemas so far, so the
+schemas decide which of their fields each caller receives, wherever one sits
+in a response.
 
 This folder has two parts:
 
@@ -27,7 +27,8 @@ API returns staff users as `authors`, and the Admin API as `users`; they are
 two resources, and the Admin API's `users.record` extends the Content API's
 `authors.record`, so a field both APIs return is written once. Tags follow the
 same pattern: the Admin API's `tags.record` extends the Content API's with
-the tag's timestamps. Both APIs return the same tier, so the Admin API's
+the tag's timestamps, and `newsletters.record` with the newsletter's sender
+details, status and design. Both APIs return the same tier, so the Admin API's
 `tiers.record` is the Content API's.
 
 A resource returned in two shapes has a record for each. A post's tiers are
@@ -79,7 +80,7 @@ directly, so they call `forReader` themselves.
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema. `postSchema` is a loose object
 that declares only the post fields that hold other resources: its authors,
-tags and tiers, as a stand-in until posts get a full schema.
+tags, tiers and newsletter, as a stand-in until posts get a full schema.
 
 ## Report-only records
 
