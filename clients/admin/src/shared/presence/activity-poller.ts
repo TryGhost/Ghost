@@ -19,6 +19,8 @@ export interface ActivityPollerOptions {
   /** true served, false no endpoint, undefined skip without backoff, or the wait a 429 asks for. */
   poll: (isCurrent: () => boolean) => Promise<boolean | PollThrottled | undefined>;
   onPause: (reason: PauseReason) => void;
+  /** Told when a poll waits out a 429 without asking, so an answer being waited for can still time out. */
+  onHeld?: () => void;
   /** Keeps polling at the idle cadence while the tab is hidden, for a caller whose place must outlast a tab switch. */
   keepAliveWhileHidden?: boolean;
   document?: Document;
@@ -35,6 +37,7 @@ export interface ActivityPoller {
 export function startActivityPoller({
   poll,
   onPause,
+  onHeld,
   keepAliveWhileHidden = false,
   document: target = document,
   now = Date.now,
@@ -43,6 +46,7 @@ export function startActivityPoller({
   let retryAt = 0;
   // Resuming, returning to the tab and pollNow wait for this too: the server would refuse them.
   let throttledUntil = 0;
+  let refusals = 0;
   let active = false;
   let inFlight = false;
   let again = false;
@@ -79,6 +83,7 @@ export function startActivityPoller({
     if (throttled > MAX_BACKOFF_MS) {
       throttledUntil = 0;
     } else if (throttled > 0) {
+      onHeld?.();
       clearTimeout(nextPoll);
       nextPoll = setTimeout(() => void run(), throttled);
       return;
@@ -98,8 +103,10 @@ export function startActivityPoller({
       }
       if (served === true) {
         failures = 0;
+        refusals = 0;
       }
       if (typeof served === 'object') {
+        refusals += 1;
         throttledUntil = now() + Math.min(served.retryAfterMs, MAX_BACKOFF_MS);
       }
     } catch {
@@ -110,13 +117,18 @@ export function startActivityPoller({
       inFlight = false;
       if (active && eligible()) {
         // Poll at once when the tab became active again, or a poll was asked for, during this request.
-        // After a wait, the next poll goes once it has passed.
+        // After a first refusal the next poll goes once its wait has passed; after more, it backs off too.
+        const wait = throttledUntil - now();
+        const backoff = Math.min(
+          interval() * 2 ** (failures + Math.max(0, refusals - 1)),
+          MAX_BACKOFF_MS,
+        );
         const delay =
           requestGeneration !== generation || again
             ? 0
-            : throttledUntil > now()
-              ? throttledUntil - now()
-              : Math.min(interval() * 2 ** failures, MAX_BACKOFF_MS);
+            : wait > 0 && refusals <= 1 && failures === 0
+              ? wait
+              : Math.max(wait, backoff);
         nextPoll = setTimeout(() => void run(), delay);
       }
     }

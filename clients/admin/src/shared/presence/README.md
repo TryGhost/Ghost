@@ -28,7 +28,9 @@ ids and a server timestamp; names and avatars come from the staff users list.
   a server process late is picked up without a reload.
 - A 429 means the user's tabs together asked too often. The tab sends no poll
   until the `Retry-After` wait has passed, capped at a minute, or ten seconds
-  when the header cannot be read. Returning to the tab, input, `pollNow` and
+  when the header cannot be read, then polls at once; further refusals in a
+  row back off as failures do. A wait over a minute can only come from a clock
+  set back, and is dropped. Returning to the tab, input, `pollNow` and
   the poller of a screen opened meanwhile all wait. What the last answer showed
   stays until it expires, and a lease answer is kept or dropped as for any
   other failure.

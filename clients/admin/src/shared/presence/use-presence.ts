@@ -77,7 +77,7 @@ export interface PresenceOptions {
 function retryAfterMs(response: Response): number {
   const seconds = Number(response.headers.get('retry-after'));
   return Number.isFinite(seconds) && seconds > 0
-    ? Math.min(seconds * 1000, MAX_BACKOFF_MS)
+    ? Math.min(Math.max(seconds * 1000, 1000), MAX_BACKOFF_MS)
     : ACTIVE_INTERVAL_MS;
 }
 
@@ -236,6 +236,11 @@ export function usePresence(
       }
       poller = startActivityPoller({
         keepAliveWhileHidden: leaseKey !== null,
+        onHeld() {
+          if (leaseKey && leaseSupported) {
+            armFailOpen();
+          }
+        },
         onPause(reason) {
           clear();
           if (current && reason !== 'unsupported') {
@@ -268,6 +273,8 @@ export function usePresence(
             refusedUntil = 0;
           } else if (waitLeft > 0) {
             if (leaseKey && leaseSupported && isCurrent()) {
+              // Refused in advance, so a fail-open that follows reads as a rate limit, not a hang.
+              observerRef.current?.polled(429);
               armFailOpen();
             }
             return { retryAfterMs: waitLeft };

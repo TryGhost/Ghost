@@ -179,8 +179,8 @@ describe('usePresence', () => {
     expect(mocks.poll).toHaveBeenCalledTimes(2);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
-    // Without a Retry-After the tab waits ten seconds.
-    await act(() => vi.advanceTimersByTimeAsync(9_999));
+    // A second refusal in a row backs off as a failure does: twenty seconds.
+    await act(() => vi.advanceTimersByTimeAsync(19_999));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(4);
@@ -743,6 +743,24 @@ describe('usePresence lease', () => {
       await act(() => vi.advanceTimersByTimeAsync(LEASE_STALE_MS));
       expect(observer.polled).not.toHaveBeenCalled();
       expect(observer.failedOpen).not.toHaveBeenCalled();
+    });
+
+    it('hears of a first poll held back by a refusal, before the lease fails open', async () => {
+      mocks.poll.mockRejectedValueOnce(
+        new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+      );
+      const list = renderHook(() => usePresence([resource]));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      list.unmount();
+      mocks.poll.mockResolvedValue(answer(mine));
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS));
+      expect(observer.polled).toHaveBeenCalledExactlyOnceWith(429);
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('first_answer');
+      // The wait ends with an answered poll, which also clears it for the tests after this one.
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
     });
 
     it('hears each poll’s status, with 0 when nothing answered', async () => {
