@@ -2,9 +2,9 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Users, tags, tiers and newsletters have full schemas so far, so the
-schemas decide which of their fields each caller receives, wherever one sits
-in a response.
+declares. Users, tags, tiers, newsletters and emails have full schemas so far,
+so the schemas decide which of their fields each caller receives, wherever one
+sits in a response.
 
 This folder has two parts:
 
@@ -29,12 +29,16 @@ two resources, and the Admin API's `users.record` extends the Content API's
 same pattern: the Admin API's `tags.record` extends the Content API's with
 the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
-`tiers.record` is the Content API's.
+`tiers.record` is the Content API's. Emails are returned only by the Admin
+API.
 
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
-without their Stripe price IDs, which the tiers endpoint never returns.
+without their Stripe price IDs, which the tiers endpoint never returns. Fields
+that describe one aspect of a resource can be their own record that the full
+record extends, such as an email's `delivery`: its status, counts and
+timestamps.
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
@@ -80,7 +84,7 @@ directly, so they call `forReader` themselves.
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema. `postSchema` is a loose object
 that declares only the post fields that hold other resources: its authors,
-tags, tiers and newsletter, as a stand-in until posts get a full schema.
+tags, tiers, newsletter and email, as a stand-in until posts get a full schema.
 
 ## Report-only records
 

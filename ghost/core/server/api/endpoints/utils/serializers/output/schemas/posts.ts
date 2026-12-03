@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import type { Reader } from './reader';
 import { tagSchema } from './tags';
@@ -20,6 +21,7 @@ export function postSchema(reader: Reader) {
     primary_tag: tag.nullable().optional(),
     tiers: z.array(postTierSchema(reader)).optional(),
     newsletter: newsletterSchema(reader).nullable().optional(),
+    email: emailSchema(reader).nullable().optional(),
     post_revisions: z
       .array(z.looseObject({ author: user.omit({ url: true }).optional() }))
       .optional(),
