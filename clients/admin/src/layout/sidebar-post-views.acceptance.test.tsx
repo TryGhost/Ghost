@@ -138,6 +138,26 @@ describe('Sidebar post views', () => {
     await expect.element(showButton()).toHaveTextContent('Show less');
   });
 
+  it('never draws a list folded on its way to opening it for that staff user', async () => {
+    const drawn = new Set<string>();
+    const observer = new MutationObserver(() => {
+      document
+        .querySelectorAll('button[aria-controls]')
+        .forEach((button) => drawn.add(button.textContent ?? ''));
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+
+    await renderWithViews('/posts', [...postViews(5), ...memberViews(7)], {
+      showAllPostViews: true,
+      showAllMemberViews: true,
+    });
+    await expect(showButton()).toHaveCount(2);
+    await expectViews(['Topic 5', 'Group 7']);
+    observer.disconnect();
+
+    expect([...drawn].filter((text) => text.startsWith('Show '))).toEqual(['Show less']);
+  });
+
   it('does not fold a list when that would hide a single view', async () => {
     await renderWithViews('/posts', postViews(4));
 

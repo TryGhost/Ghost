@@ -149,6 +149,9 @@ export function useUserPreferences<TData = Preferences>({
       return parsePreferences(user);
     },
     enabled: !!user,
+    // Ready on the first render with a user. From the queryFn they would come a render later, after
+    // the sidebar was drawn with the defaults.
+    initialData: () => user && parsePreferences(user),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     // Query key includes user?.accessibility to automatically react to changes from ANY source
