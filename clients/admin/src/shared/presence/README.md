@@ -64,7 +64,10 @@ when there is no lease to obey.
   next poll, sent at once, gives it up. `takeOver()` still asks to take it.
   The editor does this while its unsaved work is outdated, so nobody else is
   kept waiting on it.
-- `takeOver()` makes the next poll, sent at once, ask to take the lease.
+- `takeOver()` makes the next poll, sent at once, ask to take the lease. The
+  answer carries the server time of the takeover as `takenAt` while the tab
+  holds the lease. A lease the tab holds again after failing open, or after
+  polling stopped for idleness, carries none: it was held, not taken over.
 - The tab keeps polling at the 30-second cadence while it is hidden and does
   not send a leave, so switching tabs does not give the document away. The
   30-minute idle stop still applies and still sends the leave, and so does

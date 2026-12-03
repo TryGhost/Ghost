@@ -404,6 +404,69 @@ describe('usePresence lease', () => {
     hook.unmount();
   });
 
+  it('holds, rather than takes over, a lease that comes back after a spell with none', async () => {
+    mocks.poll.mockResolvedValue(answer(holder));
+    const hook = withLease();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    mocks.poll.mockResolvedValue(answer(mine, 5_000));
+    await act(async () => {
+      hook.result.current.takeOver();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.result.current.lease).toEqual({ ...mine, takenAt: 5_000 });
+
+    mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 503 })));
+    await act(() => vi.advanceTimersByTimeAsync(10_000 + LEASE_STALE_MS));
+    expect(hook.result.current.lease).toBeNull();
+    mocks.poll.mockResolvedValue(answer(mine));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(hook.result.current.lease).toEqual(mine);
+    hook.unmount();
+  });
+
+  it('holds, rather than takes over, a lease it asks for again after idleness', async () => {
+    mocks.poll.mockResolvedValue(answer(holder));
+    const hook = withLease(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    mocks.poll.mockResolvedValue(answer(mine, 5_000));
+    await act(async () => {
+      hook.result.current.takeOver();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(31 * 60_000));
+    expect(hook.result.current.lease).toBe('pending');
+    mocks.poll.mockResolvedValue(answer(mine));
+    await act(async () => {
+      document.dispatchEvent(new Event('keydown'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+    expect(hook.result.current.lease).toEqual(mine);
+    hook.unmount();
+  });
+
+  it('keeps a takeover through a page restored from the back/forward cache', async () => {
+    mocks.poll.mockResolvedValue(answer(holder));
+    const hook = withLease(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    mocks.poll.mockResolvedValue(answer(mine, 5_000));
+    await act(async () => {
+      hook.result.current.takeOver();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(hook.result.current.lease).toBe('pending');
+    mocks.poll.mockResolvedValue(answer(mine));
+    await act(async () => {
+      window.dispatchEvent(new Event('pageshow'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.result.current.lease).toEqual({ ...mine, takenAt: 5_000 });
+    hook.unmount();
+  });
+
   describe('between tabs of one browser', () => {
     const LEASE = `post:${resource.id}`;
     const takeOver = async () => {

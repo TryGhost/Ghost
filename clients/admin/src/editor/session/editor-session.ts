@@ -217,7 +217,8 @@ export interface EditorSession {
   recordRefetched: (record: EditorRecord) => boolean;
   /**
    * Whether `record` is a later version of this post than the one the document was read or saved
-   * at. False while a save is out: that save may be what the record shows, and its answer says.
+   * at. False while a save is out, and for the copy a save whose answer was lost would have left:
+   * either may be what the record shows.
    */
   isBehind: (record: EditorRecord) => boolean;
   /** Replaces the whole document when the server copy safely advances this session. */
@@ -820,6 +821,16 @@ export function createEditorSession({
     }
   }
 
+  /** Whether `post` is exactly the server copy an unanswered update of this session would have left. */
+  function holdsUnanswered(post: EditorRecord): boolean {
+    const unanswered = engine.getUnconfirmed();
+    return (
+      unanswered !== null &&
+      post.status === unanswered.target.status &&
+      tracker.holdsWrite(unanswered.projection, projectionOf(post))
+    );
+  }
+
   // A write landed when the server holds this session's saved copy with exactly
   // that write over it; a copy anyone else touched stays theirs to collide with.
   async function confirm(prepared: PreparedSave): Promise<ConfirmOutcome<EditorSaveResult>> {
@@ -1161,7 +1172,8 @@ export function createEditorSession({
       !disposed &&
       inFlightSince === null &&
       identity.id === next.id &&
-      isLaterToken(next.updated_at ?? null, identity.updatedAt),
+      isLaterToken(next.updated_at ?? null, identity.updatedAt) &&
+      !holdsUnanswered(next),
 
     // A document boundary, not a refetch: the tracker reloads, so the baseline
     // the hidden instance reported for the old document is discarded with it.

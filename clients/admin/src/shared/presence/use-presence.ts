@@ -173,10 +173,16 @@ export function usePresence(
       clearTimeout(failOpen);
       failOpen = undefined;
     };
+    // A lease that comes back after none, or after idleness, is held, not taken over.
+    const forgetTakeover = () => {
+      takenAt = undefined;
+      heard = false;
+    };
     const armFailOpen = () => {
       failOpen ??= setTimeout(
         () => {
           failOpen = undefined;
+          forgetTakeover();
           answerWith(null);
           observerRef.current?.failedOpen(leaseAnswered ? 'stale' : 'first_answer');
         },
@@ -223,6 +229,10 @@ export function usePresence(
           if (leaseKey && reason !== 'disposed') {
             // Leaving gave the lease up, so the answer no longer holds until the next poll.
             disarm();
+            // A page restored from the back/forward cache may still be in its takeover's wait.
+            if (reason !== 'hidden') {
+              forgetTakeover();
+            }
             leaseAnswered = false;
             holdingRef.current = false;
             // A server that keeps no lease never answers about one, so there is nothing to wait for.
