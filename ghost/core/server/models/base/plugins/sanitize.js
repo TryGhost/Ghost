@@ -77,7 +77,7 @@ module.exports = function (Bookshelf) {
         // Only the object's own keys are taken, never inherited ones
         const permittedAttributes = this.prototype
           .permittedAttributes()
-          .filter((key) => _.has(data, key));
+          .filter((key) => Object.hasOwn(data ?? {}, key));
         const filteredData = _.pick(data, permittedAttributes);
         const sanitizedData = this.sanitizeData(filteredData);
 

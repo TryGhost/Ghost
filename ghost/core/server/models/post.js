@@ -1383,7 +1383,7 @@ Post = ghostBookshelf.Model.extend(
       const filteredData = ghostBookshelf.Model.filterData.apply(this, arguments);
       const extraData = _.pick(
         data,
-        this.prototype.relationships.filter((key) => _.has(data, key)),
+        this.prototype.relationships.filter((key) => Object.hasOwn(data ?? {}, key)),
       );
 
       _.merge(filteredData, extraData);
