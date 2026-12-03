@@ -2,11 +2,9 @@ import KoenigComposerContext from '../../context/KoenigComposerContext';
 import React from 'react';
 import {createPortal} from 'react-dom';
 
-interface PortalProps {
+interface PortalProps extends React.HTMLAttributes<HTMLDivElement> {
     children: React.ReactNode;
     to?: Element;
-    className?: string;
-    [key: string]: unknown;
 }
 
 function Portal({children, to, className, ...props}: PortalProps) {
