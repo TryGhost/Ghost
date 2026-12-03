@@ -1,0 +1,141 @@
+import isPlainObject from 'lodash/isPlainObject';
+import mapValues from 'lodash/mapValues';
+import { z } from 'zod';
+
+/** Called with the path of each key a report-only object is missing, such as `tags[].count.posts`. */
+export type ReportUndeclaredKey = (path: string) => void;
+
+// The catchall of a report-only object
+const reported = z.unknown();
+
+/**
+ * The record, with every object in it report-only: the strip reports each key missing from one of
+ * them and keeps it, rather than removing it. A record starts report-only for a reader until
+ * production shows it declares every field that reader receives.
+ */
+export function reportOnly<Schema extends z.ZodType>(record: Schema): Schema {
+  let result = reportOnlyRecords.get(record);
+  if (!result) {
+    result = reporting(record);
+    reportOnlyRecords.set(record, result);
+  }
+  return result as Schema;
+}
+
+// A response schema is built for every request, so each record is made report-only once
+const reportOnlyRecords = new WeakMap<z.core.$ZodType, z.core.$ZodType>();
+
+function reporting(schema: z.core.$ZodType): z.core.$ZodType {
+  if (schema instanceof z.ZodOptional) {
+    return z.optional(reporting(schema.unwrap()));
+  }
+  if (schema instanceof z.ZodNullable) {
+    return z.nullable(reporting(schema.unwrap()));
+  }
+  if (schema instanceof z.ZodArray) {
+    return z.array(reporting(schema.element));
+  }
+  if (schema instanceof z.ZodObject && isStrict(schema)) {
+    return z.object(mapValues(schema.shape, reporting)).catchall(reported);
+  }
+  return schema;
+}
+
+/**
+ * The response without every key missing from its schema, at every depth. The response it is given
+ * is never changed, so a cached response can be stripped for each reader: an object or array that
+ * loses a key is copied, with its keys in the same order, and everything else is returned as it
+ * is. It reads only the schema's structure and never checks a value against it, so a value of
+ * another type than the schema declares is kept as it is. Any schema other than an object, array,
+ * optional or nullable keeps its value whole.
+ */
+export function stripToSchema<Value>(
+  value: Value,
+  schema: z.core.$ZodType,
+  report: ReportUndeclaredKey,
+): Value {
+  return strip(value, schema, report, '') as Value;
+}
+
+function strip(
+  value: unknown,
+  schema: z.core.$ZodType,
+  report: ReportUndeclaredKey,
+  at: string,
+): unknown {
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
+    return strip(value, schema.unwrap(), report, at);
+  }
+  if (schema instanceof z.ZodArray && Array.isArray(value)) {
+    let copy: unknown[] | undefined;
+    value.forEach((item, index) => {
+      const stripped = strip(item, schema.element, report, `${at}[]`);
+      if (stripped !== item) {
+        copy ??= [...value];
+        copy[index] = stripped;
+      }
+    });
+    return copy ?? value;
+  }
+  if (schema instanceof z.ZodObject && isPlainObject(value)) {
+    return stripObject(value as Record<string, unknown>, schema, report, at);
+  }
+  return value;
+}
+
+const removed = Symbol('removed');
+
+function stripObject(
+  object: Record<string, unknown>,
+  schema: z.ZodObject,
+  report: ReportUndeclaredKey,
+  at: string,
+) {
+  const { catchall } = schema.def;
+  const path = (key: string) => (at ? `${at}.${key}` : key);
+  const keys = Object.keys(object);
+  let copy: Record<string, unknown> | undefined;
+
+  keys.forEach((key, index) => {
+    const value = object[key];
+    const field = Object.hasOwn(schema.shape, key) ? schema.shape[key] : undefined;
+    let kept: unknown = value;
+
+    if (field) {
+      kept = stripValue(value, field, report, path(key));
+    } else if (isStrict(schema)) {
+      kept = removed;
+    } else if (catchall === reported) {
+      report(path(key));
+    } else if (catchall) {
+      kept = stripValue(value, catchall, report, path(key));
+    }
+
+    if (kept !== value && !copy) {
+      copy = {};
+      for (const earlier of keys.slice(0, index)) {
+        copy[earlier] = object[earlier];
+      }
+    }
+    if (copy && kept !== removed) {
+      copy[key] = kept;
+    }
+  });
+
+  return copy ?? object;
+}
+
+// Only an object or array can hold a key to remove
+function stripValue(
+  value: unknown,
+  schema: z.core.$ZodType,
+  report: ReportUndeclaredKey,
+  at: string,
+) {
+  return typeof value === 'object' && value !== null ? strip(value, schema, report, at) : value;
+}
+
+function isStrict(schema: z.ZodObject) {
+  const { catchall } = schema.def;
+  return catchall === undefined || catchall instanceof z.ZodNever;
+}

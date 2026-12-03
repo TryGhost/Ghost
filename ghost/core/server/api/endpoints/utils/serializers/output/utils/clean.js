@@ -24,60 +24,6 @@ const tag = (attrs, frame) => {
   return attrs;
 };
 
-const author = (attrs, frame) => {
-  if (localUtils.isContentAPI(frame)) {
-    delete attrs.created_at;
-    delete attrs.updated_at;
-    delete attrs.last_seen;
-    delete attrs.status;
-    delete attrs.email;
-    delete attrs.comment_notifications;
-    delete attrs.free_member_signup_notification;
-    delete attrs.paid_subscription_started_notification;
-    delete attrs.paid_subscription_canceled_notification;
-    delete attrs.mention_notifications;
-    delete attrs.recommendation_notifications;
-    delete attrs.milestone_notifications;
-    delete attrs.donation_notifications;
-    delete attrs.gift_subscription_notifications;
-
-    // @NOTE: used for night shift
-    delete attrs.accessibility;
-
-    // Extra properties removed from current API
-    delete attrs.tour;
-
-    // We are standardising on returning null from the Content API for any empty values
-    if (attrs.twitter === '') {
-      attrs.twitter = null;
-    }
-    if (attrs.bio === '') {
-      attrs.bio = null;
-    }
-    if (attrs.website === '') {
-      attrs.website = null;
-    }
-    if (attrs.facebook === '') {
-      attrs.facebook = null;
-    }
-    if (attrs.meta_title === '') {
-      attrs.meta_title = null;
-    }
-    if (attrs.meta_description === '') {
-      attrs.meta_description = null;
-    }
-    if (attrs.location === '') {
-      attrs.location = null;
-    }
-  }
-
-  // @NOTE: unused fields
-  delete attrs.visibility;
-  delete attrs.locale;
-
-  return attrs;
-};
-
 const post = (attrs, frame) => {
   const columns = (frame && frame.options && frame.options.columns) || null;
   const fields =
@@ -169,5 +115,4 @@ const action = (attrs) => {
 
 module.exports.post = post;
 module.exports.tag = tag;
-module.exports.author = author;
 module.exports.action = action;
