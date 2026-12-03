@@ -515,6 +515,7 @@ const TagDetail: React.FC = () => {
                   disabled={activeMutation.isPending || isDeleting}
                   draft={draft}
                   errors={errors}
+                  tagId={tag?.id}
                   onChange={onFieldChange}
                   onFieldError={onFieldError}
                   onImageBusyChange={onImageBusyChange}

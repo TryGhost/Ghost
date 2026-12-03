@@ -75,6 +75,86 @@ const relationKeys = alias({
   ),
 });
 
+// A post with a nested tag also matches each of that tag's ancestors, so `tag:usa` finds posts
+// tagged `nyc` when `nyc` is a child of `usa`.
+async function tagDescendants(filter, { transacting }) {
+  if (!JSON.stringify(filter).includes('"tags.slug"')) {
+    return filter;
+  }
+
+  let query = ghostBookshelf.knex('tags').select('slug', 'parent_id', 'id');
+  if (transacting) {
+    query = query.transacting(transacting);
+  }
+  const tags = await query;
+  const slugsById = new Map(tags.map((tag) => [tag.id, tag.slug]));
+  const childSlugs = new Map();
+  for (const tag of tags) {
+    const parentSlug = tag.parent_id && slugsById.get(tag.parent_id);
+    if (parentSlug) {
+      childSlugs.set(parentSlug, [...(childSlugs.get(parentSlug) || []), tag.slug]);
+    }
+  }
+  if (childSlugs.size === 0) {
+    return filter;
+  }
+
+  const expand = (slugs) => {
+    const found = new Set();
+    const pending = [...slugs];
+    while (pending.length > 0) {
+      const slug = pending.pop();
+      if (typeof slug !== 'string' || found.has(slug)) {
+        if (typeof slug !== 'string') {
+          found.add(slug);
+        }
+        continue;
+      }
+      found.add(slug);
+      pending.push(...(childSlugs.get(slug) || []));
+    }
+    return [...found];
+  };
+
+  const expandValue = (value) => {
+    if (typeof value === 'string') {
+      const slugs = expand([value]);
+      return slugs.length > 1 ? { $in: slugs } : value;
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return value;
+    }
+    const result = { ...value };
+    if (typeof result.$ne === 'string') {
+      result.$nin = expand([result.$ne]);
+      delete result.$ne;
+    }
+    for (const operator of ['$in', '$nin']) {
+      if (Array.isArray(result[operator])) {
+        result[operator] = expand(result[operator]);
+      }
+    }
+    return result;
+  };
+
+  const walk = (node) => {
+    if (Array.isArray(node)) {
+      return node.map(walk);
+    }
+    if (!node || typeof node !== 'object') {
+      return node;
+    }
+    return Object.fromEntries(
+      Object.entries(node).map(([key, value]) => [
+        key,
+        key === 'tags.slug' ? expandValue(value) : walk(value),
+      ]),
+    );
+  };
+
+  return walk(filter);
+}
+
 const publishedForPublic = enforce(({ context }) =>
   context?.public ? f.eq('status', 'published') : undefined,
 );
@@ -1257,7 +1337,14 @@ Post = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [primaryTag, primaryAuthor, relationKeys, publishedForPublic, postsByDefault],
+    filterTransforms: [
+      primaryTag,
+      primaryAuthor,
+      relationKeys,
+      tagDescendants,
+      publishedForPublic,
+      postsByDefault,
+    ],
 
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 

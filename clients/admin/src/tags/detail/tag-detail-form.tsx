@@ -8,6 +8,11 @@ import {
   FieldError,
   Input,
   Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Tabs,
   TabsContent,
   TabsList,
@@ -35,10 +40,12 @@ import { FacebookCardPreview, SeoPreview, XCardPreview } from './tag-detail-prev
 import { cn, formatNumber } from '@tryghost/shade/utils';
 import { getSettingValue, useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { type Tag, useBrowseTags } from '@tryghost/admin-x-framework/api/tags';
 import type { TagEditableFields, TagFieldName } from './tag-detail-edit';
 
 interface TagDetailFormProps {
   draft: TagEditableFields;
+  tagId?: string;
   errors: Partial<Record<TagFieldName, string>>;
   blogUrl: string;
   disabled?: boolean;
@@ -49,6 +56,38 @@ interface TagDetailFormProps {
     field: 'featureImage' | 'twitterImage' | 'ogImage',
     pending: boolean,
   ) => void;
+}
+
+const NO_PARENT = '__none__';
+
+/** Tags that can be this tag's parent: every tag except itself and its descendants. */
+function useParentTagOptions(tagId?: string): Tag[] {
+  const { data, hasNextPage, isFetching, fetchNextPage } = useBrowseTags({ filter: {} });
+
+  React.useEffect(() => {
+    if (hasNextPage && !isFetching) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetching]);
+
+  return React.useMemo(() => {
+    const tags = data?.tags ?? [];
+    if (!tagId) {
+      return tags;
+    }
+    const excluded = new Set([tagId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const tag of tags) {
+        if (tag.parent_id && excluded.has(tag.parent_id) && !excluded.has(tag.id)) {
+          excluded.add(tag.id);
+          added = true;
+        }
+      }
+    }
+    return tags.filter((tag) => !excluded.has(tag.id));
+  }, [data?.tags, tagId]);
 }
 
 const errorId = (field: TagFieldName) => `tag-${field}-error`;
@@ -73,6 +112,7 @@ const UsedCharacters: React.FC<{
 
 const TagDetailForm: React.FC<TagDetailFormProps> = ({
   draft,
+  tagId,
   errors,
   blogUrl,
   disabled,
@@ -82,6 +122,7 @@ const TagDetailForm: React.FC<TagDetailFormProps> = ({
   onImageUploadPendingChange,
 }) => {
   const admin7Design = useFeatureFlag('admin7Design');
+  const parentOptions = useParentTagOptions(tagId);
   const { data: settingsData } = useBrowseSettings({});
   const siteTitle = getSettingValue<string>(settingsData?.settings ?? [], 'title') ?? '';
   const siteMetaTitle = getSettingValue<string>(settingsData?.settings ?? [], 'meta_title') ?? '';
@@ -219,6 +260,32 @@ const TagDetailForm: React.FC<TagDetailFormProps> = ({
                   <FieldError className="text-sm" id={errorId('slug')}>
                     {errors.slug}
                   </FieldError>
+                </Stack>
+
+                <Stack gap="sm">
+                  <Label htmlFor="tag-parent">Parent tag</Label>
+                  <Select
+                    disabled={disabled}
+                    value={draft.parentId || NO_PARENT}
+                    onValueChange={(value) =>
+                      onChange({ parentId: value === NO_PARENT ? '' : value })
+                    }
+                  >
+                    <SelectTrigger data-testid="tag-parent-select" id="tag-parent">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_PARENT}>None</SelectItem>
+                      {parentOptions.map((option) => (
+                        <SelectItem key={option.id} value={option.id}>
+                          {option.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    Posts with this tag also appear in the parent tag’s archive.
+                  </p>
                 </Stack>
 
                 <Stack gap="sm">

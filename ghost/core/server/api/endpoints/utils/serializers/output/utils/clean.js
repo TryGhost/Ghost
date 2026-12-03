@@ -18,7 +18,9 @@ const tag = (attrs, frame) => {
     }
   }
 
-  delete attrs.parent_id;
+  if (localUtils.isContentAPI(frame)) {
+    delete attrs.parent_id;
+  }
   delete attrs.parent;
 
   return attrs;

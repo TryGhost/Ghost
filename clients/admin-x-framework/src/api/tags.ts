@@ -21,6 +21,7 @@ export type Tag = {
   codeinjection_foot: string | null;
   canonical_url: string | null;
   accent_color: string | null;
+  parent_id?: string | null;
   created_at?: string;
   updated_at?: string | null;
   count?: {

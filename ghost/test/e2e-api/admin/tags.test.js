@@ -290,6 +290,52 @@ describe('Tag API', function () {
     assert.equal(res.body.tags[0].slug, 'editable-tag');
   });
 
+  it('Matches posts with child tags when filtering by a parent tag', async function () {
+    const addTag = async (tag) => {
+      const res = await request
+        .post(localUtils.API.getApiQuery('tags/'))
+        .set('Origin', config.get('url'))
+        .send({ tags: [tag] })
+        .expect(201);
+      return res.body.tags[0];
+    };
+
+    const usa = await addTag({ name: 'USA nested' });
+    const nyc = await addTag({ name: 'NYC nested', parent_id: usa.id });
+    assert.equal(nyc.parent_id, usa.id);
+
+    const postRes = await request
+      .post(localUtils.API.getApiQuery('posts/'))
+      .set('Origin', config.get('url'))
+      .send({ posts: [{ title: 'Nested tag post', status: 'published', tags: [{ id: nyc.id }] }] })
+      .expect(201);
+    const post = postRes.body.posts[0];
+
+    const filtered = await request
+      .get(localUtils.API.getApiQuery(`posts/?filter=tag:${usa.slug}&limit=all`))
+      .set('Origin', config.get('url'))
+      .expect(200);
+    assert.deepEqual(
+      filtered.body.posts.map((p) => p.id),
+      [post.id],
+    );
+
+    const excluded = await request
+      .get(localUtils.API.getApiQuery(`posts/?filter=tag:-${usa.slug}&limit=all`))
+      .set('Origin', config.get('url'))
+      .expect(200);
+    assert.equal(
+      excluded.body.posts.some((p) => p.id === post.id),
+      false,
+    );
+
+    await request
+      .put(localUtils.API.getApiQuery(`tags/${usa.id}`))
+      .set('Origin', config.get('url'))
+      .send({ tags: [{ parent_id: nyc.id }] })
+      .expect(422);
+  });
+
   it('Can destroy a tag', async function () {
     const res = await request
       .del(localUtils.API.getApiQuery(`tags/${testUtils.getExistingData().tags[0].id}`))

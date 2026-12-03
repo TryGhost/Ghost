@@ -24,6 +24,7 @@ export interface TagEditableFields {
   codeinjectionHead: string;
   codeinjectionFoot: string;
   accentColor: string;
+  parentId: string;
 }
 
 export type TagFieldName = keyof TagEditableFields;
@@ -61,6 +62,7 @@ export function getTagEditableSlice(tag: Partial<Tag>): TagEditableFields {
     codeinjectionHead: tag.codeinjection_head ?? '',
     codeinjectionFoot: tag.codeinjection_foot ?? '',
     accentColor: tag.accent_color ?? '',
+    parentId: tag.parent_id ?? '',
   };
 }
 
@@ -210,6 +212,7 @@ export function buildTagSavePayload(
     codeinjection_head: normalized.codeinjectionHead || null,
     codeinjection_foot: normalized.codeinjectionFoot || null,
     accent_color: normalized.accentColor || null,
+    parent_id: normalized.parentId || null,
   };
   if (serverName === null || normalized.name !== serverName) {
     payload.visibility = deriveTagVisibility(normalized.name);

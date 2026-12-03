@@ -5,6 +5,8 @@ const urlUtils = require('../../shared/url-utils').default;
 
 const messages = {
   tagNotFound: 'Tag not found.',
+  parentTagNotFound: 'Parent tag not found.',
+  invalidParentTag: 'A tag cannot be nested inside itself or one of its children.',
 };
 
 const Tag = ghostBookshelf.Model.extend(
@@ -119,14 +121,50 @@ const Tag = ghostBookshelf.Model.extend(
         this.set('visibility', 'internal');
       }
 
+      const parentId = this.get('parent_id');
+      const validateParent = async () => {
+        if (!parentId || !this.hasChanged('parent_id')) {
+          return;
+        }
+
+        const seen = new Set([this.id].filter(Boolean));
+        let currentId = parentId;
+        while (currentId) {
+          if (seen.has(currentId)) {
+            throw new errors.ValidationError({ message: tpl(messages.invalidParentTag) });
+          }
+          seen.add(currentId);
+
+          let query = ghostBookshelf
+            .knex('tags')
+            .select('parent_id')
+            .where('id', currentId)
+            .first();
+          if (options.transacting) {
+            query = query.transacting(options.transacting);
+          }
+          const parent = await query;
+          if (!parent) {
+            throw new errors.ValidationError({ message: tpl(messages.parentTagNotFound) });
+          }
+          currentId = parent.parent_id;
+        }
+      };
+
       if (this.hasChanged('slug') || (!this.get('slug') && this.get('name'))) {
         // Pass the new slug through the generator to strip illegal characters, detect duplicates
-        return ghostBookshelf.Model.generateSlug(Tag, this.get('slug') || this.get('name'), {
-          transacting: options.transacting,
-        }).then(function then(slug) {
-          self.set({ slug: slug });
-        });
+        return validateParent()
+          .then(() =>
+            ghostBookshelf.Model.generateSlug(Tag, this.get('slug') || this.get('name'), {
+              transacting: options.transacting,
+            }),
+          )
+          .then(function then(slug) {
+            self.set({ slug: slug });
+          });
       }
+
+      return validateParent();
     },
 
     posts: function posts() {
@@ -135,10 +173,6 @@ const Tag = ghostBookshelf.Model.extend(
 
     toJSON: function toJSON(unfilteredOptions) {
       const attrs = ghostBookshelf.Model.prototype.toJSON.call(this, unfilteredOptions);
-
-      // @NOTE: this serialization should be moved into api layer, it's not being moved as it's not used
-      attrs.parent = attrs.parent || attrs.parent_id;
-      delete attrs.parent_id;
 
       return attrs;
     },

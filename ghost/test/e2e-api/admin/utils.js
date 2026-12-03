@@ -149,10 +149,7 @@ const expectedProperties = {
     .without('password')
     .without('locale')
     .concat('url'),
-  tag: _(schema.tags)
-    .keys()
-    // unused field
-    .without('parent_id'),
+  tag: _(schema.tags).keys(),
   setting: _(schema.settings).keys(),
   member: [
     'id',
