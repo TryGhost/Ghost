@@ -69,7 +69,7 @@ import { textColorForBackgroundColor } from '@tryghost/color-utils';
 import { toast } from 'sonner';
 import { useGlobalData } from '@/settings/providers/global-data-context';
 import { MONO_FONT_CATEGORY, SYSTEM_MONO_CLASS } from './newsletter-fonts';
-import { hasDesignOptions, newsletterDesign } from './newsletter-design';
+import { cardBackgroundColor, hasDesignOptions, newsletterDesign } from './newsletter-design';
 import { type PreviewDevice } from './newsletter-spacing';
 import { navigateTo } from '@/utils/navigation';
 
@@ -245,13 +245,16 @@ const Sidebar: React.FC<{
       },
     };
 
+  // Auto colours follow the surface the content sits on: the card when the layout is Card,
+  // as in the preview and the email, otherwise the email background.
+  const cardColor = designOptions ? cardBackgroundColor(design) : undefined;
+
   const backgroundColorIsDark = () => {
-    if (newsletter.background_color === 'light') {
+    const surfaceColor = cardColor ?? newsletter.background_color;
+    if (surfaceColor === 'light') {
       return false;
     }
-    return (
-      textColorForBackgroundColor(newsletter.background_color).hex().toLowerCase() === '#ffffff'
-    );
+    return textColorForBackgroundColor(surfaceColor).hex().toLowerCase() === '#ffffff';
   };
 
   const confirmStatusChange = async () => {

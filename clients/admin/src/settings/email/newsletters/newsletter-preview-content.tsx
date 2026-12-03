@@ -299,7 +299,13 @@ const NewsletterPreviewContent: React.FC<{
             <div
               className={clsx(
                 'flex w-full justify-between text-center text-md leading-none text-gray-700',
-                titleAlignment === 'center' ? 'flex-col gap-1' : 'flex-row',
+                titleAlignment === 'center' && 'flex-col gap-1',
+                // On phones the email moves View in browser to its own left-aligned row
+                // under the byline.
+                titleAlignment !== 'center' &&
+                  (isPhone && showByline && showViewInBrowser
+                    ? 'flex-col items-start gap-1 text-left'
+                    : 'flex-row'),
               )}
             >
               {showByline && (
