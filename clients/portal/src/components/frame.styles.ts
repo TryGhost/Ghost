@@ -1373,7 +1373,7 @@ const MultipleProductsGlobalStyles = `
 }
 `;
 
-export function getFrameStyles({ site }) {
+export function getFrameStyles() {
   const FrameStyle =
     GlobalStyles +
     FrameStyles +
@@ -1385,14 +1385,14 @@ export function getFrameStyles({ site }) {
     BottomSheetStyles +
     ListPickerStyles +
     DatePickerStyles +
-    ProductsSectionStyles({ site }) +
+    ProductsSectionStyles() +
     SwitchStyles +
     ActionButtonStyles +
     BackButtonStyles +
     AvatarStyles +
     MagicLinkStyles +
     SignupPageStyles +
-    OfferPageStyles({ site }) +
+    OfferPageStyles() +
     NotificationStyle +
     PopupNotificationStyles +
     MobileStyles +
