@@ -22,6 +22,29 @@ const postsService = getPostServiceInstance();
 const commentsService = require('../../../../../../services/comments').default;
 const memberAttribution = require('../../../../../../services/member-attribution').default;
 
+function shouldIncludeCommentsEnabled(frame) {
+  const columns = Array.isArray(frame.options?.columns) ? frame.options.columns : null;
+  if (columns && !columns.includes('comments_enabled')) {
+    return false;
+  }
+
+  const rawFields = frame.original?.query?.fields;
+  const fields = Array.isArray(rawFields)
+    ? rawFields
+    : typeof rawFields === 'string' && rawFields.length > 0
+      ? rawFields
+          .split(',')
+          .map((field) => field.trim())
+          .filter(Boolean)
+      : null;
+
+  if (fields && !fields.includes('comments_enabled')) {
+    return false;
+  }
+
+  return true;
+}
+
 module.exports = async (model, frame, options = {}) => {
   const { tiers: tiersData } = options || {};
 
@@ -51,10 +74,14 @@ module.exports = async (model, frame, options = {}) => {
   // tests).
   const dbType = typeof model.get === 'function' ? model.get('type') : jsonModel.type;
   if (dbType === 'post') {
-    jsonModel.comments_enabled =
-      jsonModel.comments_enabled !== undefined && jsonModel.comments_enabled !== null
-        ? Boolean(jsonModel.comments_enabled)
-        : true;
+    if (shouldIncludeCommentsEnabled(frame)) {
+      jsonModel.comments_enabled =
+        jsonModel.comments_enabled !== undefined && jsonModel.comments_enabled !== null
+          ? Boolean(jsonModel.comments_enabled)
+          : true;
+    } else {
+      delete jsonModel.comments_enabled;
+    }
   }
   const routerType = dbType === 'page' ? 'pages' : 'posts';
   url.forPost(model.id, jsonModel, frame, routerType);
