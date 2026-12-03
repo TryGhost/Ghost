@@ -104,35 +104,9 @@ function handlePostsMeta(frame) {
   frame.data.pages[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - the content api endpoints for pages forces the model layer to return static pages only
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:page`;
-  } else {
-    frame.options.filter = 'type:page';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       // CASE: the content api endpoint for posts should not return mobiledoc or lexical
@@ -147,7 +121,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -155,8 +128,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       removeSourceFormats(frame);
@@ -167,7 +138,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -236,10 +206,7 @@ module.exports = {
 
   edit(apiConfig, frame) {
     debug('edit');
-    this.add(...arguments, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
+    this.add(apiConfig, frame, { add: false });
   },
 
   destroy(apiConfig, frame) {
@@ -252,14 +219,6 @@ module.exports = {
 
     defaultFormat(frame);
     defaultRelations(frame);
-  },
-
-  bulkEdit(apiConfig, frame) {
-    forcePageFilter(frame);
-  },
-
-  bulkDestroy(apiConfig, frame) {
-    forcePageFilter(frame);
   },
 
   copy(apiConfig, frame) {

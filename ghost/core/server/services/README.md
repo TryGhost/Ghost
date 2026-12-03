@@ -362,7 +362,8 @@ earlier overall migration assessment above:
 - `preparation` lists proposed steps to make the dependency boundary explicit;
   an empty list means no separate preparation was identified. These are not
   implemented changes or permission to redesign the capability.
-- `sources` lists evidence relative to `ghost`. `reviewedAt` identifies the
+- `sources` lists evidence relative to `ghost`, which may cite framework code
+  under `../framework/`. `reviewedAt` identifies the
   commit on main inspected for this assessment, independently of the overall
   assessment and `auditedAt`.
 
@@ -451,7 +452,7 @@ The `unverified` facets are open questions:
 | failures      | Which failures abort, continue, retry or disable the capability? |
 
 Recorded summaries link to source and test evidence using paths relative to
-`ghost`. Entry points are relative to this services directory and include
+`ghost`, including framework code under `../framework/`. Entry points are relative to this services directory and include
 separate composition paths reached through deep imports. They are not a list
 of every importable helper, type or job definition. An empty test list means
 the summary has source evidence only, unless it links historical tests. A nonempty
@@ -571,12 +572,13 @@ module variable with its own guard.
 
 ### Startup work and boot order
 
-Await any work callers rely on before `init()` resolves. Work that builds the
-instance belongs in `create`, such as loading data (`repository.init()` in
-[tiers](tiers/index.ts)). A step that follows construction can go in a `start`
-hook, which `init()` also awaits: signing keys applies a due key rotation there
+Await any work callers rely on before `init()` resolves. A step that follows
+construction can go in a `start` hook, which `init()` also awaits:
+[signing keys](signing-keys/index.ts) applies a due key rotation there
 (`check()`), so its `create` only constructs the service. `start` runs again on
-an `init()` that follows a `stop()`, so the step must be safe to repeat.
+an `init()` that follows a `stop()`, so the step must be safe to repeat. Data a
+service reads can load on first use instead, as [tiers](tiers/index.ts) loads
+its tiers, so building it reads nothing.
 
 Initialize a root after everything its `create` callback reads. Say what it
 needs in a comment above `defineService` and keep that order in `boot.js`. For

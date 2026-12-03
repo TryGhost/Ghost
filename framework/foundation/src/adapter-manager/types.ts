@@ -13,6 +13,8 @@ export interface Adapter {
  * assertion signature (`asserts config is XOptions`) on its own static.
  */
 export type AdapterConstructor<T extends Adapter = Adapter> = (abstract new (
+  // Any constructor signature must match, whatever options its class takes.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ...args: any[]
 ) => T) & {
   validate?(config?: object): void;

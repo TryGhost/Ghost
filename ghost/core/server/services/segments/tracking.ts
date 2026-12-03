@@ -13,6 +13,7 @@ export type SegmentRejection =
   | 'slug_unusable'
   | 'no_free_slug'
   | 'order_out_of_date'
+  | 'in_use'
   | 'invalid';
 
 /** What a command that changes a segment reports. */

@@ -133,35 +133,9 @@ function handlePostsMeta(frame) {
   frame.data.posts[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - posts endpoint only returns posts, not pages
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:post`;
-  } else {
-    frame.options.filter = 'type:post';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled,sent]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled,sent]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -183,7 +157,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -191,8 +164,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -211,7 +182,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -281,9 +251,6 @@ module.exports = {
   edit(apiConfig, frame) {
     debug('edit');
     this.add(apiConfig, frame, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
   },
 
   destroy(apiConfig, frame) {

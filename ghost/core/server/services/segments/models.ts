@@ -2,7 +2,14 @@ import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { ActionVerb } from '../../lib/action-log/kinds';
 import { maxBytes } from '../../lib/db-types/text';
-import { type ParsedFilter, parseFilter } from '../../lib/filters';
+import {
+  type Condition,
+  type ParsedFilter,
+  WITHHELD_FIELDS,
+  never,
+  parseCondition,
+  parseFilter,
+} from '../../lib/filters';
 import { slugSchema } from '../../lib/slug';
 
 /** What identifies a segment in the API. Callers treat it as opaque. */
@@ -116,7 +123,7 @@ export function filterNamesSegment(filter: string): boolean {
 }
 
 const ValidSegmentFilter = z
-  .custom<{ text: string; parsed: ParsedFilter }>()
+  .custom<{ text: string; condition: Condition }>()
   .brand('ValidSegmentFilter');
 export type ValidSegmentFilter = z.infer<typeof ValidSegmentFilter>;
 
@@ -135,9 +142,9 @@ export const SegmentFilter = z.codec(
   ValidSegmentFilter,
   {
     decode: (text, payload) => {
-      let parsed: ParsedFilter;
+      let condition: Condition;
       try {
-        parsed = parseFilter(text);
+        condition = parseCondition(text);
       } catch {
         payload.issues.push({
           code: 'custom',
@@ -147,7 +154,7 @@ export const SegmentFilter = z.codec(
         return z.NEVER;
       }
       // A segment's filter can't name a segment, so a filter is expanded once and never recurses
-      if (namesSegment(parsed)) {
+      if (namesSegment(condition.node)) {
         payload.issues.push({
           code: 'custom',
           input: text,
@@ -155,7 +162,17 @@ export const SegmentFilter = z.codec(
         });
         return z.NEVER;
       }
-      return { text, parsed };
+      try {
+        never(WITHHELD_FIELDS)(condition.node, {});
+      } catch {
+        payload.issues.push({
+          code: 'custom',
+          input: text,
+          message: `A segment's filter cannot filter by ${WITHHELD_FIELDS.join(', ')}.`,
+        });
+        return z.NEVER;
+      }
+      return { text, condition };
     },
     encode: (filter) => filter.text,
   },
@@ -185,6 +202,17 @@ export const SegmentHistoryEntry = z.object({
 });
 export type SegmentHistoryEntry = z.infer<typeof SegmentHistoryEntry>;
 
+export const SegmentUsagePost = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.string(),
+  published_at: z.date().nullable(),
+});
+export type SegmentUsagePost = z.infer<typeof SegmentUsagePost>;
+
+export const SegmentUsage = z.object({ posts: z.array(SegmentUsagePost) });
+export type SegmentUsage = z.infer<typeof SegmentUsage>;
+
 /** A named filter over members. */
 export const SegmentData = z.object({
   id: z.string(),
@@ -203,10 +231,11 @@ export const SegmentData = z.object({
    */
   updated_at: z.date(),
   history: z.array(SegmentHistoryEntry).optional(),
+  usage: SegmentUsage.optional(),
 });
 export type SegmentData = z.infer<typeof SegmentData>;
 
-export const Segment = SegmentData.omit({ history: true }).extend({
+export const Segment = SegmentData.omit({ history: true, usage: true }).extend({
   id: SegmentId,
   name: SegmentName,
   slug: SegmentSlug,
@@ -232,5 +261,8 @@ export function decodeOrReject<Schema extends z.ZodType>(
 }
 
 /** What a read of a segment can include with it, by the name a request's `include` gives. */
-export const SEGMENT_INCLUSIONS = ['history'] as const;
+export const SEGMENT_INCLUSIONS = ['history', 'usage'] as const;
 export type SegmentInclusion = (typeof SEGMENT_INCLUSIONS)[number];
+
+export const SEGMENT_LIST_INCLUSIONS = ['usage'] as const satisfies readonly SegmentInclusion[];
+export type SegmentListInclusion = (typeof SEGMENT_LIST_INCLUSIONS)[number];

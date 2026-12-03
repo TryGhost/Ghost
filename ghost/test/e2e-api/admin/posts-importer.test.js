@@ -27,6 +27,7 @@ const adapterManager = require('../../../core/server/services/adapter-manager').
 const urlUtils = require('../../../core/shared/url-utils').default;
 const { compress } = require('@tryghost/zip');
 const sinon = require('sinon');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 const csvPath = path.join(__dirname, '../../utils/fixtures/csv/valid-posts-import.csv');
 // Imported images must have image contents, not just an image extension
@@ -1101,7 +1102,7 @@ describe('Posts Importer API', function () {
     await mockManager.assert.sentEmailEventually({ subject: /^Your content import/ });
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Content check post'+status:[published,draft,scheduled,sent]`,
+      filter: parseCondition(`title:~'Content check post'+status:[published,draft,scheduled,sent]`),
       limit: 'all',
       withRelated: ['tags', 'authors'],
     });
@@ -1177,7 +1178,9 @@ describe('Posts Importer API', function () {
     await vi.waitFor(() => mockManager.assert.sentEmailCount(2), { timeout: 5000 });
 
     const { data: posts } = await models.Post.findPage({
-      filter: "slug:'csv-deduplication-check'+status:[published,draft,scheduled,sent]",
+      filter: parseCondition(
+        "slug:'csv-deduplication-check'+status:[published,draft,scheduled,sent]",
+      ),
       limit: 'all',
     });
 
@@ -1516,8 +1519,10 @@ describe('Posts Importer API', function () {
     await agent.post('posts/upload/').attach('postsfile', secondCsvPath).expectStatus(202);
     await vi.waitFor(() => mockManager.assert.sentEmailCount(2), { timeout: 5000 });
 
-    const publicTags = await models.Tag.findAll({ filter: "name:'New CSV Tag'" });
-    const internalTags = await models.Tag.findAll({ filter: "name:'#CSV Internal Tag'" });
+    const publicTags = await models.Tag.findAll({ filter: parseCondition("name:'New CSV Tag'") });
+    const internalTags = await models.Tag.findAll({
+      filter: parseCondition("name:'#CSV Internal Tag'"),
+    });
     assert.equal(publicTags.length, 1, 'later rows and imports reuse the created public tag');
     assert.equal(internalTags.length, 1, 'duplicate inputs create one internal tag');
     const publicTag = publicTags.at(0);
@@ -1642,7 +1647,7 @@ describe('Posts Importer API', function () {
     await mockManager.assert.sentEmailEventually({ subject: /^Your content import/ });
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Bad rows check'+status:[published,draft,scheduled,sent]`,
+      filter: parseCondition(`title:~'Bad rows check'+status:[published,draft,scheduled,sent]`),
       limit: 'all',
     });
 
@@ -1660,7 +1665,10 @@ describe('Posts Importer API', function () {
       meta: {
         pagination: { total: before },
       },
-    } = await models.Post.findPage({ filter: 'status:[published,draft,scheduled,sent]', limit: 1 });
+    } = await models.Post.findPage({
+      filter: parseCondition('status:[published,draft,scheduled,sent]'),
+      limit: 1,
+    });
 
     const garbageCsvPath = await csvFile(
       'posts-import-garbage.csv',
@@ -1675,7 +1683,10 @@ describe('Posts Importer API', function () {
       meta: {
         pagination: { total: after },
       },
-    } = await models.Post.findPage({ filter: 'status:[published,draft,scheduled,sent]', limit: 1 });
+    } = await models.Post.findPage({
+      filter: parseCondition('status:[published,draft,scheduled,sent]'),
+      limit: 1,
+    });
     assert.equal(after, before, 'no posts were created from garbage rows');
   });
 
@@ -1699,7 +1710,7 @@ describe('Posts Importer API', function () {
     assert.match(body.errors[0].message, /more than 100 posts/);
 
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Over cap post'+status:[published,draft,scheduled,sent]`,
+      filter: parseCondition(`title:~'Over cap post'+status:[published,draft,scheduled,sent]`),
       limit: 'all',
     });
     assert.equal(posts.length, 0, 'no posts were written from the rejected file');

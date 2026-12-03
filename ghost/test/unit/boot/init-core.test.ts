@@ -13,6 +13,8 @@ function createCoreHarness() {
   const giftLinks = { init: sinon.stub().resolves() };
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
+  const exportRequests = { init: sinon.stub().resolves() };
+  const logging = { name: 'boot logger' };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
@@ -29,14 +31,17 @@ function createCoreHarness() {
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
     './server/services/app-installations': { default: { init() {} } },
-    './server/services/export-requests': { default: { init() {} } },
+    './server/services/export-requests': { default: exportRequests },
     './server/services/invites': { default: { init() {} } },
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
   });
   return {
     init: (): Promise<void> =>
-      initCore({ config: { get: (key: string) => (key === 'uploads' ? uploads : {}) } }),
+      initCore({
+        config: { get: (key: string) => (key === 'uploads' ? uploads : {}) },
+        logging,
+      }),
     applyImageUploadConfig,
     uploads,
     settings,
@@ -45,6 +50,8 @@ function createCoreHarness() {
     giftLinks,
     integrations,
     stripeCheckoutConfig,
+    exportRequests,
+    logging,
   };
 }
 
@@ -185,4 +192,11 @@ it('applies the uploads config to image handling before anything initializes', a
 
   sinon.assert.calledOnceWithExactly(boot.applyImageUploadConfig, sinon.match.same(boot.uploads));
   sinon.assert.callOrder(boot.applyImageUploadConfig, boot.settings.init);
+});
+
+it('hands the export requests service the logger boot provided', async function () {
+  const boot = createCoreHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, { logging: boot.logging });
 });

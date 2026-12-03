@@ -3,6 +3,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const debug = require('@tryghost/debug')('update-check');
+const { builder: f } = require('../../lib/filters');
 
 const internal = { context: { internal: true } };
 
@@ -309,7 +310,7 @@ class UpdateCheckService {
       if (toAdd.type === 'alert') {
         try {
           const { users } = await this.api.users.browse({
-            filter: 'status:active+roles.name:[Owner,Administrator]',
+            filter: f.and(f.eq('status', 'active'), f.in('roles.name', ['Owner', 'Administrator'])),
             ...internal,
           });
           const to = users.map((user) => user.email);

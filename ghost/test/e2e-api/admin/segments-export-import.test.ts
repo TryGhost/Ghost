@@ -382,6 +382,23 @@ describe('Segments in a site export and import', function () {
     );
   });
 
+  it('skips a segment whose filter names a withheld field and imports the rest', async function () {
+    const problems = await importData({
+      segments: [
+        { name: 'Free', filter: 'status:free', sort_order: 0 },
+        { name: 'Guessing', filter: "password:'guess'", sort_order: 1 },
+        { name: 'Paid', filter: 'status:paid', sort_order: 2 },
+      ],
+      settings: [],
+    });
+
+    assert.deepEqual(await names(), ['Free', 'Paid']);
+    assert.equal(
+      problems.find(({ help }) => help === 'Segment')?.message,
+      "Segment was not imported: A segment's filter cannot filter by password, token, gift_link_token, secret.",
+    );
+  });
+
   it('skips a segment whose filter is not valid NQL, and imports the rest under their own names', async function () {
     const problems = await importData({
       segments: [

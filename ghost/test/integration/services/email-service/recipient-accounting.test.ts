@@ -3,9 +3,11 @@ import crypto from 'node:crypto';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { PostSegmentBindingsService } from '../../../../core/server/services/posts/segment-bindings';
 import { recipientVerificationError } from '../../../../core/server/services/email-service/recipient-accounting';
 import { SendingStatusService } from '../../../../core/server/services/email-service/sending-status-service';
 
+const { parseCondition } = require('../../../../core/server/lib/filters');
 const mapBatch = require('../../../../core/server/api/endpoints/utils/serializers/output/mappers/email-batches');
 const logging = require('@tryghost/logging');
 const models = require('../../../../core/server/models');
@@ -46,6 +48,9 @@ function verificationDetails(error: unknown) {
 }
 
 describe('Recipient accounting through MySQL and Bookshelf', function () {
+  const bindings = new PostSegmentBindingsService({ knex: db.knex });
+  const onAudiencePrepared = (postId: string, transacting: Knex.Transaction) =>
+    bindings.destroy(postId, transacting);
   let email: Email;
   let fixtureEmailIds: string[];
   let addedMemberIds: string[];
@@ -118,7 +123,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
       getMemberFilterForSegment: sinon
         .stub()
         .callsFake((_newsletter: unknown, filter: string) =>
-          filter === 'all' ? 'status:free' : filter,
+          parseCondition(filter === 'all' ? 'status:free' : filter),
         ),
     };
     service = createService();
@@ -161,6 +166,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
       sentry,
       emailRenderer: renderer,
       emailSegmenter: segmenter,
+      onAudiencePrepared,
       domainWarmingService: { isEnabled: () => true },
       sendingService: new SendingService({
         emailProvider: sender,
@@ -245,7 +251,9 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
     it(`uses accounted preparation with a zero preflight estimate (emptyAudience=${emptyAudience})`, async function () {
       await email.save({ preflight_email_count: 0 }, { patch: true });
       if (emptyAudience) {
-        segmenter.getMemberFilterForSegment.returns("id:'000000000000000000000000'");
+        segmenter.getMemberFilterForSegment.returns(
+          parseCondition("id:'000000000000000000000000'"),
+        );
       }
       sinon.stub(email, 'getLazyRelation').resolves({});
       // emailJob reloads the email; use the same model so its test relations survive.
@@ -812,7 +820,9 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
 
   it('carries warming capacity and exclusions across an entirely excluded segment', async function () {
     renderer.getSegments.resolves(['status:-free', 'status:free']);
-    segmenter.getMemberFilterForSegment.callsFake((_newsletter, _filter, segment) => segment);
+    segmenter.getMemberFilterForSegment.callsFake((_newsletter, _filter, segment) =>
+      parseCondition(segment),
+    );
     const memberId = '000000000000000000000004';
     await corruptMember(memberId, { uuid: '', status: 'paid' });
     const batches = await service.createBatches(data);
@@ -957,6 +967,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
         sentry,
         emailRenderer: renderer,
         emailSegmenter: segmenter,
+        onAudiencePrepared,
         domainWarmingService: { isEnabled: () => enabled },
         sendingService: sender,
       });
@@ -1006,7 +1017,9 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
     await corruptMember('000000000000000000000001', { status: 'paid' });
     await corruptMember('000000000000000000000002', { status: 'paid' });
     renderer.getSegments.resolves(['status:free', 'status:paid']);
-    segmenter.getMemberFilterForSegment.callsFake((_newsletter, _filter, segment) => segment);
+    segmenter.getMemberFilterForSegment.callsFake((_newsletter, _filter, segment) =>
+      parseCondition(segment),
+    );
     const batches = await service.createBatches(data);
     for (const segment of ['status:free', 'status:paid']) {
       assert.equal(

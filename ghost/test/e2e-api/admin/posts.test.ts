@@ -1,12 +1,15 @@
-const assert = require('node:assert/strict');
-const sinon = require('sinon');
-const { assertMatchSnapshot } = require('../../utils/assertions');
-const {
-  agentProvider,
-  fixtureManager,
-  mockManager,
-  matchers,
-} = require('../../utils/e2e-framework');
+import assert from 'node:assert/strict';
+import sinon from 'sinon';
+import escapeRegExp from 'lodash/escapeRegExp';
+import metrics from '@tryghost/metrics';
+import { mobiledocToLexical } from '@tryghost/kg-converters';
+import { assertMatchSnapshot } from '../../utils/assertions';
+import { agentProvider, fixtureManager, mockManager, matchers } from '../../utils/e2e-framework';
+
+const config = require('../../../core/shared/config');
+const models = require('../../../core/server/models');
+const urlUtilsHelper = require('../../utils/url-utils');
+
 const {
   anyArray,
   anyContentVersion,
@@ -21,12 +24,6 @@ const {
   anyUuid,
   stringMatching,
 } = matchers;
-const config = require('../../../core/shared/config');
-const models = require('../../../core/server/models');
-const metrics = require('@tryghost/metrics');
-const urlUtilsHelper = require('../../utils/url-utils');
-const escapeRegExp = require('lodash/escapeRegExp');
-const { mobiledocToLexical } = require('@tryghost/kg-converters');
 
 const tierSnapshot = {
   id: anyObjectId,
@@ -49,7 +46,10 @@ const matchPostShallowIncludes = {
   published_at: anyISODateTime,
 };
 
-function testCleanedSnapshot(text, ignoreReplacements) {
+function testCleanedSnapshot(
+  text: string,
+  ignoreReplacements: { match: string | RegExp; replacement: string }[],
+) {
   for (const { match, replacement } of ignoreReplacements) {
     if (match instanceof RegExp) {
       text = text.replace(match, replacement);
@@ -60,7 +60,7 @@ function testCleanedSnapshot(text, ignoreReplacements) {
   assertMatchSnapshot({ text });
 }
 
-const createLexical = (text) => {
+const createLexical = (text: string) => {
   return JSON.stringify({
     root: {
       children: [
@@ -92,7 +92,7 @@ const createLexical = (text) => {
   });
 };
 
-const createMobiledoc = (text) => {
+const createMobiledoc = (text: string) => {
   return JSON.stringify({
     version: '0.3.1',
     ghostVersion: '4.0',
@@ -104,7 +104,7 @@ const createMobiledoc = (text) => {
 };
 
 /** The `post-save-collision` metric is recorded after the response, so wait for it. */
-async function collisionRecorded(recorded) {
+async function collisionRecorded(recorded: sinon.SinonStub) {
   for (let attempt = 0; attempt < 250; attempt += 1) {
     const call = recorded.getCalls().find(({ args }) => args[0] === 'post-save-collision');
     if (call) {
@@ -118,7 +118,7 @@ async function collisionRecorded(recorded) {
 }
 
 describe('Posts API', function () {
-  let agent;
+  let agent: Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
@@ -169,27 +169,23 @@ describe('Posts API', function () {
       });
   });
 
-  it('Can browse with restricted filter fields', async function () {
-    await agent
+  it('Rejects a filter on a restricted field', async function () {
+    const { body } = await agent
       .get('posts/?filter=authors.password:abcd&limit=2')
-      .expectStatus(200)
-      .matchHeaderSnapshot({
-        'content-version': anyContentVersion,
-        etag: anyEtag,
-      })
-      .matchBodySnapshot({
-        posts: new Array(2).fill(matchPostShallowIncludes),
-      });
+      .expectStatus(400);
+
+    assert.equal(
+      body.errors[0].context,
+      'Error parsing filter Filtering by authors.password is not allowed.',
+    );
   });
 
-  const browseIds = async (filter) => {
+  const browseIds = async (filter?: string) => {
     const query = filter ? `&filter=${encodeURIComponent(filter)}` : '';
     const { body } = await agent.get(`posts/?fields=id&limit=all${query}`).expectStatus(200);
-    return body.posts.map((post) => post.id);
+    return body.posts.map((post: { id: string }) => post.id);
   };
 
-  // The API puts brackets around a filter before it adds its own clauses, so a filter that
-  // arrives in brackets ends up inside two pairs of them
   it('Can browse with a filter in brackets', async function () {
     const featured = await browseIds('featured:true');
 
@@ -293,24 +289,12 @@ describe('Posts API', function () {
       ]);
     });
 
-    it('Can export with restricted filter fields', async function () {
-      const { text } = await agent
+    it('Rejects an export filter on a restricted field', async function () {
+      const { body } = await agent
         .get('posts/export?filter=authors.password:abcd')
-        .expectStatus(200)
-        .matchHeaderSnapshot({
-          'content-version': anyContentVersion,
-          'content-disposition': stringMatching(
-            /^Attachment; filename="(?:[a-z0-9-]+\.)?ghost\.analytics\.\d{4}-\d{2}-\d{2}\.csv"$/,
-          ),
-        });
+        .expectStatus(400);
 
-      // body snapshot doesn't work with text/csv
-      testCleanedSnapshot(text, [
-        {
-          match: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z/g,
-          replacement: '2050-01-01T00:00:00.000Z',
-        },
-      ]);
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
     });
   });
 
@@ -1245,6 +1229,15 @@ describe('Posts API', function () {
   });
 
   describe('URL transformations', function () {
+    type CardPayload = { src: string; thumbnailSrc?: string; images?: { src: string }[] };
+    type Mobiledoc = { cards: [name: string, payload: CardPayload][] };
+
+    const cardPayload = (mobiledoc: Mobiledoc, name: string) => {
+      const card = mobiledoc.cards.find(([cardName]) => cardName === name);
+      assert(card, `no ${name} card`);
+      return card[1];
+    };
+
     const siteUrl = config.get('url');
     const cdnUrl = 'https://cdn.example.com';
 
@@ -1258,25 +1251,13 @@ describe('Posts API', function () {
         .expectStatus(200);
 
       const post = res.body.posts[0];
-      const mobiledoc = JSON.parse(post.mobiledoc);
+      const mobiledoc: Mobiledoc = JSON.parse(post.mobiledoc);
 
       assert.equal(post.feature_image, `${siteUrl}/content/images/feature.jpg`);
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'image')[1].src,
-        `${siteUrl}/content/images/inline.jpg`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'file')[1].src,
-        `${siteUrl}/content/files/document.pdf`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'video')[1].src,
-        `${siteUrl}/content/media/video.mp4`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'audio')[1].src,
-        `${siteUrl}/content/media/audio.mp3`,
-      );
+      assert.equal(cardPayload(mobiledoc, 'image').src, `${siteUrl}/content/images/inline.jpg`);
+      assert.equal(cardPayload(mobiledoc, 'file').src, `${siteUrl}/content/files/document.pdf`);
+      assert.equal(cardPayload(mobiledoc, 'video').src, `${siteUrl}/content/media/video.mp4`);
+      assert.equal(cardPayload(mobiledoc, 'audio').src, `${siteUrl}/content/media/audio.mp3`);
       assert(post.mobiledoc.includes(`${siteUrl}/content/images/snippet-inline.jpg`));
       assert(post.mobiledoc.includes(`${siteUrl}/content/files/snippet-document.pdf`));
       assert(post.mobiledoc.includes(`${siteUrl}/content/media/snippet-video.mp4`));
@@ -1316,34 +1297,23 @@ describe('Posts API', function () {
         .expectStatus(200);
 
       const post = res.body.posts[0];
-      const mobiledoc = JSON.parse(post.mobiledoc);
+      const mobiledoc: Mobiledoc = JSON.parse(post.mobiledoc);
 
       // All assets use CDN URL
       assert.equal(post.feature_image, `${cdnUrl}/content/images/feature.jpg`);
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'image')[1].src,
-        `${cdnUrl}/content/images/inline.jpg`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'file')[1].src,
-        `${cdnUrl}/content/files/document.pdf`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'video')[1].src,
-        `${cdnUrl}/content/media/video.mp4`,
-      );
-      assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'audio')[1].src,
-        `${cdnUrl}/content/media/audio.mp3`,
-      );
+      assert.equal(cardPayload(mobiledoc, 'image').src, `${cdnUrl}/content/images/inline.jpg`);
+      assert.equal(cardPayload(mobiledoc, 'file').src, `${cdnUrl}/content/files/document.pdf`);
+      assert.equal(cardPayload(mobiledoc, 'video').src, `${cdnUrl}/content/media/video.mp4`);
+      assert.equal(cardPayload(mobiledoc, 'audio').src, `${cdnUrl}/content/media/audio.mp3`);
       // Video/audio thumbnails use CDN URL
       assert.equal(
-        mobiledoc.cards.find((c) => c[0] === 'video')[1].thumbnailSrc,
+        cardPayload(mobiledoc, 'video').thumbnailSrc,
         `${cdnUrl}/content/images/video-thumb.jpg`,
       );
       // Gallery images use CDN URL
-      const galleryCard = mobiledoc.cards.find((c) => c[0] === 'gallery');
-      galleryCard[1].images.forEach((image) => {
+      const galleryImages = cardPayload(mobiledoc, 'gallery').images;
+      assert(galleryImages, 'no gallery images');
+      galleryImages.forEach((image) => {
         assert(image.src.startsWith(cdnUrl));
       });
       // Inserted snippet images use CDN URL
