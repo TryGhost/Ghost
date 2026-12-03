@@ -3,7 +3,6 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const emailService = require('../../services/email-service');
 const emailAnalytics = require('../../services/email-analytics');
-const { builder: f, narrow, refine } = require('../../lib/filters');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 
 const messages = {
@@ -94,10 +93,10 @@ const controller = {
       method: 'browse',
     },
     async query(frame) {
-      const filter = refine(frame.options.filter, narrow(f.eq('email_id', frame.data.id)));
-      return await models.EmailBatch.findPage(
-        restrictAdminApiQueryOptions({ ...frame.options, filter }),
-      );
+      return await models.EmailBatch.findPage({
+        ...restrictAdminApiQueryOptions(frame.options),
+        emailId: frame.data.id,
+      });
     },
   },
 
@@ -118,10 +117,10 @@ const controller = {
       method: 'browse',
     },
     async query(frame) {
-      const filter = refine(frame.options.filter, narrow(f.eq('email_id', frame.data.id)));
-      return await models.EmailRecipientFailure.findPage(
-        restrictAdminApiQueryOptions({ ...frame.options, filter }),
-      );
+      return await models.EmailRecipientFailure.findPage({
+        ...restrictAdminApiQueryOptions(frame.options),
+        emailId: frame.data.id,
+      });
     },
   },
 
