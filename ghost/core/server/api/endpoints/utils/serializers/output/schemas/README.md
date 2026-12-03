@@ -43,7 +43,10 @@ formats, status and email settings, and lacks a member's `access` and
 record and extends it with the rest. A page is a post that is never sent as an
 email, so each API's page record omits the email fields from that API's post
 record and adds `show_title_and_feature_image`. Previews and the web version
-of an email have records of their own, built from the post's.
+of an email have records of their own, built from the post's. A post's
+`email_segment`, the filter of members its email went to, is its own record,
+`emailSegment`, and `withoutEmailSegment` holds the post records without it,
+so each full record is their merge.
 
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price

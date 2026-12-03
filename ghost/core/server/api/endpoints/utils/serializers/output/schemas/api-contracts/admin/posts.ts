@@ -40,20 +40,40 @@ export const FORMATS = ['html', 'plaintext', 'mobiledoc', 'lexical'] as const;
 
 const status = z.enum(['draft', 'published', 'scheduled', 'sent']);
 
-/**
- * A post as the Admin API returns it, without the resources it holds: the Content API's post
- * with its source formats, status and email settings, and without a member's access to it.
- */
-export const record = contentPosts.record.omit({ access: true, comments: true }).extend({
+/** The filter of members a post's email went to. */
+export const emailSegment = z.strictObject({ email_segment: z.string() });
+
+const recordWithoutSegment = contentPosts.record.omit({ access: true, comments: true }).extend({
   created_at: datetime,
   updated_at: datetime.nullable(),
   published_at: datetime.nullable(),
   mobiledoc: z.string().nullable().optional(),
   lexical: z.string().nullable().optional(),
   status,
-  email_segment: z.string(),
   email_only: z.boolean(),
 });
+
+/**
+ * The post records without `emailSegment`, so a reader can receive a post apart from who its
+ * email went to. Each full record is its merge with `emailSegment`.
+ */
+export const withoutEmailSegment = {
+  /**
+   * A post as the Admin API returns it, without the resources it holds: the Content API's post
+   * with its source formats, status and email settings, and without a member's access to it.
+   */
+  record: recordWithoutSegment,
+  /** A post or page previewed as it will be published, with its type. */
+  previewRecord: recordWithoutSegment.extend({
+    type: z.enum(['post', 'page']),
+    show_title_and_feature_image: z.boolean().optional(),
+  }),
+  /** A post sent as an email, as its web version shows it to the member reading it. */
+  emailPostRecord: recordWithoutSegment.extend({ access: contentPosts.record.shape.access }),
+};
+
+/** A post as the Admin API returns it, without the resources it holds. */
+export const record = withoutEmailSegment.record.extend(emailSegment.shape);
 
 const count = z.number().int().nonnegative();
 
@@ -88,11 +108,13 @@ export const revisionRecord = z.strictObject({
   custom_excerpt: z.string().nullable(),
 });
 
-/** A revision as it lists its author: the stored user, without the URL the users serialiser adds. */
-const revisionWith = <Revision extends z.ZodObject, Author extends z.ZodObject>(
-  revision: Revision,
-  author: Author,
-) => revision.extend({ author: author.omit({ url: true }) });
+/**
+ * The resources a revision holds: its author, read as the stored user, without the URL the users
+ * serialiser adds.
+ */
+export const revisionRelationsOf = <Author extends z.ZodObject>(records: { author: Author }) => ({
+  author: records.author.omit({ url: true }),
+});
 
 /** The resources a post holds, each read as the given record. */
 export const relationsOf = <
@@ -113,7 +135,9 @@ export const relationsOf = <
   ...contentPosts.relationsOf(records),
   newsletter: records.newsletter.nullable(),
   email: records.email.nullable(),
-  post_revisions: z.array(revisionWith(records.revision, records.author).partial({ author: true })),
+  post_revisions: z.array(
+    records.revision.extend(revisionRelationsOf(records)).partial({ author: true }),
+  ),
 });
 
 /** The fields the given `include` adds to a post or page. */
@@ -138,7 +162,7 @@ export const includedFields = (include: readonly string[]) => {
     ...(include.some((name) => name.startsWith('post_revisions')) && {
       post_revisions: z.array(
         include.includes('post_revisions.author')
-          ? revisionWith(revisionRecord, users.record)
+          ? revisionRecord.extend(revisionRelationsOf({ author: users.record }))
           : revisionRecord,
       ),
     }),
@@ -156,13 +180,10 @@ export const includedFields = (include: readonly string[]) => {
 export const recordFor = (include: readonly string[]) => record.extend(includedFields(include));
 
 /** A post or page previewed as it will be published, with its type. */
-export const previewRecord = record.extend({
-  type: z.enum(['post', 'page']),
-  show_title_and_feature_image: z.boolean().optional(),
-});
+export const previewRecord = withoutEmailSegment.previewRecord.extend(emailSegment.shape);
 
 /** A post sent as an email, as its web version shows it to the member reading it. */
-export const emailPostRecord = record.extend({ access: contentPosts.record.shape.access });
+export const emailPostRecord = withoutEmailSegment.emailPostRecord.extend(emailSegment.shape);
 
 const responsesOf = <Item extends z.ZodType>(item: Item) => ({
   browse: browseResponse('posts', item),
