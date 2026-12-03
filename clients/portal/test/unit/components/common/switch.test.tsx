@@ -32,8 +32,8 @@ describe('Switch', () => {
   });
 
   test('calls onToggle with the new checked state when the input fires change', () => {
-    const { mockOnToggle, container } = setup();
-    const input = container.querySelector('input[type="checkbox"]');
+    const { mockOnToggle, getByRole } = setup();
+    const input = getByRole('checkbox');
 
     fireEvent.click(input);
 
@@ -43,10 +43,10 @@ describe('Switch', () => {
 
   test('does not call onToggle when disabled', () => {
     const mockOnToggle = vi.fn();
-    const { container } = render(
-      <Switch id="disabled-switch" label="Disabled" onToggle={mockOnToggle} disabled={true} />,
+    const { getByRole } = render(
+      <Switch disabled={true} id="disabled-switch" label="Disabled" onToggle={mockOnToggle} />,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = getByRole('checkbox');
 
     fireEvent.click(input);
 
@@ -56,12 +56,12 @@ describe('Switch', () => {
   test('does not stop event propagation from the wrapper', () => {
     const outerClickHandler = vi.fn();
     const mockOnToggle = vi.fn();
-    const { container } = render(
+    const { getByRole } = render(
       <div onClick={outerClickHandler}>
         <Switch id="bubbling-switch" label="Bubble" onToggle={mockOnToggle} />
       </div>,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = getByRole('checkbox');
 
     fireEvent.click(input);
 
@@ -79,7 +79,7 @@ describe('Switch', () => {
 
   test('in presentational mode, hides itself from the accessibility tree and focus order', () => {
     const { container } = render(
-      <Switch id="pres-switch" label="Presentational" onToggle={() => {}} presentational={true} />,
+      <Switch id="pres-switch" label="Presentational" presentational={true} onToggle={() => {}} />,
     );
     const wrapper = container.querySelector('.gh-portal-for-switch');
     const input = container.querySelector('input[type="checkbox"]');
@@ -98,10 +98,10 @@ describe('Switch', () => {
 
   test('in presentational mode, shows the checked prop instead of toggling itself', () => {
     const mockOnToggle = vi.fn();
-    const { container, rerender } = render(
-      <Switch id="pres-switch" onToggle={mockOnToggle} checked={true} presentational={true} />,
+    const { getByRole, rerender } = render(
+      <Switch checked={true} id="pres-switch" presentational={true} onToggle={mockOnToggle} />,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = getByRole('checkbox', { hidden: true });
 
     fireEvent.click(input);
 
@@ -109,7 +109,7 @@ describe('Switch', () => {
     expect(input).toBeChecked();
 
     rerender(
-      <Switch id="pres-switch" onToggle={mockOnToggle} checked={false} presentational={true} />,
+      <Switch checked={false} id="pres-switch" presentational={true} onToggle={mockOnToggle} />,
     );
     expect(input).not.toBeChecked();
   });

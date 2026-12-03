@@ -47,7 +47,6 @@ const SupportError = ({ error }) => {
       <p className="gh-portal-text-center">{errorMessage}</p>
       <ActionButton
         style={{ width: '100%' }}
-        retry={true}
         onClick={() => doAction('closePopup')}
         disabled={false}
         brandColor="#000000"

@@ -44,7 +44,6 @@ export default class AccountHomePage extends React.Component {
       <div className="gh-portal-account-wrapper">
         <AccountMain />
         <AccountFooter
-          onClose={() => this.context.doAction('closePopup')}
           handleSignout={(e) => this.handleSignout(e)}
           supportAddress={supportAddress}
         />

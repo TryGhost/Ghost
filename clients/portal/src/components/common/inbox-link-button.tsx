@@ -3,16 +3,12 @@ import { isAndroidChrome } from '../../utils/is-android-chrome';
 import { getOwn } from '../../utils/get-own';
 import { t } from '../../utils/i18n';
 
-/**
- * @typedef {'gmail' | 'yahoo' | 'outlook' | 'proton' | 'icloud' | 'hey' | 'aol' | 'mailru' | 'feedbin' | 'dev-mailpit'} Provider
- */
-
 const gmailIcon = (
   <svg
     height="24"
+    viewBox="0 49.4 512 399.4200000000001"
     width="24"
     xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 49.4 512 399.4200000000001"
   >
     <g fill="none" fillRule="evenodd">
       <g fillRule="nonzero">
@@ -60,13 +56,13 @@ const outlookIcon = (
 
 const yahooIcon = (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 3386.34 3010.5"
+    clipRule="evenodd"
+    fillRule="evenodd"
+    imageRendering="optimizeQuality"
     shapeRendering="geometricPrecision"
     textRendering="geometricPrecision"
-    imageRendering="optimizeQuality"
-    fillRule="evenodd"
-    clipRule="evenodd"
+    viewBox="0 0 3386.34 3010.5"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <path
       d="M0 732.88h645.84l376.07 962.1 380.96-962.1h628.76l-946.8 2277.62H451.98l259.19-603.53L.02 732.88zm2763.84 768.75h-704.26L2684.65 0l701.69.03-622.5 1501.6zm-519.78 143.72c216.09 0 391.25 175.17 391.25 391.22 0 216.06-175.16 391.23-391.25 391.23-216.06 0-391.19-175.17-391.19-391.23 0-216.05 175.16-391.22 391.19-391.22z"
@@ -78,12 +74,12 @@ const yahooIcon = (
 
 const protonIcon = (
   <svg
-    viewBox="0 0 512 512"
-    xmlns="http://www.w3.org/2000/svg"
-    fillRule="evenodd"
     clipRule="evenodd"
+    fillRule="evenodd"
     strokeLinejoin="round"
     strokeMiterlimit="2"
+    viewBox="0 0 512 512"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <path
       d="M22.86 13.464l.002.002-10.005 11.105L0 10.419V4.315a.827.827 0 011.356-.637l14.265 11.846a3.722 3.722 0 004.758 0l2.481-2.06z"
@@ -103,37 +99,37 @@ const protonIcon = (
     />
     <defs>
       <linearGradient
+        gradientTransform="scale(-43.6455) rotate(73.941 .222 -.49)"
+        gradientUnits="userSpaceOnUse"
         id="prefix___Linear1"
         x1="0"
-        y1="0"
         x2="1"
+        y1="0"
         y2="0"
-        gradientUnits="userSpaceOnUse"
-        gradientTransform="scale(-43.6455) rotate(73.941 .222 -.49)"
       >
         <stop offset="0" stopColor="#e3d9ff" />
         <stop offset="1" stopColor="#7341ff" />
       </linearGradient>
       <linearGradient
+        gradientTransform="scale(-66.0342) rotate(65.129 .243 -.95)"
+        gradientUnits="userSpaceOnUse"
         id="prefix___Linear3"
         x1="0"
-        y1="0"
         x2="1"
+        y1="0"
         y2="0"
-        gradientUnits="userSpaceOnUse"
-        gradientTransform="scale(-66.0342) rotate(65.129 .243 -.95)"
       >
         <stop offset="0" stopColor="#e3d9ff" />
         <stop offset=".27" stopColor="#e3d9ff" />
         <stop offset="1" stopColor="#7341ff" />
       </linearGradient>
       <radialGradient
-        id="prefix___Radial2"
         cx="0"
         cy="0"
-        r="1"
-        gradientUnits="userSpaceOnUse"
         gradientTransform="matrix(35.9848 0 0 33.9185 30.723 11.814)"
+        gradientUnits="userSpaceOnUse"
+        id="prefix___Radial2"
+        r="1"
       >
         <stop offset="0" stopColor="#6d4aff" />
         <stop offset=".56" stopColor="#6d4aff" />
@@ -146,10 +142,10 @@ const protonIcon = (
 
 const icloudIcon = (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
-    width="2500"
     height="2432"
     viewBox="85.04 232.402 412.912 401.703"
+    width="2500"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <path
       d="M391.631 424.861l-4.477-1.119v-4.477c0-40.281-32.449-72.73-71.611-72.73-29.094 0-55.947 17.904-67.138 44.758l-3.355 7.834-5.595-5.596c-5.597-5.594-13.429-8.951-21.262-8.951a30.086 30.086 0 0 0-30.211 30.211l1.118 6.715-4.476 1.117c-21.26 6.715-35.807 25.736-35.807 46.996 0 26.854 22.38 49.234 49.234 49.234h185.745c25.734 0 48.113-21.262 48.113-48.115-1.114-22.379-16.78-41.401-40.278-45.877z"
@@ -170,8 +166,8 @@ const defaultEmailIcon = <EnvelopeIcon className="gh-portal-inbox-link-icon" />;
 const feedbinIcon = (
   <svg
     className="gh-portal-inbox-link-icon"
-    xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 183.436 170.826"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <path
       d="M183.432,89.959c-0.048-3.063-0.497-6.082-1.334-8.975c-0.901-3.114-2.23-6.177-3.96-9.13 c1.092-6.758,0.659-13.689-1.293-20.634c-1.09-3.878-2.657-7.671-4.658-11.274c-1.858-3.346-4.149-6.63-6.808-9.762 c-2.993-3.525-6.414-6.812-10.168-9.771c-3.486-2.747-7.374-5.301-11.558-7.591c-7.209-3.946-14.975-7.019-23.083-9.133 c-7.625-1.988-15.79-3.189-24.268-3.569C94.507,0.041,92.693,0,90.909,0c-5.665,0-11.351,0.411-16.901,1.223 c-4.65,0.68-9.204,1.621-13.534,2.798c-4.53,1.231-8.963,2.759-13.178,4.543c-4.808,2.035-9.322,4.378-13.417,6.965 c-4.412,2.787-8.502,5.96-12.158,9.43c-2.899,2.752-5.481,5.651-7.674,8.618c-2.396,3.241-4.419,6.682-6.011,10.228 C3.237,54.494,2.171,65.255,4.855,75.84c-1.278,2-2.296,3.965-3.088,5.95c-0.592,1.485-1.401,3.773-1.596,6.482 c-0.317,4.391-0.128,7.032,0.042,8.637c0.333,3.151,1.017,5.92,2.092,8.466c0.876,2.076,2.015,3.983,3.401,5.698 c-0.004,5.271,0.282,9.628,0.896,13.697c1.658,10.979,6.794,20.282,15.266,27.651c4.024,3.5,8.628,6.417,14.075,8.919 c5.796,2.662,12.181,4.704,19.522,6.243c8.669,1.818,17.734,2.833,27.715,3.104c3.439,0.093,6.638,0.139,9.78,0.139 c9.007,0,17.141-0.382,24.867-1.166c6.781-0.689,12.409-1.619,17.71-2.928c6.693-1.652,12.44-3.876,17.568-6.798 c8.917-5.081,15.441-12.349,19.391-21.602c2.111-4.945,3.553-10.188,4.41-16.029c0.666-4.539,0.908-9.172,0.735-14.094 c0.853-0.902,1.612-1.88,2.272-2.926c1.256-1.991,2.15-4.232,2.657-6.659C183.186,95.673,183.476,92.758,183.432,89.959z"
@@ -197,7 +193,9 @@ const PROVIDER_ICONS = {
   'dev-mailpit': defaultEmailIcon,
 };
 
-const getProviderLabel = (provider) => {
+type Provider = keyof typeof PROVIDER_ICONS;
+
+const getProviderLabel = (provider: Provider) => {
   switch (provider) {
     case 'gmail':
       return t('Open Gmail');
@@ -224,20 +222,21 @@ const getProviderLabel = (provider) => {
   }
 };
 
-/**
- * @param {object} props
- * @param {object} props.inboxLinks
- * @param {string} props.inboxLinks.android
- * @param {string} props.inboxLinks.desktop
- * @param {Provider} props.inboxLinks.provider
- */
-function InboxLinkButton({ inboxLinks: { android, desktop, provider } }) {
+type InboxLinkButtonProps = {
+  inboxLinks: {
+    android: string;
+    desktop: string;
+    provider: Provider;
+  };
+};
+
+function InboxLinkButton({ inboxLinks: { android, desktop, provider } }: InboxLinkButtonProps) {
   return (
     <a
-      href={isAndroidChrome(navigator) ? android : desktop}
-      target="_blank"
-      rel="noreferrer noopener"
       className="gh-portal-btn gh-portal-btn-inbox-link"
+      href={isAndroidChrome(navigator) ? android : desktop}
+      rel="noreferrer noopener"
+      target="_blank"
     >
       {getOwn(PROVIDER_ICONS, provider) ?? defaultEmailIcon}
       <span>{getProviderLabel(provider)}</span>

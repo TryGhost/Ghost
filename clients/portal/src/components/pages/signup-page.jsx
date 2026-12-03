@@ -670,17 +670,14 @@ class SignupPage extends React.Component {
       label = t('Sending...');
       isRunning = true;
     }
-    let retry = false;
     if (action === 'signup:failed') {
       label = t('Retry');
-      retry = true;
     }
 
     const disabled = action === 'signup:running' ? true : false;
     return (
       <ActionButton
         style={{ width: '100%' }}
-        retry={retry}
         onClick={(e) => this.handleSignup(e)}
         disabled={disabled}
         brandColor={brandColor}

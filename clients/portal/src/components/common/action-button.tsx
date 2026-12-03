@@ -1,5 +1,4 @@
-/** @import { CSSProperties, MouseEventHandler, ReactNode } from 'react' */
-
+import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
 import LoaderIcon from '../../images/icons/loader.svg?react';
 import { isCookiesDisabled } from '../../utils/helpers';
 
@@ -77,10 +76,31 @@ export const ActionButtonStyles = `
     }
 `;
 
-const Styles = ({ brandColor, disabled, style = {}, isPrimary }) => {
+type ActionButtonProps = {
+  label: ReactNode;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  disabled?: boolean;
+  brandColor?: string | undefined;
+  isRunning?: boolean;
+  isPrimary?: boolean;
+  isDestructive?: boolean;
+  classes?: string;
+  style?: CSSProperties;
+  tabIndex?: number;
+  dataTestId?: string;
+};
+
+const Styles = ({
+  brandColor,
+  disabled,
+  style = {},
+  isPrimary,
+}: Pick<ActionButtonProps, 'brandColor' | 'disabled' | 'style' | 'isPrimary'>): {
+  button: CSSProperties;
+} => {
   const backgroundColor = brandColor || '#3eb0ef';
   let opacity = '1.0';
-  let pointerEvents = 'auto';
+  let pointerEvents: CSSProperties['pointerEvents'] = 'auto';
 
   if (disabled) {
     opacity = '0.5';
@@ -97,25 +117,10 @@ const Styles = ({ brandColor, disabled, style = {}, isPrimary }) => {
   };
 };
 
-/** @param {{
- *   label: ReactNode,
- *   onClick: MouseEventHandler<HTMLButtonElement>,
- *   disabled?: boolean,
- *   retry?: boolean,
- *   brandColor?: string | undefined,
- *   isRunning?: boolean,
- *   isPrimary?: boolean,
- *   isDestructive?: boolean,
- *   classes?: string,
- *   style?: CSSProperties,
- *   tabIndex?: number,
- *   dataTestId?: string,
- * }} props */
 function ActionButton({
   label,
   onClick,
   disabled = false,
-  retry = false,
   brandColor,
   isRunning,
   isPrimary = true,
@@ -124,8 +129,8 @@ function ActionButton({
   style = {},
   tabIndex = undefined,
   dataTestId,
-}) {
-  const Style = Styles({ disabled, retry, brandColor, style, isPrimary });
+}: ActionButtonProps) {
+  const Style = Styles({ disabled, brandColor, style, isPrimary });
 
   let className = 'gh-portal-btn';
   if (isPrimary) {
@@ -144,12 +149,12 @@ function ActionButton({
   return (
     <button
       className={className}
-      style={Style.button}
-      onClick={(e) => onClick(e)}
-      disabled={disabled}
-      type="submit"
-      tabIndex={tabIndex}
       data-test-button={dataTestId}
+      disabled={disabled}
+      style={Style.button}
+      tabIndex={tabIndex}
+      type="submit"
+      onClick={(e) => onClick(e)}
     >
       {isRunning ? <LoaderIcon className={loaderClassName} /> : label}
     </button>
