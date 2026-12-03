@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
+import sinon from 'sinon';
 import type { SpanDocument } from '../../../core/server/lib/tracing/create-tracer';
 
-const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const {
+  agentProvider,
+  fixtureManager,
+  mockManager,
+  configUtils,
+} = require('../../utils/e2e-framework');
 const db = require('../../../core/server/data/db');
+const BatchSendingService = require('../../../core/server/services/email-service/batch-sending-service');
 const { waitForEmailStatus } = require('../../utils/batch-email-utils');
 
 type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
@@ -57,6 +64,29 @@ describe('Emailing a post to segments', function () {
     return body.posts[0];
   }
 
+  async function scheduleTo(recipients: string) {
+    const draft = await addDraft();
+    const { body } = await agent
+      .put(
+        `posts/${draft.id}/?newsletter=${newsletter.slug}&email_segment=${encodeURIComponent(recipients)}`,
+      )
+      .body({
+        posts: [
+          {
+            status: 'scheduled',
+            published_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            updated_at: draft.updated_at,
+          },
+        ],
+      })
+      .expectStatus(200);
+    return body.posts[0];
+  }
+
+  async function bindingsOf(postId: string): Promise<string[]> {
+    return db.knex('posts_segments').where({ post_id: postId }).pluck('segment_slug');
+  }
+
   async function recipientsOf(emailId: string): Promise<string[]> {
     const email = await waitForEmailStatus(emailId);
     assert.equal(email.get('status'), 'submitted', email.get('error'));
@@ -102,7 +132,7 @@ describe('Emailing a post to segments', function () {
   });
 
   beforeEach(function () {
-    mockManager.mockLabsEnabled('memberSegments');
+    configUtils.set('labs', { memberSegments: true });
     mockManager.mockMailgun();
   });
 
@@ -273,6 +303,123 @@ describe('Emailing a post to segments', function () {
       const { body } = await agent.get(`posts/${draft.id}/`).expectStatus(200);
       assert.equal(body.posts[0].status, 'draft');
       assert.deepEqual(await db.knex('emails').where({ post_id: draft.id }), []);
+    });
+  });
+  describe('With the memberSegments flag turned off after a post is given a segment', function () {
+    let vip: Segment;
+
+    beforeEach(async function () {
+      vip = await addSegment('VIP', 'label:[vip]');
+    });
+
+    afterEach(async function () {
+      await db.knex('posts_segments').del();
+    });
+
+    function turnFlagOff() {
+      configUtils.set('labs', { memberSegments: false });
+    }
+
+    it('publishes a scheduled post at its time and sends its email to the segment', async function () {
+      const scheduled = await scheduleTo(`segment:${vip.slug}`);
+      turnFlagOff();
+
+      const { body } = await agent
+        .put(`posts/${scheduled.id}/`)
+        .body({ posts: [{ status: 'published', updated_at: scheduled.updated_at }] })
+        .expectStatus(200);
+
+      const [published] = body.posts;
+      assert.equal(published.status, 'published');
+      assert.equal(published.email.recipient_filter, `segment:${vip.slug}`);
+      assert.deepEqual(await recipientsOf(published.email.id), ['ada', 'grace']);
+      assert.deepEqual(await bindingsOf(published.id), []);
+    });
+
+    it('saves edits to a scheduled post that keep its recipients', async function () {
+      const scheduled = await scheduleTo(`segment:${vip.slug}`);
+      turnFlagOff();
+
+      const { body: retitled } = await agent
+        .put(`posts/${scheduled.id}/`)
+        .body({ posts: [{ title: 'Retitled', updated_at: scheduled.updated_at }] })
+        .expectStatus(200);
+      const { body: rescheduled } = await agent
+        .put(
+          `posts/${scheduled.id}/?newsletter=${newsletter.slug}&email_segment=${encodeURIComponent(`segment:${vip.slug}`)}`,
+        )
+        .body({
+          posts: [
+            {
+              status: 'scheduled',
+              published_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+              updated_at: retitled.posts[0].updated_at,
+            },
+          ],
+        })
+        .expectStatus(200);
+
+      assert.equal(rescheduled.posts[0].title, 'Retitled');
+      assert.equal(rescheduled.posts[0].status, 'scheduled');
+      assert.equal(rescheduled.posts[0].email_segment, `segment:${vip.slug}`);
+      assert.deepEqual(await bindingsOf(scheduled.id), [vip.slug]);
+    });
+
+    it('rejects other recipients that name a segment', async function () {
+      const scheduled = await scheduleTo(`segment:${vip.slug}`);
+      turnFlagOff();
+
+      const { body } = await agent
+        .put(
+          `posts/${scheduled.id}/?newsletter=${newsletter.slug}&email_segment=${encodeURIComponent(`segment:${vip.slug}+label:founder`)}`,
+        )
+        .body({ posts: [{ status: 'published', updated_at: scheduled.updated_at }] })
+        .expectStatus(400);
+
+      assert.match(body.errors[0].context, /Emails cannot be sent to a segment yet/);
+      const { body: read } = await agent.get(`posts/${scheduled.id}/`).expectStatus(200);
+      assert.equal(read.posts[0].status, 'scheduled');
+    });
+
+    it('unschedules a post, which can then be given recipients that name no segment', async function () {
+      const scheduled = await scheduleTo(`segment:${vip.slug}`);
+      turnFlagOff();
+
+      const { body: unscheduled } = await agent
+        .put(`posts/${scheduled.id}/`)
+        .body({ posts: [{ status: 'draft', updated_at: scheduled.updated_at }] })
+        .expectStatus(200);
+      const [draft] = unscheduled.posts;
+      assert.equal(draft.email_segment, 'all');
+      assert.deepEqual(await bindingsOf(draft.id), []);
+
+      const published_at = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { body: rejected } = await agent
+        .put(
+          `posts/${draft.id}/?newsletter=${newsletter.slug}&email_segment=${encodeURIComponent(`segment:${vip.slug}`)}`,
+        )
+        .body({ posts: [{ status: 'scheduled', published_at, updated_at: draft.updated_at }] })
+        .expectStatus(400);
+      assert.match(rejected.errors[0].context, /Emails cannot be sent to a segment yet/);
+
+      const { body: rescheduled } = await agent
+        .put(`posts/${draft.id}/?newsletter=${newsletter.slug}&email_segment=label:vip`)
+        .body({ posts: [{ status: 'scheduled', published_at, updated_at: draft.updated_at }] })
+        .expectStatus(200);
+      assert.equal(rescheduled.posts[0].email_segment, 'label:vip');
+    });
+
+    it('prepares the audience of an email published while the flag was on', async function () {
+      const sending = sinon.stub(BatchSendingService.prototype, 'scheduleEmail');
+      const published = await publishTo(`segment:${vip.slug}`);
+      sending.restore();
+      await db.knex('emails').where({ id: published.email.id }).update({ status: 'failed' });
+      turnFlagOff();
+
+      await agent.put(`emails/${published.email.id}/retry/`).expectStatus(200);
+
+      assert.deepEqual(await recipientsOf(published.email.id), ['ada', 'grace']);
+      assert.deepEqual(await bindingsOf(published.id), []);
     });
   });
 });

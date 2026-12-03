@@ -10,8 +10,6 @@ import type { SegmentsService } from '../services/segments/service';
 
 /** What members filters read the segments they name with. Boot supplies it. */
 export interface FilterSegments {
-  /** Whether members filters can name segments, which the memberSegments flag decides. */
-  isEnabled: () => boolean;
   /** Reads segments, in the given transaction or on the default connection. */
   browse: SegmentsService['browse'];
 }
@@ -24,14 +22,15 @@ export function readSegmentsWith(source: FilterSegments): void {
 }
 
 /**
- * The step that puts each segment a members filter names in its place. While segments are off,
- * or before boot supplies them, `segment` isn't a members filter key and a filter that names a
- * segment is rejected. Otherwise the segments are read, in the query's transaction when it runs
- * in one; see `expandSegments` for the errors a filter that names them can fail with.
+ * The step that puts each segment a members filter names in its place. Before boot supplies them,
+ * `segment` isn't a members filter key and a filter that names a segment is rejected. Otherwise
+ * the segments are read, in the query's transaction when it runs in one; see `expandSegments` for
+ * the errors a filter that names them can fail with. Whether a caller may name a segment is the
+ * Admin API's decision, not this step's.
  */
 export const segmentStep: Transform = async (filter, { transacting }) => {
   const source = segments;
-  if (!source?.isEnabled()) {
+  if (!source) {
     if (namesSegment(filter)) {
       throw new errors.BadRequestError({
         message: 'Segments cannot be used in this filter.',
