@@ -13,6 +13,7 @@ export {
   defaultTo,
   drop,
   enforce,
+  listOf,
   narrow,
   never,
   only,
