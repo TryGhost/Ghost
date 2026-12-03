@@ -80,12 +80,7 @@ describe('Automation run history from the execution', function () {
       domainEvents: { dispatch: () => {} },
     });
     pollOptions = {
-      automationsApi: {
-        ...repository,
-        markStepTerminal: automationsApi2.markStepTerminal,
-        recordEmailSent: automationsApi2.recordEmailSent,
-        retryStep: automationsApi2.retryStep,
-      },
+      automationsApi: { ...repository, ...automationsApi2 },
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
