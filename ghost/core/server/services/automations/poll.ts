@@ -13,6 +13,7 @@ import { Member } from '../../models';
 const settingsCache = require('../../../shared/settings-cache');
 
 type MemberWelcomeEmailService = {
+  getBatchSize: () => number;
   sendAutomationEmailBatch: (options: {
     email: {
       designSettingId: string | null;
@@ -312,6 +313,33 @@ const finishStep = async (
   return nextReadyAt;
 };
 
+/**
+ * Splits sends into chunks that each go out in one Mailgun call. A chunk holds at most
+ * `batchSize` sends of one action revision, so all its recipients get the same email, and no
+ * address twice, because Mailgun keys recipient variables by address. Each send joins the first
+ * chunk it fits, so claim order is kept within each chunk.
+ */
+const chunkEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
+  const chunksByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
+  for (const send of sends) {
+    const revisionId = send.step.automation_action_revision_id;
+    const address = send.member.email.toLowerCase();
+    let chunks = chunksByRevision.get(revisionId);
+    if (!chunks) {
+      chunks = [];
+      chunksByRevision.set(revisionId, chunks);
+    }
+    let chunk = chunks.find((c) => c.sends.length < batchSize && !c.addresses.has(address));
+    if (!chunk) {
+      chunk = { sends: [], addresses: new Set() };
+      chunks.push(chunk);
+    }
+    chunk.sends.push(send);
+    chunk.addresses.add(address);
+  }
+  return [...chunksByRevision.values()].flat().map((chunk) => chunk.sends);
+};
+
 const recordEmailSent = async (
   automationsApi: PollOptions['automationsApi'],
   { step, memberId, member }: EmailSend,
@@ -444,7 +472,78 @@ const prepareEmailSend = async (
   }
 };
 
-/** Sends the emails, then records and finishes each sent step. */
+/** What happened to one send: why it wasn't sent, or what to record about it. */
+type Delivery = { emailSend: EmailSend } & (
+  | { sent: false; err: unknown }
+  | {
+      sent: true;
+      record: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
+    }
+);
+
+/** Sends a chunk in one call. Resolves to each of its sends' deliveries. */
+const deliverChunk = async (
+  memberWelcomeEmailService: MemberWelcomeEmailService,
+  chunk: readonly EmailSend[],
+  { trackClicks, trackOpens }: Readonly<{ trackClicks: boolean; trackOpens: boolean }>,
+): Promise<Delivery[]> => {
+  let sendResults: Map<string, { mailgunMessageId?: string }>;
+  try {
+    const [firstSend] = chunk;
+    assert(firstSend, 'Empty email chunk');
+    const { step: firstStep } = firstSend;
+    sendResults = await memberWelcomeEmailService.sendAutomationEmailBatch({
+      email: {
+        designSettingId: firstStep.email_design_setting_id,
+        lexical: firstStep.email_lexical,
+        subject: firstStep.email_subject,
+      },
+      automationActionRevisionId: firstStep.automation_action_revision_id,
+      trackOpens,
+      trackClicks,
+      recipients: chunk.map(({ step, member }) => ({ stepId: step.id, member })),
+    });
+  } catch (err) {
+    // One call sends the whole chunk, so every send in it failed, and no send outside it did.
+    return chunk.map((emailSend) => ({ emailSend, sent: false, err }));
+  }
+
+  return chunk.map((emailSend): Delivery => {
+    const sendResult = sendResults.get(emailSend.step.id);
+    if (!sendResult) {
+      const err = new errors.InternalServerError({
+        message: `Missing send result for step ${emailSend.step.id}`,
+      });
+      return { emailSend, sent: false, err };
+    }
+    const { mailgunMessageId } = sendResult;
+    const record = {
+      ...(mailgunMessageId ? { mailgunMessageId } : {}),
+      trackClicks,
+      // Only Mailgun sends can produce open events for automation emails
+      trackOpens: trackOpens && Boolean(mailgunMessageId),
+    };
+    return { emailSend, sent: true, record };
+  });
+};
+
+/**
+ * Records and finishes a sent step, or retries a step that wasn't sent. Resolves to the earliest
+ * time the step next needs a poll.
+ */
+const settleEmailStep = async (
+  automationsApi: PollOptions['automationsApi'],
+  delivery: Delivery,
+): Promise<Date | null> => {
+  const { step } = delivery.emailSend;
+  if (!delivery.sent) {
+    return await handleStepExecutionFailure({ automationsApi, err: delivery.err, step });
+  }
+  await recordEmailSent(automationsApi, delivery.emailSend, delivery.record);
+  return await finishStep(automationsApi, step);
+};
+
+/** Sends the emails in chunks, then records and finishes each sent step. */
 const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
@@ -454,73 +553,39 @@ const sendEmails = async ({
     emailSends: readonly EmailSend[];
   }
 >): Promise<{ nextReadyAts: (Date | null)[]; sentWithMailgun: boolean }> => {
-  const retry = (step: SendEmailStep, err: unknown) =>
-    runStep(step, () => handleStepExecutionFailure({ automationsApi, err, step }));
+  const settle = (deliveries: readonly Delivery[]) =>
+    Promise.all(
+      deliveries.map((delivery) =>
+        runStep(delivery.emailSend.step, () => settleEmailStep(automationsApi, delivery)),
+      ),
+    );
 
-  let settings: { trackClicks: boolean; trackOpens: boolean };
+  let settings: { chunks: EmailSend[][]; trackClicks: boolean; trackOpens: boolean };
   try {
+    const batchSize = memberWelcomeEmailService.getBatchSize();
+    assert(Number.isInteger(batchSize) && batchSize > 0, `Invalid email batch size ${batchSize}`);
     settings = {
+      chunks: chunkEmailSends(emailSends, batchSize),
       trackClicks: Boolean(settingsCache.get('email_track_clicks')),
       trackOpens: Boolean(settingsCache.get('email_track_opens')),
     };
   } catch (err) {
     // Nothing can be sent, so every step retries.
-    const nextReadyAts = await Promise.all(emailSends.map(({ step }) => retry(step, err)));
+    const nextReadyAts = await settle(
+      emailSends.map((emailSend) => ({ emailSend, sent: false, err })),
+    );
     return { nextReadyAts, sentWithMailgun: false };
   }
-  const { trackClicks, trackOpens } = settings;
+  const { chunks, ...tracking } = settings;
 
-  // For now each chunk holds one send.
-  const chunks = emailSends.map((emailSend) => [emailSend]);
-
+  // Each chunk's steps are settled as soon as it's sent, not after every chunk is, so a slow chunk
+  // doesn't hold up the others' steps, and a crash before a step finishes can only resend its chunk.
   const chunkResults = await Promise.all(
     chunks.map(async (chunk) => {
-      const [firstSend] = chunk;
-      assert(firstSend, 'Empty email chunk');
-      const { step: firstStep } = firstSend;
-      let sendResults: Map<string, { mailgunMessageId?: string }>;
-      try {
-        sendResults = await memberWelcomeEmailService.sendAutomationEmailBatch({
-          email: {
-            designSettingId: firstStep.email_design_setting_id,
-            lexical: firstStep.email_lexical,
-            subject: firstStep.email_subject,
-          },
-          automationActionRevisionId: firstStep.automation_action_revision_id,
-          trackOpens,
-          trackClicks,
-          recipients: chunk.map(({ step, member }) => ({ stepId: step.id, member })),
-        });
-      } catch (err) {
-        // One call sends the whole chunk, so every step in it failed, and no step outside it did.
-        const nextReadyAts = await Promise.all(chunk.map(({ step }) => retry(step, err)));
-        return { nextReadyAts, sentWithMailgun: false };
-      }
-
-      const nextReadyAts = await Promise.all(
-        chunk.map((emailSend) =>
-          runStep(emailSend.step, async () => {
-            const { step } = emailSend;
-            const sendResult = sendResults.get(step.id);
-            if (!sendResult) {
-              const err = new errors.InternalServerError({
-                message: `Missing send result for step ${step.id}`,
-              });
-              return await handleStepExecutionFailure({ automationsApi, err, step });
-            }
-            const { mailgunMessageId } = sendResult;
-            await recordEmailSent(automationsApi, emailSend, {
-              ...(mailgunMessageId ? { mailgunMessageId } : {}),
-              trackClicks,
-              // Only Mailgun sends can produce open events for automation emails
-              trackOpens: trackOpens && Boolean(mailgunMessageId),
-            });
-            return await finishStep(automationsApi, step);
-          }),
-        ),
-      );
-      const sentWithMailgun = [...sendResults.values()].some(({ mailgunMessageId }) =>
-        Boolean(mailgunMessageId),
+      const deliveries = await deliverChunk(memberWelcomeEmailService, chunk, tracking);
+      const nextReadyAts = await settle(deliveries);
+      const sentWithMailgun = deliveries.some(
+        (delivery) => delivery.sent && Boolean(delivery.record.mailgunMessageId),
       );
       return { nextReadyAts, sentWithMailgun };
     }),
