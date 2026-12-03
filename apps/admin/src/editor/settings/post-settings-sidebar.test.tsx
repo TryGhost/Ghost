@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '@tryghost/admin-x-framework/api/users';
 import { settingsCommentsEnabledToggle } from '@tryghost/test-data/selectors/editor';
 import type { PostCardConfig, PostType } from '@/editor/card-config';
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
       featured: false,
       comments_enabled: true,
     },
+    supportsCommentsEnabled: true,
     editSettings: vi.fn(),
   },
   urlSection: vi.fn(() => null),
@@ -72,6 +73,12 @@ function Sidebar({
 }
 
 describe('PostSettingsSidebar renders', () => {
+  beforeEach(() => {
+    mocks.port.settings.comments_enabled = true;
+    mocks.port.supportsCommentsEnabled = true;
+    mocks.port.editSettings.mockClear();
+  });
+
   it('does not rebuild an unaffected section when only save state changes', () => {
     const { rerender } = render(<Sidebar session={handle('idle')} siteUrl="https://example.com" />);
 
@@ -131,5 +138,23 @@ describe('PostSettingsSidebar renders', () => {
     );
 
     expect(screen.queryByTestId(settingsCommentsEnabledToggle)).not.toBeInTheDocument();
+  });
+
+  it('hides Enable comments toggle when backend does not support comments_enabled', () => {
+    mocks.port.supportsCommentsEnabled = false;
+    mocks.port.settings.comments_enabled = true;
+
+    render(
+      <Sidebar
+        currentUser={ADMIN_USER}
+        postType="post"
+        session={handle('idle')}
+        siteUrl="https://example.com"
+      />,
+    );
+
+    expect(screen.queryByTestId(settingsCommentsEnabledToggle)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Enable comments')).not.toBeInTheDocument();
+    expect(mocks.port.settings.comments_enabled).toBe(true);
   });
 });
