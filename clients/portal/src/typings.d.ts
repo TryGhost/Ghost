@@ -8,3 +8,9 @@ declare module '*.svg?react' {
   const ReactComponent: FunctionComponent<SVGProps<SVGSVGElement>>;
   export default ReactComponent;
 }
+
+// A stylesheet's text, which Vite returns for an import ending in `?inline`.
+declare module '*.css?inline' {
+  const css: string;
+  export default css;
+}
