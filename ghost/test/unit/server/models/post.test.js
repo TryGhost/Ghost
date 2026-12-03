@@ -314,6 +314,31 @@ describe('Unit: models/post', function () {
     });
   });
 
+  describe('filterData', function () {
+    it('keeps own relationship keys', function () {
+      const data = { title: 'Post', tags: [{ name: 'Tag' }] };
+
+      const filtered = Post.filterData(data);
+
+      assert.equal(filtered.title, 'Post');
+      assert.deepEqual(filtered.tags, [{ name: 'Tag' }]);
+    });
+
+    it('does not take inherited relationship keys', function () {
+      const data = Object.create({
+        tags: [{ name: 'Tag' }],
+        authors: [{ id: 'other-id' }],
+      });
+      data.title = 'Post';
+
+      const filtered = Post.filterData(data);
+
+      assert.equal(filtered.title, 'Post');
+      assert.equal('tags' in filtered, false);
+      assert.equal('authors' in filtered, false);
+    });
+  });
+
   describe('countRelations', function () {
     it('can include all count relations', function () {
       return Post.findAll({

@@ -763,6 +763,81 @@ describe('User API', function () {
   });
 });
 
+describe('User API: editing your own profile', function () {
+  /** @type {import('../../utils/agents').AdminAPITestAgent} */
+  let agent;
+
+  beforeAll(async function () {
+    agent = await agentProvider.getAdminAPIAgent();
+    await fixtureManager.init('users');
+    await agent.loginAsContributor();
+  });
+
+  async function signedInUser() {
+    const { body } = await agent.get('users/me/').expectStatus(200);
+    return models.User.findOne({ id: body.users[0].id });
+  }
+
+  async function owner() {
+    return models.User.getOwnerUser();
+  }
+
+  // JSON.parse keeps `__proto__` as an ordinary key, as a client would send it
+  function usersBody(user) {
+    return JSON.parse(JSON.stringify({ users: [user] }).replace('"proto":', '"__proto__":'));
+  }
+
+  it('ignores password and last_seen nested in the body', async function () {
+    const contributor = await signedInUser();
+    const hashBefore = await passwordHashOf(contributor);
+
+    await agent
+      .put('users/me/')
+      .body(
+        usersBody({
+          name: 'Edited Contributor',
+          proto: { password: 'Ch4nged-Secr3t-2026!', last_seen: null },
+        }),
+      )
+      .expectStatus(200);
+
+    const after = await models.User.findOne({ id: contributor.id });
+    assert.equal(after.get('name'), 'Edited Contributor');
+    assert.deepEqual(after.get('last_seen'), contributor.get('last_seen'));
+    assert.equal(await passwordHashOf(contributor), hashBefore);
+  });
+
+  it('only updates the user being edited when the body nests another id', async function () {
+    const contributor = await signedInUser();
+    const ownerBefore = await owner();
+    const ownerHashBefore = await passwordHashOf(ownerBefore);
+
+    await agent
+      .put('users/me/')
+      .body(
+        usersBody({
+          proto: {
+            id: ownerBefore.id,
+            email: 'nested-id@example.com',
+            slug: 'nested-id',
+            password: 'Ch4nged-Secr3t-2026!',
+            last_seen: null,
+          },
+        }),
+      )
+      .expectStatus(200);
+
+    const ownerAfter = await models.User.findOne({ id: ownerBefore.id });
+    assert.equal(ownerAfter.get('email'), ownerBefore.get('email'));
+    assert.equal(ownerAfter.get('slug'), ownerBefore.get('slug'));
+    assert.deepEqual(ownerAfter.get('last_seen'), ownerBefore.get('last_seen'));
+    assert.equal(await passwordHashOf(ownerBefore), ownerHashBefore);
+
+    const contributorAfter = await models.User.findOne({ id: contributor.id });
+    assert.equal(contributorAfter.get('email'), contributor.get('email'));
+  });
+});
+
 describe('User API: role assignment', function () {
   /** @type {import('../../utils/agents').AdminAPITestAgent} */
   let agent;

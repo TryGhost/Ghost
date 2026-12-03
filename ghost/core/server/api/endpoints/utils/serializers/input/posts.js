@@ -217,7 +217,7 @@ module.exports = {
       }
     }
 
-    frame.data.posts[0] = url.forPost(Object.assign({}, frame.data.posts[0]), frame.options);
+    frame.data.posts[0] = url.forPost({ ...frame.data.posts[0] }, frame.options);
 
     // @NOTE: force adding post
     if (options.add) {

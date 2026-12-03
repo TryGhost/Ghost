@@ -169,7 +169,7 @@ module.exports = {
       }
     }
 
-    frame.data.pages[0] = url.forPost(Object.assign({}, frame.data.pages[0]), frame.options);
+    frame.data.pages[0] = url.forPost({ ...frame.data.pages[0] }, frame.options);
 
     // @NOTE: force storing page
     if (options.add) {

@@ -74,7 +74,10 @@ module.exports = function (Bookshelf) {
        * @return {Object} The filtered results of the passed in data, containing only what's allowed in the schema.
        */
       filterData: function filterData(data) {
-        const permittedAttributes = this.prototype.permittedAttributes();
+        // Only the object's own keys are taken, never inherited ones
+        const permittedAttributes = this.prototype
+          .permittedAttributes()
+          .filter((key) => _.has(data, key));
         const filteredData = _.pick(data, permittedAttributes);
         const sanitizedData = this.sanitizeData(filteredData);
 

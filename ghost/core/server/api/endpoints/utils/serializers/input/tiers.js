@@ -1,7 +1,7 @@
 const localUtils = require('../../index');
 
 function convertTierInput(input) {
-  const converted = Object.assign({}, input);
+  const converted = { ...input };
 
   if (Reflect.has(converted, 'active')) {
     converted.status = converted.active ? 'active' : 'archived';
