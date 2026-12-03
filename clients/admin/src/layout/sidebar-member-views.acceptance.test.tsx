@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { userEvent, type Locator } from 'vitest/browser';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { page, userEvent, type Locator } from 'vitest/browser';
 import { z } from 'zod';
 
 import {
@@ -9,11 +9,14 @@ import {
   fakePosts,
   fakePostsListScreen,
   fakeSegmentWrites,
+  holdSegmentsList,
   replaceSavedViewsElsewhere,
+  settleAnimations,
   settleTransitions,
 } from '@test-utils/acceptance';
 import { sidebarScreen } from './sidebar.screen';
 import {
+  beforeDrawn,
   DESIGNS,
   fakePreferencesApi,
   memberFilter,
@@ -58,7 +61,8 @@ const listedViews = (prefix = 'Group') =>
     .map((link) => Number(link.textContent?.replace(`${prefix} `, '')));
 
 async function dragView(name: string, onto: string | Locator) {
-  await settleTransitions();
+  // Views that have just loaded are still making room for themselves.
+  await settleAnimations(sidebarScreen.shellNav().element());
   await userEvent.dragAndDrop(
     sidebarScreen.navLink(name),
     typeof onto === 'string' ? sidebarScreen.navLink(onto) : onto,
@@ -182,6 +186,95 @@ describe('Sidebar member views', () => {
 
     await expectMemberViews([1, 2, 3, 4, 5, 6, 7], []);
     await expect.element(showButton()).toHaveTextContent('Show less');
+  });
+
+  it.each(
+    DESIGNS.flatMap(({ design, labs }) => [
+      { sidebar: `${design} design`, labs },
+      {
+        sidebar: `${design} design, with more in it`,
+        labs: { ...labs, apps: true, automations: true },
+      },
+    ]),
+  )(
+    'moves only what is below down, gradually, when the views load late ($sidebar)',
+    async ({ labs }) => {
+      fakeAdminEndpoint('GET', '/apps/installations/', { app_installations: [] });
+      const releaseSegments = holdSegmentsList();
+      await renderWithViews('/members', memberViews(7), { labs });
+      await expect.element(sidebarScreen.navLink('Members')).toBeVisible();
+      await settleTransitions();
+
+      // Whatever the sidebar holds, by where it is. Members itself is drawn again with its views.
+      const sidebar = sidebarScreen.shellNav().element();
+      const top = (element: Element) => Math.round(element.getBoundingClientRect().top);
+      const membersTop = top(sidebarScreen.navLink('Members').element());
+      const items = [...sidebar.querySelectorAll('a')]
+        .filter((link) => top(link) !== membersTop)
+        .map((link) => ({ link, before: top(link) }));
+
+      const below = items.filter(({ before }) => before > membersTop);
+      const above = items.filter(({ before }) => before < membersTop);
+      expect(above.length).toBeGreaterThan(0);
+      expect(below.length).toBeGreaterThan(0);
+
+      const arrived = beforeDrawn(() => document.querySelector('#members-submenu a') !== null);
+      releaseSegments();
+      await arrived;
+      const motion = sidebar.getAnimations({ subtree: true });
+      const seek = (time: number) =>
+        motion.forEach((animation) => {
+          animation.pause();
+          animation.currentTime = time;
+        });
+      const opacity = () =>
+        Number(getComputedStyle(document.getElementById('members-submenu')!).opacity);
+
+      seek(0);
+      expect(items.map(({ link }) => top(link))).toEqual(items.map(({ before }) => before));
+      expect(opacity()).toBe(0);
+
+      seek(250);
+      const halfway = below.map(({ link }) => top(link));
+      expect(opacity()).toBeGreaterThan(0);
+      expect(opacity()).toBeLessThan(1);
+
+      motion.forEach((animation) => animation.finish());
+      expect(above.map(({ link }) => top(link))).toEqual(above.map(({ before }) => before));
+      expect(opacity()).toBe(1);
+      below.forEach(({ link, before }, index) => {
+        expect(halfway[index]).toBeGreaterThan(before);
+        expect(halfway[index]).toBeLessThan(top(link));
+      });
+      await expectMemberViews([1, 2, 3, 4, 5], [6, 7]);
+    },
+  );
+
+  it('leaves a sidebar scrolled past Members where it is when the views load late', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 300);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    fakeAdminEndpoint('GET', '/apps/installations/', { app_installations: [] });
+    const releaseSegments = holdSegmentsList();
+    await renderWithViews('/members', [...postViews(3), ...memberViews(7)], {
+      labs: { apps: true, automations: true },
+    });
+    await expect.element(sidebarScreen.navLink('Members')).toBeVisible();
+    const settings = sidebarScreen.navLink('Settings').element();
+    const scroller = settings.closest('[data-sidebar=content]');
+    scroller?.scrollTo(0, scroller.scrollHeight);
+    await settleTransitions();
+    const top = () => Math.round(settings.getBoundingClientRect().top);
+    const before = top();
+    expect(sidebarScreen.navLink('Members').element().getBoundingClientRect().bottom).toBeLessThan(
+      scroller?.getBoundingClientRect().top ?? 0,
+    );
+
+    releaseSegments();
+    await expect.poll(() => document.querySelector('#members-submenu a')).not.toBeNull();
+    await settleTransitions();
+
+    expect(top()).toBe(before);
   });
 
   describe('order', () => {
@@ -329,7 +422,7 @@ describe('Sidebar member views', () => {
         const segments = fakeSegmentsApi();
         await renderWithViews('/members', memberViews(7), { labs, showAllMemberViews: true });
         await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 5, 6, 7]);
-        await settleTransitions();
+        await settleAnimations(sidebarScreen.shellNav().element());
         const fifth = centreOf('Group 5');
         const seventh = centreOf('Group 7');
 
