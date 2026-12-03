@@ -94,16 +94,8 @@ const GRANTS: [string, string, string[]][] = [
     ['Administrator', 'Editor', 'Author', 'Contributor', 'Admin Integration', 'Super Editor'],
   ],
   ['edit', 'setting', ['Administrator', 'Admin Integration']],
-  [
-    'browse',
-    'segment',
-    ['Administrator', 'Editor', 'Author', 'Contributor', 'Admin Integration', 'Super Editor'],
-  ],
-  [
-    'read',
-    'segment',
-    ['Administrator', 'Editor', 'Author', 'Contributor', 'Admin Integration', 'Super Editor'],
-  ],
+  ['browse', 'segment', ['Administrator', 'Editor', 'Author', 'Admin Integration', 'Super Editor']],
+  ['read', 'segment', ['Administrator', 'Editor', 'Author', 'Admin Integration', 'Super Editor']],
   ['add', 'segment', ['Administrator', 'Admin Integration']],
   ['edit', 'segment', ['Administrator', 'Admin Integration']],
   ['destroy', 'segment', ['Administrator', 'Admin Integration']],
