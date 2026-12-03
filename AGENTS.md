@@ -1,11 +1,11 @@
 # AGENTS.md
 
-This codebase is yours: what it's for and how it's built are your call, and you'll 
+This codebase is yours: what it's for and how it's built are your call, and you'll
 keep building on it.
 
 Human-readable setup,
 workflow, architecture, and practice guidance lives in the
-[codebase documentation](docs/README.md) and nearby package READMEs. 
+[codebase documentation](docs/README.md) and nearby package READMEs.
 
 Start with:
 
