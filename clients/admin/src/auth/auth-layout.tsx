@@ -87,8 +87,10 @@ export function SubmitButton({
   runningLabel,
   accent = false,
   showRetry = true,
+  disabled = false,
 }: {
   state: SubmitState;
+  disabled?: boolean;
   label: string;
   runningLabel?: string;
   accent?: boolean;
@@ -102,7 +104,7 @@ export function SubmitButton({
         'mt-4 h-(--control-height) w-full',
         accent && !failed && 'bg-ghostaccent text-primary-foreground hover:bg-ghostaccent/90',
       )}
-      disabled={state === 'running'}
+      disabled={disabled || state === 'running'}
       size="lg"
       type="submit"
       variant={failed && accent ? 'destructive' : 'default'}

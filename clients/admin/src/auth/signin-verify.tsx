@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useLocation } from '@tryghost/admin-x-framework';
+import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import {
   Field,
   FieldLabel,
@@ -8,16 +8,39 @@ import {
   InputGroupInput,
 } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
-import { describeUnexpectedError, useAuthClient } from './client/auth-client';
+import { describeUnexpectedError, useAuthClient, useSiteAuth } from './client/auth-client';
 import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
-import { reloadAdmin } from './reload';
+import { finishSignIn } from './finish-sign-in';
+import { type PendingStep, readPendingStep, rememberPendingStep } from './pending-sign-in';
 import { ResendCodeButton } from './resend-code-button';
-import { takeSigninRedirect } from './signin-redirect';
+import SigninAppCode from './signin-app-code';
+import SigninSetupTwoStep from './signin-setup-two-step';
 
+/**
+ * The step after the password: the emailed code, an authenticator app's code,
+ * or adding an app where the site requires one. A reload keeps the step.
+ */
 export default function SigninVerify() {
+  const { state } = useLocation() as { state: PendingStep | null };
+  const pending = state?.step ? state : readPendingStep();
+  const { isPending } = useSiteAuth();
+
+  // Each step needs the client `/site/` picks
+  if (isPending) {
+    return null;
+  }
+  if (pending?.step === 'app') {
+    return <SigninAppCode />;
+  }
+  if (pending?.step === 'setup') {
+    return <SigninSetupTwoStep />;
+  }
+  return <SigninEmailCode twoFactorRequired={pending?.reason === 'required'} />;
+}
+
+function SigninEmailCode({ twoFactorRequired }: { twoFactorRequired: boolean }) {
   const authClient = useAuthClient();
-  const { state } = useLocation() as { state: { twoFactorReason?: string } | null };
-  const twoFactorRequired = state?.twoFactorReason === 'required';
+  const navigate = useNavigate();
 
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
@@ -48,9 +71,12 @@ export default function SigninVerify() {
     verifying.current = true;
     setSubmitState('running');
     try {
-      const { error } = await authClient.twoFactor.verifyOtp({ code: trimmed });
-      if (!error) {
-        reloadAdmin(takeSigninRedirect());
+      const { data, error } = await authClient.twoFactor.verifyOtp({ code: trimmed });
+      if (data?.twoFactorSetupRequired) {
+        rememberPendingStep({ step: 'setup' });
+        navigate('/signin/verify', { replace: true, state: { step: 'setup' } });
+      } else if (!error) {
+        finishSignIn();
       } else if (error.code === 'INVALID_CODE') {
         failWith('Your verification code is incorrect.', setCodeError);
       } else {
