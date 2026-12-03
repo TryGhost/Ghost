@@ -12,6 +12,8 @@ type Agent = {
   put(path: string): any;
   loginAs(email: string, password: string): Promise<void>;
   loginAsOwner(): Promise<void>;
+  useStaffTokenForOwner(): Promise<void>;
+  useZapierAdminAPIKey(): Promise<void>;
 };
 
 // User records are strict objects, so parsing a response fails on any user field missing from the
@@ -109,6 +111,36 @@ describe('User fields in Admin API responses', function () {
         assert(body.users.length > 1);
         for (const user of body.users) {
           assertHidesPrivateFields(user);
+        }
+      });
+    }
+  });
+
+  // Both have unlimited scopes, so they hold user:read_private. The user records are strict
+  // objects, so parsing fails if any of a user's private details is missing.
+  describe('for a staff token and an integration key', function () {
+    let agent: Agent;
+
+    beforeAll(async function () {
+      agent = await agentProvider.getAdminAPIAgent();
+      await fixtureManager.init('posts', 'users', 'integrations', 'api_keys');
+    });
+
+    for (const [caller, use] of [
+      ['a staff token', (each: Agent) => each.useStaffTokenForOwner()],
+      ['an integration key', (each: Agent) => each.useZapierAdminAPIKey()],
+    ] as const) {
+      it(`returns ${caller} staff users with their private details, on the users endpoint and as a post's authors`, async function () {
+        await use(agent);
+        const include = ['roles'];
+        const { body } = await agent.get('users/?include=roles').expectStatus(200);
+        const { body: posts } = await agent
+          .get('posts/?include=authors,authors.roles&limit=1')
+          .expectStatus(200);
+
+        users.responsesFor({ include }).browse.parse(body);
+        for (const author of posts.posts[0].authors) {
+          users.recordFor(include).parse(author);
         }
       });
     }

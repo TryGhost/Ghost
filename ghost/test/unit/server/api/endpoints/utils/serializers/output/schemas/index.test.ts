@@ -13,6 +13,10 @@ const scopedIntegration: Reader = {
   scopes: new Set(['tag:browse', 'product:browse']),
 };
 const app: Reader = { api: 'admin', kind: 'app', scopes: new Set(['user:browse']) };
+const readsPrivate: Reader = {
+  ...scopedIntegration,
+  scopes: new Set(['user:browse', 'user:read_private']),
+};
 
 const user = () => ({
   id: 'user-1',
@@ -31,6 +35,8 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         [content, ['id', 'name']],
         [admin, ['id', 'name', 'email']],
         [app, ['id', 'name']],
+        [scopedIntegration, ['id', 'name']],
+        [readsPrivate, ['id', 'name', 'email']],
       ] as const) {
         const response = stripToSchema(
           {
@@ -117,14 +123,16 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
   });
 
-  it('returns an app only the root keys it declares', function () {
-    const stripped = stripToSchema(
-      { tags: [], api_keys: [{ secret: 'x' }], meta: { pagination: { page: 1 } } },
-      responseSchema(app),
-      (path) => assert.fail(path),
-    );
+  it('returns a reader with a scope list only the root keys it declares', function () {
+    for (const reader of [app, scopedIntegration]) {
+      const stripped = stripToSchema(
+        { tags: [], api_keys: [{ secret: 'x' }], meta: { pagination: { page: 1 } } },
+        responseSchema(reader),
+        (path) => assert.fail(path),
+      );
 
-    assert.deepEqual(stripped, { tags: [], meta: { pagination: { page: 1 } } });
+      assert.deepEqual(stripped, { tags: [], meta: { pagination: { page: 1 } } });
+    }
   });
 
   // The strip follows only objects, arrays, optional and nullable. An object under any other kind

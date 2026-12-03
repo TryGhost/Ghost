@@ -52,11 +52,13 @@ nothing and its scopes allow nothing.
 
 Where one permission covers more than one capability, a finer scope splits
 the extra one out of it. `policy/scopes.ts` lists them: `post:read_stats` (how
-each post performed, and its feedback), `post:export` (the posts CSV export)
-and `post:bulk_destroy` (deleting every post or page a filter matches). A finer
-scope has no base of its own. Each route that performs the extra capability
-names its permission and the finer scope, as `finerScope` beside `method` in
-its `permissions`, so reading the route gives both keys:
+each post performed, and its feedback), `post:export` (the posts CSV export),
+`post:bulk_destroy` (deleting every post or page a filter matches) and
+`user:read_private` (a staff user's private details). A finer scope has no
+base of its own. Each route that performs the extra capability names its
+permission and the finer scope, as `finerScope` beside `method` in its
+`permissions`, so reading the route gives both keys. `user:read_private` is
+the one checked by the response schemas instead, wherever a user appears:
 
 | Route                           | Permission                 | Finer scope         |
 | ------------------------------- | -------------------------- | ------------------- |
@@ -64,6 +66,7 @@ its `permissions`, so reading the route gives both keys:
 | The counts for a batch of posts | `post:read`                | `post:read_stats`   |
 | The posts CSV export            | `post:browse`              | `post:export`       |
 | Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
+| Any response holding a user     | The route's own            | `user:read_private` |
 
 Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
@@ -73,6 +76,13 @@ type's finer scopes too. The batch count routes name posts, so they check
 `post:read` rather than `post:browse`. The site-wide stats are not a finer
 scope but a permission of their own, `stat:browse`, as they are about the site
 rather than its posts.
+
+A staff user's email, status, last seen, roles and notification settings are
+private details, so the response schemas give them only to a reader holding
+`user:read_private`; any other reader receives the user as the Content API's
+public author. Staff sessions, staff tokens and integration keys have
+unlimited scopes, so they hold it. It is not in the app scope registry, so no
+app can.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.

@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 import type { Principal } from '../../../../../../auth/principal';
-import { capabilities, type Capabilities } from '../../../../../../auth/policy/capabilities';
+import {
+  capabilities,
+  type Capabilities,
+  type Capability,
+} from '../../../../../../auth/policy/capabilities';
+import { missingScope } from '../../../../../../auth/policy/scopes';
 import { reportOnly } from '../utils/strip-to-schema';
 
 /** Who a response is for: the API whose shape it takes, the kind of caller, and its scopes. */
@@ -12,6 +17,10 @@ export interface Reader {
 
 export function readerOf(api: Reader['api'], principal: Principal): Reader {
   return { api, kind: principal.kind, scopes: capabilities(principal).scopes };
+}
+
+export function holds(reader: Reader, scope: Capability): boolean {
+  return missingScope(reader.scopes, [scope]) === undefined;
 }
 
 /** Whether the reader holds a list of scopes, as an app does, rather than unlimited scopes. */

@@ -87,24 +87,29 @@ from Ghost's own code carries no principal, so the output stage gives it an
 
 A schema function adds fields or relations for a reader with ordinary code.
 
-An app never receives a staff user's private details, so `userSchema` gives
-an app the Content API's author record wherever a user sits.
+A staff user's private details, such as their email, status, roles and
+notification settings, need the finer scope `user:read_private`. `userSchema`
+gives a reader holding it the Admin API's user record, and any other reader the
+Content API's author record, wherever a user sits. Staff sessions, staff tokens
+and integration keys have unlimited scopes, so they hold it; no app can, as it
+is not in the app scope registry.
 
 ## How a response is stripped
 
 `responseSchema(reader)` declares the root keys that hold resources, such as
 `users`, `tags` and `posts`. It is one schema for every response and can't
 tell which endpoint it serves, so it stands in until each controller method
-names its own response contract. For an app the root is strict, so an app receives
-no root key missing from it. For every other reader it is loose and keeps
-every other key as the endpoint's serialiser left it. `stats`, the root key of
-the post stats routes apps can call, has no record yet, so it is declared as
-`unknown` and returned whole. It holds counts keyed by post, and no user.
+names its own response contract. For a reader with a scope list, such as an
+app, the root is strict, so the reader receives no root key missing from it.
+For a reader with unlimited scopes it is loose and keeps every other key as the
+endpoint's serialiser left it. `stats`, the root key of the post stats routes
+apps can call, has no record yet, so it is declared as `unknown` and returned
+whole. It holds counts keyed by post, and no user.
 
-An app's `meta` is a browse response's `meta`, which holds only pagination.
-Staff endpoints each add their own keys to `meta`, such as a newsletter
-write's `sent_email_verification`, so staff and Content API `meta` has no
-record yet and is returned whole.
+A scoped reader's `meta` is a browse response's `meta`, which holds only
+pagination. Staff endpoints each add their own keys to `meta`, such as a
+newsletter write's `sent_email_verification`, so the `meta` of a reader with
+unlimited scopes has no record yet and is returned whole.
 
 `stripToSchema` returns the response without every key missing from that
 schema, at every depth. It reads only the schema's structure and never checks
@@ -173,4 +178,5 @@ record.
 
 Users in the member activity feed (`events[].data.userAttribution`) and the
 database export sit under root keys missing from the response schema, so they
-are returned as their serialisers left them to every reader but an app.
+are returned as their serialisers left them to every reader with unlimited
+scopes.
