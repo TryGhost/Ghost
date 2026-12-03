@@ -658,7 +658,7 @@ describe('useEditorSession superseded editor surface', () => {
   async function reloadOnto(
     result: { current: EditorSessionHandle },
     next: EditorRecord,
-    options?: DocumentReloadOptions,
+    options?: Pick<DocumentReloadOptions, 'discardUnsaved'>,
   ) {
     stable.fetchApi.mockResolvedValueOnce({ posts: [next] });
     let outcome = '';
@@ -706,7 +706,9 @@ describe('useEditorSession superseded editor surface', () => {
     {
       before,
       ...options
-    }: DocumentReloadOptions & { before?: (seeded: EditorSessionBinding) => void } = {},
+    }: Pick<DocumentReloadOptions, 'discardUnsaved'> & {
+      before?: (seeded: EditorSessionBinding) => void;
+    } = {},
   ) {
     const screen = keyedScreen(record());
     if (before) {
