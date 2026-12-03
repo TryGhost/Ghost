@@ -4,7 +4,9 @@ import type { Knex } from 'knex';
 import type { GhostServer } from '../../../../core/server/ghost-server';
 import sinon, { type SinonStub } from 'sinon';
 import { transactionsWaitingOn } from '../../../utils/lock-waits';
+const DomainEvents = require('@tryghost/domain-events');
 const { parseCondition } = require('../../../../core/server/lib/filters');
+const { PostsBulkUnpublishedEvent } = require('../../../../core/shared/events-ts');
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
 const models = require('../../../../core/server/models');
 const db = require('../../../../core/server/data/db');
@@ -212,7 +214,7 @@ describe('Atomic newsletter publication', function () {
     assert.equal((await readEmail()).get('status'), 'pending');
   });
 
-  describe('a scheduled publication and a bulk unschedule reaching the same post', function () {
+  describe('a bulk action and another request reaching the same post', function () {
     const held = () => {
       let release!: () => void;
       const promise = new Promise<void>((resolve) => {
@@ -326,6 +328,76 @@ describe('Atomic newsletter publication', function () {
       assert.equal(saved.get('newsletter_id'), null);
       assert.equal(await readEmail(), null);
       assert.equal(sendingJobs().length, 0);
+    });
+
+    it('leaves out a post that a single edit unpublished before the bulk unpublish locked it', async function () {
+      const published = await models.Post.edit(
+        { status: 'published' },
+        { id: post.id, context: { internal: true } },
+      );
+      const unpublish = async (): Promise<{ status: string }[]> => {
+        const { body } = await agent
+          .put(`posts/${post.id}/`)
+          .body({
+            posts: [{ status: 'draft', updated_at: published.get('updated_at').toISOString() }],
+          })
+          .expectStatus(200);
+        return body.posts;
+      };
+      const unpublishInBulk = async (): Promise<{ successful: number; unsuccessful: number }> => {
+        const { body } = await agent
+          .put(`posts/bulk/?filter=${encodeURIComponent(`id:'${post.id}'`)}`)
+          .body({ bulk: { action: 'unpublish' } })
+          .expectStatus(200);
+        return body.bulk.meta.stats;
+      };
+      const recordedActions = async (): Promise<unknown[]> => {
+        const filter = `resource_type:post+resource_id:'${post.id}'`;
+        const { body } = await agent
+          .get(`actions/?filter=${encodeURIComponent(filter)}`)
+          .expectStatus(200);
+        return body.actions;
+      };
+      const dispatched = sinon.spy(DomainEvents, 'dispatch');
+      const locked = held();
+      const resumed = held();
+      const onSaving = models.Post.prototype.onSaving;
+      sinon.stub(models.Post.prototype, 'onSaving').callsFake(async function (
+        this: unknown,
+        ...args: unknown[]
+      ) {
+        locked.release();
+        await resumed.promise;
+        return onSaving.apply(this, args);
+      });
+
+      const edit = unpublish();
+      await locked.promise;
+      const unpublishing = unpublishInBulk();
+      try {
+        await untilAnotherTransactionWaitsForThePostLock();
+      } finally {
+        resumed.release();
+        await Promise.allSettled([edit, unpublishing]);
+      }
+      const [edited, unpublished] = await Promise.all([edit, unpublishing]);
+
+      assert.deepEqual(
+        edited.map(({ status }) => status),
+        ['draft'],
+      );
+      assert.deepEqual(unpublished, { successful: 0, unsuccessful: 0 });
+      assert.deepEqual(
+        dispatched
+          .getCalls()
+          .map((call) => call.args[0])
+          .filter((event) => event instanceof PostsBulkUnpublishedEvent)
+          .map((event) => event.data),
+        [[]],
+      );
+      await vi.waitFor(async () => {
+        assert.equal((await recordedActions()).length, 1);
+      });
     });
   });
 });
