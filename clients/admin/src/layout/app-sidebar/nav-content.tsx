@@ -18,7 +18,7 @@ import {
 import { NavGroup } from './nav-group';
 import { NavMenuItem } from './nav-menu-item';
 import { useNavigationExpanded } from './hooks/use-navigation-preferences';
-import { NavSavedViews } from './nav-saved-views';
+import { NavPostViews } from './nav-post-views';
 import { NavMemberViews } from './nav-member-views';
 import { useMemberSidebarViews } from './member-sidebar-views';
 import { usePostNavigation } from './use-post-navigation';
@@ -141,7 +141,10 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
         </NavMenuItem.CollapsibleItem>
 
         <NavMenuItem.CollapsibleMenu>
-          <NavSavedViews views={postViews} />
+          <NavPostViews
+            customViews={postNavigation.customViews}
+            defaultViews={postNavigation.defaultViews}
+          />
         </NavMenuItem.CollapsibleMenu>
       </NavMenuItem.Collapsible>
 

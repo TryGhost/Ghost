@@ -38,6 +38,8 @@ export const sidebarScreen = {
   ghostProLink: () => sidebarScreen.navLink(ghostProLink),
   /** The trial upgrade banner's call to action. */
   upgradeNowLink: () => sidebarScreen.shellNav().getByRole('link', { name: upgradeNowLink }),
+  /** The row that opens and folds a long list of saved views. */
+  showViewsButton: () => sidebarScreen.shellNav().getByRole('button', { name: /^Show / }),
   /** A saved view's colour, from the dot beside its name; `undefined` when it has none. */
   viewColor: (name: string) =>
     sidebarScreen

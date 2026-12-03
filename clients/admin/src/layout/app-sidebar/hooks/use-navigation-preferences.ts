@@ -55,6 +55,7 @@ export const useNavigationExpanded = (
 };
 
 const SHOW_ALL_PREFERENCES = {
+  posts: 'showAllPostViews',
   members: 'showAllMemberViews',
 } as const;
 
