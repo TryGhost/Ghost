@@ -216,31 +216,55 @@ module.exports = class TierRepository {
       monthly_price: tier.monthlyPrice,
       yearly_price: tier.yearlyPrice,
       created_at: tier.createdAt,
-      updated_at: tier.updatedAt,
+      // Left out so the model stamps it. Bookshelf stamps it only when the value is unchanged, so
+      // sending back a stale cached date wrote that date over the row.
       benefits: tier.benefits.map((name) => ({ name })),
     };
 
-    // Cached without requirements, which are read fresh whenever they're asked for.
-    const toSave = await Tier.create({ ...tier.toJSON(), requirements: undefined });
-
-    const { store, ids } = await this.#cache();
-    if (ids.has(tier.id.toHexString())) {
+    const loading = this.#cache();
+    const { store, ids } = await loading;
+    const exists = ids.has(tier.id.toHexString());
+    if (exists) {
       await this.#ProductModel.edit(data, {
         id: data.id,
       });
-      // Looked up after the write, as another save may have changed the store meanwhile.
-      const existing = store.findIndex((item) => {
-        return item.id.equals(tier.id);
-      });
-      store.splice(existing, 1, toSave);
     } else {
       await this.#ProductModel.add(data);
-      store.push(toSave);
-      ids.add(tier.id.toHexString());
     }
 
-    for (const event of tier.events) {
-      this.#DomainEvents.dispatch(event);
+    // Read back, so the cache holds what the database wrote, such as the dates it set. Cached
+    // without requirements, which are read fresh whenever they're asked for.
+    try {
+      const model = await this.#ProductModel.findOne(
+        { id: data.id },
+        { withRelated: ['benefits'] },
+      );
+      const toSave = await Tier.create(this.mapToTier(model));
+
+      if (this.#loading !== loading) {
+        // The cache was replaced while this save wrote, and may have loaded before the write
+        // committed: forget it, so the next read loads what the database holds.
+        this.reload();
+      } else if (exists) {
+        // Looked up after the write, as another save may have changed the store meanwhile.
+        const existing = store.findIndex((item) => {
+          return item.id.equals(tier.id);
+        });
+        store.splice(existing, 1, toSave);
+      } else {
+        store.push(toSave);
+        ids.add(tier.id.toHexString());
+      }
+    } catch (error) {
+      // The write has committed, so the cached tier is stale: forget the cache, and the next read
+      // loads what the database holds.
+      this.reload();
+      throw error;
+    } finally {
+      // The write has committed, so its events go out even when the cache could not be refreshed.
+      for (const event of tier.events) {
+        this.#DomainEvents.dispatch(event);
+      }
     }
   }
 };
