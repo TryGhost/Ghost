@@ -19,6 +19,7 @@ export type EditorSettingsPort = Pick<
   | 'settings'
   | 'slug'
   | 'stageSettings'
+  | 'supportsCommentsEnabled'
 > & {
   bind: Pick<EditorSessionBinding, 'title'>;
 };
@@ -46,6 +47,7 @@ export function useEditorSettingsPort(session: EditorSessionHandle): EditorSetti
     settings,
     slug,
     stageSettings,
+    supportsCommentsEnabled,
   } = session;
 
   const bind = useMemo(() => ({ title }), [title]);
@@ -65,6 +67,7 @@ export function useEditorSettingsPort(session: EditorSessionHandle): EditorSetti
       settings,
       slug,
       stageSettings,
+      supportsCommentsEnabled,
     }),
     [
       bind,
@@ -80,6 +83,7 @@ export function useEditorSettingsPort(session: EditorSessionHandle): EditorSetti
       settings,
       slug,
       stageSettings,
+      supportsCommentsEnabled,
     ],
   );
 }
