@@ -299,7 +299,7 @@ module.exports = function MembersAPI({
 
   async function getMemberDataFromMagicLinkToken(token, otcVerification) {
     const {
-      email,
+      email: tokenEmail,
       labels = [],
       name = '',
       oldEmail,
@@ -309,6 +309,9 @@ module.exports = function MembersAPI({
       type,
       giftToken,
     } = await getTokenDataFromMagicLinkToken(token, otcVerification);
+    // The member is saved with a trimmed email, which a token made before emails were trimmed
+    // can lack, and is read back with it below.
+    const email = typeof tokenEmail === 'string' ? tokenEmail.trim() : tokenEmail;
     if (!email) {
       return null;
     }

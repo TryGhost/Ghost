@@ -195,6 +195,8 @@ const messages = {
   metafieldWriteFailed: 'Failed to save the custom field values for this member.',
   memberChangedDuringImport:
     'The member with this email was changed while the row was imported. Import the row again.',
+  paddedEmailConflict:
+    'Two members have this email, one with spaces around it. Review both members and resolve the email conflict before importing this row again.',
 };
 
 // Columns whose presence makes a row slow to import (they reach out to Stripe), so
@@ -528,8 +530,25 @@ class MembersCSVImporter<Plan> {
           row.created_at && moment(row.created_at).isAfter(moment())
             ? moment().toDate()
             : row.created_at;
+        // Sending trims emails, so a padded email must find the member with the trimmed one.
+        const email = row.email?.trim();
+        // Falls back to the email as written, which members saved before trimming can have.
+        const findByEmail = async (options: object): Promise<MemberModel | null> => {
+          if (!row.email || !email) {
+            return null;
+          }
+          const member = await this._members.get({ email }, options);
+          if (row.email === email) {
+            return member;
+          }
+          const paddedMember = await this._members.get({ email: row.email }, options);
+          if (member && paddedMember && member.id !== paddedMember.id) {
+            throw new errors.DataImportError({ message: tpl(messages.paddedEmailConflict) });
+          }
+          return member ?? paddedMember;
+        };
         const memberValues: MemberImportValues = {
-          email: row.email,
+          email,
           name: row.name,
           note: row.note,
           subscribed: row.subscribed,
@@ -554,7 +573,7 @@ class MembersCSVImporter<Plan> {
         // moved between the lookup and the lock, and the row looks it up again.
         let existingMember: MemberModel | null = null;
         for (let attempt = 1; ; attempt += 1) {
-          const found = row.email ? await this._members.get({ email: row.email }, {}) : null;
+          const found = await findByEmail({});
           trx = await this._knex.transaction(undefined, { doNotRejectOnRollback: false });
           if (found) {
             await this._members.get(
@@ -562,16 +581,11 @@ class MembersCSVImporter<Plan> {
               { transacting: trx, context: IMPORT_CONTEXT, forUpdate: true },
             );
           }
-          existingMember = row.email
-            ? await this._members.get(
-                { email: row.email },
-                {
-                  transacting: trx,
-                  context: IMPORT_CONTEXT,
-                  withRelated: ['labels', 'newsletters'],
-                },
-              )
-            : null;
+          existingMember = await findByEmail({
+            transacting: trx,
+            context: IMPORT_CONTEXT,
+            withRelated: ['labels', 'newsletters'],
+          });
           if (existingMember?.id === found?.id) {
             break;
           }
@@ -599,6 +613,8 @@ class MembersCSVImporter<Plan> {
           if (!row.note) {
             memberValues.note = existingMember.note;
           }
+          // A member saved with a padded email is given the trimmed one here. As for any
+          // email change, its history records it and its Stripe customers are sent it.
           member = await this._members.update(
             {
               ...memberValues,
@@ -630,9 +646,11 @@ class MembersCSVImporter<Plan> {
         if (row.stripe_customer_id) {
           let stripeCustomerId;
           if (row.stripe_customer_id.toLowerCase() === 'auto') {
-            stripeCustomerId = row.email
-              ? await this._members.getCustomerIdByEmail(row.email)
-              : undefined;
+            stripeCustomerId = email ? await this._members.getCustomerIdByEmail(email) : undefined;
+            // Customers created before trimming can have the padded email.
+            if (!stripeCustomerId && row.email && row.email !== email) {
+              stripeCustomerId = await this._members.getCustomerIdByEmail(row.email);
+            }
           } else {
             stripeCustomerId = row.stripe_customer_id;
           }

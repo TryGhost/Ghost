@@ -124,6 +124,18 @@ const getMemberTierIds = async (member, memberStatus, bookshelfOptions) => {
   }
 };
 
+/**
+ * Sending trims emails, so members whose emails differ only by the spaces around them are one
+ * recipient. Trimming every email written keeps a second such member from being saved.
+ *
+ * @param {{email?: unknown}} memberData
+ */
+const trimEmail = (memberData) => {
+  if (typeof memberData.email === 'string') {
+    memberData.email = memberData.email.trim();
+  }
+};
+
 module.exports = class MemberRepository {
   /**
    * @param {object} deps
@@ -546,6 +558,8 @@ module.exports = class MemberRepository {
     // Generate a random transient_id
     memberData.transient_id = await this._generateTransientId();
 
+    trimEmail(memberData);
+
     // Throw error if email is invalid using latest validator
     if (!validator.isEmail(memberData.email, { legacy: false })) {
       throw new errors.ValidationError({
@@ -818,6 +832,8 @@ module.exports = class MemberRepository {
     if (memberData.expertise) {
       memberData.expertise = memberData.expertise.trim();
     }
+
+    trimEmail(memberData);
 
     // Determine if we need to fetch the initial member with relations
     const shouldUpdateProducts = this._stripeAPIService.configured && data.products;
