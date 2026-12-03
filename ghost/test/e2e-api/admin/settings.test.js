@@ -4,6 +4,7 @@ const logging = require('@tryghost/logging');
 const SingleUseTokenProvider = require('../../../core/server/services/members/single-use-token-provider');
 const settingsCache = require('../../../core/shared/settings-cache');
 const config = require('../../../core/shared/config');
+const events = require('../../../core/server/lib/common/events');
 const {
   agentProvider,
   fixtureManager,
@@ -387,6 +388,82 @@ describe('Settings API', function () {
         // Restore so later tests see the default value
         await models.Settings.edit({ key: 'shared_views', value: '[]' });
       }
+    });
+
+    describe('shared_views', function () {
+      const view = (name) => ({ name, route: 'posts', filter: { tag: name } });
+      const setting = (...views) => ({ key: 'shared_views', value: JSON.stringify(views) });
+      const save = (...settings) => agent.put('settings/').body({ settings }).expectStatus(200);
+
+      const savedViewActions = async () => {
+        const actions = await models.Base.knex('actions')
+          .where({ resource_type: 'setting' })
+          .select('context');
+        return actions.filter(({ context }) => JSON.parse(context).key === 'shared_views').length;
+      };
+
+      let title;
+
+      beforeEach(async function () {
+        title = settingsCache.get('title');
+        await models.Settings.edit(setting(view('news'), view('travel')), {
+          context: { internal: true },
+        });
+      });
+
+      afterEach(async function () {
+        await models.Settings.edit([setting(), { key: 'title', value: title }], {
+          context: { internal: true },
+        });
+      });
+
+      it('leaves the site cache alone and sends no site.changed when only the views are saved', async function () {
+        const siteChanged = sinon.spy();
+        events.on('site.changed', siteChanged);
+
+        try {
+          const { headers } = await save(setting(view('travel'), view('news'), view('food')));
+
+          assert.equal(headers['x-cache-invalidate'], undefined);
+          sinon.assert.notCalled(siteChanged);
+        } finally {
+          events.removeListener('site.changed', siteChanged);
+        }
+      });
+
+      it('clears the site cache when another setting is saved with the views', async function () {
+        const siteChanged = sinon.spy();
+        events.on('site.changed', siteChanged);
+
+        try {
+          const { headers } = await save(setting(view('news')), { key: 'title', value: 'Renamed' });
+
+          assert.equal(headers['x-cache-invalidate'], '/*');
+          sinon.assert.calledOnce(siteChanged);
+        } finally {
+          events.removeListener('site.changed', siteChanged);
+        }
+      });
+
+      it('records no action in History when the views are only put in another order', async function () {
+        const recorded = await savedViewActions();
+
+        await save(setting(view('travel'), view('news')));
+
+        assert.equal(await savedViewActions(), recorded);
+      });
+
+      it.each([
+        ['added', [view('news'), view('travel'), view('food')]],
+        ['renamed', [view('news'), view('trips')]],
+        ['deleted', [view('news')]],
+      ])('records an action in History when a view is %s', async function (_change, views) {
+        const recorded = await savedViewActions();
+
+        await save(setting(...views));
+
+        assert.equal(await savedViewActions(), recorded + 1);
+      });
     });
 
     it('does not trigger email verification flow if members_support_address remains the same', async function () {
