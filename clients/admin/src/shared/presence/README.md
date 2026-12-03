@@ -26,11 +26,12 @@ ids and a server timestamp; names and avatars come from the staff users list.
   again every five minutes while the tab is in use. An older backend therefore
   costs one request per mount and one per five minutes, and a flag that reaches
   a server process late is picked up without a reload.
-- A 429 means the user's tabs together asked too often. The tab sends nothing
-  until the `Retry-After` wait has passed, or its ordinary interval when the
-  header is missing, however it is asked to poll: returning to the tab, input
-  and `pollNow` all wait. What the last answer showed stays until it expires,
-  and a lease answer is kept or dropped as for any other failure.
+- A 429 means the user's tabs together asked too often. The tab sends no poll
+  until the `Retry-After` wait has passed, capped at a minute, or ten seconds
+  when the header cannot be read. Returning to the tab, input, `pollNow` and
+  the poller of a screen opened meanwhile all wait. What the last answer showed
+  stays until it expires, and a lease answer is kept or dropped as for any
+  other failure.
 - Other failures, an expired session included, back off exponentially up to 60
   seconds and clear what is shown. Polling resumes by itself once the editor's
   re-authentication dialog succeeds.

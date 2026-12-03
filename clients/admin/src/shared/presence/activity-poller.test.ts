@@ -242,6 +242,29 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(4);
   });
 
+  it('holds a poll asked for during a request that is then refused for its rate', async () => {
+    let finish: (served: { retryAfterMs: number }) => void = () => undefined;
+    const poll = vi.fn().mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn() });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    poll.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    poller.pollNow();
+    finish({ retryAfterMs: 5_000 });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
   it('keeps its own cadence when the wait asked for is shorter', async () => {
     const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 2_000 }).mockResolvedValue(true);
     ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));

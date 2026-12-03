@@ -16,10 +16,7 @@ export interface PollThrottled {
 }
 
 export interface ActivityPollerOptions {
-  /**
-   * true when served, false when the endpoint is not there, undefined to skip
-   * without touching backoff, or how long the server asked this client to wait.
-   */
+  /** true served, false no endpoint, undefined skip without backoff, or the wait a 429 asks for. */
   poll: (isCurrent: () => boolean) => Promise<boolean | PollThrottled | undefined>;
   onPause: (reason: PauseReason) => void;
   /** Keeps polling at the idle cadence while the tab is hidden, for a caller whose place must outlast a tab switch. */
