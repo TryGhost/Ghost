@@ -1174,7 +1174,7 @@ describe('Post editor lease', () => {
     const notice = page.getByTestId(editorLeaseOutdated);
     await expect.element(notice, { timeout: 15_000 }).toBeVisible();
     await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
-  });
+  }, 30_000);
 
   it('stays editable against a server that refuses the lease field', async () => {
     fakePublishedPost();

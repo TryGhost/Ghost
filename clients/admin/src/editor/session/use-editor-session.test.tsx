@@ -1,3 +1,4 @@
+import { APIError } from '@tryghost/admin-x-framework/errors';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -373,13 +374,15 @@ describe('useEditorSession reload', () => {
     stable.fetchApi
       .mockResolvedValueOnce({ posts: [newer] })
       .mockResolvedValueOnce({ posts: [result.current.loadedRecord] })
-      .mockRejectedValueOnce(new Error('offline'));
-    for (let asked = 0; asked < 3; asked += 1) {
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new APIError(new Response(null, { status: 404 })));
+    for (let asked = 0; asked < 4; asked += 1) {
       await act(async () => {
         answers.push(await result.current.hasNewerVersion());
       });
     }
-    expect(answers).toEqual([true, false, null]);
+    // A post that is gone has nothing later to offer.
+    expect(answers).toEqual([true, false, null, false]);
   });
 
   it('refuses a newer version when the writer edits while the reload waits', async () => {

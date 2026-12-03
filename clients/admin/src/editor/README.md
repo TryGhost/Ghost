@@ -317,9 +317,11 @@ answers. An editor that opens with polling off has no lease either.
   if it found a later version, a tab with nothing unsaved offers it with the
   newer-version notice. A tab whose read failed or was given up on, or whose
   claim's question failed, asks again every ten seconds while it may edit,
-  until it is told: with unsaved work on an older copy it becomes outdated,
-  and with nothing unsaved it is offered the later version, never given it.
-  A reload whose copy was kept off typing begun meanwhile counts as no answer. A tab already
+  until it is told. With unsaved work on an older copy it becomes outdated.
+  With nothing unsaved it is offered the later version, never given it, and
+  asks once more at the writer's first edit, becoming outdated if the copy is
+  still behind. A reload whose copy was kept off typing begun meanwhile counts
+  as no answer, and a post that is gone as no later version. A tab already
   known to be outdated stays so. An answer that arrives while a save from
   this tab is still out finds no later version, since that save may be the
   later version and its own answer says whether it collided.

@@ -566,8 +566,9 @@ export function useEditorSession({
       const data = await fetchApi<EditorReadResponse>(url, EDITOR_REQUEST_OPTIONS);
       const fresh = recordIn(postType, data);
       return !!fresh && session.isBehind(fresh);
-    } catch {
-      return null;
+    } catch (error) {
+      // A post that is gone has no later version; any other failure tells nothing.
+      return error instanceof APIError && error.response?.status === 404 ? false : null;
     }
   }, [fetchApi, persistedId, postType, session]);
 
