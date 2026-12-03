@@ -13,7 +13,10 @@ export interface FeatureImagePort {
   /** The alt text and caption the session holds, which a read or a save may move. */
   featureImageAlt: string | null;
   featureImageCaption: string | null;
-  patchFeatureImage: (patch: FeatureImagePatch) => void;
+  /** Which copy of the document the editor surface is seeded with. */
+  documentEpoch: () => number;
+  /** False when the surface's epoch is superseded, so the patch was dropped. */
+  patchFeatureImage: (patch: FeatureImagePatch, epoch?: number) => boolean;
   commitField: () => void;
 }
 
@@ -101,12 +104,15 @@ export function useFeatureImageBinding(
   const [caption, setCaption] = useState(record?.feature_image_caption ?? null);
   const [captionKey, setCaptionKey] = useState(0);
   const [captionFocused, setCaptionFocused] = useState(false);
-  const [loadedKey, setLoadedKey] = useState(contentKey);
+  // The epoch of the surface keyed on `contentKey`, read as the key moves, so an
+  // upload or caption edit from the replaced surface is dropped.
+  const [loaded, setLoaded] = useState(() => ({ key: contentKey, epoch: port.documentEpoch() }));
+  const { epoch } = loaded;
   const captionRef = useRef(caption);
   captionRef.current = caption;
 
-  if (loadedKey !== contentKey) {
-    setLoadedKey(contentKey);
+  if (loaded.key !== contentKey) {
+    setLoaded({ key: contentKey, epoch: port.documentEpoch() });
     setFeatureImage(record?.feature_image ?? null);
     setCaption(record?.feature_image_caption ?? null);
     setCaptionFocused(false);
@@ -119,36 +125,51 @@ export function useFeatureImageBinding(
     setCaption(port.featureImageCaption);
   }
 
-  const onFeatureImageChange = useCallback((url: string) => {
-    setFeatureImage(url);
-    session.current.patchFeatureImage({ feature_image: url });
-    session.current.commitField();
-  }, []);
+  const onFeatureImageChange = useCallback(
+    (url: string) => {
+      if (!session.current.patchFeatureImage({ feature_image: url }, epoch)) {
+        return;
+      }
+      setFeatureImage(url);
+      session.current.commitField();
+    },
+    [epoch],
+  );
 
   const onFeatureImageClear = useCallback(() => {
-    setFeatureImage(null);
-    setCaption(null);
-    session.current.patchFeatureImage({
-      feature_image: null,
-      feature_image_alt: null,
-      feature_image_caption: null,
-    });
-    session.current.commitField();
-  }, []);
-
-  const onFeatureImageAltChange = useCallback((alt: string) => {
-    session.current.patchFeatureImage({ feature_image_alt: alt });
-    session.current.commitField();
-  }, []);
-
-  const onFeatureImageCaptionChange = useCallback((html: string) => {
-    const cleaned = cleanCaptionHtml(html);
-    if (normalizeCaptionHtml(cleaned) === normalizeCaptionHtml(captionRef.current)) {
+    const cleared = session.current.patchFeatureImage(
+      { feature_image: null, feature_image_alt: null, feature_image_caption: null },
+      epoch,
+    );
+    if (!cleared) {
       return;
     }
-    setCaption(cleaned);
-    session.current.patchFeatureImage({ feature_image_caption: cleaned });
-  }, []);
+    setFeatureImage(null);
+    setCaption(null);
+    session.current.commitField();
+  }, [epoch]);
+
+  const onFeatureImageAltChange = useCallback(
+    (alt: string) => {
+      if (session.current.patchFeatureImage({ feature_image_alt: alt }, epoch)) {
+        session.current.commitField();
+      }
+    },
+    [epoch],
+  );
+
+  const onFeatureImageCaptionChange = useCallback(
+    (html: string) => {
+      const cleaned = cleanCaptionHtml(html);
+      if (normalizeCaptionHtml(cleaned) === normalizeCaptionHtml(captionRef.current)) {
+        return;
+      }
+      if (session.current.patchFeatureImage({ feature_image_caption: cleaned }, epoch)) {
+        setCaption(cleaned);
+      }
+    },
+    [epoch],
+  );
 
   const onFeatureImageCaptionFocus = useCallback(() => setCaptionFocused(true), []);
 

@@ -178,34 +178,6 @@ async function appendToBody(text: string) {
   await body.fill(`${body.element().textContent ?? ''}${text}`);
 }
 
-// The parts of Koenig's bundled Lexical editor a spec drives directly. Its node
-// methods resolve against the bundle's own update, so no Lexical import is needed.
-interface LexicalTextNode {
-  getTextContent: () => string;
-  setTextContent: (text: string) => void;
-}
-interface LexicalEditorHandle {
-  getEditorState: () => {
-    _nodeMap: Map<string, { getLastDescendant: () => LexicalTextNode }>;
-  };
-  update: (change: () => void, options: { discrete: boolean }) => void;
-}
-
-function lexicalEditorIn(contentEditable: Element): LexicalEditorHandle {
-  return (contentEditable as Element & { __lexicalEditor: LexicalEditorHandle }).__lexicalEditor;
-}
-
-/** A change committed and reported at once, as a keystroke or a finished upload would be. */
-function appendInEditor(editor: LexicalEditorHandle, text: string) {
-  editor.update(
-    () => {
-      const last = editor.getEditorState()._nodeMap.get('root')!.getLastDescendant();
-      last.setTextContent(`${last.getTextContent()}${text}`);
-    },
-    { discrete: true },
-  );
-}
-
 /** A keystroke React handles at once, against whatever tree is mounted. */
 function typeInto(field: HTMLTextAreaElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
@@ -327,22 +299,14 @@ describe('Post editor update collision', () => {
     const { saveApi } = fakeCollidingPost();
     const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
     await collide(saveApi);
-    // Their version as Koenig itself saves it. A body Koenig still normalizes would
-    // report a change as the new instance loads, papering over the stale one.
-    const koenigBody = String(postIn(saveApi.lastRequest).lexical);
-    readAnswers(200, {
-      posts: [
-        theirs({
-          lexical: koenigBody.replace('Hello from React and more', 'Their version of the body'),
-        }),
-      ],
-    });
-    const outgoing = lexicalEditorIn(editorScreen.body().element());
+    const accepted = fakeAdminEndpoint('PUT', READ_ROUTE, (request) => ({
+      posts: [{ ...theirs(), ...postIn(request), updated_at: AFTER_SAVE_AT }],
+    }));
     const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
 
-    // The reload seeds the screen's query the moment the session holds their version,
-    // a render before the editor remounts: the outgoing surface reports changes there.
-    let reported = false;
+    // The reload seeds the screen's query once the session holds their version. A keystroke
+    // queued behind the store's re-render lands before the editor remounts.
+    let outgoingMounted = false;
     const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
       const data = event.query.state.data as { posts?: Array<{ updated_at: string }> } | undefined;
       if (
@@ -352,28 +316,27 @@ describe('Post editor update collision', () => {
         data?.posts?.[0]?.updated_at === THEIR_SAVE_AT
       ) {
         unsubscribe();
-        appendInEditor(outgoing, ' and a late keystroke');
-        typeInto(outgoingTitle, 'Hello from React, retitled late');
-        reported = true;
+        queueMicrotask(() => {
+          outgoingMounted = outgoingTitle.isConnected;
+          typeInto(outgoingTitle, 'Hello from React, retitled late');
+        });
       }
     });
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
-    await expect.element(editorScreen.body()).toHaveTextContent('Their version of the body');
-    expect(reported).toBe(true);
-    const savesAfterReload = saveApi.requests.length;
+    await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
+    expect(outgoingMounted).toBe(true);
 
     await expect.poll(unsavedChangesGuarded).toBe(false);
     await appendToBody(' plus mine');
 
-    await expect.poll(() => saveApi.requests.length).toBe(savesAfterReload + 1);
-    expect(postIn(saveApi.lastRequest)).toMatchObject({
+    await expect.poll(() => accepted.requests.length).toBe(1);
+    expect(postIn(accepted.lastRequest)).toMatchObject({
       title: 'Hello from someone else',
       updated_at: THEIR_SAVE_AT,
     });
-    expect(String(postIn(saveApi.lastRequest).lexical)).toContain('plus mine');
-    expect(String(postIn(saveApi.lastRequest).lexical)).not.toContain('late keystroke');
+    expect(String(postIn(accepted.lastRequest).lexical)).toContain('plus mine');
   });
 
   it('keeps the accepted server copy in the editor query cache', async () => {

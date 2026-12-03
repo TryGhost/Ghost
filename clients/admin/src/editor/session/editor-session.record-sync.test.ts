@@ -749,9 +749,8 @@ describe('createEditorSession document epoch', () => {
 
     expect(session.getLiveLexical()).toBe(theirs().lexical);
     expect(session.getSaveSnapshot().isDirty).toBe(false);
-    for (const { payload } of state.updates) {
-      expect(payload.lexical).toBe(theirs().lexical);
-    }
+    expect(state.updates).toHaveLength(1);
+    expect(state.updates[0].payload.lexical).toBe(theirs().lexical);
   });
 
   it('drops the outgoing surface’s title, excerpt, title commit and baseline reports', () => {
@@ -760,6 +759,9 @@ describe('createEditorSession document epoch', () => {
     session.recordReloaded(theirs());
 
     expect(session.patchTitle('Hello, and a late keystroke', outgoing)).toBe(false);
+    expect(session.patchFeatureImage({ feature_image_caption: 'An old caption' }, outgoing)).toBe(
+      false,
+    );
     expect(session.patchExcerpt('An excerpt from the old copy', outgoing)).toBe(false);
     expect(session.commitTitle('Hello, and a late keystroke', outgoing)).toBe(false);
     expect(session.setBaseline(record().lexical, outgoing)).toBe(false);
@@ -768,6 +770,7 @@ describe('createEditorSession document epoch', () => {
     expect(session.getFields()).toMatchObject({
       title: 'Their title',
       custom_excerpt: 'Their excerpt',
+      feature_image_caption: null,
       slug: theirs().slug,
     });
     // The old baseline never reached the new copy, so the old body typed back in
@@ -831,6 +834,39 @@ describe('createEditorSession document epoch', () => {
     expect(session.patchLexical(body('Hello, and a late keystroke'), outgoing)).toBe(false);
 
     expect(session.getLiveLexical()).toBe(restored);
+    expect(session.getSaveSnapshot().isDirty).toBe(false);
+  });
+
+  it('drops what the outgoing surface reports while the restore is saving', async () => {
+    const restored = buildLexicalParagraph('A restored revision');
+    let reported: boolean[] = [];
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          const outgoing = session.documentEpoch();
+          reported = [
+            session.patchLexical(body('Hello, and an upload finishing'), outgoing),
+            session.patchFeatureImage({ feature_image: 'https://example.com/late.png' }, outgoing),
+          ];
+        },
+      },
+    );
+
+    expect(
+      await session.restoreRevision({
+        lexical: restored,
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      }),
+    ).toBe(true);
+
+    expect(reported).toEqual([false, false]);
+    expect(session.getLiveLexical()).toBe(restored);
+    expect(session.getFields().feature_image).toBeNull();
     expect(session.getSaveSnapshot().isDirty).toBe(false);
   });
 

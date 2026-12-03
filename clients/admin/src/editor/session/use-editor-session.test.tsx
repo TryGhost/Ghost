@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { buildPostEditorReadParams } from '@tryghost/admin-x-framework/api/post-contract';
 import { postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
@@ -36,18 +35,12 @@ const postApi = vi.hoisted(() => ({
 // Every read the screen offers the session, in order.
 const offeredReads = vi.hoisted((): EditorRecord[] => []);
 
-// Renders each session notification at once, before the caller's own state
-// updates are queued, as a sync-lane store update can.
-const notify = vi.hoisted(() => ({ renderAtOnce: false }));
-
 vi.mock('./editor-session', async (importOriginal) => {
   const actual = await importOriginal<EditorSessionModule>();
   const createEditorSession: EditorSessionModule['createEditorSession'] = (options) => {
     const session = actual.createEditorSession(options);
     return {
       ...session,
-      subscribe: (listener) =>
-        session.subscribe(() => (notify.renderAtOnce ? flushSync(listener) : listener())),
       recordRefetched: (read) => {
         offeredReads.push(read);
         return session.recordRefetched(read);
@@ -62,7 +55,6 @@ beforeEach(() => {
   postApi.read = undefined;
   postApi.edit.mockReset();
   offeredReads.length = 0;
-  notify.renderAtOnce = false;
 });
 
 vi.mock('@/editor/report-error', () => ({
@@ -600,7 +592,7 @@ describe('useEditorSession superseded editor surface', () => {
     expect(result.current.getLiveLexical()).toBe(theirs.lexical);
     expect(result.current.isDirty()).toBe(false);
     await act(() => result.current.saveExplicit());
-    expect(sentBodies()).not.toContain(JSON.stringify(stale));
+    expect(sentBodies()).toEqual([theirs.lexical]);
   });
 
   it.each<[string, (outgoing: EditorSessionBinding) => void]>([
@@ -751,14 +743,13 @@ describe('useEditorSession superseded editor surface', () => {
   }
 
   it('keeps the outgoing surface on its own copy through a render between the swap and its remount', async () => {
-    notify.renderAtOnce = true;
     const { surfaces, handle } = keyedScreen(record());
     const first = surfaces[0];
 
     await reloadOnto(handle, theirs);
 
     expect(surfaces).toHaveLength(2);
-    // The session's notification re-rendered the outgoing surface before it went.
+    // The session's notification renders before the remount, as a sync-lane store update does.
     expect(surfaces[0]).not.toBe(first);
     act(() => surfaces[0].onLexicalChange(stale));
     expect(handle.current.getLiveLexical()).toBe(theirs.lexical);
@@ -778,9 +769,11 @@ describe('useEditorSession superseded editor surface', () => {
     });
 
     await reloadOnto(handle, theirs);
+    const second = surfaces[1];
     await reloadOnto(handle, later);
 
     expect(surfaces).toHaveLength(3);
+    expect(surfaces[1]).not.toBe(second);
     act(() => surfaces[0].onLexicalChange(stale));
     act(() => surfaces[1].onLexicalChange(body('Their body, late')));
     expect(handle.current.getLiveLexical()).toBe(later.lexical);

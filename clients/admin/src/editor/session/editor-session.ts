@@ -185,7 +185,8 @@ export interface EditorSession {
     patch: Partial<
       Pick<EditablePostProjection, 'feature_image' | 'feature_image_alt' | 'feature_image_caption'>
     >,
-  ) => void;
+    epoch?: number,
+  ) => boolean;
   /** Stages settings-panel fields; outstanding changes enter the next save payload. */
   patchFields: (patch: EditorSettingsPatch) => void;
   /** The live value of every settings field, for the sidebar's inputs. */
@@ -474,9 +475,10 @@ export function createEditorSession({
     }
   }
 
-  // A surface seeded before the document was last replaced shows a copy that is gone.
+  // A surface seeded before the document was last replaced shows a copy that is gone;
+  // while a restore saves, the surface still shows the copy the revision replaces.
   function superseded(from: number | undefined): boolean {
-    return from !== undefined && from !== epoch;
+    return from !== undefined && (from !== epoch || restoringRevision);
   }
 
   function patchLive(patch: EditablePostPatch): void {
@@ -1059,7 +1061,13 @@ export function createEditorSession({
       patchLive({ custom_excerpt: excerpt === '' ? null : excerpt });
       return true;
     },
-    patchFeatureImage: (patch) => patchLive(patch),
+    patchFeatureImage: (patch, from) => {
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive(patch);
+      return true;
+    },
 
     patchFields: (patch) => {
       if ('custom_excerpt' in patch) {
@@ -1247,9 +1255,9 @@ export function createEditorSession({
             writerEdits.clear();
             inFlightSince = null;
             version += 1;
-            epoch += 1;
             tracker.load(identity.id, live);
             slug.reset();
+            epoch += 1;
             // The machine may notify subscribers, so the document boundary must be
             // complete first and no later mutation may overwrite a subscriber edit.
             machine.loaded({ slug: live.slug, title: live.title });
