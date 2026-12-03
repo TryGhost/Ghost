@@ -32,7 +32,8 @@ the tag's timestamps. Both APIs return the same tier, so the Admin API's
 
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
-field and no benefits.
+field and no benefits. An app reads them without their Stripe price IDs, which
+the tiers endpoint never returns.
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds

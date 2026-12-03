@@ -15,9 +15,15 @@ export function tierSchema(reader: Reader) {
   return enforcedForScoped(reader, record);
 }
 
-/** A tier as a post or page lists it. */
+/**
+ * A tier as a post or page lists it. An app never receives the tier's Stripe price IDs, which the
+ * tiers endpoint itself never returns.
+ */
 export function postTierSchema(reader: Reader) {
-  const record = contentTiers.postTierRecord;
+  const record =
+    reader.kind === 'app'
+      ? contentTiers.postTierRecord.omit({ monthly_price_id: true, yearly_price_id: true })
+      : contentTiers.postTierRecord;
 
   return enforcedForScoped(reader, record);
 }
