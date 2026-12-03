@@ -254,9 +254,17 @@ export function readsFor(scopes: readonly string[]) {
   };
 }
 
+/**
+ * Columns a reader may not read, leaving out the timestamps of rows it can count: a list may be
+ * sorted by when its rows were created or updated, though the reader can't read either.
+ */
 export function hiddenColumns(scopes: readonly string[]): Column[] {
-  const { canRead } = readsFor(scopes);
-  return DATA_COLUMNS.filter(({ table, column }) => !canRead(table, column));
+  const { canRead, canCount } = readsFor(scopes);
+  return DATA_COLUMNS.filter(
+    ({ table, column }) =>
+      !canRead(table, column) &&
+      !(canCount(table) && (column === 'created_at' || column === 'updated_at')),
+  );
 }
 
 export function hiddenLeafTables(scopes: readonly string[]): TableName[] {

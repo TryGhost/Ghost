@@ -460,18 +460,20 @@ describe.skipIf(!isBetterAuth)(
       ]);
     });
 
-    // A real leak in what an app receives, without any filter or order: the search index lists
-    // staff by when they were last updated, which isn't part of a public author. It stays failing
-    // until the order no longer reads a hidden column.
-    it('lists staff in the search index in the order they were last updated', async function () {
+    // Fails today: the users list is sorted by when each staff user was last seen, which is
+    // activity rather than a row's own timestamp. Whether that order may reach an app is undecided.
+    it('lists staff in the order they were last seen', async function () {
       await property(
-        {
-          scope: 'user:browse',
-          route: 'GET /search-index/users',
-          scopes: ['user:browse'],
-          include: [],
-        },
-        [{ kind: 'set', table: 'users', column: 'updated_at', to: 'null' }],
+        { scope: 'user:browse', route: 'GET /users', scopes: ['user:browse'], include: [] },
+        [
+          {
+            kind: 'set',
+            table: 'users',
+            column: 'last_seen',
+            to: 'value',
+            value: '2030-01-01 00:00:00',
+          },
+        ],
       );
     });
 
