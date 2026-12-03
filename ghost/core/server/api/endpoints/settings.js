@@ -65,6 +65,11 @@ async function editSettings(frame) {
   return result;
 }
 
+// Saved views only show in Admin, so saving them leaves the site as it is
+function changesSite(settings, result) {
+  return !_.isEmpty(result) && settings.some((setting) => setting.key !== 'shared_views');
+}
+
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
   docName: 'settings',
@@ -189,7 +194,7 @@ const controller = {
     async query(frame) {
       const result = await editSettings(frame);
 
-      if (!_.isEmpty(result)) {
+      if (changesSite(frame.data.settings, result)) {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
 

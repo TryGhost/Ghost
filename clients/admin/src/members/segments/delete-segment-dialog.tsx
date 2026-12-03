@@ -25,8 +25,9 @@ function SegmentInUse({ segment, posts }: { segment: Segment; posts: UsedByPost[
       <AlertDialogHeader>
         <AlertDialogTitle>“{segment.name}” is in use</AlertDialogTitle>
         <AlertDialogDescription>
-          It can’t be deleted while it’s used in <UsedIn posts={posts} />. Choose another audience
-          there first.
+          It can’t be deleted while it’s used in <UsedIn posts={posts} />. Unschedule{' '}
+          {posts.length === 1 ? 'it' : 'them'} or wait until{' '}
+          {posts.length === 1 ? 'its email is' : 'their emails are'} sent.
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>

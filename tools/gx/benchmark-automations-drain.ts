@@ -84,13 +84,11 @@ function assertCorrectNodeEnv() {
 function setEnvironmentVariables() {
   process.env.NODE_ENV ||= 'development';
   process.env.automations__fakeWaitHoursMultiplier = '1';
-  process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN = '1';
 }
 
 // Ghost config reads environment during module loading. Keep these imports after setup.
 async function loadRuntime() {
-  // @ts-expect-error Ghost boot has no TypeScript declarations.
-  const { default: boot } = await import('../../ghost/core/boot.js');
+  const { boot } = await import('../../ghost/bootstrap/index.ts');
   await boot({ backend: false, frontend: false, server: false });
 
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
@@ -117,9 +115,7 @@ async function loadRuntime() {
   });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
     ...createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: 1 }),
-    markStepTerminal: automationsApi2.markStepTerminal,
-    recordEmailSent: automationsApi2.recordEmailSent,
-    retryStep: automationsApi2.retryStep,
+    ...automationsApi2,
   };
 
   return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };

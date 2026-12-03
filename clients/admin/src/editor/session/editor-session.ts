@@ -172,13 +172,19 @@ export interface EditorSession {
   isDirty: () => boolean;
   /** Dirty for a reason other than the failed save itself: work a reload would discard. */
   hasUnsavedContent: () => boolean;
-  patchTitle: (title: string) => void;
-  patchExcerpt: (excerpt: string) => void;
+  /**
+   * Moves with each replacement of the document. Entry points given an epoch drop the change
+   * and return false when it is not the current one, or while a restore saves.
+   */
+  documentEpoch: () => number;
+  patchTitle: (title: string, epoch?: number) => boolean;
+  patchExcerpt: (excerpt: string, epoch?: number) => boolean;
   patchFeatureImage: (
     patch: Partial<
       Pick<EditablePostProjection, 'feature_image' | 'feature_image_alt' | 'feature_image_caption'>
     >,
-  ) => void;
+    epoch?: number,
+  ) => boolean;
   /** Stages settings-panel fields; outstanding changes enter the next save payload. */
   patchFields: (patch: EditorSettingsPatch) => void;
   /** The live value of every settings field, for the sidebar's inputs. */
@@ -192,18 +198,20 @@ export interface EditorSession {
   getPublishedAt: () => string | null;
   /** Requests a field save for a canvas edit: a draft saves it, any other status keeps it for Update. */
   commitField: () => void;
+  /** A field save whose completion the caller acts on, such as a lost lease's flush. */
+  saveField: () => Promise<SaveCompletion>;
   /** Requests a settings save: a draft saves the whole document, any other status the changed settings alone. */
   commitSettings: () => void;
   /** The slug the machine holds, which a title commit moves without a field patch. */
   getSlug: () => string;
   /** Routes a manual slug edit through the slug machine, then the same save policy. */
   editSlug: (input: string) => Promise<SlugEditOutcome>;
-  patchLexical: (lexical: unknown) => void;
+  patchLexical: (lexical: unknown, epoch?: number) => boolean;
   /** Writes a revision's fields into the post and saves them; true once persisted. */
   restoreRevision: (restored: RestoredRevision) => Promise<boolean>;
-  setBaseline: (lexical: LexicalInput) => void;
-  baselineFailed: () => void;
-  commitTitle: (title: string) => void;
+  setBaseline: (lexical: LexicalInput, epoch?: number) => boolean;
+  baselineFailed: (epoch?: number) => boolean;
+  commitTitle: (title: string, epoch?: number) => boolean;
   dispatchAutosave: () => void;
   dispatchExplicit: () => Promise<SaveCompletion>;
   /** Retries a failed save: a settings save on a post that is not a draft as one, else explicitly. */
@@ -228,6 +236,8 @@ export interface EditorSession {
   leaveRequested: () => Promise<LeaveDecision>;
   /** Writes the draft's local copy now if it holds unsaved work, for a page that is going away. */
   flushLocalRevision: () => void;
+  /** How long the document has been unsaved, since it last was not; null while nothing is. */
+  unsavedFor: () => number | null;
   dispose: () => void;
 }
 
@@ -353,6 +363,7 @@ export function createEditorSession({
     : newPostProjection(currentUserId);
   let latestRevision: RevisionProjection | null = latestRevisionOf(record);
   let version = 0;
+  let epoch = 0;
   let disposed = false;
   // A proposal is unsaved work before it becomes a sanitized document field.
   const pendingSlugEdits = new Set<symbol>();
@@ -365,12 +376,24 @@ export function createEditorSession({
   let excerptOnCanvas = false;
   // A restore's own save holds the revision, not the writer's work.
   let restoringRevision = false;
+  // The last body the mounted surface reported while a restore saved, kept if it fails.
+  let bodyDuringRestore: string | null = null;
   // A failing save re-enters a held conflict; one copy per conflict is enough.
   let flushedConflictError: unknown = null;
   // The engine is holding an error a settings save met.
   let refusedSettings = false;
   // The latest version a refused read carried; stale once the held token reaches it.
   let newerVersion: string | null = null;
+  // When the document last went from nothing unsaved to something.
+  let unsavedSince: number | null = null;
+  // The first edit since the last save was sent, which that save does not carry; it also
+  // covers edits after a failed send whose write is later read back as landed.
+  let editedInFlightAt: number | null = null;
+
+  function edited(): void {
+    version += 1;
+    editedInFlightAt ??= Date.now();
+  }
 
   function livePublishedAt(): string | null {
     return stagedPublishedAt ?? publishedAt;
@@ -410,6 +433,7 @@ export function createEditorSession({
     const pendingSave =
       view?.pendingSave?.blockedBy === pending?.blockedBy ? (view?.pendingSave ?? null) : pending;
     const isDirty = getSnapshot().isDirty;
+    unsavedSince = isDirty ? (unsavedSince ?? Date.now()) : null;
     const currentSlug = machine.getState().slug;
     const currentPublishedAt = livePublishedAt();
     const settings =
@@ -466,10 +490,16 @@ export function createEditorSession({
     }
   }
 
+  // A surface seeded before the document was last replaced shows a copy that is gone;
+  // while a restore saves, the surface still shows the copy the revision replaces.
+  function superseded(from: number | undefined): boolean {
+    return from !== undefined && (from !== epoch || restoringRevision);
+  }
+
   function patchLive(patch: EditablePostPatch): void {
     const before = live;
     live = { ...live, ...patch };
-    version += 1;
+    edited();
     for (const key of ADOPTED_KEYS) {
       // Re-emitting a value the field already holds is not an edit, and a
       // relation re-emitted as a fresh array holds the same value.
@@ -794,6 +824,7 @@ export function createEditorSession({
   // response arriving after disposal is dropped by the engine instead.
   async function execute(prepared: PreparedSave): Promise<SaveOutcome<EditorSaveResult>> {
     inFlightSince = prepared.builtAtVersion;
+    editedInFlightAt = null;
     try {
       const saved = prepared.isCreate
         ? await transport.create(prepared.payload)
@@ -892,6 +923,11 @@ export function createEditorSession({
     // The tracker now holds the retained edits as well as the rebase, so its
     // compare can decide adoption after the request's window closes.
     inFlightSince = null;
+    // What is unsaved now is only what was typed while this save was out, unless it left the
+    // canvas for Update, as a settings save on a post that is not a draft does.
+    if ('lexical' in prepared.projection) {
+      unsavedSince = editedInFlightAt;
+    }
     adoptFields(acknowledged, isAdoptable);
     machine.saveAcknowledged({ ...answered, ...submitted }, answered);
 
@@ -983,6 +1019,8 @@ export function createEditorSession({
     }
     const edit = Symbol();
     pendingSlugEdits.add(edit);
+    // An edit from here on, though the slug lands only with the generator's answer.
+    edited();
     // Register the request before notifying listeners that may save or leave.
     const submission = slug.editSlug(input);
     notifyChanged();
@@ -1028,14 +1066,31 @@ export function createEditorSession({
       pendingSlugEdits.size > 0 ||
       tracker.verdict().reasons.some((reason) => reason.code !== 'POST_HAS_ERROR'),
 
+    documentEpoch: () => epoch,
     // A blank title persists as the default, so the live projection carries it
     // even while the input stays empty.
-    patchTitle: (title) => patchLive({ title: title.trim() ? title : DEFAULT_TITLE }),
-    patchExcerpt: (excerpt) => {
+    patchTitle: (title, from) => {
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive({ title: title.trim() ? title : DEFAULT_TITLE });
+      return true;
+    },
+    patchExcerpt: (excerpt, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       excerptOnCanvas = true;
       patchLive({ custom_excerpt: excerpt === '' ? null : excerpt });
+      return true;
     },
-    patchFeatureImage: (patch) => patchLive(patch),
+    patchFeatureImage: (patch, from) => {
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive(patch);
+      return true;
+    },
 
     patchFields: (patch) => {
       if ('custom_excerpt' in patch) {
@@ -1046,6 +1101,7 @@ export function createEditorSession({
     getFields: () => live,
 
     commitField,
+    saveField: () => engine.dispatch('field'),
     commitSettings,
     getSlug: () => machine.getState().slug,
     editSlug,
@@ -1059,13 +1115,22 @@ export function createEditorSession({
       // The saved seconds are kept when the chosen minute is the one already
       // saved. An undo still needs its value until an older save has settled.
       stagedPublishedAt = sameMinute(next, publishedAt) ? publishedAt : zeroMilliseconds(next);
-      version += 1;
+      edited();
       publishedAtEditedAt = version;
       releaseSavedPublishTime();
       notifyChanged();
     },
     getPublishedAt: livePublishedAt,
-    patchLexical: (lexical) => patchLive({ lexical: JSON.stringify(lexical) }),
+    patchLexical: (lexical, from) => {
+      if (restoringRevision && from === epoch) {
+        bodyDuringRestore = JSON.stringify(lexical);
+      }
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive({ lexical: JSON.stringify(lexical) });
+      return true;
+    },
 
     restoreRevision: async (restored) => {
       if (disposed || restored.lexical === null || engine.getState().kind === 'reauth-pending') {
@@ -1097,34 +1162,51 @@ export function createEditorSession({
         const completion = await engine.dispatch('explicit');
         if (completion.kind !== 'saved') {
           // The editor surface never adopted the revision, so nothing may keep it.
-          patchLive(previous);
+          patchLive(
+            bodyDuringRestore === null ? previous : { ...previous, lexical: bodyDuringRestore },
+          );
           slug.titleReplaced(previous.title);
           return false;
         }
         tracker.revisionRestored(identity.id, revision);
+        // The surface re-seeds from the revision.
+        epoch += 1;
         notifyChanged();
         return true;
       } finally {
         restoringRevision = false;
+        bodyDuringRestore = null;
       }
     },
 
-    setBaseline: (lexical) => {
+    setBaseline: (lexical, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       tracker.setBaseline(identity.id, lexical);
       notifyChanged();
       recordLocalRevision();
+      return true;
     },
-    baselineFailed: () => {
+    baselineFailed: (from) => {
+      if (superseded(from)) {
+        return false;
+      }
       tracker.baselineFailed(identity.id);
       notifyChanged();
       recordLocalRevision();
+      return true;
     },
 
     // Only a draft's title drives the slug; a published URL must not move.
-    commitTitle: (title) => {
+    commitTitle: (title, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       if (status === 'draft') {
         slug.commitTitle(title);
       }
+      return true;
     },
     dispatchAutosave: () => void engine.dispatch('autosave'),
     dispatchExplicit: () => engine.dispatch('explicit'),
@@ -1205,6 +1287,7 @@ export function createEditorSession({
             version += 1;
             tracker.load(identity.id, live);
             slug.reset();
+            epoch += 1;
             // The machine may notify subscribers, so the document boundary must be
             // complete first and no later mutation may overwrite a subscriber edit.
             machine.loaded({ slug: live.slug, title: live.title });
@@ -1240,6 +1323,7 @@ export function createEditorSession({
     },
 
     flushLocalRevision,
+    unsavedFor: () => (unsavedSince === null ? null : Date.now() - unsavedSince),
 
     dispose: () => {
       if (disposed) {

@@ -12,8 +12,13 @@ import type { Capabilities, Capability } from './capabilities';
  * finer scope side by side, in `permissions.finerScope`.
  */
 export const FINER_SCOPES = Object.freeze([
-  // How each post performed, and its feedback. Used with `post:read`, for one post or a batch.
+  // How each post performed, with its feedback as totals. Used with `post:read`, for one post or
+  // a batch.
   'post:read_stats',
+  // `GET /feedback/:id`, each member's feedback on a post. Used with `post:read`. It keeps the
+  // per-member list from an app approved for `post:read_stats`: no app or integration key can
+  // hold it.
+  'post:read_feedback',
   // The posts CSV export. Used with `post:browse`.
   'post:export',
   // Deleting every post or page a filter matches. Used with `post:destroy`.

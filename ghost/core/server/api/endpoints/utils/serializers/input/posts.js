@@ -80,6 +80,11 @@ function mapWithRelated(frame) {
   }
 }
 
+function contentApiRelations(frame) {
+  mapWithRelated(frame);
+  url.forceUrlRelations(frame, 'posts');
+}
+
 function defaultRelations(frame) {
   // Apply same mapping as content API
   mapWithRelated(frame);
@@ -152,8 +157,7 @@ module.exports = {
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
-      mapWithRelated(frame);
-      url.forceUrlRelations(frame, 'posts');
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
@@ -178,7 +182,7 @@ module.exports = {
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
-      url.forceUrlRelations(frame, 'posts');
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {

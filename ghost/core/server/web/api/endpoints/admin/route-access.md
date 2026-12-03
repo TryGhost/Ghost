@@ -289,7 +289,7 @@ access token, an integration's Admin API key and an app come with in
 | PUT | `/recommendations/:id` | `recommendation:edit` | | standard check | yes | | | |
 | DELETE | `/recommendations/:id` | `recommendation:destroy` | | standard check | yes | | | |
 | GET | `/incoming_recommendations` | `recommendation:browse` | | standard check | yes | | | |
-| GET | `/feedback/:id` | `post:read` | `post:read_stats` | standard check | yes | | `post:read`, `post:read_stats` | |
+| GET | `/feedback/:id` | `post:read` | `post:read_feedback` | standard check | yes | | | |
 | GET | `/search-index/posts` | `post:browse` | | standard check | yes | yes | `post:browse` | |
 | GET | `/search-index/pages` | `post:browse` | | standard check | yes | yes | `post:browse` | |
 | GET | `/search-index/tags` | `tag:browse` | | standard check | yes | yes | `tag:browse` | |

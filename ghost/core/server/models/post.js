@@ -31,7 +31,6 @@ const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
   visibilityNamesSegment: 'Visibility cannot name a segment.',
   emailToSegment: 'Emails cannot be sent to a segment yet.',
-  segmentBindingsNotSupplied: 'Post segment bindings used before boot supplied them.',
   valueCannotBeBlank: 'Value in {key} cannot be blank.',
   expectedPublishedAtInFuture:
     'Date must be at least {cannotScheduleAPostBeforeInMinutes} minutes in the future.',
@@ -450,11 +449,6 @@ Post = ghostBookshelf.Model.extend(
       const pending = await this.hasPendingSend(options);
       if (inserted && !pending) {
         return;
-      }
-      if (!segmentBindings) {
-        throw new errors.IncorrectUsageError({
-          message: tpl(messages.segmentBindingsNotSupplied),
-        });
       }
       const slugs = pending ? segmentSlugsIn(this.get('email_recipient_filter')) : [];
       await segmentBindings.edit(this.id, slugs, options.transacting);
@@ -1290,7 +1284,7 @@ Post = ghostBookshelf.Model.extend(
     /**
      * Throws a BadRequestError for an email recipient filter that names a segment while the
      * memberSegments flag is off. The posts service calls this before it saves a post that is
-     * given recipients, and before an email is sent.
+     * given recipients other than the ones it has.
      *
      * @param {string} emailRecipientFilter
      */
@@ -1302,6 +1296,10 @@ Post = ghostBookshelf.Model.extend(
 
     bindSegmentsWith(service) {
       segmentBindings = service;
+    },
+
+    releaseSegments(postId, transacting) {
+      return segmentBindings.destroy(postId, transacting);
     },
 
     /**

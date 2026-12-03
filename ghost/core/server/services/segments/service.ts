@@ -380,6 +380,7 @@ export class SegmentsService {
         }
 
         const segment = { ...previous, name, filter, updated_at: databaseNow() };
+        attempt.editing(previous, segment);
         try {
           await trx(TABLE)
             .where('id', previous.id)

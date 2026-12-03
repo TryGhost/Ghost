@@ -80,7 +80,8 @@ permission and the finer scope, as `finerScope` beside `method` in its
 
 | Route                                         | Permission                     | Finer scope                  |
 | --------------------------------------------- | ------------------------------ | ---------------------------- |
-| One post's stats or feedback                  | `post:read`, for that post     | `post:read_stats`            |
+| One post's stats                              | `post:read`, for that post     | `post:read_stats`            |
+| Each member's feedback on one post            | `post:read`, for that post     | `post:read_feedback`         |
 | The counts for a batch of posts               | `post:read`                    | `post:read_stats`            |
 | The posts CSV export                          | `post:browse`                  | `post:export`                |
 | Bulk delete of posts or pages                 | `post:destroy`                 | `post:bulk_destroy`          |

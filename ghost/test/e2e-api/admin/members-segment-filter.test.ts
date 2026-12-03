@@ -3,6 +3,7 @@ import ObjectID from 'bson-objectid';
 
 const {
   agentProvider,
+  configUtils,
   dbUtils,
   fixtureManager,
   mockManager,
@@ -114,7 +115,7 @@ describe('Members filtered by segment', function () {
   });
 
   beforeEach(function () {
-    mockManager.mockLabsEnabled('memberSegments');
+    configUtils.set('labs', { memberSegments: true });
   });
 
   afterEach(function () {
@@ -491,6 +492,35 @@ describe('Members filtered by segment', function () {
       } finally {
         await models.Base.knex('segments').where({ id: probe }).del();
       }
+    });
+  });
+
+  describe('With the memberSegments flag off', function () {
+    beforeEach(function () {
+      configUtils.set('labs', { memberSegments: false });
+    });
+
+    it('rejects a segment in the export', async function () {
+      const { body } = await agent
+        .get(`members/upload/?filter=${encodeURIComponent(`segment:${segments.vip}`)}`)
+        .expectStatus(400);
+      assert.equal(body.errors[0].message, 'Segments cannot be used in this filter.');
+      assert.equal(body.errors[0].property, 'filter');
+    });
+
+    it('rejects a segment in the bulk actions', async function () {
+      const filter = encodeURIComponent(`segment:-${segments.vip}`);
+      const { body: edited } = await agent
+        .put(`members/bulk/?filter=${filter}`)
+        .body({ bulk: { action: 'unsubscribe' } })
+        .expectStatus(400);
+      const { body: deleted } = await agent.delete(`members/?filter=${filter}`).expectStatus(400);
+
+      for (const error of [edited.errors[0], deleted.errors[0]]) {
+        assert.equal(error.message, 'Segments cannot be used in this filter.');
+        assert.equal(error.property, 'filter');
+      }
+      assert.deepEqual(await membersList(`email:~'segment-filter.example'`), NAMES);
     });
   });
 

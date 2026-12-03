@@ -93,8 +93,9 @@ async function initDatabase({ config }) {
  * @param {object} options
  * @param {object} options.ghostServer
  * @param {object} options.config
+ * @param {import('@tryghost/logging')} options.logging
  */
-async function initCore({ ghostServer, config }) {
+async function initCore({ ghostServer, config, logging }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
@@ -173,7 +174,7 @@ async function initCore({ ghostServer, config }) {
 
   debug('Begin: Export Requests Service');
   const exportRequests = require('./server/services/export-requests').default;
-  await exportRequests.init();
+  await exportRequests.init({ logging });
   debug('End: Export Requests Service');
 
   debug('Begin: Invites Service');
@@ -380,6 +381,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const emailSuppressionList = require('./server/services/email-suppression-list');
   const emailService = require('./server/services/email-service');
   const { PostSegmentBindingsService } = require('./server/services/posts/segment-bindings');
+  const { emailTracking } = require('./server/services/email-service/tracking');
+  const { segmentSlugsIn } = require('./server/services/segments/expansion');
+  const { tracer } = require('./server/lib/tracing');
   const emailAnalytics = require('./server/services/email-analytics');
   const oembed = require('./server/services/oembed').default;
   const mentionsService = require('./server/services/mentions').default;
@@ -464,6 +468,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       ghostServer,
       jobsService,
       onAudiencePrepared: (postId, transacting) => postSegmentBindings.destroy(postId, transacting),
+      tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
     }),
     emailAnalytics.init({
       automationsApi,
@@ -494,9 +499,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     segments.init(),
   ]);
   // Members filters can name saved segments, which the members model reads from the segments service
-  const labs = require('./shared/labs');
   models.Member.readSegmentsWith({
-    isEnabled: () => labs.isSet('memberSegments'),
     browse: (criteria, executor) => segments.service.browse(criteria, executor),
   });
   if (ghostServer) {
@@ -669,9 +672,15 @@ async function initBackgroundServices({ config }) {
  * - This function is written with async/await so you can read, line by line, what happens on boot
  * - All the functions above handle init/boot logic for a single component
 
+ * @param {object} [options]
+ * @param {boolean} [options.backend]
+ * @param {boolean} [options.frontend]
+ * @param {boolean} [options.server]
+ * @param {() => import('@tryghost/logging')} [options.provideLogger] Returns this thread's logger.
+ *   Bootstrap passes its logging composition; boot calls it once config has loaded.
  * @returns {Promise<object>} ghostServer
  */
-async function bootGhost({ backend = true, frontend = true, server = true } = {}) {
+async function bootGhost({ backend = true, frontend = true, server = true, provideLogger } = {}) {
   // Metrics
   const startTime = Date.now();
   debug('Begin Boot');
@@ -698,11 +707,18 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     config = require('./shared/config');
     debug('End: Load config');
 
-    // Logging is also used absolutely everywhere. Provide the logger before
-    // anything loads @tryghost/logging, which then returns this same instance.
+    // Logging is also used absolutely everywhere. The caller's composition
+    // provides the logger before anything loads @tryghost/logging, which then
+    // returns this same instance.
     debug('Begin: Load logging');
-    const { provideLogger } = require('#foundation/logging');
-    logging = provideLogger(require('../loggingrc'));
+    if (typeof provideLogger !== 'function') {
+      const errors = require('@tryghost/errors');
+      throw new errors.IncorrectUsageError({
+        message:
+          'core/boot.js needs a provideLogger option. Start Ghost through boot() in ghost/bootstrap.',
+      });
+    }
+    logging = provideLogger();
     metrics = require('@tryghost/metrics');
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
@@ -766,7 +782,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config });
+    await initCore({ ghostServer, config, logging });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners

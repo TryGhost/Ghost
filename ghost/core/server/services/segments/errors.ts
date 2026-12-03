@@ -61,9 +61,9 @@ export class SegmentInUseError extends SegmentError {
 
   constructor() {
     super({
-      message: 'A segment that a post is waiting to be emailed to cannot be deleted',
+      message: 'A segment that a post is waiting to be emailed to cannot be deleted.',
       context:
-        "A post's email that has not been sent yet names this segment. Unschedule the post or change its recipients, then delete the segment.",
+        "A post's email that has not been sent yet names this segment. Unschedule the post, or wait until its email is sent, then delete the segment.",
       property: 'id',
     });
   }

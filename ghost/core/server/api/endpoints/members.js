@@ -3,12 +3,14 @@
 const moment = require('moment-timezone');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
+const labs = require('../../../shared/labs');
 const membersService = require('../../services/members');
 const { callerOf } = require('../../services/members-metafields');
+const { namesSegment } = require('../../services/segments/models');
 
 const tpl = require('@tryghost/tpl');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
-const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { neverWithheld, restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 
 // Shape the import service's outcome into the API response envelope: an inline import
 // reports its stats and label, a deferred one only how much it accepted.
@@ -26,6 +28,7 @@ function importCSVResponse(outcome) {
 }
 
 const messages = {
+  segmentsDisabled: 'Segments cannot be used in this filter.',
   memberNotFound: 'Member not found.',
   notSendingWelcomeEmail: 'Email verification required, welcome email is disabled',
   memberAlreadyExists: {
@@ -50,6 +53,18 @@ const messages = {
 // to eager-load it.
 const allowedIncludes = ['email_recipients', 'products', 'tiers', 'metafields'];
 
+const segmentsWhileEnabled = (filter) => {
+  if (!labs.isSet('memberSegments') && namesSegment(filter)) {
+    throw new errors.BadRequestError({
+      message: tpl(messages.segmentsDisabled),
+      property: 'filter',
+    });
+  }
+  return filter;
+};
+
+const memberFilterTransforms = [neverWithheld, segmentsWhileEnabled];
+
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
   docName: 'members',
@@ -59,6 +74,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['limit', 'fields', 'filter', 'order', 'debug', 'page', 'search', 'include'],
+    filterTransforms: memberFilterTransforms,
     permissions: true,
     validation: {
       options: {
@@ -320,6 +336,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     permissions: {
       method: 'destroy',
     },
@@ -346,6 +363,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     data: ['action', 'meta'],
     validation: {
       data: {
@@ -365,6 +383,7 @@ const controller = {
 
   exportCSV: {
     options: ['limit', 'filter', 'search'],
+    filterTransforms: memberFilterTransforms,
     headers: {
       disposition: {
         type: 'csv',

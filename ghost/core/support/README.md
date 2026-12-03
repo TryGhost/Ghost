@@ -51,6 +51,31 @@ called, not when the service root is declared.
   initialize its own service root.
 - **Consumers** use `.service` after initialization. Reading it earlier throws.
 
+### Foundation dependencies
+
+A service root cannot declare its own dependencies. `create` may take only
+`FoundationDependencies`, which lists what
+[Foundation](../../../framework/foundation/README.md) provides and boot hands
+in. Today that is `logging`. A service builds or requires everything else
+itself, such as config or a request client. Adding to `FoundationDependencies`
+means adding a Foundation mechanism, not a service-specific dependency, and a
+`create` that asks for anything else fails to type-check.
+
+`init()` takes the Foundation dependencies as an optional argument. Boot passes
+them to roots whose `create` reads them; roots that ignore them are initialized
+with `init()` as before. Only the call that runs `create` uses them:
+
+```ts
+export default defineService('Example', ({ logging }: FoundationDependencies) => {
+  const config = require('../../../shared/config');
+  return new ExampleService({ config, logging });
+});
+```
+
+```js
+await example.init({ logging });
+```
+
 ### Readiness and retries
 
 Concurrent calls to `init()` share one attempt. After successful initialization,
