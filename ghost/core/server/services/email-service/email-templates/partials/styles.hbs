@@ -25,6 +25,18 @@ img.is-dark-background {
 ------------------------------------- */
 {{>cardStyles}}
 
+{{#if hasMonoTitleFont}}
+/* System mono headings, where serif headings go */
+.title-mono h1,
+.title-mono h2,
+.title-mono h3,
+.title-mono h4,
+.title-mono h5,
+.title-mono h6 {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+
+{{/if}}
 /* Post content headings */
 .post-content-row h1,
 .post-content-row h2,
@@ -194,6 +206,13 @@ img.is-dark-background {
     letter-spacing: -0.01em;
 }
 
+{{#if hasMonoTitleFont}}
+.post-title-mono,
+.post-title-mono td {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+{{/if}}
+
 .post-title-left {
     text-align: left;
 }
@@ -243,6 +262,13 @@ img.is-dark-background {
     font-size: 20px;
     font-family: Georgia, serif;
 }
+
+{{#if hasMonoTitleFont}}
+.post-excerpt-mono {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+    letter-spacing: normal;
+}
+{{/if}}
 
 .post-excerpt-left {
     text-align: left;
@@ -547,6 +573,20 @@ h3.latest-posts-header {
     padding-bottom: 20px;
     border-bottom: 1px solid {{dividerColor}};
 }
+
+{{#if hasMonoBodyFont}}
+/* System mono body text. The cell also has .post-content, so it gets the serif body styles with the font swapped. */
+.post-content-mono {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+}
+
+/* Buttons keep their own font and tracking */
+.post-content-mono table.btn td {
+    letter-spacing: normal;
+}
+{{/if}}
 
 {{#if headerBackgroundColor}}
 .post-content-row > td {
@@ -974,6 +1014,19 @@ a[data-flickr-embed] img {
     table.body td {
         font-size: 16px;
     }
+
+    {{#if hasMonoBodyFont}}
+    table.body .post-content-mono,
+    table.body .post-content-mono p,
+    table.body .post-content-mono ul,
+    table.body .post-content-mono ol,
+    table.body .post-content-mono p span,
+    table.body .post-content-mono p a,
+    table.body .post-content-mono li span,
+    table.body .post-content-mono li a {
+        font-size: 15px !important;
+    }
+    {{/if}}
 
     table.header .post-excerpt {
         font-size: 16px !important;

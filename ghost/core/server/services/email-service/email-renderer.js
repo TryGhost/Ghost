@@ -1252,6 +1252,24 @@ class EmailRenderer {
   }
 
   /**
+   * The newsletter's title and body font: `serif`, `sans_serif` or `mono`.
+   * System mono is one of the design options behind the private
+   * `newsletterDesignOptions` flag. With the flag off a saved `mono` falls back
+   * to the default, sans-serif.
+   * @param {Newsletter} newsletter
+   * @returns {{bodyFont: string, titleFont: string}}
+   */
+  #getFontCategories(newsletter) {
+    const allowMono = this.#labs?.isSet('newsletterDesignOptions');
+    const fontCategory = (value) => (value === 'mono' && !allowMono ? 'sans_serif' : value);
+
+    return {
+      bodyFont: fontCategory(newsletter.get('body_font_category')),
+      titleFont: fontCategory(newsletter.get('title_font_category')),
+    };
+  }
+
+  /**
    * Get email preheader text from post model
    * @param {Post} postModel
    * @param {SegmentAudience} audience
@@ -1456,8 +1474,7 @@ class EmailRenderer {
       }
     }
 
-    const bodyFont = newsletter.get('body_font_category');
-    const titleFont = newsletter.get('title_font_category');
+    const { bodyFont, titleFont } = this.#getFontCategories(newsletter);
     const titleAlignment = newsletter.get('title_alignment');
     const showFeatureImage = newsletter.get('show_feature_image') && !!postFeatureImage;
 
@@ -1522,6 +1539,9 @@ class EmailRenderer {
       //CSS
       ...emailDesign,
       ...this.#getEmailDesignOptions(newsletter),
+      // System mono goes where serif goes. Its styles are only added when it's used.
+      hasMonoTitleFont: titleFont === 'mono',
+      hasMonoBodyFont: bodyFont === 'mono',
       showBadge: newsletter.get('show_badge'),
       headerImage,
       headerImageWidth,
@@ -1539,11 +1559,13 @@ class EmailRenderer {
       classes: {
         container: clsx('container', {
           'title-serif': titleFont === 'serif',
+          'title-mono': titleFont === 'mono',
         }),
         title: clsx('post-title', {
           'post-title-with-excerpt': post.get('custom_excerpt'),
           'post-title-no-excerpt': !post.get('custom_excerpt'),
           'post-title-serif': titleFont === 'serif',
+          'post-title-mono': titleFont === 'mono',
           'post-title-left': titleAlignment === 'left',
         }),
         titleLink: clsx('post-title-link', {
@@ -1554,6 +1576,7 @@ class EmailRenderer {
           'post-excerpt-no-feature-image': !showFeatureImage,
           'post-excerpt-serif-serif': titleFont === 'serif' && bodyFont === 'serif',
           'post-excerpt-serif-sans': titleFont === 'serif' && bodyFont !== 'serif',
+          'post-excerpt-mono': titleFont === 'mono',
           'post-excerpt-left': titleAlignment === 'left',
         }),
         meta: clsx('post-meta', {
@@ -1562,7 +1585,9 @@ class EmailRenderer {
         }),
         body: clsx({
           'post-content-sans-serif': bodyFont === 'sans_serif',
+          // Mono builds on the serif body styles and swaps the font
           'post-content': bodyFont !== 'sans_serif',
+          'post-content-mono': bodyFont === 'mono',
         }),
       },
 

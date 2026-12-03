@@ -3314,6 +3314,86 @@ describe('Email renderer', function () {
         assert.equal(design.dividerStyle, 'short');
         assert.equal(design.dividerColor, '#ff0000');
       });
+
+      const MONO_FONT = /font-family: ui-monospace, SFMono-Regular/;
+      const monoFonts = {
+        title_font_category: 'mono',
+        body_font_category: 'mono',
+        show_excerpt: true,
+      };
+
+      it('renders a saved mono font as sans-serif when the flag is off', async function () {
+        basePost = { ...basePost, custom_excerpt: 'Test excerpt' };
+        const $ = await render(monoFonts);
+
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content-sans-serif');
+        assert.ok(!$('.post-title').hasClass('post-title-mono'));
+        assert.ok(!$('.post-title').hasClass('post-title-serif'));
+        assert.ok(!$('.post-excerpt').hasClass('post-excerpt-mono'));
+        assert.ok(!$.html().includes('ui-monospace'));
+      });
+
+      it('renders a mono title and body where serif goes when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        basePost = { ...basePost, custom_excerpt: 'Test excerpt' };
+        renderedPost =
+          '<h2>Section</h2><p>Body text</p>' +
+          '<table class="btn"><tbody><tr><td><a href="https://example.com/">Go</a></td></tr></tbody></table>';
+        const $ = await render(monoFonts);
+
+        const body = $('.post-content-row > td');
+        assert.equal(body.attr('class'), 'post-content post-content-mono');
+        assert.match(body.attr('style'), MONO_FONT);
+        assert.match(body.attr('style'), /font-size: 16px;/);
+        assert.match(body.attr('style'), /letter-spacing: -0\.02em;/);
+        assert.doesNotMatch(body.attr('style'), /Georgia/);
+
+        assert.ok($('.container').first().hasClass('title-mono'));
+        assert.match($('.post-title').attr('style'), MONO_FONT);
+        assert.match($('.post-title-heading').attr('style'), MONO_FONT);
+        assert.match($('.post-content-row h2').attr('style'), MONO_FONT);
+
+        const excerpt = $('.post-excerpt');
+        assert.match(excerpt.attr('style'), MONO_FONT);
+        assert.match(excerpt.attr('style'), /letter-spacing: normal;/);
+
+        // Phones: mono body text is 15px
+        assert.match(
+          $('style').text(),
+          /table\.body \.post-content-mono p,[^{]*\{\s*font-size: 15px !important;/,
+        );
+
+        // Buttons, byline and footer stay sans-serif, and buttons keep their tracking
+        for (const selector of ['table.btn td', '.post-meta', 'td.footer']) {
+          assert.doesNotMatch($(selector).first().attr('style'), MONO_FONT, selector);
+        }
+        assert.match($('table.btn td').attr('style'), /font-family: -apple-system/);
+        assert.match($('table.btn td').attr('style'), /letter-spacing: normal;/);
+      });
+
+      it('keeps the body sans-serif with a mono title, and the headings sans-serif with a mono body', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        renderedPost = '<h2>Section</h2><p>Body text</p>';
+
+        let $ = await render({ title_font_category: 'mono', body_font_category: 'sans_serif' });
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content-sans-serif');
+        assert.match($('.post-content-row h2').attr('style'), MONO_FONT);
+
+        $ = await render({ title_font_category: 'sans_serif', body_font_category: 'mono' });
+        assert.ok(!$('.container').first().hasClass('title-mono'));
+        assert.doesNotMatch($('.post-title').attr('style'), MONO_FONT);
+        assert.doesNotMatch($('.post-content-row h2').attr('style'), MONO_FONT);
+        assert.match($('.post-content-row > td').attr('style'), MONO_FONT);
+      });
+
+      it('renders serif fonts as before when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ title_font_category: 'serif', body_font_category: 'serif' });
+
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content');
+        assert.ok($('.post-title').hasClass('post-title-serif'));
+        assert.ok(!$.html().includes('ui-monospace'));
+      });
     });
 
     const testLexicalRenderDesignOptions = async function ({ expectedObject }) {
