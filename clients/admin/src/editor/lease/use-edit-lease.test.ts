@@ -2,11 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivePresence } from '@/shared/presence/presence-api';
 import type { LeaseStatus } from '@/shared/presence/use-presence';
-import type { DocumentReloadOptions } from '@/editor/session/use-editor-session';
+import type { DocumentReloadOptions, ReloadOutcome } from '@/editor/session/use-editor-session';
 import {
   CATCH_UP_MS,
   INITIAL_TRACK,
   RACE_WINDOW_MS,
+  RECHECK_MAX_MS,
+  RECHECK_MS,
   TAKEOVER_GRACE_MS,
   TAKEOVER_MAX_MS,
   advanceLease,
@@ -129,9 +131,9 @@ describe('useEditLease', () => {
       isDirty: vi.fn(() => dirty),
       flush: vi.fn(),
       reload: vi
-        .fn<(options?: DocumentReloadOptions) => Promise<unknown>>()
+        .fn<(options?: DocumentReloadOptions) => Promise<ReloadOutcome>>()
         .mockResolvedValue('reloaded'),
-      hasNewerVersion: vi.fn().mockResolvedValue(false),
+      hasNewerVersion: vi.fn<() => Promise<boolean | null>>().mockResolvedValue(false),
       revert: vi.fn(() => true),
       onDiscardingTyping: vi.fn(),
     };
@@ -213,9 +215,9 @@ describe('useEditLease', () => {
 
   it('opens on the copy it has when the read takes too long, and a late reload changes nothing here', async () => {
     const { hook, ports } = setup(theirs);
-    let land!: (outcome: string) => void;
+    let land!: (outcome: ReloadOutcome) => void;
     ports.reload.mockReturnValue(
-      new Promise<string>((resolve) => {
+      new Promise<ReloadOutcome>((resolve) => {
         land = resolve;
       }),
     );
@@ -712,5 +714,422 @@ describe('useEditLease', () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.revert).not.toHaveBeenCalled();
     expect(hook.result.current).toMatchObject({ lost: true, raced: false });
+  });
+
+  describe('on a copy no read has confirmed is current', () => {
+    it('asks again once the writer types on a copy whose catch-up read failed, and locks when it is behind', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValue('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+
+      ports.isDirty.mockReturnValue(true);
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('offers a later version to a clean tab whose catch-up read was given up on, and locks once the writer edits', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockReturnValueOnce(new Promise<ReloadOutcome>(() => {}));
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+      expect(hook.result.current).toEqual({ locked: false });
+
+      ports.hasNewerVersion.mockResolvedValue(true);
+      ports.reload.mockResolvedValue('withdrawn');
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+      expect(ports.reload).toHaveBeenCalledTimes(2);
+      expect(ports.reload.mock.calls[1][0]?.onlyIf?.()).toBe(false);
+      // Offered: nothing more is asked while the writer only reads.
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 3));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: false });
+
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(ports.reload).toHaveBeenCalledTimes(2);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('stops asking a clean tab once it is told its copy is current', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(false);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 3));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: false });
+    });
+
+    it('locks as outdated when the writer began typing while it asked', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockImplementation(() => {
+        ports.isDirty.mockReturnValue(true);
+        return Promise.resolve(true);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('keeps asking after a question that throws', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('broken'))
+        .mockResolvedValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('opens and asks again after a catch-up read that throws', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockRejectedValueOnce(new Error('broken'));
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits out a takeover before asking again', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: theirs, active: present(0) });
+      hook.rerender({ lease: { ...mine, takenAt: 5_000 }, active: present(4_000) });
+      await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS - 1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks nothing again of a tab already outdated', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: 'free', active: [] });
+      hook.rerender({ lease: mine, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks nothing again while the lease is pending', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: 'pending', active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again with no lease to obey', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
+      hook.rerender({ lease: null, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('asks again ten seconds after a read that told nothing', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS - 1));
+      expect(ports.hasNewerVersion).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps asking a clean tab whose offer of a later version could not be read', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValue('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      // Two offers tried, while the writer only reads: nothing waits on an edit.
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(ports.reload).toHaveBeenCalledTimes(3);
+      expect(hook.result.current).toEqual({ locked: false });
+    });
+
+    it('locks as outdated when the writer began typing while the later version was being offered', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockImplementation(() => {
+        ports.isDirty.mockReturnValue(true);
+        return Promise.resolve('withdrawn');
+      });
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('offers nothing once someone else holds the lease before the answer comes', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let answer!: (newer: boolean | null) => void;
+      ports.hasNewerVersion.mockReturnValueOnce(
+        new Promise<boolean | null>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(async () => {
+        answer(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets an offer once a later catch-up reads again', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockResolvedValueOnce('withdrawn');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValueOnce(true).mockResolvedValue(false);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.reload).toHaveBeenCalledTimes(2);
+
+      ports.reload.mockResolvedValue('failed');
+      hook.rerender({ lease: theirs, active: [] });
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      // The failed catch-up asks again on the clock, not only at the writer's next edit.
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again after a claim whose question throws', async () => {
+      const { hook, ports } = setup('free', true);
+      ports.hasNewerVersion.mockRejectedValueOnce(new Error('broken')).mockResolvedValue(true);
+      hook.rerender({ lease: mine, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('keeps asking while the question fails, and stops once it is answered', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue(false);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      // Each ask that tells nothing doubles the wait: 10, 20 and 40 seconds.
+      for (const [wait, asked] of [
+        [RECHECK_MS, 2],
+        [RECHECK_MS * 2, 3],
+        [RECHECK_MS * 4, 4],
+      ]) {
+        await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+        expect(ports.hasNewerVersion).toHaveBeenCalledTimes(asked - 1);
+        await act(() => vi.advanceTimersByTimeAsync(1));
+        expect(ports.hasNewerVersion).toHaveBeenCalledTimes(asked);
+      }
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MAX_MS * 3));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(4);
+      expect(hook.result.current).toEqual({ locked: false });
+    });
+
+    it('waits at most a minute between asks that tell nothing', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValue(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      for (const wait of [RECHECK_MS, RECHECK_MS * 2, RECHECK_MS * 4, RECHECK_MAX_MS]) {
+        await act(() => vi.advanceTimersByTimeAsync(wait));
+      }
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(5);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MAX_MS - 1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(5);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(6);
+    });
+
+    it('starts the wait over at ten seconds after a new catch-up', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValue(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
+
+      hook.rerender({ lease: theirs, active: [] });
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(4);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(5);
+    });
+
+    it('starts counting asks that tell nothing over after an offer', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockResolvedValue('withdrawn');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValueOnce(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.reload).toHaveBeenCalledTimes(2);
+
+      // The writer's first edit asks at once; it tells nothing, so the count of such asks starts
+      // over at one and the next waits twenty seconds.
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(4);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('asks again after an ask that never answers', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion
+        .mockResolvedValueOnce(null)
+        .mockReturnValueOnce(new Promise<boolean | null>(() => {}))
+        .mockResolvedValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('stops asking once a deleted post is found while offering', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockResolvedValue('gone');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MAX_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again after the question about a lapsed hold failed', async () => {
+      const { hook, ports } = setup(mine);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(false);
+      hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      expect(ports.reload).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again after a claim whose question failed', async () => {
+      const { hook, ports } = setup('free', true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
+      hook.rerender({ lease: mine, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('checks typing that began while its catch-up reload was out', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValue('superseded');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.isDirty.mockReturnValue(true);
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('asks nothing again after a catch-up read that answered', async () => {
+      const { hook, ports } = setup(theirs);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.isDirty.mockReturnValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 3));
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(ports.hasNewerVersion).not.toHaveBeenCalled();
+    });
+
+    it('leaves asking again to the read that follows once someone else holds the lease', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toMatchObject({ locked: true, reason: 'held' });
+
+      // The read on getting it back answers, so nothing is asked again.
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 3));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(hook.result.current).toEqual({ locked: false });
+    });
+
+    it('drops an answer that comes back once someone else holds the lease', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let answer!: (newer: boolean | null) => void;
+      ports.hasNewerVersion.mockReturnValueOnce(
+        new Promise<boolean | null>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(async () => {
+        answer(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(hook.result.current).toMatchObject({ locked: true, reason: 'held' });
+    });
   });
 });

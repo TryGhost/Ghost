@@ -426,7 +426,8 @@ the copy lands, and a caller whose reason for reading has passed withdraws it
 (`withdrawn`); a later version it found still shows the newer-version notice
 once nothing is unsaved. `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
-its own that adopts nothing. It answers false when that read fails, and when
+its own that adopts nothing. It answers null when that read fails, false for a
+post that is gone, and false when
 the answer arrives while a save is out, since that save may be the later
 version and its own answer says whether it collided. Nor is the copy a later
 version when it is exactly what an update of this session would have left, one

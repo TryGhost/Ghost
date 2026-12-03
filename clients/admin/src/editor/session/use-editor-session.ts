@@ -119,8 +119,8 @@ export interface EditorSessionHandle {
    * unless the writer chose to discard it, and an edit made while the read was out always is.
    */
   reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
-  /** Asks the server whether a later version than this document's was saved. False when the read fails. */
-  hasNewerVersion: () => Promise<boolean>;
+  /** Asks the server whether a later version than this document's was saved. Null when the read fails. */
+  hasNewerVersion: () => Promise<boolean | null>;
   /** Puts back the copy the document was last loaded at, dropping unsaved work, with no request. False when it could not. */
   revert: () => boolean;
   /** A later version was saved elsewhere, and a reload onto it would lose nothing. */
@@ -559,7 +559,7 @@ export function useEditorSession({
   }, [loadedRecord, session]);
 
   // Its own request, and nothing is adopted: the document may hold unsaved work.
-  const hasNewerVersion = useCallback(async (): Promise<boolean> => {
+  const hasNewerVersion = useCallback(async (): Promise<boolean | null> => {
     if (!persistedId) {
       return false;
     }
@@ -568,8 +568,9 @@ export function useEditorSession({
       const data = await fetchApi<EditorReadResponse>(url, EDITOR_REQUEST_OPTIONS);
       const fresh = recordIn(postType, data);
       return !!fresh && session.isBehind(fresh);
-    } catch {
-      return false;
+    } catch (error) {
+      // A post that is gone has no later version; any other failure tells nothing.
+      return error instanceof APIError && error.response?.status === 404 ? false : null;
     }
   }, [fetchApi, persistedId, postType, session]);
 

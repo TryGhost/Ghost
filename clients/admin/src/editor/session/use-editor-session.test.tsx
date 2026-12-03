@@ -1,3 +1,4 @@
+import { APIError } from '@tryghost/admin-x-framework/errors';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -372,6 +373,24 @@ describe('useEditorSession reload', () => {
     expect(result.current.bind.title).toBe(loadedTitle);
     expect(result.current.isDirty()).toBe(false);
     expect(stable.fetchApi.mock.calls.length).toBe(requests);
+  });
+
+  it('tells a later version, none, and a read that failed apart when asked', async () => {
+    const { result } = setup();
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const answers: (boolean | null)[] = [];
+    stable.fetchApi
+      .mockResolvedValueOnce({ posts: [newer] })
+      .mockResolvedValueOnce({ posts: [result.current.loadedRecord] })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new APIError(new Response(null, { status: 404 })));
+    for (let asked = 0; asked < 4; asked += 1) {
+      await act(async () => {
+        answers.push(await result.current.hasNewerVersion());
+      });
+    }
+    // A post that is gone has nothing later to offer.
+    expect(answers).toEqual([true, false, null, false]);
   });
 
   it('refuses a newer version when the writer edits while the reload waits', async () => {
