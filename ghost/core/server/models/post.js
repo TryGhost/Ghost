@@ -1284,7 +1284,7 @@ Post = ghostBookshelf.Model.extend(
     /**
      * Throws a BadRequestError for an email recipient filter that names a segment while the
      * memberSegments flag is off. The posts service calls this before it saves a post that is
-     * given recipients, and before an email is sent.
+     * given recipients other than the ones it has.
      *
      * @param {string} emailRecipientFilter
      */

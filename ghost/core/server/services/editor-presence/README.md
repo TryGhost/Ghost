@@ -189,7 +189,7 @@ saving never depend on presence, and clients treat 503 as a signal to back off.
 ## Metrics
 
 `presence-poll` and `presence-leave` carry `feature: presence`, the store kind,
-duration and outcome, and `leaseFlag`: whether the `editorLease` Labs flag is
+duration and outcome, and `leaseFlag`: whether the `editorLeaseV2` Labs flag is
 on, so sites with the lease can be told from sites without it. A tab with an
 older config can still ask for the lease after the flag goes off, or not ask
 after it comes on. A poll also carries:

@@ -71,6 +71,38 @@ describe('Advanced settings', () => {
     await expect.element(toggle).toBeChecked();
   });
 
+  it('switches the editor lease under editorLeaseV2, ignoring the retired editorLease', async () => {
+    fakeSettingsScreens();
+    const settingsApi = fakeEditSettings();
+    const response = configResponse();
+    response.config.enableDeveloperExperiments = true;
+    await renderAdminApp('/settings/labs', {
+      labs: { editorLease: true },
+      boot: { browseConfig: { response } },
+    });
+
+    const section = settingsScreen.section('labs');
+    await section.getByRole('button', { name: 'Open' }).click();
+    await section.getByRole('tab', { name: 'Private features' }).click();
+    const toggle = section.getByRole('switch', { name: 'Editor lease' });
+    await expect.element(toggle).not.toBeChecked();
+
+    await toggle.click();
+    await expect.element(toggle).toBeChecked();
+    const savedLabs = (): Record<string, boolean> =>
+      JSON.parse(
+        String(
+          settingsApi.lastRequest?.settings.find((setting) => setting.key === 'labs')?.value ??
+            '{}',
+        ),
+      ) as Record<string, boolean>;
+    await expect.poll(savedLabs).toMatchObject({ editorLeaseV2: true });
+
+    await toggle.click();
+    await expect.element(toggle).not.toBeChecked();
+    await expect.poll(savedLabs).toMatchObject({ editorLeaseV2: false });
+  });
+
   it('saves header and footer code injection', async () => {
     fakeSettingsScreens();
     const settingsApi = fakeEditSettings();

@@ -64,6 +64,7 @@ describe('Posts Content API', function () {
       'api_keys',
       'newsletters',
       'members:newsletters',
+      'feedback',
     );
     await agent.authenticate();
 
@@ -409,6 +410,20 @@ describe('Posts Content API', function () {
       .matchBodySnapshot({
         posts: new Array(13).fill(postMatcherShallowIncludes),
       });
+  });
+
+  it('Can include sentiment', async function () {
+    // The feedback fixture gives this post a single positive score
+    const post = fixtureManager.get('posts', 1);
+
+    const readRes = await agent.get(`posts/${post.id}/?include=sentiment`).expectStatus(200);
+    assert.equal(readRes.body.posts[0].sentiment, 100);
+
+    const slugRes = await agent.get(`posts/slug/${post.slug}/?include=sentiment`).expectStatus(200);
+    assert.equal(slugRes.body.posts[0].sentiment, 100);
+
+    const browseRes = await agent.get('posts/?include=sentiment').expectStatus(200);
+    assert.equal(browseRes.body.posts.find(({ id }) => id === post.id).sentiment, 100);
   });
 
   it('Can request posts from different origin', async function () {

@@ -36,7 +36,7 @@ import { publishScreen } from './publish/publish.screen';
 
 const POST_ID = 'a'.repeat(24);
 const OTHER_USER = 'b'.repeat(24);
-const LEASE_ON = { labs: { editorPresencePolling: true, editorLease: true } };
+const LEASE_ON = { labs: { editorPresencePolling: true, editorLeaseV2: true } };
 const LOADED_AT = '2026-01-01T00:00:00.000Z';
 const SAVED_LATER_AT = '2026-01-01T00:05:00.000Z';
 
@@ -953,6 +953,24 @@ describe('Post editor lease', () => {
     answer();
   });
 
+  it('ignores the retired editorLease flag', async () => {
+    fakePublishedPost();
+    alex();
+    const { polls, state } = fakeLease();
+    state.other = OTHER_USER;
+    await open({ labs: { editorPresencePolling: true, editorLease: true } });
+
+    await editorScreen.titleInput().fill('Typed under the retired flag');
+    const sent = polls.requests.length;
+    pollNow();
+
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    expect(asked(polls.requests)).toEqual(polls.requests.map(() => undefined));
+    expect(canvasLocked()).toBe(false);
+    await expect.element(avatar()).not.toBeInTheDocument();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed under the retired flag');
+  });
+
   it('reads the lease flag once per editor open', async () => {
     fakePublishedPost();
     alex();
@@ -960,7 +978,7 @@ describe('Post editor lease', () => {
     state.other = OTHER_USER;
     const app = await open({ labs: { editorPresencePolling: true } });
 
-    changeLabs(app, { editorLease: true });
+    changeLabs(app, { editorLeaseV2: true });
     await editorScreen.titleInput().fill('Typed after the flag arrived');
     const sent = polls.requests.length;
     pollNow();
@@ -977,7 +995,7 @@ describe('Post editor lease', () => {
     const { polls, state } = fakeLease();
     state.other = OTHER_USER;
     const app = await open({ labs: { editorPresencePolling: true } });
-    changeLabs(app, { editorLease: true });
+    changeLabs(app, { editorLeaseV2: true });
 
     window.location.hash = '#/restore';
     await expect(editorScreen.titleInput()).toHaveCount(0);
@@ -996,7 +1014,7 @@ describe('Post editor lease', () => {
     const app = await open();
     await expect.element(avatar()).toBeVisible();
 
-    changeLabs(app, { editorLease: false });
+    changeLabs(app, { editorLeaseV2: false });
     const sent = polls.requests.length;
     pollNow();
 
@@ -1308,7 +1326,7 @@ describe('Post editor lease, as reported to Sentry', () => {
 
     await expect.poll(() => sentMessage(ingest, 'Editor lease discarded typing')).toBeDefined();
     const sent = sentMessage(ingest, 'Editor lease discarded typing');
-    expect(sent?.tags).toMatchObject({ lease_event: 'race_revert', discard_size: '<20' });
+    expect(sent?.tags).toMatchObject({ lease_event: 'race_revert', discard_size: 'under-20' });
     const discard = sent?.contexts?.lease_discard as { chars_before: number; chars_after: number };
     expect(discard.chars_before - discard.chars_after).toBe(
       'Typed a moment too late'.length - 'Published example'.length,
@@ -1316,34 +1334,40 @@ describe('Post editor lease, as reported to Sentry', () => {
     expect(ingest.requests.some(({ body }) => String(body).includes('Typed a moment'))).toBe(false);
   });
 
-  it('tags a flag-off editor’s events with its arm and reports nothing of a lease', async () => {
-    fakePublishedPost();
-    const ingest = fakeSentryIngest();
-    const { polls } = fakeLease();
-    await open({ labs: { editorPresencePolling: true }, boot: sentryBoot() });
-    await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
-    await expect
-      .poll(() => envelopeItems(ingest).some(({ type }) => type === 'session'))
-      .toBe(true);
-    await settleRequests();
+  it.each([
+    { arm: 'flag-off', labs: { editorPresencePolling: true } },
+    { arm: 'retired-flag', labs: { editorPresencePolling: true, editorLease: true } },
+  ])(
+    'tags a $arm editor’s events with its arm and reports nothing of a lease',
+    async ({ labs }) => {
+      fakePublishedPost();
+      const ingest = fakeSentryIngest();
+      const { polls } = fakeLease();
+      await open({ labs, boot: sentryBoot() });
+      await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
+      await expect
+        .poll(() => envelopeItems(ingest).some(({ type }) => type === 'session'))
+        .toBe(true);
+      await settleRequests();
 
-    Sentry.captureMessage('Acceptance probe');
+      Sentry.captureMessage('Acceptance probe');
 
-    await expect
-      .poll(() => sentMessage(ingest, 'Acceptance probe'))
-      .toMatchObject({
-        tags: {
-          editor_lease: 'off',
-          lease_state: 'off',
-          presence_polling: 'on',
-          others_present: '0',
-        },
-      });
-    expect(sentMessage(ingest, 'Acceptance probe')?.contexts).not.toHaveProperty('lease');
-    expect(
-      sentryEvents(ingest).some(({ message }) => /^Editor (lease|refused)/.test(message ?? '')),
-    ).toBe(false);
-  });
+      await expect
+        .poll(() => sentMessage(ingest, 'Acceptance probe'))
+        .toMatchObject({
+          tags: {
+            editor_lease: 'off',
+            lease_state: 'off',
+            presence_polling: 'on',
+            others_present: '0',
+          },
+        });
+      expect(sentMessage(ingest, 'Acceptance probe')?.contexts).not.toHaveProperty('lease');
+      expect(
+        sentryEvents(ingest).some(({ message }) => /^Editor (lease|refused)/.test(message ?? '')),
+      ).toBe(false);
+    },
+  );
 
   const typedIn = (ingest: ReturnType<typeof fakeSentryIngest>, text: string) =>
     ingest.requests.some(({ body }) => String(body).includes(text));
@@ -1403,6 +1427,7 @@ describe('Post editor lease, as reported to Sentry', () => {
           lease_event: 'took',
           own_tab: true,
           heard: true,
+          took_result: 'mine',
           // The state the tab was in as it happened: the scope moves on after.
           lease_state: 'taking',
           counted: true,
@@ -1492,11 +1517,17 @@ describe('Post editor lease, as reported to Sentry', () => {
           behind: '1-10min',
         }),
       );
-    expect(sentMessage(ingest, 'Editor lease taken over')?.tags).toMatchObject({
-      lease_event: 'lost',
-      own_tab: false,
-      dirty: true,
-    });
+    // Sent once the draft save the loss sent has failed, so the work is known to be stranded.
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease taken over')?.tags)
+      .toMatchObject({
+        lease_event: 'lost',
+        own_tab: false,
+        dirty: true,
+        post_status: 'draft',
+        dirty_age: 'under-2s',
+        flush_outcome: 'failed',
+      });
     expect(typedIn(ingest, 'Typed before Alex')).toBe(false);
   });
 
@@ -1517,7 +1548,9 @@ describe('Post editor lease, as reported to Sentry', () => {
       .toEqual(
         expect.objectContaining({
           lease_event: 'claim_behind',
-          discard_size: '<20',
+          discard_size: 'under-20',
+          post_status: 'published',
+          dirty_age: 'under-2s',
           counted: true,
         }),
       );
@@ -1530,7 +1563,26 @@ describe('Post editor lease, as reported to Sentry', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect
       .poll(() => sentMessage(ingest, 'Editor lease discarded typing')?.tags)
-      .toEqual(expect.objectContaining({ lease_event: 'reload_discarded', discard_size: '<20' }));
+      .toEqual(
+        expect.objectContaining({
+          lease_event: 'reload_discarded',
+          discard_size: 'under-20',
+          post_status: 'published',
+          // As the document was before the reload left nothing unsaved.
+          dirty_age: expect.stringMatching(/^(under-2s|2-10s)$/) as string,
+        }),
+      );
+    // The same discard as the reload reporter sees it, in this arm as in the other.
+    expect(sentMessage(ingest, 'Editor reload replaced unsaved work')?.tags).toEqual(
+      expect.objectContaining({
+        editor_lease: 'on',
+        reload_source: 'outdated_notice',
+        reload_outcome: 'reloaded',
+        confirmed: true,
+        post_status: 'published',
+      }),
+    );
     expect(typedIn(ingest, 'Typed on the old')).toBe(false);
+    expect(typedIn(ingest, 'Saved by Alex')).toBe(false);
   });
 });

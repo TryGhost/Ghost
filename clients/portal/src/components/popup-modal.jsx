@@ -327,8 +327,8 @@ export default class PopupModal extends React.Component {
   }
 
   renderFrameStyles() {
-    const { site, brandColor } = this.context;
-    const FrameStyle = getFrameStyles({ site });
+    const { brandColor } = this.context;
+    const FrameStyle = getFrameStyles();
     const styles = brandColor ? `:root { --brandcolor: ${brandColor} }` + FrameStyle : FrameStyle;
     return (
       <>

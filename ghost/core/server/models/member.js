@@ -13,7 +13,7 @@ const { METAFIELDS_RELATION } = require('../services/members-metafields/members-
 const {
   createMetafieldsFilterTransformer,
 } = require('../services/members-metafields/metafields/filter');
-const { segmentStep, readSegmentsWith } = require('./member-segments');
+const { segmentStep, readSegmentsWith } = require('../services/segments/expansion');
 
 // `subscribed` isn't a column. `subscribed:true` selects members subscribed to an active
 // newsletter, and `subscribed:false` selects members subscribed to none.
@@ -678,7 +678,7 @@ const Member = ghostBookshelf.Model.extend(
     /**
      * Gives members filters the segments they name. Boot calls this once the segments service is
      * ready.
-     * @param {import('./member-segments').FilterSegments} source
+     * @param {import('../services/segments/expansion').FilterSegments} source
      */
     readSegmentsWith(source) {
       readSegmentsWith(source);

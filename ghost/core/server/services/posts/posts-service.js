@@ -279,7 +279,7 @@ class PostsService {
       resource,
       actor: actorKind(context),
       ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
-      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      leaseFlag: Boolean(this.isSet?.('editorLeaseV2')),
       ...(Number.isFinite(behindS) ? { behindS } : {}),
       ...(Number.isFinite(sinceLastSaveS)
         ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
@@ -378,12 +378,10 @@ class PostsService {
       const filter = refine(options.filter, narrow(f.eq('status', 'scheduled')));
       const postRows = await this.#findBulkPostRows({ filter, transacting: options.transacting });
       const unschedule = (transacting) =>
-        this.#unschedulePosts({
-          ...actionOptions,
-          actionName: 'unscheduled',
-          postIds: postRows.map((post) => post.id),
-          transacting,
-        });
+        this.#unschedulePosts(
+          postRows.map((post) => post.id),
+          { ...actionOptions, actionName: 'unscheduled', transacting },
+        );
       const updateResult = options.transacting
         ? await unschedule(options.transacting)
         : await this.models.Post.transaction(unschedule);
@@ -679,9 +677,20 @@ class PostsService {
     return await this.postsExporter.export(options);
   }
 
-  async #unschedulePosts(options) {
-    const result = await this.#updatePosts({ status: 'draft', published_at: null }, options);
-    const postIds = result.editIds;
+  async #unschedulePosts(selectedIds, options) {
+    const lockedRows = await this.models.Post.lockForUpdate(selectedIds, {
+      transacting: options.transacting,
+      columns: ['id', 'status'],
+    });
+    const postIds = lockedRows.filter((row) => row.status === 'scheduled').map((row) => row.id);
+    const result = {
+      ...(await this.models.Post.bulkEdit(postIds, 'posts', {
+        ...options,
+        data: { status: 'draft', published_at: null },
+        throwErrors: true,
+      })),
+      editIds: postIds,
+    };
     if (postIds.length === 0) {
       return result;
     }
@@ -719,7 +728,7 @@ class PostsService {
       });
     }
 
-    const editIds = options.postIds ?? (await this.#findBulkPostRows(options)).map((row) => row.id);
+    const editIds = (await this.#findBulkPostRows(options)).map((row) => row.id);
 
     let tiers = undefined;
     if (data.tiers) {

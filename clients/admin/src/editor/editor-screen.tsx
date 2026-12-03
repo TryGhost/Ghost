@@ -22,7 +22,7 @@ import {
 } from './lease/lease-notice';
 import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
 import { releaseOutdated, useEditLease } from './lease/use-edit-lease';
-import { contentToText } from './session/content-text';
+import { leaseTelemetryPorts } from './lease/lease-telemetry-ports';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
 import { NotFound } from '@/shared/not-found';
@@ -217,7 +217,7 @@ function EditorContent({
 }: EditorContentProps) {
   // Read once per editor open, so a flag reaching an open tab never locks it mid-edit. Polling
   // turned off releases the tab for the rest of the open; turned back on, it does not lock it again.
-  const leaseFlag = useFeatureFlag('editorLease');
+  const leaseFlag = useFeatureFlag('editorLeaseV2');
   const [leaseArm] = useState(leaseFlag);
   const polling = usePresenceEnabled();
   const [leaseEnabled, setLeaseEnabled] = useState(leaseArm && polling);
@@ -232,18 +232,16 @@ function EditorContent({
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
-  // Measured against the copy the document was loaded at, whichever copy a discard reads.
-  const discardedLengths = () => ({
-    before: session.contentText().length,
-    after: session.loadedRecord
-      ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
-      : null,
-  });
+  const { discardedLengths, documentFacts, flush, onDiscardingTyping } = leaseTelemetryPorts(
+    session,
+    leaseTelemetry,
+  );
   const reloadOutdated = async (options?: { discardUnsaved?: boolean }) => {
     const lengths = discardedLengths();
-    const outcome = await session.reload(options);
+    const facts = documentFacts();
+    const outcome = await session.reload({ ...options, source: 'outdated_notice' });
     if (outcome === 'reloaded') {
-      leaseTelemetry.reloadDiscarded(lengths);
+      leaseTelemetry.reloadDiscarded(lengths, facts);
     }
     return outcome;
   };
@@ -265,13 +263,12 @@ function EditorContent({
     active: presence.active,
     currentUserId: currentUser?.id,
     isDirty: session.isDirty,
-    flush: session.commitField,
+    flush,
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
     createdHere: record === undefined,
-    onDiscardingTyping: (event, dirtyMs) =>
-      leaseTelemetry.discardingTyping(event, dirtyMs, discardedLengths()),
+    onDiscardingTyping,
   });
   useLeaseTelemetrySnapshot(
     leaseTelemetry,
@@ -282,8 +279,11 @@ function EditorContent({
       lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
       dirty: session.isDirty(),
       others: presence.active.length,
+      outdatedBy:
+        editLease.locked && editLease.reason === 'outdated' ? editLease.foundBy : undefined,
     },
     discardedLengths,
+    documentFacts,
   );
   const release = releaseOutdated(
     releasing,

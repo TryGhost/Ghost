@@ -241,18 +241,18 @@ is open the bar's actions are hidden with the word count.
 
 ## The lease
 
-Behind the `editorLease` Labs flag, which needs `editorPresencePolling`, one
+Behind the `editorLeaseV2` Labs flag, which needs `editorPresencePolling`, one
 editor tab at a time may edit a post or page. Nobody holds a document until
 someone edits it: opening one takes nothing, so a writer who only reads never
 locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
-The editor reads `editorLease` once, when it opens, from the site config Admin
+The editor reads `editorLeaseV2` once, when it opens, from the site config Admin
 already has. Admin reads that config again only when a screen needs it and its
 copy is more than five minutes old. A change to the flag therefore never
 reaches an open editor: it takes effect in editors opened after Admin has read
-it, and at once in a tab that loads Admin again. Turning `editorLease` off
+it, and at once in a tab that loads Admin again. Turning `editorLeaseV2` off
 does not release a tab that is already open.
 
 `editorPresencePolling` is the switch that does. With it off the server
@@ -261,6 +261,11 @@ its next poll. A tab whose Admin has read the change stays with no lease until
 the post is opened again, even if polling is turned back on. One that has not
 asks again every five minutes, and takes the lease up again once presence
 answers. An editor that opens with polling off has no lease either.
+
+Admin builds older than `editorLeaseV2` read an `editorLease` key instead, and
+the oldest of them read it live and run a lease that can discard typing. Core
+never serves `editorLease`, whether it is saved, set remotely or set in config,
+and the key must never be registered or reused.
 
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
@@ -413,8 +418,10 @@ open. It sends lengths, counts and durations, never content.
     `pending`, `free`, `mine`, `own_tab`, `other`, `taking` or `outdated`
   - `others_present`: `0`, `1` or `2+` other users on the post, while polling
 - With the flag on, events also carry a `lease` context: counts of takeovers,
-  losses, race reverts, outdated locks and fail-opens, the last poll's status,
-  the time since the last answer, the others present and the tab id.
+  losses, race reverts, outdated locks and fail-opens, the last poll's status
+  (429 when the presence rate limit refused or held it back), how many polls in
+  a row failed, the time since the last answer, the others present and the tab
+  id.
 - Each change of `lease_state` leaves an `editor.lease` breadcrumb.
 - A failed save carries the tags of the editor that made it, plus
   `lease_lost_before_save` with the flag on. The tags travel with the save,
@@ -426,6 +433,16 @@ open. It sends lengths, counts and durations, never content.
   `1-10min`, `10-60min`, `1-24h`, `over-24h`).
 - Only an editor open with the flag on sends lease messages, and none once the
   editor has closed; a presence poll still out when it closes reports nothing.
+  The reload messages below are the exception: they are sent with the flag on
+  or off.
+- Ages and sizes are buckets. `dirty_age`, how long the document's oldest
+  unsaved edit has waited (a save that lands restarts it from the first edit
+  made while it was out, unless it was a settings save that left the canvas
+  for Update), is `under-2s`, `2-10s`, `10-60s`, `1-10min`,
+  `10-60min`, `1-24h` or `over-24h`; from a minute on these are `behind`'s
+  labels. `discard_size`, the change in plain-text length a discard makes, is
+  `under-20`, `20-200`, `200-2000` or `over-2000`, each up to but not including
+  its upper bound, so a rewrite of the same length reads small. `post_status` is the post's status then.
 - `Editor opened` is sent for one open in a hundred, with the flag on or off,
   and carries `sample_rate`. It is the denominator for every rate below, in
   each arm.
@@ -434,16 +451,33 @@ open. It sends lengths, counts and durations, never content.
   and the scope's `lease_state` is still the state the tab was in when the
   thing happened:
 
-| Message                              | Level   | When                                                                                                                                                                                                                                         |
-| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed (`lease_event: race_revert`), or a reload the writer confirmed on the outdated notice landed (`reload_discarded`), with `discard_size` (`<20` to `>200`) against the copy the document was loaded at |
-| `Editor lease outdated`              | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`) or catching up did (`catch_up`), with `discard_size`                                                                                         |
-| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)                                                                                                                                                                |
-| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                                                                |
-| `Editor lease failed open`           | warning | At most once per reason per editor open, with `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off                                                  |
-| `Editor opened`                      | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                                                                          |
+| Message                                     | Level   | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Editor lease discarded typing`             | warning | A lost race put back what the tab typed (`lease_event: race_revert`, with `dirty_age`; a revert that cannot run falls back to a reload, which sends the reload message instead), or a reload the writer confirmed on the outdated notice landed (`reload_discarded`, with `dirty_age` and `post_status`), with `discard_size` against the copy the document was loaded at                                                                                                                                                                                                                                                                                                                                  |
+| `Editor lease outdated`                     | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`), catching up did (`catch_up`), the read after its own hold lapsed did (`lapse`), or asking again after a read that told nothing did (`recheck`), with `discard_size`, `dirty_age` and `post_status`                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Editor lease taken over`                   | info    | This tab finished a takeover (`lease_event: took`, with `took_result`: `mine`, or `outdated` when the copy it opened on was behind) or lost the lease (`lost`, with `dirty`, `dirty_age`, `post_status` and `flush_outcome`). A loss is sent once the draft save it sends has settled: `flush_outcome` is the save's result (`saved`, `failed`, `blocked`, `superseded`, `needs-retry`), why it was not sent (`not-draft`, `clean`, `suppressed`, `conflict`, `halted`, `disposed`), or `unsettled` when the page was hidden or closed, or another loss came, first. Unsaved work (`dirty: true`) with `flush_outcome` other than `saved` stayed in the tab, unless a later save carried it (`superseded`) |
+| `Editor reload replaced unsaved work`       | warning | Either arm. A reload replaced unsaved work (a confirmed Reload on the outdated notice also sends `reload_discarded`, so count one of the two): `reload_source`, `reload_outcome`, `unsaved`, `save_in_flight` (`conflict_banner`, `outdated_notice`, `race_fallback`, `catch_up`, `lapse`, `recheck`, `newer_version`), `confirmed` (the writer answered a confirm; `false` includes the lost-race fallback, which discards by design), `dirty_age`, `discard_size`, `post_type`, `post_status`, and a `reload` context of the lengths and the read's duration                                                                                                                                             |
+| `Editor reload left a newer version unread` | warning | Either arm. A reload found a later version and did not take it: refused or `superseded` over unsaved work, or `withdrawn` by the lease (`recheck` is always withdrawn: it only offers the later version), in which case a tab with nothing unsaved is sent too (`reload_outcome`, `unsaved`, and `save_in_flight`, true when a save of the tab's own was out, whose write the later version may be), with the tags above except `confirmed` and `discard_size`                                                                                                                                                                                                                                             |
+| `Editor refused typing while locked`        | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `Editor lease failed open`                  | warning | At most once per reason per editor open, with `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Editor opened`                             | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-Core's metrics line up with these reports as follows. `leaseFlag`, on
+One stranded loss can send several of these: `lost`, then an outdated lock,
+then a confirmed Reload's `reload_discarded` and `Editor reload replaced unsaved
+work`. Count harm by episode, not by event: unique `trace`, which spans one
+Admin page load. The two discard messages measure `discard_size` differently:
+`reload_discarded` against the copy the editor loaded, the reload message
+against the copy that replaced it; the reload message is the one sent in both
+arms. An unconfirmed replacement other than the lost-race fallback is
+`message:"Editor reload replaced unsaved work" confirmed:false
+!reload_source:race_fallback`, and should not happen; a lost race's discards
+are `race_revert` plus the replacements with `reload_source:race_fallback`. A
+catch-up read that fails, or that a tab with unsaved work gives up on, reports
+nothing.
+
+Every event also carries `admin_build`, the Admin build the tab loaded (see the
+[Sentry README](../sentry/README.md)). Core's metrics line up with these reports
+as follows. `post_type` is `post-save-collision`'s `resource`. `leaseFlag`, on
 `post-save-collision`, `presence-poll` and `presence-leave`, is the server's
 live flag, while `editor_lease` is the flag as the editor read it when it
 opened, so the two can differ for a while after a change. On `presence-poll`,

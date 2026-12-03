@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { SessionExpiredError } from '@tryghost/admin-x-framework/errors';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ServerUnreachableError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import { DEFAULT_TITLE } from '@/editor/engine/save-engine';
 import {
   body,
@@ -180,5 +180,171 @@ describe('createEditorSession reporting', () => {
     session.dispose();
 
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('createEditorSession unsaved age', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('counts from the edit that left the document unsaved until a save leaves nothing unsaved', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    expect(session.unsavedFor()).toBeNull();
+
+    session.patchLexical(body('First'));
+    vi.advanceTimersByTime(90_000);
+    session.patchLexical(body('First and second'));
+    expect(session.unsavedFor()).toBe(90_000);
+
+    await session.dispatchExplicit();
+    expect(session.unsavedFor()).toBeNull();
+  });
+
+  it('counts only what was typed while a save was out once that save lands', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          session.patchLexical(body('Typed while saving'));
+          vi.advanceTimersByTime(400);
+          // The age runs from the first of these, not the last.
+          session.patchLexical(body('Typed while saving, and more'));
+          vi.advanceTimersByTime(600);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(20 * 60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(1_000);
+  });
+
+  it('counts a publish-time edit made while a save was out as unsaved from then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          session.editPublishedAt('2030-01-01T10:00:00.000Z');
+          vi.advanceTimersByTime(2_000);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(2_000);
+  });
+
+  it('counts a slug edit begun while a save was out as unsaved from then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        generateSlug: () => new Promise<string>(() => {}),
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          void session.editSlug('A new slug');
+          vi.advanceTimersByTime(3_000);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(3_000);
+  });
+
+  it('counts from the first edit after a save whose lost answer is read back as landed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let seen: number | null | undefined;
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        failAfterCommitWith: (count) => (count === 1 ? new ServerUnreachableError() : undefined),
+        duringSave: () => {
+          seen = session.unsavedFor();
+        },
+      },
+    );
+    session.patchLexical(body('Sent, answer lost'));
+    await session.dispatchExplicit();
+    vi.advanceTimersByTime(60_000);
+    session.patchLexical(body('Sent, answer lost, then more'));
+    vi.advanceTimersByTime(30_000);
+
+    // The next save reads the first back as landed, before it sends its own.
+    await session.dispatchExplicit();
+
+    expect(seen).toBe(30_000);
+  });
+
+  it('starts each save afresh, so an edit during one does not age the next', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let saves = 0;
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          saves += 1;
+          vi.advanceTimersByTime(1_000);
+          session.patchLexical(body(`Typed during save ${saves}`));
+          vi.advanceTimersByTime(2_000);
+        },
+      },
+    );
+    session.patchLexical(body('First'));
+    await session.dispatchExplicit();
+    vi.advanceTimersByTime(600_000);
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(2_000);
+  });
+
+  it('counts nothing once a reload or revert leaves nothing unsaved', () => {
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    session.patchLexical(body('Discarded'));
+    expect(session.unsavedFor()).not.toBeNull();
+
+    session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+      discardUnsaved: true,
+    });
+
+    expect(session.unsavedFor()).toBeNull();
+  });
+
+  it('saves a draft field save when asked for one to wait on', async () => {
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    session.patchLexical(body('Flushed'));
+    await expect(session.saveField()).resolves.toMatchObject({
+      kind: 'saved',
+      executedAs: 'field',
+    });
+  });
+
+  it('keeps counting canvas work a settings save left for Update', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const published = record({ status: 'published', published_at: '2025-12-01T00:00:00.000Z' });
+    const { session } = reporting({ record: published, baseline: published.lexical });
+    session.patchLexical(body('Unsaved canvas work'));
+    vi.advanceTimersByTime(40 * 60_000);
+    session.patchFields({ featured: true });
+
+    session.commitSettings();
+    await vi.waitFor(() => expect(session.getState().kind).toBe('idle'));
+
+    expect(session.getSaveSnapshot().isDirty).toBe(true);
+    expect(session.unsavedFor()).toBeGreaterThanOrEqual(40 * 60_000);
   });
 });
