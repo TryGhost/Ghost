@@ -1,7 +1,8 @@
 export * as builder from './builder';
 export { type Condition, isCondition, parseCondition } from './condition';
 export { Filter } from './filter';
-export { type ParsedFilter, parseFilter } from './parse';
+export { type ParsedFilter, isParsedFilter, parseFilter } from './parse';
+export { type Statement, statementsOf } from './read';
 export { type FilterRelations } from './sql';
 export {
   type FilterContext,
