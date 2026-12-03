@@ -32,6 +32,7 @@ export const APP_ROUTES = {
   'product:browse': ['GET /tiers'],
   'product:read': ['GET /tiers/:id'],
   'newsletter:browse': ['GET /newsletters'],
+  'newsletter:read': ['GET /newsletters/:id'],
   'slug:generate': ['GET /slugs/:type/:name', 'GET /slugs/:type/:name/:id'],
   'user:browse': ['GET /users', 'GET /search-index/users'],
   // Not `GET /users/email/:email`: a staff user's email is not a field apps read

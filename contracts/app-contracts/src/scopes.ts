@@ -73,6 +73,7 @@ export const APP_SCOPES = {
   'product:browse': { resource: 'product', wording: 'List your tiers and their prices.' },
   'product:read': { resource: 'product', wording: 'Read any tier and its prices.' },
   'newsletter:browse': { resource: 'newsletter', wording: 'List your newsletters.' },
+  'newsletter:read': { resource: 'newsletter', wording: 'Read any newsletter.' },
   'slug:generate': { resource: 'slug', wording: 'Ask Ghost for an unused URL slug.' },
   'user:browse': { resource: 'user', wording: 'List staff users and their public profiles.' },
   'user:read': { resource: 'user', wording: "Read any staff user's public profile." },
