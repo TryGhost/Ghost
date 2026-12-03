@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ServerUnreachableError } from '@tryghost/admin-x-framework/errors';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 import {
   body,
@@ -63,6 +64,18 @@ describe('createEditorSession', () => {
     expect(whileSaving).toBe(false);
     expect(session.isBehind(record({ updated_at: committedAt }))).toBe(false);
     expect(session.isBehind(record({ updated_at: THEIR_SAVE_AT }))).toBe(true);
+  });
+
+  it('finds no later version in the copy its own save left when that save’s answer was lost', async () => {
+    const { session, state } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      { failAfterCommitWith: () => new ServerUnreachableError() },
+    );
+    session.patchTitle('My title');
+
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'failed' });
+    expect(session.isBehind(state.acknowledged)).toBe(false);
+    expect(session.isBehind({ ...state.acknowledged, title: 'Their title' })).toBe(true);
   });
 
   it('reloads over unsaved work only when the writer chose to discard it', () => {

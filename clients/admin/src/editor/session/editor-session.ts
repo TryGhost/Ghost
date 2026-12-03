@@ -217,7 +217,8 @@ export interface EditorSession {
   recordRefetched: (record: EditorRecord) => boolean;
   /**
    * Whether `record` is a later version of this post than the one the document was read or saved
-   * at. False while a save is out: that save may be what the record shows, and its answer says.
+   * at. False while a save is out, and for the copy a save whose answer was lost would have left:
+   * either may be what the record shows.
    */
   isBehind: (record: EditorRecord) => boolean;
   /** Replaces the whole document when the server copy safely advances this session. */
@@ -360,6 +361,8 @@ export function createEditorSession({
   const writerEdits = new Map<AdoptedKey, number>();
   // The version the in-flight request was built at, or null when none is.
   let inFlightSince: number | null = null;
+  // An update whose answer was lost, which may have landed; the engine reads it back before the next save.
+  let unanswered: PreparedSave | null = null;
   // The excerpt under the title is canvas content: a settings save leaves it for Update.
   let excerptOnCanvas = false;
   // A restore's own save holds the revision, not the writer's work.
@@ -793,6 +796,7 @@ export function createEditorSession({
   // response arriving after disposal is dropped by the engine instead.
   async function execute(prepared: PreparedSave): Promise<SaveOutcome<EditorSaveResult>> {
     inFlightSince = prepared.builtAtVersion;
+    unanswered = null;
     try {
       const saved = prepared.isCreate
         ? await transport.create(prepared.payload)
@@ -800,6 +804,7 @@ export function createEditorSession({
 
       if (!saved) {
         inFlightSince = null;
+        unanswered = prepared.isCreate ? null : prepared;
         releaseSavedPublishTime();
         return { ok: false, error: { kind: 'unknown', message: saveFailureMessage } };
       }
@@ -816,13 +821,27 @@ export function createEditorSession({
     } catch (error) {
       inFlightSince = null;
       releaseSavedPublishTime();
-      return { ok: false, error: toSaveError(error, saveFailureMessage) };
+      const failure = toSaveError(error, saveFailureMessage);
+      if (!prepared.isCreate && (failure.kind === 'transport' || failure.kind === 'unknown')) {
+        unanswered = prepared;
+      }
+      return { ok: false, error: failure };
     }
+  }
+
+  /** Whether `post` is exactly the server copy an unanswered update of this session would have left. */
+  function holdsUnanswered(post: EditorRecord): boolean {
+    return (
+      unanswered !== null &&
+      post.status === unanswered.target.status &&
+      tracker.holdsWrite(unanswered.projection, projectionOf(post))
+    );
   }
 
   // A write landed when the server holds this session's saved copy with exactly
   // that write over it; a copy anyone else touched stays theirs to collide with.
   async function confirm(prepared: PreparedSave): Promise<ConfirmOutcome<EditorSaveResult>> {
+    unanswered = null;
     if (prepared.isCreate) {
       return { ok: true, result: null };
     }
@@ -1161,7 +1180,8 @@ export function createEditorSession({
       !disposed &&
       inFlightSince === null &&
       identity.id === next.id &&
-      isLaterToken(next.updated_at ?? null, identity.updatedAt),
+      isLaterToken(next.updated_at ?? null, identity.updatedAt) &&
+      !holdsUnanswered(next),
 
     // A document boundary, not a refetch: the tracker reloads, so the baseline
     // the hidden instance reported for the old document is discarded with it.
@@ -1190,6 +1210,7 @@ export function createEditorSession({
             pendingSlugEdits.clear();
             writerEdits.clear();
             inFlightSince = null;
+            unanswered = null;
             version += 1;
             tracker.load(identity.id, live);
             slug.reset();
