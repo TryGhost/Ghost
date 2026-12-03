@@ -1,0 +1,427 @@
+import { APP_PERMISSION_KEYS, APP_ROUTES, UNSCOPED_APP_ROUTES } from '@tryghost/app-contracts';
+import type { Knex } from 'knex';
+import schema from '../../core/server/data/schema/schema';
+import * as admin from '../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import { adminApiRoutes } from './admin-api-routes';
+import { generateTestAppKeys } from './app-identity';
+import { insertTestInstallation, issueTestAppToken } from './app-installations';
+
+/**
+ * What an app may learn, written from the requirement rather than read from the code that
+ * enforces it: for each scope, the tables whose rows it may count and the columns it may read.
+ * Every other column in the schema is hidden, so a column added to the schema is hidden until
+ * this says otherwise. A scope missing here opens nothing to a reader.
+ */
+interface Reads {
+  /** Columns the scope opens, by table. `'*'` opens every column of the table. */
+  columns: Record<string, readonly string[] | '*'>;
+  /** Tables the scope lets a reader count rows of, through a relation or a count. */
+  rows: readonly string[];
+}
+
+// A staff user as anyone may see them, the Content API's author
+const PUBLIC_AUTHOR = [
+  'name',
+  'slug',
+  'profile_image',
+  'cover_image',
+  'bio',
+  'website',
+  'location',
+  'facebook',
+  'twitter',
+  'threads',
+  'bluesky',
+  'mastodon',
+  'tiktok',
+  'youtube',
+  'instagram',
+  'linkedin',
+  'meta_title',
+  'meta_description',
+] as const;
+
+const allBut = (table: TableName, ...hidden: string[]) =>
+  columnsOf(table).filter((column) => !hidden.includes(column));
+
+const POSTS: Reads = {
+  columns: {
+    posts: allBut('posts', 'email_recipient_filter'),
+    posts_meta: '*',
+    post_revisions: '*',
+    posts_authors: '*',
+    users: PUBLIC_AUTHOR,
+  },
+  rows: ['posts', 'posts_meta', 'posts_authors', 'post_revisions', 'users'],
+};
+
+const TAGS: Reads = { columns: { tags: '*', posts_tags: '*' }, rows: ['tags', 'posts_tags'] };
+
+export const APP_READS: Partial<Record<string, Reads>> = {
+  'post:browse': POSTS,
+  'post:read': POSTS,
+  'tag:browse': TAGS,
+  'tag:read': TAGS,
+  'product:browse': {
+    // Stripe's price ids are Ghost's link to Stripe, not part of a tier
+    columns: {
+      products: allBut('products', 'monthly_price_id', 'yearly_price_id'),
+      posts_products: '*',
+    },
+    rows: ['products', 'posts_products'],
+  },
+  'newsletter:browse': { columns: { newsletters: '*' }, rows: ['newsletters'] },
+  'post:read_stats': {
+    // How an email's sending went, and the member events behind each count, counted but never
+    // read: which member, what they wrote, or who the email went to
+    columns: {
+      emails: [
+        'status',
+        'email_count',
+        'csd_email_count',
+        'delivered_count',
+        'opened_count',
+        'failed_count',
+        'submitted_at',
+        'created_at',
+        'updated_at',
+        // Order of posts by open rate
+        'track_opens',
+      ],
+      members: ['status'],
+      members_feedback: ['score'],
+      members_created_events: ['attribution_id', 'attribution_type', 'source'],
+      members_subscription_created_events: ['attribution_id', 'attribution_type'],
+    },
+    rows: [
+      'emails',
+      'members',
+      'members_newsletters',
+      'members_click_events',
+      'members_created_events',
+      'members_subscription_created_events',
+      'members_feedback',
+      'redirects',
+    ],
+  },
+  'user:browse': { columns: { users: PUBLIC_AUTHOR }, rows: ['users', 'posts', 'posts_authors'] },
+  'slug:generate': {
+    columns: { posts: ['slug'], tags: ['slug'], users: ['slug'] },
+    rows: ['posts', 'tags', 'users'],
+  },
+};
+
+/**
+ * Tables the tests leave alone: the app's own authorisation, the site's settings, which hold
+ * one value per row and break Ghost when changed blindly, and Ghost's bookkeeping.
+ */
+export const OUT_OF_TEST = new Set([
+  'settings',
+  'migrations',
+  'migrations_lock',
+  'permissions',
+  'permissions_roles',
+  'permissions_users',
+  'roles',
+  'roles_users',
+  'api_keys',
+  'integrations',
+  'user_sessions',
+  'user_accounts',
+  'user_two_factors',
+  'verifications',
+  'sessions',
+  'rate_limits',
+  'brute',
+  'jobs',
+  'app_installations',
+  'app_installation_manifests',
+  'oauth_clients',
+  'oauth_access_tokens',
+  'oauth_refresh_tokens',
+  'oauth_consents',
+  'oauth_resources',
+  'oauth_client_resources',
+  'oauth_client_assertions',
+  'oauth_jwks',
+]);
+
+export type TableName = keyof typeof schema;
+
+export interface Column {
+  table: TableName;
+  column: string;
+  type: string;
+  maxlength?: number;
+  nullable: boolean;
+  unique: boolean;
+  isIn?: readonly string[];
+}
+
+type ColumnDefinition = {
+  type: string;
+  maxlength?: number;
+  nullable?: boolean;
+  unique?: boolean;
+  primary?: boolean;
+  references?: string;
+  validations?: { isIn?: readonly (readonly string[])[] };
+};
+
+function columnsOf(table: TableName): string[] {
+  return Object.keys(schema[table]).filter((key) => !key.startsWith('@@'));
+}
+
+// Columns another table's foreign key points at
+const REFERENCED = new Set(
+  Object.values(schema).flatMap((columns) =>
+    Object.values(columns as Record<string, ColumnDefinition>).flatMap((definition) =>
+      definition.references ? [definition.references] : [],
+    ),
+  ),
+);
+
+/**
+ * Whether a column links rows rather than holds data: a key, a foreign key or an object id named
+ * for another row. Changing one moves a row between relations instead of changing what it says.
+ */
+function isLink(table: string, name: string, definition: ColumnDefinition) {
+  return (
+    definition.primary ||
+    REFERENCED.has(`${table}.${name}`) ||
+    Boolean(definition.references) ||
+    (definition.type === 'string' && definition.maxlength === 24 && /(_id|_by)$/.test(name))
+  );
+}
+
+/** A table's primary key, or undefined for a table without a single-column one. */
+export function primaryKey(table: TableName): string | undefined {
+  const keys = Object.entries(schema[table] as Record<string, ColumnDefinition>)
+    .filter(([, definition]) => definition.primary)
+    .map(([name]) => name);
+  return keys.length === 1 ? keys[0] : undefined;
+}
+
+/**
+ * Every column in the schema that holds data, outside the tables the tests leave alone and the
+ * few without a single-column primary key, which a test can't put back row by row.
+ */
+export const DATA_COLUMNS: Column[] = (Object.keys(schema) as TableName[])
+  .filter((table) => !OUT_OF_TEST.has(table) && primaryKey(table))
+  .flatMap((table) =>
+    Object.entries(schema[table] as Record<string, ColumnDefinition>)
+      .filter(([name, definition]) => !name.startsWith('@@') && !isLink(table, name, definition))
+      .filter(([, definition]) => definition.type !== 'binary')
+      .map(([name, definition]) => ({
+        table,
+        column: name,
+        type: definition.type,
+        maxlength: definition.maxlength,
+        nullable: definition.nullable !== false,
+        unique: Boolean(definition.unique),
+        isIn: definition.validations?.isIn?.[0],
+      })),
+  );
+
+/** Tables no other table points at, whose rows can be deleted and put back as they were. */
+export const LEAF_TABLES: TableName[] = (() => {
+  const referenced = new Set([...REFERENCED].map((reference) => reference.split('.')[0]));
+  return (Object.keys(schema) as TableName[]).filter(
+    (table) => !OUT_OF_TEST.has(table) && !referenced.has(table),
+  );
+})();
+
+export function readsFor(scopes: readonly string[]) {
+  const columns = new Map<string, Set<string>>();
+  const rows = new Set<string>();
+  for (const scope of scopes) {
+    const reads = APP_READS[scope];
+    if (!reads) {
+      continue;
+    }
+    for (const [table, opened] of Object.entries(reads.columns)) {
+      const set = columns.get(table) ?? new Set();
+      for (const column of opened === '*' ? columnsOf(table as TableName) : opened) {
+        set.add(column);
+      }
+      columns.set(table, set);
+    }
+    reads.rows.forEach((table) => rows.add(table));
+  }
+  return {
+    canRead: (table: string, column: string) => columns.get(table)?.has(column) ?? false,
+    canCount: (table: string) => rows.has(table),
+  };
+}
+
+export function hiddenColumns(scopes: readonly string[]): Column[] {
+  const { canRead } = readsFor(scopes);
+  return DATA_COLUMNS.filter(({ table, column }) => !canRead(table, column));
+}
+
+export function hiddenLeafTables(scopes: readonly string[]): TableName[] {
+  const { canCount } = readsFor(scopes);
+  return LEAF_TABLES.filter((table) => !canCount(table));
+}
+
+/** Every route an app can call, with the scope that opens it, or null for any app. */
+export const LISTED_ROUTES: { scope: string | null; route: string }[] = [
+  ...Object.entries(APP_ROUTES).flatMap(([scope, routes]) =>
+    routes.map((route) => ({ scope, route })),
+  ),
+  ...UNSCOPED_APP_ROUTES.map((route) => ({ scope: null, route })),
+];
+
+export { APP_PERMISSION_KEYS };
+
+/** The scopes an app needs for a route: its scope, and the permission a finer scope adds to. */
+export function scopesFor(scope: string | null, route: string): string[] {
+  if (!scope) {
+    return [];
+  }
+  const shape = (each: string) => each.replace(/:[a-z_]+/gi, ':');
+  const mounted = adminApiRoutes().find((each) => shape(each.route) === shape(route));
+  return mounted?.finerScope && mounted.permissionKey ? [scope, mounted.permissionKey] : [scope];
+}
+
+/** The includes the Admin API accepts on a route's resource. */
+export function includesFor(route: string): readonly string[] {
+  const resource = route.split(' ')[1]?.split('/')[1] as keyof typeof admin;
+  return (admin[resource] as { INCLUDES?: readonly string[] } | undefined)?.INCLUDES ?? [];
+}
+
+/** Makes app tokens, one installation per scope set. */
+export function appTokens(knex: () => Knex, userId: () => string) {
+  const tokens = new Map<string, string>();
+  return async function tokenFor(scopes: readonly string[]) {
+    const key = [...scopes].sort().join(' ');
+    let token = tokens.get(key);
+    if (!token) {
+      const keys = await generateTestAppKeys();
+      const installationId = await insertTestInstallation(knex(), { scopes: [...scopes], keys });
+      ({ token } = await issueTestAppToken(knex(), {
+        installationId,
+        userId: userId(),
+        clientScopes: [...scopes],
+      }));
+      tokens.set(key, token);
+    }
+    return `Bearer ${token}`;
+  };
+}
+
+export async function removeAppTokens(knex: Knex) {
+  await knex('oauth_access_tokens').del();
+  await knex('oauth_clients').del();
+  await knex('app_installation_manifests').del();
+  await knex('app_installations').del();
+  await knex('user_sessions').del();
+}
+
+/**
+ * A read-only request for a route, with real ids, or null for a route that changes data.
+ * Writes would change what the next request reads, so these tests only read.
+ */
+export async function readRequestFor(
+  knex: Knex,
+  route: string,
+): Promise<{ method: 'get' | 'post'; path: string; body?: object } | null> {
+  const [method = '', path = ''] = route.split(' ');
+  if (route === 'POST /stats/posts-member-counts') {
+    return {
+      method: 'post',
+      path: 'stats/posts-member-counts/',
+      body: { postIds: await knex('posts').pluck('id') },
+    };
+  }
+  if (route === 'POST /stats/posts-visitor-counts') {
+    return {
+      method: 'post',
+      path: 'stats/posts-visitor-counts/',
+      body: { postUuids: await knex('posts').pluck('uuid') },
+    };
+  }
+  if (method !== 'GET') {
+    return null;
+  }
+  const post = await knex('posts').where({ type: 'post' }).orderBy('id').first('id', 'slug');
+  const page = await knex('posts').where({ type: 'page' }).orderBy('id').first('id', 'slug');
+  const tag = await knex('tags').orderBy('id').first('id', 'slug');
+  const rows: Record<string, { id: string; slug: string }> = {
+    posts: post,
+    pages: page,
+    tags: tag,
+  };
+  let resource = '';
+  const parts: string[] = [];
+  for (const segment of path.split('/').slice(1)) {
+    if (!segment.startsWith(':')) {
+      resource = segment === 'slug' ? resource : segment;
+      parts.push(segment);
+    } else if (resource === 'slugs') {
+      parts.push({ ':type': 'post', ':name': 'a title', ':id': post.id }[segment] ?? '');
+    } else if (segment === ':id' || segment === ':slug') {
+      const row = rows[resource];
+      if (!row) {
+        throw new Error(`No row to read for ${route}`);
+      }
+      parts.push(segment === ':id' ? row.id : row.slug);
+    } else {
+      throw new Error(`No value for ${segment} in ${route}`);
+    }
+  }
+  return { method: 'get', path: `${parts.join('/')}/` };
+}
+
+/** Runs `fn` and returns every SQL statement Ghost ran meanwhile. */
+export async function captureStatements(knex: Knex, fn: () => Promise<unknown>): Promise<string[]> {
+  const statements: string[] = [];
+  const listen = (query: { sql: string }) => statements.push(query.sql);
+  knex.on('query', listen);
+  try {
+    await fn();
+  } finally {
+    knex.removeListener('query', listen);
+  }
+  return statements;
+}
+
+/** What a statement reads: the tables it names, and the columns it selects from each. */
+export function readsIn(sql: string) {
+  const tables = new Set<string>();
+  for (const [, table] of sql.matchAll(/\b(?:from|join)\s+`(\w+)`/gi)) {
+    tables.add(table as string);
+  }
+  const aliases = new Map<string, string>();
+  for (const [, table, alias] of sql.matchAll(/`(\w+)`\s+as\s+`(\w+)`/gi)) {
+    aliases.set(alias as string, table as string);
+  }
+  const resolve = (name: string) => aliases.get(name) ?? name;
+  const selected = new Map<string, Set<string>>();
+  const wildcards = new Set<string>();
+  const add = (table: string, column: string) => {
+    const set = selected.get(table) ?? new Set();
+    set.add(column);
+    selected.set(table, set);
+  };
+  for (const [, list] of sql.matchAll(/\bselect\s+(?:distinct\s+)?(.*?)\s+from\s+`(?:\w+)`/gis)) {
+    const [, root] = sql.match(/\bfrom\s+`(\w+)`/i) ?? [];
+    for (const item of (list as string).split(/,(?![^(]*\))/)) {
+      const trimmed = item.trim();
+      const qualified = trimmed.match(/^`(\w+)`\.(`(\w+)`|\*)/);
+      if (qualified) {
+        const table = resolve(qualified[1] as string);
+        if (qualified[2] === '*') {
+          wildcards.add(table);
+        } else {
+          add(table, qualified[3] as string);
+        }
+      } else if (trimmed === '*' && root) {
+        wildcards.add(resolve(root));
+      } else if (root && /^`(\w+)`/.test(trimmed)) {
+        add(resolve(root), (trimmed.match(/^`(\w+)`/) as RegExpMatchArray)[1] as string);
+      }
+    }
+  }
+  return { tables, selected, wildcards };
+}
