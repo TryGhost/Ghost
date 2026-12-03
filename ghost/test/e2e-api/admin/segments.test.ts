@@ -1252,9 +1252,28 @@ describe('Segments Admin API', function () {
       await agent.delete(`segments/${id}/`).expectStatus(204);
 
       for (const command of ['add', 'edit', 'reorder', 'delete'] as const) {
-        expect(spans(command)).toMatchObject([{ event: { outcome: 'success' }, labels: {} }]);
+        expect(spans(command)).toMatchObject([{ event: { outcome: 'success' } }]);
+      }
+      for (const command of ['add', 'reorder', 'delete'] as const) {
         assert.deepEqual(spans(command)[0].labels, {});
       }
+    });
+
+    it('records what an edit changed', async function () {
+      const { id } = await add('VIP', 'label:vip');
+
+      await rename(id, 'Gold');
+      await edit(id, { filter: 'label:gold' });
+      await edit(id, { name: 'Silver', filter: 'label:silver' });
+
+      assert.deepEqual(
+        spans('edit').map(({ labels }) => labels),
+        [
+          { renamed: true },
+          { conditions_changed: true },
+          { renamed: true, conditions_changed: true },
+        ],
+      );
     });
 
     it('records why a change was rejected', async function () {
