@@ -257,7 +257,6 @@ describe('Posts API', function () {
 
       assert.equal(body.posts[0].url, emailOnly.url);
       assert.equal(body.posts[0].uuid, undefined);
-      assert.equal(body.posts[0].email_only, undefined);
     });
   });
 
