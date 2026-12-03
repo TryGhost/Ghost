@@ -2,27 +2,28 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
-import type contentCheckRoot from '../../../../../core/server/services/content-check';
+import type hostEventsRoot from '../../../../../core/server/services/host-events';
 import {
-  ContentCheckService,
-  type ContentCheckServiceDeps,
-} from '../../../../../core/server/services/content-check/content-check-service';
+  HostEventsService,
+  type HostEventsServiceDeps,
+} from '../../../../../core/server/services/host-events/host-events-service';
 import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const events: EventEmitter = require('../../../../../core/server/lib/common/events');
-const config: ContentCheckServiceDeps['config'] = require('../../../../../core/shared/config');
-const logging: ContentCheckServiceDeps['logging'] = require('@tryghost/logging');
-const urlUtils: ContentCheckServiceDeps['urlUtils'] =
+const config: HostEventsServiceDeps['config'] = require('../../../../../core/shared/config');
+const settingsCache: HostEventsServiceDeps['settingsCache'] = require('../../../../../core/shared/settings-cache');
+const logging: HostEventsServiceDeps['logging'] = require('@tryghost/logging');
+const urlUtils: HostEventsServiceDeps['urlUtils'] =
   require('../../../../../core/shared/url-utils').default;
 
 const { IncorrectUsageError } = require('@tryghost/errors');
 
-const ROOT_PATH = require.resolve('../../../../../core/server/services/content-check');
+const ROOT_PATH = require.resolve('../../../../../core/server/services/host-events');
 const EVENT_NAME = 'settings.title.edited';
-const WEBHOOK_ORIGIN = 'https://content-check.example';
+const WEBHOOK_ORIGIN = 'https://host-events.example';
 const WEBHOOK_URL = `${WEBHOOK_ORIGIN}/v1/ghost/events`;
 const WEBHOOK_SECRET = 'not-a-live-secret';
-const SITE_ID = '123456';
+const SITE_UUID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const SITE_URL = 'https://example.ghost.io/';
 const SAMPLE_TITLE = 'Acme Weekly';
 
@@ -32,11 +33,12 @@ function titleModel(value: unknown) {
   };
 }
 
-describe('Content Check service root', function () {
+describe('Host Events service root', function () {
   let originalModule: NodeJS.Module | undefined;
-  let root: typeof contentCheckRoot | undefined;
+  let root: typeof hostEventsRoot | undefined;
   let sandbox: sinon.SinonSandbox;
   let getConfig: sinon.SinonStub<[string], unknown>;
+  let getSetting: sinon.SinonStub<[string], unknown>;
   let getSiteUrl: sinon.SinonStub<[], string>;
   let loggedError: sinon.SinonStub<unknown[], void>;
   let originalListeners: ReturnType<EventEmitter['listeners']>;
@@ -48,9 +50,11 @@ describe('Content Check service root', function () {
     sandbox = sinon.createSandbox();
 
     getConfig = sandbox.stub(config, 'get').callThrough();
-    getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(WEBHOOK_URL);
-    getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(WEBHOOK_SECRET);
-    getConfig.withArgs('hostSettings:siteId').returns(SITE_ID);
+    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(WEBHOOK_URL);
+    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns(WEBHOOK_SECRET);
+
+    getSetting = sandbox.stub(settingsCache, 'get').callThrough();
+    getSetting.withArgs('site_uuid').returns(SITE_UUID);
 
     getSiteUrl = sandbox.stub(urlUtils, 'getSiteUrl').returns(SITE_URL);
     sandbox.stub(logging, 'info');
@@ -77,7 +81,7 @@ describe('Content Check service root', function () {
   });
 
   async function initRoot() {
-    root = require(ROOT_PATH).default as typeof contentCheckRoot;
+    root = require(ROOT_PATH).default as typeof hostEventsRoot;
     await root.init();
     return root.service!;
   }
@@ -93,8 +97,9 @@ describe('Content Check service root', function () {
     return {
       request,
       logging: loggingFake,
-      service: new ContentCheckService({
+      service: new HostEventsService({
         config,
+        settingsCache,
         logging: loggingFake,
         request,
         urlUtils,
@@ -105,7 +110,7 @@ describe('Content Check service root', function () {
 
   it('subscribes only at init and delivers once after repeated init', async function () {
     const subscribe = sandbox.spy(events, 'on');
-    root = require(ROOT_PATH).default as typeof contentCheckRoot;
+    root = require(ROOT_PATH).default as typeof hostEventsRoot;
     assert.throws(() => root!.service, IncorrectUsageError);
     sinon.assert.notCalled(subscribe);
 
@@ -141,7 +146,7 @@ describe('Content Check service root', function () {
       }
       return events;
     });
-    root = require(ROOT_PATH).default as typeof contentCheckRoot;
+    root = require(ROOT_PATH).default as typeof hostEventsRoot;
 
     await assert.rejects(root.init(), (error) => error === failure);
     assert.throws(() => root!.service, IncorrectUsageError);
@@ -197,7 +202,7 @@ describe('Content Check service root', function () {
     assert.equal(requestOptions.method, 'POST');
     assert.deepEqual(JSON.parse(requestOptions.body), {
       type: 'settings.title.edited',
-      siteId: SITE_ID,
+      siteUuid: SITE_UUID,
       siteUrl: SITE_URL,
       title: SAMPLE_TITLE,
     });
@@ -211,63 +216,52 @@ describe('Content Check service root', function () {
     assert.equal(Object.prototype.hasOwnProperty.call(request.firstCall.args[1], 'retry'), false);
     sinon.assert.calledOnceWithExactly(
       loggingFake.info,
-      `Triggering content check webhook to "${WEBHOOK_ORIGIN}"`,
+      `Triggering host events webhook to "${WEBHOOK_ORIGIN}"`,
     );
     sinon.assert.calledOnce(getSiteUrl);
   });
 
-  it('stringifies a numeric siteId for the signed payload', async function () {
-    getConfig.withArgs('hostSettings:siteId').returns(123456);
-    const { service, request } = createService();
-
-    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
-
-    sinon.assert.calledOnce(request);
-    const [, requestOptions] = request.firstCall.args as [string, { body: string }];
-    assert.equal(JSON.parse(requestOptions.body).siteId, '123456');
-  });
-
   it('does not request when config is incomplete', async function () {
-    getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns('');
+    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns('');
     const { service, request, logging: loggingFake } = createService();
 
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.notCalled(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(undefined);
+    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(undefined);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.notCalled(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:contentCheck:webhookUrl').returns(WEBHOOK_URL);
-    getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns('');
+    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(WEBHOOK_URL);
+    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns('');
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.calledOnce(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:contentCheck:webhookSecret').returns(null);
+    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns(null);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.calledTwice(loggingFake.warn);
   });
 
-  it('sends an empty siteId when hostSettings:siteId is missing', async function () {
-    getConfig.withArgs('hostSettings:siteId').returns(undefined);
+  it('sends an empty siteUuid when site_uuid is missing', async function () {
+    getSetting.withArgs('site_uuid').returns(undefined);
     const { service, request, logging: loggingFake } = createService();
 
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
 
     sinon.assert.calledOnce(request);
     const [, requestOptions] = request.firstCall.args as [string, { body: string }];
-    assert.equal(JSON.parse(requestOptions.body).siteId, '');
+    assert.equal(JSON.parse(requestOptions.body).siteUuid, '');
     sinon.assert.notCalled(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:siteId').returns(null);
+    getSetting.withArgs('site_uuid').returns(null);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.calledTwice(request);
     const [, secondOptions] = request.secondCall.args as [string, { body: string }];
-    assert.equal(JSON.parse(secondOptions.body).siteId, '');
+    assert.equal(JSON.parse(secondOptions.body).siteUuid, '');
   });
 
   it('swallows rejected sendTitleChanged from the event handler', async function () {
@@ -308,7 +302,7 @@ describe('Content Check service root', function () {
     sinon.assert.calledOnceWithExactly(
       loggedError,
       { err: error },
-      'Failed to prepare content check webhook',
+      'Failed to prepare host events webhook',
     );
   });
 
@@ -331,7 +325,7 @@ describe('Content Check service root', function () {
     await send.lastCall.returnValue;
     sinon.assert.calledOnceWithExactly(
       loggingFake.error,
-      `Failed to send content check webhook to "${WEBHOOK_ORIGIN}": HTTP 503`,
+      `Failed to send host events webhook to "${WEBHOOK_ORIGIN}": HTTP 503`,
     );
 
     service.unsubscribeEvents();

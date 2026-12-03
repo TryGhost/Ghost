@@ -9,6 +9,10 @@ type Config = {
   get(key: string): unknown;
 };
 
+type SettingsCache = {
+  get(key: string): unknown;
+};
+
 type UrlUtils = {
   getSiteUrl(): string;
 };
@@ -30,29 +34,39 @@ const SETTINGS_TITLE_EDITED = 'settings.title.edited' as const;
 
 type SettingsTitleEditedBody = {
   type: typeof SETTINGS_TITLE_EDITED;
-  siteId: string;
+  siteUuid: string;
   siteUrl: string;
   title: string;
 };
 
-export type ContentCheckServiceDeps = {
+export type HostEventsServiceDeps = {
   config: Config;
+  settingsCache: SettingsCache;
   logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   request: RequestFn;
   urlUtils: UrlUtils;
   events: ModelEvents;
 };
 
-export class ContentCheckService {
+export class HostEventsService {
   #config: Config;
+  #settingsCache: SettingsCache;
   #logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   #request: RequestFn;
   #urlUtils: UrlUtils;
   #events: ModelEvents;
   #listener: ModelEventListener;
 
-  constructor({ config, logging, request, urlUtils, events }: ContentCheckServiceDeps) {
+  constructor({
+    config,
+    settingsCache,
+    logging,
+    request,
+    urlUtils,
+    events,
+  }: HostEventsServiceDeps) {
     this.#config = config;
+    this.#settingsCache = settingsCache;
     this.#logging = logging;
     this.#request = request;
     this.#urlUtils = urlUtils;
@@ -68,7 +82,7 @@ export class ContentCheckService {
 
   async sendTitleChanged(model: SettingsModel): Promise<void> {
     try {
-      const { webhookUrl, webhookSecret, siteId } = this.#readContentCheckConfig();
+      const { webhookUrl, webhookSecret, siteUuid } = this.#readHostEventsConfig();
 
       if (!webhookUrl) {
         return;
@@ -76,7 +90,7 @@ export class ContentCheckService {
 
       if (!webhookSecret) {
         this.#logging.warn(
-          'Content check webhook is misconfigured: hostSettings:contentCheck:webhookUrl is set but webhookSecret is missing.',
+          'Host events webhook is misconfigured: hostSettings:hostEvents:webhookUrl is set but webhookSecret is missing.',
         );
         return;
       }
@@ -89,7 +103,7 @@ export class ContentCheckService {
 
       const payload: SettingsTitleEditedBody = {
         type: SETTINGS_TITLE_EDITED,
-        siteId,
+        siteUuid,
         siteUrl: this.#urlUtils.getSiteUrl(),
         title,
       };
@@ -100,18 +114,16 @@ export class ContentCheckService {
       });
 
       const sanitizedUrl = sanitizeWebhookUrl(webhookUrl);
-      this.#logging.info(`Triggering content check webhook to "${sanitizedUrl}"`);
+      this.#logging.info(`Triggering host events webhook to "${sanitizedUrl}"`);
 
       try {
         await this.#request(webhookUrl, requestOptions);
       } catch (error) {
         const message = describeWebhookError(error);
-        this.#logging.error(
-          `Failed to send content check webhook to "${sanitizedUrl}": ${message}`,
-        );
+        this.#logging.error(`Failed to send host events webhook to "${sanitizedUrl}": ${message}`);
       }
     } catch (error) {
-      this.#logging.error({ err: error }, 'Failed to prepare content check webhook');
+      this.#logging.error({ err: error }, 'Failed to prepare host events webhook');
     }
   }
 
@@ -125,25 +137,20 @@ export class ContentCheckService {
     this.#events.removeListener(SETTINGS_TITLE_EDITED, this.#listener);
   }
 
-  #readContentCheckConfig(): {
+  #readHostEventsConfig(): {
     webhookUrl: string | null;
     webhookSecret: string | null;
-    siteId: string;
+    siteUuid: string;
   } {
-    const webhookUrl = this.#config.get('hostSettings:contentCheck:webhookUrl');
-    const webhookSecret = this.#config.get('hostSettings:contentCheck:webhookSecret');
-    const siteId = this.#config.get('hostSettings:siteId');
+    const webhookUrl = this.#config.get('hostSettings:hostEvents:webhookUrl');
+    const webhookSecret = this.#config.get('hostSettings:hostEvents:webhookSecret');
+    const siteUuid = this.#settingsCache.get('site_uuid');
 
     return {
       webhookUrl: typeof webhookUrl === 'string' && webhookUrl.length > 0 ? webhookUrl : null,
       webhookSecret:
         typeof webhookSecret === 'string' && webhookSecret.length > 0 ? webhookSecret : null,
-      siteId:
-        typeof siteId === 'string' && siteId.length > 0
-          ? siteId
-          : typeof siteId === 'number' && Number.isFinite(siteId)
-            ? String(siteId)
-            : '',
+      siteUuid: typeof siteUuid === 'string' ? siteUuid : '',
     };
   }
 }
