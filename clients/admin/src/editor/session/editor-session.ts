@@ -173,8 +173,8 @@ export interface EditorSession {
   /** Dirty for a reason other than the failed save itself: work a reload would discard. */
   hasUnsavedContent: () => boolean;
   /**
-   * Moves with each replacement of the document. Entry points given an older epoch
-   * drop the change, which comes from a surface showing a replaced copy, and return false.
+   * Moves with each replacement of the document. Entry points given another epoch, or any
+   * while a restore saves, drop the change and return false.
    */
   documentEpoch: () => number;
   patchTitle: (title: string, epoch?: number) => boolean;
@@ -1043,9 +1043,9 @@ export function createEditorSession({
       pendingSlugEdits.size > 0 ||
       tracker.verdict().reasons.some((reason) => reason.code !== 'POST_HAS_ERROR'),
 
+    documentEpoch: () => epoch,
     // A blank title persists as the default, so the live projection carries it
     // even while the input stays empty.
-    documentEpoch: () => epoch,
     patchTitle: (title, from) => {
       if (superseded(from)) {
         return false;

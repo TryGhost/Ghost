@@ -779,7 +779,9 @@ describe('createEditorSession document epoch', () => {
 
     session.patchLexical(body('Mine'), loaded);
     await session.dispatchExplicit();
-    session.recordRefetched(record({ updated_at: session.getSaveSnapshot().updatedAt ?? '' }));
+    expect(
+      session.recordRefetched(record({ updated_at: session.getSaveSnapshot().updatedAt ?? '' })),
+    ).toBe(true);
     expect(session.patchLexical(body('Mine, after a refetch'), loaded)).toBe(true);
 
     // Refused: the work is unsaved and the writer did not discard it.
@@ -846,33 +848,41 @@ describe('createEditorSession document epoch', () => {
     expect(session.getSaveSnapshot().isDirty).toBe(false);
   });
 
-  it('keeps the body the surface reports while a restore that then fails is saving', async () => {
+  it('keeps the body the surface reports while a restore that then fails is saving, once', async () => {
     let reported: boolean | undefined;
+    let uploading = true;
     const upload = body('Hello, and an upload');
     const { session } = sessionHarness(
       { record: record(), baseline: record().lexical },
       {
         failSave: () => true,
         duringSave: () => {
-          reported = session.patchLexical(upload, session.documentEpoch());
+          if (uploading) {
+            reported = session.patchLexical(upload, session.documentEpoch());
+          }
         },
       },
     );
-
-    expect(
-      await session.restoreRevision({
+    const restore = () =>
+      session.restoreRevision({
         lexical: buildLexicalParagraph('A restored revision'),
         title: 'Restored',
         custom_excerpt: null,
         feature_image: null,
         feature_image_alt: null,
         feature_image_caption: null,
-      }),
-    ).toBe(false);
+      });
 
+    expect(await restore()).toBe(false);
     expect(reported).toBe(false);
     expect(session.getLiveLexical()).toBe(JSON.stringify(upload));
     expect(session.hasUnsavedContent()).toBe(true);
+
+    uploading = false;
+    const typed = body('Hello, and an upload, and typing');
+    session.patchLexical(typed, session.documentEpoch());
+    expect(await restore()).toBe(false);
+    expect(session.getLiveLexical()).toBe(JSON.stringify(typed));
   });
 
   it('stays put when a restore is not persisted, so the surface still showing the post keeps writing', async () => {

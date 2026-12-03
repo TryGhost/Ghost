@@ -56,6 +56,8 @@ beforeEach(() => {
   postApi.edit.mockReset();
   offeredReads.length = 0;
   stable.generateSlug.mockReset();
+  // A save's answer is a later version than any read, so it must not outlive its spec.
+  queryClient.clear();
 });
 
 vi.mock('@/editor/report-error', () => ({
@@ -566,11 +568,6 @@ describe('useEditorSession superseded editor surface', () => {
     expect(outcome).toBe('reloaded');
   }
 
-  // A save's answer is a later version than any read, so it must not outlive its spec.
-  beforeEach(() => {
-    queryClient.clear();
-  });
-
   // The outgoing surface's bind from the store's re-render between the swap and its remount.
   async function reloadedScreen(
     next: EditorRecord,
@@ -635,36 +632,35 @@ describe('useEditorSession superseded editor surface', () => {
     act(() => outgoing.onSecondaryError());
     act(() => incoming.onLexicalChange(normalized));
 
+    expect(handle.current.getLiveLexical()).toBe(JSON.stringify(normalized));
     expect(handle.current.isDirty()).toBe(false);
   });
 
   it('drops a body change the outgoing surface sends after a revert', () => {
     const loaded = record();
-    const { result } = setup(loaded);
-    act(() => result.current.bind.onLexicalChange(body('Typed and not wanted')));
-    const outgoing = result.current.bind;
+    const { surfaces, handle } = keyedScreen(loaded);
+    act(() => surfaces[0].onLexicalChange(body('Typed and not wanted')));
 
     let reverted = false;
     act(() => {
-      reverted = result.current.revert();
+      reverted = handle.current.revert();
     });
-    act(() => outgoing.onLexicalChange(body('Typed and not wanted, still')));
+    act(() => surfaces[0].onLexicalChange(body('Typed and not wanted, still')));
 
     expect(reverted).toBe(true);
-    expect(result.current.getLiveLexical()).toBe(loaded.lexical);
-    expect(result.current.isDirty()).toBe(false);
+    expect(handle.current.getLiveLexical()).toBe(loaded.lexical);
+    expect(handle.current.isDirty()).toBe(false);
   });
 
   it('drops a body change the outgoing surface sends after a revision is restored', async () => {
     const loaded = record();
     answerEdits(loaded);
-    const { result } = setup(loaded);
-    const outgoing = result.current.bind;
+    const { surfaces, handle } = keyedScreen(loaded);
     const restored = JSON.stringify(body('A restored revision'));
 
     let persisted = false;
     await act(async () => {
-      persisted = await result.current.restoreRevision({
+      persisted = await handle.current.restoreRevision({
         lexical: restored,
         title: 'Restored',
         custom_excerpt: null,
@@ -673,11 +669,11 @@ describe('useEditorSession superseded editor surface', () => {
         feature_image_caption: null,
       });
     });
-    act(() => outgoing.onLexicalChange(body('Hello, and a late keystroke')));
+    act(() => surfaces[0].onLexicalChange(body('Hello, and a late keystroke')));
 
     expect(persisted).toBe(true);
-    expect(result.current.getLiveLexical()).toBe(restored);
-    expect(result.current.isDirty()).toBe(false);
+    expect(handle.current.getLiveLexical()).toBe(restored);
+    expect(handle.current.isDirty()).toBe(false);
   });
 
   it('records typing in the surface that replaced it, and saves it at the new version', async () => {
@@ -733,24 +729,6 @@ describe('useEditorSession superseded editor surface', () => {
     render(<Screen />, { wrapper: Wrapper });
     return { surfaces, handle };
   }
-
-  it('keeps the outgoing surface on its own copy through a render between the swap and its remount', async () => {
-    const { surfaces, handle } = keyedScreen(record());
-    const first = surfaces[0];
-
-    await reloadOnto(handle, theirs);
-
-    expect(surfaces).toHaveLength(2);
-    // The session's notification renders before the remount, as a sync-lane store update does.
-    expect(surfaces[0]).not.toBe(first);
-    act(() => surfaces[0].onLexicalChange(stale));
-    expect(handle.current.getLiveLexical()).toBe(theirs.lexical);
-    expect(handle.current.isDirty()).toBe(false);
-
-    const mine = body('Their body, and mine');
-    act(() => surfaces[1].onLexicalChange(mine));
-    expect(handle.current.getLiveLexical()).toBe(JSON.stringify(mine));
-  });
 
   it('keeps each surface on its own copy across consecutive reloads', async () => {
     const { surfaces, handle } = keyedScreen(record());

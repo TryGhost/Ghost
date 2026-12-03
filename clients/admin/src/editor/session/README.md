@@ -406,13 +406,13 @@ with no collision. Koenig reports its whole body as the new instance mounts,
 which usually repairs the body, but nothing repairs the title, excerpt, slug or
 feature image. A restore's harm is the reverse: the next save quietly undoes the
 revision. The session's document epoch therefore moves with each replacement:
-inside a reload's adoption, and once a restore's save lands. The surface's body,
-title, excerpt, title commit, baseline and feature image reports carry the epoch
-the surface was seeded at, read as `contentKey` moves, and the session drops any
-that carry another. It also drops them while a restore saves; if that restore
-fails, the last body reported meanwhile is kept, since the surface still shows
-it. A feature image upload finishing after a reload is therefore not applied.
-The settings sidebar is not part of the surface.
+inside the adoption of a reload or revert, and once a restore's save lands. The
+surface's body, title, excerpt, title commit, baseline and feature image reports
+carry the epoch the surface was seeded at, read as `contentKey` moves, and the
+session drops any that carry another. It also drops them while a restore saves;
+if that restore fails, the last body reported meanwhile is kept, since the
+surface still shows it. A feature image upload finishing after any replacement
+is therefore not applied. The settings sidebar is not part of the surface.
 
 With no collision to recover from, a reload replaces only a document with
 nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,
