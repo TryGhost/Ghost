@@ -1,16 +1,23 @@
+import type { MouseEventHandler } from 'react';
 import { t } from '../../../../utils/i18n';
 
-const AccountFooter = ({ handleSignout, supportAddress = '' }) => {
+type AccountFooterProps = {
+  handleSignout: MouseEventHandler<HTMLButtonElement>;
+  supportAddress?: string;
+};
+
+const AccountFooter = ({ handleSignout, supportAddress = '' }: AccountFooterProps) => {
   const supportAddressMail = `mailto:${supportAddress}`;
   return (
     <footer className="gh-portal-account-footer">
       <ul className="gh-portal-account-footermenu">
         <li>
           <button
-            data-test-button="footer-signout"
-            className="gh-portal-btn"
-            name="logout"
             aria-label="logout"
+            className="gh-portal-btn"
+            data-test-button="footer-signout"
+            name="logout"
+            type="button"
             onClick={(e) => handleSignout(e)}
           >
             {t('Sign out')}
@@ -21,11 +28,11 @@ const AccountFooter = ({ handleSignout, supportAddress = '' }) => {
         <ul className="gh-portal-account-footermenu">
           <li>
             <a
-              data-test-link="footer-support"
               className="gh-portal-btn gh-portal-btn-branded"
+              data-test-link="footer-support"
               href={supportAddressMail}
-              target="_blank"
               rel="noopener noreferrer"
+              target="_blank"
             >
               {t('Contact support')}
             </a>

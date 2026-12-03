@@ -10,7 +10,7 @@ const setup = () => {
   };
   const utils = render(<ActionButton {...props} />);
 
-  const buttonEl = utils.queryByRole('button', { name: props.label });
+  const buttonEl = utils.getByRole('button', { name: props.label });
   return {
     buttonEl,
     mockOnClickFn,

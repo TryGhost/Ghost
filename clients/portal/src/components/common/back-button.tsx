@@ -1,3 +1,4 @@
+import type { MouseEventHandler, ReactNode } from 'react';
 import LeftArrowIcon from '../../images/icons/arrow-left.svg?react';
 import { t } from '../../utils/i18n';
 
@@ -50,7 +51,14 @@ export const BackButtonStyles = `
     }
 `;
 
-function ActionButton({ brandColor, label = null, hidden = false, onClick }) {
+type BackButtonProps = {
+  brandColor?: string;
+  label?: ReactNode;
+  hidden?: boolean;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+};
+
+function ActionButton({ brandColor, label = null, hidden = false, onClick }: BackButtonProps) {
   if (hidden) {
     return null;
   }
@@ -63,6 +71,7 @@ function ActionButton({ brandColor, label = null, hidden = false, onClick }) {
     <button
       className="gh-portal-btn gh-portal-btn-back"
       style={brandColor ? { color: brandColor } : undefined}
+      type="button"
       onClick={(e) => onClick(e)}
     >
       <LeftArrowIcon /> {label}

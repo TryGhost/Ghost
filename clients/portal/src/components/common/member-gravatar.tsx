@@ -1,5 +1,4 @@
-/** @import { CSSProperties } from 'react' */
-
+import type { CSSProperties } from 'react';
 import UserIcon from '../../images/icons/user.svg?react';
 
 export const AvatarStyles = `
@@ -27,7 +26,17 @@ export const AvatarStyles = `
     }
 `;
 
-const Styles = ({ style = {} }) => {
+type MemberGravatarProps = {
+  gravatar?: string | null;
+  style?:
+    | {
+        avatarContainer?: CSSProperties;
+        userIcon?: CSSProperties;
+      }
+    | undefined;
+};
+
+const Styles = ({ style = {} }: Pick<MemberGravatarProps, 'style'>) => {
   return {
     avatarContainer: {
       ...(style.avatarContainer || {}), // Override any custom style
@@ -44,20 +53,12 @@ const Styles = ({ style = {} }) => {
   };
 };
 
-/** @param {{
- *   gravatar?: string | null,
- *   style?: {
- *     avatarContainer?: CSSProperties,
- *     gravatar?: CSSProperties,
- *     userIcon?: CSSProperties
- *   },
- * }} props */
-function MemberGravatar({ gravatar, style }) {
+function MemberGravatar({ gravatar, style }: MemberGravatarProps) {
   const Style = Styles({ style });
   return (
     <figure className="gh-portal-avatar" style={Style.avatarContainer}>
       <UserIcon style={Style.userIcon} />
-      {gravatar ? <img style={Style.gravatar} src={gravatar} alt="" /> : null}
+      {gravatar ? <img alt="" src={gravatar} style={Style.gravatar} /> : null}
     </figure>
   );
 }
