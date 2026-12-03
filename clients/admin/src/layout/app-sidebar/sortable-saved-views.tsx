@@ -14,16 +14,15 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { cn, formatNumber } from '@tryghost/shade/utils';
 import { type ReactNode, useRef } from 'react';
-import { type MemberSidebarView } from './member-sidebar-views';
-import { NavSavedViewRow } from './nav-saved-views';
+import { type NavSavedView, NavSavedViewRow } from './nav-saved-views';
 
-interface SortableMemberViewsProps {
-  sortable: MemberSidebarView[];
-  onMove: (id: string, overId: string) => void;
+interface SortableSavedViewsProps {
+  sortable: NavSavedView[];
+  onMove: (key: string, overKey: string) => void;
   children: ReactNode;
 }
 
-export function SortableMemberViews({ sortable, onMove, children }: SortableMemberViewsProps) {
+export function SortableSavedViews({ sortable, onMove, children }: SortableSavedViewsProps) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
@@ -41,7 +40,7 @@ export function SortableMemberViews({ sortable, onMove, children }: SortableMemb
   };
 
   const lastOverId = useRef<UniqueIdentifier | null>(null);
-  const indexOf = (id: UniqueIdentifier) => sortable.findIndex((view) => view.id === id);
+  const indexOf = (id: UniqueIdentifier) => sortable.findIndex((view) => view.key === id);
   const name = (id: UniqueIdentifier) => sortable[indexOf(id)]?.name ?? '';
   const position = (id: UniqueIdentifier) =>
     `position ${formatNumber(indexOf(id) + 1)} of ${formatNumber(sortable.length)}`;
@@ -78,7 +77,7 @@ export function SortableMemberViews({ sortable, onMove, children }: SortableMemb
       onDragEnd={handleDragEnd}
     >
       <SortableContext
-        items={sortable.map((view) => view.id)}
+        items={sortable.map((view) => view.key)}
         strategy={verticalListSortingStrategy}
       >
         <div ref={listRef} className="flex flex-col gap-[inherit]">
@@ -89,9 +88,9 @@ export function SortableMemberViews({ sortable, onMove, children }: SortableMemb
   );
 }
 
-function SortableRow({ view }: { view: MemberSidebarView }) {
+function SortableRow({ view }: { view: NavSavedView }) {
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: view.id,
+    id: view.key,
   });
 
   return (
@@ -115,6 +114,6 @@ function SortableRow({ view }: { view: MemberSidebarView }) {
   );
 }
 
-export function SortableMemberViewRows({ views }: { views: MemberSidebarView[] }) {
-  return views.map((view) => <SortableRow key={view.id} view={view} />);
+export function SortableSavedViewRows({ views }: { views: NavSavedView[] }) {
+  return views.map((view) => <SortableRow key={view.key} view={view} />);
 }

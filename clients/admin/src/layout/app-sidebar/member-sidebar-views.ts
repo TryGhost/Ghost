@@ -59,15 +59,14 @@ export function useMemberViewOrder(saved: MemberSidebarView[]) {
   const place = (view: MemberSidebarView) => drawn?.indexOf(view.id) ?? -1;
   const views = drawn ? [...saved].sort((a, b) => place(a) - place(b)) : saved;
 
-  const move = (id: string, overId: string) => {
-    const ids = views.map((view) => view.id);
-    const from = ids.indexOf(id);
-    const to = ids.indexOf(overId);
+  const move = (key: string, overKey: string) => {
+    const from = views.findIndex((view) => view.key === key);
+    const to = views.findIndex((view) => view.key === overKey);
     if (from === -1 || to === -1 || from === to) {
       return;
     }
 
-    const order = arrayMove(ids, from, to);
+    const order = arrayMove(views, from, to).map((view) => view.id);
     setDrawn(order);
     reorder(order)
       .catch((error: unknown) => {
