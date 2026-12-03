@@ -90,7 +90,7 @@
     "knip": "catalog:",
     "lint-staged": "catalog:",
     "markdownlint-cli2": "catalog:",
-    "nx": "24.0.5",
+    "nx": "24.1.0",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "remark-cli": "catalog:",
@@ -106,7 +106,7 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "22.23.5",
+      "version": "26.14.0",
       "onFail": "download"
     }
   },
@@ -134,6 +134,7 @@
           "{workspaceRoot}/tools/configs/oxlint/legacy-services.ts",
           "{workspaceRoot}/tools/scripts/ci/service-dependency-resolver.mjs",
           "{workspaceRoot}/ghost/core/**/*",
+          "{workspaceRoot}/ghost/bootstrap/**/*",
           "{workspaceRoot}/ghost/package.json",
           "{workspaceRoot}/packages/**/*",
           "{workspaceRoot}/contracts/**/*",

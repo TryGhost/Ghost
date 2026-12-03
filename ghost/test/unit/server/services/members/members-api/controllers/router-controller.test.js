@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const errors = require('@tryghost/errors');
 
 const RouterController = require('../../../../../../../core/server/services/members/members-api/controllers/router-controller');
+const { parseFilter } = require('../../../../../../../core/server/lib/filters');
 const { createTracer } = require('../../../../../../../core/server/lib/tracing/create-tracer');
 const { createMeter } = require('../../../../../../../core/server/lib/tracing/create-meter');
 const { stripeTracking } = require('../../../../../../../core/server/services/stripe/tracking');
@@ -1718,7 +1719,7 @@ describe('RouterController', function () {
 
         newslettersServiceStub.getAll
           .withArgs({
-            filter: `name:[${newsletterNamesFilter}]`,
+            filter: sinon.match.has('node', parseFilter(`name:[${newsletterNamesFilter}]`)),
             columns: ['id', 'name', 'status'],
           })
           .resolves(newsletters);
@@ -1751,7 +1752,7 @@ describe('RouterController', function () {
 
         newslettersServiceStub.getAll
           .withArgs({
-            filter: `name:['${INVALID_NEWSLETTER_NAME}']`,
+            filter: sinon.match.has('node', parseFilter(`name:['${INVALID_NEWSLETTER_NAME}']`)),
             columns: ['id', 'name', 'status'],
           })
           .resolves([]);
@@ -1793,7 +1794,7 @@ describe('RouterController', function () {
 
         newslettersServiceStub.getAll
           .withArgs({
-            filter: `name:[${newsletterNames}]`,
+            filter: sinon.match.has('node', parseFilter(`name:[${newsletterNames}]`)),
             columns: ['id', 'name', 'status'],
           })
           .resolves(newsletters);

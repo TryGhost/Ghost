@@ -48,10 +48,26 @@ function slugFor(name: string, others: Segment[]): string {
   return slug;
 }
 
+/** A segment as the API returns one, for a spec's fixture: its slug is minted from its name. */
+export function segmentFixture(
+  fields: Pick<Segment, 'id' | 'name' | 'filter'> & Partial<Segment>,
+): Segment {
+  const at = '2026-01-01T00:00:00.000Z';
+  return { slug: slugFor(fields.name, []), created_at: at, updated_at: at, ...fields };
+}
+
 /** A new segment under `slug`, with an id no other segment of the test has, as Ghost gives each. */
 function newSegment(name: string, filter: string, slug: string): Segment {
   segmentsAdded += 1;
-  return { id: segmentsAdded.toString(16).padStart(24, '0'), name, slug, filter };
+  const now = new Date().toISOString();
+  return {
+    id: segmentsAdded.toString(16).padStart(24, '0'),
+    name,
+    slug,
+    filter,
+    created_at: now,
+    updated_at: now,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -249,6 +265,7 @@ function segmentsRefusal(
   refusal: 'not-found' | 'invalid',
   context: string,
   property: string | null = null,
+  code: string | null = null,
 ): Response {
   const notFound = refusal === 'not-found';
   const summary = notFound ? 'Resource not found error' : 'Validation error';
@@ -259,7 +276,7 @@ function segmentsRefusal(
           type: notFound ? 'NotFoundError' : 'ValidationError',
           message: `${summary}, cannot ${action} segment.`,
           context,
-          code: null,
+          code,
           property,
           details: null,
         }),
@@ -308,7 +325,7 @@ const MAX_NAME_LENGTH = 191;
 function readSegmentInput(
   body: unknown,
   action: 'save' | 'edit',
-): { name: string; filter?: string; slug?: string } | Response {
+): { name?: string; filter?: string; slug?: string } | Response {
   const refuse = (issue: SegmentBodyIssue) =>
     HttpResponse.json(segmentsBodyError(action, issue), { status: 422 });
   const segments: unknown[] = isRecord(body) && Array.isArray(body.segments) ? body.segments : [];
@@ -332,7 +349,7 @@ function readSegmentInput(
   if (slug !== undefined && typeof slug !== 'string') {
     return refuse({ code: 'invalid_type', message: 'Slug must be a string', path: at('slug') });
   }
-  if (typeof segment.name !== 'string') {
+  if ((segment.name !== undefined || action === 'save') && typeof segment.name !== 'string') {
     return refuse({ code: 'invalid_type', message: 'Name must be a string', path: at('name') });
   }
   const filter = segment.filter;
@@ -340,6 +357,12 @@ function readSegmentInput(
     return refuse({ code: 'invalid_type', message: 'Filter must be a string', path: at('filter') });
   }
 
+  if (typeof segment.name !== 'string') {
+    if (filter === '') {
+      return refuse({ code: 'custom', message: 'Filter cannot be empty', path: at('filter') });
+    }
+    return { filter, slug };
+  }
   const name = segment.name.trim();
   if (name.length === 0) {
     return refuse({ code: 'custom', message: 'Name cannot be empty', path: at('name') });
@@ -370,8 +393,17 @@ function addSegment(body: unknown, filtersAreUnique: boolean): Response {
   if (input instanceof Response) {
     return input;
   }
+  if (input.name === undefined) {
+    return segmentsRefusal('save', 'invalid', 'Name must be a string', 'name');
+  }
   if (isNameTaken(input.name)) {
-    return segmentsRefusal('save', 'invalid', 'A view with this name already exists', 'name');
+    return segmentsRefusal(
+      'save',
+      'invalid',
+      'A view with this name already exists',
+      'name',
+      'SEGMENT_NAME_TAKEN',
+    );
   }
   const filter = input.filter ?? '';
   // Ghost lets two segments have one filter under different names. A version from before
@@ -393,20 +425,32 @@ function renameSegment(id: string, body: unknown): Response {
   if (!target) {
     return segmentsRefusal('edit', 'not-found', 'Segment not found.');
   }
-  if (input.filter !== undefined && input.filter !== target.segment.filter) {
-    return segmentsRefusal('edit', 'invalid', "A segment's filter cannot be changed", 'filter');
-  }
   if (input.slug !== undefined && input.slug !== target.segment.slug) {
-    return segmentsRefusal('edit', 'invalid', "A segment's slug cannot be changed", 'slug');
+    return segmentsRefusal(
+      'edit',
+      'invalid',
+      "A segment's slug cannot be changed",
+      'slug',
+      'SEGMENT_SLUG_CHANGED',
+    );
   }
-  if (isNameTaken(input.name, target.index)) {
-    return segmentsRefusal('edit', 'invalid', 'A view with this name already exists', 'name');
+  if (input.name !== undefined && isNameTaken(input.name, target.index)) {
+    return segmentsRefusal(
+      'edit',
+      'invalid',
+      'A view with this name already exists',
+      'name',
+      'SEGMENT_NAME_TAKEN',
+    );
   }
 
-  segmentViews = segmentViews.map((view, index) =>
-    index === target.index ? { ...view, name: input.name } : view,
-  );
-  return HttpResponse.json({ segments: [{ ...target.segment, name: input.name }] });
+  const edited = {
+    ...target.segment,
+    name: input.name ?? target.segment.name,
+    filter: input.filter ?? target.segment.filter,
+  };
+  segmentViews = segmentViews.map((view, index) => (index === target.index ? edited : view));
+  return HttpResponse.json({ segments: [edited] });
 }
 
 function deleteSegment(id: string): Response {
@@ -417,6 +461,36 @@ function deleteSegment(id: string): Response {
 
   segmentViews = segmentViews.filter((_, index) => index !== target.index);
   return new HttpResponse(null, { status: 204 });
+}
+
+function reorderSegments(body: unknown): Response {
+  const entries: unknown[] = isRecord(body) && Array.isArray(body.segments) ? body.segments : [];
+  const ids = entries.map((entry) => (isRecord(entry) ? entry.id : undefined));
+  const ordered = ids.flatMap((id) => segmentViews.filter((segment) => segment.id === id));
+  const namesEachOnce =
+    new Set(ids).size === ids.length &&
+    ids.length === segmentViews.length &&
+    ordered.length === segmentViews.length;
+  if (!namesEachOnce) {
+    return HttpResponse.json(
+      {
+        errors: [
+          ghostError({
+            type: 'ValidationError',
+            message: 'Validation error, cannot edit segment.',
+            context: 'The order must name every segment exactly once. Reload and try again.',
+            code: 'SEGMENT_ORDER_OUT_OF_DATE',
+            property: 'id',
+            details: null,
+          }),
+        ],
+      },
+      { status: 422 },
+    );
+  }
+
+  segmentViews = ordered;
+  return HttpResponse.json({ segments: ordered });
 }
 
 const SEGMENT_PATH = /^\/segments\/(?:([^/?]+)\/)?$/;
@@ -448,7 +522,7 @@ export interface FakeSegmentWritesOptions {
 }
 
 /**
- * Handles `POST /segments/`, `PUT /segments/:id/` and `DELETE /segments/:id/` the way Ghost does:
+ * Handles `POST /segments/`, `PUT /segments/`, `PUT /segments/:id/` and `DELETE /segments/:id/` the way Ghost does:
  * each changes the fake's segments, and a write Ghost would refuse is answered with Ghost's error
  * body. Captures every write.
  */
@@ -459,6 +533,7 @@ export function fakeSegmentWrites({
   const requests: SegmentWrite[] = [];
 
   registerRoute('POST', '/segments/');
+  registerRoute('PUT', '/segments/');
   registerRoute('PUT', '/segments/:id/');
   registerRoute('DELETE', '/segments/:id/');
   registerAdminApiHandler(async (request, apiPath) => {
@@ -475,8 +550,8 @@ export function fakeSegmentWrites({
     if (request.method === 'POST' && id === undefined) {
       return addSegment(body, filtersAreUnique);
     }
-    if (request.method === 'PUT' && id !== undefined) {
-      return renameSegment(id, body);
+    if (request.method === 'PUT') {
+      return id === undefined ? reorderSegments(body) : renameSegment(id, body);
     }
     if (request.method === 'DELETE' && id !== undefined) {
       return deleteSegment(id);

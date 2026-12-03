@@ -30,6 +30,7 @@ export interface ControllerMethod<TFrame extends Frame = Frame> {
   schema?: MethodSchemas;
   cache?: Cache;
   data?: FrameConfiguration['data'];
+  filterTransforms?: unknown;
   generateCacheKeyData?: (frame: TFrame) => AsyncResult;
   headers?: Dictionary;
   options?: FrameConfiguration['options'];
@@ -54,6 +55,7 @@ export type Controller<TFrames extends ControllerFrameMap = ControllerFrameMap> 
   ? Record<string, ControllerMethod | string | undefined>
   : { [TMethod in keyof TFrames]: ControllerMethod<TFrames[TMethod]> });
 interface ApiUtils {
+  prepareFilter?(transforms: unknown, frame: Frame): AsyncResult;
   permissions?: { handle(config: Dictionary, frame: Frame): AsyncResult };
   serializers?: { input?: Dictionary; output?: Dictionary };
   validators?: { input?: Dictionary };
@@ -151,6 +153,21 @@ const STAGES = {
 
       return promiseUtils.sequence(tasks);
     },
+  },
+
+  filter(
+    apiUtils: ApiUtils,
+    _apiConfig: ApiConfiguration,
+    apiImpl: ControllerMethod,
+    frame: Frame,
+  ) {
+    debug('stages: filter');
+    if (!apiUtils.prepareFilter) {
+      return apiImpl.filterTransforms
+        ? Promise.reject(new IncorrectUsageError())
+        : Promise.resolve();
+    }
+    return Promise.resolve(apiUtils.prepareFilter(apiImpl.filterTransforms ?? [], frame));
   },
 
   serialisation: {
@@ -335,10 +352,11 @@ type PipelineController<T> = {
  * The stages are executed in the following order:
  *
  * 1. Input validation - General & schema validation
- * 2. Input serialisation - Modification of incoming data e.g. force filters, auto includes, url transformation etc.
- * 3. Permissions - Runs after validation & serialisation because the body structure must be valid (see unsafeAttrs)
- * 4. Controller - Execute the controller implementation & receive model response.
- * 5. Output Serialisation - Output formatting, Deprecations, Extra attributes etc...
+ * 2. Filter - Reads the `filter` option and applies the method's filter transforms
+ * 3. Input serialisation - Modification of incoming data e.g. auto includes, url transformation etc.
+ * 4. Permissions - Runs after validation & serialisation because the body structure must be valid (see unsafeAttrs)
+ * 5. Controller - Execute the controller implementation & receive model response.
+ * 6. Output Serialisation - Output formatting, Deprecations, Extra attributes etc...
  *
  * @param {import('@tryghost/api-framework').Controller} apiController
  * @param {Object} apiUtils - Local utils (validation & serialisation) from target API version
@@ -467,6 +485,7 @@ function pipeline(
       if (!apiImpl.schema) {
         await STAGES.validation.input(apiUtils, apiConfig, apiImpl, frame);
       }
+      await STAGES.filter(apiUtils, apiConfig, apiImpl, frame);
       await STAGES.serialisation.input(apiUtils, apiConfig, apiImpl, frame);
       await STAGES.permissions(apiUtils, apiConfig, apiImpl, frame);
 

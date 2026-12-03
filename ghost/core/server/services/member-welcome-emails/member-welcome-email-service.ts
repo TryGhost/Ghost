@@ -12,6 +12,7 @@ import {
   MEMBER_WELCOME_EMAIL_SLUGS,
   MESSAGES,
 } from './constants';
+import { type Condition, builder as f } from '../../lib/filters';
 
 const MagicLink = require('../../lib/magic-link/magic-link');
 
@@ -52,7 +53,7 @@ type NewsletterModel = {
 type Models = {
   Automation: {
     findAll: (options: {
-      filter: string;
+      filter: Condition;
       withRelated: string[];
     }) => Promise<{ models: unknown[]; meta?: Record<string, unknown> }>;
     findOne: (
@@ -151,7 +152,9 @@ type OutgoingEmail = {
 };
 
 const VERIFIED_SENDER_PROPERTIES = ['sender_reply_to'];
-const WELCOME_EMAIL_FILTER = `slug:${MEMBER_WELCOME_EMAIL_SLUGS.free},slug:${MEMBER_WELCOME_EMAIL_SLUGS.paid}`;
+const WELCOME_EMAIL_FILTER = f
+  .on('automations')
+  .in('slug', [MEMBER_WELCOME_EMAIL_SLUGS.free, MEMBER_WELCOME_EMAIL_SLUGS.paid]);
 const SHARED_SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
 const EMAIL_VALIDATION_TYPE_BY_FIELD: Record<string, EmailAddressType> = {
   sender_email: 'from',
@@ -539,10 +542,68 @@ export class MemberWelcomeEmailService {
     }
   }
 
+  async #sendWelcomeEmail({
+    member,
+    email,
+  }: {
+    member: {
+      name?: null | string;
+      email: string;
+      uuid: string;
+    };
+    email: {
+      lexical: string;
+      subject: string;
+      designSettings: DesignSettingsJson | null;
+    };
+  }): Promise<unknown> {
+    if (!member.email) {
+      throw new errors.IncorrectUsageError({
+        message: MESSAGES.MISSING_RECIPIENT_EMAIL,
+      });
+    }
+
+    const name = member?.name ? `${member.name} at ` : '';
+    this.#logging.info(
+      {
+        system: {
+          event: 'member_welcome_email.sending',
+        },
+      },
+      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending welcome email to ${name}${member.email}`,
+    );
+
+    const rendered = await this.#renderer.render({
+      lexical: email.lexical,
+      subject: email.subject,
+      designSettings: email.designSettings,
+      siteSettings: this.#getSiteSettings(),
+    });
+    const { html, text, subject } = this.#renderer.personalize(rendered, {
+      member: {
+        name: member.name,
+        email: member.email,
+        uuid: member.uuid,
+      },
+    });
+
+    const senderOptions = await this.#getEffectiveSenderOptions(
+      getSenderDetails(email.designSettings),
+    );
+
+    return await this.#sendTransactionalEmail({
+      to: member.email,
+      subject,
+      html,
+      text,
+      tags: [MEMBER_WELCOME_EMAIL_TAG],
+      ...senderOptions,
+    });
+  }
+
   async #sendEmail({
     member,
     email,
-    emailType,
     trackOpens,
     trackClicks = false,
     automationActionRevisionId = null,
@@ -559,7 +620,6 @@ export class MemberWelcomeEmailService {
       subject: string;
       designSettings: DesignSettingsJson | null;
     };
-    emailType: 'welcome' | 'automation';
     trackOpens?: boolean;
     trackClicks?: boolean;
     automationActionRevisionId?: string | null;
@@ -580,13 +640,10 @@ export class MemberWelcomeEmailService {
     this.#logging.info(
       {
         system: {
-          event:
-            emailType === 'automation'
-              ? 'member_welcome_email.automation_sending'
-              : 'member_welcome_email.sending',
+          event: 'member_welcome_email.automation_sending',
         },
       },
-      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending ${emailType} email to ${name}${member.email}`,
+      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending automation email to ${name}${member.email}`,
     );
 
     const rendered = await this.#renderer.render({
@@ -612,32 +669,15 @@ export class MemberWelcomeEmailService {
       getSenderDetails(email.designSettings),
     );
 
-    let tags: string[];
-    let sendEmail: (options: OutgoingEmail) => Promise<unknown>;
-    switch (emailType) {
-      case 'welcome':
-        tags = [MEMBER_WELCOME_EMAIL_TAG];
-        sendEmail = this.#sendTransactionalEmail.bind(this);
-        break;
-      case 'automation': {
-        tags = [AUTOMATION_EMAIL_TAG];
-        const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
-        if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
-          tags.push(mailgunTagFromConfig);
-        }
-        sendEmail =
-          process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN === '1'
-            ? this.#sendTransactionalEmail.bind(this)
-            : this.#sendBulkEmail.bind(this);
-        break;
-      }
-      default: {
-        const _exhaustive: never = emailType;
-        throw new errors.InternalServerError({
-          message: `Unexpected email type ${_exhaustive}`,
-        });
-      }
+    const tags = [AUTOMATION_EMAIL_TAG];
+    const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
+    if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
+      tags.push(mailgunTagFromConfig);
     }
+    const sendEmail =
+      process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN === '1'
+        ? this.#sendTransactionalEmail.bind(this)
+        : this.#sendBulkEmail.bind(this);
 
     return await sendEmail({
       to: member.email,
@@ -736,11 +776,7 @@ export class MemberWelcomeEmailService {
       });
     }
 
-    await this.#sendEmail({
-      member,
-      emailType: 'welcome',
-      email,
-    });
+    await this.#sendWelcomeEmail({ member, email });
   }
 
   // TODO(NY-1319) This isn't the right place for automation email sends. We
@@ -788,7 +824,6 @@ export class MemberWelcomeEmailService {
 
     return await this.#sendEmail({
       member,
-      emailType: 'automation',
       email: {
         lexical: email.lexical,
         subject: email.subject,

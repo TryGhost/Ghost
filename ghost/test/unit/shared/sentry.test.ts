@@ -113,6 +113,49 @@ describe('sentry', function () {
 
       assert.equal(initArgs[0].environment, env, 'should be the correct env');
     });
+
+    describe('runtime scope', function () {
+      const originalConfigDescriptor = Object.getOwnPropertyDescriptor(process, 'config')!;
+
+      const initWithProcessConfig = function (value: unknown) {
+        Object.defineProperty(process, 'config', { ...originalConfigDescriptor, value });
+        try {
+          delete localRequire.cache[sentryModulePath];
+          localRequire('../../../core/shared/sentry');
+        } finally {
+          Object.defineProperty(process, 'config', originalConfigDescriptor);
+        }
+        return initSpy.lastCall.args[0].initialScope;
+      };
+
+      it('tags pointer-compressed (caged) Node', function () {
+        const scope = initWithProcessConfig({
+          variables: { v8_enable_pointer_compression: 1, v8_enable_sandbox: 1 },
+        });
+
+        assert.equal(scope.tags['node.pointer_compression'], true);
+        assert.equal(scope.contexts.v8.pointer_compression, true);
+        assert.equal(scope.contexts.v8.sandbox, true);
+        assert.equal(typeof scope.contexts.v8.heap_size_limit, 'number');
+      });
+
+      it('tags standard Node', function () {
+        const scope = initWithProcessConfig({
+          variables: { v8_enable_pointer_compression: 0, v8_enable_sandbox: 0 },
+        });
+
+        assert.equal(scope.tags['node.pointer_compression'], false);
+        assert.equal(scope.contexts.v8.pointer_compression, false);
+        assert.equal(scope.contexts.v8.sandbox, false);
+      });
+
+      it('tolerates a missing process.config', function () {
+        const scope = initWithProcessConfig(undefined);
+
+        assert.equal(scope.tags['node.pointer_compression'], false);
+        assert.equal(scope.contexts.v8.sandbox, false);
+      });
+    });
   });
 
   describe('beforeSend', function () {

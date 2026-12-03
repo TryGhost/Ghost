@@ -3,9 +3,11 @@ const PostsExporter = require('./posts-exporter');
 const url = require('../../../server/api/endpoints/utils/serializers/output/utils/url');
 
 /**
+ * @param {object} [options]
+ * @param {{metric(name: string, value: Record<string, unknown>): void}} [options.metrics] where refused saves are recorded
  * @returns {InstanceType<PostsService>} instance of the PostsService
  */
-const getPostServiceInstance = () => {
+const getPostServiceInstance = ({ metrics } = {}) => {
   const urlUtils = require('../../../shared/url-utils').default;
   const labs = require('../../../shared/labs');
   const models = require('../../models');
@@ -39,6 +41,7 @@ const getPostServiceInstance = () => {
     stats: postStats,
     emailService: emailService.service,
     postsExporter,
+    metrics,
   });
 };
 

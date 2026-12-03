@@ -1,12 +1,12 @@
 import type { Frame } from '@tryghost/api-framework';
 import { toSegmentsResponse } from '../../../../../services/segments/serializers';
-import type { Segment, SegmentWithHistory } from '../../../../../services/segments/models';
+import type { SegmentData } from '../../../../../services/segments/models';
 
-const serializeOne = (segment: SegmentWithHistory, _apiConfig: unknown, frame: Frame): void => {
+const serializeOne = (segment: SegmentData, _apiConfig: unknown, frame: Frame): void => {
   frame.response = toSegmentsResponse.parse([segment]);
 };
 
-const serializeMany = (segments: Segment[], _apiConfig: unknown, frame: Frame): void => {
+const serializeMany = (segments: SegmentData[], _apiConfig: unknown, frame: Frame): void => {
   frame.response = toSegmentsResponse.parse(segments);
 };
 

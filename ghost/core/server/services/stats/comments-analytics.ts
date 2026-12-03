@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import { z } from 'zod';
+import { type Condition, Filter, alias, isCondition, only } from '../../lib/filters';
 import {
   addDays,
   daysBetween,
@@ -8,7 +9,6 @@ import {
   resolveTimeZone,
   startOfLocalDay,
 } from '../../../support/clock';
-const nql = require('@tryghost/nql');
 
 export type CommentsInterval = 'day' | 'week' | 'month';
 
@@ -110,7 +110,7 @@ const topSchema = z.object({
   limit: z.coerce.number().int().min(1).default(DEFAULT_TOP_LIMIT),
 });
 
-const filterSchema = z.object({ filter: z.string().optional() });
+const filterSchema = z.object({ filter: z.custom<Condition>(isCondition).optional() });
 const FILTER_FIELDS = new Set([
   'post_id',
   'member_id',
@@ -120,43 +120,30 @@ const FILTER_FIELDS = new Set([
   'count.reports',
 ]);
 
-type Matching = (query: Knex.QueryBuilder) => Knex.QueryBuilder;
+type Matching = (query: Knex.QueryBuilder) => void;
+
+const FILTER_TRANSFORMS = [only(FILTER_FIELDS), alias({ 'count.reports': 'report_count' })];
+
+const FILTER_TABLES = {
+  relations: {
+    report_count: {
+      type: 'aggregate',
+      tableName: 'comment_reports',
+      joinFrom: 'comment_id',
+      aggregate: { fn: 'count', column: 'comment_reports.id' },
+    },
+  },
+};
 
 // Same NQL parser and SQL compiler as the comments list. The compiler qualifies
 // columns with the query's table name, so the queries it filters keep `comments` unaliased.
-function matchingComments(knex: Knex, options: unknown): Matching | undefined {
+async function matchingComments(options: unknown): Promise<Matching | undefined> {
   const { filter } = parse(filterSchema, options);
   if (!filter) {
     return undefined;
   }
-  const query = nql(filter, {
-    transformer: (input: object) =>
-      nql.utils.mapQuery(input, (value: unknown, key: string) => {
-        if (!FILTER_FIELDS.has(key)) {
-          throw new errors.ValidationError({
-            message: `Unsupported comments stats filter field: ${key}`,
-          });
-        }
-        return { [key === 'count.reports' ? 'report_count' : key]: value };
-      }),
-    relations: {
-      report_count: {
-        type: 'aggregate',
-        tableName: 'comment_reports',
-        joinFrom: 'comment_id',
-        aggregate: { fn: 'count', column: 'comment_reports.id' },
-      },
-    },
-  });
-  try {
-    query.querySQL(knex('comments'));
-  } catch (error) {
-    throw new errors.ValidationError({
-      message: 'Invalid comments stats filter.',
-      context: error instanceof Error ? error.message : undefined,
-    });
-  }
-  return (builder) => query.querySQL(builder);
+  const query = await Filter.resolve(filter, FILTER_TRANSFORMS, {});
+  return (builder) => query.querySQL(builder, FILTER_TABLES);
 }
 
 function parse<T extends z.ZodType>(schema: T, options: unknown): z.output<T> {
@@ -249,7 +236,7 @@ export class CommentsAnalyticsService {
   }
 
   async getOverview(options: unknown): Promise<CommentsOverview> {
-    const matching = matchingComments(this.knex, options);
+    const matching = await matchingComments(options);
     const window = await this.getWindow(parseCommentsStatsRange(options), matching);
     const [periods, series, reported] = await Promise.all([
       this.countPeriods(window, matching),
@@ -292,7 +279,7 @@ export class CommentsAnalyticsService {
   }
 
   async getTopPosts(options: unknown): Promise<{ data: TopCommentedPost[] }> {
-    const rows = await this.ranked('post_id', options)
+    const rows = await this.ranked('post_id', options, await matchingComments(options))
       .join('posts as p', 'p.id', 't.post_id')
       .select('t.post_id', 'p.title', 't.comment_count');
 
@@ -307,7 +294,7 @@ export class CommentsAnalyticsService {
 
   async getTopCommenters(options: unknown): Promise<{ data: TopCommenter[] }> {
     // Email is used only to derive the same avatar as the members list.
-    const rows = await this.ranked('member_id', options)
+    const rows = await this.ranked('member_id', options, await matchingComments(options))
       .join('members as m', 'm.id', 't.member_id')
       .select('t.member_id', 'm.name', 'm.email', 't.comment_count');
 
@@ -343,7 +330,7 @@ export class CommentsAnalyticsService {
 
   // The top `limit` values of the column by comment count, ties broken by id,
   // as subquery `t` for the caller to join
-  private ranked(column: 'post_id' | 'member_id', options: unknown) {
+  private ranked(column: 'post_id' | 'member_id', options: unknown, matching?: Matching) {
     const range = parseCommentsStatsRange(options);
     const { limit } = parse(topSchema, options);
     const { from, to } = localDateBounds(
@@ -351,7 +338,7 @@ export class CommentsAnalyticsService {
       range.dateTo,
       range.timezone,
     );
-    const ranking = this.inRange(from, to, matchingComments(this.knex, options))
+    const ranking = this.inRange(from, to, matching)
       .whereNotNull(`comments.${column}`)
       .select(`comments.${column}`)
       .count({ comment_count: '*' })

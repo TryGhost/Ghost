@@ -16,7 +16,6 @@ const emailRecipientClickRowSchema = z.object({
 });
 
 const nextActionRevisionRowBaseSchema = z.object({
-  automation_id: z.string(),
   action_id: z.string(),
   automation_action_revision_id: z.string(),
 });
@@ -30,6 +29,10 @@ const nextActionRevisionRowSchema = z.discriminatedUnion('type', [
     wait_hours: z.null(),
   }),
 ]);
+
+const firstActionRevisionRowSchema = nextActionRevisionRowSchema.and(
+  z.object({ automation_id: z.string() }),
+);
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -143,6 +146,12 @@ const applyPaidSubscriptionChangedFilters = (
   );
 };
 
+const labelAddedRules = (connection: Connection, labelId: string) =>
+  connection('automation_trigger_rules as rule')
+    .select(1)
+    .where('rule.trigger_type', 'label_added')
+    .where('rule.label_id', labelId);
+
 const applyLabelAddedFilters = (
   query: Knex.QueryBuilder,
   connection: Connection,
@@ -154,11 +163,10 @@ const applyLabelAddedFilters = (
   >,
 ): void => {
   query.whereExists(
-    connection('automation_trigger_rules as rule')
-      .select(1)
-      .where('rule.automation_id', connection.ref('automation.id'))
-      .where('rule.trigger_type', 'label_added')
-      .where('rule.label_id', labelId),
+    labelAddedRules(connection, labelId).where(
+      'rule.automation_id',
+      connection.ref('automation.id'),
+    ),
   );
 };
 
@@ -275,7 +283,7 @@ export const createDatabaseAutomationsRepository2 = ({
             .where('action_id', connection.ref('actions.id')),
         )
         .orderBy(['actions.created_at', 'actions.id']);
-      return rows.map((row) => nextActionRevisionRowSchema.parse(row));
+      return rows.map((row) => firstActionRevisionRowSchema.parse(row));
     },
 
     async getMemberEnrollments(connection, memberId) {
@@ -289,6 +297,15 @@ export const createDatabaseAutomationsRepository2 = ({
     async getNumberOfAutomations(connection) {
       const result = await connection('automations').count({ count: '*' }).first();
       return Number(result?.count ?? 0);
+    },
+
+    async hasActiveLabelAddedTrigger(connection, labelId) {
+      return await selectExists(
+        connection,
+        labelAddedRules(connection, labelId)
+          .join('automations as automation', 'automation.id', 'rule.automation_id')
+          .where('automation.status', 'active'),
+      );
     },
 
     async hasActiveLabelAutomation(connection, labelId) {

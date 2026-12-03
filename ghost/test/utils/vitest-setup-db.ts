@@ -105,6 +105,12 @@ const sessionPort = parseInt(process.env.server__port, 10);
 // vars set above.
 require('../../core/server/overrides');
 
+// Provide the logger as boot step 0 does, before anything loads
+// @tryghost/logging: test files and helpers still load it directly, and they
+// must share boot's logger. provideLogger() throws if they got there first;
+// each later boot in this process gets the same logger back.
+require('#foundation/logging').provideLogger(require('../../loggingrc'));
+
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 

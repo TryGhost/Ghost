@@ -4,6 +4,7 @@ import type { AcceptanceModels } from '../../../../core/server/services/invites/
 import { agentProvider, fixtureManager } from '../../../utils/e2e-framework';
 import { passwordHashOf } from '../../../utils/password-hash';
 
+const { parseCondition } = require('../../../../core/server/lib/filters');
 const models = require('../../../../core/server/models');
 // The registry has no declarations; this view checks the test's calls against
 // the contract accept.ts declares, and the assertions below check it at runtime.
@@ -89,7 +90,7 @@ describe('Invite acceptance against real models', function () {
     assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
     assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
     assert.equal(await models.Invite.findOne({ email }), null);
-    const users = await models.User.findAll({ filter: `email:${email}` });
+    const users = await models.User.findAll({ filter: parseCondition(`email:${email}`) });
     assert.equal(users.length, 1);
   });
 });

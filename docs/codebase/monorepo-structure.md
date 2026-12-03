@@ -50,6 +50,7 @@ Admin is a single React application. See
 
 | Path                                                        | Contains                                                        |
 | ----------------------------------------------------------- | --------------------------------------------------------------- |
+| [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)       | The application composition root that puts Ghost together       |
 | [`ghost/core/support/`](../../ghost/core/support/README.md) | Application-independent framework primitives                    |
 | `ghost/core/server/`                                        | APIs, models, services, data access, and server startup         |
 | `ghost/core/frontend/`                                      | Theme rendering, helpers, middleware, and public assets         |
@@ -95,8 +96,11 @@ points. See [`contracts/README.md`](../../contracts/README.md).
 depend on Ghost application code, with its own package rules.
 [`framework/support/`](../../framework/support/README.md) is code Ghost
 imports and uses directly through its `#support/*` import alias.
-[`framework/foundation/`](../../framework/foundation/README.md) is reserved for
-mechanisms that construct runtime dependencies for injection.
+[`framework/foundation/`](../../framework/foundation/README.md) holds mechanisms
+that construct runtime dependencies for injection, such as the logger; Ghost's
+boot composes them through its `#foundation/*` import alias.
+Ghost's own composition, which chooses and configures those mechanisms, lives in
+[`ghost/bootstrap/`](../../ghost/bootstrap/README.md).
 
 Read [`packages/README.md`](../../packages/README.md) before adding or
 modernizing an internal package. New internal packages start from

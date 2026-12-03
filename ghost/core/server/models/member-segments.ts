@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import type { Transform } from '../lib/filters';
-import { expandSegments, namesSegment } from '../services/segments/expansion';
+import { expandSegments } from '../services/segments/expansion';
+import { namesSegment } from '../services/segments/models';
 import type { SegmentsService } from '../services/segments/service';
 
 // A members filter names a saved segment by its slug with the `segment` key. The members model's

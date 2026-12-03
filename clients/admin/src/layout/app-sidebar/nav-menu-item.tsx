@@ -87,15 +87,16 @@ function NavMenuCollapsibleItem({ ariaLabel, children }: NavMenuCollapsibleItemP
 
 interface NavMenuCollapsibleMenuProps {
   children: React.ReactNode;
+  className?: string;
 }
 
-function NavMenuCollapsibleMenu({ children }: NavMenuCollapsibleMenuProps) {
+function NavMenuCollapsibleMenu({ children, className }: NavMenuCollapsibleMenuProps) {
   const { expanded, id } = useNavMenuCollapsibleContext();
   const admin7Design = useFeatureFlag('admin7Design');
 
   if (admin7Design) {
     return (
-      <AnimatedNavMenuCollapsibleMenu expanded={expanded} id={id}>
+      <AnimatedNavMenuCollapsibleMenu className={className} expanded={expanded} id={id}>
         {children}
       </AnimatedNavMenuCollapsibleMenu>
     );
@@ -106,7 +107,9 @@ function NavMenuCollapsibleMenu({ children }: NavMenuCollapsibleMenuProps) {
       className={`grid transition-all duration-200 ease-out ${expanded ? 'grid-rows-[1fr]' : '-mb-px grid-rows-[0fr]'}`}
       id={id}
     >
-      <div className="flex flex-col gap-px overflow-hidden">{expanded ? children : null}</div>
+      <div className={cn('flex flex-col gap-px overflow-hidden', className)}>
+        {expanded ? children : null}
+      </div>
     </div>
   );
 }
@@ -117,6 +120,7 @@ function NavMenuCollapsibleMenu({ children }: NavMenuCollapsibleMenuProps) {
  */
 function AnimatedNavMenuCollapsibleMenu({
   children,
+  className,
   expanded,
   id,
 }: NavMenuCollapsibleMenuProps & { expanded: boolean; id: string }) {
@@ -178,6 +182,7 @@ function AnimatedNavMenuCollapsibleMenu({
         className={cn(
           'min-h-0 overflow-hidden transition-opacity duration-150 motion-reduce:transition-none',
           expanded ? 'opacity-100' : 'opacity-0',
+          className,
         )}
         gap="none"
       >
@@ -255,30 +260,72 @@ function NavMenuLabel({ children, ...props }: NavMenuLabelProps) {
   );
 }
 
-type NavSubmenuItemProps = NavMenuLinkProps;
-function NavSubmenuItem({ children, className, ...props }: NavSubmenuItemProps) {
+const NavSubmenuRow = React.forwardRef<
+  HTMLLIElement,
+  React.ComponentPropsWithoutRef<typeof SidebarMenuItem>
+>(({ children, className, ...props }, ref) => {
   const admin7Design = useFeatureFlag('admin7Design');
 
   return (
-    <NavMenuItem
+    <SidebarMenuItem
+      ref={ref}
+      {...props}
       className={cn(
         !admin7Design &&
           'before:absolute before:inset-y-0 before:left-5 before:z-10 before:w-px before:bg-sidebar-accent',
+        className,
       )}
     >
-      <div className="min-w-0 pl-7">
-        <NavMenuItem.Link
-          className={cn(
-            'w-full min-w-0 pl-2 focus-visible:ring-inset',
-            admin7Design && 'font-[425]',
-            className,
-          )}
-          {...props}
-        >
-          {children}
-        </NavMenuItem.Link>
-      </div>
-    </NavMenuItem>
+      <div className="min-w-0 pl-7">{children}</div>
+    </SidebarMenuItem>
+  );
+});
+NavSubmenuRow.displayName = 'NavSubmenuRow';
+
+type NavSubmenuItemProps = NavMenuLinkProps & {
+  row?: Omit<React.ComponentProps<typeof NavSubmenuRow>, 'children'> & {
+    'data-dragging'?: boolean;
+  };
+};
+function NavSubmenuItem({ children, className, row, ...props }: NavSubmenuItemProps) {
+  const admin7Design = useFeatureFlag('admin7Design');
+
+  return (
+    <NavSubmenuRow {...row}>
+      <NavMenuItem.Link
+        className={cn(
+          'w-full min-w-0 pl-2 focus-visible:ring-inset',
+          admin7Design && 'font-[425]',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </NavMenuItem.Link>
+    </NavSubmenuRow>
+  );
+}
+
+function NavSubmenuButton({
+  children,
+  className,
+  ...props
+}: React.ComponentProps<typeof SidebarMenuButton>) {
+  const admin7Design = useFeatureFlag('admin7Design');
+
+  return (
+    <NavSubmenuRow>
+      <SidebarMenuButton
+        className={cn(
+          'w-full min-w-0 pl-2 text-muted-foreground focus-visible:ring-inset',
+          admin7Design && 'font-[425]',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </SidebarMenuButton>
+    </NavSubmenuRow>
   );
 }
 
@@ -305,6 +352,7 @@ function NavMenuButton({ onClick, children, ...props }: NavMenuButtonProps) {
 NavMenuItem.Link = NavMenuLink;
 NavMenuItem.Label = NavMenuLabel;
 NavMenuItem.SubmenuItem = NavSubmenuItem;
+NavMenuItem.SubmenuButton = NavSubmenuButton;
 NavMenuItem.Button = NavMenuButton;
 NavMenuItem.Collapsible = NavMenuCollapsible;
 NavMenuItem.CollapsibleItem = NavMenuCollapsibleItem;
@@ -316,5 +364,6 @@ export {
   NavMenuLink,
   NavMenuLabel,
   NavSubmenuItem,
+  NavSubmenuButton,
   NavMenuButton,
 };

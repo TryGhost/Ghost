@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inboundFiltersIntegration, replayIntegration, type Event } from '@sentry/react';
-import { beforeBreadcrumb, beforeSend, getSentryConfig, type Integration } from './sentry-config';
+import {
+  getDefaultIntegrations,
+  inboundFiltersIntegration,
+  replayIntegration,
+  type Event,
+} from '@sentry/react';
+import {
+  beforeBreadcrumb,
+  beforeSend,
+  countingDedupe,
+  getSentryConfig,
+  type Integration,
+} from './sentry-config';
 
 vi.mock('@sentry/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sentry/react')>()),
@@ -263,22 +274,108 @@ describe('beforeSend', () => {
   });
 });
 
+describe('countingDedupe', () => {
+  /** Drops every event it is asked about, as `Dedupe` does a repeat. */
+  const dropping = () => {
+    const processEvent = vi.fn(() => null);
+    return {
+      processEvent,
+      dedupe: countingDedupe({ name: 'Dedupe', setupOnce: () => undefined, processEvent }),
+    };
+  };
+  const client = {} as never;
+
+  it('passes counted events untouched, leaving the last other event to compare with', () => {
+    const { processEvent, dedupe } = dropping();
+    const counted: Event = { message: 'Editor lease taken over', tags: { counted: true } };
+
+    expect(dedupe.processEvent?.(counted, {}, client)).toBe(counted);
+    expect(processEvent).not.toHaveBeenCalled();
+  });
+
+  it('asks Dedupe about every other event', () => {
+    const { processEvent, dedupe } = dropping();
+    const event: Event = { message: 'Failed', tags: { counted: 'true' } };
+
+    expect(dedupe.processEvent?.(event, {}, client)).toBeNull();
+    expect(processEvent).toHaveBeenCalledExactlyOnceWith(event, {}, client);
+    expect(dedupe.name).toBe('Dedupe');
+  });
+
+  it('drops a repeated error but keeps every counted message, with the SDK’s own Dedupe', () => {
+    const config = getSentryConfig({ dsn: DSN, environment: 'production', version: '6.1' });
+    const integrations = (config.integrations as (defaults: Integration[]) => Integration[])(
+      getDefaultIntegrations({}),
+    );
+    const dedupe = integrations.find((integration) => integration.name === 'Dedupe');
+    const error = (): Event => ({
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'Failed',
+            stacktrace: { frames: [{ filename: 'app.js', lineno: 1, function: 'save' }] },
+          },
+        ],
+      },
+    });
+    const counted = (): Event => ({ message: 'Editor lease taken over', tags: { counted: true } });
+
+    expect(dedupe?.processEvent?.(error(), {}, client)).not.toBeNull();
+    expect(dedupe?.processEvent?.(error(), {}, client)).toBeNull();
+    expect(dedupe?.processEvent?.(counted(), {}, client)).not.toBeNull();
+    expect(dedupe?.processEvent?.(counted(), {}, client)).not.toBeNull();
+  });
+
+  it('wraps the default Dedupe outside tests', () => {
+    const config = getSentryConfig({ dsn: DSN, environment: 'production', version: '6.1' });
+    const processEvent = vi.fn(() => null);
+    const defaults = [
+      { name: 'Dedupe', setupOnce: () => undefined, processEvent },
+    ] as Integration[];
+    const [dedupe] = (config.integrations as (defaults: Integration[]) => Integration[])(defaults);
+
+    expect(dedupe.processEvent?.({ tags: { counted: true } }, {}, client)).not.toBeNull();
+    expect(processEvent).not.toHaveBeenCalled();
+  });
+});
+
 describe('beforeBreadcrumb', () => {
+  // The SDK's shape: fetch and XHR breadcrumbs are typed `http`, categorised by transport.
+  const request = (url: string, status?: number, category = 'fetch') => ({
+    category,
+    type: 'http',
+    data: { method: 'POST', url, status_code: status },
+  });
+  const PRESENCE = 'https://example.com/ghost/api/admin/presence/';
+
   it.each(['https://e.ghost.org/pg/injest/i/v0/e/', 'https://plausible.io/api/event'])(
-    'drops http breadcrumbs for %s',
+    'drops request breadcrumbs for %s',
     (url) => {
-      expect(beforeBreadcrumb({ category: 'http', data: { url } })).toBeNull();
+      expect(beforeBreadcrumb(request(url, 202))).toBeNull();
+      expect(beforeBreadcrumb(request(url, 202, 'xhr'))).toBeNull();
     },
   );
 
+  it.each([200, 204])('drops presence requests answered %i', (status) => {
+    expect(beforeBreadcrumb(request(PRESENCE, status))).toBeNull();
+    expect(beforeBreadcrumb(request(`${PRESENCE}leave/`, status))).toBeNull();
+  });
+
+  it.each([403, 404, 422, 429, 503, undefined])('keeps presence requests answered %s', (status) => {
+    const breadcrumb = request(PRESENCE, status);
+
+    expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);
+  });
+
   it('keeps other breadcrumbs', () => {
-    const breadcrumb = { category: 'http', data: { url: '/ghost/api/admin/posts/' } };
+    const breadcrumb = request('/ghost/api/admin/posts/', 200);
 
     expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);
     expect(beforeBreadcrumb({ category: 'ui.click' })).toEqual({ category: 'ui.click' });
   });
 
-  it('keeps non-http breadcrumbs for filtered URLs', () => {
+  it('keeps non-request breadcrumbs for filtered URLs', () => {
     const breadcrumb = { category: 'navigation', data: { url: 'https://plausible.io/api/event' } };
 
     expect(beforeBreadcrumb(breadcrumb)).toBe(breadcrumb);

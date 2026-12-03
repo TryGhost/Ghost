@@ -33,6 +33,12 @@ process.env.WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'TEST_STRIPE_WEBHOOK_
 // snapshots — no per-worker session overrides needed.
 require('../../core/server/overrides');
 
+// Provide the logger as boot step 0 does, before anything loads
+// @tryghost/logging: test files and helpers still load it directly, and they
+// must share boot's logger. provideLogger() throws if they got there first;
+// each later boot in this process gets the same logger back.
+require('#foundation/logging').provideLogger(require('../../loggingrc'));
+
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 

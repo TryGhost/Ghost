@@ -23,7 +23,8 @@
     "ghost": {
       "ignoreDependencies": ["cssnano", "mysql"],
       "paths": {
-        "#support/*": ["../framework/support/src/*/index.ts"]
+        "#support/*": ["../framework/support/src/*/index.ts"],
+        "#foundation/*": ["../framework/foundation/src/*/index.ts"]
       }
     },
     "clients/admin": {

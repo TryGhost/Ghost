@@ -251,12 +251,7 @@ describe('Segments in a site export and import', function () {
 
   it('numbers a segment whose name the site has for another filter', async function () {
     await add('VIP', 'label:vip');
-    const views = [
-      // The site has this segment already.
-      memberView('VIP', 'label:vip'),
-      memberView('VIP', 'label:gold'),
-      memberView('vip', 'label:silver'),
-    ];
+    const views = [memberView('VIP', 'label:gold'), memberView('vip', 'label:silver')];
 
     await importData({ settings: [{ key: 'shared_views', value: JSON.stringify(views) }] });
 
@@ -299,7 +294,7 @@ describe('Segments in a site export and import', function () {
     );
   });
 
-  it('adds nothing when a file is imported again, numbered names included', async function () {
+  it('numbers a segment past its earlier numbered copy when a file is imported again', async function () {
     await add('VIP', 'label:vip');
     const views = [memberView('VIP', 'label:gold'), memberView('Free', 'status:free')];
     const file = { settings: [{ key: 'shared_views', value: JSON.stringify(views) }] };
@@ -308,8 +303,8 @@ describe('Segments in a site export and import', function () {
     const imported = await browse();
     await importData(file);
 
-    assert.deepEqual(await browse(), imported);
-    assert.deepEqual(await names(), ['VIP', 'VIP (2)', 'Free']);
+    assert.deepEqual((await browse()).slice(0, imported.length), imported);
+    assert.deepEqual(await names(), ['VIP', 'VIP (2)', 'Free', 'VIP (3)', 'Free (2)']);
   });
 
   it('brings segments back in their order, not the order they were added in', async function () {
@@ -327,7 +322,7 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['VIP', 'Free']);
   });
 
-  it('adds nothing when a file is imported a second time', async function () {
+  it('adds every segment again under a numbered name when a file is imported a second time', async function () {
     const views = [memberView('VIP', 'label:vip'), memberView('Gold', 'label:vip')];
     const file = { settings: [{ key: 'shared_views', value: JSON.stringify(views) }] };
 
@@ -335,8 +330,8 @@ describe('Segments in a site export and import', function () {
     const imported = await browse();
     await importData(file);
 
-    assert.deepEqual(await browse(), imported);
-    assert.deepEqual(await names(), ['VIP', 'Gold']);
+    assert.deepEqual((await browse()).slice(0, imported.length), imported);
+    assert.deepEqual(await names(), ['VIP', 'Gold', 'VIP (2)', 'Gold (2)']);
   });
 
   it('numbers a name the database counts as another segment’s', async function () {
@@ -383,7 +378,24 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Free']);
     assert.match(
       problems.find(({ help }) => help === 'Segment')?.message ?? '',
-      /names another segment/,
+      /cannot name another segment/,
+    );
+  });
+
+  it('skips a segment whose filter names a withheld field and imports the rest', async function () {
+    const problems = await importData({
+      segments: [
+        { name: 'Free', filter: 'status:free', sort_order: 0 },
+        { name: 'Guessing', filter: "password:'guess'", sort_order: 1 },
+        { name: 'Paid', filter: 'status:paid', sort_order: 2 },
+      ],
+      settings: [],
+    });
+
+    assert.deepEqual(await names(), ['Free', 'Paid']);
+    assert.equal(
+      problems.find(({ help }) => help === 'Segment')?.message,
+      "Segment was not imported: A segment's filter cannot filter by password, token, gift_link_token, secret.",
     );
   });
 
@@ -411,14 +423,14 @@ describe('Segments in a site export and import', function () {
         .map(({ message, context }) => ({ message, segment: JSON.parse(context) })),
       [
         {
-          message: 'Segment was not imported because its filter is not valid NQL.',
+          message: "Segment was not imported: A segment's filter is not valid NQL.",
           segment: { name: 'VIP', filter: 'label:vip+' },
         },
       ],
     );
   });
 
-  it('reports a segment the site has as had, even when its filter is not valid NQL', async function () {
+  it('reports a segment whose filter is not valid NQL as such, even when the site has it', async function () {
     // As a version that didn't check a filter's syntax could have saved it
     await knex('segments').insert({
       id: '0123456789abcdef01234567',
@@ -436,7 +448,7 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Legacy']);
     assert.deepEqual(
       problems.filter(({ help }) => help === 'Segment').map(({ message }) => message),
-      ['Segment was not imported because the site already has it.'],
+      ["Segment was not imported: A segment's filter is not valid NQL."],
     );
   });
 

@@ -4,6 +4,7 @@ const { EmailBouncedEvent } = require('../email-service/events/email-bounced-eve
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const models = require('../../models');
+const { builder: f } = require('../../lib/filters');
 /** @import {IEmailSuppressionList} from './email-suppression-list' */
 
 const REPEATED_FAILURE_THRESHOLD = 3;
@@ -115,7 +116,7 @@ class MailgunEmailSuppressionList {
 
     try {
       const collection = await this.Suppression.findAll({
-        filter: `email:[${emails.map((email) => `'${email}'`).join(',')}]`,
+        filter: f.in('email', emails),
       });
 
       return emails.map((email) => {

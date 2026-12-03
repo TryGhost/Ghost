@@ -7,7 +7,6 @@ const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-
 const models = require('../../../core/server/models');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const {
-  SegmentFilterInvalidError,
   SegmentNotFoundError,
 }: typeof import('../../../core/server/services/segments/errors') = require('../../../core/server/services/segments/errors');
 const {
@@ -206,14 +205,18 @@ describe('Reading the members of a segment', function () {
     await assert.rejects(service().hasMember(unknown, memberId('ada')), SegmentNotFoundError);
   });
 
-  it('fails for a stored segment whose filter can no longer be read as a members filter', async function () {
+  it('fails for a stored segment whose filter can no longer be saved, with the save error naming the segment', async function () {
     const { slug } = await addSegment('VIP, named', 'label:[vip]');
     const unparseable = await storeSegment('Unparseable', 'label:[vip');
     const nested = await storeSegment('Nested', `segment:${slug}`);
 
-    for (const id of [unparseable, nested]) {
-      await assert.rejects(service().members(id), SegmentFilterInvalidError);
-      await assert.rejects(service().hasMember(id, memberId('ada')), SegmentFilterInvalidError);
+    for (const [id, stored, message] of [
+      [unparseable, 'unparseable', "A segment's filter is not valid NQL."],
+      [nested, 'nested', "A segment's filter cannot name another segment."],
+    ] as const) {
+      const rejection = { statusCode: 422, message, context: `Segment: ${stored}` };
+      await assert.rejects(service().members(id), rejection);
+      await assert.rejects(service().hasMember(id, memberId('ada')), rejection);
     }
   });
 });

@@ -119,6 +119,7 @@ async function loadRuntime() {
     ...createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: 1 }),
     markStepTerminal: automationsApi2.markStepTerminal,
     recordEmailSent: automationsApi2.recordEmailSent,
+    retryStep: automationsApi2.retryStep,
   };
 
   return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };

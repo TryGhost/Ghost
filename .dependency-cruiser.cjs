@@ -86,6 +86,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
   '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
   '^ghost/core/shared/one-at-a-time\\.ts$', // Wraps a caller's function so calls do not overlap.
+  '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
   '^ghost/core/server/adapters/scheduling/get-scheduler-idempotency-key\\.ts$', // Derives a scheduler job's idempotency key from the values the caller passes.
@@ -327,9 +328,13 @@ const specialistDependencies = [
     owners: [service('jobs-service/jobs-service.ts')],
   },
   {
-    // Filtering member events in memory.
+    // Filtering records in memory.
     dependency: npm('mingo'),
-    owners: [service('members/members-api/repositories/event-repository.js')],
+    owners: [
+      service('members/members-api/repositories/event-repository.js'),
+      service('mentions/in-memory-mention-repository.js'),
+      core('server/lib/in-memory-repository.ts'),
+    ],
   },
   {
     // Pacing Stripe API requests.
@@ -506,6 +511,37 @@ module.exports = {
       from: { path: '^ghost/core/support/' },
       to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
     },
+    // Bootstrap composes Core and never the reverse: ghost/index.js starts Ghost
+    // through bootstrap, which hands Core what it builds.
+    {
+      name: 'core-not-bootstrap',
+      comment:
+        'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
+      severity: 'error',
+      from: { path: '^ghost/core/' },
+      to: { path: '^ghost/bootstrap/' },
+    },
+    // Foundation's adapter manager is composed in one place. Until PLA-659 moves
+    // that composition into bootstrap, Ghost's configured instance and its
+    // registry and config modules are the only Core importers; the validation
+    // CLI, ghost/bin/validate-adapters.ts, is the other, outside this scan.
+    // Everything else uses the configured instance.
+    {
+      name: 'foundation-adapter-manager-composition-only',
+      comment:
+        "Only Ghost's adapter manager composition imports #foundation/adapter-manager. Use the configured instance from server/services/adapter-manager instead.",
+      severity: 'error',
+      from: {
+        path: '^ghost/',
+        pathNot: [
+          '^ghost/core/server/services/adapter-manager/',
+          '^ghost/bin/validate-adapters\\.ts$',
+        ],
+      },
+      to: {
+        path: '^#foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+      },
+    },
     // ============================================================
     // framework/ — independent of the application it serves
     // ============================================================
@@ -526,6 +562,46 @@ module.exports = {
       severity: 'error',
       from: { path: '^framework/support/' },
       to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
+    },
+    // ============================================================
+    // contracts/ — formats, types and validation only
+    // ============================================================
+    // Ghost Core may import a contract anywhere, so a contract's own imports
+    // decide what that lets in. Node built-ins are left to the next rule.
+    {
+      name: 'contracts-only-contracts-and-allowed-libraries',
+      comment:
+        "Contract source may import only contracts and the third-party libraries listed here: nothing from ghost/, clients/, framework/ or packages/, by path or by @tryghost/* name, and none of Ghost's # import aliases. Adding a library to this list is a review decision about what every importer of a contract loads.",
+      severity: 'error',
+      from: { path: '^contracts/[^/]+/src/' },
+      to: {
+        dependencyTypesNot: ['core'],
+        pathNot: [
+          '^contracts/',
+          '(^|/)node_modules/zod/', // Schema construction and validation.
+          '(^|/)node_modules/jose/', // JWS signing and verification of app identity.
+          '(^|/)node_modules/libphonenumber-js/', // Phone number parsing and validation.
+        ],
+      },
+    },
+    // Built-ins are allowed by name, not banned by name. A denylist of
+    // built-ins that do I/O leaked twice (os, then v8), and Node keeps adding
+    // built-ins. Contracts also run in browsers, where no Node built-in
+    // exists, so a new one should be reviewed before it is allowed.
+    {
+      name: 'contracts-only-allowed-builtins',
+      comment:
+        "Contract source may import only the Node built-ins listed here. Allowing another is a review decision: a contract holds formats, types and validation only, with no I/O or process configuration, and also runs in browsers. createRequire assigned to a name other than require is not visible to the scan, so a call such as load('fs') through it is not caught; do not do that.",
+      severity: 'error',
+      from: { path: '^contracts/[^/]+/src/' },
+      to: {
+        dependencyTypes: ['core'],
+        pathNot: [
+          // createRequire, to lazy-load phone metadata in metafield-types on Node. The scan
+          // drops the node: prefix, so Oxlint's unicorn/prefer-node-protocol requires it.
+          '^module$',
+        ],
+      },
     },
     // ============================================================
     // shared/ must not require server/* or frontend/*

@@ -83,7 +83,7 @@ module.exports = class BookshelfMilestoneRepository {
       );
     } else {
       milestone = await this.#MilestoneModel.findAll(
-        { filter: 'type:members', order: 'created_at ASC, value DESC' },
+        { filter: f.eq('type', 'members'), order: 'created_at ASC, value DESC' },
         { require: false },
       );
     }
@@ -116,7 +116,7 @@ module.exports = class BookshelfMilestoneRepository {
    */
   async getLastEmailSent() {
     let milestone = await this.#MilestoneModel.findAll(
-      { filter: 'email_sent_at:-null', order: 'email_sent_at ASC' },
+      { filter: f.ne('email_sent_at', null), order: 'email_sent_at ASC' },
       { require: false },
     );
 

@@ -1,8 +1,10 @@
 const models = require('../../models');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
+const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const ALLOWED_INCLUDES = [
   'tags',
   'authors',
@@ -14,12 +16,21 @@ const ALLOWED_INCLUDES = [
   'post_revisions.author',
 ];
 const UNSAFE_ATTRS = ['status', 'authors', 'visibility'];
+const pagesOnly = narrow(f.eq('type', 'page'));
+const pageFilterTransforms = [
+  pagesOnly,
+  defaultUnless(
+    (key) => key.endsWith('status'),
+    f.in('status', ['draft', 'published', 'scheduled']),
+  ),
+];
 
 const messages = {
   pageNotFound: 'Page not found.',
 };
 
-const postsService = getPostServiceInstance();
+// Only the instances that edit need metrics, to record refused saves.
+const postsService = getPostServiceInstance({ metrics });
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -39,6 +50,7 @@ const controller = {
       'debug',
       'absolute_urls',
     ],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -73,6 +85,7 @@ const controller = {
       'transacting',
     ],
     data: ['id', 'slug', 'uuid'],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -145,6 +158,7 @@ const controller = {
       'forUpdate',
       'transacting',
     ],
+    filterTransforms: pageFilterTransforms,
     validation: {
       options: {
         include: {
@@ -163,7 +177,7 @@ const controller = {
       unsafeAttrs: UNSAFE_ATTRS,
     },
     async query(frame) {
-      const model = await models.Post.edit(frame.data.pages[0], frame.options);
+      const model = await postsService.editPage(frame);
 
       const cacheInvalidation = postsService.handleCacheInvalidation(model);
 
@@ -183,6 +197,7 @@ const controller = {
       cacheInvalidate: true,
     },
     options: ['filter'],
+    filterTransforms: pagesOnly,
     data: ['action', 'meta'],
     validation: {
       data: {
@@ -202,7 +217,10 @@ const controller = {
       finerScope: 'post:bulk_edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, frame.options);
+      return await postsService.bulkEdit(frame.data.bulk, {
+        ...restrictAdminApiQueryOptions(frame.options),
+        postType: 'page',
+      });
     },
   },
 
@@ -212,13 +230,17 @@ const controller = {
       cacheInvalidate: true,
     },
     options: ['filter'],
+    filterTransforms: pagesOnly,
     permissions: {
       docName: 'posts',
       method: 'destroy',
       finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy(frame.options);
+      const result = await postsService.bulkDestroy({
+        ...restrictAdminApiQueryOptions(frame.options),
+        postType: 'page',
+      });
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }

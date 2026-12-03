@@ -15,7 +15,7 @@ on:
 env:
   FORCE_COLOR: 1
   HEAD_COMMIT: ${{ github.sha }}
-  NODE_VERSION: 22.23.5
+  NODE_VERSION: 26.14.0
   # Disable v8-compile-cache to prevent intermittent V8 deserializer crashes
   # when multiple parallel Nx workers race to read/write shared bytecode cache
   # files. The cache lives in /tmp and is discarded after each run anyway,
@@ -283,7 +283,7 @@ jobs:
           FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
           if [ "$FULL_MATRIX" = "true" ]; then
-            echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\", \"26.13.1\"]" >> "$GITHUB_OUTPUT"
+            echo "matrix=[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]" >> "$GITHUB_OUTPUT"
           else
             echo "matrix=[\"${NODE_VERSION}\"]" >> "$GITHUB_OUTPUT"
           fi
@@ -554,9 +554,6 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - name: Check formatting
-        run: pnpm format:check
-
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -569,7 +566,8 @@ jobs:
     runs-on: ubuntu-slim
     needs: [job_setup]
     # No path filter: a link breaks when its target is removed or renamed, and
-    # the target can be any file in the repository.
+    # the target can be any file in the repository. The formatting check runs
+    # here for the same reason: it covers files that belong to no project.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -586,6 +584,9 @@ jobs:
 
       - name: Lint documentation
         run: pnpm lint:docs
+
+      - name: Check formatting
+        run: pnpm format:check
 
   job_service_inventory:
     name: Validate service inventory
@@ -1434,10 +1435,9 @@ jobs:
         scenario: [clean-install]
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
         include:
-          # Upgrading from the newest Ghost on npm only works on the Node
-          # version that release's `engines` declared, so this leg tracks the
-          # default rather than the full list. It can join the matrix above
-          # once a published release supports the newer line.
+          # Upgrade from the newest Ghost on npm. Runs on the default only;
+          # the step skips Ghost-CLI's engines check because the published
+          # release may predate the default Node line.
           - scenario: latest-release
             node: ${{ needs.job_setup.outputs.node_version }}
     steps:
@@ -1490,6 +1490,9 @@ jobs:
         # direction — the CLI logs "All up to date!", never installs the
         # archive, and the curl below silently smoke-tests the published Ghost
         # instead of this build. --force makes the update path run either way.
+        env:
+          # The published release may predate the default Node line in its engines.
+          GHOST_NODE_VERSION_CHECK: 'false'
         run: |
           DIR=$(mktemp -d)
           ghost install local -d "$DIR"

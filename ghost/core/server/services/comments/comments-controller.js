@@ -1,6 +1,4 @@
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
-const { splitFilter } = require('@tryghost/mongo-utils');
 
 /**
  * @typedef {import('@tryghost/api-framework').Frame} Frame
@@ -12,7 +10,6 @@ const tpl = require('@tryghost/tpl');
 const messages = {
   cannotDestroyComments: 'You cannot destroy comments.',
   memberNotFound: 'Unable to find member',
-  unsupportedReportCountFilter: 'Unsupported count.reports filter',
 };
 
 module.exports = class CommentsController {
@@ -23,35 +20,6 @@ module.exports = class CommentsController {
   constructor(service, stats) {
     this.service = service;
     this.stats = stats;
-  }
-
-  #withPostFilter(options) {
-    const nextOptions = { ...options };
-
-    if (!options.post_id) {
-      return nextOptions;
-    }
-
-    if (options.filter) {
-      const postId = options.post_id;
-      const existingTransformer = options.mongoTransformer;
-      nextOptions.mongoTransformer = function (query) {
-        const transformedQuery = existingTransformer ? existingTransformer(query) : query;
-
-        return {
-          $and: [
-            {
-              post_id: postId,
-            },
-            transformedQuery,
-          ],
-        };
-      };
-    } else {
-      nextOptions.filter = `post_id:${options.post_id}`;
-    }
-
-    return nextOptions;
   }
 
   async #withImpersonationContext(options) {
@@ -81,104 +49,15 @@ module.exports = class CommentsController {
   }
 
   /**
-   * The reportCount option for the count.reports part of a parsed filter. The query applies it as
-   * a single comparison, so any other shape, such as two comparisons or a group of them, is
-   * rejected rather than left out of the query.
-   *
-   * @param {object} countReportsFilter
-   * @returns {{op: string, value: number}}
-   */
-  #toReportCount(countReportsFilter) {
-    const keys = Object.keys(countReportsFilter);
-    const val =
-      keys.length === 1 && keys[0] === 'count.reports' ? countReportsFilter[keys[0]] : null;
-
-    if (typeof val === 'number') {
-      return { op: '=', value: val };
-    }
-    if (val !== null && typeof val === 'object') {
-      if (val.$gt !== undefined) {
-        return { op: '>', value: val.$gt };
-      } else if (val.$gte !== undefined) {
-        return { op: '>=', value: val.$gte };
-      } else if (val.$lt !== undefined) {
-        return { op: '<', value: val.$lt };
-      } else if (val.$lte !== undefined) {
-        return { op: '<=', value: val.$lte };
-      } else if (val.$ne !== undefined) {
-        return { op: '!=', value: val.$ne };
-      }
-    }
-
-    throw new errors.BadRequestError({
-      message: tpl(messages.unsupportedReportCountFilter),
-    });
-  }
-
-  /**
-   * Extract count.reports from filter string.
-   * Returns the remaining filter, a reportCount option, and a mongoTransformer.
-   *
-   * @param {string} [filterString]
-   * @returns {{filter: string|undefined, reportCount: {op: string, value: number}|undefined, mongoTransformer: Function|undefined}}
-   */
-  #extractReportCountFilter(filterString) {
-    if (!filterString || !filterString.includes('count.reports')) {
-      return { filter: filterString, reportCount: undefined, mongoTransformer: undefined };
-    }
-
-    let countReportsFilter;
-    let remainingFilter;
-    try {
-      // Admin groups its filter before adding date bounds, as in `(a+b)+c`. An AND nested
-      // in an AND is the same AND, so flatten it to let count.reports reach the root level
-      const flattenAnd = (filter) =>
-        filter.$and
-          ? {
-              $and: filter.$and.flatMap((clause) => {
-                const flat = flattenAnd(clause);
-                return flat.$and ?? [flat];
-              }),
-            }
-          : filter;
-      [countReportsFilter, remainingFilter] = splitFilter(flattenAnd(nql(filterString).parse()), [
-        'count.reports',
-      ]);
-    } catch (err) {
-      // The filter doesn't parse, or joins count.reports to other conditions in a way that
-      // can't be split into a report count and the rest
-      throw new errors.BadRequestError({
-        message: tpl(messages.unsupportedReportCountFilter),
-        context: err.message,
-      });
-    }
-
-    const reportCount = countReportsFilter ? this.#toReportCount(countReportsFilter) : undefined;
-
-    // If there's remaining filter, use transformer to replace parsed result
-    // Otherwise, no filter needed
-    if (remainingFilter && Object.keys(remainingFilter).length > 0) {
-      return {
-        filter: filterString, // Keep original string for NQL to parse
-        reportCount,
-        mongoTransformer: () => remainingFilter, // Replace with our pre-split result
-      };
-    }
-
-    return { filter: undefined, reportCount, mongoTransformer: undefined };
-  }
-
-  /**
    * @param {Frame} frame
    */
   async browse(frame) {
-    return await this.service.getComments(this.#withPostFilter(frame.options));
+    return await this.service.getComments(frame.options);
   }
 
   async adminBrowse(frame) {
-    let options = this.#withPostFilter(frame.options);
-    options = {
-      ...options,
+    let options = {
+      ...frame.options,
       isAdmin: true,
     };
     // Admin routes in Comments-UI lack member context due to cross-domain constraints (CORS), which prevents
@@ -205,16 +84,9 @@ module.exports = class CommentsController {
     const includeNestedParam = frame.options.include_nested;
     const includeNested = includeNestedParam !== 'false' && includeNestedParam !== false;
 
-    // Extract count.reports from filter (it needs special handling as raw SQL)
-    const { filter, reportCount, mongoTransformer } = this.#extractReportCountFilter(
-      frame.options.filter,
-    );
-
     return await this.service.getAdminAllComments({
       includeNested,
-      filter,
-      mongoTransformer,
-      reportCount,
+      filter: frame.options.filter,
       order: frame.options.order || 'created_at desc',
       page: frame.options.page,
       limit: frame.options.limit,
