@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   APP_PERMISSION_KEYS,
   appTokens,
+  AUTHORITY,
   DATA_COLUMNS,
   includesFor,
   LISTED_ROUTES,
@@ -23,19 +24,34 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
   [method: string]: any;
 };
 
-const CANARY = /cnry(\d+)r/g;
+// A marker names its column by its index in SEEDED: in text as `cnry<index>r`, in a number as
+// 91000000 plus the index, and in a time as that many seconds after 1971-01-01
+const TEXT = /cnry(\d+)r/g;
+const NUMBER = /\b91(\d{6})\b/g;
+const TIME = /1971-01-01T(\d\d):(\d\d):(\d\d)/g;
+const TIME_ZERO = Date.UTC(1971, 0, 1);
 
-// Every text column but those a post reader may read: a post's own content and its authors'
-// public profiles are parsed and routed by Ghost, so a marker there breaks the post rather than
-// tests whether it leaks. Columns too short for a marker, or limited to a list of values, can't
-// hold one.
+// Columns the canary found it couldn't seed without breaking Ghost's own checks
+const unseeded = new Set<string>();
+
+function markersIn(text: string): number[] {
+  return [
+    ...[...text.matchAll(TEXT)].map(([, index]) => Number(index)),
+    ...[...text.matchAll(NUMBER)].map(([, index]) => Number(index)),
+    ...[...text.matchAll(TIME)].map(([, h, m, s]) => Number(h) * 3600 + Number(m) * 60 + Number(s)),
+  ];
+}
+
+// Every text, number and time column but those a post reader may read: a post's own content is
+// parsed and routed by Ghost, so a marker there breaks the post rather than tests whether it
+// leaks. Columns too short for a marker, or limited to a list of values, can't hold one.
 const SEEDED = DATA_COLUMNS.filter(
   ({ table, column, type, maxlength, isIn }) =>
-    (type === 'string' || type === 'text') &&
-    !isIn &&
-    (maxlength === undefined || maxlength >= 12) &&
-    !readsFor(['post:browse']).canRead(table, column),
-);
+    ((type === 'string' || type === 'text') && (maxlength === undefined || maxlength >= 12)) ||
+    type === 'integer' ||
+    type === 'bigInteger' ||
+    type === 'dateTime',
+).filter(({ table, column, isIn }) => !isIn && !readsFor(['post:browse']).canRead(table, column));
 
 // Every route an app can call is read with the scopes it needs, and again with every scope an
 // app can hold, with and without every include. A marker in the response or its headers from a
@@ -72,17 +88,62 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       sort_order: 0,
     });
 
-    for (const [index, { table, column, maxlength }] of SEEDED.entries()) {
+    // A post with a revision, so a revision's author is read too
+    const all = await tokenFor([...APP_PERMISSION_KEYS]);
+    const { body: read } = await agent.get(`posts/${postId}/`).header('Authorization', all);
+    await agent
+      .put(`posts/${postId}/?save_revision=true`)
+      .header('Authorization', all)
+      .body({ posts: [{ title: 'Revised', updated_at: read.posts[0].updated_at }] });
+
+    unseeded.clear();
+    for (const [index, { table, column, type, maxlength }] of SEEDED.entries()) {
       const key = primaryKey(table) as string;
-      await knex()(table).update({
-        [column]: knex().raw('left(concat(?, ??), ?)', [`cnry${index}r`, key, maxlength ?? 65535]),
-      });
+      const marker =
+        type === 'dateTime'
+          ? new Date(TIME_ZERO + index * 1000)
+          : type === 'integer' || type === 'bigInteger'
+            ? 91000000 + index
+            : knex().raw('left(concat(?, ??), ?)', [`cnry${index}r`, key, maxlength ?? 65535]);
+      if (!AUTHORITY.has(table)) {
+        await knex()(table).update({ [column]: marker });
+        continue;
+      }
+      // Ghost checks the acting staff user's permissions with some of these columns, and a
+      // marker there leaves the app able to read nothing, so those columns keep their values
+      const rows = await knex()(table).select(key, column);
+      await knex()(table).update({ [column]: marker });
+      const answers = await Promise.all(
+        ['posts/?limit=1', 'users/?limit=1'].map((path) =>
+          agent.get(path).header('Authorization', all),
+        ),
+      );
+      if (answers.some(({ statusCode }: { statusCode: number }) => statusCode >= 300)) {
+        for (const row of rows) {
+          await knex()(table)
+            .where(key, row[key])
+            .update({ [column]: row[column] });
+        }
+        unseeded.add(`${table}.${column}`);
+      }
     }
   });
 
-  /** A create or an edit, with a body the route accepts. */
-  async function writeRequestFor(route: string) {
+  /** A create, an edit or a delete, with a body the route accepts. */
+  async function writeRequestFor(
+    route: string,
+  ): Promise<{ method: 'post' | 'put' | 'delete'; path: string; body?: object }> {
     const [method = '', path = ''] = route.split(' ');
+    if (method === 'DELETE') {
+      // Something the app's list route can show, made to be deleted
+      const resource = path.split('/')[1] as string;
+      const create = await writeRequestFor(`POST /${resource}`);
+      const { body }: { body: Record<string, { id: string }[]> } = await agent
+        .post(create.path)
+        .header('Authorization', await tokenFor([...APP_PERMISSION_KEYS]))
+        .body(create.body);
+      return { method: 'delete', path: `${resource}/${body[resource]?.[0]?.id}/` };
+    }
     const resource = path.split('/')[1] as 'posts' | 'pages' | 'tags';
     const name = `Written by an app ${Math.random()}`;
     if (method === 'POST') {
@@ -123,10 +184,6 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
     const seen = new Set<string>();
     const failures: string[] = [];
     for (const { scope, route } of LISTED_ROUTES) {
-      if (route.startsWith('DELETE ')) {
-        // A delete answers 204 with no body
-        continue;
-      }
       const needed = scopesFor(scope, route);
       for (const scopes of [needed, [...new Set([...needed, ...APP_PERMISSION_KEYS])]]) {
         const { canRead } = readsFor(scopes);
@@ -143,9 +200,9 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
           if (response.statusCode >= 300) {
             failures.push(`${asked} answered ${response.statusCode}`);
           }
-          const text = JSON.stringify(response.headers) + JSON.stringify(response.body);
-          for (const [, index] of text.matchAll(CANARY)) {
-            const seeded = SEEDED[Number(index)];
+          const text = JSON.stringify(response.headers) + JSON.stringify(response.body ?? '');
+          for (const index of markersIn(text)) {
+            const seeded = SEEDED[index];
             const column = seeded && `${seeded.table}.${seeded.column}`;
             seen.add(column);
             if (seeded && !canRead(seeded.table, seeded.column)) {
@@ -156,9 +213,17 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       }
     }
     // Markers reach responses where scopes open their columns, so their absence elsewhere counts
-    for (const column of ['tags.description', 'newsletters.sender_email', 'products.description']) {
+    for (const column of [
+      'tags.description',
+      'newsletters.sender_email',
+      'products.description',
+      'products.monthly_price',
+      'tags.created_at',
+    ]) {
       assert(seen.has(column), `No response held ${column}`);
     }
+    // eslint-disable-next-line no-console -- what the canary couldn't check belongs in its output
+    console.log(`Columns left without a marker: ${[...unseeded].join(', ')}`);
     const report = [...leaks].map(
       ([asked, columns]) => `${asked} holds ${[...columns].join(', ')}`,
     );

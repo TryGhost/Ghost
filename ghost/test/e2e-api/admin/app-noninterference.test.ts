@@ -435,6 +435,23 @@ describe.skipIf(!isBetterAuth)(
       await check(false);
     }, 600_000);
 
+    // Counts and relations are what rows a reader can't see would change, so each route is read
+    // with the scopes it needs before and after every row hidden from them is gone
+    for (const { scope, route } of READ_ROUTES) {
+      it(`returns ${route} the same with every row its scopes hide gone`, async function () {
+        const scopes = scopesFor(scope, route);
+        const include = [...includesFor(route)];
+        const tables: TableName[] = [];
+        for (const table of hiddenLeafTables(scopes)) {
+          if (await knex()(table).first()) {
+            tables.push(table);
+          }
+        }
+        const mutations = tables.map((table): Mutation => ({ kind: 'delete rows', table }));
+        await property({ scope, route, scopes, include }, mutations);
+      });
+    }
+
     // No check refuses a filter or an order on a field an app can't read yet, so this property
     // fails within a few dozen runs. It runs only when asked, until that check exists.
     it.runIf(process.env.APP_NONINTERFERENCE_FILTERS)(
@@ -521,6 +538,16 @@ describe.skipIf(!isBetterAuth)(
             value: '2030-01-01 00:00:00',
           },
         ],
+      );
+    });
+
+    it('tells apart two responses that differ in rows the scopes count', async function () {
+      const scopes = ['post:browse', 'post:read_stats'];
+      assert(readsFor(scopes).canCount('members_click_events'));
+      await assert.rejects(() =>
+        property({ scope: 'post:browse', route: 'GET /posts', scopes, include: ['count.clicks'] }, [
+          { kind: 'delete rows', table: 'members_click_events' },
+        ]),
       );
     });
 

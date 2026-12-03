@@ -143,18 +143,13 @@ export const APP_READS: Partial<Record<string, Reads>> = {
 };
 
 /**
- * Tables the tests leave alone: the app's own authorisation, the site's settings, which hold
- * one value per row and break Ghost when changed blindly, and Ghost's bookkeeping.
+ * Tables the tests leave alone: the app's own token and sign-in records, the site's settings,
+ * which hold one value per row and break Ghost when changed blindly, and Ghost's bookkeeping.
  */
 export const OUT_OF_TEST = new Set([
   'settings',
   'migrations',
   'migrations_lock',
-  'permissions',
-  'permissions_roles',
-  'permissions_users',
-  'roles',
-  'roles_users',
   'api_keys',
   'integrations',
   'user_sessions',
@@ -289,10 +284,24 @@ export function readsFor(scopes: readonly string[]) {
  * Columns a reader may not read, leaving out the timestamps of rows it can count: a list may be
  * sorted by when its rows were created or updated, though the reader can't read either.
  */
+/**
+ * Roles and permissions decide what the staff user an app acts as may do, so changing them
+ * changes what the app may do rather than what it reads. They hold markers, but no test changes
+ * them to see whether a response follows.
+ */
+export const AUTHORITY = new Set([
+  'roles',
+  'roles_users',
+  'permissions',
+  'permissions_roles',
+  'permissions_users',
+]);
+
 export function hiddenColumns(scopes: readonly string[]): Column[] {
   const { canRead, canCount } = readsFor(scopes);
   return DATA_COLUMNS.filter(
     ({ table, column }) =>
+      !AUTHORITY.has(table) &&
       !canRead(table, column) &&
       !(canCount(table) && (column === 'created_at' || column === 'updated_at')),
   );
@@ -300,7 +309,7 @@ export function hiddenColumns(scopes: readonly string[]): Column[] {
 
 export function hiddenLeafTables(scopes: readonly string[]): TableName[] {
   const { canCount } = readsFor(scopes);
-  return LEAF_TABLES.filter((table) => !canCount(table));
+  return LEAF_TABLES.filter((table) => !AUTHORITY.has(table) && !canCount(table));
 }
 
 /** Every route an app can call, with the scope that opens it, or null for any app. */
@@ -372,7 +381,9 @@ export function firstListedBy(get: (path: string) => Promise<{ body: any }>): Fi
       record = get(`${resource}/?limit=1`).then(({ body }) => {
         const [first] = body[resource] ?? [];
         if (!first) {
-          throw new Error(`GET /${resource} lists nothing to read one of`);
+          throw new Error(
+            `GET /${resource} lists nothing to read one of: ${JSON.stringify(body).slice(0, 300)}`,
+          );
         }
         return first;
       });
