@@ -15,7 +15,10 @@ import {
 } from '@/shared/filters';
 import { NEWSLETTER_FIELD } from './newsletter-filter-fields';
 import { feedbackSemantics, subscriptionSemantics } from './member-value-semantics';
-import { MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD } from './multiple-active-subscriptions';
+import {
+  MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
+} from './multiple-active-subscriptions';
 
 const SUBSCRIPTION_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'active', label: 'Active' },
@@ -261,7 +264,7 @@ const MEMBER_FIELDS = [
     metadata: { activeColumn: { key: 'offer_redemptions', label: 'Offer' } },
   },
   {
-    key: MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+    key: MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
     icon: 'layers',
     type: 'count',
     valueConfig: { threshold: 1, absentForm: 'below' },
@@ -316,6 +319,23 @@ export type StaticMemberFieldKey = (typeof MEMBER_FIELDS)[number]['key'];
 
 export const MEMBER_FIELD_DESCRIPTORS: FieldDescriptor[] = [
   ...MEMBER_FIELDS,
+  // Preserve the meaning of existing saved customer-count filters.
+  {
+    key: MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+    icon: 'layers',
+    type: 'count',
+    valueConfig: { threshold: 1, absentForm: 'below' },
+    ui: {
+      label: 'Multiple active Stripe customers',
+      type: 'select',
+      searchable: false,
+      hideOperatorSelect: true,
+    },
+    options: [
+      { value: 'true', label: 'Yes' },
+      { value: 'false', label: 'No' },
+    ],
+  },
   NEWSLETTER_FIELD,
   CUSTOM_FIELD,
 ];

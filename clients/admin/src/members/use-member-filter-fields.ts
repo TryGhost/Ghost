@@ -25,7 +25,10 @@ import CustomFieldFilterRenderer from './custom-fields/filter-renderer';
 import CustomFieldIcon from '@/shared/member-custom-fields/custom-field-icon';
 import { LabelFilterRenderer } from '@/members/label-picker';
 import { LucideIcon } from '@tryghost/shade/utils';
-import { MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD } from './multiple-active-subscriptions';
+import {
+  MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
+} from './multiple-active-subscriptions';
 import { buildMemberFields } from './member-filter-catalog';
 import type { Offer } from '@tryghost/admin-x-framework/api/offers';
 
@@ -41,6 +44,7 @@ interface UseMemberFilterFieldsOptions {
   emailValueSource?: ValueSource<string>;
   offers?: Offer[];
   multipleActiveSubscriptionsCount?: number;
+  hasLegacyCustomerFilter?: boolean;
   membersTrackSources?: boolean;
   emailTrackOpens?: boolean;
   emailTrackClicks?: boolean;
@@ -67,7 +71,11 @@ const CUSTOM_FIELD_RENDERER: Partial<FilterFieldConfig> = {
     ),
 };
 
-type PickerKey = StaticMemberFieldKey | `newsletters.${string}` | `metafields.${string}`;
+type PickerKey =
+  | StaticMemberFieldKey
+  | typeof MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD
+  | `newsletters.${string}`
+  | `metafields.${string}`;
 
 const BASIC_ORDER = [
   'name',
@@ -82,7 +90,7 @@ const BASIC_ORDER = [
 const SUBSCRIPTION_ORDER = [
   'tier_id',
   'status',
-  MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
   'subscriptions.plan_interval',
   'subscriptions.status',
   'subscriptions.start_date',
@@ -299,6 +307,7 @@ export function useMemberFilterFields({
   customFields = NO_CUSTOM_FIELDS,
   archivedCustomFields = NO_ARCHIVED_CUSTOM_FIELDS,
   siteTimezone = 'UTC',
+  hasLegacyCustomerFilter = false,
 }: UseMemberFilterFieldsOptions): FilterFieldGroup[] {
   // Which fields exist is decided by the site's own data, and nothing else. Kept apart from the
   // picker below because building it builds a codec for every field, while the picker changes
@@ -499,7 +508,7 @@ export function useMemberFilterFields({
     if (paidMembersEnabled) {
       const subscriptionShown: Partial<Record<(typeof SUBSCRIPTION_ORDER)[number], boolean>> = {
         tier_id: hasMultipleTiers,
-        [MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD]: multipleActiveSubscriptionsCount > 0,
+        [MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD]: multipleActiveSubscriptionsCount > 0,
         conversion: membersTrackSources,
         offer_redemptions: offers.length > 0,
       };
@@ -533,6 +542,11 @@ export function useMemberFilterFields({
         }
       });
 
+      if (hasLegacyCustomerFilter) {
+        subscriptionFields.push(
+          createFieldConfig(MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD, { readOnly: true }),
+        );
+      }
       groups.push({ group: 'Subscription', fields: subscriptionFields });
     }
 
@@ -568,6 +582,7 @@ export function useMemberFilterFields({
     offers,
     hydratedNewsletterSlugs,
     paidMembersEnabled,
+    hasLegacyCustomerFilter,
     postValueSource,
     siteTimezone,
     tierValueSource,

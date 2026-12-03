@@ -1,5 +1,6 @@
 import { useMobileFilters } from '@tryghost/shade/patterns';
 import { METAFIELDS_FIELD_PREFIX } from '@/members/member-fields';
+import { MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD } from '@/members/multiple-active-subscriptions';
 import { keyBelow } from '@/shared/filters';
 import ManageViewPopover from './manage-view-popover';
 import React, { useCallback, useMemo } from 'react';
@@ -173,6 +174,9 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
     tierValueSource,
     offers,
     multipleActiveSubscriptionsCount,
+    hasLegacyCustomerFilter: filters.some(
+      (filter) => filter.field === MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+    ),
     postValueSource,
     emailValueSource,
     membersTrackSources,

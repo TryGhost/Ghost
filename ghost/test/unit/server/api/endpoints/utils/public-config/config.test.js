@@ -27,6 +27,7 @@ const allowedKeys = [
   'security',
   'auth',
   'cardVisibility',
+  'memberActiveSubscriptionFilter',
 ];
 
 describe('Public-config response builders', function () {

@@ -1,4 +1,7 @@
-import { MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD } from './multiple-active-subscriptions';
+import {
+  MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
+} from './multiple-active-subscriptions';
 
 const BULK_DELETE_RESTRICTED_FILTERS = [
   'subscriptions.plan_interval',
@@ -8,6 +11,7 @@ const BULK_DELETE_RESTRICTED_FILTERS = [
   'conversion',
   'offer_redemptions',
   MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FIELD,
 ];
 
 type FilterLike = {

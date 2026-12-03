@@ -58,6 +58,7 @@ const relationKeys = alias({
   conversion: 'conversions.attribution_id',
   offer_redemptions: 'offer_redemptions.offer_id',
   'count.active_stripe_customers': 'active_stripe_customers_count',
+  'count.active_stripe_subscriptions': 'active_stripe_subscriptions_count',
 });
 
 const DEEP_OFFSET_THRESHOLD = 1000;
@@ -269,6 +270,26 @@ const Member = ghostBookshelf.Model.extend(
           tableName: 'offer_redemptions',
           type: 'oneToOne',
           joinFrom: 'member_id',
+        },
+        active_stripe_subscriptions_count: {
+          type: 'aggregate',
+          aggregate: {
+            fn: 'countDistinct',
+            column: 'members_stripe_customers_subscriptions.subscription_id',
+          },
+          tableName: 'members_stripe_customers',
+          joinFrom: 'member_id',
+          joins: [
+            {
+              tableName: 'members_stripe_customers_subscriptions',
+              from: 'customer_id',
+              to: 'customer_id',
+            },
+          ],
+          wheres: {
+            'members_stripe_customers_subscriptions.status': 'active',
+            'members_stripe_customers_subscriptions.cancel_at_period_end': false,
+          },
         },
         active_stripe_customers_count: {
           type: 'aggregate',

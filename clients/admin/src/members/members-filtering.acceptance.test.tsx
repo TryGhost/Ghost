@@ -4,6 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import {
   currentRoute,
   fakeAdminEndpoint,
+  configResponse,
   fakeMemberCustomFields,
   fakeMembers,
   label,
@@ -16,6 +17,49 @@ import { membersScreen } from './members.screen';
 import { CUSTOM_NAMESPACE, KeySchema } from '@tryghost/metafield-types/identity';
 
 describe('Members list', () => {
+  it.each([true, false])('gates subscription counting on Core support (%s)', async (supported) => {
+    const requestedFilters: string[] = [];
+    fakeMembers(({ filter }) => {
+      if (filter) {
+        requestedFilters.push(filter);
+      }
+      return [member({ name: 'Paid Member' })];
+    });
+    const config = configResponse();
+    await renderAdminApp('/members', {
+      boot: {
+        browseConfig: {
+          response: {
+            ...config,
+            config: {
+              ...config.config,
+              ...(supported ? { memberActiveSubscriptionFilter: true } : {}),
+            },
+          },
+        },
+        browseSettings: {
+          response: settingsResponse({
+            settings: {
+              stripe_secret_key: 'sk_test_example',
+              stripe_publishable_key: 'pk_test_example',
+            },
+          }),
+        },
+      },
+    });
+    await expect.element(membersScreen.link('Paid Member')).toBeVisible();
+    if (supported) {
+      await expect.poll(() => requestedFilters).toContain('count.active_stripe_subscriptions:>1');
+      await page.getByRole('button', { name: 'View members', exact: true }).click();
+      await expect.poll(currentRoute).toContain('count.active_stripe_subscriptions');
+    } else {
+      await page.getByRole('button', { name: 'Filter', exact: true }).click();
+      await expect
+        .element(page.getByRole('option', { name: 'Multiple active subscriptions', exact: true }))
+        .not.toBeInTheDocument();
+      expect(requestedFilters).not.toContain('count.active_stripe_subscriptions:>1');
+    }
+  });
   it('lists members', async () => {
     fakeMembers([
       member({ name: 'First Member' }),

@@ -42,6 +42,7 @@ describe('memberFields', () => {
       'clicked_links.post_id',
       'newsletter_feedback',
       'offer_redemptions',
+      'count.active_stripe_subscriptions',
       'count.active_stripe_customers',
       'newsletters.:slug',
       'metafields.:namespace.:key',

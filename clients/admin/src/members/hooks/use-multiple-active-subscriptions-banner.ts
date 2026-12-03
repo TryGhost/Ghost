@@ -1,5 +1,5 @@
 import {
-  MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER,
+  MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER,
   buildUserWithDismissedMultipleActiveSubscriptionsBanner,
   getMultipleActiveSubscriptionsBannerPreference,
   isMultipleActiveSubscriptionsFilter,
@@ -20,7 +20,7 @@ interface UseMultipleActiveSubscriptionsBannerOptions {
 
 /**
  * Drives the banner warning that some members have active subscriptions across
- * multiple Stripe customers. Dismissal is stored per-user as the member count
+ * one or more Stripe customers. Dismissal is stored per-user as the member count
  * at dismissal time, so the banner stays hidden until the count grows beyond
  * what the user last acknowledged.
  */
@@ -124,7 +124,7 @@ export function useMultipleActiveSubscriptionsBanner({
   }, [count, currentUser, editUser, isDismissing, optimisticDismissedCount]);
 
   const handleViewMembers = useCallback(() => {
-    void navigate(buildMembersUrl({ filter: MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FILTER }));
+    void navigate(buildMembersUrl({ filter: MULTIPLE_ACTIVE_STRIPE_SUBSCRIPTIONS_FILTER }));
   }, [navigate]);
 
   return {

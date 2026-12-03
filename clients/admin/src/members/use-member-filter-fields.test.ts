@@ -223,12 +223,12 @@ describe('useMemberFilterFields', () => {
       result.current.find((group) => group.group === 'Subscription')?.fields ?? [];
     const fieldKeys = subscriptionFields.map((field) => field.key);
 
-    expect(fieldKeys.indexOf('count.active_stripe_customers')).toBe(
+    expect(fieldKeys.indexOf('count.active_stripe_subscriptions')).toBe(
       fieldKeys.indexOf('status') + 1,
     );
 
     const multipleSubscriptionsField = subscriptionFields.find(
-      (field) => field.key === 'count.active_stripe_customers',
+      (field) => field.key === 'count.active_stripe_subscriptions',
     );
 
     expect(multipleSubscriptionsField).toMatchObject({
@@ -255,8 +255,22 @@ describe('useMemberFilterFields', () => {
       result.current.find((group) => group.group === 'Subscription')?.fields ?? [];
 
     expect(subscriptionFields.map((field) => field.key)).not.toContain(
-      'count.active_stripe_customers',
+      'count.active_stripe_subscriptions',
     );
+  });
+
+  it('keeps a saved customer-count filter visible as a disabled legacy field', () => {
+    const { result } = renderHook(() =>
+      useMemberFilterFields({
+        paidMembersEnabled: true,
+        hasLegacyCustomerFilter: true,
+      }),
+    );
+    const fields = result.current.find((group) => group.group === 'Subscription')?.fields ?? [];
+    expect(fields.find((field) => field.key === 'count.active_stripe_customers')).toMatchObject({
+      label: 'Multiple active Stripe customers',
+      readOnly: true,
+    });
   });
 
   it('gives each defined custom field its own named entry', () => {
