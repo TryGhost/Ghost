@@ -2,10 +2,10 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response, and Ghost strips each response to the
-schema for its reader. Users, tags, tiers and newsletters have full schemas so
-far. Posts and pages have a stand-in that declares only the users and tiers
-they hold, so a user or a post's tier is stripped wherever it sits in a
-response. The user records are enforced for every reader, so a caller
+schema for its reader. Users, tags, tiers, newsletters and emails have full
+schemas so far. Posts and pages have a stand-in that declares only the users
+and tiers they hold, so a user or a post's tier is stripped wherever it sits
+in a response. The user records are enforced for every reader, so a caller
 receives only the user fields they declare. The other records are enforced
 for any reader with a scope list, such as an app, so it receives only the
 fields they declare. For a reader with unlimited scopes, such as a staff
@@ -36,15 +36,17 @@ two resources, and the Admin API's `users.record` extends the Content API's
 same pattern: the Admin API's `tags.record` extends the Content API's with
 the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
-`tiers.record` is the Content API's.
+`tiers.record` is the Content API's. Emails are returned only by the Admin
+API.
 
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
 without their Stripe price IDs, which the tiers endpoint never returns. Fields
 that describe one aspect of a resource can be their own records, with the full
-record as their merge, so the full record can't drift from them, as a
-newsletter's `memberCounts` are.
+record as their merge, so the full record can't drift from them. An email is
+`emailStatus` (whether it went out), `emailDelivery` (its counts and
+timestamps) and `emailContent` (what it said and who it went to).
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
@@ -74,9 +76,9 @@ A staff user's private details, such as their email, status, roles and
 notification settings, need the finer scope `user:read_private`. On the users
 endpoints a reader holding it receives the Admin API's user record, and any
 other reader the Content API's author record, and a post holds a user as the
-users endpoints give it. Staff sessions, staff tokens and integration keys
-have unlimited scopes, so they hold it; no app can, as it is not in the app
-scope registry.
+users endpoints give it. Staff sessions, staff tokens and
+integration keys have unlimited scopes, so they hold it; no app can, as it is
+not in the app scope registry.
 
 ## Scope groups
 
@@ -87,10 +89,13 @@ scope key to the group that key adds. Contract records stay plain zod, and
 the groups are built from them:
 
 ```ts
-export function userGroups(reader: Reader): Groups {
+export function emailGroups(reader: Reader): Groups {
   return {
-    own: records.content,
-    scopes: reader.api === 'admin' ? { 'user:read_private': privateDetails } : {},
+    own: enforcedForScoped(reader, emails.emailStatus),
+    scopes: {
+      'post:read_stats': emails.emailDelivery.shape,
+      'email:read': emails.emailContent.shape,
+    },
   };
 }
 ```
@@ -112,14 +117,19 @@ reader with unlimited scopes holds every scope, so the groups restrict only
 readers with a scope list, and the responses of staff, integrations and the
 Content API are as before. What the groups give so far:
 
-| Resource   | With the route           | Scope groups                             |
-| ---------- | ------------------------ | ---------------------------------------- |
-| Staff user | the public author record | private details with `user:read_private` |
-| Newsletter | its fields               | member counts with `post:read_stats`     |
+| Resource   | With the route            | Scope groups                                                            |
+| ---------- | ------------------------- | ----------------------------------------------------------------------- |
+| Staff user | the public author record  | private details with `user:read_private`                                |
+| Newsletter | its fields                | member counts with `post:read_stats`                                    |
+| Email      | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
+
+An email's status comes with the email because it says whether the post went
+out as an email; `failed` means it did not.
 
 No scope opens a tier's Stripe price IDs under a post, so a reader with a
 scope list never receives them; readers with unlimited scopes keep them.
-`user:read_private` is not in the app scope registry, so no app can hold it.
+Neither `user:read_private` nor `email:read` is in the app scope registry, so
+no app can hold them.
 
 ## How a response is stripped
 
