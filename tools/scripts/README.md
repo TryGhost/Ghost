@@ -161,7 +161,8 @@ Contributor reports live in [gx](../gx/README.md#service-migration-reports):
 `pnpm gx services dependencies` summarises disallowed dependencies. Rules and
 the allowlist remain in `.dependency-cruiser.cjs`. The shared runner in
 `lib/dependency-boundaries.ts` reads `.dependency-cruiser-known-violations.json`
-and scans Core and apps once for both reports and `ci/check-boundaries.ts`.
+and scans Core, apps, `framework/` and `contracts/` once for both reports and
+`ci/check-boundaries.ts`.
 The checker rejects new violations and stale entries; reports retain all findings.
 The runner reads from the scan's report which TypeScript compiler Dependency
 Cruiser loaded and fails if it had none: without it the scan skips TypeScript

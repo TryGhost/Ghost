@@ -8,8 +8,27 @@ Today `boot()` delegates to the service boot in
 [`core/boot.js`](../core/boot.js), which still owns every boot phase and its
 order: config and logging, database checks, maintenance mode, services, the
 readiness notification, background jobs and failure handling. `boot()` passes
-its options through and returns or fails exactly as `core/boot.js` does. Tests
-and tools that call `core/boot.js` directly keep working.
+its options through, adds the compositions `core/boot.js` calls, and returns or
+fails exactly as `core/boot.js` does. Tests and tools start Ghost through
+`boot()` too; `core/boot.js` exits at its first phase when called without
+them.
+
+## Logging
+
+[`logging.ts`](logging.ts) composes Ghost's logger. `provideLogger()` builds
+it with Foundation's `createLogger()` from the options in
+[`loggingrc.js`](../loggingrc.js), the first time it is called in a thread,
+and returns the same logger on every later call. `boot()` hands it to
+`core/boot.js`, whose first phase calls it after config has loaded and inside
+its early failure handling, then injects the logger into the services that
+receive it, such as export requests. Ghost's test setup files call it before
+any test loads `@tryghost/logging`.
+
+[`legacy-logging-bridge.ts`](legacy-logging-bridge.ts) holds everything that
+exists only because code still loads `@tryghost/logging` directly: it registers
+the logger as the one that import returns, throws if a direct import built the
+thread's logger first, and returns the registered logger on repeat calls.
+Delete it when no code in `ghost/` loads `@tryghost/logging` directly.
 
 ## What belongs here
 

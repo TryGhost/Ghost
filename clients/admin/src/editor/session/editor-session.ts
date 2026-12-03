@@ -998,6 +998,8 @@ export function createEditorSession({
     }
     const edit = Symbol();
     pendingSlugEdits.add(edit);
+    // An edit from here on, though the slug lands only with the generator's answer.
+    version += 1;
     // Register the request before notifying listeners that may save or leave.
     const submission = slug.editSlug(input);
     notifyChanged();

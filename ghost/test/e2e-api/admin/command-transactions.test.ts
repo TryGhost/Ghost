@@ -15,6 +15,9 @@ const {
   SegmentsService,
 }: typeof import('../../../core/server/services/segments/service') = require('../../../core/server/services/segments/service');
 const {
+  PostSegmentBindingsService,
+}: typeof import('../../../core/server/services/posts/segment-bindings') = require('../../../core/server/services/posts/segment-bindings');
+const {
   segmentsTracking,
 }: typeof import('../../../core/server/services/segments/tracking') = require('../../../core/server/services/segments/tracking');
 const {
@@ -314,6 +317,27 @@ describe('Commands and transactions', function () {
       },
     },
     {
+      name: 'post segment bindings: edit',
+      tables: ['posts_segments'],
+      recorded: false,
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        return (executor) => bindings.edit(postId, ['vip'], executor);
+      },
+    },
+    {
+      name: 'post segment bindings: destroy',
+      tables: ['posts_segments'],
+      recorded: false,
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        await bindings.edit(postId, ['vip']);
+        return (executor) => bindings.destroy(postId, executor);
+      },
+    },
+    {
       name: 'segments: add',
       tables: ['segments'],
       recorded: true,
@@ -374,6 +398,7 @@ describe('Commands and transactions', function () {
     await knex('post_gift_links').del();
     await knex('gift_links').del();
     await knex('members').where('email', 'commands@example.com').del();
+    await knex('posts_segments').del();
     await knex('segments').del();
     await knex('actions').whereIn('resource_type', HISTORY).del();
   });
@@ -664,6 +689,17 @@ describe('Commands and transactions', function () {
         return {
           change: (trx) => config.edit(context, SHIPPING, trx),
           read: (executor) => config.readForCheckout({}, executor),
+        };
+      },
+    },
+    {
+      name: 'post segment bindings: browse',
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        return {
+          change: (trx) => bindings.edit(postId, ['vip'], trx),
+          read: (executor) => bindings.browse(postId, executor),
         };
       },
     },

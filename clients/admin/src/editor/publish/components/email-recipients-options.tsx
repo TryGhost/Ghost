@@ -10,6 +10,7 @@ import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
 import {
   getNewsletterRecipientFilter,
+  savedSegment,
   slugSegment,
 } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import { publishNewsletterSelect } from '@tryghost/test-data/selectors/editor';
@@ -24,6 +25,8 @@ import { z } from 'zod';
 import { parseRecipientTiers } from './email-recipients-boundary';
 import { RecipientSelect, type SegmentOption } from './recipient-select';
 import type { NewsletterInput, PublishOptionsState } from '@/editor/publish/publish-options';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 
 export interface EmailRecipientsOptionsProps {
   state: PublishOptionsState;
@@ -126,6 +129,24 @@ export function EmailRecipientsOptions({
       })
     : null;
 
+  const segmentsEnabled = useFeatureFlag('memberSegments');
+  const segmentsQuery = useBrowseSegments({
+    defaultErrorHandler: false,
+    enabled: segmentsEnabled,
+    requestOptions: EDITOR_REQUEST_OPTIONS,
+  });
+  const savedSegmentOptions = useMemo<SegmentOption[]>(
+    () =>
+      segmentsEnabled
+        ? (segmentsQuery.data?.segments ?? []).map((segment) => ({
+            segment: savedSegment(segment.slug),
+            name: segment.name,
+            group: 'Segments',
+          }))
+        : [],
+    [segmentsEnabled, segmentsQuery.data],
+  );
+
   return (
     <Stack gap="lg">
       <RecipientSelect
@@ -133,6 +154,8 @@ export function EmailRecipientsOptions({
         labelSource={labelSource}
         newsletterRecipientFilter={newsletterRecipientFilter}
         paidAvailable={paidAvailable}
+        savedSegmentOptions={savedSegmentOptions}
+        savedSegmentsLoading={segmentsQuery.isLoading}
         tierOptions={tierOptions}
         tiersLoading={!tiersSettled}
         onChange={onSetRecipientFilter}

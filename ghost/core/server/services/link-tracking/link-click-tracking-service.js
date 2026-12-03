@@ -3,7 +3,6 @@ const LinkClick = require('./click-event');
 const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
 const { builder: f } = require('../../lib/filters');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
@@ -95,25 +94,25 @@ class LinkClickTrackingService {
 
   /**
    * @param {object} options
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    * @return {Promise<FullPostLink[]>}
    */
   async getLinks(options = {}) {
     return await this.#postLinkRepository.getAll({
-      filter: options.filter || '',
+      filter: options.filter,
     });
   }
 
   /**
    * validate and manage the new redirect url in filter
    * `to` url needs decoding and transformation to relative url for comparision
-   * @param {string} filter
+   * @param {import('../../lib/filters').Condition} [filter]
    * @returns {Object} parsed filter
    * @throws {errors.BadRequestError}
    */
   #parseLinkFilter(filter) {
     try {
-      const filterJson = nql(filter).parse();
+      const filterJson = filter?.node;
       const postId = filterJson?.$and?.[0]?.post_id;
       const redirectUrl = new URL(filterJson?.$and?.[1]?.to);
       if (!postId || !redirectUrl) {

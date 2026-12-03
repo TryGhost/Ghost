@@ -15,7 +15,7 @@ class EmailServiceWrapper {
     return jsonModel.url;
   }
 
-  init({ ghostServer, jobsService } = {}) {
+  init({ ghostServer, jobsService, onAudiencePrepared } = {}) {
     if (this.service) {
       // An in-process restart (test harness) keeps this service but boots a
       // new server, whose stop must drain it and whose start re-arms it.
@@ -24,6 +24,7 @@ class EmailServiceWrapper {
       return;
     }
     assert(jobsService, 'Email service requires the jobs service');
+    assert(onAudiencePrepared, 'Email service requires what to do once an audience is prepared');
 
     const EmailService = require('./email-service');
     const EmailController = require('./email-controller');
@@ -129,6 +130,7 @@ class EmailServiceWrapper {
       },
       jobsService,
       emailSegmenter,
+      onAudiencePrepared,
       emailRenderer,
       domainWarmingService,
       db,

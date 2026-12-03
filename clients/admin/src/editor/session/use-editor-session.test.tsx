@@ -6,14 +6,15 @@ import { buildPostEditorReadParams } from '@tryghost/admin-x-framework/api/post-
 import { postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { dispatchedIntents } from './__test-utils__/save-engine-spy';
-import { body, record } from './__test-utils__/session-harness';
+import { body, record, updateCollision } from './__test-utils__/session-harness';
 import { reportLeaveConfirmation, reportSaveFailure } from '@/editor/report-error';
-import type { ReloadOptions, SaveCompletion } from '@/editor/engine/save-engine';
+import type { SaveCompletion } from '@/editor/engine/save-engine';
 import { searchIndexQueryKey } from '@/shared/search-index';
 import { deferred } from '@/utils/deferred';
 import type { EditorRecord } from './projection';
 import {
   useEditorSession,
+  type DocumentReloadOptions,
   type EditorSessionBinding,
   type EditorSessionHandle,
 } from './use-editor-session';
@@ -396,9 +397,108 @@ describe('useEditorSession reload', () => {
       outcome = await reloading;
     });
 
-    expect(outcome).toBe('failed');
+    expect(outcome).toBe('superseded');
     expect(result.current.loadedRecord).toBe(loaded);
     expect(result.current.bind.title).toBe('Typed while reloading');
+  });
+
+  it('keeps what the writer typed while the read was out, after that typing collided', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    postApi.edit.mockRejectedValueOnce(updateCollision());
+    const { result } = setup();
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    act(() => result.current.bind.onTitleChange('Typed while reloading'));
+    await act(async () => {
+      await result.current.saveExplicit();
+    });
+    expect(result.current.state.kind).toBe('conflict');
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('superseded');
+    expect(result.current.bind.title).toBe('Typed while reloading');
+    expect(result.current.contentKey).toBe(0);
+    expect(result.current.state.kind).toBe('conflict');
+  });
+
+  it('keeps work held behind a collision from a reload nobody confirmed', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
+    postApi.edit.mockRejectedValueOnce(updateCollision());
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Typed before the read'));
+    await act(async () => {
+      await result.current.saveExplicit();
+    });
+    expect(result.current.state.kind).toBe('conflict');
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload();
+    });
+
+    expect(outcome).toBe('failed');
+    expect(result.current.bind.title).toBe('Typed before the read');
+    expect(result.current.state.kind).toBe('conflict');
+  });
+
+  it('keeps an edit made after a confirmed discard began reading', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Confirmed away'));
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload({ discardUnsaved: true });
+    });
+    act(() => result.current.bind.onTitleChange('Typed after confirming'));
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('superseded');
+    expect(result.current.bind.title).toBe('Typed after confirming');
+  });
+
+  it('replaces nothing once the caller no longer wants the copy', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    const { result } = setup();
+    let wanted = true;
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload({ onlyIf: () => wanted });
+    });
+    wanted = false;
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('withdrawn');
+    expect(result.current.contentKey).toBe(0);
+    expect(result.current.loadedRecord?.updated_at).not.toBe(newer.updated_at);
+    // The writer decides when to read it in.
+    expect(result.current.newerVersionAvailable).toBe(true);
   });
 
   it('leaves the screen’s read alone when the writer left before the reload’s read came back', async () => {
@@ -558,7 +658,7 @@ describe('useEditorSession superseded editor surface', () => {
   async function reloadOnto(
     result: { current: EditorSessionHandle },
     next: EditorRecord,
-    options?: ReloadOptions,
+    options?: DocumentReloadOptions,
   ) {
     stable.fetchApi.mockResolvedValueOnce({ posts: [next] });
     let outcome = '';
@@ -606,7 +706,7 @@ describe('useEditorSession superseded editor surface', () => {
     {
       before,
       ...options
-    }: ReloadOptions & { before?: (seeded: EditorSessionBinding) => void } = {},
+    }: DocumentReloadOptions & { before?: (seeded: EditorSessionBinding) => void } = {},
   ) {
     const screen = keyedScreen(record());
     if (before) {

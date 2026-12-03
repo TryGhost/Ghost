@@ -6,6 +6,7 @@ import { InvitationTokenProvider, StaffAccountFactory } from './factories/staff-
 import { MemberFactory } from './factories/member-factory';
 import { OfferFactory } from './factories/offer-factory';
 import { PostFactory } from './factories/post-factory';
+import { SegmentFactory } from './factories/segment-factory';
 import { TagFactory } from './factories/tag-factory';
 import { TierFactory } from './factories/tier-factory';
 
@@ -27,6 +28,10 @@ export function createPostFactory(httpClient: HttpClient): PostFactory {
 export function createTagFactory(httpClient: HttpClient): TagFactory {
   const adapter = new GhostAdminApiAdapter(httpClient, 'tags');
   return new TagFactory(adapter);
+}
+
+export function createSegmentFactory(httpClient: HttpClient): SegmentFactory {
+  return new SegmentFactory(new GhostAdminApiAdapter(httpClient, 'segments'));
 }
 
 export function createMemberFactory(httpClient: HttpClient): MemberFactory {

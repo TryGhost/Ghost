@@ -137,16 +137,13 @@ describe('User API', function () {
     try {
       await agent
         .get(`users/?filter=password:'${encodeURIComponent(hashedPassword)}'`)
-        .expectStatus(200)
+        .expectStatus(400)
         .expect(({ body }) => {
-          assert.notEqual(body.users.length, 1, 'Should not be able to filter users by password');
-          if (body.users.length === 1) {
-            assert.notEqual(
-              body.users[0].id,
-              userId,
-              'Should not be able to filter users by password',
-            );
-          }
+          assert.equal(body.users, undefined);
+          assert.equal(
+            body.errors[0].context,
+            'Error parsing filter Filtering by password is not allowed.',
+          );
         });
     } finally {
       await db.knex('users').where('id', userId).del();
@@ -898,7 +895,7 @@ describe('User API: permission includes', function () {
     Administrator: 152,
     Editor: 58,
     Author: 35,
-    Contributor: 26,
+    Contributor: 24,
     'Super Editor': 78,
   };
 

@@ -550,6 +550,28 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
   });
 
+  it('keeps what the writer types while a confirmed reload reads, and says it did not reload', async () => {
+    const { saveApi } = fakeCollidingPost();
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+    await collide(saveApi);
+
+    const pendingRead = deferred<{ posts: ReturnType<typeof theirs>[] }>();
+    const reloadRead = fakeAdminEndpoint('GET', READ_ROUTE, () => pendingRead.promise);
+    await editorScreen.reloadAfterConflict().click();
+    await editorScreen.confirmConflictReload().click();
+    await expect.poll(() => reloadRead.requests.length).toBe(1);
+
+    // The confirm covered what was unsaved then, not what is typed after it.
+    await appendToBody(' typed while it read');
+    pendingRead.resolve({ posts: [theirs()] });
+
+    await expect.element(toastWithText('Couldn’t reload this post')).toBeVisible();
+    await expect
+      .element(editorScreen.body())
+      .toHaveTextContent('Hello from React and more typed while it read');
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
+  });
+
   it('follows the status the other writer left the post in', async () => {
     const { saveApi } = fakeCollidingPost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());

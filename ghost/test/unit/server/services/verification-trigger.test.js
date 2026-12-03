@@ -23,8 +23,8 @@ const createEventRepositoryStub = ({
   sourceLimit = sourceTotal,
   sourceDataLength = sourceTotal,
 } = {}) => {
-  return sinon.stub().callsFake(async (_unused, { source }) => {
-    if (source === 'member') {
+  return sinon.stub().callsFake(async (_unused, filter) => {
+    if (filter.node.source === 'member') {
       return createEventsPage({ total: memberTotal });
     }
 
@@ -37,11 +37,9 @@ const createEventRepositoryStub = ({
 };
 
 const assertRecentSourceQuery = (call, source) => {
-  assert('source' in call.lastArg);
-  assert.equal(call.lastArg.source, source);
-  assert('created_at' in call.lastArg);
-  assert('$gt' in call.lastArg.created_at);
-  assert.match(call.lastArg.created_at.$gt, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  const [sourceStatement, createdAtStatement] = call.lastArg.node.$and;
+  assert.equal(sourceStatement.source, source);
+  assert.match(createdAtStatement.created_at.$gt, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
 };
 
 /**
@@ -349,7 +347,7 @@ describe('Email verification flow', function () {
 
     sinon.assert.calledTwice(eventStub);
     assertRecentSourceQuery(eventStub.firstCall, 'api');
-    assert.equal(eventStub.secondCall.lastArg.source, 'member');
+    assert.equal(eventStub.secondCall.lastArg.node.source, 'member');
     sinon.assert.notCalled(webhookStub);
   });
 
@@ -389,7 +387,7 @@ describe('Email verification flow', function () {
 
     sinon.assert.calledTwice(eventStub);
     assertRecentSourceQuery(eventStub.firstCall, 'import');
-    assert.equal(eventStub.secondCall.lastArg.source, 'member');
+    assert.equal(eventStub.secondCall.lastArg.node.source, 'member');
   });
 
   it('Triggers webhook with the calculated import threshold payload when import threshold is exceeded', async function () {

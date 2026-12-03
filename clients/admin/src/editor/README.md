@@ -276,6 +276,9 @@ answers. An editor that opens with polling off has no lease either.
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
   more than ten seconds earlier is not a lost race and is kept in the tab.
+  When the loaded copy cannot be put back, the tab reads the latest one
+  instead, and that read is dropped if the tab is no longer locked when it
+  lands.
 - When the holder leaves, every tab watching reads the latest copy and may
   edit, and the first of them to type takes the lease.
 - After a takeover the tab waits before reading, so the previous holder can
@@ -311,7 +314,9 @@ answers. An editor that opens with polling off has no lease either.
 - While a tab that becomes free to edit catches up, it is locked and dimmed.
   Each read or question is given up after five seconds, which opens the tab
   on the copy it has: a tab that then takes the lease asks again, as any claim
-  does, and otherwise the collision check judges its next save. A tab already
+  does, and otherwise the collision check judges its next save. A read given
+  up on replaces nothing when it lands later; if it found a later version, a
+  tab with nothing unsaved offers it with the newer-version notice. A tab already
   known to be outdated stays so. An answer that arrives while a save from
   this tab is still out finds no later version, since that save may be the
   later version and its own answer says whether it collided.
