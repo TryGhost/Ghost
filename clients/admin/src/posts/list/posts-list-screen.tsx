@@ -61,6 +61,8 @@ import { isReturningFromScreen } from '@/layout/screen-transition';
 import { useRevealOnMount } from '@/shared/use-reveal-on-mount';
 import { usePostAnalyticsCounts } from './hooks/use-post-analytics-counts';
 import { usePostsList } from './hooks/use-posts-list';
+import { useNavigate as usePrototypeNavigate } from '@tryghost/admin-x-framework';
+import { handOffPodcastFilter, PODCAST_FILTER_FIELD } from '@/podcasts/store';
 
 /**
  * The posts and pages list screens. One implementation, two resources — see
@@ -79,6 +81,19 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
     usePostsFilterState();
   const { data: currentUser } = useCurrentUser();
   const { data: settingsData } = useBrowseSettings();
+
+  // THROWAWAY PROTOTYPE: the real list knows nothing of podcasts, so picking the
+  // Podcast filter moves to the prototype's Episodes view with that choice.
+  const prototypeNavigate = usePrototypeNavigate();
+  const changeFilters: typeof setFilters = (next) => {
+    const podcast = next.find((filter) => filter.field === PODCAST_FILTER_FIELD);
+    if (podcast) {
+      handOffPodcastFilter(podcast.values);
+      void prototypeNavigate('/posts-episodes');
+      return;
+    }
+    setFilters(next);
+  };
 
   // Report the current filters so the sidebar and editor can return here.
   const location = useLocation();
@@ -344,7 +359,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                           />
                         ) : undefined
                       }
-                      onFiltersChange={setFilters}
+                      onFiltersChange={changeFilters}
                     />
                   )}
                   <PostsSortMenu order={order} onOrderChange={setOrder} />
@@ -389,7 +404,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                       />
                     )
                   }
-                  onFiltersChange={setFilters}
+                  onFiltersChange={changeFilters}
                 />
               </FilterBar>
             )}

@@ -8,51 +8,72 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Switch,
 } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { Link } from '@tryghost/admin-x-framework';
-import { setPodcastState, usePodcastState } from './store';
+import { editShow, setPodcastState, usePodcastState } from './store';
 
 const PREVIEW_OPTIONS = [0, 2, 5, 10, 15, 20];
 
 export function EpisodeSection({ visibility }: { visibility: string | null | undefined }) {
+  const switchId = useId();
   const showId = useId();
   const numberId = useId();
   const previewId = useId();
-  const { show, episodeShowId, episodeNumber, previewMinutes } = usePodcastState();
+  const { show, activeShows, episodeShowId, episodeNumber, previewMinutes } = usePodcastState();
   const gated = !!visibility && visibility !== 'public';
 
   return (
     <Stack className="px-5 py-4" gap="md">
       <Inline align="center" justify="between">
-        <Text size="sm" tone="secondary" weight="semibold">
-          Episode
-        </Text>
-        {episodeShowId ? (
-          <Link className="text-sm text-text-secondary underline" to="/podcasts">
-            Show settings
-          </Link>
-        ) : null}
-      </Inline>
-      <Stack gap="sm">
-        <Label htmlFor={showId}>Podcast</Label>
-        <Select
-          value={episodeShowId ?? 'none'}
-          onValueChange={(value) =>
-            setPodcastState({ episodeShowId: value === 'none' ? null : value })
+        <Stack gap="none">
+          <Label htmlFor={switchId}>Podcast episode</Label>
+          <Text size="sm" tone="secondary">
+            Add audio or video and send it to a podcast feed
+          </Text>
+        </Stack>
+        <Switch
+          checked={episodeShowId !== null}
+          id={switchId}
+          onCheckedChange={(checked) =>
+            setPodcastState(
+              checked
+                ? { episodeShowId: show.id, episodeNumber: show.episodeCount + 1, media: 'none' }
+                : { episodeShowId: null },
+            )
           }
-        >
-          <SelectTrigger id={showId}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">Not an episode</SelectItem>
-            <SelectItem value={show.id}>{show.name}</SelectItem>
-          </SelectContent>
-        </Select>
-      </Stack>
+        />
+      </Inline>
       {episodeShowId ? (
         <>
+          <Stack gap="sm">
+            <Inline align="center" justify="between">
+              <Label htmlFor={showId}>Podcast</Label>
+              <Link
+                className="text-sm text-text-secondary underline"
+                to="/settings/podcasts"
+                onClick={() => editShow(show.id)}
+              >
+                Show settings
+              </Link>
+            </Inline>
+            <Select
+              value={episodeShowId}
+              onValueChange={(value) => setPodcastState({ episodeShowId: value })}
+            >
+              <SelectTrigger id={showId}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {activeShows.map((entry) => (
+                  <SelectItem key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Stack>
           <Stack gap="sm">
             <Label htmlFor={numberId}>Episode number</Label>
             <Input

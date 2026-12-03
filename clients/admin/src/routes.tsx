@@ -98,9 +98,14 @@ const appRoutes: RouteObject[] = [
     ],
   },
   {
-    // THROWAWAY PROTOTYPE: native podcasts show settings.
+    // THROWAWAY PROTOTYPE: native podcasts, as their own page.
     path: '/podcasts',
-    lazy: lazyComponent(() => import('./podcasts/show-settings')),
+    children: [{ index: true, lazy: lazyComponent(() => import('./podcasts/episodes-list')) }],
+  },
+  {
+    // THROWAWAY PROTOTYPE: episodes as a view of the Posts list.
+    path: '/posts-episodes',
+    lazy: lazyComponent(() => import('./podcasts/posts-episodes')),
   },
   {
     path: '/automations',

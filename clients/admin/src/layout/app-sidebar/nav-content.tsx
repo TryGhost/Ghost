@@ -18,13 +18,14 @@ import {
 import { NavGroup } from './nav-group';
 import { NavMenuItem } from './nav-menu-item';
 import { useNavigationExpanded } from './hooks/use-navigation-preferences';
-import { NavSavedViews } from './nav-saved-views';
+import { type NavSavedView, NavSavedViews } from './nav-saved-views';
 import { NavMemberViews } from './nav-member-views';
 import { useMemberSidebarViews } from './member-sidebar-views';
 import { usePostNavigation } from './use-post-navigation';
 import { useIsActiveLink } from './use-is-active-link';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { AdminLink } from '@/shared/admin-link';
+import { useConcept } from '@/podcasts/store';
 
 function PostsNavItemContent({ isActive, to }: { isActive: boolean; to: string }) {
   const admin7Design = useFeatureFlag('admin7Design');
@@ -102,18 +103,35 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
   const pageNavigation = usePostNavigation('pages');
   const memberViews = useMemberSidebarViews();
   const hasMemberViews = memberViews.length > 0;
+  const podcastConcept = useConcept();
   const automationsEnabled = useFeatureFlag('automations');
   const appsEnabled = useFeatureFlag('apps');
   const admin7Design = useFeatureFlag('admin7Design');
   const isMembersRouteActive = useIsActiveLink({ path: 'members', activeOnSubpath: true });
   const isMemberActivityActive = useIsActiveLink({ path: 'members-activity' });
+  const isEpisodesViewActive = useIsActiveLink({ path: 'posts-episodes' });
 
   const showTags = currentUser && canManageTags(currentUser);
   const showMembers = currentUser && canManageMembers(currentUser);
   const showAutomations = currentUser && canManageAutomations(currentUser);
   const commentsEnabled = getSettingValue<string>(settingsData?.settings, 'comments_enabled');
   const showComments = !!showMembers && commentsEnabled !== 'off';
-  const postViews = [...postNavigation.defaultViews, ...postNavigation.customViews];
+  const episodesView: NavSavedView[] =
+    podcastConcept === 'core-posts'
+      ? [
+          {
+            key: 'prototype-episodes',
+            name: 'Episodes',
+            to: 'posts-episodes',
+            isActive: isEpisodesViewActive,
+          },
+        ]
+      : [];
+  const postViews = [
+    ...postNavigation.defaultViews,
+    ...episodesView,
+    ...postNavigation.customViews,
+  ];
   const hasActivePostChild = postViews.some((view) => view.isActive);
   const postsExpanded = admin7Design
     ? postNavigation.isMainActive || hasActivePostChild
@@ -161,19 +179,19 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
         </NavMenuItem>
       )}
 
-      {/* THROWAWAY PROTOTYPE: native podcasts */}
-      <NavMenuItem>
-        <NavMenuItem.Link to="podcasts" activeOnSubpath>
-          <LucideIcon.Podcast />
-          <NavMenuItem.Label>Podcasts (core)</NavMenuItem.Label>
-        </NavMenuItem.Link>
-      </NavMenuItem>
-      <NavMenuItem>
-        <NavMenuItem.Link to="podcasts-app" activeOnSubpath>
-          <LucideIcon.AppWindow />
-          <NavMenuItem.Label>Podcasts (app)</NavMenuItem.Label>
-        </NavMenuItem.Link>
-      </NavMenuItem>
+      {/* THROWAWAY PROTOTYPE: Podcasts has its own entry in two concepts. In
+          "Core: in Posts" it is an Episodes view under Posts instead. */}
+      {podcastConcept !== 'core-posts' && (
+        <NavMenuItem>
+          <NavMenuItem.Link
+            to={podcastConcept === 'app' ? 'podcasts-app' : 'podcasts'}
+            activeOnSubpath
+          >
+            <LucideIcon.Podcast />
+            <NavMenuItem.Label>Podcasts</NavMenuItem.Label>
+          </NavMenuItem.Link>
+        </NavMenuItem>
+      )}
     </>
   );
 

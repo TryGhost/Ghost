@@ -1,4 +1,4 @@
-// THROWAWAY PROTOTYPE: native podcasts in the member account. Hard-coded show, no requests.
+// THROWAWAY PROTOTYPE: native podcasts in the member account. Hard-coded shows, no requests.
 /* eslint-disable i18next/no-literal-string -- prototype copy is not translated */
 import { useContext, useState } from 'react';
 import AppContext from '../../../../app-context';
@@ -26,7 +26,16 @@ export const NativePodcastsActionStyles = `
         justify-content: center;
     }
 
-    .gh-portal-podcast-art svg {
+    .gh-portal-podcast-art-cover {
+        overflow: hidden;
+    }
+
+    .gh-portal-podcast-art-cover svg {
+        width: 100%;
+        height: 100%;
+    }
+
+    .gh-portal-podcast-art:not(.gh-portal-podcast-art-cover) svg {
         width: 26px;
         height: 26px;
     }
@@ -67,36 +76,43 @@ export const NativePodcastsActionStyles = `
     }
 `;
 
-const SHOW = {
-  name: 'The Dispatch',
-  description: 'A weekly conversation about independent publishing',
-  feed: 'https://thedispatch.example/podcast/private/',
-};
+// One card per podcast. A members-only show appears once the member's plan includes it.
+const SHOWS = [
+  {
+    id: 'the-dispatch',
+    name: 'The Dispatch',
+    description: 'A weekly conversation about independent publishing',
+    feed: 'https://thedispatch.example/podcast/the-dispatch/private/',
+    paidOnly: false,
+    art: (
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" fill="#15171a" />
+        <circle cx="50" cy="50" r="34" fill="none" stroke="#ff5b3a" strokeWidth="5" />
+        <circle cx="50" cy="50" r="22" fill="none" stroke="#ff5b3a" strokeWidth="5" />
+        <circle cx="50" cy="50" r="9" fill="#ff5b3a" />
+      </svg>
+    ),
+  },
+  {
+    id: 'dispatch-extra',
+    name: 'Dispatch Extra',
+    description: 'Bonus episodes, mailbags and uncut interviews',
+    feed: 'https://thedispatch.example/podcast/dispatch-extra/private/',
+    paidOnly: true,
+    art: (
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" fill="#ffd84d" />
+        <path d="M50 18v64M18 50h64" stroke="#15171a" strokeWidth="14" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+];
 
-const MicIcon = () => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="9" y="2" width="6" height="12" rx="3" />
-    <path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" />
-  </svg>
-);
-
-const NativePodcastsAction = () => {
-  const { member, doAction } = useContext(AppContext);
+const ShowCard = ({ show, member, paid }) => {
+  const { doAction } = useContext(AppContext);
   const [copied, setCopied] = useState(false);
   const [opened, setOpened] = useState(null);
-  if (!member) {
-    return null;
-  }
-  const paid = !!member.paid;
-  const feedUrl = `${SHOW.feed}${(member.uuid || 'member').slice(0, 8)}/rss`;
+  const feedUrl = `${show.feed}${(member.uuid || 'member').slice(0, 8)}/rss`;
 
   const open = (app) => (event) => {
     event.preventDefault();
@@ -114,15 +130,13 @@ const NativePodcastsAction = () => {
   return (
     <section className="gh-portal-action-podcast" data-testid="native-podcasts">
       <div className="gh-portal-podcast-show">
-        <div className="gh-portal-podcast-art">
-          <MicIcon />
-        </div>
+        <div className="gh-portal-podcast-art gh-portal-podcast-art-cover">{show.art}</div>
         <div className="gh-portal-list-detail">
           <h3>
-            {SHOW.name}
+            {show.name}
             <span className="gh-portal-podcast-badge">{paid ? 'Member feed' : 'Free feed'}</span>
           </h3>
-          <p>{SHOW.description}</p>
+          <p>{show.description}</p>
         </div>
       </div>
       <div className="gh-portal-podcast-apps">
@@ -149,11 +163,35 @@ const NativePodcastsAction = () => {
               doAction('switchPage', { page: 'accountPlan', lastPage: 'accountHome' });
             }}
           >
-            Upgrade to get every episode in full
+            Upgrade to get every episode in full, plus Dispatch Extra
           </a>
         </p>
       )}
     </section>
+  );
+};
+
+const NativePodcastsAction = () => {
+  const { member } = useContext(AppContext);
+  // The block belongs to the core concepts, chosen in the admin's prototype menu.
+  // Portal runs in a frame on the same origin, so it can read that choice.
+  let concept = 'core';
+  try {
+    concept = window.parent.localStorage.getItem('ghost-proto:podcast-concept') || 'core';
+  } catch {
+    // storage unavailable: show the core concept
+  }
+  if (!member || concept === 'app') {
+    return null;
+  }
+  const paid = !!member.paid;
+
+  return (
+    <>
+      {SHOWS.filter((show) => paid || !show.paidOnly).map((show) => (
+        <ShowCard key={show.id} show={show} member={member} paid={paid} />
+      ))}
+    </>
   );
 };
 
