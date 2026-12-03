@@ -142,7 +142,7 @@ function MembersScreenHeader({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ListPage.Header className="py-4 in-data-[admin7-mobile=true]:max-sm:pt-5! sidebar:py-5">
+    <ListPage.Header className="py-4 max-sm:pt-5! sidebar:py-5">
       <div ref={setHeaderContentRef} className="flex flex-col gap-4 sidebar:gap-6">
         {children}
       </div>

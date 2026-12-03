@@ -1,6 +1,6 @@
 import ShadeApp from '../../../../src/shade-app';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import {
   Tabs,
@@ -10,6 +10,17 @@ import {
   TabsTriggerCount,
 } from '../../../../src/components/ui/tabs';
 import { render } from '../../utils/test-utils';
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Tabs Component', () => {
   it('preserves void elements while reserving underline label width', () => {
@@ -125,7 +136,7 @@ describe('Tabs Component', () => {
   });
 });
 
-it('updates overflow fades on scroll and resize, and removes them when the flag is off', () => {
+it('updates overflow fades on scroll and resize independently of the mobile flag', () => {
   let resize = () => {};
   const disconnect = vi.fn();
   vi.stubGlobal(
@@ -178,8 +189,10 @@ it('updates overflow fades on scroll and resize, and removes them when the flag 
     act(() => resize());
     rerender(content(false));
     const disabledList = screen.getByRole('tablist');
-    expect(disabledList.style.getPropertyValue('--tabs-overflow-mask')).toBe('');
-    expect(disabledList.className).not.toContain('mask-image');
+    expect(disabledList.style.getPropertyValue('--tabs-overflow-mask')).toContain(
+      'calc(100% - 24px), transparent',
+    );
+    expect(disabledList.className).toContain('max-lg:[mask-image:var(--tabs-overflow-mask)]');
     unmount();
     expect(disconnect).toHaveBeenCalled();
   } finally {

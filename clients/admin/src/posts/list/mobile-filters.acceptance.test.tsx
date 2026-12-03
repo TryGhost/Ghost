@@ -19,7 +19,7 @@ it.each([390, 820])('keeps Posts actions and filter rows usable at %i', async (w
   fakePostsListScreen();
   fakePosts([]);
   await renderAdminApp('/posts?type=draft&visibility=members', {
-    labs: { admin7Mobile: true, admin7Design: false },
+    labs: { admin7Mobile: false, admin7Design: false },
   });
   await expect
     .element(page.getByRole('button', { name: 'Edit active filters', exact: true }))
@@ -37,7 +37,7 @@ it('opens and closes the Comments filter sheet with F', async () => {
   await page.viewport(390, 844);
   fakeComments([]);
   fakeAdminStats.comments();
-  await renderAdminApp('/comments', { labs: { admin7Mobile: true, admin7Design: false } });
+  await renderAdminApp('/comments', { labs: { admin7Mobile: false, admin7Design: false } });
   await expect.element(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   await userEvent.keyboard('f');
   const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });

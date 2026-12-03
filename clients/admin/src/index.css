@@ -720,7 +720,7 @@ html[data-screen-transition='return']::view-transition-new(admin-mobile-nav):onl
 
 /* Mobile hardening shares the page gutter without changing excluded surfaces. */
 @media (width < 1024px) {
-  [data-admin7-mobile='true'] .mobile-page-spacing {
+  .mobile-page-spacing {
     --page-gutter: 16px;
   }
 }
