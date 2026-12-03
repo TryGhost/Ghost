@@ -23,7 +23,9 @@ export function NavSavedViewList({
 }: NavSavedViewListProps) {
   const [showAll, setShowAll] = useShowAllViews(section);
   const restId = useId();
-  const Rows = onMove ? SortableSavedViewRows : NavSavedViews;
+  // With nothing to put in order, dragging would only add its live region to every screen.
+  const canMove = onMove !== undefined && views.length > 1;
+  const Rows = canMove ? SortableSavedViewRows : NavSavedViews;
 
   const folds = views.length - shownWhenFolded >= 2;
 
@@ -61,7 +63,7 @@ export function NavSavedViewList({
 
   return (
     <>
-      {onMove ? (
+      {canMove ? (
         <SortableSavedViews sortable={showAll ? views : first} onMove={move}>
           {rows}
         </SortableSavedViews>
