@@ -302,11 +302,15 @@ export function usePresence(
                 const held = holdingRef.current;
                 holdingRef.current = response.lease?.mine ?? false;
                 // Polls that stopped longer than the window let the lease go, as a sleeping laptop's do.
-                if (held && holdingRef.current && Date.now() - answeredAskAt > LEASE_WINDOW_MS) {
-                  regained += 1;
-                  forgetTakeover();
+                // An answer that took that long itself, sent before a sleep, says nothing of when.
+                const answeredAt = Date.now();
+                if (answeredAt - askedAt <= LEASE_WINDOW_MS) {
+                  if (held && holdingRef.current && answeredAt - answeredAskAt > LEASE_WINDOW_MS) {
+                    regained += 1;
+                    forgetTakeover();
+                  }
+                  answeredAskAt = askedAt;
                 }
-                answeredAskAt = askedAt;
                 if (leaseKey && mode === 'take' && holdingRef.current) {
                   channel?.post({ type: 'taken', lease: leaseKey, from: self });
                 }

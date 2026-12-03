@@ -90,7 +90,9 @@ when there is no lease to obey.
   holds the lease, the server has given it back, and the lease carries a
   `regained` count that rises each time. The gap runs from when the last
   answered poll was sent to when this answer arrives, by the wall clock, which
-  goes on through sleep. Any takeover wait is dropped with it.
+  goes on through sleep. An answer that itself took longer than the window, a
+  poll sent just before the sleep, is not counted either way. The lease is then held, not taken over: any takeover
+  wait is dropped with it.
 - The server tells a tab it lost the lease only at that tab's next poll. Tabs
   of one browser on the same site also tell each other, over a
   `BroadcastChannel`. A tab that has taken the lease over says `taken`; every

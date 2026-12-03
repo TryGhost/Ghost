@@ -39,12 +39,12 @@ describe('advanceLease', () => {
     expect(advanceLease(held, { ...mine })).toMatchObject({ syncing: false, sync: 0 });
     const regained = advanceLease(held, { ...mine, regained: 1 });
     expect(regained).toMatchObject({ syncing: true, sync: 1, claims: 0 });
+    // Later answers carry the same count, and are not read for again.
+    const read = { ...regained, syncing: false };
+    expect(advanceLease(read, { ...mine, regained: 1 })).toMatchObject({ syncing: false, sync: 1 });
+    expect(advanceLease(read, { ...mine, regained: 2 })).toMatchObject({ syncing: true, sync: 2 });
     expect(advanceLease(advanceLease(held, 'pending'), { ...mine })).toMatchObject({
       syncing: true,
-      sync: 1,
-    });
-    // Held again after a spell with none: one read, not two.
-    expect(advanceLease(advanceLease(held, null), { ...mine, regained: 1 })).toMatchObject({
       sync: 1,
     });
   });

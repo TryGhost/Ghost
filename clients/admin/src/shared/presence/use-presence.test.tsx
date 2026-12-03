@@ -475,16 +475,62 @@ describe('usePresence lease', () => {
       hook.unmount();
     });
 
-    it('says nothing after a gap shorter than the lease window, or at the usual pace', async () => {
+    it('says nothing after a gap no longer than the lease window, or at the usual pace', async () => {
       const hook = withLease(true);
       await act(() => vi.advanceTimersByTimeAsync(0));
-      sleep(LEASE_WINDOW_MS - 1_000);
+      sleep(LEASE_WINDOW_MS);
       await wake();
       expect(hook.result.current.lease).toEqual(mine);
 
       act(() => setHidden(true));
       await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
       expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
+    });
+
+    it('counts the gap from when the last answered poll was sent, not when it was answered', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      // The next poll, sent ten seconds on, is answered twenty seconds after that.
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 20_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+      expect(hook.result.current.lease).toEqual(mine);
+
+      // Past the window since that poll was sent, not since it was answered.
+      sleep(LEASE_WINDOW_MS - 10_000);
+      await wake();
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('says so once when a poll sent before the sleep is answered after it', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 1_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+
+      // The lid closes with that poll out; its answer is handled on waking.
+      sleep(LEASE_WINDOW_MS + 60_000);
+      await wake();
+      // The poll out answers, then the one asked for on waking follows it.
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(3);
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
       hook.unmount();
     });
 
