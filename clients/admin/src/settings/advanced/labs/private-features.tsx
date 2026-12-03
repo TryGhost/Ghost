@@ -136,6 +136,12 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Newsletter design options',
+    description:
+      'Content width, line spacing, divider styles, card layout and more for newsletters.',
+    flag: 'newsletterDesignOptions',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {
