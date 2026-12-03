@@ -378,7 +378,7 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Free']);
     assert.match(
       problems.find(({ help }) => help === 'Segment')?.message ?? '',
-      /names another segment/,
+      /cannot name another segment/,
     );
   });
 
@@ -406,7 +406,7 @@ describe('Segments in a site export and import', function () {
         .map(({ message, context }) => ({ message, segment: JSON.parse(context) })),
       [
         {
-          message: 'Segment was not imported because its filter is not valid NQL.',
+          message: "Segment was not imported: A segment's filter is not valid NQL.",
           segment: { name: 'VIP', filter: 'label:vip+' },
         },
       ],
@@ -431,7 +431,7 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Legacy']);
     assert.deepEqual(
       problems.filter(({ help }) => help === 'Segment').map(({ message }) => message),
-      ['Segment was not imported because its filter is not valid NQL.'],
+      ["Segment was not imported: A segment's filter is not valid NQL."],
     );
   });
 

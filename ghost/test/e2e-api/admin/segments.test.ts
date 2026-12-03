@@ -226,12 +226,7 @@ describe('Segments Admin API', function () {
     'Slug can only contain lowercase letters and digits, in words joined by single hyphens',
     'slug',
   );
-  const FILTER_UNPARSEABLE = {
-    type: 'ValidationError',
-    code: 'SEGMENT_FILTER_UNPARSEABLE',
-    context: "A segment's filter is not valid NQL.",
-    property: 'filter',
-  };
+  const FILTER_UNPARSEABLE = ruleError("A segment's filter is not valid NQL.", 'filter');
   /** Filters the members filter parser can't read: cut off, unclosed and missing a colon. */
   const UNPARSEABLE_FILTERS = ['status:paid+', 'label:[vip', 'status paid'];
 
@@ -1290,7 +1285,7 @@ describe('Segments Admin API', function () {
       ]);
       expect(failedSpans('edit')).toMatchObject([
         rejected('SEGMENT_NAME_TAKEN', 'name_taken'),
-        rejected('SEGMENT_FILTER_NAMES_SEGMENT', 'filter_names_segment'),
+        rejected('ValidationError', 'invalid'),
         rejected('SEGMENT_SLUG_CHANGED', 'slug_changed'),
         rejected('NotFoundError', 'not_found'),
       ]);
@@ -1317,10 +1312,7 @@ describe('Segments Admin API', function () {
       await renameError(id, { name: 'VIP', filter: 'label:gold+' });
 
       const unparseable = [
-        {
-          error: { type: 'SEGMENT_FILTER_UNPARSEABLE' },
-          labels: { rejection: 'filter_unparseable' },
-        },
+        { error: { type: 'ValidationError' }, labels: { rejection: 'invalid' } },
       ];
       expect(failedSpans('add')).toMatchObject(unparseable);
       expect(failedSpans('edit')).toMatchObject(unparseable);

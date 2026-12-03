@@ -271,7 +271,7 @@ function renderOfferFilterValues(
   }
 
   if (values.length === 1) {
-    return offerLabels.get(values[0]) ?? 'Select...';
+    return offerLabels.get(values[0]) ?? values[0];
   }
 
   if (values.length > 1) {
@@ -373,11 +373,13 @@ export function useMemberFilterFields({
     const offerLabels = createOfferLabelMap(offers);
     const today = getTodayInTimezone(siteTimezone);
 
+    const switchedOff = (config: FilterFieldConfig, enabled: boolean): FilterFieldConfig =>
+      enabled ? config : { ...config, readOnly: true };
+
     const oneNewsletterOrFewer = activeNewsletters.length <= 1;
     const basicShown: Partial<Record<(typeof BASIC_ORDER)[number], boolean>> = {
       label: Boolean(labelValueSource),
       subscribed: oneNewsletterOrFewer,
-      signup: membersTrackSources,
     };
 
     const basicFields = BASIC_ORDER.filter((key) => basicShown[key] ?? true).flatMap(
@@ -405,7 +407,12 @@ export function useMemberFilterFields({
           case 'created_at':
             return [createDateFieldConfig(key, today)];
           case 'signup':
-            return [createFieldConfig(key, createSearchableFieldOverrides([], postValueSource))];
+            return [
+              switchedOff(
+                createFieldConfig(key, createSearchableFieldOverrides([], postValueSource)),
+                membersTrackSources,
+              ),
+            ];
           default:
             return [createFieldConfig(key)];
         }
@@ -496,7 +503,7 @@ export function useMemberFilterFields({
       groups.push({ group: 'Newsletters', fields: newsletterFields });
     }
 
-    if (paidMembersEnabled) {
+    {
       const subscriptionShown: Partial<Record<(typeof SUBSCRIPTION_ORDER)[number], boolean>> = {
         tier_id: hasMultipleTiers,
         [MULTIPLE_ACTIVE_STRIPE_CUSTOMERS_FIELD]: multipleActiveSubscriptionsCount > 0,
@@ -504,9 +511,7 @@ export function useMemberFilterFields({
         offer_redemptions: offers.length > 0,
       };
 
-      const subscriptionFields = SUBSCRIPTION_ORDER.filter(
-        (key) => subscriptionShown[key] ?? true,
-      ).map((key) => {
+      const subscriptionField = (key: (typeof SUBSCRIPTION_ORDER)[number]): FilterFieldConfig => {
         switch (key) {
           case 'tier_id':
             return createFieldConfig(key, createSearchableFieldOverrides([], tierValueSource));
@@ -531,12 +536,16 @@ export function useMemberFilterFields({
           default:
             return createFieldConfig(key);
         }
-      });
+      };
+
+      const subscriptionFields = SUBSCRIPTION_ORDER.map((key) =>
+        switchedOff(subscriptionField(key), paidMembersEnabled && (subscriptionShown[key] ?? true)),
+      );
 
       groups.push({ group: 'Subscription', fields: subscriptionFields });
     }
 
-    if (emailFiltersEnabled) {
+    {
       const emailShown: Partial<Record<(typeof EMAIL_ORDER)[number], boolean>> = {
         email_open_rate: emailTrackOpens,
         'opened_emails.post_id': emailTrackOpens,
@@ -544,10 +553,13 @@ export function useMemberFilterFields({
       };
       const emailCounts = new Set<string>(['email_count', 'email_opened_count', 'email_open_rate']);
 
-      const emailFields = EMAIL_ORDER.filter((key) => emailShown[key] ?? true).map((key) =>
-        emailCounts.has(key)
-          ? createFieldConfig(key)
-          : createFieldConfig(key, createSearchableFieldOverrides([], emailValueSource)),
+      const emailFields = EMAIL_ORDER.map((key) =>
+        switchedOff(
+          emailCounts.has(key)
+            ? createFieldConfig(key)
+            : createFieldConfig(key, createSearchableFieldOverrides([], emailValueSource)),
+          emailFiltersEnabled && (emailShown[key] ?? true),
+        ),
       );
 
       groups.push({ group: 'Email', fields: emailFields });
