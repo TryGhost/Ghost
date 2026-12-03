@@ -18,8 +18,7 @@ import TrashIcon from '../../assets/icons/kg-trash.svg?react';
 import WandIcon from '../../assets/icons/kg-wand.svg?react';
 import {Tooltip} from './Tooltip';
 import type React from 'react';
-
-type ToolbarIconComponent = React.ComponentType<React.SVGProps<SVGSVGElement>>;
+import type {SvgIcon} from '../../types/SvgIcon';
 
 export const TOOLBAR_ICONS = {
     bold: BoldIcon,
@@ -40,7 +39,7 @@ export const TOOLBAR_ICONS = {
     visibility: EyeIcon,
     snippet: SnippetIcon,
     remove: TrashIcon
-} satisfies Record<string, ToolbarIconComponent>;
+} satisfies Record<string, SvgIcon>;
 
 export type ToolbarIcon = keyof typeof TOOLBAR_ICONS;
 
