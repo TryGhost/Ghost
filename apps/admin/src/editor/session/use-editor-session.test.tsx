@@ -507,3 +507,36 @@ describe('useEditorSession sign-in asked for outside a save', () => {
     await expect(request).resolves.toBe(false);
   });
 });
+
+describe('useEditorSession comments_enabled support', () => {
+  it('reports unsupported while retaining the true default when the loaded record omits comments_enabled', () => {
+    const loaded = record();
+    Reflect.deleteProperty(loaded, 'comments_enabled');
+
+    const { result } = setup(loaded);
+
+    expect(result.current.supportsCommentsEnabled).toBe(false);
+    expect(result.current.settings.comments_enabled).toBe(true);
+  });
+
+  it('reports supported and preserves the value when the loaded record includes comments_enabled', () => {
+    const { result } = setup(record({ comments_enabled: false }));
+
+    expect(result.current.supportsCommentsEnabled).toBe(true);
+    expect(result.current.settings.comments_enabled).toBe(false);
+  });
+
+  it('updates support when a refetched record supplies or omits comments_enabled', () => {
+    const loaded = record({ comments_enabled: true });
+    const { result, rerender } = setup(loaded);
+    expect(result.current.supportsCommentsEnabled).toBe(true);
+
+    const withoutField = record({ updated_at: loaded.updated_at });
+    Reflect.deleteProperty(withoutField, 'comments_enabled');
+    postApi.read = { posts: [withoutField] };
+    rerender();
+
+    expect(result.current.supportsCommentsEnabled).toBe(false);
+    expect(result.current.settings.comments_enabled).toBe(true);
+  });
+});
