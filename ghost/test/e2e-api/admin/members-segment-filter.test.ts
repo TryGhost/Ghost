@@ -327,6 +327,24 @@ describe('Members filtered by segment', function () {
       ]);
     });
 
+    it('lists the members of a segment named inside a nested group', async function () {
+      assert.deepEqual(await membersList(`status:paid+(segment:${segments.vip},label:lapsed)`), [
+        'grace',
+        'katherine',
+      ]);
+    });
+
+    it('rejects every missing segment in the order the filter names them, at any depth', async function () {
+      const error = await listError(
+        'segment:no-first+(status:paid,-(segment:no-second+segment:no-first))',
+        422,
+      );
+      assert.equal(
+        error.context,
+        'Segment not found. No segment has the slug no-first, no-second.',
+      );
+    });
+
     it('keeps members with no value in a field the left-out segment filters on', async function () {
       // Only Ada has been seen, so leaving out the members seen this year keeps the others
       const seen = await addSegment('Seen this year', "last_seen_at:>'2025-01-01T00:00:00.000Z'");
