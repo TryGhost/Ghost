@@ -2,6 +2,7 @@ import { APP_PERMISSION_KEYS, APP_ROUTES, UNSCOPED_APP_ROUTES } from '@tryghost/
 import type { Knex } from 'knex';
 import schema from '../../core/server/data/schema/schema';
 import * as admin from '../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import * as content from '../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { adminApiRoutes } from './admin-api-routes';
 import { generateTestAppKeys } from './app-identity';
 import { insertTestInstallation, issueTestAppToken } from './app-installations';
@@ -19,27 +20,10 @@ interface Reads {
   rows: readonly string[];
 }
 
-// A staff user as anyone may see them, the Content API's author
-const PUBLIC_AUTHOR = [
-  'name',
-  'slug',
-  'profile_image',
-  'cover_image',
-  'bio',
-  'website',
-  'location',
-  'facebook',
-  'twitter',
-  'threads',
-  'bluesky',
-  'mastodon',
-  'tiktok',
-  'youtube',
-  'instagram',
-  'linkedin',
-  'meta_title',
-  'meta_description',
-] as const;
+// A staff user as anyone may see them: the Content API's author, as its response record says
+const PUBLIC_AUTHOR = Object.keys(content.authors.record.shape).filter((key) =>
+  Object.hasOwn(schema.users, key),
+);
 
 const allBut = (table: TableName, ...hidden: string[]) =>
   columnsOf(table).filter((column) => !hidden.includes(column));
@@ -58,7 +42,8 @@ const POSTS: Reads = {
     posts_tags: '*',
     posts_products: '*',
     users: NAMED,
-    tags: NAMED,
+    // Internal tags are ordinary tags, so whether a tag is internal is no secret
+    tags: [...NAMED, 'visibility'],
     products: NAMED,
     newsletters: NAMED,
     emails: ['status'],
@@ -95,6 +80,11 @@ const STAFF: Reads = {
 export const APP_READS: Partial<Record<string, Reads>> = {
   'post:browse': POSTS,
   'post:read': POSTS,
+  // Writing a record lets the writer read back what it wrote
+  'post:add': POSTS,
+  'post:edit': POSTS,
+  'tag:add': TAGS,
+  'tag:edit': TAGS,
   'tag:browse': TAGS,
   'tag:read': TAGS,
   'product:browse': TIERS,

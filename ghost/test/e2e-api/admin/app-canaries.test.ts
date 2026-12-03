@@ -177,8 +177,6 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
     }
   });
 
-  // Fails today: an app holding only `tag:edit` receives the whole tag it edited, though no scope
-  // it holds lets it read a tag. Whether an edit scope opens the record it edits is undecided.
   it('finds no marker from a hidden column in any response', async function () {
     const leaks = new Map<string, Set<string>>();
     const seen = new Set<string>();
