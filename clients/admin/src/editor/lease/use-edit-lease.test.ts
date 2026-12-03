@@ -300,15 +300,37 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: false });
   });
 
-  it('reads the latest copy as usual when someone holds the post after a lapse and leaves', async () => {
-    const { hook, ports } = setup(mine);
+  it.each(['free', null] as const)(
+    'reads the latest copy as usual when someone holds the post after a lapse, then it is %s',
+    async (after) => {
+      const { hook, ports } = setup(mine);
+      hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: theirs, active: [] });
+      hook.rerender({ lease: after, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: false });
+    },
+  );
+
+  it('reads again when the lease stops being kept while it checks a lapsed hold', async () => {
+    const { hook, ports } = setup(mine, true);
+    let answer: (newer: boolean) => void = () => {};
+    ports.hasNewerVersion.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
     hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    hook.rerender({ lease: theirs, active: [] });
-    hook.rerender({ lease: 'free', active: [] });
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: null, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(ports.reload).toHaveBeenCalledTimes(1);
-    expect(hook.result.current).toEqual({ locked: false });
+    answer(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
   });
 
   it('reads the latest copy as usual when its lease comes back from someone else with an old count', async () => {

@@ -580,7 +580,15 @@ describe('usePresence lease', () => {
 
     it('waits for a new answer instead when the idle stop comes first', async () => {
       const hook = withLease(true);
-      await act(() => vi.advanceTimersByTimeAsync(STOP_AFTER_MS - 1_000));
+      await act(() => vi.advanceTimersByTimeAsync(STOP_AFTER_MS - 31_000));
+      // The last poll answers late, so the next falls due after the idle stop.
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 5_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
       const polls = mocks.poll.mock.calls.length;
       // Asleep with the idle stop due in a second, before the next poll.
       sleep(31 * 60_000);

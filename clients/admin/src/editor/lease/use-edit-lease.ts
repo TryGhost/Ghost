@@ -126,6 +126,8 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
     ...track,
     lease,
     answered: true,
+    // Someone may have held it meanwhile, so a read cut short by a spell with no lease starts again.
+    stale: track.stale || regained,
     lost: false,
     raced: false,
     sync: behind ? track.sync + 1 : track.sync,
