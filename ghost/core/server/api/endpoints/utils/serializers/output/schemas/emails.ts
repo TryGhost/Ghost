@@ -1,12 +1,22 @@
 import { emails } from './api-contracts/admin';
-import { enforcedForScoped, holds, type Reader } from './reader';
+import { enforcedForScoped, type Reader } from './reader';
+import { withScopes, type Groups } from './scope-groups';
 
 /**
- * An email as the reader may receive it. Only the Admin API returns emails. Who an email went to
- * and what it said need `email:read`, so any other reader receives how sending went.
+ * An email in groups. Its status says whether a post went out as an email, so it comes with the
+ * post. Only the Admin API returns emails.
  */
-export function emailSchema(reader: Reader) {
-  const record = holds(reader, 'email:read') ? emails.record : emails.emailDelivery;
+export function emailGroups(reader: Reader): Groups {
+  return {
+    own: enforcedForScoped(reader, emails.emailStatus),
+    scopes: {
+      'post:read_stats': emails.emailDelivery.shape,
+      'email:read': emails.emailContent.shape,
+    },
+  };
+}
 
-  return enforcedForScoped(reader, record);
+/** An email as the reader may receive it. */
+export function emailSchema(reader: Reader) {
+  return withScopes(reader, emailGroups(reader));
 }

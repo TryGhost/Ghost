@@ -11,7 +11,7 @@ const app = readerOf('admin', {
   method: 'oauth_client_credentials',
   app: { id: 'installation' },
   actingFor: null,
-  scopes: ['user:browse'],
+  scopes: ['user:browse', 'user:read'],
 });
 
 /** A staff user holding scopes, as staff will once they sign in through OAuth: not an app. */
@@ -28,8 +28,8 @@ const scopedStaff = (scopes: string[]) =>
     },
     scopes,
   });
-const scopedReader = scopedStaff(['tag:browse', 'product:browse']);
-const readsPrivate = scopedStaff(['user:browse', 'user:read_private']);
+const scopedReader = scopedStaff(['tag:read', 'user:read', 'product:browse']);
+const readsPrivate = scopedStaff(['user:browse', 'user:read', 'user:read_private']);
 
 const user = () => ({
   id: 'user-1',
@@ -82,6 +82,17 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         assert.deepEqual(response.meta, { pagination: { page: 1 } });
       }
     });
+  });
+
+  it("gives a staff user's private details on the users endpoints with user:read_private, and on a post only with user:read as well", function () {
+    const stripped = stripToSchema(
+      { users: [user()], posts: [{ authors: [user()] }] },
+      responseSchema(scopedStaff(['user:browse', 'user:read_private'])),
+      (path) => assert.fail(path),
+    );
+
+    assert.deepEqual(Object.keys(stripped.users[0]), ['id', 'name', 'email']);
+    assert.deepEqual(Object.keys(stripped.posts[0].authors[0]), ['id', 'name']);
   });
 
   it('removes a field a record is missing for a reader with a scope list, and reports it for one with unlimited scopes', function () {
@@ -138,7 +149,13 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
   it('returns a reader with a scope list only the root keys it declares', function () {
     for (const reader of [app, scopedReader]) {
       const stripped = stripToSchema(
-        { tags: [], api_keys: [{ secret: 'x' }], meta: { pagination: { page: 1 } } },
+        {
+          tags: [],
+          api_keys: [{ secret: 'x' }],
+          // An email batch's error_data holds the whole send request, recipients included
+          batches: [{ error_data: 'x' }],
+          meta: { pagination: { page: 1 } },
+        },
         responseSchema(reader),
         (path) => assert.fail(path),
       );
@@ -171,26 +188,30 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(keptWhole, []);
   });
 
-  it("gives a reader with a scope list an email's recipients and content only with email:read", function () {
-    const delivery = { status: 'submitted', email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
-    const email = () => ({ ...delivery, id: 'email-1', recipient_filter: 'all', subject: 'Hi' });
+  it("gives a reader with a scope list an email's status with the post, its counts with post:read_stats and its content with email:read", function () {
+    const status = { id: 'email-1', post_id: 'post-1', status: 'submitted' };
+    const delivery = { email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
+    const emailContent = { recipient_filter: 'all', subject: 'Hi', error_data: 'provider request' };
     const response = () => ({
-      emails: [email()],
-      posts: [{ email_segment: 'all', email: email() }],
+      emails: [{ ...status, ...delivery, ...emailContent }],
+      posts: [{ email_segment: 'all', email: { ...status, ...delivery, ...emailContent } }],
     });
     const fail = (path: string) => assert.fail(path);
 
-    for (const [scopes, received] of [
-      [['post:read_stats'], { email: delivery, post: { email: delivery } }],
-      [
-        ['post:read_stats', 'email:read'],
-        { email: email(), post: { email_segment: 'all', email: email() } },
-      ],
+    for (const [scopes, email, segment] of [
+      [[], status, false],
+      [['post:read_stats'], { ...status, ...delivery }, false],
+      [['email:read'], { ...status, ...emailContent }, true],
+      [['post:read_stats', 'email:read'], { ...status, ...delivery, ...emailContent }, true],
     ] as const) {
       const stripped = stripToSchema(response(), responseSchema(scopedStaff([...scopes])), fail);
 
-      assert.deepEqual(stripped.emails[0], received.email, scopes.join());
-      assert.deepEqual(stripped.posts[0], received.post, scopes.join());
+      assert.deepEqual(stripped.emails[0], email, scopes.join());
+      assert.deepEqual(
+        stripped.posts[0],
+        { ...(segment && { email_segment: 'all' }), email },
+        scopes.join(),
+      );
     }
   });
 });

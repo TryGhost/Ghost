@@ -116,14 +116,17 @@ export const revisionRelationsOf = <Author extends z.ZodObject>(records: { autho
   author: records.author.omit({ url: true }),
 });
 
-/** The resources a post holds, each read as the given record. */
+/**
+ * The resources a post holds, each read as the given record. A revision is read with the
+ * resources it holds, as `revisionRelationsOf` gives them.
+ */
 export const relationsOf = <
-  Author extends z.ZodObject,
+  Author extends z.ZodType,
   Tag extends z.ZodType,
   Tier extends z.ZodType,
   Newsletter extends z.ZodType,
   Email extends z.ZodType,
-  Revision extends z.ZodObject,
+  Revision extends z.ZodType,
 >(records: {
   author: Author;
   tag: Tag;
@@ -135,9 +138,7 @@ export const relationsOf = <
   ...contentPosts.relationsOf(records),
   newsletter: records.newsletter.nullable(),
   email: records.email.nullable(),
-  post_revisions: z.array(
-    records.revision.extend(revisionRelationsOf(records)).partial({ author: true }),
-  ),
+  post_revisions: z.array(records.revision),
 });
 
 /** The fields the given `include` adds to a post or page. */

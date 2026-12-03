@@ -99,7 +99,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
       .expectStatus(201);
 
     const body = await getAs(
-      ['post:read', 'product:browse'],
+      ['post:read', 'product:read'],
       `posts/${added.posts[0].id}/?include=tiers`,
     );
 
@@ -129,7 +129,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
   it("returns a post's authors as public author records and its tags as Admin API tag records", async function () {
     const body = await getAs(
-      ['post:browse', 'tag:browse'],
+      ['post:browse', 'tag:read', 'user:read'],
       'posts/?include=authors,authors.roles,tags&limit=all',
     );
 
@@ -158,7 +158,14 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         .expectStatus(200);
 
       const body = await getAs(
-        ['post:read', 'tag:browse', 'product:browse', 'newsletter:browse', 'post:read_stats'],
+        [
+          'post:read',
+          'tag:read',
+          'user:read',
+          'product:read',
+          'newsletter:read',
+          'post:read_stats',
+        ],
         `${resource}/${id}/?formats=${contract.FORMATS}&include=${contract.INCLUDES}`,
       );
       const author = authors.record;
@@ -180,7 +187,9 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         resource,
         // An app reads how a post's email went, never who it went to or what it said
         'email' in record.shape
-          ? record.omit({ email_segment: true }).extend({ email: emails.emailDelivery.nullable() })
+          ? record.omit({ email_segment: true }).extend({
+              email: emails.emailStatus.extend(emails.emailDelivery.shape).nullable(),
+            })
           : record,
       ).parse(body);
     });

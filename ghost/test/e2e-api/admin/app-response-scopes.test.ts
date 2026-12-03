@@ -20,13 +20,26 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
 
 type Resource = Record<string, unknown> & { id: string };
 
-/** The fields of a post or page each scope opens. */
+/**
+ * The fields of a post or page each scope opens. A post names each resource it holds, so an app
+ * without the resource's scope receives its named fields.
+ */
 const CONDITIONS = [
-  { scope: 'tag:browse', fields: ['tags', 'primary_tag'] },
-  { scope: 'product:browse', fields: ['tiers'] },
-  { scope: 'newsletter:browse', fields: ['newsletter'] },
-  { scope: 'post:read_stats', fields: ['email', 'count', 'sentiment'] },
+  { scope: 'tag:read', fields: ['tags', 'primary_tag'], named: true },
+  { scope: 'user:read', fields: ['authors', 'primary_author'], named: true },
+  { scope: 'product:read', fields: ['tiers'], named: true },
+  { scope: 'newsletter:read', fields: ['newsletter'], named: true },
+  { scope: 'post:read_stats', fields: ['count', 'sentiment'], named: false },
 ] as const;
+
+/** A resource, or each in a list, with only the fields a post names it by. */
+function namedOnly(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(namedOnly);
+  }
+  const { id, name, slug } = (value ?? {}) as Resource;
+  return value && { id, name, slug };
+}
 
 // The Owner holds every scope, so an app holding a field's scope receives the field as the Owner
 // does, and an app without it never receives it
@@ -110,7 +123,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
       const path = `${resource}/?limit=all${include ? `&include=${include}` : ''}`;
       const asked = include ? 'asked for with include' : 'included by default';
 
-      for (const { scope, fields } of CONDITIONS) {
+      for (const { scope, fields, named } of CONDITIONS) {
         it(`returns ${resource} the fields ${scope} opens, ${asked}, only to an app holding it`, async function () {
           const owner: Resource[] = (await getAsOwner(path))[resource];
           const held: Resource[] = (await getAs(['post:browse', scope], path))[resource];
@@ -127,22 +140,30 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
             const ownerItem = owner[index] as Resource;
             assert.equal(item.id, ownerItem.id);
             for (const field of returned) {
-              if (field === 'email') {
-                assert.equal(item.email === null, ownerItem.email === null);
-              } else if (field === 'tiers') {
+              if (field === 'tiers') {
                 // An app never reads a tier's Stripe price IDs
                 const withoutPriceIds = (ownerItem.tiers as Record<string, unknown>[]).map(
                   ({ monthly_price_id: _monthly, yearly_price_id: _yearly, ...tier }) => tier,
                 );
                 assert.deepEqual(item.tiers, withoutPriceIds, `${item.id} tiers`);
+              } else if (field === 'authors' || field === 'primary_author') {
+                // An app reads a staff user as the public author record, so compare who they are
+                const ids = (users: unknown) =>
+                  [users].flat().map((user) => (user as Resource | null)?.id);
+                assert.deepEqual(ids(item[field]), ids(ownerItem[field]), `${item.id} ${field}`);
               } else {
                 assert.deepEqual(item[field], ownerItem[field], `${item.id} ${field}`);
               }
             }
           }
-          for (const item of lacking) {
+          for (const [index, item] of lacking.entries()) {
             for (const field of fields) {
-              assert(!Object.hasOwn(item, field), `${item.id} has ${field}`);
+              if (named && Object.hasOwn(owner[index] as Resource, field)) {
+                const ownerField = (owner[index] as Resource)[field];
+                assert.deepEqual(item[field], namedOnly(ownerField), `${item.id} ${field}`);
+              } else if (!named) {
+                assert(!Object.hasOwn(item, field), `${item.id} has ${field}`);
+              }
             }
           }
         });
@@ -167,21 +188,27 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     assert(body.posts.some((post: { sentiment: number }) => post.sentiment > 0));
   });
 
-  it('returns an app how a post’s email went, never who it went to or what it said', async function () {
+  it('returns an app that a post went out as an email, and how sending went with post:read_stats', async function () {
     const path = `posts/${fixtureManager.get('emails', 0).post_id}/?include=email`;
     const [owner] = (await getAsOwner(path)).posts;
-    const [post] = (await getAs(['post:read', 'post:read_stats'], path)).posts;
+    const [post] = (await getAs(['post:read'], path)).posts;
+    const [withStats] = (await getAs(['post:read', 'post:read_stats'], path)).posts;
 
     assert.equal(typeof owner.email.subject, 'string');
     assert.equal(typeof owner.email_segment, 'string');
-    assert.equal(post.email.email_count, owner.email.email_count);
-    assert.equal(post.email.status, owner.email.status);
-    for (const field of ['id', 'subject', 'recipient_filter', 'error_data', 'html']) {
-      assert(!Object.hasOwn(post.email, field), field);
+    assert.deepEqual(post.email, {
+      id: owner.email.id,
+      post_id: owner.email.post_id,
+      status: owner.email.status,
+    });
+    assert.equal(withStats.email.email_count, owner.email.email_count);
+    assert.equal(withStats.email.status, owner.email.status);
+    for (const field of ['subject', 'recipient_filter', 'error_data', 'html']) {
+      assert(!Object.hasOwn(withStats.email, field), field);
     }
-    assert(!Object.hasOwn(post, 'email_segment'));
-    assert(Object.hasOwn(post, 'email_subject'));
-    assert.equal(post.email_subject, owner.email_subject);
+    assert(!Object.hasOwn(withStats, 'email_segment'));
+    assert(Object.hasOwn(withStats, 'email_subject'));
+    assert.equal(withStats.email_subject, owner.email_subject);
   });
 
   it("returns a newsletter's member counts only to an app holding post:read_stats", async function () {

@@ -24,15 +24,29 @@ const LISTED: [scope: string | null, route: string][] = [
   ...UNSCOPED_APP_ROUTES.map((route): [null, string] => [null, route]),
 ];
 
-/** The scope each relation needs, wherever it appears in a response. */
-const RELATION_SCOPES: Record<string, string> = {
-  tags: 'tag:browse',
-  primary_tag: 'tag:browse',
-  tiers: 'product:browse',
-  newsletter: 'newsletter:browse',
-  newsletters: 'newsletter:browse',
-  email: 'post:read_stats',
-  sentiment: 'post:read_stats',
+/**
+ * The scope each resource a post holds needs beyond the fields the post names it by. The post's
+ * own scope covers those.
+ */
+const HELD_SCOPES: Record<string, string> = {
+  tags: 'tag:read',
+  primary_tag: 'tag:read',
+  authors: 'user:read',
+  primary_author: 'user:read',
+  author: 'user:read',
+  tiers: 'product:read',
+  newsletter: 'newsletter:read',
+};
+const NAMED = new Set(['id', 'name', 'slug']);
+
+/** The scope each field of an email needs beyond its status, which comes with the post. */
+const EMAIL_SCOPES: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.keys(admin.emails.emailDelivery.shape).map((key) => [key, 'post:read_stats']),
+  ),
+  ...Object.fromEntries(
+    Object.keys(admin.emails.emailContent.shape).map((key) => [key, 'email:read']),
+  ),
 };
 
 // What a post's email went out with, which no scope opens to an app
@@ -252,8 +266,13 @@ describe.skipIf(!isBetterAuth)('What every route listed for apps returns an app'
         let needed: string | undefined;
         if (parent === 'count') {
           needed = key === 'posts' ? undefined : 'post:read_stats';
-        } else if (at && typeof field !== 'string') {
-          needed = RELATION_SCOPES[key];
+        } else if (parent === 'email') {
+          needed = EMAIL_SCOPES[key];
+        } else if (HELD_SCOPES[parent] && at.split('.').length > 2) {
+          // A count under a held resource is checked as a count
+          needed = NAMED.has(key) || key === 'count' ? undefined : HELD_SCOPES[parent];
+        } else if (at && key === 'sentiment') {
+          needed = 'post:read_stats';
         }
         if (needed && !scopes.includes(needed)) {
           problems.push(`${at}.${key} needs ${needed}`);
@@ -295,11 +314,17 @@ describe.skipIf(!isBetterAuth)('What every route listed for apps returns an app'
   }
 
   it('finds a response that breaks what an app’s scopes allow', function () {
-    const post = { id: ids.posts.id, tags: [], email: null, count: { members: 1, posts: 1 } };
+    const post = {
+      id: ids.posts.id,
+      tags: [{ id: 'tag-1', name: 'News', slug: 'news', description: 'All the news' }],
+      email: { id: 'email-1', status: 'submitted', opened_count: 1, html: '<p>Hi</p>' },
+      count: { members: 1, posts: 1 },
+    };
 
     assert.deepEqual(problemsIn({ posts: [post] }, ['post:read']), [
-      '.posts[].tags needs tag:browse',
-      '.posts[].email needs post:read_stats',
+      '.posts[].tags[].description needs tag:read',
+      '.posts[].email.opened_count needs post:read_stats',
+      '.posts[].email.html needs email:read',
       '.posts[].count.members needs post:read_stats',
     ]);
     assert.deepEqual(problemsIn({ subject: EMAIL_SUBJECT }, []), [`holds "${EMAIL_SUBJECT}"`]);
