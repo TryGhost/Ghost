@@ -489,6 +489,8 @@ describe('useEditorSession reload', () => {
     expect(outcome).toBe('withdrawn');
     expect(result.current.contentKey).toBe(0);
     expect(result.current.loadedRecord?.updated_at).not.toBe(newer.updated_at);
+    // The writer decides when to read it in.
+    expect(result.current.newerVersionAvailable).toBe(true);
   });
 
   it('leaves the screen’s read alone when the writer left before the reload’s read came back', async () => {

@@ -315,7 +315,8 @@ answers. An editor that opens with polling off has no lease either.
   Each read or question is given up after five seconds, which opens the tab
   on the copy it has: a tab that then takes the lease asks again, as any claim
   does, and otherwise the collision check judges its next save. A read given
-  up on replaces nothing when it lands later. A tab already
+  up on replaces nothing when it lands later; if it found a later version, a
+  tab with nothing unsaved offers it with the newer-version notice. A tab already
   known to be outdated stays so. An answer that arrives while a save from
   this tab is still out finds no later version, since that save may be the
   later version and its own answer says whether it collided.

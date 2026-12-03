@@ -524,6 +524,10 @@ export function useEditorSession({
       }
 
       if (onlyIf?.() === false) {
+        // Not taken, but still news: a later version shows the newer-version notice once clean.
+        if (session.isBehind(fresh)) {
+          session.recordRefetched(fresh);
+        }
         return 'withdrawn';
       }
       if (!session.recordReloaded(fresh, { discardUnsaved, readAtVersion })) {
