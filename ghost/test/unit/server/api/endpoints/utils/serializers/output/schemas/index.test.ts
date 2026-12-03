@@ -89,4 +89,28 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(forAdmin, { id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' });
     assert.deepEqual(forScoped, { id: 'tier-1' });
   });
+
+  it('reports and keeps a field a post or its revision is missing for staff, but not for its author', function () {
+    const reported: string[] = [];
+
+    const stripped = stripToSchema(
+      {
+        posts: [
+          {
+            title: 'A post',
+            new_col: 'value',
+            post_revisions: [{ id: 'revision-1', new_rev_col: 'value', author: user() }],
+          },
+        ],
+      },
+      responseSchema(admin),
+      (path) => reported.push(path),
+    );
+
+    const [revision] = stripped.posts[0].post_revisions;
+    assert.deepEqual(reported, ['posts[].new_col', 'posts[].post_revisions[].new_rev_col']);
+    assert.equal(stripped.posts[0].new_col, 'value');
+    assert.equal(revision.new_rev_col, 'value');
+    assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
+  });
 });

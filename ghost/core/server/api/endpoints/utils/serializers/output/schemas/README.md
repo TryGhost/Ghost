@@ -2,9 +2,9 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Users, tags, tiers, newsletters and emails have full schemas so far,
-so the schemas decide which of their fields each caller receives, wherever one
-sits in a response.
+declares. Posts, pages, users, tags, tiers, newsletters and emails have full
+schemas so far, so the schemas decide which of their fields each caller
+receives, wherever one sits in a response.
 
 This folder has two parts:
 
@@ -16,8 +16,8 @@ This folder has two parts:
   a stand-in for the package's file of the same name.
 - The files beside it are Core's: `reader.ts` says who a response is for,
   a schema function per resource, such as `userSchema` and `tagSchema`, picks
-  its record for a reader, `postSchema` declares where a post holds other
-  resources, and `responseSchema` is the schema applied to every response.
+  its record for a reader, and `responseSchema` is the schema applied to every
+  response.
 
 ## Contracts
 
@@ -31,6 +31,19 @@ the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
 `tiers.record` is the Content API's. Emails are returned only by the Admin
 API.
+
+A post's `record` holds only its own fields. The resources it holds, its
+authors, tags, tiers and, in the Admin API, its newsletter, email and
+revisions, come from `relationsOf`, which takes the record each of them is
+read as. Its member counts and feedback score are `stats`. Keeping the three
+apart lets `postSchema` add each relation with the reader's own schema for it.
+The Admin API's post is not a superset of the Content API's: it has the source
+formats, status and email settings, and lacks a member's `access` and
+`comments`. So `admin/posts.record` omits those two from the Content API's
+record and extends it with the rest. A page is a post that is never sent as an
+email, so each API's page record omits the email fields from that API's post
+record and adds `show_title_and_feature_image`. Previews and the web version
+of an email have records of their own, built from the post's.
 
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
@@ -47,7 +60,9 @@ every field a response can carry in any state.
 
 An include adds fields to a record. `recordFor(include)` returns the record for
 a request's includes, and `responsesFor(parsedOptions)` the envelopes for it,
-so a test can check a response against the exact shape it asked for:
+so a test can check a response against the exact shape it asked for. The
+Admin API's posts and pages include their `DEFAULT_INCLUDES` when a request
+names none:
 
 ```ts
 users.responsesFor({ include: ['roles'] }).read.parse(body);
@@ -83,9 +98,7 @@ reader's copy is stripped from it. Webhooks call the output serializers
 directly, so they call `forReader` themselves.
 
 A relation is a field whose schema is another resource's schema, so a user
-under a post is stripped by the user schema. `postSchema` is a loose object
-that declares only the post fields that hold other resources: its authors,
-tags, tiers, newsletter and email, as a stand-in until posts get a full schema.
+under a post is stripped by the user schema.
 
 ## Report-only records
 
