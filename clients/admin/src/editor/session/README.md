@@ -411,8 +411,9 @@ surface's body, title, excerpt, title commit, baseline and feature image reports
 carry the epoch the surface was seeded at, read as `contentKey` moves, and the
 session drops any that carry another. It also drops them while a restore saves;
 if that restore fails, the last body reported meanwhile is kept, since the
-surface still shows it. A feature image upload finishing after any replacement
-is therefore not applied. The settings sidebar is not part of the surface.
+surface still shows it. A feature image upload still running when the document
+is replaced is therefore not applied. The settings sidebar is not part of the
+surface.
 
 With no collision to recover from, a reload replaces only a document with
 nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,

@@ -568,17 +568,52 @@ describe('useEditorSession superseded editor surface', () => {
     expect(outcome).toBe('reloaded');
   }
 
+  /** The screen's shape: one surface per `contentKey`, each keeping its latest bind. */
+  function keyedScreen(loaded: EditorRecord) {
+    const surfaces: EditorSessionBinding[] = [];
+    const handle: { current: EditorSessionHandle } = { current: undefined! };
+    const mount = () => surfaces.push(undefined!) - 1;
+    const rendered = (index: number, bind: EditorSessionBinding) => {
+      surfaces[index] = bind;
+    };
+    const keep = (current: EditorSessionHandle) => {
+      handle.current = current;
+    };
+
+    function Surface({ bind }: { bind: EditorSessionBinding }) {
+      const [index] = useState(mount);
+      useLayoutEffect(() => rendered(index, bind));
+      return null;
+    }
+
+    function Screen() {
+      const current = useEditorSession({
+        postType: 'post',
+        record: loaded,
+        siteUrl: 'https://example.com',
+      });
+      useLayoutEffect(() => keep(current));
+      return <Surface key={current.contentKey} bind={current.bind} />;
+    }
+
+    render(<Screen />, { wrapper: Wrapper });
+    return { surfaces, handle };
+  }
+
   // The outgoing surface's bind from the store's re-render between the swap and its remount.
   async function reloadedScreen(
     next: EditorRecord,
-    before?: (seeded: EditorSessionBinding) => void,
+    {
+      before,
+      ...options
+    }: ReloadOptions & { before?: (seeded: EditorSessionBinding) => void } = {},
   ) {
     const screen = keyedScreen(record());
     if (before) {
       act(() => before(screen.surfaces[0]));
     }
     const seeded = screen.surfaces[0];
-    await reloadOnto(screen.handle, next, before ? { discardUnsaved: true } : undefined);
+    await reloadOnto(screen.handle, next, options);
     expect(screen.surfaces[0]).not.toBe(seeded);
     return { ...screen, outgoing: screen.surfaces[0], incoming: screen.surfaces[1] };
   }
@@ -602,9 +637,10 @@ describe('useEditorSession superseded editor surface', () => {
     );
     const followed = record({ ...theirs, slug: 'their-title' });
     answerEdits(followed);
-    const { handle, outgoing } = await reloadedScreen(followed, (seeded) =>
-      seeded.onTitleChange('An abandoned title'),
-    );
+    const { handle, outgoing } = await reloadedScreen(followed, {
+      before: (seeded) => seeded.onTitleChange('An abandoned title'),
+      discardUnsaved: true,
+    });
 
     await act(async () => {
       outgoing.onTitleBlur();
@@ -710,38 +746,6 @@ describe('useEditorSession superseded editor surface', () => {
       },
     });
   });
-
-  /** The screen's shape: one surface per `contentKey`, each keeping its latest bind. */
-  function keyedScreen(loaded: EditorRecord) {
-    const surfaces: EditorSessionBinding[] = [];
-    const handle: { current: EditorSessionHandle } = { current: undefined! };
-    const mount = () => surfaces.push(undefined!) - 1;
-    const rendered = (index: number, bind: EditorSessionBinding) => {
-      surfaces[index] = bind;
-    };
-    const keep = (current: EditorSessionHandle) => {
-      handle.current = current;
-    };
-
-    function Surface({ bind }: { bind: EditorSessionBinding }) {
-      const [index] = useState(mount);
-      useLayoutEffect(() => rendered(index, bind));
-      return null;
-    }
-
-    function Screen() {
-      const current = useEditorSession({
-        postType: 'post',
-        record: loaded,
-        siteUrl: 'https://example.com',
-      });
-      useLayoutEffect(() => keep(current));
-      return <Surface key={current.contentKey} bind={current.bind} />;
-    }
-
-    render(<Screen />, { wrapper: Wrapper });
-    return { surfaces, handle };
-  }
 
   it('keeps each surface on its own copy across consecutive reloads', async () => {
     const { surfaces, handle } = keyedScreen(record());
