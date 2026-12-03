@@ -571,9 +571,12 @@ module variable with its own guard.
 
 ### Startup work and boot order
 
-Await any work callers rely on before returning, such as loading data
-(`repository.init()` in [tiers](tiers/index.ts)) or applying a due key rotation
-(`check()` in signing keys).
+Await any work callers rely on before `init()` resolves. Work that builds the
+instance belongs in `create`, such as loading data (`repository.init()` in
+[tiers](tiers/index.ts)). A step that follows construction can go in a `start`
+hook, which `init()` also awaits: signing keys applies a due key rotation there
+(`check()`), so its `create` only constructs the service. `start` runs again on
+an `init()` that follows a `stop()`, so the step must be safe to repeat.
 
 Initialize a root after everything its `create` callback reads. Say what it
 needs in a comment above `defineService` and keep that order in `boot.js`. For
