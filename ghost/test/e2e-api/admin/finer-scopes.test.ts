@@ -17,7 +17,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
 /**
  * The routes that check `post:browse`, `post:read` or `post:destroy`, grouped by the keys a
  * scoped principal needs for them: the route's permission, and the finer scope it names, if any.
- * The site-wide stats need `stat:browse`, a permission no app scope names.
+ * The site-wide stats need `stat:browse`, a permission no app scope names. A post's feedback is
+ * no route for apps, which read it as totals in the post's counts.
  */
 const ROUTES = {
   'post:browse': [
@@ -27,10 +28,9 @@ const ROUTES = {
     { method: 'get', path: 'search-index/pages/' },
   ],
   'post:read': [{ method: 'get', path: 'posts/:id/' }],
-  // One post's stats and feedback, and the counts for a batch of posts
+  // One post's stats, and the counts for a batch of posts
   'post:read + post:read_stats': [
     { method: 'get', path: 'stats/posts/:id/stats/' },
-    { method: 'get', path: 'feedback/:id/' },
     { method: 'post', path: 'stats/posts-visitor-counts/', body: { postUuids: [] } },
     { method: 'post', path: 'stats/posts-member-counts/', body: { postIds: [] } },
   ],
@@ -43,6 +43,7 @@ const ROUTES = {
     { method: 'get', path: 'stats/subscriber-count/' },
   ],
   'post:browse + post:export': [{ method: 'get', path: 'posts/export/' }],
+  'no app': [{ method: 'get', path: 'feedback/:id/' }],
   // The filter matches nothing, so an allowed delete removes nothing
   'post:destroy + post:bulk_destroy': [
     { method: 'delete', path: "posts/?filter=slug:'no-such-post'" },
@@ -62,7 +63,7 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'posts', 'members', 'feedback');
+    await fixtureManager.init('users', 'posts', 'members');
     postId = fixtureManager.get('posts', 0).id;
   });
 
@@ -126,25 +127,6 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     );
   });
 
-  it('leaves the members out of the feedback an app reads, which the Owner sees', async function () {
-    const header = await appToken(['post:read', 'post:read_stats']);
-    const { body: fromApp } = await agent
-      .get(`feedback/${postId}/`)
-      .header('Authorization', header)
-      .expectStatus(200);
-    assert.ok(fromApp.feedback.length > 0);
-    for (const row of fromApp.feedback) {
-      assert.equal(row.member, undefined);
-    }
-
-    await agent.loginAsOwner();
-    const { body: fromOwner } = await agent.get(`feedback/${postId}/`).expectStatus(200);
-    assert.equal(fromOwner.feedback.length, fromApp.feedback.length);
-    for (const row of fromOwner.feedback) {
-      assert.ok(row.member?.email, JSON.stringify(row));
-    }
-  });
-
   it('refuses an app approved for post:browse and post:read_stats how posts performed', async function () {
     await reach(['post:browse'], await appToken(['post:browse', 'post:read_stats']));
   });
@@ -156,9 +138,10 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
   it('answers 404 for the stats of a post that doesn’t exist', async function () {
     const header = await appToken(['post:read', 'post:read_stats']);
     const missing = '5ddc9141c35e7700383b2937';
-    for (const path of [`stats/posts/${missing}/stats/`, `feedback/${missing}/`]) {
-      await agent.get(path).header('Authorization', header).expectStatus(404);
-    }
+    await agent
+      .get(`stats/posts/${missing}/stats/`)
+      .header('Authorization', header)
+      .expectStatus(404);
   });
 
   it('refuses an app as APP_SCOPE_REQUIRED naming the scope it lacks, or as APP_NOT_ALLOWED', async function () {
@@ -179,9 +162,6 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     assert.deepEqual(await codeOf(statsOnly, 'stats/posts/:id/stats/'), scope('post:read'));
     // Listing posts doesn't stand in for reading them
     const browseAndStats = await appToken(['post:browse', 'post:read_stats']);
-    // The API pipeline refuses this call. Ghost's error handler rewords the message of a refused
-    // browse, so only the code names the refusal.
-    assert.equal((await codeOf(browseAndStats, 'feedback/:id/'))[0], 'APP_SCOPE_REQUIRED');
     assert.deepEqual(
       await codeOf(browseAndStats, 'stats/posts-member-counts/', { postIds: [postId] }),
       scope('post:read'),
@@ -189,6 +169,8 @@ describe.skipIf(!isBetterAuth)('Finer scopes, for an app acting for the Owner', 
     for (const path of ['posts/export/', 'stats/top-content/']) {
       assert.equal((await codeOf(browseOnly, path))[0], 'APP_NOT_ALLOWED', path);
     }
+    const readAndStats = await appToken(['post:read', 'post:read_stats']);
+    assert.equal((await codeOf(readAndStats, 'feedback/:id/'))[0], 'APP_NOT_ALLOWED');
   });
 
   it('refuses an app approved for post:destroy a bulk delete, but not a delete', async function () {
