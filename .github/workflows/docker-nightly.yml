@@ -26,9 +26,8 @@ concurrency:
 
 env:
   FORCE_COLOR: 1
-  # See ci.yml for both of these.
+  # See ci.yml.
   DISABLE_V8_COMPILE_CACHE: 1
-  NX_NATIVE_COMMAND_RUNNER: 'false'
   GHCR_IMAGE: ghcr.io/tryghost/ghost
   DOCKERHUB_IMAGE: docker.io/ghost/nightly
 

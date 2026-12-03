@@ -22,16 +22,6 @@ env:
   # so disabling it has no meaningful performance impact in CI.
   # See: https://github.com/nodejs/node/issues/51555
   DISABLE_V8_COMPILE_CACHE: 1
-  # Nx's native (Rust/NAPI) command runner intermittently segfaults on the CI
-  # runners when it forks a task through its pseudo-terminal — the process is
-  # killed with SIGSEGV before the target script even starts. It's an upstream
-  # Nx instability (see nrwl/nx#27917, nrwl/nx#2956), not a Ghost bug, and it
-  # can hit any job that runs `nx run`/`nx run-many`, so the switch to the
-  # legacy child_process runner is set globally rather than per-job. The legacy
-  # runner was Nx's default before the native one existed; parallelism is
-  # unaffected and output/colour is preserved (FORCE_COLOR is set above), so
-  # there's no meaningful cost in CI.
-  NX_NATIVE_COMMAND_RUNNER: 'false'
 
 concurrency:
   # Tag pushes get a unique uninterruptible group so a release CI run always
