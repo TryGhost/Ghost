@@ -2,7 +2,7 @@ import errors from '@tryghost/errors';
 import { AddRecommendation, Recommendation, RecommendationPlain } from './recommendation';
 import { RecommendationService } from './recommendation-service';
 import { UnsafeData } from './unsafe-data';
-import { type Condition, isCondition } from '../../../lib/filters';
+import type { Condition } from '../../../lib/filters';
 import { OrderOption } from './bookshelf-repository';
 
 type Frame = {
@@ -11,12 +11,7 @@ type Frame = {
   user: unknown;
 };
 
-function filterOf(options: unknown): Condition | undefined {
-  if (typeof options !== 'object' || options === null || !('filter' in options)) {
-    return undefined;
-  }
-  return isCondition(options.filter) ? options.filter : undefined;
-}
+type BrowseFrame = Frame & { options: Readonly<Record<string, unknown>> & { filter?: Condition } };
 
 const RecommendationIncludesMap = {
   'count.clicks': 'clickCount' as const,
@@ -145,7 +140,7 @@ export class RecommendationController {
     return order;
   }
 
-  async browse(frame: Frame) {
+  async browse(frame: BrowseFrame) {
     const options = new UnsafeData(frame.options);
 
     const page = options.optionalKey('page')?.integer ?? 1;
@@ -158,7 +153,7 @@ export class RecommendationController {
           )
         ];
       }) ?? [];
-    const filter = filterOf(frame.options);
+    const filter = frame.options.filter;
 
     const orderOption = options.optionalKey('order')?.string;
     const order = this.#stringToOrder(orderOption);

@@ -8,7 +8,7 @@ const { callerOf } = require('../../services/members-metafields');
 
 const tpl = require('@tryghost/tpl');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
-const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { neverWithheld, restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 
 // Shape the import service's outcome into the API response envelope: an inline import
 // reports its stats and label, a deferred one only how much it accepted.
@@ -320,6 +320,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: neverWithheld,
     permissions: {
       method: 'destroy',
     },
@@ -346,6 +347,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['all', 'filter', 'search'],
+    filterTransforms: neverWithheld,
     data: ['action', 'meta'],
     validation: {
       data: {

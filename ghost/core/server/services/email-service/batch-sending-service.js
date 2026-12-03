@@ -50,6 +50,7 @@ class BatchSendingService {
   #sendingService;
   #emailSegmenter;
   #onAudiencePrepared;
+  #tracking;
   #domainWarmingService;
   #jobsService;
   #models;
@@ -79,6 +80,7 @@ class BatchSendingService {
    * @param {SendingService} dependencies.sendingService
    * @param {JobsService} dependencies.jobsService
    * @param {EmailSegmenter} dependencies.emailSegmenter
+   * @param {import('./tracking').EmailTracking} dependencies.tracking
    * @param {DomainWarmingService} dependencies.domainWarmingService
    * @param {object} dependencies.models
    * @param {object} dependencies.models.EmailRecipient
@@ -99,6 +101,7 @@ class BatchSendingService {
     jobsService,
     emailSegmenter,
     onAudiencePrepared,
+    tracking,
     domainWarmingService,
     models,
     db,
@@ -115,6 +118,7 @@ class BatchSendingService {
     this.#jobsService = jobsService;
     this.#emailSegmenter = emailSegmenter;
     this.#onAudiencePrepared = onAudiencePrepared;
+    this.#tracking = tracking;
     this.#domainWarmingService = domainWarmingService;
     this.#models = models;
     this.#db = db;
@@ -545,27 +549,29 @@ class BatchSendingService {
   }
 
   async #rebuildPreparation({ email, post, newsletter }) {
-    const attemptId = ObjectID().toHexString();
-    const startedAt = Date.now();
-    await this.#startPreparation(email, attemptId);
-    const counts = await this.#prepareAudience({ email, post, newsletter, attemptId });
-    const batches = await this.#completePreparation(email, { ...counts, attemptId });
-    logging.info(
-      {
-        event: { name: 'email.batches.created' },
-        email_id: email.id,
-        attempt_id: attemptId,
-        duration_ms: Date.now() - startedAt,
-        batches_total: batches.length,
-        email_count: email.get('email_count'),
-        candidate_count: counts.candidateCount,
-        preparation_excluded_count: counts.excludedCount,
-        concurrency: this.#batchCreationConcurrency,
-        recipient_filter: email.get('recipient_filter'),
-      },
-      'Created newsletter batches',
-    );
-    return batches;
+    return this.#tracking.prepareAudience(email.get('recipient_filter'), async () => {
+      const attemptId = ObjectID().toHexString();
+      const startedAt = Date.now();
+      await this.#startPreparation(email, attemptId);
+      const counts = await this.#prepareAudience({ email, post, newsletter, attemptId });
+      const batches = await this.#completePreparation(email, { ...counts, attemptId });
+      logging.info(
+        {
+          event: { name: 'email.batches.created' },
+          email_id: email.id,
+          attempt_id: attemptId,
+          duration_ms: Date.now() - startedAt,
+          batches_total: batches.length,
+          email_count: email.get('email_count'),
+          candidate_count: counts.candidateCount,
+          preparation_excluded_count: counts.excludedCount,
+          concurrency: this.#batchCreationConcurrency,
+          recipient_filter: email.get('recipient_filter'),
+        },
+        'Created newsletter batches',
+      );
+      return batches;
+    });
   }
 
   #checkPreparationActive(signal) {
