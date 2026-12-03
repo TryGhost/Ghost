@@ -21,5 +21,6 @@ const Template: StoryFn<typeof IconButton> = (args) => {
 
 export const Default: StoryFn<typeof IconButton> = Template.bind({});
 Default.args = {
-    Icon: DeleteIcon
+    Icon: DeleteIcon,
+    label: 'Delete'
 };

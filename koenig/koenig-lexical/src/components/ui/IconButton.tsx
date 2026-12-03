@@ -6,7 +6,7 @@ import type {SvgIcon} from '../../types/SvgIcon';
 export interface IconButtonProps {
     className?: string;
     onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-    label?: string;
+    label: string;
     dataTestId?: string;
     Icon: SvgIcon;
 }
