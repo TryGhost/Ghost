@@ -143,3 +143,25 @@ describe('formatPostTime', () => {
     expect(formatPostTime(undefined, { timezone: TZ, now: NOW })).toBe('');
   });
 });
+
+describe('compact post time', () => {
+  it('keeps the exact time even inside the relative-time window', () => {
+    expect(formatPostTime('2026-08-04T14:00:00Z', { timezone: TZ, now: NOW, compact: true })).toBe(
+      '14:00, 04 Aug',
+    );
+  });
+  it('formats in the site timezone, including daylight saving', () => {
+    expect(
+      formatPostTime('2026-08-05T01:30:00Z', {
+        timezone: 'America/New_York',
+        now: NOW,
+        compact: true,
+      }),
+    ).toBe('21:30, 04 Aug');
+  });
+  it('includes the year when it differs in the site timezone', () => {
+    expect(formatPostTime('2027-01-01T09:00:00Z', { timezone: TZ, now: NOW, compact: true })).toBe(
+      '09:00, 01 Jan 2027',
+    );
+  });
+});

@@ -8,6 +8,7 @@ import {
 } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
+import { formatPostTime } from '@/posts/list/post-time';
 import FeatureImagePlaceholder from '@/shared/feature-image-placeholder';
 import { PresenceAvatars } from '@/shared/presence/presence-avatars';
 import type { ActivePresence } from '@/shared/presence/presence-api';
@@ -301,6 +302,12 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                     }
                   >
                     {displayedStatusLabel}
+                    {post.status === 'scheduled' && post.published_at && (
+                      <span className="sm:hidden">
+                        {' · '}
+                        {formatPostTime(post.published_at, { timezone, compact: true })}
+                      </span>
+                    )}
                     {/* Mounted only while hovered, fading in and out. A CSS
                                   opacity fade alone would keep it in the DOM, so a screen
                                   reader would read every row's full dispatch details
