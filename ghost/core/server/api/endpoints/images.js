@@ -54,42 +54,41 @@ const controller = {
           });
         }
 
-        // Store the processed/optimized image, logging the hash of the image as uploaded
-        const processedImageUrl = await saveAndLogContentHash(
-          'images.upload.saved',
-          originalPath,
-          () =>
-            store.save({
-              ...frame.file,
-              path: out,
-            }),
-        );
-
-        let processedImageName = path.basename(processedImageUrl);
-        let processedImageDir = undefined;
-
-        if (store.urlToPath) {
-          // Currently urlToPath is not part of StorageBase, so not all storage provider have implemented it
-          const processedImagePath = store.urlToPath(processedImageUrl);
-
-          // Get the path and name of the processed image
-          // We want to store the original image on the same name + _o
-          // So we need to wait for the first store to finish before generating the name of the original image
-          processedImageName = path.basename(processedImagePath);
-          processedImageDir = path.dirname(processedImagePath);
-        }
-
-        // Store the original image
-        await store.save(
-          {
+        // Logs the hash of the image as uploaded once both copies are saved, so an
+        // upload that fails on the original is not counted
+        return saveAndLogContentHash('images.upload.saved', originalPath, async () => {
+          // Store the processed/optimized image
+          const processedImageUrl = await store.save({
             ...frame.file,
-            path: originalPath,
-            name: imageTransform.generateOriginalImageName(processedImageName),
-          },
-          processedImageDir,
-        );
+            path: out,
+          });
 
-        return processedImageUrl;
+          let processedImageName = path.basename(processedImageUrl);
+          let processedImageDir = undefined;
+
+          if (store.urlToPath) {
+            // Currently urlToPath is not part of StorageBase, so not all storage provider have implemented it
+            const processedImagePath = store.urlToPath(processedImageUrl);
+
+            // Get the path and name of the processed image
+            // We want to store the original image on the same name + _o
+            // So we need to wait for the first store to finish before generating the name of the original image
+            processedImageName = path.basename(processedImagePath);
+            processedImageDir = path.dirname(processedImagePath);
+          }
+
+          // Store the original image
+          await store.save(
+            {
+              ...frame.file,
+              path: originalPath,
+              name: imageTransform.generateOriginalImageName(processedImageName),
+            },
+            processedImageDir,
+          );
+
+          return processedImageUrl;
+        });
       }
 
       return saveAndLogContentHash('images.upload.saved', frame.file.path, () =>

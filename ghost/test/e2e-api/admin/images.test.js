@@ -497,6 +497,32 @@ describe('Images API', function () {
     assert.notEqual(events[2].sha256, events[0].sha256);
   });
 
+  it('Does not log a content hash when saving the original image fails', async function () {
+    const store = adapterManager.getAdapter('storage:images');
+    const saveStub = sinon.stub(store, 'save');
+    saveStub.callsFake(async function (file) {
+      if (file.name.endsWith('_o.png')) {
+        throw new Error('Original save failed');
+      }
+      const url = await saveStub.wrappedMethod.call(this, ...arguments);
+      images.push(config.getContentPath('images') + url.replace('/content/images/', ''));
+      return url;
+    });
+    sinon.stub(logging, 'error');
+    const infoSpy = sinon.spy(logging, 'info');
+
+    await uploadImageRequest({
+      fileContents: await fs.readFile(
+        p.join(__dirname, '/../../utils/fixtures/images/ghost-logo.png'),
+      ),
+      filename: 'original-fails.png',
+      contentType: 'image/png',
+    }).expectStatus(500);
+
+    assert.equal(saveStub.callCount, 2);
+    assert.ok(!infoSpy.args.some(([fields]) => fields?.event?.name === 'images.upload.saved'));
+  });
+
   it('Can upload image with number suffix', async function () {
     const originalFilePath = p.join(__dirname, '/../../utils/fixtures/images/ghost-logo.png');
     await uploadImageCheck({
