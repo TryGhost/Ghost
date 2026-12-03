@@ -45,6 +45,7 @@ function telemetry({ enabled = true, random = 0.05 } = {}) {
   };
 }
 
+const noLengths = () => ({ before: 0, after: null });
 const messages = () => vi.mocked(Sentry.captureMessage).mock.calls;
 const messageNamed = (name: string) => messages().filter(([message]) => message === name);
 /** The one message sent with this text, as its capture context. */
@@ -157,6 +158,7 @@ describe('LeaseTelemetry', () => {
       takeovers: 0,
       losses: 0,
       race_reverts: 0,
+      reload_discards: 0,
       outdated: 0,
       fail_opens: 0,
       last_poll_status: 503,
@@ -172,10 +174,10 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('mine', { dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: false }));
-    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+    expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
       tags: { lease_event: 'lost', own_tab: false, dirty: true, counted: true },
-      contexts: { lease: { losses: 1 } },
+      contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
     });
     expect(subject.saveFailureTags()).toMatchObject({
       lease_state: 'other',
@@ -209,9 +211,13 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('taking'));
     advance(3_200);
     subject.update(snapshot('mine', { heard: true }));
-    expect(onlyMessage('Editor lease taken over')).toMatchObject({
-      tags: { lease_event: 'took', own_tab: true, heard: true },
-      contexts: { lease: { takeovers: 1 }, lease_takeover: { wait_ms: 3_200 } },
+    expect(onlyMessage('Editor lease taken over')).toEqual({
+      level: 'info',
+      tags: { lease_event: 'took', own_tab: true, heard: true, counted: true },
+      contexts: {
+        lease: expect.objectContaining({ takeovers: 1 }) as unknown,
+        lease_takeover: { wait_ms: 3_200 },
+      },
     });
   });
 
@@ -235,10 +241,13 @@ describe('LeaseTelemetry', () => {
     subject.refusedKey();
     advance(2_000);
     subject.update(snapshot('free'));
-    expect(onlyMessage('Editor refused typing while locked')).toMatchObject({
+    expect(onlyMessage('Editor refused typing while locked')).toEqual({
       level: 'warning',
-      tags: { lock_reason: 'pending' },
-      contexts: { lease_refused: { keys: 3, lock_ms: 3_000 } },
+      tags: { lock_reason: 'pending', counted: true },
+      contexts: {
+        lease: expect.any(Object) as unknown,
+        lease_refused: { keys: 3, lock_ms: 3_000 },
+      },
     });
   });
 
@@ -289,11 +298,11 @@ describe('LeaseTelemetry', () => {
     const { subject } = telemetry();
     subject.update(snapshot('free', { dirty: true }));
     subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 });
-    expect(onlyMessage('Editor lease discarded typing')).toMatchObject({
+    expect(onlyMessage('Editor lease discarded typing')).toEqual({
       level: 'warning',
       tags: { lease_event: 'race_revert', dirty_age: '<2s', discard_size: '20-200', counted: true },
       contexts: {
-        lease: { race_reverts: 1 },
+        lease: expect.objectContaining({ race_reverts: 1 }) as unknown,
         lease_discard: { chars_before: 120, chars_after: 80, dirty_ms: 1_500 },
       },
     });
@@ -319,11 +328,11 @@ describe('LeaseTelemetry', () => {
     expect(sent.tags).not.toHaveProperty('discard_size');
   });
 
-  it('reports failing open once per editor open, with what the tab was doing', () => {
+  it('reports failing open once per reason per editor open, with what the tab was doing', () => {
     const { subject } = telemetry();
     subject.update(snapshot('other'));
     subject.failedOpen('unsupported');
-    subject.failedOpen('stale');
+    subject.failedOpen('unsupported');
     expect(onlyMessage('Editor lease failed open')).toEqual({
       level: 'warning',
       tags: {
@@ -335,9 +344,17 @@ describe('LeaseTelemetry', () => {
       },
       contexts: { lease: expect.objectContaining({ fail_opens: 1 }) as unknown },
     });
+    subject.failedOpen('stale');
+    subject.failedOpen('stale');
+    expect(messageNamed('Editor lease failed open').map(([, sent]) => sent)).toEqual([
+      expect.anything(),
+      expect.objectContaining({
+        tags: expect.objectContaining({ lease_fail_open: 'stale', sample_rate: 1 }) as unknown,
+      }),
+    ]);
     expect(Sentry.setContext).toHaveBeenLastCalledWith(
       'lease',
-      expect.objectContaining({ fail_opens: 2 }),
+      expect.objectContaining({ fail_opens: 4 }),
     );
   });
 
@@ -356,8 +373,16 @@ describe('LeaseTelemetry', () => {
       const { subject } = telemetry({ random: 0.99 });
       subject.update(snapshot('mine'));
       subject.failedOpen(reason);
-      expect(onlyMessage('Editor lease failed open')).toMatchObject({
-        tags: { lease_fail_open: reason, sample_rate: 1 },
+      expect(onlyMessage('Editor lease failed open')).toEqual({
+        level: 'warning',
+        tags: {
+          lease_fail_open: reason,
+          was_holding: true,
+          was_locked: false,
+          sample_rate: 1,
+          counted: true,
+        },
+        contexts: { lease: expect.any(Object) as unknown },
       });
     },
   );
@@ -405,7 +430,7 @@ describe('LeaseTelemetry', () => {
     subject.failedOpen('stale');
     subject.failedOpen('unsupported');
     subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
-    subject.reloadDiscarded();
+    subject.reloadDiscarded({ before: 40, after: 10 });
     subject.update(snapshot('outdated', { lost: true, dirty: true }));
     expect(messages()).toEqual([]);
   });
@@ -419,7 +444,7 @@ describe('LeaseTelemetry', () => {
     subject.failedOpen('stale');
     subject.update(snapshot('other', { lost: true }));
     subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
-    subject.reloadDiscarded();
+    subject.reloadDiscarded({ before: 40, after: 10 });
     expect(messages()).toEqual([]);
     expect(Sentry.setContext).not.toHaveBeenCalled();
     expect(Sentry.setTags).not.toHaveBeenCalled();
@@ -441,7 +466,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('outdated', { dirty: true, others: 1 }));
     expect(onlyMessage('Editor lease outdated')).toEqual({
       level: 'warning',
-      tags: { lease_event: event, dirty: true, discard_size: '>200', counted: true },
+      tags: { lease_event: event, discard_size: '>200', counted: true },
       contexts: { lease: expect.objectContaining({ outdated: 1 }) as unknown },
     });
   });
@@ -457,13 +482,12 @@ describe('LeaseTelemetry', () => {
 
   it('reports unsaved work discarded by a reload over an outdated copy', () => {
     const { subject } = telemetry();
-    subject.measureWith(() => ({ before: 50, after: 40 }));
     subject.update(snapshot('outdated', { dirty: true }));
-    subject.reloadDiscarded();
+    subject.reloadDiscarded({ before: 50, after: 40 });
     expect(onlyMessage('Editor lease discarded typing')).toEqual({
       level: 'warning',
       tags: { lease_event: 'reload_discarded', discard_size: '<20', counted: true },
-      contexts: { lease: expect.any(Object) as unknown },
+      contexts: { lease: expect.objectContaining({ reload_discards: 1 }) as unknown },
     });
   });
 });
@@ -486,7 +510,7 @@ describe('useLeaseTelemetry', () => {
   it('reports a lock still refusing keys when the page hides', () => {
     renderHook(() => {
       const subject = useLeaseTelemetry(true);
-      useLeaseTelemetrySnapshot(subject, snapshot('other'));
+      useLeaseTelemetrySnapshot(subject, snapshot('other'), noLengths);
     });
     act(() => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
@@ -499,7 +523,7 @@ describe('useLeaseTelemetry', () => {
     const hook = renderHook(
       ({ state }) => {
         const subject = useLeaseTelemetry(true);
-        useLeaseTelemetrySnapshot(subject, snapshot(state));
+        useLeaseTelemetrySnapshot(subject, snapshot(state), noLengths);
         return subject;
       },
       { initialProps: { state: 'other' as LeaseState } },

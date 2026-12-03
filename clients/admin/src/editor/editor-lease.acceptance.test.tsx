@@ -1258,6 +1258,35 @@ describe('Post editor lease, as reported to Sentry', () => {
           counted: true,
         }),
       );
+    await editorScreen.titleInput().fill('Typed after taking over');
+    Sentry.captureMessage('Acceptance probe');
+    await expect.poll(() => sentMessage(ingest, 'Acceptance probe')).toBeDefined();
+    expect(typedIn(ingest, 'Typed after taking')).toBe(false);
+  });
+
+  it('sends no fail-open with the lease off, however its polls fail, in an open sampled for everything', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    fakePublishedPost();
+    const ingest = fakeSentryIngest();
+    const { polls, state } = fakeLease();
+    await open({ labs: { editorPresencePolling: true }, boot: sentryBoot() });
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
+    state.missing = true;
+    const sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    await settleRequests();
+
+    Sentry.captureMessage('Acceptance probe');
+    await expect.poll(() => sentMessage(ingest, 'Acceptance probe')).toBeDefined();
+    // Sampled, so the open is reported; nothing of a lease is.
+    expect(sentMessage(ingest, 'Editor opened')?.tags).toMatchObject({ editor_lease: 'off' });
+    expect(
+      sentryEvents(ingest).some(({ message }) => /^Editor (lease|refused)/.test(message ?? '')),
+    ).toBe(false);
   });
 
   it('tags a save that failed after the lease was taken with the loss and how far behind it was', async () => {
@@ -1338,7 +1367,6 @@ describe('Post editor lease, as reported to Sentry', () => {
       .toEqual(
         expect.objectContaining({
           lease_event: 'claim_behind',
-          dirty: true,
           discard_size: '<20',
           counted: true,
         }),

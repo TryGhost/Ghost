@@ -122,7 +122,7 @@ export class LeaseTelemetry implements LeaseObserver {
   private takingFrom: LeaseState | null = null;
   /** A loss already reported; a pause can show it again before the tab edits again. */
   private lossReported = false;
-  private failedOpenReported = false;
+  private readonly failedOpenReported = new Set<FailOpenReason>();
   private lastPollStatus: number | null = null;
   private lastAnswerAt: number | null = null;
   private consecutiveFailures = 0;
@@ -132,6 +132,7 @@ export class LeaseTelemetry implements LeaseObserver {
     takeovers: 0,
     losses: 0,
     race_reverts: 0,
+    reload_discards: 0,
     outdated: 0,
     fail_opens: 0,
   };
@@ -194,10 +195,10 @@ export class LeaseTelemetry implements LeaseObserver {
     this.counts.fail_opens += 1;
     this.publishContext();
     const rate = reason === 'unsupported' ? UNSUPPORTED_SAMPLE_RATE : 1;
-    if (this.failedOpenReported || this.draw >= rate) {
+    if (this.failedOpenReported.has(reason) || this.draw >= rate) {
       return;
     }
-    this.failedOpenReported = true;
+    this.failedOpenReported.add(reason);
     const state = this.snapshot?.state;
     this.message('Editor lease failed open', 'warning', {
       lease_fail_open: reason,
@@ -207,9 +208,12 @@ export class LeaseTelemetry implements LeaseObserver {
     });
   }
 
-  /** The writer confirmed Reload on the outdated notice, discarding their unsaved work. */
-  reloadDiscarded(): void {
-    const lengths = this.lengths();
+  /** A reload the writer confirmed on the outdated notice landed, discarding their unsaved work. */
+  reloadDiscarded(lengths: DiscardedLengths): void {
+    if (this.disposed) {
+      return;
+    }
+    this.counts.reload_discards += 1;
     this.message('Editor lease discarded typing', 'warning', {
       lease_event: 'reload_discarded',
       ...discardSize(lengths),
@@ -294,7 +298,6 @@ export class LeaseTelemetry implements LeaseObserver {
       // From an open, editing tab its own claim found the copy behind; otherwise catching up did.
       this.message('Editor lease outdated', 'warning', {
         lease_event: previous.state === 'mine' ? 'claim_behind' : 'catch_up',
-        dirty: next.dirty,
         ...discardSize(this.lengths()),
       });
     } else if (next.state !== 'outdated') {
@@ -447,7 +450,12 @@ export function useLeaseTelemetry(enabled: boolean): LeaseTelemetry {
 export function useLeaseTelemetrySnapshot(
   telemetry: LeaseTelemetry,
   snapshot: LeaseSnapshot,
+  lengths: () => DiscardedLengths,
 ): void {
+  // Before the snapshot below, so a report it sends reads this render's lengths.
+  useEffect(() => {
+    telemetry.measureWith(lengths);
+  });
   const { state, polling, heard, lost, dirty, others } = snapshot;
   useEffect(() => {
     telemetry.update({ state, polling, heard, lost, dirty, others });

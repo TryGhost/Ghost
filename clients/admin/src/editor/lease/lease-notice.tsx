@@ -480,8 +480,6 @@ export interface LeaseOutdatedNoticeProps {
   lease: EditLease;
   resourceType: PresenceResourceType;
   contentText: () => string;
-  /** The writer confirmed discarding their unsaved work, just before the reload. */
-  onDiscard?: () => void;
   onReload: (options?: { discardUnsaved?: boolean }) => Promise<ReloadOutcome>;
 }
 
@@ -494,7 +492,6 @@ export function LeaseOutdatedNotice({
   lease,
   resourceType,
   contentText,
-  onDiscard,
   onReload,
 }: LeaseOutdatedNoticeProps) {
   const [confirming, setConfirming] = useState(false);
@@ -506,7 +503,6 @@ export function LeaseOutdatedNotice({
   const reload = async () => {
     setConfirming(false);
     setReloading(true);
-    onDiscard?.();
     const outcome = await onReload({ discardUnsaved: true });
     setReloading(false);
     if (outcome === 'gone' || outcome === 'failed') {

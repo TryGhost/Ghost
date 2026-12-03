@@ -214,16 +214,21 @@ function EditorContent({
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
-  // A discard puts back the copy the document was loaded at.
+  // Measured against the copy the document was loaded at, whichever copy a discard reads.
   const discardedLengths = () => ({
     before: session.contentText().length,
     after: session.loadedRecord
       ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
       : null,
   });
-  useEffect(() => {
-    leaseTelemetry.measureWith(discardedLengths);
-  });
+  const reloadOutdated = async (options?: { discardUnsaved?: boolean }) => {
+    const lengths = discardedLengths();
+    const outcome = await session.reload(options);
+    if (outcome === 'reloaded') {
+      leaseTelemetry.reloadDiscarded(lengths);
+    }
+    return outcome;
+  };
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
@@ -250,14 +255,18 @@ function EditorContent({
     onDiscardingTyping: (event, dirtyMs) =>
       leaseTelemetry.discardingTyping(event, dirtyMs, discardedLengths()),
   });
-  useLeaseTelemetrySnapshot(leaseTelemetry, {
-    state: leaseState(leaseArm, presence.lease, editLease),
-    polling,
-    heard: typeof presence.lease === 'object' && presence.lease?.heard === true,
-    lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
-    dirty: session.isDirty(),
-    others: presence.active.length,
-  });
+  useLeaseTelemetrySnapshot(
+    leaseTelemetry,
+    {
+      state: leaseState(leaseArm, presence.lease, editLease),
+      polling,
+      heard: typeof presence.lease === 'object' && presence.lease?.heard === true,
+      lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
+      dirty: session.isDirty(),
+      others: presence.active.length,
+    },
+    discardedLengths,
+  );
   const release = releaseOutdated(
     releasing,
     editLease.locked && editLease.reason === 'outdated',
@@ -587,8 +596,7 @@ function EditorContent({
             contentText={session.contentText}
             lease={editLease}
             resourceType={postType}
-            onDiscard={() => leaseTelemetry.reloadDiscarded()}
-            onReload={session.reload}
+            onReload={reloadOutdated}
           />
         )}
         <ReauthDialog

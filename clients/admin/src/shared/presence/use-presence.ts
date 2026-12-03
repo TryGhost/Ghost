@@ -158,6 +158,8 @@ export function usePresence(
     let taker: string | undefined;
     const self = presenceTabId();
     let failOpen: ReturnType<typeof setTimeout> | undefined;
+    // A poll that outlives this effect, its editor closed or its lease key changed, reports nothing.
+    let alive = true;
     const answerWith = (lease: LeaseStatus) => {
       if (leaseKey) {
         setAnswer((previous) =>
@@ -251,17 +253,16 @@ export function usePresence(
                 throw error;
               }
               leaseSupported = false;
-              disarm();
-              answerWith(null);
-              // A poll that outlived its editor reports nothing.
-              if (isCurrent()) {
+              if (alive) {
+                disarm();
+                answerWith(null);
                 observerRef.current?.polled(422);
                 observerRef.current?.failedOpen('lease_field_422');
               }
               raw = await api.poll(window, current);
             }
             const response = parsePresenceResponse(raw);
-            if (mode && leaseSupported && isCurrent()) {
+            if (mode && leaseSupported && alive) {
               observerRef.current?.polled(200);
             }
             if (isCurrent()) {
@@ -306,7 +307,7 @@ export function usePresence(
             }
             return true;
           } catch (error) {
-            if (mode && leaseSupported && isCurrent()) {
+            if (mode && leaseSupported && alive) {
               observerRef.current?.polled(
                 error instanceof APIError ? (error.response?.status ?? 0) : 0,
               );
@@ -322,7 +323,8 @@ export function usePresence(
             if (isCurrent()) {
               clear();
             }
-            if (leaseKey && leaseSupported) {
+            // A pause already answered for this tab; a late failure must not answer again.
+            if (leaseKey && leaseSupported && isCurrent()) {
               armFailOpen();
             }
             throw error;
@@ -334,6 +336,7 @@ export function usePresence(
     startRef.current = start;
     start();
     return () => {
+      alive = false;
       startRef.current = undefined;
       pollerRef.current = undefined;
       poller?.stop();

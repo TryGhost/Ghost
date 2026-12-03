@@ -579,6 +579,8 @@ describe('usePresence lease', () => {
         finish();
         await vi.advanceTimersByTimeAsync(0);
       });
+      // Nor later, from a fail-open it would otherwise have set going.
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_STALE_MS));
       expect(observer.polled).not.toHaveBeenCalled();
       expect(observer.failedOpen).not.toHaveBeenCalled();
     });

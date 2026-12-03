@@ -99,7 +99,7 @@ function collisionExtra(error: SaveError): { collision?: unknown } {
 
 /**
  * How far the server's copy had moved past the one the save was built on, as a tag: Core's
- * `behindS` on its collision log line, in the same buckets.
+ * `behindS`, bucketed with the labels of Core's `sinceLastSave`, `negative` included.
  */
 export function behindBucket(details: unknown): string | undefined {
   const { clientUpdatedAt, serverUpdatedAt } = (details ?? {}) as Record<string, unknown>;
@@ -110,7 +110,10 @@ export function behindBucket(details: unknown): string | undefined {
   if (!Number.isFinite(gap)) {
     return undefined;
   }
-  const seconds = gap / 1000;
+  const seconds = Math.round(gap / 1000);
+  if (seconds < 0) {
+    return 'negative';
+  }
   if (seconds < 15) {
     return 'under-15s';
   }
