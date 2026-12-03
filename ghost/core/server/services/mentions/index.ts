@@ -45,28 +45,7 @@ export default defineService('Mentions', () => {
     logging,
   });
 
-  const controller = new MentionController({
-    logging,
-    api,
-    jobsService,
-    mentionResourceService: {
-      async getByID(id: { toHexString(): string } | null) {
-        if (!id) {
-          return null;
-        }
-        const post = await models.Post.findOne({ id: id.toHexString() });
-
-        if (!post) {
-          return null;
-        }
-        return {
-          id,
-          name: post.get('title'),
-          type: post.get('type'),
-        };
-      },
-    },
-  });
+  const controller = new MentionController({ logging, api, jobsService });
 
   const { getPostData, getPostUrl } = createPostUrlHelpers({ urlService, forPost });
   const sendingService = new MentionSendingService({

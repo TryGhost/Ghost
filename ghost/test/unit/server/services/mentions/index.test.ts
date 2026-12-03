@@ -5,7 +5,6 @@ import sinon from 'sinon';
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads at init.
-const ObjectID = require('bson-objectid').default;
 const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
@@ -250,29 +249,6 @@ describe('Mentions service root', function () {
     assert.equal(ownedListenerCount(), POST_EVENTS.length);
   });
 
-  it('resolves browse resources through the Post model', async function () {
-    await root.init();
-    const withResource = fakeMentionModel({ resource_id: targetPostId });
-    const withoutResource = fakeMentionModel({ resource_id: null });
-    sandbox.stub(models.Mention, 'findPage').resolves({
-      data: [withResource, withoutResource],
-      meta: { pagination: { page: 1, pages: 1, limit: 15, total: 2, prev: null, next: null } },
-    });
-    const findPost = sandbox.stub(models.Post, 'findOne').resolves({
-      get: (property: string) =>
-        ({ title: 'Target Post', type: 'post' })[property as 'title' | 'type'],
-    });
-
-    const result = await root.service.controller.browse({ options: {} });
-
-    sinon.assert.calledOnceWithExactly(findPost, { id: targetPostId });
-    assert.equal(result.data[0].resource.id.toHexString(), targetPostId);
-    assert.equal(result.data[0].resource.name, 'Target Post');
-    assert.equal(result.data[0].resource.type, 'post');
-    assert.equal(result.data[1].resource, null);
-    assert.equal('resourceId' in result.data[0], false);
-  });
-
   it('reads the privacy setting when a post event fires rather than at init', async function () {
     await root.init();
     const post = fakePost({ html: '<a href="https://other.example/article">Read</a>' });
@@ -410,26 +386,4 @@ describe('Mentions service root', function () {
     assert.ok(root.service.sendingService instanceof MentionSendingService);
     assert.equal(ownedListenerCount(), POST_EVENTS.length);
   });
-
-  function fakeMentionModel({ resource_id }: { resource_id: string | null }) {
-    const row: Record<string, unknown> = {
-      id: new ObjectID().toHexString(),
-      source: sourceUrl.href,
-      target: targetUrl.href,
-      created_at: new Date('2026-04-01T00:00:00Z'),
-      payload: '{}',
-      resource_id,
-      resource_type: resource_id ? 'post' : null,
-      source_title: 'Source Title',
-      source_site_title: 'Source Site',
-      source_author: null,
-      source_excerpt: null,
-      source_favicon: null,
-      source_featured_image: null,
-      verified: true,
-      deleted: false,
-      revalidation_failure_count: 0,
-    };
-    return { get: (property: string) => row[property] };
-  }
 });

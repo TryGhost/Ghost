@@ -1,32 +1,5 @@
 const ProcessWebmentionJob = require('./process-webmention-job').default;
 
-/**
- * @typedef {import('./mentions-api')} MentionsAPI
- * @typedef {import('./mention')} Mention
- */
-
-/**
- * @template Model
- * @typedef {import('./mentions-api').Page<Model>} Page<Model>
- */
-
-/**
- * @typedef {object} MentionResource
- * @prop {import('bson-objectid').default} id
- * @prop {string} type
- * @prop {string} name
- */
-
-/**
- * @typedef {Mention} MentionDTO
- * @prop {Resource} resource
- */
-
-/**
- * @typedef {object} IMentionResourceService
- * @prop {(id: import('bson-objectid').default)  => Promise<MentionResource>} getByID
- */
-
 module.exports = class MentionController {
   /** @type {import('@tryghost/logging').GhostLogger} */
   #logging;
@@ -37,88 +10,16 @@ module.exports = class MentionController {
   /** @type {import('../jobs-service/jobs-service').JobsService} */
   #jobsService;
 
-  /** @type {IMentionResourceService} */
-  #mentionResourceService;
-
   /**
    * @param {object} deps
    * @param {import('@tryghost/logging').GhostLogger} deps.logging
    * @param {import('./mentions-api')} deps.api
    * @param {import('../jobs-service/jobs-service').JobsService} deps.jobsService
-   * @param {IMentionResourceService} deps.mentionResourceService
    */
-  constructor({ logging, api, jobsService, mentionResourceService }) {
+  constructor({ logging, api, jobsService }) {
     this.#logging = logging;
     this.#api = api;
     this.#jobsService = jobsService;
-    this.#mentionResourceService = mentionResourceService;
-  }
-
-  /**
-   * @param {import('@tryghost/api-framework').Frame} frame
-   * @returns {Promise<Page<MentionDTO>>}
-   */
-  async browse(frame) {
-    let limit;
-    if (!frame.options.limit || frame.options.limit === 'all') {
-      limit = 'all';
-    } else {
-      limit = parseInt(frame.options.limit);
-    }
-
-    let page;
-    if (frame.options.page) {
-      page = parseInt(frame.options.page);
-    } else {
-      page = 1;
-    }
-
-    let order;
-    if (frame.options.order && frame.options.order === 'created_at desc') {
-      order = 'created_at desc';
-    } else {
-      order = 'created_at asc';
-    }
-
-    let unique;
-    if (
-      frame.options.unique &&
-      (frame.options.unique === 'true' || frame.options.unique === true)
-    ) {
-      unique = true;
-    }
-
-    const mentions = await this.#api.listMentions({
-      filter: frame.options.filter,
-      order,
-      limit,
-      page,
-      unique,
-    });
-
-    const resources = await Promise.all(
-      mentions.data.map((mention) => {
-        return this.#mentionResourceService.getByID(mention.resourceId);
-      }),
-    );
-
-    /** @type {Page<MentionDTO>} */
-    const result = {
-      data: mentions.data.map((mention, index) => {
-        const mentionDTO = {
-          ...mention.toJSON(),
-          resource: resources[index],
-          toJSON() {
-            return mentionDTO;
-          },
-        };
-        delete mentionDTO.resourceId;
-        return mentionDTO;
-      }),
-      meta: mentions.meta,
-    };
-
-    return result;
   }
 
   /**

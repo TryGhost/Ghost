@@ -64,7 +64,6 @@ describe('jobs-service retained consumers', function () {
       logging: controllerLogging,
       api,
       jobsService: service,
-      mentionResourceService: { getByID: sinon.stub() },
     });
 
     const firstDelivery = Promise.withResolvers<void>();

@@ -57,8 +57,6 @@ module.exports = function apiRoutes() {
   router.delete('/posts/:id', mw.authAdminApi, http(api.posts.destroy));
   router.post('/posts/:id/copy', mw.authAdminApi, http(api.posts.copy));
 
-  router.get('/mentions', mw.authAdminApi, http(api.mentions.browse));
-
   // Comments - browseAll must come before :id routes
   router.get('/comments', mw.authAdminApi, http(api.comments.browseAll));
   router.get('/comments/:id', mw.authAdminApi, http(api.commentReplies.read));

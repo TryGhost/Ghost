@@ -21,18 +21,14 @@ const MAX_REVALIDATION_FAILURES = 3;
 /**
  * @typedef {object} PaginatedOptions
  * @prop {import('../../lib/filters').Condition} [filter]
- * @prop {string} [order]
  * @prop {number} page
  * @prop {number} limit
- * @prop {boolean} [unique] Only return unique mentions by source
  */
 
 /**
  * @typedef {object} NonPaginatedOptions
  * @prop {import('../../lib/filters').Condition} [filter]
- * @prop {string} [order]
  * @prop {'all'} limit
- * @prop {boolean} [unique] Only return unique mentions by source
  */
 
 /**
@@ -151,16 +147,12 @@ module.exports = class MentionsAPI {
       pageOptions = {
         filter: options.filter,
         limit: options.limit,
-        order: options.order,
-        unique: options.unique ?? false,
       };
     } else {
       pageOptions = {
         filter: options.filter,
         limit: options.limit,
         page: options.page,
-        order: options.order,
-        unique: options.unique ?? false,
       };
     }
 

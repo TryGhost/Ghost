@@ -17,5 +17,4 @@ module.exports = {
   offers: require('./offers'),
   newsletters: require('./newsletters'),
   users: require('./users'),
-  mentions: require('./mentions'),
 };
