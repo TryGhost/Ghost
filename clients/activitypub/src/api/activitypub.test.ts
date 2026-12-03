@@ -394,7 +394,7 @@ describe('ActivityPubAPI', function () {
             ],
           }),
         },
-        'https://activitypub.api/.ghost/activitypub/v1/actions/follow/@user@domain.com': {
+        'https://activitypub.api/.ghost/activitypub/v1/actions/follow/%40user%40domain.com': {
           async assert(_resource, init) {
             const headers = new Headers(init?.headers);
             expect(headers.get('Authorization')).toContain('fake-token');
@@ -1369,7 +1369,7 @@ describe('ActivityPubAPI', function () {
             ],
           }),
         },
-        [`https://activitypub.api/.ghost/activitypub/v1/posts/${handle}`]: {
+        [`https://activitypub.api/.ghost/activitypub/v1/posts/${encodeURIComponent(handle)}`]: {
           response: JSONResponse({
             posts: [
               {
@@ -1435,7 +1435,7 @@ describe('ActivityPubAPI', function () {
             ],
           }),
         },
-        [`https://activitypub.api/.ghost/activitypub/v1/posts/${handle}`]: {
+        [`https://activitypub.api/.ghost/activitypub/v1/posts/${encodeURIComponent(handle)}`]: {
           response: JSONResponse(null),
         },
       });
@@ -2977,5 +2977,71 @@ describe('supportsBlueskyDomainHandles', function () {
   test('It is false for older ActivityPub services, which leave the field out', function () {
     expect(supportsBlueskyDomainHandles({})).toBe(false);
     expect(supportsBlueskyDomainHandles(undefined)).toBe(false);
+  });
+});
+
+describe('ActivityPubAPI path segments', function () {
+  const segment = '../x?y#z';
+  const encoded = '..%2Fx%3Fy%23z';
+
+  function recordingApi() {
+    const requested: string[] = [];
+    const fakeFetch = async function (resource: URL): Promise<Response> {
+      if (resource.href === 'https://auth.api/') {
+        return JSONResponse({ identities: [{ token: 'fake-token' }] });
+      }
+      requested.push(resource.href);
+      return JSONResponse({});
+    };
+    const api = new ActivityPubAPI(
+      new URL('https://activitypub.api'),
+      new URL('https://auth.api'),
+      'index',
+      fakeFetch,
+    );
+    return { api, requested };
+  }
+
+  const base = 'https://activitypub.api/.ghost/activitypub/v1';
+
+  test.each([
+    ['follow', (api: ActivityPubAPI) => api.follow(segment), `${base}/actions/follow/${encoded}`],
+    [
+      'unfollow',
+      (api: ActivityPubAPI) => api.unfollow(segment),
+      `${base}/actions/unfollow/${encoded}`,
+    ],
+    ['getAccount', (api: ActivityPubAPI) => api.getAccount(segment), `${base}/account/${encoded}`],
+    [
+      'getAccountFollows',
+      (api: ActivityPubAPI) => api.getAccountFollows(segment, 'followers'),
+      `${base}/account/${encoded}/follows/followers`,
+    ],
+    [
+      'getDiscoveryFeed',
+      (api: ActivityPubAPI) => api.getDiscoveryFeed(segment),
+      `${base}/feed/discover/${encoded}`,
+    ],
+    [
+      'getExploreAccounts',
+      (api: ActivityPubAPI) => api.getExploreAccounts(segment),
+      `${base}/explore/${encoded}`,
+    ],
+    [
+      'getPostsByAccount',
+      (api: ActivityPubAPI) => api.getPostsByAccount(segment),
+      `${base}/posts/${encoded}`,
+    ],
+    [
+      'getRepliesByAccount',
+      (api: ActivityPubAPI) => api.getRepliesByAccount(segment),
+      `${base}/posts/${encoded}/replies`,
+    ],
+  ])('%s sends its argument as a single path segment', async function (_name, call, expected) {
+    const { api, requested } = recordingApi();
+
+    await call(api).catch(() => {});
+
+    expect(requested).toEqual([expected]);
   });
 });
