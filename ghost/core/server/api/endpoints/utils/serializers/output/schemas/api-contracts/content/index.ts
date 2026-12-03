@@ -7,3 +7,10 @@ export type {
 } from './authors';
 export * as tags from './tags';
 export type { TagRecord, TagRecordWithPostCount, TagResponse, TagsBrowseResponse } from './tags';
+export * as tiers from './tiers';
+export type {
+  PostTierRecord,
+  TierRecord,
+  TierRecordWithRequirements,
+  TiersBrowseResponse,
+} from './tiers';
