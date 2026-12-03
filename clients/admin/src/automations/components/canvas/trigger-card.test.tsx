@@ -37,6 +37,7 @@ function Picker({ initial }: { initial: TierSelection }) {
     <TriggerCard
       trigger={{
         isActive: false,
+        readOnly: false,
         tierQuery: {
           data: { tiers, isEnd: true },
           isLoading: false,

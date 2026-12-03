@@ -30,9 +30,11 @@ import { TierScopePicker } from './tier-scope-picker';
 import { ChipPicker } from '@/shared/pickers/chip-picker';
 import type { TierSelection } from '@/automations/types';
 import { isTierSelectionEmpty, updateFromSelection } from '@/automations/utils/tier-selection';
+import { inertProps } from './inert';
 
 export type TriggerData = {
   isActive: boolean;
+  readOnly: boolean;
   tierQuery: Pick<ReturnType<typeof useBrowseTiers>, 'data' | 'isLoading' | 'isError' | 'refetch'>;
   triggerType: AutomationTriggerRule['trigger_type'];
   rules: readonly AutomationTriggerRule[];
@@ -338,7 +340,7 @@ export const TriggerCard: React.FC<
         iconClassName="p-2.5 text-foreground"
         title={title}
       />
-      {content}
+      <div {...inertProps(trigger.readOnly)}>{content}</div>
       {children}
     </AutomationCard>
   );

@@ -16,7 +16,7 @@ export const AutomationCardMenu: React.FC<{ label: string; menuItems: NodeContex
 }) => (
   <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild>
-      <Button aria-label={label} size="icon" variant="ghost">
+      <Button aria-label={label} disabled={menuItems.length === 0} size="icon" variant="ghost">
         <LucideIcon.Ellipsis className="size-4" />
       </Button>
     </DropdownMenuTrigger>

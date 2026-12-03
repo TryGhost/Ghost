@@ -187,6 +187,7 @@ type BuildGraphParams = {
   onPreviewEmail: (stepId: string) => void;
   onPick: (type: StepPickerType, anchor: CanvasAnchor) => void;
   newStepId: string | null;
+  readOnly: boolean;
 };
 
 const buildGraph = ({
@@ -210,6 +211,7 @@ const buildGraph = ({
   onPick,
   onPreviewEmail,
   newStepId,
+  readOnly,
 }: BuildGraphParams): {
   nodes: AutomationFlowNode[];
   edges: Edge[];
@@ -245,6 +247,7 @@ const buildGraph = ({
       data: {
         trigger: {
           isActive: automation.status === 'active',
+          readOnly,
           selectedTriggerLabel,
           tierQuery,
           triggerType,
@@ -282,6 +285,7 @@ const buildGraph = ({
                 lexical: action.data.email_lexical,
                 suppressWarning: newEmailWithoutWarningsId === action.id,
                 validationAttempt,
+                readOnly,
                 onInteract: () => onInteract(action.id),
                 onEditContent: () => onEditEmailBody(action.id),
               },
@@ -291,6 +295,7 @@ const buildGraph = ({
           ? {
               wait: {
                 hours: action.data.wait_hours,
+                readOnly,
                 onInteract: () => onInteract(action.id),
                 onValidityChange: (valid: boolean) => onWaitValidityChange(action.id, valid),
                 onUpdate: (hours: number) => onUpdateWait(action.id, hours),
@@ -298,10 +303,10 @@ const buildGraph = ({
             }
           : {}),
         contextMenuItems: buildNodeContextMenuItems({
-          canDelete: true,
+          canDelete: !readOnly,
           canEditEmailBody: action.type === 'send_email',
           onDelete,
-          onEditEmailBody,
+          onEditEmailBody: readOnly ? undefined : onEditEmailBody,
           onPreviewEmail: automation.id ? onPreviewEmail : undefined,
           stepId: action.id,
         }),
@@ -342,7 +347,7 @@ const buildGraph = ({
     const edgeData: AddStepEdgeData = {
       sourceId: previousCanvasId,
       targetId: action.id,
-      disabled,
+      disabled: disabled || readOnly,
       disabledReason,
       onPick,
     };
@@ -365,7 +370,7 @@ const buildGraph = ({
     data: {
       sourceId: ordered[ordered.length - 1]?.id ?? TRIGGER_CANVAS_ID,
       targetId: TAIL_CANVAS_ID,
-      disabled,
+      disabled: disabled || readOnly,
       disabledReason,
       onPick,
       label: 'Add step',
@@ -410,7 +415,8 @@ type AutomationCanvasProps = {
   onChange: (next: AutomationDetail) => void;
   selectedRunId: string | null;
   onSelectRun: (id: string | null) => void;
-  isLocked: boolean;
+  // Blocks edits, but not viewing, while a save or publish is in flight.
+  readOnly: boolean;
 };
 
 const insertActionByType = {
@@ -439,7 +445,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   onChange,
   selectedRunId,
   onSelectRun,
-  isLocked,
+  readOnly,
 }) => {
   const layoutRef = useRef<HTMLElement>(null);
   const [nodeSizes, setNodeSizes] = useState<Record<string, { width: number; height: number }>>({});
@@ -714,6 +720,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
       onPick: handlePick,
       onPreviewEmail: handlePreviewEmail,
       newStepId,
+      readOnly,
     });
   }, [
     canvasErrors,
@@ -735,6 +742,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
     handlePick,
     handleRequestDelete,
     newStepId,
+    readOnly,
   ]);
 
   const viewport = useCanvasViewport<AutomationFlowNode, Edge>({
@@ -810,7 +818,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   const handleNodeDoubleClick = useCallback(
     (event: React.MouseEvent, node: AutomationFlowNode) => {
       event.stopPropagation();
-      if (!automation || node.id === TAIL_CANVAS_ID || node.id === TRIGGER_CANVAS_ID) {
+      if (readOnly || !automation || node.id === TAIL_CANVAS_ID || node.id === TRIGGER_CANVAS_ID) {
         return;
       }
       if (('email' in node.data && node.data.email) || ('wait' in node.data && node.data.wait)) {
@@ -821,7 +829,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
         handleEditEmail(action.id);
       }
     },
-    [automation, handleEditEmail],
+    [automation, handleEditEmail, readOnly],
   );
 
   if (isLoading) {
@@ -857,9 +865,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
     <Inline
       ref={layoutRef}
       align="stretch"
-      aria-busy={isLocked || undefined}
-      // React 18 doesn't support the inert prop. In React 19, use inert={isLocked}.
-      {...({ inert: isLocked ? '' : undefined } as object)}
+      aria-busy={readOnly || undefined}
       className="@container/automation relative min-h-0 flex-1 overflow-x-clip bg-background"
       data-testid="automation-canvas"
       gap="none"
@@ -870,7 +876,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
         isOpen={sidebar.open}
         isRunSelectionDisabled={Boolean(emailModalAction) || Boolean(deleteConfirmationAction)}
         isToggleHidden={isCanvasCleared}
-        metadata={isHistoryOpen ? 'readonly' : 'editable'}
+        metadata={isHistoryOpen || readOnly ? 'readonly' : 'editable'}
         performanceEnabled={isPerformanceEnabled}
         selectedRunId={selectedRunId}
         selectedTab={sidebar.tab === 'unknown' ? 'settings' : sidebar.tab}

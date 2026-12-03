@@ -2066,12 +2066,8 @@ describe('AutomationEditor', () => {
     expect(mutateCall.edges).toHaveLength(2);
   });
 
-  it('locks the canvas and name while a save request is in flight', async () => {
-    mockUseReadAutomation.mockReturnValue({
-      data: { automations: [{ ...automationDetail, status: 'inactive' }] },
-      isLoading: false,
-      isError: false,
-    });
+  it('blocks edits but not viewing while a save request is in flight', async () => {
+    mockAutomationWithEmailStats({}, { ...automationDetail, status: 'inactive' });
     let finishSave: (() => void) | undefined;
     mockEditMutation.mutate.mockImplementation((payload, options) => {
       finishSave = () =>
@@ -2079,27 +2075,66 @@ describe('AutomationEditor', () => {
     });
 
     renderEditor();
+    fireEvent.click(screen.getByRole('button', { name: 'Show automation sidebar' }));
+    const showTab = (name: string) =>
+      fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
+    showTab('Settings');
 
-    const canvas = screen.getByTestId('automation-canvas');
-    const nameField = screen.getByRole('textbox', { name: 'Automation name' });
-    expect(canvas).not.toHaveAttribute('inert');
-    expect(nameField).not.toHaveAttribute('readonly');
+    const isInert = (element: HTMLElement) => element.closest('[inert]') !== null;
+    const nameField = () => screen.getByRole('textbox', { name: 'Automation name' });
+    const description = () => screen.getByRole('textbox', { name: 'Description' });
+    const waitField = () =>
+      within(screen.getByRole('article', { name: /^Wait:/ })).getByDisplayValue('1');
+    const editEmail = () =>
+      within(welcomeEmailCard()).getByRole('button', { name: 'Edit email content' });
+    const waitActions = () => screen.getByRole('button', { name: 'Wait actions' });
+    const addStepButtons = () => screen.getAllByRole('button', { name: 'Add step' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
-    const picker = await screen.findByTestId('step-picker');
-    fireEvent.click(within(picker).getByText('Wait'));
+    fireEvent.change(description(), { target: { value: 'Changed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
-    expect(canvas).toHaveAttribute('inert');
-    expect(canvas).toHaveAttribute('aria-busy', 'true');
-    expect(nameField).toHaveAttribute('readonly');
+    expect(screen.getByTestId('automation-canvas')).toHaveAttribute('aria-busy', 'true');
+    expect(nameField()).toHaveAttribute('readonly');
+    expect(description()).toBeDisabled();
+    expect(isInert(waitField())).toBe(true);
+    expect(isInert(editEmail())).toBe(true);
+    expect(waitActions()).toBeDisabled();
+    for (const button of addStepButtons()) {
+      expect(button).toBeDisabled();
+    }
+
+    // Viewing still works: email analytics, the email preview, and the sidebar tabs.
+    expect(isInert(analyticsToggle())).toBe(false);
+    fireEvent.click(analyticsToggle());
+    expect(analyticsToggle()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerDown(
+      within(welcomeEmailCard()).getByRole('button', { name: 'Email actions' }),
+      { button: 0, ctrlKey: false },
+    );
+    expect(await screen.findByRole('menuitem', { name: 'Preview' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit email body' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    showTab('Performance');
+    expect(screen.getByRole('tab', { name: 'Performance' })).toHaveAttribute(
+      'data-state',
+      'active',
+    );
+    showTab('Settings');
+    fireEvent.click(analyticsToggle());
 
     act(() => finishSave!());
 
-    expect(canvas).not.toHaveAttribute('inert');
-    expect(canvas).not.toHaveAttribute('aria-busy');
-    expect(nameField).not.toHaveAttribute('readonly');
+    expect(screen.getByTestId('automation-canvas')).not.toHaveAttribute('aria-busy');
+    expect(nameField()).not.toHaveAttribute('readonly');
+    expect(description()).toBeEnabled();
+    expect(isInert(waitField())).toBe(false);
+    expect(isInert(editEmail())).toBe(false);
+    expect(waitActions()).toBeEnabled();
+    for (const button of addStepButtons()) {
+      expect(button).toBeEnabled();
+    }
   });
 
   it('saves an inactive draft with an empty email subject and body', async () => {

@@ -591,7 +591,7 @@ const AutomationEditorContent: React.FC<{
         initialTriggerTop={creation?.triggerTop}
         isError={isEditorError}
         isLoading={isEditorLoading}
-        isLocked={isEditRequestActive}
+        readOnly={isEditRequestActive}
         savedTriggerTierIds={savedTriggerTierIds}
         selectedRunId={selectedRunId}
         selectedTriggerLabel={selectedTriggerLabel}

@@ -5,9 +5,11 @@ import { AutomationCardMenu } from './automation-card-menu';
 import { WaitDurationField } from './wait-duration-field';
 import { formatWait } from './format-wait';
 import type { NodeContextMenuEntry } from './nodes';
+import { inertProps } from './inert';
 
 export type EditableWaitData = {
   hours: number;
+  readOnly: boolean;
   onInteract: () => void;
   onValidityChange: (valid: boolean) => void;
   onUpdate: (hours: number) => void;
@@ -40,12 +42,14 @@ export const EditableWaitCard: React.FC<
         iconClassName="p-2.5 text-foreground"
         title="Wait"
       />
-      <WaitDurationField
-        waitHours={wait.hours}
-        inline
-        onUpdate={wait.onUpdate}
-        onValidityChange={wait.onValidityChange}
-      />
+      <div {...inertProps(wait.readOnly)}>
+        <WaitDurationField
+          waitHours={wait.hours}
+          inline
+          onUpdate={wait.onUpdate}
+          onValidityChange={wait.onValidityChange}
+        />
+      </div>
     </AutomationCard>
   );
 };

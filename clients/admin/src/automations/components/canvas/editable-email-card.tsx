@@ -16,12 +16,14 @@ import {
 } from './email-card-analytics';
 import { useEmailHasNoLinks } from '@/automations/hooks/use-email-has-no-links';
 import type { NodeContextMenuEntry } from './nodes';
+import { inertProps } from './inert';
 
 export type EditableEmailData = {
   subject: string;
   lexical: string;
   suppressWarning: boolean;
   validationAttempt: number;
+  readOnly: boolean;
   onInteract: () => void;
   onEditContent: () => void;
 };
@@ -178,6 +180,7 @@ export const EditableEmailCard: React.FC<
                 )}
                 type="button"
                 onClick={email.onEditContent}
+                {...inertProps(email.readOnly)}
               >
                 <span className="block min-w-0 flex-1" id={previewTextId}>
                   <span
