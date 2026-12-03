@@ -108,6 +108,8 @@ export interface EditorSessionHandle {
   featureImageCaption: string | null;
   /** The live settings fields, re-read on every sidebar edit. */
   settings: EditorSettingsFields;
+  /** Whether the backend record supports `comments_enabled`. */
+  supportsCommentsEnabled: boolean;
   /** Stages a settings field, then asks the engine to save it. */
   editSettings: (patch: EditorSettingsPatch) => void;
   /** Stages a settings field the writer is still typing into, committing nothing. */
@@ -382,6 +384,7 @@ export function useEditorSession({
     title: engineTitle,
     slug,
     settings,
+    supportsCommentsEnabled,
     publishTime,
     featureImageAlt,
     featureImageCaption,
@@ -654,6 +657,7 @@ export function useEditorSession({
       featureImageAlt,
       featureImageCaption,
       settings,
+      supportsCommentsEnabled,
       editSettings,
       stageSettings,
       commitSettings,
@@ -699,6 +703,7 @@ export function useEditorSession({
       retrySave,
       session,
       settings,
+      supportsCommentsEnabled,
       slug,
       stageSettings,
       state,
