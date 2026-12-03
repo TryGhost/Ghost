@@ -2201,9 +2201,13 @@ describe('Managing apps', () => {
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
       // The app named no include, so Admin names the ones it may have.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?limit=5&include=authors', {
-        posts: [{ id: 'post-1', title: 'Episode 1' }],
-      });
+      const postsApi = fakeAdminEndpoint(
+        'GET',
+        '/posts/?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+        {
+          posts: [{ id: 'post-1', title: 'Episode 1' }],
+        },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2229,10 +2233,13 @@ describe('Managing apps', () => {
       const renewApi = fakeAdminEndpoint('POST', `/apps/installations/${postsApp().id}/tokens/`, {
         app_tokens: [{ ...SESSION_TOKEN, access_token: 'ghost_app_renewed' }],
       });
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', ({ headers }) =>
-        headers.authorization === 'Bearer ghost_app_renewed'
-          ? { posts: [] }
-          : apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
+      const postsApi = fakeAdminEndpoint(
+        'GET',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+        ({ headers }) =>
+          headers.authorization === 'Bearer ghost_app_renewed'
+            ? { posts: [] }
+            : apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
@@ -2259,7 +2266,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2282,7 +2289,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2313,7 +2320,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2331,7 +2338,11 @@ describe('Managing apps', () => {
       // SDK.
       await fakeAppPage(postsApp(), { kind: 'raw' });
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', { posts: [] });
+      const postsApi = fakeAdminEndpoint(
+        'GET',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+        { posts: [] },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2384,9 +2395,14 @@ describe('Managing apps', () => {
 
     it('sends a write with cards in its content as it is', async () => {
       await fakeAppPage(postsApp());
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
-        status: 201,
-      });
+      const postsApi = fakeAdminEndpoint(
+        'POST',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+        ({ body }) => body,
+        {
+          status: 201,
+        },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2416,7 +2432,7 @@ describe('Managing apps', () => {
       const path = '/posts/';
       fakeAdminEndpoint(
         'GET',
-        `${path}?include=authors`,
+        `${path}?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter`,
         { errors: [{ type: 'UnauthorizedError', message: 'Invalid token' }] },
         { status: 401 },
       );
@@ -2480,9 +2496,14 @@ describe('Managing apps', () => {
     it('refuses a request a server-gap check refuses, without sending it', async () => {
       await fakeAppPage(postsApp());
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
-        status: 201,
-      });
+      const postsApi = fakeAdminEndpoint(
+        'POST',
+        '/posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
+        ({ body }) => body,
+        {
+          status: 201,
+        },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2517,7 +2538,7 @@ describe('Managing apps', () => {
       // As Ghost responds to a path without its trailing `/`.
       const postsApi = fakeAdminEndpoint(
         'GET',
-        '/posts?include=authors',
+        '/posts?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
         () => new Response(null, { status: 301, headers: { location: '/ghost/api/admin/posts/' } }),
       );
       await renderAdminApp(APP_ROUTE, { labs });

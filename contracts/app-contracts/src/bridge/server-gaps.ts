@@ -22,7 +22,7 @@ import { isRecord, type FetchMethod } from './rules.ts';
  * - Staff emails: `GET /users/` returns every staff user's email, and so does `authors` on
  *   every post. The bridge adds `authors` to post and page requests that name no `include`.
  * - Filters: `filter` is sent as written. It can filter on related objects the app has no
- *   scope for (`tags.visibility:internal` without `tag:browse`) and can be used to guess at
+ *   scope for (`tags.visibility:internal` without `tag:read`) and can be used to guess at
  *   `authors.email`.
  * - Content: a write can put HTML and script in a post through a Lexical card or its caption,
  *   which Ghost serves on the site's origin. Only code injection and mobiledoc are refused.
@@ -127,8 +127,7 @@ function codeInjectionOrMobiledoc(request: AppRequest) {
 }
 
 // `include` adds related objects and stats to a post or page, and `order` can sort by stats.
-// Each related object needs its own scope, and stats need `post:read_stats`.
-// BER-4141, BER-4143.
+// Stats need `post:read_stats`. BER-4141, BER-4143.
 function postIncludes(request: AppRequest) {
   const routes = (type: string) => [
     `GET /${type}`,
@@ -164,15 +163,17 @@ function newsletterIncludes(request: AppRequest) {
  */
 export type FieldScopes = Readonly<Record<string, AppPermissionKey | null>>;
 
-// `authors` needs no scope, because reading a post includes its authors. `authors.roles` and
+// A post names each tag, author, tier and newsletter it holds, and says whether it went out as an
+// email, so including them needs no scope: Ghost gives the rest of each only to an app holding
+// `read` on its resource, and an email's counts only with `post:read_stats`. `authors.roles` and
 // `post_revisions.author` aren't listed, so apps can't include them.
 export const POST_FIELD_SCOPES: FieldScopes = {
-  tags: 'tag:browse',
+  tags: null,
   authors: null,
-  tiers: 'product:browse',
-  newsletter: 'newsletter:browse',
+  tiers: null,
+  newsletter: null,
   post_revisions: null,
-  email: 'post:read_stats',
+  email: null,
   'email.*': 'post:read_stats',
   'count.*': 'post:read_stats',
   sentiment: 'post:read_stats',

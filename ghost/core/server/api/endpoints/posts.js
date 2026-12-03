@@ -6,23 +6,7 @@ const getPostServiceInstance = require('../../services/posts/posts-service-insta
 const contentImportService = require('../../services/content-import');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
-const allowedIncludes = [
-  'tags',
-  'authors',
-  'authors.roles',
-  'email',
-  'tiers',
-  'newsletter',
-  'count.conversions',
-  'count.signups',
-  'count.paid_conversions',
-  'count.clicks',
-  'sentiment',
-  'count.positive_feedback',
-  'count.negative_feedback',
-  'post_revisions',
-  'post_revisions.author',
-];
+const { posts } = require('./utils/serializers/output/schemas/api-contracts/admin');
 const unsafeAttrs = ['status', 'authors', 'visibility'];
 const postFilterTransforms = [
   narrow(f.eq('type', 'post')),
@@ -80,7 +64,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -164,7 +148,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -188,7 +172,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         source: {
           values: ['html'],
@@ -231,7 +215,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         id: {
           required: true,
@@ -319,7 +303,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: posts.INCLUDES,
         },
         id: {
           required: true,

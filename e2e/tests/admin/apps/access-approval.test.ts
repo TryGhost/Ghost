@@ -61,9 +61,9 @@ test.describe('Ghost Admin - App access approval', () => {
     // The app reaches only what it was approved for.
     await appPage.app.callAdminApi('/posts/');
     await expect(appPage.app.result).toHaveText(/^200 \{"posts":/);
-    // Not how its posts performed, which Ghost includes by default but needs post:read_stats. A
-    // post's email is an object, or null, unlike an author's.
-    await expect(appPage.app.result).not.toHaveText(/"email":(null|\{)|"count":\{/);
+    // Not how its posts performed, which needs post:read_stats: no member counts on a post, and
+    // no counts on its email, which says only whether the post went out.
+    await expect(appPage.app.result).not.toHaveText(/"count":\{|"email_count"|"opened_count"/);
     // Ghost's server refuses a route the app has no scope for, and the app gets the refusal.
     await appPage.app.callAdminApi('/tags/');
     await expect(appPage.app.result).toHaveText(/^403 \{"errors":\[\{"message":/);
@@ -71,10 +71,10 @@ test.describe('Ghost Admin - App access approval', () => {
     await expect(appPage.app.result).toContainText(
       '"message":"This app was not approved for the tag:browse scope"',
     );
-    // Admin refuses an include of a related object the app has no scope for, without sending it.
-    await appPage.app.callAdminApi('/posts/?include=tags');
+    // Admin refuses an include of how its posts performed, without sending it.
+    await appPage.app.callAdminApi('/posts/?include=count.clicks');
     await expect(appPage.app.result).toHaveText(
-      "blocked: This app wasn't approved for tag:browse, which including tags needs",
+      "blocked: This app wasn't approved for post:read_stats, which including count.clicks needs",
     );
 
     expect(await storedInstallation(page.request, installationId)).toMatchObject({

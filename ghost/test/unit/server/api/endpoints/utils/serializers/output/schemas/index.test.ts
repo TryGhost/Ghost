@@ -84,6 +84,17 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     });
   });
 
+  it("gives a staff user's private details on the users endpoints with user:read_private, and on a post only with user:read as well", function () {
+    const stripped = stripToSchema(
+      { users: [user()], posts: [{ authors: [user()] }] },
+      responseSchema(scopedStaff(['user:browse', 'user:read_private'])),
+      (path) => assert.fail(path),
+    );
+
+    assert.deepEqual(Object.keys(stripped.users[0]), ['id', 'name', 'email']);
+    assert.deepEqual(Object.keys(stripped.posts[0].authors[0]), ['id', 'name']);
+  });
+
   it('removes a field a record is missing for a reader with a scope list, and reports it for one with unlimited scopes', function () {
     const tags = () => ({ tags: [{ id: 'tag-1', name: 'News', a_new_column: 'value' }] });
     const reported: string[] = [];
@@ -109,6 +120,30 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
 
     assert.deepEqual(forAdmin, { id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' });
     assert.deepEqual(forScoped, { id: 'tier-1' });
+  });
+
+  it('reports and keeps a field a post or its revision is missing for staff, but not for its author', function () {
+    const reported: string[] = [];
+
+    const stripped = stripToSchema(
+      {
+        posts: [
+          {
+            title: 'A post',
+            new_col: 'value',
+            post_revisions: [{ id: 'revision-1', new_rev_col: 'value', author: user() }],
+          },
+        ],
+      },
+      responseSchema(admin),
+      (path) => reported.push(path),
+    );
+
+    const [revision] = stripped.posts[0].post_revisions;
+    assert.deepEqual(reported, ['posts[].new_col', 'posts[].post_revisions[].new_rev_col']);
+    assert.equal(stripped.posts[0].new_col, 'value');
+    assert.equal(revision.new_rev_col, 'value');
+    assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
   });
 
   it('returns a reader with a scope list only the root keys it declares', function () {
@@ -153,22 +188,30 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(keptWhole, []);
   });
 
-  it("gives a reader with a scope list an email's status, its counts with post:read_stats and its content with email:read", function () {
+  it("gives a reader with a scope list an email's status with the post, its counts with post:read_stats and its content with email:read", function () {
     const status = { id: 'email-1', post_id: 'post-1', status: 'submitted' };
     const delivery = { email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
     const emailContent = { recipient_filter: 'all', subject: 'Hi', error_data: 'provider request' };
-    const response = () => ({ emails: [{ ...status, ...delivery, ...emailContent }] });
+    const response = () => ({
+      emails: [{ ...status, ...delivery, ...emailContent }],
+      posts: [{ email_segment: 'all', email: { ...status, ...delivery, ...emailContent } }],
+    });
     const fail = (path: string) => assert.fail(path);
 
-    for (const [scopes, email] of [
-      [[], status],
-      [['post:read_stats'], { ...status, ...delivery }],
-      [['email:read'], { ...status, ...emailContent }],
-      [['post:read_stats', 'email:read'], { ...status, ...delivery, ...emailContent }],
+    for (const [scopes, email, segment] of [
+      [[], status, false],
+      [['post:read_stats'], { ...status, ...delivery }, false],
+      [['email:read'], { ...status, ...emailContent }, true],
+      [['post:read_stats', 'email:read'], { ...status, ...delivery, ...emailContent }, true],
     ] as const) {
       const stripped = stripToSchema(response(), responseSchema(scopedStaff([...scopes])), fail);
 
       assert.deepEqual(stripped.emails[0], email, scopes.join());
+      assert.deepEqual(
+        stripped.posts[0],
+        { ...(segment && { email_segment: 'all' }), email },
+        scopes.join(),
+      );
     }
   });
 });
