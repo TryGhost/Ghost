@@ -1,4 +1,5 @@
 import { formatNumber } from '@tryghost/shade/utils';
+import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import type { Tier } from '@tryghost/admin-x-framework/api/tiers';
 import {
   getRecipientType,
@@ -23,6 +24,7 @@ export interface AudienceSegments {
   paid: boolean;
   tierSlugs: string[];
   tierIds: string[];
+  memberSegmentSlugs: string[];
   labelSlugs: string[];
   /** Segments this list doesn't recognise. Counted, never printed. */
   otherCount: number;
@@ -47,6 +49,7 @@ const SEGMENT_PREFIXES = [
   ['tier_id:', 'tierIds'],
   ['tier:', 'tierSlugs'],
   ['product:', 'tierSlugs'],
+  ['segment:', 'memberSegmentSlugs'],
   ['label:', 'labelSlugs'],
 ] as const;
 
@@ -68,7 +71,7 @@ function segmentValue(value: string): string {
 
 /**
  * Splits a filter the way the publish flow does, then sorts its specific
- * segments into tiers and labels. Anything else is only counted.
+ * segments into tiers, member segments and labels. Anything else is only counted.
  */
 export function parseAudienceSegments(filter: string): AudienceSegments {
   const { free, paid, specific } = parseRecipientFilter(expandLegacyProductArrays(filter));
@@ -77,6 +80,7 @@ export function parseAudienceSegments(filter: string): AudienceSegments {
     paid,
     tierSlugs: [],
     tierIds: [],
+    memberSegmentSlugs: [],
     labelSlugs: [],
     otherCount: 0,
   };
@@ -152,11 +156,16 @@ export function getAudiencePhrase(kind: AudienceKind, count?: number | null): st
 /** A tier as the tooltip needs it. */
 export type AudienceTier = Pick<Tier, 'id' | 'slug' | 'name' | 'active'>;
 
+/** A member segment as the tooltip needs it. */
+export type AudienceMemberSegment = Pick<Segment, 'slug' | 'name'>;
+
 export interface AudienceLookup {
   /** Every paid tier in the site's order, or `null` while unknown. */
   paidTiers: AudienceTier[] | null;
   /** False when the tiers list may continue on another page. */
   tiersComplete: boolean;
+  /** Every member segment in the site's order, or `null` while unknown. */
+  memberSegments: AudienceMemberSegment[] | null;
   /**
    * The names of the first few matching labels, A to Z, or `null` while
    * unknown. Slugs that match no label are left out.
@@ -226,6 +235,28 @@ function tiersLine(segments: AudienceSegments, lookup: AudienceLookup): string |
   )}`;
 }
 
+function memberSegmentsLine(segments: AudienceSegments, lookup: AudienceLookup): string | null {
+  const total = segments.memberSegmentSlugs.length;
+  if (total === 0) {
+    return null;
+  }
+
+  // In the site's order, so the same post always shows the same names.
+  const matched = (lookup.memberSegments ?? []).filter(
+    (memberSegment) =>
+      memberSegment.slug !== undefined && segments.memberSegmentSlugs.includes(memberSegment.slug),
+  );
+
+  if (matched.length === 0) {
+    return plural(total, 'segment');
+  }
+
+  return `${total === 1 ? 'Segment' : 'Segments'}: ${namedList(
+    matched.map((memberSegment) => memberSegment.name),
+    total,
+  )}`;
+}
+
 function labelsLine(segments: AudienceSegments, lookup: AudienceLookup): string | null {
   const total = segments.labelSlugs.length;
   if (total === 0) {
@@ -241,13 +272,14 @@ function labelsLine(segments: AudienceSegments, lookup: AudienceLookup): string 
 
 /**
  * The tooltip lines for a "specific" audience: one per kind, so it never grows
- * past four lines however large the filter is.
+ * past five lines however large the filter is.
  */
 export function getAudienceBreakdown(segments: AudienceSegments, lookup: AudienceLookup): string[] {
   return [
     segments.free ? 'Free members' : null,
     segments.paid ? 'Paid members' : null,
     tiersLine(segments, lookup),
+    memberSegmentsLine(segments, lookup),
     labelsLine(segments, lookup),
     segments.otherCount > 0 ? plural(segments.otherCount, 'other condition') : null,
   ].filter((line): line is string => line !== null);

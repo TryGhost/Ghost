@@ -1,6 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
 import { useBrowseLabelsInfinite } from '@tryghost/admin-x-framework/api/labels';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { postAudiencePanel } from '@tryghost/test-data/selectors/posts';
 import {
   NAMED_LIMIT,
@@ -21,6 +22,11 @@ function useAudienceLookup(segments: AudienceSegments) {
   const tiersQuery = useBrowseAllPaidTiers({
     ...QUIET,
     enabled: segments.tierSlugs.length + segments.tierIds.length > 0,
+  });
+
+  const memberSegmentsQuery = useBrowseSegments({
+    ...QUIET,
+    enabled: segments.memberSegmentSlugs.length > 0,
   });
 
   const labelFilter = buildQuotedListFilter('slug', segments.labelSlugs) ?? '';
@@ -44,6 +50,7 @@ function useAudienceLookup(segments: AudienceSegments) {
   return {
     paidTiers: tiersQuery.data?.tiers ?? null,
     tiersComplete: tiersQuery.isComplete,
+    memberSegments: memberSegmentsQuery.data?.segments ?? null,
     labelNames: labelsQuery.data ? labelsQuery.data.labels.map((label) => label.name) : null,
   };
 }
@@ -75,7 +82,7 @@ interface PostAudienceTooltipProps {
 }
 
 /**
- * Names the tiers and labels behind "specific members", in the same white
+ * Names the tiers, member segments and labels behind "specific members", in the same white
  * tooltip, with the same delay, as the posts header controls and the row's
  * own action button.
  */

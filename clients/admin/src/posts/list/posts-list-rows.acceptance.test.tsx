@@ -788,6 +788,31 @@ describe('Posts list scheduled audience', () => {
     expect(labelsApi.lastRequest?.limit).toBe(3);
   });
 
+  it('names the segments of a specific audience on hover, in the site order', async () => {
+    const countApi = fakeRecipientCount(75);
+    fakeAdminEndpoint('GET', '/segments/', {
+      segments: [
+        { id: 's1', name: 'Engaged', slug: 'engaged', filter: 'email_open_rate:>50' },
+        { id: 's2', name: 'Lapsed', slug: 'lapsed', filter: 'last_seen_at:<2099-01-01' },
+      ],
+    });
+    fakeLabelsBySlug([label({ name: 'VIP', slug: 'vip' })]);
+    fakePosts([scheduled('segment:lapsed,segment:engaged,label:vip')]);
+    await renderAdminApp('/posts?type=scheduled');
+
+    const row = postsListScreen.listItems().first();
+    await row.hover();
+    await expect.element(row).toHaveTextContent(/sent to 75 specific members of Weekly/);
+    expect(new URL(countApi.lastRequest?.url ?? '').searchParams.get('filter')).toBe(
+      'newsletters.slug:weekly+email_disabled:0+(segment:lapsed,segment:engaged,label:vip)',
+    );
+
+    await postsListScreen.hoverAudience();
+    await expect
+      .element(postsListScreen.audiencePanel(), { timeout: TOOLTIP_WAIT })
+      .toHaveTextContent(/^Segments: Engaged, LapsedLabel: VIP$/);
+  });
+
   it('loads every capped tier page before naming the audience', async () => {
     fakeRecipientCount(12);
     const tiersApi = fakeAdminEndpoint('GET', /^\/tiers\/\?/, ({ url }) => {

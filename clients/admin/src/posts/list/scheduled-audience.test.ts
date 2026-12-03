@@ -23,9 +23,17 @@ const tier = (name: string, overrides: Partial<AudienceTier> = {}): AudienceTier
 
 const PAID_TIERS = [tier('Bronze'), tier('Silver'), tier('Gold')];
 
+const MEMBER_SEGMENTS = [
+  { slug: 'engaged', name: 'Engaged' },
+  { slug: 'lapsed', name: 'Lapsed' },
+  { slug: 'new-this-month', name: 'New this month' },
+  { slug: 'founding', name: 'Founding members' },
+];
+
 const lookup = (overrides: Partial<AudienceLookup> = {}): AudienceLookup => ({
   paidTiers: PAID_TIERS,
   tiersComplete: true,
+  memberSegments: MEMBER_SEGMENTS,
   labelNames: [],
   ...overrides,
 });
@@ -35,6 +43,7 @@ const segments = (overrides: Partial<AudienceSegments> = {}): AudienceSegments =
   paid: false,
   tierSlugs: [],
   tierIds: [],
+  memberSegmentSlugs: [],
   labelSlugs: [],
   otherCount: 0,
   ...overrides,
@@ -67,6 +76,8 @@ describe('getScheduledAudience', () => {
     'product:gold',
     'products:[gold,silver]',
     'status:free,tier:gold,label:vip',
+    'segment:engaged',
+    'status:-free,segment:engaged,label:vip',
     // A bare tier id, as older posts stored it.
     '6543a1b2c3d4e5f6a7b8c9d0',
   ])('reads %s as specific', (segment) => {
@@ -146,13 +157,14 @@ describe('parseAudienceSegments', () => {
   it('reads what the publish flow writes', () => {
     expect(
       parseAudienceSegments(
-        'status:free,tier:silver-444,tier:gold-824,tier_id:abc,label:vip,label:beta-testers',
+        'status:free,tier:silver-444,tier:gold-824,tier_id:abc,segment:engaged,label:vip,label:beta-testers',
       ),
     ).toEqual(
       segments({
         free: true,
         tierSlugs: ['silver-444', 'gold-824'],
         tierIds: ['abc'],
+        memberSegmentSlugs: ['engaged'],
         labelSlugs: ['vip', 'beta-testers'],
       }),
     );
@@ -189,6 +201,51 @@ describe('getAudienceBreakdown', () => {
     expect(
       getAudienceBreakdown(segments({ labelSlugs: ['vip'] }), lookup({ labelNames: ['VIP'] })),
     ).toEqual(['Label: VIP']);
+  });
+
+  it('names a single segment', () => {
+    expect(getAudienceBreakdown(segments({ memberSegmentSlugs: ['engaged'] }), lookup())).toEqual([
+      'Segment: Engaged',
+    ]);
+  });
+
+  it('puts segments between tiers and labels, as the publish flow lists them', () => {
+    expect(
+      getAudienceBreakdown(
+        segments({ tierSlugs: ['gold'], memberSegmentSlugs: ['engaged'], labelSlugs: ['vip'] }),
+        lookup({ labelNames: ['VIP'] }),
+      ),
+    ).toEqual(['Tier: Gold', 'Segment: Engaged', 'Label: VIP']);
+  });
+
+  it('lists segments in the site order, names three, then counts the rest', () => {
+    expect(
+      getAudienceBreakdown(segments({ memberSegmentSlugs: ['lapsed', 'engaged'] }), lookup()),
+    ).toEqual(['Segments: Engaged, Lapsed']);
+    expect(
+      getAudienceBreakdown(
+        segments({ memberSegmentSlugs: ['founding', 'new-this-month', 'lapsed', 'engaged'] }),
+        lookup(),
+      ),
+    ).toEqual(['Segments: Engaged, Lapsed, New this month and 1 more']);
+  });
+
+  it('counts a deleted segment instead of showing its slug', () => {
+    expect(
+      getAudienceBreakdown(segments({ memberSegmentSlugs: ['engaged', 'gone'] }), lookup()),
+    ).toEqual(['Segments: Engaged and 1 more']);
+    expect(getAudienceBreakdown(segments({ memberSegmentSlugs: ['gone'] }), lookup())).toEqual([
+      '1 segment',
+    ]);
+  });
+
+  it('counts segments while their names load, or when they could not be loaded', () => {
+    expect(
+      getAudienceBreakdown(
+        segments({ memberSegmentSlugs: ['engaged', 'lapsed'] }),
+        lookup({ memberSegments: null }),
+      ),
+    ).toEqual(['2 segments']);
   });
 
   it('has no heading, only one line per kind, in a fixed order', () => {
