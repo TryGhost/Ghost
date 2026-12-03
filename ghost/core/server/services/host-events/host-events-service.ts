@@ -94,7 +94,6 @@ export class HostEventsService {
 
   async sendTitleChanged(model: SettingsModel): Promise<void> {
     try {
-      // Capture current/previous before any awaits so later model mutation cannot race the payload.
       const setting = this.#settingStateFromModel(model);
       const { webhookUrl, webhookSecret, siteUuid } = this.#readHostEventsConfig();
 
