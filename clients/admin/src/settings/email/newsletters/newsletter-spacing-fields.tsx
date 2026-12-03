@@ -13,8 +13,6 @@ import {
 import { Inline } from '@tryghost/shade/primitives';
 import type { ContentWidth, LineSpacing } from './newsletter-spacing';
 
-// Prototype: these controls only drive the preview. Nothing is saved.
-
 const CONTENT_WIDTH_OPTIONS: { value: ContentWidth; label: string }[] = [
   { value: 'narrow', label: 'Narrow' },
   { value: 'default', label: 'Default' },

@@ -22,7 +22,6 @@ import {
   MONO_FONT_CATEGORY,
   SYSTEM_MONO_CLASS,
 } from './newsletter-fonts';
-import { PREVIEW_CAPTURE_ATTRIBUTE } from './newsletter-preview-screenshot';
 
 // Phone sizes from the real email's `@media (max-width: 620px)` rules
 // (ghost/core/server/services/email-service/email-templates/partials/styles.hbs).
@@ -63,12 +62,12 @@ const NewsletterPreviewContent: React.FC<{
   showBadge?: boolean;
 
   backgroundColor?: string;
-  /** Prototype: the card's colour when the card look is on; undefined keeps today's flat look. */
+  /** The card's colour when the layout is Card; undefined keeps the flat layout. */
   cardBackgroundColor?: string;
   cardCorners?: CardCorners;
-  /** Prototype: show the byline row ("By [author] • date"). */
+  /** Show the byline row ("By [author] • date"). */
   showByline?: boolean;
-  /** Prototype: show the "View in browser" link. */
+  /** Show the "View in browser" link. */
   showViewInBrowser?: boolean;
   headerBackgroundColor?: string;
   accentColor?: string;
@@ -88,7 +87,7 @@ const NewsletterPreviewContent: React.FC<{
   linkStyle?: string;
   dividerStyle?: DividerStyle;
 
-  /** Prototype: margin and line spacing stops. Defaults match today's email. */
+  /** Content width and line spacing presets. */
   spacing?: NewsletterSpacing;
   device?: PreviewDevice;
 }> = ({
@@ -772,20 +771,13 @@ const NewsletterPreviewContent: React.FC<{
     <div className="relative flex grow flex-col">
       <div className="absolute inset-0 m-5 flex items-center justify-center">
         {isPhone ? (
-          <PreviewChrome
-            className="max-h-full"
-            device="mobile"
-            {...{ [PREVIEW_CAPTURE_ATTRIBUTE]: '' }}
-          >
+          <PreviewChrome className="max-h-full" device="mobile">
             <div className="flex min-h-full flex-col text-black" style={{ backgroundColor }}>
               {email}
             </div>
           </PreviewChrome>
         ) : (
-          <div
-            className="mx-auto my-0 flex max-h-full w-full max-w-[700px] flex-col overflow-hidden rounded-[4px] text-black shadow-sm"
-            {...{ [PREVIEW_CAPTURE_ATTRIBUTE]: '' }}
-          >
+          <div className="mx-auto my-0 flex max-h-full w-full max-w-[700px] flex-col overflow-hidden rounded-[4px] text-black shadow-sm">
             {email}
           </div>
         )}

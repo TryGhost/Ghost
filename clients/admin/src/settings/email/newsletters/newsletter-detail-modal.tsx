@@ -69,7 +69,6 @@ import { textColorForBackgroundColor } from '@tryghost/color-utils';
 import { toast } from 'sonner';
 import { useGlobalData } from '@/settings/providers/global-data-context';
 import { MONO_FONT_CATEGORY, SYSTEM_MONO_CLASS } from './newsletter-fonts';
-import { downloadPreviewPng } from './newsletter-preview-screenshot';
 import { hasDesignOptions, newsletterDesign } from './newsletter-design';
 import { type PreviewDevice } from './newsletter-spacing';
 import { navigateTo } from '@/utils/navigation';
@@ -1140,22 +1139,7 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
   ) : (
     <NewsletterPreview newsletter={formState} />
   );
-  // TEMPORARY (prototype): saves the preview as a PNG for sharing design variations.
-  const [savingPng, setSavingPng] = useState(false);
-  const savePreviewPng = async () => {
-    setSavingPng(true);
-    try {
-      await downloadPreviewPng(previewDevice);
-    } catch (error) {
-      toast.error('Could not save the preview as a PNG');
-      // eslint-disable-next-line no-console
-      console.error(error);
-    } finally {
-      setSavingPng(false);
-    }
-  };
-
-  const deviceToggle = (
+  const deviceSelector = (
     <ToggleGroup
       size="default"
       type="single"
@@ -1173,15 +1157,6 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
         <LucideIcon.Smartphone />
       </ToggleGroupItem>
     </ToggleGroup>
-  );
-  const deviceSelector = (
-    <Inline align="center" gap="md">
-      <Button disabled={savingPng} variant="outline" onClick={() => void savePreviewPng()}>
-        <LucideIcon.Camera />
-        {savingPng ? 'Saving…' : 'Save PNG'}
-      </Button>
-      {deviceToggle}
-    </Inline>
   );
   const sidebar = (
     <Sidebar

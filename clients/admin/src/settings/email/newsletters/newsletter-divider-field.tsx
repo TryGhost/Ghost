@@ -4,8 +4,6 @@ import { FieldTitle } from '@tryghost/shade/components';
 import { Inline } from '@tryghost/shade/primitives';
 import type { DividerStyle } from './newsletter-divider';
 
-// Prototype: this control only drives the preview. Nothing is saved.
-
 /** A 14px drawing of each divider style, in the button's text colour. */
 const DividerIcon: React.FC<{ dividerStyle: DividerStyle }> = ({ dividerStyle }) => (
   <svg aria-hidden="true" className="size-3.5!" fill="currentColor" viewBox="0 0 14 14">

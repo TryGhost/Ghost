@@ -1,5 +1,4 @@
-// Prototype: newsletter spacing presets, shown only in the Admin preview.
-// Nothing here is saved or used by the real email renderer yet.
+// Newsletter content width and line spacing presets, as the Admin preview draws them.
 //
 // Every option is a value we have chosen and checked, so any combination of
 // content width and line spacing looks right. Tune values here.
