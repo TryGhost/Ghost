@@ -51,12 +51,37 @@ const newsletter = {
 };
 
 describe('newsletters api', () => {
-  it('accepts the current Core newsletter response shape', () => {
+  it('accepts a newsletter response from a Core without the design options', () => {
     const result = NewslettersResponseSchema.parse({
       newsletters: [newsletter],
     });
 
     expect(result.newsletters[0].slug).toBe('weekly-digest');
+    expect(result.newsletters[0].content_width).toBeUndefined();
+  });
+
+  it('reads the design options from the current Core newsletter response shape', () => {
+    const result = NewslettersResponseSchema.parse({
+      newsletters: [
+        {
+          ...newsletter,
+          layout: 'card',
+          card_color: '#ffffff',
+          card_corners: 'rounded',
+          content_width: 'wide',
+          line_spacing: 'default',
+          divider_style: 'thin',
+          show_byline: true,
+          show_view_in_browser: false,
+        },
+      ],
+    });
+
+    expect(result.newsletters[0]).toMatchObject({
+      layout: 'card',
+      content_width: 'wide',
+      show_view_in_browser: false,
+    });
   });
 
   it('rejects an invalid newsletters response', async () => {

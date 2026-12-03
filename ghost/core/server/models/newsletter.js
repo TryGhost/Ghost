@@ -40,6 +40,13 @@ const Newsletter = ghostBookshelf.Model.extend(
         link_color: 'accent',
         image_corners: 'square',
         header_background_color: 'transparent',
+        layout: 'flat',
+        card_corners: 'rounded',
+        content_width: 'default',
+        line_spacing: 'default',
+        divider_style: 'thin',
+        show_byline: true,
+        show_view_in_browser: true,
       };
     },
 

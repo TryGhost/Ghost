@@ -45,7 +45,6 @@ export interface Newsletter {
   button_style: string | null;
   image_corners: string | null;
   link_style: string | null;
-  divider_style: string | null;
   created_at: string;
   updated_at: string;
   count: {
@@ -100,7 +99,6 @@ export const newsletter = createBuilder<Newsletter>(() => {
     button_style: 'fill',
     image_corners: null,
     link_style: null,
-    divider_style: null,
     created_at: now,
     updated_at: now,
     count: {

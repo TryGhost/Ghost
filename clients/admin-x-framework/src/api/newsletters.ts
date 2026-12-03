@@ -45,8 +45,15 @@ export const NewsletterSchema = z.object({
   button_style: z.string().nullable(),
   image_corners: z.string().nullable(),
   link_style: z.string().nullable(),
-  // Older and current Core versions may omit this design setting.
+  // Design options added in Core 6.81. Older Core versions omit them.
+  layout: z.string().nullish(),
+  card_color: z.string().nullish(),
+  card_corners: z.string().nullish(),
+  content_width: z.string().nullish(),
+  line_spacing: z.string().nullish(),
   divider_style: z.string().nullish(),
+  show_byline: z.boolean().nullish(),
+  show_view_in_browser: z.boolean().nullish(),
   created_at: z.string(),
   // Core's newsletters.updated_at column is nullable.
   updated_at: z.string().nullable(),
