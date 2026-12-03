@@ -9,7 +9,6 @@ interface PickerOptionProps {
   onClick: () => void;
 }
 
-// The row both the trigger picker and the add-step menu list their options in.
 const PickerOption: React.FC<PickerOptionProps> = ({ icon: Icon, label, description, onClick }) => (
   <Button
     className="group/option h-auto w-full justify-start p-4 text-left whitespace-normal"
@@ -19,7 +18,6 @@ const PickerOption: React.FC<PickerOptionProps> = ({ icon: Icon, label, descript
     onClick={onClick}
   >
     <Inline align="start" gap="md">
-      {/* Translucent on hover, so it stands out from the hovered row in light and dark mode. */}
       <Inline
         className="size-9 shrink-0 rounded-md bg-muted group-hover/option:bg-muted-foreground/10"
         justify="center"
