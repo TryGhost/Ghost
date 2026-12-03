@@ -30,17 +30,32 @@ const PREVIOUS_TITLE = 'Acme Daily';
 
 function titleModel(
   value: unknown,
-  options: { key?: string; previousValue?: unknown; includePrevious?: boolean } = {},
+  options: {
+    key?: string;
+    previousValue?: unknown;
+    includePrevious?: boolean;
+    valueChanged?: boolean;
+  } = {},
 ) {
-  const { key = 'title', previousValue, includePrevious = previousValue !== undefined } = options;
+  const {
+    key = 'title',
+    previousValue,
+    includePrevious = previousValue !== undefined,
+    valueChanged = includePrevious,
+  } = options;
   const attributes: Record<string, unknown> = { key, value };
   const previousAttributes: Record<string, unknown> = {};
+  const changed: Record<string, unknown> = {};
   if (includePrevious) {
     previousAttributes.value = previousValue;
+  }
+  if (valueChanged) {
+    changed.value = value;
   }
 
   return {
     get: (field: string) => attributes[field],
+    _changed: changed,
     _previousAttributes: previousAttributes,
   };
 }
@@ -252,7 +267,15 @@ describe('Host Events service root', function () {
     });
 
     request.resetHistory();
-    events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE));
+    // Full _previousAttributes without value in _changed → previous stays empty.
+    events.emit(
+      EVENT_NAME,
+      titleModel(SAMPLE_TITLE, {
+        previousValue: PREVIOUS_TITLE,
+        includePrevious: true,
+        valueChanged: false,
+      }),
+    );
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });

@@ -21,6 +21,7 @@ type RequestFn = (url: string, options: unknown) => Promise<unknown>;
 
 type SettingsModel = {
   get(field: string): unknown;
+  _changed?: Record<string, unknown>;
   _previousAttributes?: Record<string, unknown>;
 };
 
@@ -136,10 +137,8 @@ export class HostEventsService {
 
   #settingStateFromModel(model: SettingsModel): SettingState {
     const keyRaw = model.get('key');
-    const previousAttributes = model._previousAttributes ?? {};
-    const previous = Object.prototype.hasOwnProperty.call(previousAttributes, 'value')
-      ? { value: previousAttributes.value }
-      : {};
+    const valueChanged = Object.prototype.hasOwnProperty.call(model._changed ?? {}, 'value');
+    const previous = valueChanged ? { value: (model._previousAttributes ?? {}).value } : {};
 
     return {
       current: {
