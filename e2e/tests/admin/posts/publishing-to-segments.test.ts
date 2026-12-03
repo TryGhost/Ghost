@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { PostEditorPage, PostsPage } from '@/admin-pages';
+import { PostEditorPage, PostsPage, SegmentPage } from '@/admin-pages';
 import { createMemberFactory, createSegmentFactory } from '@/data-factory';
 import { expect, test } from '@/helpers/playwright';
 import { usePerTestIsolation } from '@/helpers/playwright/isolation';
@@ -210,6 +210,49 @@ test.describe('Ghost Admin - Publishing to segments', () => {
         'paula@example.com',
         'vera@example.com',
       ]);
+    });
+
+    test('keeps a segment a pending email names from being deleted until the email is sent', async ({
+      page,
+      mailgun,
+    }) => {
+      test.setTimeout(150000);
+      const title = `segment-in-use-${Date.now()}`;
+      const { editor, postId } = await startDraft(page, title);
+      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+      await editor.publishFlow.schedule({ date: '2050-01-01' });
+      await editor.publishFlow.confirm();
+      await expect(page).toHaveURL('/ghost/#/posts');
+
+      const segmentPage = new SegmentPage(page, 'vips');
+      await segmentPage.goto();
+      await segmentPage.openDeleteDialog();
+
+      await expect(
+        segmentPage.deleteDialog.getByRole('heading', { name: '“VIPs” is in use' }),
+      ).toBeVisible();
+      await expect(segmentPage.deleteDialog).toContainText(
+        `It can’t be deleted while it’s used in the scheduled post ${title}.`,
+      );
+      await expect(
+        segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }),
+      ).toHaveCount(0);
+
+      await segmentPage.deleteDialog.getByRole('link', { name: title }).click();
+      await expect(page).toHaveURL(`/ghost/#/editor/post/${postId}`);
+      await editor.revertToDraft();
+      await expect(editor.postStatus).toContainText('Draft');
+      await editor.publishFlow.open();
+      await editor.publishFlow.selectPublishType('publish+send');
+      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+      await editor.publishFlow.confirm();
+      expect(await recipientsOf(mailgun)).toEqual(['carl@example.com', 'vera@example.com']);
+
+      await segmentPage.goto();
+      await segmentPage.openDeleteDialog();
+      await segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }).click();
+
+      await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
     });
   });
 });
