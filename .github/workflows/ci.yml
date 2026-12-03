@@ -554,9 +554,6 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - name: Check formatting
-        run: pnpm format:check
-
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -569,7 +566,8 @@ jobs:
     runs-on: ubuntu-slim
     needs: [job_setup]
     # No path filter: a link breaks when its target is removed or renamed, and
-    # the target can be any file in the repository.
+    # the target can be any file in the repository. The formatting check runs
+    # here for the same reason: it covers files that belong to no project.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -586,6 +584,9 @@ jobs:
 
       - name: Lint documentation
         run: pnpm lint:docs
+
+      - name: Check formatting
+        run: pnpm format:check
 
   job_service_inventory:
     name: Validate service inventory
