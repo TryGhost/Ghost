@@ -35,11 +35,20 @@ type AutomationsApiStubs = {
   >;
 };
 
-type MemberWelcomeEmailServiceStubs = PollOptions['memberWelcomeEmailService'] & {
-  sendAutomationEmail: StubbedFunction<
-    PollOptions['memberWelcomeEmailService']['sendAutomationEmail']
+type MemberWelcomeEmailServiceStubs = {
+  [Method in keyof PollOptions['memberWelcomeEmailService']]: StubbedFunction<
+    PollOptions['memberWelcomeEmailService'][Method]
   >;
 };
+
+type SendAutomationEmailBatch =
+  PollOptions['memberWelcomeEmailService']['sendAutomationEmailBatch'];
+
+// A Mailgun send: every recipient gets a Message-Id built from its step.
+const sendWithMessageIds: SendAutomationEmailBatch = async ({ recipients }) =>
+  new Map(
+    recipients.map(({ stepId }) => [stepId, { mailgunMessageId: `${stepId}.hash@mg.example.com` }]),
+  );
 
 type PollOptionsStubs = PollOptions & {
   automationsApi: AutomationsApiStubs;
@@ -159,8 +168,11 @@ describe('automations poll', function () {
     };
 
     memberWelcomeEmailService = {
-      sendAutomationEmail:
-        fake<PollOptions['memberWelcomeEmailService']['sendAutomationEmail']>().resolves(),
+      sendAutomationEmailBatch: fake<
+        PollOptions['memberWelcomeEmailService']['sendAutomationEmailBatch']
+      >().callsFake(
+        async ({ recipients }) => new Map(recipients.map(({ stepId }) => [stepId, {}])),
+      ),
     };
 
     scheduleAutomationEmailAnalyticsJob = sinon.stub().resolves();
@@ -240,7 +252,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnceWithExactly(automationsApi.markStepTerminal, step, 'failed');
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextStepReadyAt);
   });
@@ -251,7 +263,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
       step,
@@ -266,7 +278,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
       step,
@@ -299,7 +311,7 @@ describe('automations poll', function () {
 
       await poll(options);
 
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       sinon.assert.calledOnceWithExactly(
         automationsApi.markStepTerminal,
         step,
@@ -312,7 +324,7 @@ describe('automations poll', function () {
 
       sinon.assert.notCalled(automationsApi.markStepTerminal);
       sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
-      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });
 
@@ -336,7 +348,7 @@ describe('automations poll', function () {
 
       await poll(options);
 
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       sinon.assert.calledOnceWithExactly(
         automationsApi.markStepTerminal,
         step,
@@ -412,7 +424,7 @@ describe('automations poll', function () {
 
       await poll(options);
       sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, waitStep);
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
 
       products[0].id = 'gold';
       await poll(options);
@@ -420,7 +432,7 @@ describe('automations poll', function () {
       sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
       sinon.assert.calledWithExactly(automationsApi.finishStepAndEnqueueNext, emailStep);
       sinon.assert.notCalled(automationsApi.markStepTerminal);
-      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
     it.each([
@@ -457,7 +469,7 @@ describe('automations poll', function () {
         'member changed tier',
       );
       sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
     it('continues when the member has a gift subscription', async function () {
@@ -479,7 +491,7 @@ describe('automations poll', function () {
 
       await poll(options);
 
-      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
     });
   });
@@ -525,7 +537,7 @@ describe('automations poll', function () {
           'member changed tier',
         );
         sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('bails out for a status change even when the member still has the To tier', async function () {
@@ -539,7 +551,7 @@ describe('automations poll', function () {
           'member changed status',
         );
         sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('continues when the member still matches the To tier', async function () {
@@ -549,7 +561,7 @@ describe('automations poll', function () {
 
         sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
-        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('continues when a gift member still matches the To tier', async function () {
@@ -559,7 +571,7 @@ describe('automations poll', function () {
 
         sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
-        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
     });
 
@@ -597,7 +609,7 @@ describe('automations poll', function () {
 
         sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
-        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it.each(['paid', 'gift'])(
@@ -613,7 +625,7 @@ describe('automations poll', function () {
             'member changed status',
           );
           sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-          sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+          sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
         },
       );
     });
@@ -651,7 +663,7 @@ describe('automations poll', function () {
 
       sinon.assert.notCalled(automationsApi.markStepTerminal);
       sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
-      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
     it.each([
@@ -669,7 +681,7 @@ describe('automations poll', function () {
         'member label removed',
       );
       sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });
 
@@ -680,7 +692,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.notCalled(automationsApi.recordEmailSent);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
@@ -703,7 +715,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
   });
 
@@ -719,7 +731,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.notCalled(automationsApi.recordEmailSent);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
@@ -739,7 +751,7 @@ describe('automations poll', function () {
     await poll(options);
 
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         email: {
           designSettingId: 'design-id',
@@ -756,22 +768,34 @@ describe('automations poll', function () {
       automation_action_revision_id: 'revision-id',
     });
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.resolves({
-      id: ' <mailgun-message-id> ',
-    });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
 
     await poll(options);
 
-    sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
-      sinon.match({
-        trackOpens: false,
-      }),
-    );
+    sinon.assert.calledOnceWithExactly(memberWelcomeEmailService.sendAutomationEmailBatch, {
+      email: {
+        designSettingId: null,
+        lexical: step.email_lexical,
+        subject: 'Welcome!',
+      },
+      automationActionRevisionId: 'revision-id',
+      trackOpens: false,
+      trackClicks: false,
+      recipients: [
+        {
+          stepId: step.id,
+          member: {
+            email: 'member@example.com',
+            name: 'Test Member',
+            uuid: '00000000-0000-4000-8000-000000000001',
+          },
+        },
+      ],
+    });
     sinon.assert.calledOnceWithExactly(automationsApi.recordEmailSent, {
       automationActionRevisionId: 'revision-id',
       automationRunStepId: step.id,
-      mailgunMessageId: 'mailgun-message-id',
+      mailgunMessageId: `${step.id}.hash@mg.example.com`,
       memberEmail: 'member@example.com',
       memberId: 'member-id',
       memberName: 'Test Member',
@@ -780,7 +804,7 @@ describe('automations poll', function () {
       trackOpens: false,
     });
     sinon.assert.callOrder(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       automationsApi.recordEmailSent,
       scheduleAutomationEmailAnalyticsJob,
       automationsApi.finishStepAndEnqueueNext,
@@ -791,12 +815,12 @@ describe('automations poll', function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
     settingsCacheGet.withArgs('email_track_opens').returns(true);
-    memberWelcomeEmailService.sendAutomationEmail.resolves({ id: '<mailgun-message-id>' });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
 
     await poll(options);
 
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         trackOpens: true,
       }),
@@ -813,12 +837,12 @@ describe('automations poll', function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
     settingsCacheGet.withArgs('email_track_opens').returns(false);
-    memberWelcomeEmailService.sendAutomationEmail.resolves({ id: '<mailgun-message-id>' });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
 
     await poll(options);
 
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         trackOpens: false,
       }),
@@ -834,10 +858,6 @@ describe('automations poll', function () {
   it('does not schedule email analytics when the send has no Mailgun message ID', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.resolves({
-      messageId: '<smtp-message-id>',
-      response: '250 Message accepted',
-    });
 
     await poll(options);
 
@@ -859,11 +879,11 @@ describe('automations poll', function () {
       }),
     );
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         trackClicks: true,
         automationActionRevisionId: step.automation_action_revision_id,
-        automationRunStepId: step.id,
+        recipients: [sinon.match({ stepId: step.id })],
       }),
     );
   });
@@ -883,30 +903,26 @@ describe('automations poll', function () {
       }),
     );
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         trackClicks: false,
         automationActionRevisionId: step.automation_action_revision_id,
-        automationRunStepId: step.id,
+        recipients: [sinon.match({ stepId: step.id })],
       }),
     );
   });
 
-  it('records the automated email recipient without a Mailgun message ID after an SMTP send', async function () {
+  it('records the automated email recipient without a Mailgun message ID when the send has none, such as without Mailgun', async function () {
     const step = buildEmailStep({
       automation_action_revision_id: 'revision-id',
     });
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
     settingsCacheGet.withArgs('email_track_opens').returns(true);
-    memberWelcomeEmailService.sendAutomationEmail.resolves({
-      messageId: '<smtp-message-id>',
-      response: '250 Message accepted',
-    });
 
     await poll(options);
 
     sinon.assert.calledOnceWithExactly(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
         trackOpens: true,
       }),
@@ -922,7 +938,7 @@ describe('automations poll', function () {
       trackOpens: false,
     });
     sinon.assert.callOrder(
-      memberWelcomeEmailService.sendAutomationEmail,
+      memberWelcomeEmailService.sendAutomationEmailBatch,
       automationsApi.recordEmailSent,
       automationsApi.finishStepAndEnqueueNext,
     );
@@ -935,7 +951,7 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnce(automationsApi.recordEmailSent);
     sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
     sinon.assert.notCalled(automationsApi.retryStep);
@@ -945,12 +961,12 @@ describe('automations poll', function () {
   it('does not retry the email send when scheduling email analytics fails', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.resolves({ id: '<mailgun-message-id>' });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
     scheduleAutomationEmailAnalyticsJob.rejects(new Error('email analytics scheduling failed'));
 
     await poll(options);
 
-    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnce(scheduleAutomationEmailAnalyticsJob);
     sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
     sinon.assert.notCalled(automationsApi.retryStep);
@@ -973,7 +989,7 @@ describe('automations poll', function () {
     const step = buildEmailStep({ step_attempts: 1 });
     const pollStart = Date.now();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.rejects(new Error('send failed'));
+    memberWelcomeEmailService.sendAutomationEmailBatch.rejects(new Error('send failed'));
 
     await poll(options);
 
@@ -988,7 +1004,7 @@ describe('automations poll', function () {
     const error = new Error('Mailgun request timed out');
     const logError = sinon.stub(logging, 'error');
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.rejects(error);
+    memberWelcomeEmailService.sendAutomationEmailBatch.rejects(error);
 
     await poll(options);
 
@@ -1012,7 +1028,7 @@ describe('automations poll', function () {
     const error = new Error('Forbidden');
     const logError = sinon.stub(logging, 'error');
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.rejects({
+    memberWelcomeEmailService.sendAutomationEmailBatch.rejects({
       error,
       messageData: { html: 'Private email content' },
     });
@@ -1037,11 +1053,61 @@ describe('automations poll', function () {
   it('permanently fails email send failures at the attempt limit', async function () {
     const step = buildEmailStep({ step_attempts: 10 });
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    memberWelcomeEmailService.sendAutomationEmail.rejects(new Error('send failed'));
+    memberWelcomeEmailService.sendAutomationEmailBatch.rejects(new Error('send failed'));
 
     await poll(options);
 
     sinon.assert.notCalled(automationsApi.retryStep);
     sinon.assert.calledOnceWithExactly(automationsApi.markStepTerminal, step, 'failed');
+  });
+
+  it('sends each eligible step in its own one-recipient call and retries only the step that failed', async function () {
+    const steps = ['s1', 's2', 's3'].map((id) =>
+      buildEmailStep({ id, member_id: `${id}@example.com` }),
+    );
+    (Member.findOne as sinon.SinonStub).callsFake(async ({ id }: { id: string }) =>
+      buildMember({ email: id }),
+    );
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(async (batch) => {
+      if (batch.recipients[0].stepId === 's2') {
+        throw new Error('Mailgun rejected the send');
+      }
+      return await sendWithMessageIds(batch);
+    });
+
+    await poll(options);
+
+    assert.deepEqual(
+      memberWelcomeEmailService.sendAutomationEmailBatch
+        .getCalls()
+        .map((call) =>
+          call.args[0].recipients.map(({ stepId, member }) => `${stepId}:${member.email}`),
+        )
+        .sort(),
+      [['s1:s1@example.com'], ['s2:s2@example.com'], ['s3:s3@example.com']],
+    );
+    assert.deepEqual(
+      automationsApi.recordEmailSent
+        .getCalls()
+        .map(({ args: [recipient] }) => [recipient.automationRunStepId, recipient.mailgunMessageId])
+        .sort(),
+      [
+        ['s1', 's1.hash@mg.example.com'],
+        ['s3', 's3.hash@mg.example.com'],
+      ],
+    );
+    assert.deepEqual(
+      automationsApi.finishStepAndEnqueueNext
+        .getCalls()
+        .map((call) => call.args[0].id)
+        .sort(),
+      ['s1', 's3'],
+    );
+    assert.deepEqual(
+      automationsApi.retryStep.getCalls().map((call) => call.args[0].id),
+      ['s2'],
+    );
+    sinon.assert.notCalled(automationsApi.markStepTerminal);
   });
 });
