@@ -547,6 +547,34 @@ function namedMoreOften(before: string[], after: string[]): ColumnRead[] {
   return [...more.values()];
 }
 
+/** Makes a list route's request with a query, returning its answer and the statements it ran. */
+export type SendQuery = (
+  query: string,
+) => Promise<{ status: number; body: any; statements: string[] }>;
+
+/** One filter or order key a list route accepts, with the columns it reads, or undefined. */
+export async function queryKey(
+  send: SendQuery,
+  kind: 'filter' | 'order',
+  key: string,
+): Promise<QueryKey | undefined> {
+  const { statements: baseline } = await send('limit=1');
+  const query =
+    kind === 'filter'
+      ? `limit=1&filter=${encodeURIComponent(`${key}:-null`)}`
+      : `limit=1&order=${encodeURIComponent(`${key} asc`)}`;
+  const { status, statements } = await send(query);
+  const orderOf = (each: string[]) =>
+    each.flatMap((sql) => sql.match(/\border by\b[\s\S]*/i)?.[0] ?? []);
+  const reads =
+    status !== 200
+      ? []
+      : kind === 'filter'
+        ? namedMoreOften(baseline, statements)
+        : namedMoreOften(orderOf(baseline), orderOf(statements));
+  return reads.length ? { key, reads } : undefined;
+}
+
 /**
  * The filter and order keys a browse route accepts, found by trying names from the schema and
  * the route's own response rather than read from the models. A key counts when Ghost answers
@@ -556,7 +584,7 @@ function namedMoreOften(before: string[], after: string[]): ColumnRead[] {
  * `send` makes the request with every scope an app can hold and returns the statements it ran.
  */
 export async function discoverQueryKeys(
-  send: (query: string) => Promise<{ status: number; body: any; statements: string[] }>,
+  send: SendQuery,
   includes: readonly string[],
 ): Promise<{ filters: QueryKey[]; orders: QueryKey[] }> {
   const base = 'limit=1';

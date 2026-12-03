@@ -1,6 +1,4 @@
 import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import schema from '../../../core/server/data/schema/schema';
 import {
   APP_PERMISSION_KEYS,
@@ -28,7 +26,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
   [method: string]: any;
 };
 
-const REPORT = process.env.APP_SQL_REPORT ?? path.join(tmpdir(), 'app-sql-capture.md');
+// The report is for reading, not a check, so it runs only when asked for a file to write
+const REPORT = process.env.APP_SQL_REPORT;
 
 const columnsOf = (table: string) =>
   Object.keys((schema as Record<string, object>)[table] ?? {}).filter(
@@ -38,7 +37,7 @@ const columnsOf = (table: string) =>
 // Reports, without failing, what Ghost reads from the database to answer an app: each table a
 // request reads, whether it selects every column, and which of the columns it selects the app's
 // scopes hide. It measures how much is fetched and then stripped.
-describe.skipIf(!isBetterAuth)('What Ghost reads to answer an app', function () {
+describe.skipIf(!isBetterAuth || !REPORT)('What Ghost reads to answer an app', function () {
   let agent: Agent;
   const knex = () => models.Base.knex;
   const tokenFor = appTokens(knex, () => fixtureManager.get('users', 0).id);
@@ -144,7 +143,7 @@ describe.skipIf(!isBetterAuth)('What Ghost reads to answer an app', function () 
       '',
       `${totals.requests} requests ran ${totals.statements} statements, with ${totals.wildcards} wildcard reads and ${totals.hidden} hidden columns selected.`,
     );
-    writeFileSync(REPORT, `${sections.join('\n')}\n`);
+    writeFileSync(REPORT as string, `${sections.join('\n')}\n`);
     // eslint-disable-next-line no-console -- the report is what this test is for
     console.log(`SQL capture report: ${REPORT}\n${sections[4]}`);
   }, 300_000);
