@@ -42,6 +42,15 @@ export function newPostProjection(currentUserId?: string): EditablePostProjectio
   };
 }
 
+/** Whether the backend record supplied `comments_enabled`, separate from the defaulted projection value. */
+export function hasCommentsEnabledSupport(record: EditorRecord): boolean {
+  return (
+    'comments_enabled' in record &&
+    record.comments_enabled !== null &&
+    record.comments_enabled !== undefined
+  );
+}
+
 export function projectionOf(record: EditorRecord): EditablePostProjection {
   // API hook types do not validate runtime responses. Malformed optional subject
   // metadata uses the same title fallback as an absent subject.
@@ -79,12 +88,7 @@ export function projectionOf(record: EditorRecord): EditablePostProjection {
       'show_title_and_feature_image' in record
         ? (record.show_title_and_feature_image ?? null)
         : null,
-    comments_enabled:
-      'comments_enabled' in record &&
-      record.comments_enabled !== null &&
-      record.comments_enabled !== undefined
-        ? Boolean(record.comments_enabled)
-        : true,
+    comments_enabled: hasCommentsEnabledSupport(record) ? Boolean(record.comments_enabled) : true,
     updated_at: record.updated_at,
   };
 }
