@@ -249,6 +249,29 @@ describe('Presence API', function () {
     await resetRateLimits();
   });
 
+  it('accepts a leave from a user whose polls are throttled', async function () {
+    await resetRateLimits();
+    const editing = { id: post.id, type: 'post' };
+    const poll = { presence: [{ editing, tab: 'tab-throttled-01' }] };
+    const allowed = configUtils.config.get('spam').presence_block.freeRetries + 1;
+    for (let i = 0; i < allowed; i++) {
+      await contributorAgent.post('presence/').body(poll).expectStatus(200);
+    }
+    await contributorAgent.post('presence/').body(poll).expectStatus(429);
+
+    await contributorAgent
+      .post('presence/leave/')
+      .body({ presence: [{ resource: editing, tab: 'tab-throttled-01' }] })
+      .expectStatus(204);
+
+    const { body } = await ownerAgent
+      .post('presence/')
+      .body({ presence: [{ resources: [editing] }] })
+      .expectStatus(200);
+    assert.deepEqual(body.presence[0].active, []);
+    await resetRateLimits();
+  });
+
   it('is not found while polling is disabled', async function () {
     mockManager.mockLabsDisabled('editorPresencePolling');
     await ownerAgent

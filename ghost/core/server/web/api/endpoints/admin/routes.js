@@ -449,7 +449,7 @@ module.exports = function apiRoutes() {
   router.post(
     '/presence/leave',
     mw.authAdminApi,
-    shared.middleware.rateLimiting.presenceLimiter,
+    shared.middleware.rateLimiting.presenceLeaveLimiter,
     http(api.presence.leave),
   );
 
