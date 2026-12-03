@@ -1,3 +1,4 @@
+/* global vi */
 const DomainEvents = require('@tryghost/domain-events');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
@@ -51,7 +52,7 @@ describe('Posts Bulk API', function () {
         filter: 'featured:true+status:[published,draft,scheduled,sent]',
       });
 
-      await agent
+      const { body } = await agent
         .put('/posts/bulk/?filter=' + encodeURIComponent('authors.password:abcd'))
         .body({
           bulk: {
@@ -60,6 +61,7 @@ describe('Posts Bulk API', function () {
         })
         .expectStatus(400);
 
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
       const featuredAfter = await models.Post.findAll({
         filter: 'featured:true+status:[published,draft,scheduled,sent]',
       });
@@ -121,6 +123,24 @@ describe('Posts Bulk API', function () {
       for (const post of posts) {
         assert(post.get('featured') === true, `Expect post ${post.id} to be featured`);
       }
+
+      const recorded = await vi.waitFor(async () => {
+        const { body } = await agent
+          .get(
+            `actions/?filter=${encodeURIComponent('resource_type:post+event:edited+resource_id:null')}`,
+          )
+          .expectStatus(200);
+        const featured = body.actions.filter(
+          (action) => JSON.parse(action.context).action_name === 'featured',
+        );
+        assert.equal(featured.length, 1);
+        return featured[0];
+      });
+      assert.deepEqual(JSON.parse(recorded.context), {
+        count: amount,
+        action_name: 'featured',
+        type: 'post',
+      });
     });
 
     it('Can unfeature multiple posts', async function () {

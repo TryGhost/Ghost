@@ -730,7 +730,7 @@ class CommentsService {
 
     const { page, limit } = options;
     const result = await this.models.CommentReport.findPage({
-      filter: `comment_id:'${commentId}'`,
+      filter: f.eq('comment_id', commentId),
       withRelated: ['member'],
       order: 'created_at desc',
       page,
@@ -1013,13 +1013,12 @@ class CommentsService {
 
   /**
    * Bulk update comment status based on NQL filter
-   * @param {string} filter - NQL filter string (e.g., "member_id:'abc123'+status:published")
    * @param {string} status - New status ('hidden', 'published', 'deleted')
    */
   async bulkUpdateStatus(filter, status) {
     await this.models.Comment.bulkEditWhere({
       data: { status },
-      where: this.byNQL(filter),
+      where: await this.byNQL(filter),
     });
   }
 

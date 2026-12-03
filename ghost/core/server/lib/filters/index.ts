@@ -11,4 +11,6 @@ export {
   callerTransform,
   defaultTo,
   enforce,
+  never,
+  only,
 } from './steps';

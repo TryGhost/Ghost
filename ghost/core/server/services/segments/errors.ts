@@ -33,26 +33,6 @@ export class NameTakenError extends SegmentError {
   }
 }
 
-/** A filter a segment would be saved with isn't valid NQL: the members filter parser can't read it. */
-export class FilterUnparseableError extends SegmentError {
-  readonly reason = 'filter_unparseable';
-  readonly code = 'SEGMENT_FILTER_UNPARSEABLE';
-
-  constructor() {
-    super({ message: "A segment's filter is not valid NQL.", property: 'filter' });
-  }
-}
-
-/** A filter a segment would be saved with names a segment, which a segment's filter can't. */
-export class FilterNamesSegmentError extends SegmentError {
-  readonly reason = 'filter_names_segment';
-  readonly code = 'SEGMENT_FILTER_NAMES_SEGMENT';
-
-  constructor() {
-    super({ message: "A segment's filter cannot name another segment.", property: 'filter' });
-  }
-}
-
 /** A change gives a slug other than the segment's own, and a segment's slug can't change. */
 export class SlugChangedError extends SegmentError {
   readonly reason = 'slug_changed';
@@ -129,17 +109,5 @@ export class SegmentNotFoundError extends errors.NotFoundError {
 
   constructor() {
     super({ message: 'Segment not found.' });
-  }
-}
-
-/**
- * A stored segment's filter can't be read as a members filter: it isn't valid NQL, or it names
- * another segment. A filter is checked when a segment is saved with it, but a segment saved
- * before the check, or one the migration moved from the saved views setting, can have one. Every
- * members query that uses the segment fails with this, as a 400 in the API.
- */
-export class SegmentFilterInvalidError extends errors.BadRequestError {
-  constructor({ context }: { context: string }) {
-    super({ message: 'Segment filter is invalid.', context, property: 'filter' });
   }
 }

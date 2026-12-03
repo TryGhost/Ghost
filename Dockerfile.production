@@ -25,7 +25,7 @@
 # duplicated node_modules (~600MB) and the admin build (~80MB) and inflated every
 # image pull.
 
-ARG NODE_VERSION=22.23.5
+ARG NODE_VERSION=26.14.0
 
 # Set by BuildKit per target platform; declared globally so the selfhost target
 # can pick its gosu stage by architecture.
@@ -36,7 +36,7 @@ FROM node:$NODE_VERSION-trixie-slim AS deploy
 
 WORKDIR /build
 
-RUN corepack enable
+RUN npm install -g corepack@0.36.0 && corepack enable
 # node_modules must live in the image, not link into a pnpm store outside it
 ENV pnpm_config_enable_global_virtual_store=false
 

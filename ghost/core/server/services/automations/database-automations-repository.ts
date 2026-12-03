@@ -527,10 +527,6 @@ export function createDatabaseAutomationsRepository({
       );
     },
 
-    async retryStep(step: AutomationStepToRun, retryAt: Date): Promise<boolean> {
-      return await knex.transaction((trx) => retryStep(repository2, trx, step, retryAt));
-    },
-
     async getAutomatedEmailRecipientsByMailgunIds(mailgunMessageIds) {
       if (mailgunMessageIds.length === 0) {
         return [];
@@ -1123,26 +1119,6 @@ async function markStepTerminal(
     status,
     finished_at: now,
     updated_at: now,
-  });
-}
-
-async function retryStep(
-  repository2: AutomationsRepository2<Knex | Knex.Transaction>,
-  trx: Knex.Transaction,
-  step: Pick<AutomationStepToRun, 'id' | 'locked_by'>,
-  retryAt: Readonly<Date>,
-): Promise<boolean> {
-  if (!(await repository2.isAutomationActiveForRunStep(trx, step.id))) {
-    await markStepTerminal(repository2, trx, step, 'automation disabled');
-    return false;
-  }
-
-  return await repository2.updateLockedRunStep(trx, step, {
-    status: 'pending',
-    started_at: null,
-    finished_at: null,
-    ready_at: retryAt,
-    updated_at: new Date(),
   });
 }
 

@@ -442,6 +442,9 @@ describe('Comments analytics', () => {
     fakeCommentsStats();
     await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
+    // PopoverTrigger swaps in a new button once PopoverAnchor registers after mount. The
+    // figures render in a later commit, so the button focused below is the one that stays.
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
     const trigger = commentsScreen.customDateRangeButton();
     await expect.element(trigger).toBeVisible();
     (trigger.element() as HTMLButtonElement).focus();

@@ -25,35 +25,6 @@ module.exports = class CommentsController {
     this.stats = stats;
   }
 
-  #withPostFilter(options) {
-    const nextOptions = { ...options };
-
-    if (!options.post_id) {
-      return nextOptions;
-    }
-
-    if (options.filter) {
-      const postId = options.post_id;
-      const existingTransformer = options.mongoTransformer;
-      nextOptions.mongoTransformer = function (query) {
-        const transformedQuery = existingTransformer ? existingTransformer(query) : query;
-
-        return {
-          $and: [
-            {
-              post_id: postId,
-            },
-            transformedQuery,
-          ],
-        };
-      };
-    } else {
-      nextOptions.filter = `post_id:${options.post_id}`;
-    }
-
-    return nextOptions;
-  }
-
   async #withImpersonationContext(options) {
     const nextOptions = { ...options };
 
@@ -172,13 +143,12 @@ module.exports = class CommentsController {
    * @param {Frame} frame
    */
   async browse(frame) {
-    return await this.service.getComments(this.#withPostFilter(frame.options));
+    return await this.service.getComments(frame.options);
   }
 
   async adminBrowse(frame) {
-    let options = this.#withPostFilter(frame.options);
-    options = {
-      ...options,
+    let options = {
+      ...frame.options,
       isAdmin: true,
     };
     // Admin routes in Comments-UI lack member context due to cross-domain constraints (CORS), which prevents

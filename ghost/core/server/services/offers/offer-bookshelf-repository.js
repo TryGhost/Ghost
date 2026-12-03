@@ -43,7 +43,7 @@ const mongoTransformer = flowRight(statusTransformer, rejectInvalidTransformer);
 /**
  * @typedef {object} ListOptions
  * @prop {import('knex').Knex.Transaction} transacting
- * @prop {string} filter
+ * @prop {string | import('../../lib/filters').Condition} filter
  */
 
 class OfferBookshelfRepository {

@@ -45,11 +45,25 @@ export type LeaseStatus =
   | 'free'
   | null;
 
+/** Why the lease stopped being kept: no first answer, answers stopped, no endpoint, or no lease field. */
+export type FailOpenReason = 'first_answer' | 'stale' | 'unsupported' | 'lease_field_422';
+
+/** Told how the lease is kept, for reporting. Never changes what the poller does. */
+export interface LeaseObserver {
+  /** Each lease poll's HTTP status; 0 when nothing answered. */
+  polled: (status: number) => void;
+  /** The lease reads as none from here on, so the editor opens for editing. */
+  failedOpen: (reason: FailOpenReason) => void;
+}
+
 export interface PresenceOptions {
   /** Follow the lease on the document this tab is editing. */
   lease?: boolean;
   /** The tab has work of its own, so it asks for the lease rather than only watching who holds it. */
   wantsLease?: boolean;
+  /** The tab cannot edit for now, so it only watches, and gives the lease up if it holds it. */
+  releaseLease?: boolean;
+  observer?: LeaseObserver;
 }
 
 /** The Labs flag; an older backend without the endpoint answers 404 and polling stops. */
@@ -63,7 +77,8 @@ export function usePresenceEnabled(): boolean {
  * users active on the requested resources; the server never returns the caller.
  * With `lease`, the tab also learns who holds the edited document and keeps
  * polling while hidden so it does not lose the lease. It only watches until it
- * `wantsLease`; from then, and for as long as it holds the lease, it asks for it.
+ * `wantsLease`; from then, and for as long as it holds the lease, it asks for it,
+ * unless it says to `releaseLease`.
  */
 export function usePresence(
   resources: PresenceResource[],
@@ -81,6 +96,7 @@ export function usePresence(
     enabled && options.lease && editingId && editingType ? `${editingType}:${editingId}` : null;
   const takeRef = useRef(false);
   const wantsRef = useRef(false);
+  const releaseRef = useRef(false);
   const holdingRef = useRef(false);
   const pollerRef = useRef<ActivityPoller | undefined>(undefined);
   const resourcesRef = useRef(resources);
@@ -89,16 +105,23 @@ export function usePresence(
     resourcesRef.current = resources;
   });
   const startRef = useRef<(() => void) | undefined>(undefined);
+  const observerRef = useRef(options.observer);
+  useEffect(() => {
+    observerRef.current = options.observer;
+  });
 
   // Before the polling effect, so the first poll already knows. The claim goes
   // out with the first edit, not with the next poll due.
   const wantsLease = options.wantsLease ?? false;
+  const releaseLease = options.releaseLease ?? false;
   useEffect(() => {
     wantsRef.current = wantsLease;
-    if (wantsLease && !holdingRef.current) {
+    releaseRef.current = releaseLease;
+    // A hold still in flight is followed by the release.
+    if (releaseLease || (wantsLease && !holdingRef.current)) {
       pollerRef.current?.pollNow();
     }
-  }, [wantsLease]);
+  }, [wantsLease, releaseLease]);
 
   useEffect(() => {
     if (!enabled) {
@@ -135,6 +158,8 @@ export function usePresence(
     let taker: string | undefined;
     const self = presenceTabId();
     let failOpen: ReturnType<typeof setTimeout> | undefined;
+    // A poll that outlives this effect, its editor closed or its lease key changed, reports nothing.
+    let alive = true;
     const answerWith = (lease: LeaseStatus) => {
       if (leaseKey) {
         setAnswer((previous) =>
@@ -148,11 +173,18 @@ export function usePresence(
       clearTimeout(failOpen);
       failOpen = undefined;
     };
+    // A lease that comes back after none, or after idleness, is held, not taken over.
+    const forgetTakeover = () => {
+      takenAt = undefined;
+      heard = false;
+    };
     const armFailOpen = () => {
       failOpen ??= setTimeout(
         () => {
           failOpen = undefined;
+          forgetTakeover();
           answerWith(null);
+          observerRef.current?.failedOpen(leaseAnswered ? 'stale' : 'first_answer');
         },
         leaseAnswered ? LEASE_STALE_MS : LEASE_PENDING_MS,
       );
@@ -197,10 +229,17 @@ export function usePresence(
           if (leaseKey && reason !== 'disposed') {
             // Leaving gave the lease up, so the answer no longer holds until the next poll.
             disarm();
+            // A page restored from the back/forward cache may still be in its takeover's wait.
+            if (reason !== 'hidden') {
+              forgetTakeover();
+            }
             leaseAnswered = false;
             holdingRef.current = false;
             // A server that keeps no lease never answers about one, so there is nothing to wait for.
             answerWith(reason === 'unsupported' || !leaseSupported ? null : 'pending');
+            if (reason === 'unsupported' && leaseSupported) {
+              observerRef.current?.failedOpen('unsupported');
+            }
           }
         },
         async poll(isCurrent) {
@@ -210,7 +249,7 @@ export function usePresence(
           }
           const asking = takeRef.current
             ? 'take'
-            : holdingRef.current || wantsRef.current
+            : !releaseRef.current && (holdingRef.current || wantsRef.current)
               ? 'hold'
               : 'watch';
           const mode = leaseKey && leaseSupported ? asking : undefined;
@@ -224,11 +263,18 @@ export function usePresence(
                 throw error;
               }
               leaseSupported = false;
-              disarm();
-              answerWith(null);
+              if (alive) {
+                disarm();
+                answerWith(null);
+                observerRef.current?.polled(422);
+                observerRef.current?.failedOpen('lease_field_422');
+              }
               raw = await api.poll(window, current);
             }
             const response = parsePresenceResponse(raw);
+            if (mode && leaseSupported && alive) {
+              observerRef.current?.polled(200);
+            }
             if (isCurrent()) {
               live = mergeActive(live, response, window, Date.now());
               recent = mergeActive(recent, response, window, Date.now());
@@ -271,6 +317,11 @@ export function usePresence(
             }
             return true;
           } catch (error) {
+            if (mode && leaseSupported && alive) {
+              observerRef.current?.polled(
+                error instanceof APIError ? (error.response?.status ?? 0) : 0,
+              );
+            }
             // An expired session is a 403 too, and clears once the editor's re-auth dialog succeeds.
             if (
               error instanceof APIError &&
@@ -282,7 +333,8 @@ export function usePresence(
             if (isCurrent()) {
               clear();
             }
-            if (leaseKey && leaseSupported) {
+            // A pause already answered for this tab; a late failure must not answer again.
+            if (leaseKey && leaseSupported && isCurrent()) {
               armFailOpen();
             }
             throw error;
@@ -294,6 +346,7 @@ export function usePresence(
     startRef.current = start;
     start();
     return () => {
+      alive = false;
       startRef.current = undefined;
       pollerRef.current = undefined;
       poller?.stop();

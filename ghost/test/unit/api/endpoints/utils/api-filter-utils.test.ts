@@ -390,28 +390,27 @@ describe('API filter utils', function () {
         $and: [{ status: 'draft' }, { type: 'post' }],
       };
 
-      assert.equal(validateAdminApiBulkFilterTransformer(filter), filter);
+      assert.equal(validateAdminApiBulkFilterTransformer(filter, {}), filter);
     });
 
     it('rejects restricted fields anywhere in a bulk filter path', function () {
       assert.throws(
         () =>
-          validateAdminApiBulkFilterTransformer({
-            $or: [{ status: 'draft' }, { 'authors.password.hash': 'guess' }],
-          }),
+          validateAdminApiBulkFilterTransformer(
+            { $or: [{ status: 'draft' }, { 'authors.password.hash': 'guess' }] },
+            {},
+          ),
         {
           name: 'BadRequestError',
-          message: 'Restricted fields cannot be used in bulk operation filters.',
+          message: 'Error parsing filter',
+          context: 'Filtering by authors.password.hash is not allowed.',
         },
       );
     });
 
     it('matches restricted field names case-insensitively', function () {
       assert.throws(
-        () =>
-          validateAdminApiBulkFilterTransformer({
-            'authors.Password': 'guess',
-          }),
+        () => validateAdminApiBulkFilterTransformer({ 'authors.Password': 'guess' }, {}),
         {
           name: 'BadRequestError',
         },
