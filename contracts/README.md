@@ -8,10 +8,33 @@ Ghost Core may import a contract anywhere, including inside a service, through
 the package's public entry points. A contract therefore holds formats, types and
 validation only: no application instances, configuration or I/O.
 
-| Package                              | Defines                                                             |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| [`app-contracts`](app-contracts)     | Manifests, identity and the bridge between Ghost and installed apps |
-| [`metafield-types`](metafield-types) | Member custom field types and how a value of each is validated      |
+Three rules follow from that:
+
+1. **Any type that crosses a boundary belongs in a contract.** Ghost code, and
+   any future domain code, imports it from the contract; the contract never
+   imports it from Ghost.
+2. **Generated types may live in a contract.** Types generated from a schema or
+   an API may be generated into and stored in a contract. The generator writes
+   its output into the contract package; the contract does not import them
+   from where they are generated.
+3. **A contract never imports from `ghost/`**, including type-only imports.
+   `pnpm lint:boundaries` enforces this.
+
+Contract source may import only other contracts, the third-party libraries
+the contracts use today (`zod`, `jose` and `libphonenumber-js`), and one Node
+built-in, `node:module`, always with the `node:` prefix. It must not import
+from `ghost/`, `clients/`, `framework/` or `packages/`, whether by path or by
+`@tryghost/*` package name and including type-only imports, nor Ghost's `#`
+import aliases, nor any other Node built-in. `pnpm lint:boundaries` enforces
+these rules, and `pnpm lint:oxlint` requires the `node:` prefix. A new
+third-party library or built-in needs a reviewed entry in its rule in
+[`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs), because every importer
+of the contract loads it and contracts also run in browsers.
+
+| Package                              | Status     | Other side     | Defines                                                             |
+| ------------------------------------ | ---------- | -------------- | ------------------------------------------------------------------- |
+| [`app-contracts`](app-contracts)     | Pre-public | Installed apps | Manifests, identity and the bridge between Ghost and installed apps |
+| [`metafield-types`](metafield-types) | Public     | Integrations   | Member custom field types and how a value of each is validated      |
 
 ## Package rules
 
@@ -36,27 +59,32 @@ this section says otherwise. In summary, a contract package:
 Contract packages differ from `packages/` in these ways:
 
 - **Formats, types and validation only.** A contract holds no application
-  instances, configuration or I/O, and imports nothing from `ghost/` or
-  `clients/`. That is what lets Ghost Core import it anywhere.
-- **A contract may be published.** One that other software outside Ghost
-  consumes, as an integration consumes `@tryghost/metafield-types`, is a public
-  package with a semver version and no `private` field. Publishing is a
-  compatibility and support decision, not a convenience: settle it before
-  removing `private`. A published contract needs a changeset whenever it
+  instances, configuration or I/O, and imports only what the rules above
+  allow. That is what lets Ghost Core import it anywhere.
+- **A contract that faces third parties is published.** A contract whose
+  boundary has third-party software on the other side, such as an
+  integration, an installed app or a host, is published as a public package
+  with a semver version and no `private` field, as `@tryghost/metafield-types`
+  is. Until it is promoted it is **pre-public**: it stays private, with
+  `"version": "private"` and `"private": true`, as `@tryghost/app-contracts`
+  does. Promoting it is a compatibility and support decision, not a
+  convenience: settle its shape before removing `private`. A contract with
+  only Ghost's own code on both sides, such as a shape shared by Core and
+  Admin, stays private. Both current contracts face third parties. A public
+  contract needs a changeset whenever it
   changes; run `pnpm change`, as the
   [contribution workflow](../docs/contributing/workflow.md#record-package-release-intent)
-  describes. A contract only Ghost consumes, such as `@tryghost/app-contracts`,
-  stays private, with `"version": "private"` and `"private": true`.
+  describes.
 - **Browsers and other packages' tests may consume it.** Admin and the public
   apps load contracts in the browser, so a contract may pick a runtime with
   `browser` and `node` conditions, as `@tryghost/metafield-types` does for
   `#phone-lib`. A contract may also export test fixtures from source for its
   consumers' tests, as `@tryghost/metafield-types/test/fixtures` does; a
-  published contract leaves them out of `publishConfig.exports`.
+  public contract leaves them out of `publishConfig.exports`.
 - **No golden-path metadata.** Contract packages do not declare
   `ghostPackage`, and `pnpm lint:packages` does not check them. Each
   package's own build, tests, type checks and lint run in CI, and
-  `pnpm lint:versioning` and changeset CI cover published contracts.
+  `pnpm lint:versioning` and changeset CI cover public contracts.
 
 ## Verify
 
