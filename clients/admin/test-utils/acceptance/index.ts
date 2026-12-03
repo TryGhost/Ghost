@@ -31,6 +31,7 @@ export {
   fakeSegmentWrites,
   holdSegmentsList,
   replaceSavedViewsElsewhere,
+  segmentFixture,
   segmentsBodyError,
   withSavedViews,
 } from './shared-views';
