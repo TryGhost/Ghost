@@ -18,6 +18,22 @@ export const DESIGNS: Array<{ design: string; labs: Record<string, boolean> }> =
   { design: 'Admin 7', labs: { admin7Design: true } },
 ];
 
+/**
+ * Resolves as soon as `ready` holds, before the browser draws it. The motion that starts with it is
+ * at its first frame then, however slow the machine, and can be paused and looked at.
+ */
+export function beforeDrawn(ready: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (ready()) {
+        observer.disconnect();
+        resolve();
+      }
+    });
+    observer.observe(document.body, { attributes: true, childList: true, subtree: true });
+  });
+}
+
 export const memberFilter = (n: number) => `label:['group-${n}']`;
 
 /** Member views named Group 1 to Group `count`. */

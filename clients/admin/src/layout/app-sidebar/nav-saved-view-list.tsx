@@ -1,4 +1,4 @@
-import { formatNumber } from '@tryghost/shade/utils';
+import { cn, formatNumber } from '@tryghost/shade/utils';
 import { useId } from 'react';
 import { type SavedViewSection, useShowAllViews } from './hooks/use-navigation-preferences';
 import { NavMenuItem } from './nav-menu-item';
@@ -32,12 +32,23 @@ export function NavSavedViewList({
   );
   const rest = views.filter((view) => !first.includes(view));
 
+  // A folded list shows the open view under the others, from wherever it is. A view dropped on it
+  // goes to the last place that shows, and not past the fold, out of sight.
+  const move = (key: string, overKey: string) => {
+    const onOpenView = folds && first.findIndex((view) => view.key === overKey) >= shownWhenFolded;
+    onMove?.(key, onOpenView ? first[shownWhenFolded - 1].key : overKey);
+  };
+
   const rows = (
     <>
       <Rows views={first} />
       {folds && (
         <NavMenuItem.Collapsible expanded={showAll} id={restId} onExpandedChange={setShowAll}>
-          <NavMenuItem.CollapsibleMenu className="has-[[data-dragging]]:overflow-visible">
+          {/* Rows move across the fold during a drag, so the menu doesn't cut them off. */}
+          <NavMenuItem.CollapsibleMenu
+            className={cn(showAll && 'group-has-[[data-dragging]]/saved-views:overflow-visible')}
+            inPlace
+          >
             {showAll ? <Rows views={rest} /> : <NavSavedViews views={rest} />}
           </NavMenuItem.CollapsibleMenu>
         </NavMenuItem.Collapsible>
@@ -48,13 +59,13 @@ export function NavSavedViewList({
   return (
     <>
       {onMove ? (
-        <SortableSavedViews sortable={showAll ? views : first} onMove={onMove}>
+        <SortableSavedViews sortable={showAll ? views : first} onMove={move}>
           {rows}
         </SortableSavedViews>
       ) : (
         rows
       )}
-      {folds && (
+      {folds && (showAll || rest.length > 0) && (
         <NavMenuItem.SubmenuButton
           aria-controls={restId}
           aria-expanded={showAll}

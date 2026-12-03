@@ -66,6 +66,39 @@ async function dragView(name: string, onto: string | Locator) {
   );
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+function centreOf(name: string): Point {
+  const { left, top, width, height } = sidebarScreen
+    .navLink(name)
+    .element()
+    .getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
+}
+
+/** Whether the row is what's drawn at its own place, and not cut off or covered there. */
+function isInSight(name: string) {
+  const { x, y } = centreOf(name);
+  return sidebarScreen.navLink(name).element().contains(document.elementFromPoint(x, y));
+}
+
+/** Drags a view to a place and holds it there, until the function it returns drops it. */
+function holdView(name: string, to: Point) {
+  const from = centreOf(name);
+  const fire = (target: EventTarget, type: string, { x, y }: Point) =>
+    target.dispatchEvent(
+      new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+    );
+
+  fire(sidebarScreen.navLink(name).element(), 'mousedown', from);
+  fire(document, 'mousemove', { x: from.x, y: from.y + 5 });
+  fire(document, 'mousemove', to);
+  return () => fire(document, 'mouseup', to);
+}
+
 describe('Sidebar member views', () => {
   beforeEach(() => {
     fakeMembers([]);
@@ -256,6 +289,17 @@ describe('Sidebar member views', () => {
       await expect.element(showButton()).toHaveTextContent('Show 3 more');
     });
 
+    it('keeps a view in sight that is dropped on the open view a folded list shows', async () => {
+      const segments = fakeSegmentsApi();
+      await renderWithViews(memberViewRoute(7), memberViews(8));
+      await expectMemberViews([1, 2, 3, 4, 5, 7], [6, 8]);
+
+      await dragView('Group 2', 'Group 7');
+
+      await expect.poll(() => segments.savedOrders()).toEqual([[1, 3, 4, 5, 2, 6, 7, 8]]);
+      await expectMemberViews([1, 3, 4, 5, 2, 7], [6, 8]);
+    });
+
     it('drops a view on the last row on show, not on one the fold hides (Admin 7 design)', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(8), { labs: { admin7Design: true } });
@@ -278,6 +322,30 @@ describe('Sidebar member views', () => {
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 2, 3, 7, 4, 5, 6]]);
       await expect.poll(() => listedViews()).toEqual([1, 2, 3, 7, 4, 5, 6]);
     });
+
+    it.each(DESIGNS)(
+      'keeps every row in sight while a view is dragged down past the fold ($design design)',
+      async ({ labs }) => {
+        const segments = fakeSegmentsApi();
+        await renderWithViews('/members', memberViews(7), { labs, showAllMemberViews: true });
+        await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+        await settleTransitions();
+        const fifth = centreOf('Group 5');
+        const seventh = centreOf('Group 7');
+
+        const drop = holdView('Group 5', seventh);
+
+        // Group 6 moves up into the place Group 5 left, above the fold.
+        await expect.poll(() => Math.round(centreOf('Group 6').y)).toBe(Math.round(fifth.y));
+        expect(isInSight('Group 6')).toBe(true);
+        expect(isInSight('Group 7')).toBe(true);
+
+        drop();
+
+        await expect.poll(() => segments.savedOrders()).toEqual([[1, 2, 3, 4, 6, 7, 5]]);
+        await expect.poll(() => listedViews()).toEqual([1, 2, 3, 4, 6, 7, 5]);
+      },
+    );
 
     it('gives a Super Editor a list that cannot be dragged', async () => {
       const segments = fakeSegmentsApi();

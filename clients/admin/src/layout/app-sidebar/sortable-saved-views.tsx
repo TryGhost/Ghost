@@ -80,7 +80,7 @@ export function SortableSavedViews({ sortable, onMove, children }: SortableSaved
         items={sortable.map((view) => view.key)}
         strategy={verticalListSortingStrategy}
       >
-        <div ref={listRef} className="flex flex-col gap-[inherit]">
+        <div ref={listRef} className="group/saved-views flex flex-col gap-[inherit]">
           {children}
         </div>
       </SortableContext>
