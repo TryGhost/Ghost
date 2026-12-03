@@ -1,8 +1,7 @@
-import type { TestAgent as TestAgentType } from './test-agent';
+import type Agent from '@tryghost/express-test';
+import type { TestAgent as TestAgentType, TestAgentOptions } from './test-agent';
 
 const TestAgent: typeof TestAgentType = require('./test-agent');
-
-type TestAgentArgs = ConstructorParameters<typeof TestAgentType>;
 
 /**
  * NOTE: this class is not doing much at the moment. It's rather a placeholder to test
@@ -15,7 +14,7 @@ type TestAgentArgs = ConstructorParameters<typeof TestAgentType>;
  * @param {string} options.originURL
  */
 class GhostAPITestAgent extends TestAgent {
-  constructor(app: TestAgentArgs[0], options: TestAgentArgs[1]) {
+  constructor(app: Agent.App, options: TestAgentOptions) {
     super(app, options);
   }
 }

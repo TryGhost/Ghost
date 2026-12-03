@@ -53,4 +53,4 @@ class TestAgent extends Agent {
 }
 
 module.exports = TestAgent;
-export type { TestAgent };
+export type { TestAgent, TestAgentOptions };
