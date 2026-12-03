@@ -280,6 +280,7 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-ghost": "catalog:",
+    "fast-check": "catalog:",
     "globals": "17.14.0",
     "html-validate": "11.21.1",
     "lodash-es": "4.18.1",
