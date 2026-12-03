@@ -32,6 +32,8 @@ import {
 import type { KoenigInstance } from '@/settings/components/koenig-loader';
 import type { PostCardConfig, PostType } from './card-config';
 import { FeatureImage } from './feature-image';
+import { EpisodePlayer } from '@/podcasts/episode-player';
+import { usePodcastState } from '@/podcasts/store';
 import { KoenigPostEditor } from './koenig-post-editor';
 import { textHasTk } from './tk';
 import { useOnscreenKeyboard } from './use-onscreen-keyboard';
@@ -41,6 +43,8 @@ import type { EditorFont } from './editor-font';
 
 export interface PostEditorProps {
   postType: PostType;
+  /** PROTOTYPE: the post's access, which the episode player draws its paywall from. */
+  episodeVisibility?: string | null;
   title: string;
   excerpt: string;
   /** The rule the title breaks, shown under it. */
@@ -194,6 +198,7 @@ function TkIndicator({
 
 export function PostEditor({
   postType,
+  episodeVisibility,
   title,
   excerpt,
   titleError = null,
@@ -223,6 +228,7 @@ export function PostEditor({
   dimmed = readOnly,
 }: PostEditorProps) {
   const { darkMode } = useFocusContext();
+  const isEpisode = usePodcastState().episodeShowId !== null && postType === 'post';
   const isKeyboardOpen = useOnscreenKeyboard();
   const scrollPaneRef = useRef<HTMLDivElement>(null);
   const writingAreaRef = useRef<HTMLDivElement>(null);
@@ -485,9 +491,11 @@ export function PostEditor({
           onMouseUp={readOnly ? undefined : focusEditorOnPaneClick}
         >
           <div className="relative mx-auto w-full max-w-[740px]">
+            {isEpisode ? <EpisodePlayer visibility={episodeVisibility} /> : null}
             {/* Only the bar offering an image is chrome; an image is the post's own. */}
             <div
               ref={featureImageRef}
+              className={isEpisode ? 'hidden' : undefined}
               data-writing-focus={hasFeatureImage ? undefined : writingFocus}
             >
               <FeatureImage

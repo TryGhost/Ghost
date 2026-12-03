@@ -716,6 +716,7 @@ function EditorContent({
                 autofocusTitle={!record}
                 cardConfig={currentCardConfig}
                 dimmed={lockShown}
+                episodeVisibility={liveVisibility}
                 excerptError={settingsFieldErrorFor('custom_excerpt', session.settings)}
                 featureImage={featureImage}
                 font={editorFont.font}

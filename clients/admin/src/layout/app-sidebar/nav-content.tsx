@@ -160,6 +160,20 @@ function NavContent({ ...props }: React.ComponentProps<typeof SidebarGroup>) {
           </NavMenuItem.Link>
         </NavMenuItem>
       )}
+
+      {/* THROWAWAY PROTOTYPE: native podcasts */}
+      <NavMenuItem>
+        <NavMenuItem.Link to="podcasts" activeOnSubpath>
+          <LucideIcon.Podcast />
+          <NavMenuItem.Label>Podcasts (core)</NavMenuItem.Label>
+        </NavMenuItem.Link>
+      </NavMenuItem>
+      <NavMenuItem>
+        <NavMenuItem.Link to="podcasts-app" activeOnSubpath>
+          <LucideIcon.AppWindow />
+          <NavMenuItem.Label>Podcasts (app)</NavMenuItem.Label>
+        </NavMenuItem.Link>
+      </NavMenuItem>
     </>
   );
 

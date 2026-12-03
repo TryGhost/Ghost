@@ -33,6 +33,7 @@ import { TipsAndDonationsErrorStyle } from './pages/support-error';
 import { RecommendationsPageStyles } from './pages/recommendations-page';
 import { ShareModalStyles } from './pages/share/share-modal.styles';
 import { TransistorPodcastsActionStyles } from './pages/AccountHomePage/components/transistor-podcasts-action';
+import { NativePodcastsActionStyles } from './pages/AccountHomePage/components/native-podcasts-action';
 import NotificationStyle from './notification.styles';
 
 // Global styles
@@ -1408,6 +1409,7 @@ export function getFrameStyles({ site }) {
     GiftSuccessStyle +
     RecommendationsPageStyles +
     ShareModalStyles +
-    TransistorPodcastsActionStyles;
+    TransistorPodcastsActionStyles +
+    NativePodcastsActionStyles;
   return FrameStyle;
 }

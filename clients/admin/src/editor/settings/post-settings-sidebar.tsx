@@ -30,6 +30,7 @@ import type { PostCardConfig, PostType } from '@/editor/card-config';
 import { settingsFieldErrorFor } from '@/editor/session/settings-fields';
 import type { EditorSessionHandle } from '@/editor/session/use-editor-session';
 import { AccessSection } from './access-section';
+import { EpisodeSection } from '@/podcasts/episode-section';
 import { PublishDateSection } from './publish-date-section';
 import { AuthorsSection } from './authors-section';
 import { CodeInjectionSection } from './code-injection-section';
@@ -239,6 +240,8 @@ export function PostSettingsSidebar({
     access: canManagePost ? (
       <MemoAccessSection disabled={locked && lockShown} postType={postType} session={session} />
     ) : null,
+    episode:
+      postType === 'post' ? <EpisodeSection visibility={session.settings.visibility} /> : null,
     authors: canCreditOthers ? (
       <MemoAuthorsSection
         currentUser={currentUser}
