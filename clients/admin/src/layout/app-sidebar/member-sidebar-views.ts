@@ -38,7 +38,7 @@ export function useMemberSidebarViews() {
 
       return {
         id: view.id,
-        key: `${view.name}:${view.filter}`,
+        key: view.id,
         name: view.name,
         to: pathOfSegment ? pathOfSegment.slice(1) : getMemberViewUrl(view.filter),
         isActive: pathOfSegment

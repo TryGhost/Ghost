@@ -393,6 +393,21 @@ describe('Sidebar member views', () => {
       await expectMemberViews([1, 3, 4, 5, 2, 7], [6, 8]);
     });
 
+    it('leaves the open view of a folded list in its place when it is put back down', async () => {
+      const segments = fakeSegmentsApi();
+      await renderWithViews(memberViewRoute(7), memberViews(8));
+      await expectMemberViews([1, 2, 3, 4, 5, 7], [6, 8]);
+      await settleAnimations(sidebarScreen.shellNav().element());
+
+      const drop = holdView('Group 7', centreOf('Group 7'));
+      await expect.poll(() => document.querySelector('[data-dragging]')).not.toBeNull();
+      drop();
+      await expect.poll(() => document.querySelector('[data-dragging]')).toBeNull();
+      await dragView('Group 2', 'Group 1');
+
+      await expect.poll(() => segments.savedOrders()).toEqual([[2, 1, 3, 4, 5, 6, 7, 8]]);
+    });
+
     it('drops a view on the last row on show, not on one the fold hides (Admin 7 design)', async () => {
       const segments = fakeSegmentsApi();
       await renderWithViews('/members', memberViews(8), { labs: { admin7Design: true } });

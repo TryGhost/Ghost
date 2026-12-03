@@ -35,6 +35,9 @@ export function NavSavedViewList({
   // A folded list shows the open view under the others, from wherever it is. A view dropped on it
   // goes to the last place that shows, and not past the fold, out of sight.
   const move = (key: string, overKey: string) => {
+    if (key === overKey) {
+      return;
+    }
     const onOpenView = folds && first.findIndex((view) => view.key === overKey) >= shownWhenFolded;
     onMove?.(key, onOpenView ? first[shownWhenFolded - 1].key : overKey);
   };
