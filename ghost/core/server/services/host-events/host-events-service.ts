@@ -21,6 +21,7 @@ type RequestFn = (url: string, options: unknown) => Promise<unknown>;
 
 type SettingsModel = {
   get(field: string): unknown;
+  _previousAttributes?: Record<string, unknown>;
 };
 
 type ModelEventListener = (model: SettingsModel) => void;
@@ -32,11 +33,21 @@ type ModelEvents = {
 
 const SETTINGS_TITLE_EDITED = 'settings.title.edited' as const;
 
+type SettingState = {
+  current: {
+    key: string;
+    value: unknown;
+  };
+  previous: {
+    value?: unknown;
+  };
+};
+
 type SettingsTitleEditedBody = {
   type: typeof SETTINGS_TITLE_EDITED;
   siteUuid: string;
   siteUrl: string;
-  title: string;
+  setting: SettingState;
 };
 
 export type HostEventsServiceDeps = {
@@ -82,6 +93,8 @@ export class HostEventsService {
 
   async sendTitleChanged(model: SettingsModel): Promise<void> {
     try {
+      // Capture current/previous before any awaits so later model mutation cannot race the payload.
+      const setting = this.#settingStateFromModel(model);
       const { webhookUrl, webhookSecret, siteUuid } = this.#readHostEventsConfig();
 
       if (!webhookUrl) {
@@ -95,17 +108,11 @@ export class HostEventsService {
         return;
       }
 
-      const titleRaw = model.get('value');
-      const title = typeof titleRaw === 'string' ? titleRaw.trim() : '';
-      if (title.length === 0) {
-        return;
-      }
-
       const payload: SettingsTitleEditedBody = {
         type: SETTINGS_TITLE_EDITED,
         siteUuid,
         siteUrl: this.#urlUtils.getSiteUrl(),
-        title,
+        setting,
       };
 
       const requestOptions = buildSignedWebhookRequest({
@@ -125,6 +132,22 @@ export class HostEventsService {
     } catch (error) {
       this.#logging.error({ err: error }, 'Failed to prepare host events webhook');
     }
+  }
+
+  #settingStateFromModel(model: SettingsModel): SettingState {
+    const keyRaw = model.get('key');
+    const previousAttributes = model._previousAttributes ?? {};
+    const previous = Object.prototype.hasOwnProperty.call(previousAttributes, 'value')
+      ? { value: previousAttributes.value }
+      : {};
+
+    return {
+      current: {
+        key: typeof keyRaw === 'string' && keyRaw.length > 0 ? keyRaw : 'title',
+        value: model.get('value'),
+      },
+      previous,
+    };
   }
 
   subscribeEvents(): void {

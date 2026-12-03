@@ -26,10 +26,22 @@ const WEBHOOK_SECRET = 'not-a-live-secret';
 const SITE_UUID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const SITE_URL = 'https://example.ghost.io/';
 const SAMPLE_TITLE = 'Acme Weekly';
+const PREVIOUS_TITLE = 'Acme Daily';
 
-function titleModel(value: unknown) {
+function titleModel(
+  value: unknown,
+  options: { key?: string; previousValue?: unknown; includePrevious?: boolean } = {},
+) {
+  const { key = 'title', previousValue, includePrevious = previousValue !== undefined } = options;
+  const attributes: Record<string, unknown> = { key, value };
+  const previousAttributes: Record<string, unknown> = {};
+  if (includePrevious) {
+    previousAttributes.value = previousValue;
+  }
+
   return {
-    get: (field: string) => (field === 'value' ? value : undefined),
+    get: (field: string) => attributes[field],
+    _previousAttributes: previousAttributes,
   };
 }
 
@@ -187,7 +199,7 @@ describe('Host Events service root', function () {
   it('POSTs a signed settings.title.edited payload through the wired request helper', async function () {
     const { service, request, logging: loggingFake } = createService();
 
-    await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
+    await service.sendTitleChanged(titleModel(SAMPLE_TITLE, { previousValue: PREVIOUS_TITLE }));
 
     sinon.assert.calledOnce(request);
     const [requestUrl, requestOptions] = request.firstCall.args as [
@@ -204,7 +216,10 @@ describe('Host Events service root', function () {
       type: 'settings.title.edited',
       siteUuid: SITE_UUID,
       siteUrl: SITE_URL,
-      title: SAMPLE_TITLE,
+      setting: {
+        current: { key: 'title', value: SAMPLE_TITLE },
+        previous: { value: PREVIOUS_TITLE },
+      },
     });
 
     const timestamp = requestOptions.headers['X-Ghost-Request-Timestamp'];
@@ -219,6 +234,60 @@ describe('Host Events service root', function () {
       `Triggering host events webhook to "${WEBHOOK_ORIGIN}"`,
     );
     sinon.assert.calledOnce(getSiteUrl);
+  });
+
+  it('captures previous from the model event path and keeps webhook previous semantics', async function () {
+    const { service, request } = createService();
+    service.subscribeEvents();
+
+    events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE, { previousValue: PREVIOUS_TITLE }));
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+
+    sinon.assert.calledOnce(request);
+    assert.deepEqual(JSON.parse((request.firstCall.args[1] as { body: string }).body).setting, {
+      current: { key: 'title', value: SAMPLE_TITLE },
+      previous: { value: PREVIOUS_TITLE },
+    });
+
+    request.resetHistory();
+    events.emit(EVENT_NAME, titleModel(SAMPLE_TITLE));
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    assert.deepEqual(JSON.parse((request.firstCall.args[1] as { body: string }).body).setting, {
+      current: { key: 'title', value: SAMPLE_TITLE },
+      previous: {},
+    });
+
+    request.resetHistory();
+    events.emit(EVENT_NAME, titleModel(null, { previousValue: null, includePrevious: true }));
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    assert.deepEqual(JSON.parse((request.firstCall.args[1] as { body: string }).body).setting, {
+      current: { key: 'title', value: null },
+      previous: { value: null },
+    });
+
+    service.unsubscribeEvents();
+  });
+
+  it('sends stored title values without trimming or skipping empties', async function () {
+    const { service, request } = createService();
+
+    for (const value of ['', '   ', null, undefined]) {
+      await service.sendTitleChanged(titleModel(value, { previousValue: PREVIOUS_TITLE }));
+    }
+
+    assert.equal(request.callCount, 4);
+    assert.deepEqual(
+      request
+        .getCalls()
+        .map((call) => JSON.parse((call.args[1] as { body: string }).body).setting.current.value),
+      ['', '   ', null, undefined],
+    );
   });
 
   it('does not request when config is incomplete', async function () {
@@ -273,16 +342,6 @@ describe('Host Events service root', function () {
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
-  });
-
-  it('skips empty, null, and whitespace-only titles', async function () {
-    const { service, request, logging: loggingFake } = createService();
-
-    for (const value of ['', '   ', null, undefined]) {
-      await service.sendTitleChanged(titleModel(value));
-      sinon.assert.notCalled(request);
-    }
-    sinon.assert.notCalled(loggingFake.info);
   });
 
   it('swallows synchronous preparation failures inside the async send path', async function () {
