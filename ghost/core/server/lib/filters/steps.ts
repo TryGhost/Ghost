@@ -24,10 +24,11 @@ export function listOf<T extends Transform>(oneOrMany: T | readonly T[]): readon
 
 export function refine(
   condition: Condition | undefined,
-  ...steps: readonly Step[]
+  steps: Step | readonly Step[],
+  context: FilterContext = {},
 ): Condition | undefined {
   const start: ParsedFilter = condition ? structuredClone(condition.node) : {};
-  const refined = steps.reduce((filter, step) => step(filter, {}), start);
+  const refined = listOf(steps).reduce((filter, step) => step(filter, context), start);
   return statementsIn(refined).length > 0 ? new Condition(refined) : undefined;
 }
 

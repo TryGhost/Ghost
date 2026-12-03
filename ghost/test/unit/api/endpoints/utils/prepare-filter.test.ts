@@ -36,8 +36,8 @@ function browseWith(transforms?: Step | readonly Step[]) {
     },
     { prepareFilter: localUtils.prepareFilter, serializers: { input: {}, output: {} } },
   );
-  return async (filter: unknown) => {
-    await api.browse({ filter });
+  return async (filter: unknown, context: Record<string, unknown> = {}) => {
+    await api.browse({ filter, context });
     return received;
   };
 }
@@ -140,6 +140,14 @@ describe('API filter stage', function () {
   it('passes a parsed filter from an in-process caller through when the method has no transforms', async function () {
     const condition = parseCondition('status:draft');
     assert.equal(await browseWith()(condition), condition);
+  });
+
+  it('hands each transform the request context', async function () {
+    const publishedForPublic: Step = (filter, { context }) =>
+      context?.public ? narrow(f.eq('status', 'published'))(filter, {}) : filter;
+
+    const received = await browseWith(publishedForPublic)('tag:news', { public: true });
+    assert.deepEqual(nodeOf(received), parseFilter('(tag:news)+status:published'));
   });
 
   it('applies the method transforms to a parsed filter from an in-process caller', async function () {
