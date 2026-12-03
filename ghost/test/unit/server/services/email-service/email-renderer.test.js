@@ -3287,6 +3287,33 @@ describe('Email renderer', function () {
         // The post title is still rendered
         assert.equal($('.post-title-link').text(), 'Test Post');
       });
+
+      const renderedDividerStyle = () =>
+        renderersStub.lexical.render.lastCall.args[1].design.dividerStyle;
+
+      it('passes a thin divider style to the lexical renderer when the flag is off', async function () {
+        await render({ divider_style: 'dots' });
+
+        assert.equal(renderedDividerStyle(), 'thin');
+      });
+
+      it('passes the saved divider style to the lexical renderer when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+
+        for (const dividerStyle of ['thin', 'dots', 'short']) {
+          await render({ divider_style: dividerStyle });
+          assert.equal(renderedDividerStyle(), dividerStyle);
+        }
+      });
+
+      it('keeps the divider color alongside the divider style for the lexical renderer', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        await render({ divider_style: 'short', divider_color: '#ff0000' });
+
+        const { design } = renderersStub.lexical.render.lastCall.args[1];
+        assert.equal(design.dividerStyle, 'short');
+        assert.equal(design.dividerColor, '#ff0000');
+      });
     });
 
     const testLexicalRenderDesignOptions = async function ({ expectedObject }) {

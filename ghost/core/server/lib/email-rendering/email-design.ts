@@ -164,7 +164,8 @@ export const getEmailDesign = (settings: EmailDesignSettings) => {
 //
 // The email partials are shared with welcome emails, so every template that uses
 // them needs these values. A missing or unknown setting falls back to today's look
-// (content width wide, line spacing default, byline and View in browser shown).
+// (content width wide, line spacing default, thin dividers, byline and View in
+// browser shown).
 
 // On phones `.wrapper` adds 10px padding inside the table's border spacing.
 const MOBILE_WRAPPER_PADDING = 10;
@@ -183,6 +184,9 @@ const LINE_SPACINGS = {
   loose: { lineHeight: 1.7, textLineHeight: 1.6, paragraphGap: 1.6 },
 } as const;
 
+// Dividers inside the post. The members-only divider and section lines stay thin.
+const DIVIDER_STYLES = ['thin', 'dots', 'short'] as const;
+
 const getPreset = <T extends object>(presets: T, value: unknown, fallback: keyof T): T[keyof T] =>
   typeof value === 'string' && Object.hasOwn(presets, value)
     ? presets[value as keyof T]
@@ -190,6 +194,7 @@ const getPreset = <T extends object>(presets: T, value: unknown, fallback: keyof
 
 type EmailDesignOptionsSettings = {
   contentWidth?: unknown;
+  dividerStyle?: unknown;
   lineSpacing?: unknown;
   showByline?: unknown;
   showViewInBrowser?: unknown;
@@ -211,6 +216,8 @@ export const getEmailDesignOptions = (settings: EmailDesignOptionsSettings = {})
     contentParagraphGap: lineSpacing.paragraphGap,
     // The content cell, callout text and toggle content
     contentTextLineHeight: lineSpacing.textLineHeight,
+    // Passed to the Lexical renderer for dividers inside the post
+    dividerStyle: DIVIDER_STYLES.find((style) => style === settings.dividerStyle) ?? 'thin',
     // Line spacing is for the post's reading text. When it isn't today's, the
     // footer, latest posts and paywall text are held at today's spacing.
     hasCustomLineSpacing: lineSpacing !== LINE_SPACINGS.default,

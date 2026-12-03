@@ -577,7 +577,11 @@ class EmailRenderer {
     const html = await this.#renderers.lexical.render(lexical, {
       target: 'email',
       postUrl,
-      design: this.#getEmailDesign(newsletter),
+      design: {
+        ...this.#getEmailDesign(newsletter),
+        // Only dividers inside the post follow the divider style
+        dividerStyle: this.#getEmailDesignOptions(newsletter).dividerStyle,
+      },
     });
     return html;
   }
@@ -1227,10 +1231,10 @@ class EmailRenderer {
   }
 
   /**
-   * Content width, line spacing and byline options, behind the private
-   * `newsletterDesignOptions` flag. With the flag off nothing saved on the
-   * newsletter is read, so the email renders exactly as before.
-   * @param {Newsletter} newsletter
+   * Content width, line spacing, divider style and byline options, behind the
+   * private `newsletterDesignOptions` flag. With the flag off nothing saved on
+   * the newsletter is read, so the email renders exactly as before.
+   * @param {Newsletter} [newsletter]
    * @returns {ReturnType<typeof getEmailDesignOptions>}
    */
   #getEmailDesignOptions(newsletter) {
@@ -1239,10 +1243,11 @@ class EmailRenderer {
     }
 
     return getEmailDesignOptions({
-      contentWidth: newsletter.get('content_width'),
-      lineSpacing: newsletter.get('line_spacing'),
-      showByline: newsletter.get('show_byline'),
-      showViewInBrowser: newsletter.get('show_view_in_browser'),
+      contentWidth: newsletter?.get('content_width'),
+      dividerStyle: newsletter?.get('divider_style'),
+      lineSpacing: newsletter?.get('line_spacing'),
+      showByline: newsletter?.get('show_byline'),
+      showViewInBrowser: newsletter?.get('show_view_in_browser'),
     });
   }
 

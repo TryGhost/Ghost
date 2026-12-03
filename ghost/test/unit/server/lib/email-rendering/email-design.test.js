@@ -650,6 +650,7 @@ describe('getEmailDesignOptions', function () {
     contentLineHeight: 1.6,
     contentParagraphGap: 1.5,
     contentTextLineHeight: 1.5,
+    dividerStyle: 'thin',
     hasCustomLineSpacing: false,
     showByline: true,
     showViewInBrowser: true,
@@ -664,6 +665,7 @@ describe('getEmailDesignOptions', function () {
     const result = getEmailDesignOptions({
       contentWidth: 'wide',
       lineSpacing: 'default',
+      dividerStyle: 'thin',
       showByline: true,
       showViewInBrowser: true,
     });
@@ -699,6 +701,12 @@ describe('getEmailDesignOptions', function () {
     }
   });
 
+  it('passes each divider style through', function () {
+    for (const dividerStyle of ['thin', 'dots', 'short']) {
+      assert.equal(getEmailDesignOptions({ dividerStyle }).dividerStyle, dividerStyle);
+    }
+  });
+
   it('marks line spacing as custom only when it differs from today', function () {
     assert.equal(getEmailDesignOptions({ lineSpacing: 'tight' }).hasCustomLineSpacing, true);
     assert.equal(getEmailDesignOptions({ lineSpacing: 'loose' }).hasCustomLineSpacing, true);
@@ -707,7 +715,11 @@ describe('getEmailDesignOptions', function () {
 
   it("falls back to today's values for invalid settings", function () {
     for (const value of [null, undefined, '', 'foo', 'hasOwnProperty', 1, ['narrow']]) {
-      const result = getEmailDesignOptions({ contentWidth: value, lineSpacing: value });
+      const result = getEmailDesignOptions({
+        contentWidth: value,
+        lineSpacing: value,
+        dividerStyle: value,
+      });
       assert.deepEqual(result, TODAY);
     }
   });
