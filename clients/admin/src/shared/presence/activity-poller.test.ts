@@ -289,6 +289,44 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(3);
   });
 
+  it('starts a refusal streak afresh after a pause', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 2_000 })
+      .mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    setHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps its ordinary cadence for a skipped poll after refusals', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
   it('says when a poll waits out a refusal without asking', async () => {
     const onHeld = vi.fn();
     const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 5_000 }).mockResolvedValue(true);

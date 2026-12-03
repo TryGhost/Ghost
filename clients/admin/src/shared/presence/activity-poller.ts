@@ -92,6 +92,7 @@ export function startActivityPoller({
     again = false;
     const requestGeneration = generation;
     const isCurrent = () => eligible() && requestGeneration === generation;
+    let refused = false;
     try {
       const served = await poll(isCurrent);
       if (served === false && !disposed) {
@@ -106,6 +107,7 @@ export function startActivityPoller({
         refusals = 0;
       }
       if (typeof served === 'object') {
+        refused = true;
         refusals += 1;
         throttledUntil = now() + Math.min(served.retryAfterMs, MAX_BACKOFF_MS);
       }
@@ -119,14 +121,12 @@ export function startActivityPoller({
         // Poll at once when the tab became active again, or a poll was asked for, during this request.
         // After a first refusal the next poll goes once its wait has passed; after more, it backs off too.
         const wait = throttledUntil - now();
-        const backoff = Math.min(
-          interval() * 2 ** (failures + Math.max(0, refusals - 1)),
-          MAX_BACKOFF_MS,
-        );
+        const streak = refused ? Math.max(0, refusals - 1) : 0;
+        const backoff = Math.min(interval() * 2 ** (failures + streak), MAX_BACKOFF_MS);
         const delay =
           requestGeneration !== generation || again
             ? 0
-            : wait > 0 && refusals <= 1 && failures === 0
+            : wait > 0 && streak === 0 && failures === 0
               ? wait
               : Math.max(wait, backoff);
         nextPoll = setTimeout(() => void run(), delay);
@@ -151,6 +151,7 @@ export function startActivityPoller({
     }
     active = true;
     failures = 0;
+    refusals = 0;
     clearTimeout(nextPoll);
     scheduleStop();
     void run();

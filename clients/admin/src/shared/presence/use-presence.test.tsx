@@ -179,8 +179,8 @@ describe('usePresence', () => {
     expect(mocks.poll).toHaveBeenCalledTimes(2);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
-    // A second refusal in a row backs off as a failure does: twenty seconds.
-    await act(() => vi.advanceTimersByTimeAsync(19_999));
+    // Returning to the tab started the streak afresh, so a missing Retry-After waits ten seconds.
+    await act(() => vi.advanceTimersByTimeAsync(9_999));
     expect(mocks.poll).toHaveBeenCalledTimes(3);
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(mocks.poll).toHaveBeenCalledTimes(4);
