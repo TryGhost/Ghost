@@ -10,9 +10,17 @@ export const UNSUPPORTED_RETRY_MS = 5 * 60_000;
 
 export type PauseReason = 'hidden' | 'idle' | 'unsupported' | 'disposed';
 
+/** The server refused the request for its rate and allows the next one after this long. */
+export interface PollThrottled {
+  retryAfterMs: number;
+}
+
 export interface ActivityPollerOptions {
-  /** true when served, false when the endpoint is not there, undefined to skip without touching backoff. */
-  poll: (isCurrent: () => boolean) => Promise<boolean | undefined>;
+  /**
+   * true when served, false when the endpoint is not there, undefined to skip
+   * without touching backoff, or how long the server asked this client to wait.
+   */
+  poll: (isCurrent: () => boolean) => Promise<boolean | PollThrottled | undefined>;
   onPause: (reason: PauseReason) => void;
   /** Keeps polling at the idle cadence while the tab is hidden, for a caller whose place must outlast a tab switch. */
   keepAliveWhileHidden?: boolean;
@@ -36,6 +44,8 @@ export function startActivityPoller({
 }: ActivityPollerOptions): ActivityPoller {
   let disposed = false;
   let retryAt = 0;
+  // Resuming, returning to the tab and pollNow wait for this too: the server would refuse them.
+  let throttledUntil = 0;
   let active = false;
   let inFlight = false;
   let again = false;
@@ -67,6 +77,12 @@ export function startActivityPoller({
     if (!eligible() || inFlight) {
       return;
     }
+    const throttled = throttledUntil - now();
+    if (throttled > 0) {
+      clearTimeout(nextPoll);
+      nextPoll = setTimeout(() => void run(), throttled);
+      return;
+    }
     inFlight = true;
     again = false;
     const requestGeneration = generation;
@@ -82,6 +98,9 @@ export function startActivityPoller({
       }
       if (served === true) {
         failures = 0;
+      }
+      if (typeof served === 'object') {
+        throttledUntil = now() + served.retryAfterMs;
       }
     } catch {
       if (isCurrent()) {

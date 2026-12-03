@@ -3,7 +3,7 @@ import { dequal } from 'dequal';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { APIError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import { presenceTabId, usePresenceApi } from '@tryghost/admin-x-framework/api/presence';
-import { startActivityPoller, type ActivityPoller } from './activity-poller';
+import { ACTIVE_INTERVAL_MS, startActivityPoller, type ActivityPoller } from './activity-poller';
 import { openLeaseChannel } from './lease-channel';
 import { mergeActive, type LivePresence } from './merge-active';
 import {
@@ -64,6 +64,12 @@ export interface PresenceOptions {
   /** The tab cannot edit for now, so it only watches, and gives the lease up if it holds it. */
   releaseLease?: boolean;
   observer?: LeaseObserver;
+}
+
+/** The wait a 429 asks for; Retry-After is in seconds, and may be missing when the header is not exposed. */
+function retryAfterMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : ACTIVE_INTERVAL_MS;
 }
 
 /** The Labs flag; an older backend without the endpoint answers 404 and polling stops. */
@@ -329,6 +335,14 @@ export function usePresence(
               [403, 404].includes(error.response?.status ?? 0)
             ) {
               return false;
+            }
+            // Too many polls from this user's tabs. What the last answer showed stays until it expires.
+            const refused = error instanceof APIError ? error.response : undefined;
+            if (refused?.status === 429) {
+              if (leaseKey && leaseSupported && isCurrent()) {
+                armFailOpen();
+              }
+              return { retryAfterMs: retryAfterMs(refused) };
             }
             if (isCurrent()) {
               clear();

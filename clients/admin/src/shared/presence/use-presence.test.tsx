@@ -158,6 +158,35 @@ describe('usePresence', () => {
     hook.unmount();
   });
 
+  it('waits as long as a 429 asks, keeping what it last saw', async () => {
+    const tooMany = (headers: Record<string, string>) =>
+      new APIError(new Response(null, { status: 429, headers }));
+    mocks.poll.mockResolvedValueOnce({ presence: [{ active: [other], serverTime: 0 }] });
+    mocks.poll.mockRejectedValueOnce(tooMany({ 'Retry-After': '25' }));
+    mocks.poll.mockRejectedValueOnce(tooMany({}));
+    const hook = renderHook(() => usePresence([resource], resource));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.active).toEqual([other]);
+    // Leaving and coming back to the tab asks nothing while the server's wait runs.
+    await act(async () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(24_999);
+    });
+    expect(mocks.poll).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    // Without a Retry-After the tab waits its ordinary interval.
+    await act(() => vi.advanceTimersByTimeAsync(9_999));
+    expect(mocks.poll).toHaveBeenCalledTimes(3);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(mocks.poll).toHaveBeenCalledTimes(4);
+    hook.unmount();
+  });
+
   it('keeps entries for rows outside the current poll until a poll covers them again', async () => {
     mocks.poll.mockImplementation(() =>
       Promise.resolve({ presence: [{ active: [], serverTime: Date.now() }] }),
@@ -557,6 +586,18 @@ describe('usePresence lease', () => {
 
   it('opens for editing when the first answer does not come', async () => {
     mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 503 })));
+    const hook = withLease();
+    await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS - 1));
+    expect(hook.result.current.lease).toBe('pending');
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(hook.result.current.lease).toBeNull();
+    hook.unmount();
+  });
+
+  it('opens for editing when every first answer is refused for its rate', async () => {
+    mocks.poll.mockRejectedValue(
+      new APIError(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+    );
     const hook = withLease();
     await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS - 1));
     expect(hook.result.current.lease).toBe('pending');
