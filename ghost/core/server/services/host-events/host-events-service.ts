@@ -135,13 +135,13 @@ export class HostEventsService {
   }
 
   #settingStateFromModel(model: SettingsModel): SettingState {
-    const keyRaw = model.get('key');
+    const key = model.get('key');
     const valueChanged = Object.prototype.hasOwnProperty.call(model._changed ?? {}, 'value');
     const previous = valueChanged ? { value: (model._previousAttributes ?? {}).value } : {};
 
     return {
       current: {
-        key: typeof keyRaw === 'string' && keyRaw.length > 0 ? keyRaw : 'title',
+        key: typeof key === 'string' ? key : '',
         value: model.get('value'),
       },
       previous,
