@@ -517,6 +517,27 @@ module.exports = {
       from: { path: '^ghost/core/' },
       to: { path: '^ghost/bootstrap/' },
     },
+    // Foundation's adapter manager is composed in one place. Until PLA-659 moves
+    // that composition into bootstrap, Ghost's configured instance and its
+    // registry and config modules are the only Core importers; the validation
+    // CLI, ghost/bin/validate-adapters.ts, is the other, outside this scan.
+    // Everything else uses the configured instance.
+    {
+      name: 'foundation-adapter-manager-composition-only',
+      comment:
+        "Only Ghost's adapter manager composition imports #foundation/adapter-manager. Use the configured instance from server/services/adapter-manager instead.",
+      severity: 'error',
+      from: {
+        path: '^ghost/',
+        pathNot: [
+          '^ghost/core/server/services/adapter-manager/',
+          '^ghost/bin/validate-adapters\\.ts$',
+        ],
+      },
+      to: {
+        path: '^#foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+      },
+    },
     // ============================================================
     // framework/ — independent of the application it serves
     // ============================================================

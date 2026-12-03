@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import sinon from 'sinon';
+import { afterEach, beforeEach, describe, it } from 'vitest';
 import {
   AdapterManager,
   type AdapterManagerOptions,
   resolveAdapterEntryPoint,
-} from '../../../../core/support/adapter-manager';
-import type { Adapter, AdapterConfig } from '../../../../core/support/adapter-manager';
+} from '../../src/adapter-manager/index.ts';
+import type { Adapter, AdapterConfig } from '../../src/adapter-manager/index.ts';
+
+// The application supplies its CommonJS require as the adapter loader.
+const require = createRequire(import.meta.url);
 
 class BaseMailAdapter implements Adapter {
   readonly requiredFns: string[];
@@ -233,6 +238,106 @@ describe('AdapterManager', function () {
 
     const secondMailNewslettersAdapter = adapterManager.getAdapter('mail:newsletters');
     assert.equal(mailNewslettersAdapter, secondMailNewslettersAdapter);
+  });
+
+  it('Checks an adapter extends its base class, accepting a copy of the base class with the same name', function () {
+    // A second install of the base class package, as a custom adapter can
+    // bring: a different class with the same name.
+    const CopiedBase = {
+      BaseMailAdapter: class {
+        readonly requiredFns = ['someMethod'];
+      },
+    }.BaseMailAdapter;
+    class CopiedBaseAdapter extends CopiedBase {
+      someMethod() {}
+    }
+    class UnrelatedAdapter {
+      readonly requiredFns = ['someMethod'];
+      someMethod() {}
+    }
+
+    const loadAdapterFromPath = sinon.stub();
+    loadAdapterFromPath.withArgs('/path/mail/copied').returns(CopiedBaseAdapter);
+    loadAdapterFromPath.withArgs('/path/mail/unrelated').returns(UnrelatedAdapter);
+
+    let adapterConfig: AdapterConfig = { mail: { active: 'copied' } };
+    const adapterManager = new AdapterManager({
+      loadAdapterFromPath,
+      pathsToAdapters: ['/path'],
+      getConfig: () => adapterConfig,
+      baseClasses: { mail: BaseMailAdapter },
+    });
+
+    assert(adapterManager.getAdapter('mail') instanceof CopiedBaseAdapter);
+
+    adapterConfig = { mail: { active: 'unrelated' } };
+    assert.throws(() => adapterManager.getAdapter('mail'), {
+      errorType: 'IncorrectUsageError',
+      message: 'mail adapter unrelated does not inherit from the base class.',
+    });
+  });
+
+  it('Rejects an adapter without a requiredFns array', function () {
+    class NoRequiredFnsAdapter extends BaseMailAdapter {
+      constructor() {
+        super();
+        (this as { requiredFns: unknown }).requiredFns = 'someMethod';
+      }
+    }
+
+    const adapterManager = new AdapterManager({
+      loadAdapterFromPath: sinon.stub().returns(NoRequiredFnsAdapter),
+      pathsToAdapters: ['/path'],
+      getConfig: () => ({ mail: { active: 'norequired' } }),
+      baseClasses: { mail: BaseMailAdapter },
+    });
+
+    assert.throws(() => adapterManager.getAdapter('mail'), {
+      errorType: 'IncorrectUsageError',
+      message: 'mail adapter norequired does not have the requiredFns array.',
+    });
+  });
+
+  it('getAdapter throws when no adapter is configured for a registered type', function () {
+    const loadAdapterFromPath = sinon.stub();
+    const adapterManager = new AdapterManager({
+      loadAdapterFromPath,
+      pathsToAdapters: ['first/path', 'second/path'],
+      getConfig: () => ({}),
+      baseClasses: { mail: BaseMailAdapter },
+    });
+
+    assert.throws(() => adapterManager.getAdapter('mail'), {
+      errorType: 'IncorrectUsageError',
+      message: 'Unable to find mail adapter in first/path,second/path.',
+    });
+    sinon.assert.notCalled(loadAdapterFromPath);
+  });
+
+  it('Loads an adapter exported as an ES module default export', function () {
+    const adapterManager = new AdapterManager({
+      loadAdapterFromPath: sinon.stub().returns({ __esModule: true, default: CustomMailAdapter }),
+      pathsToAdapters: ['/path'],
+      getConfig: () => ({ mail: { active: 'custom' } }),
+      baseClasses: { mail: BaseMailAdapter },
+    });
+
+    assert(adapterManager.getAdapter('mail') instanceof CustomMailAdapter);
+  });
+
+  it('Skips a path whose module does not export a constructor', function () {
+    const loadAdapterFromPath = sinon.stub();
+    loadAdapterFromPath.withArgs('first/path/mail/custom').returns({ notAClass: true });
+    loadAdapterFromPath.withArgs('second/path/mail/custom').returns(CustomMailAdapter);
+
+    const adapterManager = new AdapterManager({
+      loadAdapterFromPath,
+      pathsToAdapters: ['first/path', 'second/path'],
+      getConfig: () => ({ mail: { active: 'custom' } }),
+      baseClasses: { mail: BaseMailAdapter },
+    });
+
+    assert(adapterManager.getAdapter('mail') instanceof CustomMailAdapter);
   });
 
   describe('init', function () {
