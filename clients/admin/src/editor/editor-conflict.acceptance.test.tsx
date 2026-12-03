@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
@@ -178,6 +178,12 @@ async function appendToBody(text: string) {
   await body.fill(`${body.element().textContent ?? ''}${text}`);
 }
 
+/** A keystroke React handles at once, against whatever tree is mounted. */
+function typeInto(field: HTMLTextAreaElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 async function collide(saveApi: EndpointCapture) {
   await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
   await appendToBody(' and more');
@@ -261,12 +267,28 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
   });
 
-  it('replaces the post with the server copy and saves against its version next', async () => {
+  it('replaces the post with the server copy, ignores the outgoing editor and saves against its version next', async () => {
     const { readApi, saveApi } = fakeCollidingPost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
     await collide(saveApi);
     const readsBefore = readApi.requests.length;
     expect(featureImageSrc()).toBe(MY_IMAGE);
+
+    // The banner goes in the store's re-render, before the editor remounts: a keystroke
+    // then reaches the outgoing title.
+    const banner = editorScreen.conflictBanner().element();
+    const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
+    let typedBetween = false;
+    const observer = new MutationObserver(() => {
+      if (banner.isConnected) {
+        return;
+      }
+      observer.disconnect();
+      typedBetween = outgoingTitle.isConnected;
+      typeInto(outgoingTitle, 'Hello from React, retitled late');
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
@@ -279,12 +301,14 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
     await expect.poll(featureImageSrc).toBe(THEIR_IMAGE);
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
+    expect(typedBetween).toBe(true);
 
     await appendToBody(' plus mine');
 
     await expect.poll(() => saveApi.requests.length).toBe(2);
     expect(postIn(saveApi.lastRequest)).toMatchObject({
       id: POST_ID,
+      title: 'Hello from someone else',
       updated_at: THEIR_SAVE_AT,
     });
   });
