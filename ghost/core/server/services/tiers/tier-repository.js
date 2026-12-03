@@ -216,25 +216,32 @@ module.exports = class TierRepository {
       monthly_price: tier.monthlyPrice,
       yearly_price: tier.yearlyPrice,
       created_at: tier.createdAt,
-      updated_at: tier.updatedAt,
+      // Left out so the model stamps it: passing the stored value back kept it as it was.
       benefits: tier.benefits.map((name) => ({ name })),
     };
 
-    // Cached without requirements, which are read fresh whenever they're asked for.
-    const toSave = await Tier.create({ ...tier.toJSON(), requirements: undefined });
-
     const { store, ids } = await this.#cache();
-    if (ids.has(tier.id.toHexString())) {
+    const exists = ids.has(tier.id.toHexString());
+    if (exists) {
       await this.#ProductModel.edit(data, {
         id: data.id,
       });
+    } else {
+      await this.#ProductModel.add(data);
+    }
+
+    // Read back, so the cache holds what the database wrote, such as the dates it set. Cached
+    // without requirements, which are read fresh whenever they're asked for.
+    const model = await this.#ProductModel.findOne({ id: data.id }, { withRelated: ['benefits'] });
+    const toSave = await Tier.create(this.mapToTier(model));
+
+    if (exists) {
       // Looked up after the write, as another save may have changed the store meanwhile.
       const existing = store.findIndex((item) => {
         return item.id.equals(tier.id);
       });
       store.splice(existing, 1, toSave);
     } else {
-      await this.#ProductModel.add(data);
       store.push(toSave);
       ids.add(tier.id.toHexString());
     }
