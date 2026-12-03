@@ -4,6 +4,7 @@ import {
   AUTOSAVE_DEBOUNCE_MS,
   TIMED_SAVE_INTERVAL_MS,
   type ConfirmOutcome,
+  type ReloadOptions,
   type SaveRequest,
 } from './save-engine';
 import {
@@ -21,6 +22,9 @@ import {
   validation,
   type Harness,
 } from './__test-utils__/engine-harness';
+
+/** What the conflict banner passes once the writer has chosen to discard. */
+const DISCARD: ReloadOptions = { discardUnsaved: true };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -190,7 +194,7 @@ describe('createSaveEngine', () => {
         error: conflict,
       });
 
-      expect(h.engine.contentReloaded(FUTURE)).toBe(true);
+      expect(h.engine.contentReloaded(FUTURE, undefined, DISCARD)).toBe(true);
       expect(h.engine.getState()).toEqual({ kind: 'idle' });
     });
 
@@ -213,7 +217,7 @@ describe('createSaveEngine', () => {
           kind: 'dropped',
           reason: 'conflict',
         });
-        expect(h.engine.contentReloaded(FUTURE)).toBe(true);
+        expect(h.engine.contentReloaded(FUTURE, undefined, DISCARD)).toBe(true);
         h.patch({ updatedAt: FUTURE });
         expect(h.engine.getState()).toEqual({ kind: 'idle' });
       },
@@ -238,6 +242,47 @@ describe('createSaveEngine', () => {
       expect(h.engine.contentReloaded(FUTURE)).toBe(true);
     });
 
+    it('never replaces unsaved work behind a held collision unless the writer chose to discard it', async () => {
+      const h = setup({ isDirty: true });
+      void h.engine.dispatch('explicit');
+      await h.fail(conflict);
+      const adopt = vi.fn();
+
+      expect(h.engine.contentReloaded(FUTURE, adopt)).toBe(false);
+      expect(adopt).not.toHaveBeenCalled();
+      expect(h.engine.getState()).toEqual({
+        kind: 'conflict',
+        intent: 'explicit',
+        error: conflict,
+      });
+
+      expect(h.engine.contentReloaded(FUTURE, adopt, DISCARD)).toBe(true);
+      expect(adopt).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a copy read before the writer’s latest edit, collision and confirmation or not', async () => {
+      const h = setup({ isDirty: true });
+      const readAtVersion = h.snapshot.version;
+      h.edit();
+      void h.engine.dispatch('explicit');
+      await h.fail(conflict);
+      const adopt = vi.fn();
+
+      expect(h.engine.contentReloaded(FUTURE, adopt, { readAtVersion })).toBe(false);
+      expect(h.engine.contentReloaded(FUTURE, adopt, { ...DISCARD, readAtVersion })).toBe(false);
+      expect(adopt).not.toHaveBeenCalled();
+      expect(h.engine.getState()).toEqual({
+        kind: 'conflict',
+        intent: 'explicit',
+        error: conflict,
+      });
+
+      expect(
+        h.engine.contentReloaded(FUTURE, adopt, { ...DISCARD, readAtVersion: h.snapshot.version }),
+      ).toBe(true);
+      expect(adopt).toHaveBeenCalledTimes(1);
+    });
+
     it('replaces unsaved work without a collision only when the writer chose to discard it', () => {
       const h = setup({ isDirty: true });
       expect(h.engine.contentReloaded(FUTURE)).toBe(false);
@@ -256,7 +301,7 @@ describe('createSaveEngine', () => {
         error: validation,
       });
       expect(h.engine.getState().kind).toBe('conflict');
-      expect(h.engine.contentReloaded(FUTURE)).toBe(true);
+      expect(h.engine.contentReloaded(FUTURE, undefined, DISCARD)).toBe(true);
       h.patch({ updatedAt: FUTURE });
       expect(h.engine.getPendingSave()?.blockedBy).toBeNull();
       const save = h.engine.dispatch('field');
@@ -293,12 +338,16 @@ describe('createSaveEngine', () => {
         }
       });
       expect(
-        h.engine.contentReloaded(FUTURE, () => {
-          h.patch({ updatedAt: FUTURE, isDirty: false });
-          const nestedAdopt = vi.fn();
-          expect(h.engine.contentReloaded(FUTURE, nestedAdopt)).toBe(false);
-          expect(nestedAdopt).not.toHaveBeenCalled();
-        }),
+        h.engine.contentReloaded(
+          FUTURE,
+          () => {
+            h.patch({ updatedAt: FUTURE, isDirty: false });
+            const nestedAdopt = vi.fn();
+            expect(h.engine.contentReloaded(FUTURE, nestedAdopt)).toBe(false);
+            expect(nestedAdopt).not.toHaveBeenCalled();
+          },
+          DISCARD,
+        ),
       ).toBe(true);
       await h.succeed();
       await expect(save).resolves.toMatchObject({ kind: 'saved' });
@@ -313,14 +362,18 @@ describe('createSaveEngine', () => {
         await first;
         let save: ReturnType<typeof h.engine.dispatch> | undefined;
         expect(
-          h.engine.contentReloaded(FUTURE, () => {
-            h.patch({ updatedAt: FUTURE });
-            if (dispose) {
-              h.engine.dispose();
-            } else {
-              save = h.engine.dispatch('explicit');
-            }
-          }),
+          h.engine.contentReloaded(
+            FUTURE,
+            () => {
+              h.patch({ updatedAt: FUTURE });
+              if (dispose) {
+                h.engine.dispose();
+              } else {
+                save = h.engine.dispatch('explicit');
+              }
+            },
+            DISCARD,
+          ),
         ).toBe(!dispose);
         if (dispose) {
           expect(h.engine.getState()).toEqual({ kind: 'disposed' });

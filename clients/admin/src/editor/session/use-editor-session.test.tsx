@@ -6,7 +6,7 @@ import { buildPostEditorReadParams } from '@tryghost/admin-x-framework/api/post-
 import { postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { dispatchedIntents } from './__test-utils__/save-engine-spy';
-import { record } from './__test-utils__/session-harness';
+import { record, updateCollision } from './__test-utils__/session-harness';
 import { reportLeaveConfirmation, reportSaveFailure } from '@/editor/report-error';
 import type { SaveCompletion } from '@/editor/engine/save-engine';
 import { searchIndexQueryKey } from '@/shared/search-index';
@@ -389,9 +389,62 @@ describe('useEditorSession reload', () => {
       outcome = await reloading;
     });
 
-    expect(outcome).toBe('failed');
+    expect(outcome).toBe('superseded');
     expect(result.current.loadedRecord).toBe(loaded);
     expect(result.current.bind.title).toBe('Typed while reloading');
+  });
+
+  it('keeps what the writer typed while the read was out, after that typing collided', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    postApi.edit.mockRejectedValueOnce(updateCollision());
+    const { result } = setup();
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    act(() => result.current.bind.onTitleChange('Typed while reloading'));
+    await act(async () => {
+      await result.current.saveExplicit();
+    });
+    expect(result.current.state.kind).toBe('conflict');
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('superseded');
+    expect(result.current.bind.title).toBe('Typed while reloading');
+    expect(result.current.contentKey).toBe(0);
+    expect(result.current.state.kind).toBe('conflict');
+  });
+
+  it('replaces nothing once the caller no longer wants the copy', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    const { result } = setup();
+    let wanted = true;
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload({ onlyIf: () => wanted });
+    });
+    wanted = false;
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('withdrawn');
+    expect(result.current.contentKey).toBe(0);
+    expect(result.current.loadedRecord?.updated_at).not.toBe(newer.updated_at);
   });
 
   it('leaves the screen’s read alone when the writer left before the reload’s read came back', async () => {

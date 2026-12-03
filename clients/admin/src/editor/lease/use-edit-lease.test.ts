@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivePresence } from '@/shared/presence/presence-api';
 import type { LeaseStatus } from '@/shared/presence/use-presence';
+import type { DocumentReloadOptions } from '@/editor/session/use-editor-session';
 import {
   CATCH_UP_MS,
   INITIAL_TRACK,
@@ -112,7 +113,9 @@ describe('useEditLease', () => {
     const ports = {
       isDirty: vi.fn(() => dirty),
       flush: vi.fn(),
-      reload: vi.fn().mockResolvedValue('reloaded'),
+      reload: vi
+        .fn<(options?: DocumentReloadOptions) => Promise<unknown>>()
+        .mockResolvedValue('reloaded'),
       hasNewerVersion: vi.fn().mockResolvedValue(false),
       revert: vi.fn(() => true),
       onDiscardingTyping: vi.fn(),
@@ -211,6 +214,20 @@ describe('useEditLease', () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('withdraws a catch-up read it stopped waiting for', async () => {
+    const { hook, ports } = setup(theirs);
+    ports.reload.mockReturnValue(new Promise(() => {}));
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+    expect(onlyIf?.()).toBe(true);
+
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+
+    expect(hook.result.current).toEqual({ locked: false });
+    expect(onlyIf?.()).toBe(false);
   });
 
   it('opens with unsaved work when the question about a later version takes too long', async () => {
@@ -522,7 +539,22 @@ describe('useEditLease', () => {
 
     it('reads the server’s copy when the loaded one cannot be put back', async () => {
       const { ports } = await beatenAfter(200, false);
-      expect(ports.reload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(ports.reload.mock.calls[0][0]).toMatchObject({ discardUnsaved: true });
+      expect(ports.reload.mock.calls[0][0]?.onlyIf).toBeTypeOf('function');
+    });
+
+    it('withdraws that read once the race no longer locks the tab', async () => {
+      const { hook, ports } = await beatenAfter(200, false);
+      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+      hook.rerender({ lease: { ...theirs }, active: [] });
+      expect(onlyIf?.()).toBe(true);
+
+      hook.rerender({ lease: 'free', active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(hook.result.current).not.toMatchObject({ locked: true, reason: 'held' });
+      expect(onlyIf?.()).toBe(false);
     });
 
     it('keeps work that is older than a moment', async () => {

@@ -21,6 +21,8 @@ export type SaveIntent =
 export interface ReloadOptions {
   /** The writer confirmed that the server's copy may replace their unsaved work. */
   discardUnsaved?: boolean;
+  /** The edit version the replacement was read at: any edit since refuses it, confirmed or not. */
+  readAtVersion?: number;
 }
 
 /** `timed` is engine-internal: an autosave dispatch arms the 60s cycle. */
@@ -1165,10 +1167,10 @@ export function createSaveEngine<
       inFlight ||
       frozen ||
       !isCollisionToken(candidate) ||
-      // Without a collision to recover from, unsaved work is replaced only when the writer chose that.
-      (conflict
-        ? candidate === conflict.updatedAt
-        : !options.discardUnsaved && readSnapshot()?.isDirty !== false)
+      candidate === conflict?.updatedAt ||
+      // Unsaved work is replaced only when the writer chose that, and never work done after the read.
+      (!options.discardUnsaved && readSnapshot()?.isDirty !== false) ||
+      (options.readAtVersion !== undefined && readSnapshot()?.version !== options.readAtVersion)
     ) {
       return false;
     }

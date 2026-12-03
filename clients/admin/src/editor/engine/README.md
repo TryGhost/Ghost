@@ -116,10 +116,12 @@ collision token is safe.
 `contentReloaded(updatedAt)` validates a replacement against the retained
 collision record rather than the latest activity label. It accepts a valid
 timestamp different from the rejected token, only while the engine is recoverable
-and no attempt is active or frozen for authentication. With no collision
-retained, it accepts one only while the post is clean, or when called with
-`discardUnsaved` because the writer confirmed that the server's copy may
-replace their unsaved work. An optional synchronous
+and no attempt is active or frozen for authentication. Collision or not, it
+accepts one only while the post is clean, or when called with `discardUnsaved`
+because the writer confirmed that the server's copy may replace their unsaved
+work. Called with `readAtVersion`, it also refuses once the snapshot's edit
+version has moved past it, so an edit made after the copy was read is never
+replaced, confirmed or not. An optional synchronous
 adoption callback, which must not throw, replaces the document before recovery
 is announced to subscribers. With no argument it checks the current snapshot. A
 successful save or accepted reload releases the collision. Other states:

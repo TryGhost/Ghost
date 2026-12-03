@@ -398,9 +398,14 @@ close and reopen whose own read fails cannot resurrect the version it first read
 A reload whose read comes back after the writer has left the editor changes
 nothing, since the query by then belongs to whichever editor opens the post next.
 
-With no collision to recover from, a reload replaces only a document with
-nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,
-for a caller that has had the writer confirm it. `hasNewerVersion()` asks the
+A reload replaces only a document with nothing unsaved, collision or not.
+`reload({ discardUnsaved: true })` replaces unsaved work too, for a caller that
+has had the writer confirm it; the collision banner passes it after its own
+confirm. Either way a reload never replaces an edit made after it began: the
+session's edit version is read as the read is sent, and a copy that lands once
+it has moved is refused as `superseded`, confirmed or not. `onlyIf` is asked as
+the copy lands, and a caller whose reason for reading has passed withdraws it
+(`withdrawn`). `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
 its own that adopts nothing. It answers false when that read fails, and when
 the answer arrives while a save is out, since that save may be the later

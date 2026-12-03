@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import type { PendingSave, SaveEngineState, SaveError } from '@/editor/engine/save-engine';
 import { reportShownAlert } from '@/editor/report-error';
 import { SessionBanners } from './session-banners';
-import type { ReloadOutcome } from './use-editor-session';
+import type { DocumentReloadOptions, ReloadOutcome } from './use-editor-session';
 
 vi.mock('@/editor/report-error', () => ({ reportShownAlert: vi.fn() }));
 
@@ -22,7 +22,7 @@ interface BannerOverrides {
   newerVersionAvailable?: boolean;
   hasUnsavedContent?: () => boolean;
   contentText?: () => string;
-  onReload?: () => Promise<ReloadOutcome>;
+  onReload?: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
 }
 
 function renderBanners(state: SaveEngineState, overrides: BannerOverrides = {}) {
@@ -131,7 +131,8 @@ describe('SessionBanners', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    expect(onReload).toHaveBeenCalledTimes(1);
+    // Nothing of the writer's own is unsaved, so the failed save is all a discard drops.
+    expect(onReload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
     expect(screen.queryByTestId(editorConflictReloadConfirm)).not.toBeInTheDocument();
   });
 
@@ -156,20 +157,23 @@ describe('SessionBanners', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard and reload' }));
 
-    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(onReload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
   });
 
-  it('says so when the reload could not read the post, and keeps the way out', async () => {
-    const error = vi.spyOn(toast, 'error').mockReturnValue('');
-    renderBanners(CONFLICT, { onReload: () => Promise.resolve('failed') });
+  it.each<ReloadOutcome>(['failed', 'superseded'])(
+    'says so when the reload was %s, and keeps the way out',
+    async (outcome) => {
+      const error = vi.spyOn(toast, 'error').mockReturnValue('');
+      renderBanners(CONFLICT, { onReload: () => Promise.resolve(outcome) });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    await waitFor(() => expect(error).toHaveBeenCalledWith('Couldn’t reload this post'));
-    expect(screen.getByRole('alert')).toHaveTextContent('Someone else is editing this post');
-    expect(screen.getByRole('button', { name: 'Copy content' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
-  });
+      await waitFor(() => expect(error).toHaveBeenCalledWith('Couldn’t reload this post'));
+      expect(screen.getByRole('alert')).toHaveTextContent('Someone else is editing this post');
+      expect(screen.getByRole('button', { name: 'Copy content' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
+    },
+  );
 
   it('says the post is gone when the reload found nothing, and still offers the copy', async () => {
     renderBanners(CONFLICT, { onReload: () => Promise.resolve('gone') });
@@ -244,7 +248,8 @@ describe('SessionBanners', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    expect(onReload).toHaveBeenCalledTimes(1);
+    // Shown only while nothing is unsaved, so it discards nothing.
+    expect(onReload).toHaveBeenCalledExactlyOnceWith();
     expect(screen.queryByTestId(editorConflictReloadConfirm)).not.toBeInTheDocument();
   });
 

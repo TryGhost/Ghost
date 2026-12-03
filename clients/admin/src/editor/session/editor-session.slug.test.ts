@@ -272,6 +272,7 @@ describe('createEditorSession', () => {
             slug: 'their-slug',
             updated_at: '2026-01-02T00:00:00.000Z',
           }),
+          { discardUnsaved: true },
         ),
       ).toBe(true);
       expect(session.isDirty()).toBe(false);
@@ -306,7 +307,7 @@ describe('createEditorSession', () => {
         slug: 'their-slug',
         updated_at: '2026-01-02T00:00:00.000Z',
       });
-      expect(session.recordReloaded(reloaded)).toBe(true);
+      expect(session.recordReloaded(reloaded, { discardUnsaved: true })).toBe(true);
       hooks.failUpdateWith = undefined;
       state.acknowledged = reloaded;
 
