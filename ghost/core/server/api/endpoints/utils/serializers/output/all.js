@@ -25,7 +25,9 @@ const removeXBY = (object) => {
 
 const INTERNAL = Object.freeze({ kind: 'internal' });
 
-// An HTTP request always carries a principal; a call from Ghost's own code may not
+// Only the auth middleware and the app token gate set a principal, so a public or member-facing
+// route reads as anonymous and a call from Ghost's own code as internal. An app's request always
+// has one, because the app token gate authenticates it before any Admin route runs.
 const principalOf = (context) => context?.principal ?? (context?.internal ? INTERNAL : ANONYMOUS);
 
 module.exports = {
