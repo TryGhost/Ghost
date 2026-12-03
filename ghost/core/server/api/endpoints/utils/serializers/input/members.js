@@ -1,5 +1,4 @@
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:members');
-const { restrictAdminApiQueryOptions } = require('../../api-filter-utils');
 
 function defaultRelations(frame) {
   if (frame.options.withRelated) {
@@ -99,15 +98,5 @@ module.exports = {
       frame.data.labels = frame.data.labels.map((name) => ({ name }));
       return;
     }
-  },
-
-  bulkEdit(apiConfig, frame) {
-    debug('bulkEdit');
-    restrictAdminApiQueryOptions(frame.options);
-  },
-
-  bulkDestroy(apiConfig, frame) {
-    debug('bulkDestroy');
-    restrictAdminApiQueryOptions(frame.options);
   },
 };
