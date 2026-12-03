@@ -129,6 +129,12 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
             for (const field of returned) {
               if (field === 'email') {
                 assert.equal(item.email === null, ownerItem.email === null);
+              } else if (field === 'tiers') {
+                // An app never reads a tier's Stripe price IDs
+                const withoutPriceIds = (ownerItem.tiers as Record<string, unknown>[]).map(
+                  ({ monthly_price_id: _monthly, yearly_price_id: _yearly, ...tier }) => tier,
+                );
+                assert.deepEqual(item.tiers, withoutPriceIds, `${item.id} tiers`);
               } else {
                 assert.deepEqual(item[field], ownerItem[field], `${item.id} ${field}`);
               }
