@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { responseSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
 import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
 
-const content = { api: 'content' } as const;
-const admin = { api: 'admin' } as const;
+const content = { api: 'content', kind: 'integration', scopes: 'unlimited' } as const;
+const admin = { api: 'admin', kind: 'user', scopes: 'unlimited' } as const;
 
 const user = () => ({
   id: 'user-1',
@@ -33,6 +33,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
             meta: { pagination: { page: 1 } },
           },
           responseSchema(reader),
+          (path) => assert.fail(path),
         );
 
         const users = [

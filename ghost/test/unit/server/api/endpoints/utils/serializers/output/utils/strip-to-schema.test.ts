@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
+import {
+  reportOnly,
+  stripToSchema as stripReporting,
+} from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
 
 const user = z.object({ id: z.string(), name: z.string().optional() });
+
+function stripToSchema<Value>(value: Value, schema: z.ZodType) {
+  return stripReporting(value, schema, (path) => assert.fail(`reported ${path}`));
+}
 
 describe('Unit: endpoints/utils/serializers/output/utils/strip-to-schema', function () {
   it('removes every key missing from an object schema and keeps the order of the rest', function () {
@@ -89,5 +96,30 @@ describe('Unit: endpoints/utils/serializers/output/utils/strip-to-schema', funct
     assert.equal(stripToSchema(model, user), model);
     assert.equal(stripToSchema(users, z.array(user)), users);
     assert.equal(model.email, 'joe@example.com');
+  });
+
+  describe('a report-only record', function () {
+    const tag = z.strictObject({
+      id: z.string(),
+      count: z.strictObject({ posts: z.number() }).optional(),
+    });
+
+    it('reports each key missing from it, at every depth, and keeps it', function () {
+      const schema = z.object({ tags: z.array(reportOnly(tag)) });
+      const value = { tags: [{ id: 'tag-1', parent: null, count: { posts: 1, members: 2 } }] };
+      const reported: string[] = [];
+
+      const stripped = stripReporting(value, schema, (path) => reported.push(path));
+
+      assert.deepEqual(reported, ['tags[].parent', 'tags[].count.members']);
+      assert.equal(stripped, value);
+    });
+
+    it('leaves a record extended onto it enforced', function () {
+      const schema = reportOnly(tag).extend({ author: user });
+      const value = { id: 'tag-1', author: { id: 'user-1', email: 'x' } };
+
+      assert.deepEqual(stripToSchema(value, schema), { id: 'tag-1', author: { id: 'user-1' } });
+    });
   });
 });

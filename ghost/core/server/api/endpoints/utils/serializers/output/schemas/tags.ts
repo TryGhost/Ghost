@@ -1,0 +1,16 @@
+import { tags as adminTags } from './api-contracts/admin';
+import { tags as contentTags } from './api-contracts/content';
+import { enforcedForApps, type Reader } from './reader';
+
+// With every field an include can add, as a response may hold any of them
+const records = {
+  content: contentTags.recordFor(contentTags.INCLUDES),
+  admin: adminTags.recordFor(adminTags.INCLUDES),
+};
+
+/** A tag as the reader may receive it. */
+export function tagSchema(reader: Reader) {
+  const record = records[reader.api];
+
+  return enforcedForApps(reader, record);
+}

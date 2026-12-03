@@ -2,9 +2,8 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Users are the only resource with a full schema so far, so the schemas
-decide which user fields each caller receives, wherever a user sits in a
-response.
+declares. Users and tags have full schemas so far, so the schemas decide which
+of their fields each caller receives, wherever one sits in a response.
 
 This folder has two parts:
 
@@ -14,9 +13,10 @@ This folder has two parts:
   to move into it: `admin/` for the Admin API, `content/` for the Content API,
   and `response.ts` for the shared primitives and envelopes. `response.ts` is
   a stand-in for the package's file of the same name.
-- The files beside it are Core's: `userSchema` picks a user record for a
-  reader, `responseSchema` is the schema applied to every response, and
-  `postSchema` declares where a post holds users.
+- The files beside it are Core's: `reader.ts` says who a response is for,
+  a schema function per resource, such as `userSchema` and `tagSchema`, picks
+  its record for a reader, `postSchema` declares where a post holds users and
+  tags, and `responseSchema` is the schema applied to every response.
 
 ## Contracts
 
@@ -24,7 +24,13 @@ Each resource module exports a strict `record`, the response envelopes built
 from it as `responses`, and `z.output` types such as `UserRecord`. The Content
 API returns staff users as `authors`, and the Admin API as `users`; they are
 two resources, and the Admin API's `users.record` extends the Content API's
-`authors.record`, so a field both APIs return is written once.
+`authors.record`, so a field both APIs return is written once. Tags follow the
+same pattern: the Admin API's `tags.record` extends the Content API's with
+the tag's timestamps.
+
+A record is written from the serialisers, not from sample output: the model's
+columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
+every field a response can carry in any state.
 
 An include adds fields to a record. `recordFor(include)` returns the record for
 a request's includes, and `responsesFor(parsedOptions)` the envelopes for it,
@@ -34,20 +40,28 @@ so a test can check a response against the exact shape it asked for:
 users.responsesFor({ include: ['roles'] }).read.parse(body);
 ```
 
+## Readers
+
+A reader is who a response is for: the API whose shape the response takes,
+the principal's `kind` (`user`, `integration`, `app`, `internal` or
+`anonymous`), and the scopes the policy core gives that principal. A call
+from Ghost's own code carries no principal, so the output stage gives it an
+`internal` one, or an `anonymous` one when the call isn't marked internal.
+
+A schema function adds fields or relations for a reader with ordinary code.
+
 ## How a response is stripped
 
-A reader is who a response is for: a Content API caller or an Admin API caller.
-`userSchema(reader)` returns the reader's user record with every include, as
-`recordFor(INCLUDES)`, because a response may hold any of them.
-`responseSchema(reader)` declares the root keys that hold users or posts, such
-as `users`, `authors` and `posts`, and keeps every other key as the endpoint's
+`responseSchema(reader)` declares the root keys that hold resources, such as
+`users`, `tags` and `posts`, and keeps every other key as the endpoint's
 serialiser left it.
 
 `stripToSchema` returns the response without every key missing from that
 schema, at every depth. It reads only the schema's structure and never checks
 a value, so a value of an unexpected type is returned as it is, never as an
 error. It never changes the response it is given: it copies only the objects
-and arrays that lose a key, and keeps key order.
+and arrays that lose a key, and keeps key order. It follows objects, arrays,
+optional and nullable; any other kind keeps its value whole.
 
 The API pipeline caches what the output serializers return, under a key with
 no caller in it, so the strip runs after the cache, in `forReader` in
@@ -57,16 +71,51 @@ directly, so they call `forReader` themselves.
 
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema. `postSchema` is a loose object
-that declares only the post fields that hold users, as a stand-in until posts
-get a full schema.
+that declares only the post fields that hold users or tags, as a stand-in
+until posts get a full schema.
+
+## Report-only records
+
+A strip only ever removes keys, so the one way a record can be wrong is a
+field it forgot. For an app, removing that field is the intended fail-closed
+behaviour. For staff it would silently break Admin or an integration, and for
+the Content API it would break themes on every site. So a record added now is
+enforced for apps and report-only for every other reader until production
+shows it is complete. `enforcedForApps(reader, record)` in `reader.ts` picks
+between the two:
+
+```ts
+return enforcedForApps(reader, record);
+```
+
+`reportOnly(record)` makes every object in the record report-only: the strip
+keeps each key missing from one of them and reports its path, such as
+`tags[].count.members`. A record extended onto it afterwards, such as a
+relation, keeps its own behaviour. In tests a report throws, so any test that
+receives an undeclared field fails. Elsewhere Ghost logs a warning once per
+field per process:
+
+```text
+The admin API response field tags[].a_new_column is missing from its record
+```
+
+When the warning appears, decide whether the field belongs in the response.
+If it does, add it with its type to the record. If it doesn't, stop the
+serialiser returning it. Either way, the warning stops.
+
+Once production logs show no warnings for a record, enforce it for every reader
+by returning the record without `enforcedForApps`. Users were enforced from the
+start; every other record is report-only for staff and the Content API.
 
 ## Adding a field
 
-To return a new user field, add it with its type to `authors.record` if the
-Content API returns it, or to `users.record` if only the Admin API does. A
-field an include adds goes in `recordFor`. Any user field missing from both
-records is removed from every response. A user's `password`, `visibility` and
-`locale` are in neither.
+To return a new field, add it with its type to the Content API's record if the
+Content API returns it, or to the Admin API's record if only the Admin API
+does. A field an include adds goes in `recordFor`. Any field missing
+from an enforced record is removed from the response, and any field missing
+from a report-only record is reported. A user's `password`, `visibility` and
+`locale` are in neither user record, and a tag's `parent` in neither tag
+record.
 
 Users in the member activity feed (`events[].data.userAttribution`) and the
 database export sit under root keys missing from the response schema, so they
