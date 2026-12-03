@@ -1,18 +1,5 @@
 const commentsService = require('../../services/comments').default;
 const { withoutContentApiRestrictedFields } = require('./utils/api-filter-utils');
-const { refine } = require('../../lib/filters');
-
-/**
- * Deleted and hidden comments stay in public threads as placeholders while they have
- * published replies, with their content withheld from the response. Restrict `filter`
- * to the fields the Content API allows, so withheld content can't influence which
- * comments are returned. `order` is restricted in the comments input serializer.
- *
- * @param {import('@tryghost/api-framework').Frame} frame
- */
-function restrictPublicQueryOptions(frame) {
-  frame.options.filter = refine(frame.options.filter, withoutContentApiRestrictedFields);
-}
 
 const ALLOWED_INCLUDES = [
   'member',
@@ -39,6 +26,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['post_id', 'include', 'page', 'limit', 'fields', 'filter', 'order', 'debug'],
+    filterTransforms: withoutContentApiRestrictedFields,
     validation: {
       options: {
         include: ALLOWED_INCLUDES,
@@ -46,7 +34,6 @@ const controller = {
     },
     permissions: false,
     query(frame) {
-      restrictPublicQueryOptions(frame);
       return commentsService.service.controller.browse(frame);
     },
   },
@@ -56,6 +43,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['include', 'page', 'limit', 'fields', 'filter', 'order', 'debug', 'id'],
+    filterTransforms: withoutContentApiRestrictedFields,
     validation: {
       options: {
         include: ALLOWED_INCLUDES,
@@ -63,7 +51,6 @@ const controller = {
     },
     permissions: false,
     query(frame) {
-      restrictPublicQueryOptions(frame);
       return commentsService.service.controller.replies(frame);
     },
   },
