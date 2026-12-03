@@ -19,7 +19,9 @@ import WandIcon from '../../assets/icons/kg-wand.svg?react';
 import {Tooltip} from './Tooltip';
 import type React from 'react';
 
-export const TOOLBAR_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>>> = {
+type ToolbarIconComponent = React.ComponentType<React.SVGProps<SVGSVGElement>>;
+
+export const TOOLBAR_ICONS = {
     bold: BoldIcon,
     italic: ItalicIcon,
     headingTwo: HeadingTwoIcon,
@@ -38,7 +40,9 @@ export const TOOLBAR_ICONS: Record<string, React.ComponentType<React.SVGProps<SV
     visibility: EyeIcon,
     snippet: SnippetIcon,
     remove: TrashIcon
-};
+} satisfies Record<string, ToolbarIconComponent>;
+
+export type ToolbarIcon = keyof typeof TOOLBAR_ICONS;
 
 export interface ToolbarMenuProps {
     children?: React.ReactNode;
@@ -62,7 +66,7 @@ export interface ToolbarMenuItemProps {
     label: string;
     isActive?: boolean;
     onClick?: React.MouseEventHandler<HTMLButtonElement>;
-    icon: string;
+    icon: ToolbarIcon;
     shortcutKeys?: string[];
     secondary?: boolean;
     dataTestId?: string;
