@@ -20,15 +20,13 @@ const SegmentHistoryEntrySchema = z.object({
 const SegmentSchema = z.object({
   id: z.string(),
   name: z.string(),
-  // A server from before segments had slugs leaves it out.
-  slug: z.string().optional(),
+  slug: z.string(),
   filter: z.string(),
-  // When the segment was added and last edited, as ISO 8601 times. A server from before segments
-  // had times leaves both out. The segment has been edited when `updated_at` is later.
-  created_at: z.string().optional(),
-  updated_at: z.string().optional(),
-  // Newest first. Only a read with `include=history` returns it, and a server from before then
-  // leaves it out. Who added the segment is the actor of the `added` entry, which a segment from
+  // When the segment was added and last edited, as ISO 8601 times. The segment has been edited
+  // when `updated_at` is later.
+  created_at: z.string(),
+  updated_at: z.string(),
+  // Newest first. Only a read with `include=history` returns it. Who added the segment is the actor of the `added` entry, which a segment from
   // an import or from before History recorded segments doesn't have, and who last edited it the
   // actor of the newest `edited` entry.
   history: z.array(SegmentHistoryEntrySchema).optional(),
@@ -64,7 +62,7 @@ function changeCachedSegments(
     : currentData;
 }
 
-/** Every segment, in display order. Older servers have no segments API and answer 404. */
+/** Every segment, in display order. */
 export const useBrowseSegments = createQuery<SegmentsResponseType>({
   dataType,
   path: '/segments/',
@@ -99,11 +97,14 @@ export const useAddSegment = createMutation<SegmentsResponseType, Pick<Segment, 
   },
 );
 
-/** Renames a segment; its filter and position stay as they are. */
-export const useEditSegment = createMutation<SegmentsResponseType, Pick<Segment, 'id' | 'name'>>({
+/** What an edit changes: a segment's name, its filter, or both. Its position stays as it is. */
+export type SegmentEdit = Pick<Segment, 'id'> & Partial<Pick<Segment, 'name' | 'filter'>>;
+
+/** Renames a segment or changes its filter. */
+export const useEditSegment = createMutation<SegmentsResponseType, SegmentEdit>({
   method: 'PUT',
   path: ({ id }) => `/segments/${encodeURIComponent(id)}/`,
-  body: ({ name }) => ({ segments: [{ name }] }),
+  body: ({ name, filter }) => ({ segments: [{ name, filter }] }),
   parseResponse: parseSegmentsResponse,
   invalidateQueries: changedDataTypes,
   updateQueries: {

@@ -169,17 +169,15 @@ describe('Posts API', function () {
       });
   });
 
-  it('Can browse with restricted filter fields', async function () {
-    await agent
+  it('Rejects a filter on a restricted field', async function () {
+    const { body } = await agent
       .get('posts/?filter=authors.password:abcd&limit=2')
-      .expectStatus(200)
-      .matchHeaderSnapshot({
-        'content-version': anyContentVersion,
-        etag: anyEtag,
-      })
-      .matchBodySnapshot({
-        posts: new Array(2).fill(matchPostShallowIncludes),
-      });
+      .expectStatus(400);
+
+    assert.equal(
+      body.errors[0].context,
+      'Error parsing filter Filtering by authors.password is not allowed.',
+    );
   });
 
   const browseIds = async (filter?: string) => {
@@ -188,8 +186,6 @@ describe('Posts API', function () {
     return body.posts.map((post: { id: string }) => post.id);
   };
 
-  // The API puts brackets around a filter before it adds its own clauses, so a filter that
-  // arrives in brackets ends up inside two pairs of them
   it('Can browse with a filter in brackets', async function () {
     const featured = await browseIds('featured:true');
 
@@ -346,24 +342,12 @@ describe('Posts API', function () {
       ]);
     });
 
-    it('Can export with restricted filter fields', async function () {
-      const { text } = await agent
+    it('Rejects an export filter on a restricted field', async function () {
+      const { body } = await agent
         .get('posts/export?filter=authors.password:abcd')
-        .expectStatus(200)
-        .matchHeaderSnapshot({
-          'content-version': anyContentVersion,
-          'content-disposition': stringMatching(
-            /^Attachment; filename="(?:[a-z0-9-]+\.)?ghost\.analytics\.\d{4}-\d{2}-\d{2}\.csv"$/,
-          ),
-        });
+        .expectStatus(400);
 
-      // body snapshot doesn't work with text/csv
-      testCleanedSnapshot(text, [
-        {
-          match: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z/g,
-          replacement: '2050-01-01T00:00:00.000Z',
-        },
-      ]);
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
     });
   });
 

@@ -4,6 +4,7 @@ import {
   RecommendationService,
 } from '../../../../../../core/server/services/recommendations/service';
 import sinon, { SinonSpy } from 'sinon';
+import { parseCondition } from '../../../../../../core/server/lib/filters';
 
 describe('RecommendationController', function () {
   let service: Partial<RecommendationService>;
@@ -457,7 +458,7 @@ describe('RecommendationController', function () {
         options: {
           page: 2,
           limit: 5,
-          filter: 'id:2',
+          filter: parseCondition('id:2'),
         },
         user: {},
       });

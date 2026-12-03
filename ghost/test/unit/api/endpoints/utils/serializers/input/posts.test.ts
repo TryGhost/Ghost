@@ -5,10 +5,15 @@ import serializers from '../../../../../../../core/server/api/endpoints/utils/se
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
 import { tables } from '../../../../../../../core/server/data/schema';
+import {
+  type Condition,
+  parseCondition,
+  parseFilter,
+} from '../../../../../../../core/server/lib/filters';
 const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: string;
+  filter?: Condition;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -50,7 +55,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
       });
 
       serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:post');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:post'));
     });
 
     it('should not work for non public context', function () {
@@ -65,7 +70,10 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
       });
 
       serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:post)+status:[draft,published,scheduled,sent]');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(type:post)+status:[draft,published,scheduled,sent]'),
+      );
     });
 
     it('combine status+tag filters', function () {
@@ -80,12 +88,15 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
               type: 'content',
             },
           },
-          filter: 'status:published+tag:eins',
+          filter: parseCondition('status:published+tag:eins'),
         },
       });
 
       serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:published+tag:eins)+type:post');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(status:published+tag:eins)+type:post'),
+      );
     });
 
     it('only tag filters', function () {
@@ -100,12 +111,12 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
               type: 'content',
             },
           },
-          filter: 'tag:eins',
+          filter: parseCondition('tag:eins'),
         },
       });
 
       serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(tag:eins)+type:post');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('(tag:eins)+type:post'));
     });
 
     it('remove mobiledoc and lexical options from formats', function () {
@@ -437,7 +448,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
       });
 
       serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:post');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:post'));
     });
 
     it('with apiType of "content" it forces type:post filter', function () {
@@ -445,13 +456,13 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
       const frame = testFrame({
         apiType: 'content',
         options: {
-          filter: 'type:page',
+          filter: parseCondition('type:page'),
         },
         data: {},
       });
 
       serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:page)+type:post');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('(type:page)+type:post'));
     });
 
     it('with apiType of "admin" it forces type & status false filter', function () {
@@ -470,7 +481,10 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
       });
 
       serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:post)+status:[draft,published,scheduled,sent]');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(type:post)+status:[draft,published,scheduled,sent]'),
+      );
     });
 
     it('with apiType of "admin" it forces type:post filter & respects custom status filter', function () {
@@ -484,13 +498,13 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
               type: 'admin',
             },
           },
-          filter: 'status:draft',
+          filter: parseCondition('status:draft'),
         },
         data: {},
       });
 
       serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:draft)+type:post');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('(status:draft)+type:post'));
     });
 
     it('remove mobiledoc and lexical options from formats', function () {

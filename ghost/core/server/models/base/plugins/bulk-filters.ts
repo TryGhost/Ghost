@@ -10,7 +10,7 @@ export type WhereStrategy = Iterable<(qb: Knex.QueryBuilder) => void>;
  * Creates a where strategy that applies an NQL filter to the query builder.
  * Yields a single query modifier — no chunking.
  */
-export async function byNQL(filter: string | Condition): Promise<WhereStrategy> {
+export async function byNQL(filter: Condition): Promise<WhereStrategy> {
   const resolved = await Filter.resolve(filter, [], {});
   return [(qb) => resolved.querySQL(qb, { relations: {} })];
 }

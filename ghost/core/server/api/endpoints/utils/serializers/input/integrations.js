@@ -1,12 +1,12 @@
 const _ = require('lodash');
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:integrations');
+const { builder: f, narrow, refine } = require('../../../../../lib/filters');
 
 function setDefaultFilter(frame) {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:[custom,builtin,core]`;
-  } else {
-    frame.options.filter = 'type:[custom,builtin,core]';
-  }
+  frame.options.filter = refine(
+    frame.options.filter,
+    narrow(f.in('type', ['custom', 'builtin', 'core'])),
+  );
 }
 
 module.exports = {

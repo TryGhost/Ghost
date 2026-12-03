@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ServerUnreachableError } from '@tryghost/admin-x-framework/errors';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 import {
   body,
@@ -44,6 +45,62 @@ describe('createEditorSession', () => {
     expect(session.isBehind(record())).toBe(false);
     expect(session.isBehind(record({ updated_at: THEIR_SAVE_AT }))).toBe(true);
     expect(session.isBehind(record({ id: 'another-post', updated_at: THEIR_SAVE_AT }))).toBe(false);
+  });
+
+  it('finds no later version while its own save is out, which may be that version', async () => {
+    const committedAt = '2026-01-01T00:00:01.000Z';
+    let whileSaving: boolean | undefined;
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          whileSaving = session.isBehind(record({ updated_at: committedAt }));
+        },
+      },
+    );
+    session.patchTitle('My title');
+
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'saved' });
+    expect(whileSaving).toBe(false);
+    expect(session.isBehind(record({ updated_at: committedAt }))).toBe(false);
+    expect(session.isBehind(record({ updated_at: THEIR_SAVE_AT }))).toBe(true);
+  });
+
+  it('finds no later version in the copy its own save left when that save’s answer was lost', async () => {
+    const { session, state } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      { failAfterCommitWith: () => new ServerUnreachableError() },
+    );
+    session.patchTitle('My title');
+
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'failed' });
+    expect(session.isBehind(state.acknowledged)).toBe(false);
+    expect(session.isBehind({ ...state.acknowledged, title: 'Their title' })).toBe(true);
+  });
+
+  it('still finds its own lost-answer save after a read-back fails, and none once one lands', async () => {
+    let readFails = true;
+    const { session, state } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        failAfterCommitWith: (saveCount) =>
+          saveCount === 1 ? new ServerUnreachableError() : undefined,
+        read: (acknowledged) =>
+          readFails ? Promise.reject(new ServerUnreachableError()) : Promise.resolve(acknowledged),
+      },
+    );
+    session.patchTitle('My title');
+    await session.dispatchExplicit();
+    const landed = state.acknowledged;
+
+    session.patchTitle('My title, longer');
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'failed' });
+    expect(session.isBehind(landed)).toBe(false);
+
+    readFails = false;
+    expect(await session.dispatchExplicit()).toMatchObject({ kind: 'saved' });
+    expect(session.isBehind(state.acknowledged)).toBe(false);
+    expect(session.isBehind({ ...state.acknowledged, updated_at: THEIR_SAVE_AT })).toBe(true);
   });
 
   it('reloads over unsaved work only when the writer chose to discard it', () => {

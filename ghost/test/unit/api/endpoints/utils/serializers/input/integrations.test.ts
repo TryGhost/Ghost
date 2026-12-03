@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 // @ts-expect-error This module lacks type definitions.
 import serializers from '../../../../../../../core/server/api/endpoints/utils/serializers';
+import {
+  type Condition,
+  parseCondition,
+  parseFilter,
+} from '../../../../../../../core/server/lib/filters';
 
 type Frame = {
   options: {
-    filter?: string;
+    filter?: Condition;
     context: Record<string, never>;
   };
 };
@@ -20,20 +25,23 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       };
 
       serializers.input.integrations.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:[custom,builtin,core]');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:[custom,builtin,core]'));
     });
 
     it('combines filters', function () {
       const apiConfig = {};
       const frame: Frame = {
         options: {
-          filter: 'type:internal',
+          filter: parseCondition('type:internal'),
           context: {},
         },
       };
 
       serializers.input.integrations.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:internal)+type:[custom,builtin,core]');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(type:internal)+type:[custom,builtin,core]'),
+      );
     });
   });
 
@@ -47,20 +55,23 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
       };
 
       serializers.input.integrations.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:[custom,builtin,core]');
+      assert.deepEqual(frame.options.filter?.node, parseFilter('type:[custom,builtin,core]'));
     });
 
     it('combines filters', function () {
       const apiConfig = {};
       const frame: Frame = {
         options: {
-          filter: 'type:internal',
+          filter: parseCondition('type:internal'),
           context: {},
         },
       };
 
       serializers.input.integrations.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:internal)+type:[custom,builtin,core]');
+      assert.deepEqual(
+        frame.options.filter?.node,
+        parseFilter('(type:internal)+type:[custom,builtin,core]'),
+      );
     });
   });
 });

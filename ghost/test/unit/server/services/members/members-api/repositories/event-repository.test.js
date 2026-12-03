@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const EventRepository = require('../../../../../../../core/server/services/members/members-api/repositories/event-repository');
 const sinon = require('sinon');
 const errors = require('@tryghost/errors');
+const { parseCondition } = require('../../../../../../../core/server/lib/filters');
 
 describe('EventRepository', function () {
   describe('getNQLSubset', function () {
@@ -19,34 +20,28 @@ describe('EventRepository', function () {
       });
     });
 
-    it('throws when using invalid filter', function () {
-      assert.throws(() => {
-        eventRepository.getNQLSubset('undefined');
-      }, errors.BadRequestError);
-    });
-
     it("throws when using properties that aren't in the allowlist", function () {
       assert.throws(() => {
-        eventRepository.getNQLSubset('(types:1)');
+        eventRepository.getNQLSubset(parseCondition('(types:1)'));
       }, errors.IncorrectUsageError);
     });
 
     it('throws when using an OR', function () {
       assert.throws(() => {
-        eventRepository.getNQLSubset('type:1,data.created_at:1');
+        eventRepository.getNQLSubset(parseCondition('type:1,data.created_at:1'));
       }, errors.IncorrectUsageError);
 
       assert.throws(() => {
-        eventRepository.getNQLSubset('type:1+data.created_at:1,data.member_id:1');
+        eventRepository.getNQLSubset(parseCondition('type:1+data.created_at:1,data.member_id:1'));
       }, errors.IncorrectUsageError);
 
       assert.throws(() => {
-        eventRepository.getNQLSubset('type:1,data.created_at:1+data.member_id:1');
+        eventRepository.getNQLSubset(parseCondition('type:1,data.created_at:1+data.member_id:1'));
       }, errors.IncorrectUsageError);
     });
 
     it('passes when using it correctly with one filter', function () {
-      const res = eventRepository.getNQLSubset('type:email_delivered_event');
+      const res = eventRepository.getNQLSubset(parseCondition('type:email_delivered_event'));
       assert.ok(Array.isArray(res));
       assert.equal(res.length, 2);
 
@@ -58,7 +53,9 @@ describe('EventRepository', function () {
 
     it('passes when using it correctly with multiple filters', function () {
       const res = eventRepository.getNQLSubset(
-        'type:-[email_delivered_event,email_opened_event,email_failed_event]+data.created_at:<0+data.member_id:123',
+        parseCondition(
+          'type:-[email_delivered_event,email_opened_event,email_failed_event]+data.created_at:<0+data.member_id:123',
+        ),
       );
       assert.ok(Array.isArray(res));
       assert.equal(res.length, 2);
@@ -68,7 +65,7 @@ describe('EventRepository', function () {
           $nin: ['email_delivered_event', 'email_opened_event', 'email_failed_event'],
         },
       });
-      assert.deepEqual(res[1], {
+      assert.deepEqual(res[1].node, {
         $and: [
           {
             'data.created_at': {
@@ -84,7 +81,9 @@ describe('EventRepository', function () {
 
     it('passes when using it correctly with multiple filters used several times', function () {
       const res = eventRepository.getNQLSubset(
-        'type:-email_delivered_event+data.created_at:<0+data.member_id:123+type:-[email_opened_event,email_failed_event]+data.created_at:>10',
+        parseCondition(
+          'type:-email_delivered_event+data.created_at:<0+data.member_id:123+type:-[email_opened_event,email_failed_event]+data.created_at:>10',
+        ),
       );
       assert.ok(Array.isArray(res));
       assert.equal(res.length, 2);
@@ -102,7 +101,7 @@ describe('EventRepository', function () {
           },
         ],
       });
-      assert.deepEqual(res[1], {
+      assert.deepEqual(res[1].node, {
         $and: [
           {
             'data.created_at': {
@@ -196,46 +195,42 @@ describe('EventRepository', function () {
     });
 
     it('works when setting no filters', async function () {
-      await eventRepository.getNewsletterSubscriptionEvents(
-        {
-          filter: 'no used',
-        },
-        {
-          type: 'unused',
-        },
-      );
+      await eventRepository.getNewsletterSubscriptionEvents({}, undefined);
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'newsletter'],
-        filter: 'custom:true',
       });
     });
 
     it('works when setting a created_at filter', async function () {
       await eventRepository.getNewsletterSubscriptionEvents(
         {},
-        {
-          'data.created_at': 'data.created_at:123',
-        },
+        parseCondition('data.created_at:123'),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'newsletter'],
-        filter: 'custom:true',
       });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, { created_at: 123 });
     });
 
     it('works when setting a combination of filters', async function () {
       await eventRepository.getNewsletterSubscriptionEvents(
         {},
-        {
-          'data.created_at': 'data.created_at:123+data.created_at:<99999',
-          'data.member_id': 'data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
-        },
+        parseCondition(
+          'data.created_at:123+data.created_at:<99999+data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
+        ),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'newsletter'],
-        filter: 'custom:true',
+      });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, {
+        $and: [
+          { created_at: 123 },
+          { created_at: { $lt: 99999 } },
+          { member_id: { $nin: [3, 4, 5] } },
+          { member_id: { $nin: [1, 2, 3] } },
+        ],
       });
     });
   });
@@ -262,7 +257,7 @@ describe('EventRepository', function () {
     it('getSignupEvents loads the attributed post relations', async function () {
       const { eventRepository, fake } = makeRepository('MemberCreatedEvent');
 
-      await eventRepository.getSignupEvents({}, {});
+      await eventRepository.getSignupEvents({}, undefined);
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: sinon.match.array.contains([
@@ -276,7 +271,7 @@ describe('EventRepository', function () {
     it('getDonationEvents loads the attributed post relations', async function () {
       const { eventRepository, fake } = makeRepository('DonationPaymentEvent');
 
-      await eventRepository.getDonationEvents({}, {});
+      await eventRepository.getDonationEvents({}, undefined);
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: sinon.match.array.contains([
@@ -290,7 +285,7 @@ describe('EventRepository', function () {
     it('getSubscriptionEvents loads the attributed post relations', async function () {
       const { eventRepository, fake } = makeRepository('MemberPaidSubscriptionEvent');
 
-      await eventRepository.getSubscriptionEvents({}, {});
+      await eventRepository.getSubscriptionEvents({}, undefined);
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: sinon.match.array.contains([
@@ -304,7 +299,7 @@ describe('EventRepository', function () {
     it('loads no extra relations when the URL service requires none', async function () {
       const { eventRepository, fake } = makeRepository('MemberCreatedEvent', []);
 
-      await eventRepository.getSignupEvents({}, {});
+      await eventRepository.getSignupEvents({}, undefined);
 
       const withRelated = fake.getCall(0).args[0].withRelated;
       assert.ok(!withRelated.includes('postAttribution.tags'));
@@ -340,19 +335,16 @@ describe('EventRepository', function () {
     it('works when setting no filters', async function () {
       await eventRepository.getEmailFailedEvents(
         {
-          filter: 'no used',
           order: 'created_at desc, id desc',
         },
-        {
-          type: 'unused',
-        },
+        undefined,
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'email'],
-        filter: 'failed_at:-null+custom:true',
         order: 'failed_at desc, id desc',
       });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, { failed_at: { $ne: null } });
     });
 
     it('works when setting a created_at filter', async function () {
@@ -360,15 +352,15 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {
-          'data.created_at': 'data.created_at:123',
-        },
+        parseCondition('data.created_at:123'),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'email'],
-        filter: 'delivered_at:-null+custom:true',
         order: 'delivered_at desc, id desc',
+      });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, {
+        $and: [{ delivered_at: 123 }, { delivered_at: { $ne: null } }],
       });
     });
 
@@ -377,16 +369,27 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {
-          'data.created_at': 'data.created_at:123+data.created_at:<99999',
-          'data.member_id': 'data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
-        },
+        parseCondition(
+          'data.created_at:123+data.created_at:<99999+data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
+        ),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member', 'email'],
-        filter: 'opened_at:-null+custom:true',
         order: 'opened_at desc, id desc',
+      });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, {
+        $and: [
+          {
+            $and: [
+              { opened_at: 123 },
+              { opened_at: { $lt: 99999 } },
+              { member_id: { $nin: [3, 4, 5] } },
+              { member_id: { $nin: [1, 2, 3] } },
+            ],
+          },
+          { opened_at: { $ne: null } },
+        ],
       });
     });
   });
@@ -490,17 +493,13 @@ describe('EventRepository', function () {
     it('works when setting no filters', async function () {
       await eventRepository.getAutomatedEmailSentEvents(
         {
-          filter: 'no used',
           order: 'created_at desc, id desc',
         },
-        {
-          type: 'unused',
-        },
+        undefined,
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member'],
-        filter: 'custom:true',
         order: 'created_at desc, id desc',
       });
     });
@@ -510,16 +509,14 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {
-          'data.created_at': 'data.created_at:123',
-        },
+        parseCondition('data.created_at:123'),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member'],
-        filter: 'custom:true',
         order: 'created_at desc, id desc',
       });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, { created_at: 123 });
     });
 
     it('works when setting a combination of filters', async function () {
@@ -527,16 +524,22 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {
-          'data.created_at': 'data.created_at:123+data.created_at:<99999',
-          'data.member_id': 'data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
-        },
+        parseCondition(
+          'data.created_at:123+data.created_at:<99999+data.member_id:-[3,4,5]+data.member_id:-[1,2,3]',
+        ),
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member'],
-        filter: 'custom:true',
         order: 'created_at desc, id desc',
+      });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, {
+        $and: [
+          { created_at: 123 },
+          { created_at: { $lt: 99999 } },
+          { member_id: { $nin: [3, 4, 5] } },
+          { member_id: { $nin: [1, 2, 3] } },
+        ],
       });
     });
 
@@ -545,7 +548,7 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {},
+        undefined,
       );
 
       assert.equal(result.data.length, 1);
@@ -579,7 +582,7 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {},
+        undefined,
       );
 
       assert.equal(result.data.length, 1);
@@ -665,18 +668,17 @@ describe('EventRepository', function () {
     it('queries with correct options', async function () {
       await eventRepository.getGiftEndedEvents(
         {
-          filter: 'not used',
           order: 'created_at desc, id desc',
         },
-        {
-          type: 'unused',
-        },
+        undefined,
       );
 
       sinon.assert.calledOnceWithMatch(fake, {
         withRelated: ['member'],
-        filter: 'from_status:gift+to_status:free+custom:true',
         order: 'created_at desc, id desc',
+      });
+      assert.deepEqual(fake.firstCall.args[0].filter.node, {
+        $and: [{ from_status: 'gift' }, { to_status: 'free' }],
       });
     });
 
@@ -685,7 +687,7 @@ describe('EventRepository', function () {
         {
           order: 'created_at desc, id desc',
         },
-        {},
+        undefined,
       );
 
       assert.equal(result.data.length, 1);
@@ -730,7 +732,7 @@ describe('EventRepository', function () {
         labsService: null,
       });
 
-      const result = await repo.getGiftEndedEvents({}, {});
+      const result = await repo.getGiftEndedEvents({}, undefined);
       const event = result.data[0];
 
       assert.equal(event.data.member, null);

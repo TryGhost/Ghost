@@ -3,8 +3,10 @@ import crypto from 'node:crypto';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { PostSegmentBindingsService } from '../../../../core/server/services/posts/segment-bindings';
 import { resolvePreparationMembers } from '../../../../core/server/services/email-service/recipient-preparation';
 
+const { parseCondition } = require('../../../../core/server/lib/filters');
 const models = require('../../../../core/server/models');
 const { ResolvedFilter } = require('../../../../core/server/models/base/plugins/resolved-filter');
 const db: { knex: Knex } = require('../../../../core/server/data/db');
@@ -69,12 +71,14 @@ describe('Upfront recipient preparation through MySQL', () => {
       db,
       sentry,
       emailRenderer: { getSegments: async () => segments },
+      onAudiencePrepared: (postId: string, transacting: Knex.Transaction) =>
+        new PostSegmentBindingsService({ knex: db.knex }).destroy(postId, transacting),
       emailSegmenter: {
         getMemberFilterForSegment: (
           _newsletter: unknown,
           _filter: unknown,
           segment: string | null,
-        ) => (segment ? `${filter}+(${segment})` : filter),
+        ) => parseCondition(segment ? `${filter}+(${segment})` : filter),
       },
       domainWarmingService: { isEnabled: () => true },
       sendingService: { getMaximumRecipients: () => 2 },

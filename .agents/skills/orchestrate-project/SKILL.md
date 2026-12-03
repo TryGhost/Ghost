@@ -49,9 +49,10 @@ Start one separate worker session per issue. Give it:
 - the issue identifier and description verbatim, plus any existing branch or PR
   to continue from;
 - "Follow `AGENTS.md` and any relevant skill. Push a branch and open a pull
-  request ready for review. Never merge. In the PR description, list the exact
-  commands you ran and their real output. Mark any check you did not run as not
-  run.";
+  request ready for review. Never merge. In the PR description, list the
+  commands you ran with their decisive result, and mark any check you did not
+  run as not run. Keep the description current: rewrite it when the change
+  changes.";
 - an instruction to take the PR until it meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified),
   then report back to this session, or report back sooner when it is blocked,
@@ -78,6 +79,10 @@ decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
   review, not verified; report it that way.
 - Check the PR against the issue's verification or completion checklist, item
   by item. Unverified is not passing.
+- Read the PR description. It must describe the final change, not the history
+  of the work, as
+  [Open the pull request](../../../docs/contributing/workflow.md#open-the-pull-request)
+  describes.
 - For high-risk PRs (migrations, hosting behaviour, payments), confirm there is
   a clear list of what your director should check.
 - Comment on the Linear issue with a short summary, the PR link and the worker

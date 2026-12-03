@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import errors from '@tryghost/errors';
-import type { AdapterConstructor } from './types';
+import type { AdapterConstructor } from './types.ts';
 
 /**
  * Whether `filePath` resolves to a location inside `directory`.
@@ -18,9 +18,11 @@ function isContainedBy(filePath: string, directory: string): boolean {
   try {
     realFilePath = fs.realpathSync(filePath);
     realDirectory = fs.realpathSync(directory);
+    /* v8 ignore start -- @preserve: both paths were just resolved, so this guards only a race with removal */
   } catch {
     return false;
   }
+  /* v8 ignore stop -- @preserve */
 
   const relative = path.relative(realDirectory, realFilePath);
 
@@ -128,9 +130,9 @@ export function resolveAdapterExport(moduleExport: unknown): AdapterConstructor 
 
 /**
  * Locate and load an adapter constructor by type and class name, trying each of
- * `pathsToAdapters` in order. Shared by the adapter manager and by
- * bin/validate-adapters.ts, so a name resolves — and fails — identically at build
- * time and at runtime.
+ * `pathsToAdapters` in order. Shared by the adapter manager and by build-time
+ * adapter validation, such as Ghost's bin/validate-adapters.ts, so a name
+ * resolves — and fails — identically at build time and at runtime.
  */
 export function loadAdapterClass(
   adapterType: string,
@@ -163,7 +165,7 @@ export function loadAdapterClass(
       // Catch missing dependencies BUT NOT missing adapter.
       // Only check the first line — Node appends a "Require stack"
       // that includes the adapter's own path, which would false-positive.
-      const firstLine = err.message.split('\n')[0];
+      const firstLine = err.message.split('\n')[0]!;
       if (!firstLine.includes(pathToAdapter)) {
         // Name the unresolved module so the error is actionable, e.g.
         // "Cannot find module 'superagent'" -> 'superagent'.

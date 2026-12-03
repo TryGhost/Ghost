@@ -12,6 +12,7 @@ import {
   MEMBER_WELCOME_EMAIL_SLUGS,
   MESSAGES,
 } from './constants';
+import { type Condition, builder as f } from '../../lib/filters';
 
 const MagicLink = require('../../lib/magic-link/magic-link');
 
@@ -52,7 +53,7 @@ type NewsletterModel = {
 type Models = {
   Automation: {
     findAll: (options: {
-      filter: string;
+      filter: Condition;
       withRelated: string[];
     }) => Promise<{ models: unknown[]; meta?: Record<string, unknown> }>;
     findOne: (
@@ -151,7 +152,9 @@ type OutgoingEmail = {
 };
 
 const VERIFIED_SENDER_PROPERTIES = ['sender_reply_to'];
-const WELCOME_EMAIL_FILTER = `slug:${MEMBER_WELCOME_EMAIL_SLUGS.free},slug:${MEMBER_WELCOME_EMAIL_SLUGS.paid}`;
+const WELCOME_EMAIL_FILTER = f
+  .on('automations')
+  .in('slug', [MEMBER_WELCOME_EMAIL_SLUGS.free, MEMBER_WELCOME_EMAIL_SLUGS.paid]);
 const SHARED_SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
 const EMAIL_VALIDATION_TYPE_BY_FIELD: Record<string, EmailAddressType> = {
   sender_email: 'from',

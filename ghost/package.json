@@ -236,7 +236,7 @@
     "stoppable": "1.1.0",
     "stripe": "8.222.0",
     "temporal-polyfill": "catalog:",
-    "terser": "5.48.0",
+    "terser": "5.51.4",
     "tldts": "catalog:",
     "type-fest": "catalog:",
     "ua-parser-js": "1.0.41",

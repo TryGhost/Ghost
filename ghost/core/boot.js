@@ -379,6 +379,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const audienceFeedback = require('./server/services/audience-feedback').default;
   const emailSuppressionList = require('./server/services/email-suppression-list');
   const emailService = require('./server/services/email-service');
+  const { PostSegmentBindingsService } = require('./server/services/posts/segment-bindings');
   const emailAnalytics = require('./server/services/email-analytics');
   const oembed = require('./server/services/oembed').default;
   const mentionsService = require('./server/services/mentions').default;
@@ -445,6 +446,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Explore captures the ready Stats aggregate during initialization.
   await statsService.init();
 
+  const postSegmentBindings = new PostSegmentBindingsService({ knex: db.knex });
+  models.Post.bindSegmentsWith(postSegmentBindings);
+
   await Promise.all([
     identityTokens.init(),
     staffService.init(),
@@ -456,7 +460,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     indexnow.init(),
     upgrades.init(),
     slack.init(),
-    emailService.init({ ghostServer, jobsService }),
+    emailService.init({
+      ghostServer,
+      jobsService,
+      onAudiencePrepared: (postId, transacting) => postSegmentBindings.destroy(postId, transacting),
+    }),
     emailAnalytics.init({
       automationsApi,
       config,
