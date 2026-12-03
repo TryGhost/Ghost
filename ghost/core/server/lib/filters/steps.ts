@@ -17,6 +17,10 @@ export type Transform = (
 
 export type Step = (filter: ParsedFilter, context: FilterContext) => ParsedFilter;
 
+export function listOf<T extends Transform>(oneOrMany: T | readonly T[]): readonly T[] {
+  return typeof oneOrMany === 'function' ? [oneOrMany] : oneOrMany;
+}
+
 export function refine(
   condition: Condition | undefined,
   ...steps: readonly Step[]

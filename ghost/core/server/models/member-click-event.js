@@ -47,7 +47,7 @@ const MemberClickEvent = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [linkPost],
+    filterTransforms: linkPost,
 
     async edit() {
       throw new errors.IncorrectUsageError({ message: 'Cannot edit MemberClickEvent' });

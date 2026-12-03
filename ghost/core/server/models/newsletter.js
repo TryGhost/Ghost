@@ -126,9 +126,9 @@ const Newsletter = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [
-      enforce(({ context }) => (context?.public ? f.eq('status', 'active') : undefined)),
-    ],
+    filterTransforms: enforce(({ context }) =>
+      context?.public ? f.eq('status', 'active') : undefined,
+    ),
 
     /**
      * Returns an array of keys permitted in a method's `options` hash, depending on the current method.

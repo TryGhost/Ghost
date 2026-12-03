@@ -231,7 +231,7 @@ const Comment = ghostBookshelf.Model.extend(
       return softDelete();
     },
 
-    filterTransforms: [reportCount],
+    filterTransforms: reportCount,
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
       // we want to apply filters when fetching replies so we don't expose data that should be hidden

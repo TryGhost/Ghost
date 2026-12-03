@@ -11,7 +11,7 @@ const Mention = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [defaultTo(f.eq('deleted', false))],
+    filterTransforms: defaultTo(f.eq('deleted', false)),
 
     permittedOptions(methodName) {
       let options = ghostBookshelf.Model.permittedOptions.call(this, methodName);
