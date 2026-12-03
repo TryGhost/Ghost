@@ -13,11 +13,15 @@ import XIcon from '../../../images/icons/share-x.svg?react';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../utils/i18n';
 
+// The modal renders inside Portal's iframe, whose nodes are not instances of this window's Node, so instanceof would miss them
+const isNode = (target: EventTarget | null): target is Node =>
+  target !== null && 'nodeType' in target;
+
 const ShareModal = () => {
   const [copied, setCopied] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
-  const copyTimeoutRef = useRef();
-  const moreMenuRef = useRef(null);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const {
     shareUrl,
@@ -47,8 +51,9 @@ const ShareModal = () => {
     // correct document context where the click events actually fire.
     const doc = moreMenuRef.current?.ownerDocument || document;
 
-    const onDocumentClickCapture = (event) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) {
+    const onDocumentClickCapture = (event: MouseEvent) => {
+      const target = event.target;
+      if (moreMenuRef.current && !(isNode(target) && moreMenuRef.current.contains(target))) {
         event.stopPropagation();
         event.preventDefault();
         setIsMoreMenuOpen(false);
@@ -58,7 +63,7 @@ const ShareModal = () => {
     // Captured, so it runs before the listener on this document that closes Portal's popup, and
     // marked handled by preventing its default, since the popup closes only on an Escape nothing
     // has handled. Escape closes the menu and leaves the popup open.
-    const onDocumentKeyDownCapture = (event) => {
+    const onDocumentKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
         setIsMoreMenuOpen(false);
@@ -105,10 +110,10 @@ const ShareModal = () => {
       <div className="gh-portal-share-preview">
         {shareImage && (
           <img
-            className="gh-portal-share-preview-image"
-            src={shareImage}
             alt=""
+            className="gh-portal-share-preview-image"
             data-testid="share-preview-image"
+            src={shareImage}
           />
         )}
         <div className="gh-portal-share-preview-content">
@@ -118,10 +123,10 @@ const ShareModal = () => {
             <div className="gh-portal-share-preview-footer">
               {shareFavicon && (
                 <img
-                  className="gh-portal-share-preview-favicon"
-                  src={shareFavicon}
                   alt=""
+                  className="gh-portal-share-preview-favicon"
                   data-testid="share-preview-favicon"
+                  src={shareFavicon}
                 />
               )}
               <div className="gh-portal-share-preview-meta">
@@ -129,7 +134,7 @@ const ShareModal = () => {
                   <span className="gh-portal-share-preview-site">{shareSiteName}</span>
                 )}
                 {shareSiteName && shareAuthor && (
-                  <span className="gh-portal-share-preview-separator" aria-hidden="true">
+                  <span aria-hidden="true" className="gh-portal-share-preview-separator">
                     |
                   </span>
                 )}
@@ -144,18 +149,18 @@ const ShareModal = () => {
 
       <div className="gh-portal-share-actions">
         <button
+          aria-label={copied ? t('Copied') : t('Copy link')}
           className="gh-portal-btn gh-portal-share-action copy"
+          title={copied ? t('Copied') : t('Copy link')}
           type="button"
           onClick={onCopy}
-          aria-label={copied ? t('Copied') : t('Copy link')}
-          title={copied ? t('Copied') : t('Copy link')}
         >
           {copied ? (
-            <span className="gh-portal-share-icon copied" aria-hidden="true">
+            <span aria-hidden="true" className="gh-portal-share-icon copied">
               <CheckmarkIcon />
             </span>
           ) : (
-            <span className="gh-portal-share-icon" aria-hidden="true">
+            <span aria-hidden="true" className="gh-portal-share-icon">
               <LinkIcon />
             </span>
           )}
@@ -163,69 +168,69 @@ const ShareModal = () => {
         </button>
 
         <a
+          aria-label={t('X (Twitter)')}
           className="gh-portal-btn gh-portal-share-action twitter"
           href={socialLinks.twitter}
-          target="_blank"
           rel="noopener noreferrer"
-          aria-label={t('X (Twitter)')}
+          target="_blank"
           title={t('X (Twitter)')}
         >
-          <span className="gh-portal-share-icon x" aria-hidden="true">
+          <span aria-hidden="true" className="gh-portal-share-icon x">
             <XIcon />
           </span>
         </a>
 
         <a
+          aria-label={t('LinkedIn')}
           className="gh-portal-btn gh-portal-share-action linkedin"
           href={socialLinks.linkedin}
-          target="_blank"
           rel="noopener noreferrer"
-          aria-label={t('LinkedIn')}
+          target="_blank"
           title={t('LinkedIn')}
         >
-          <span className="gh-portal-share-icon" aria-hidden="true">
+          <span aria-hidden="true" className="gh-portal-share-icon">
             <LinkedinIcon />
           </span>
         </a>
 
         <a
+          aria-label={t('Email')}
           className="gh-portal-btn gh-portal-share-action email"
           href={socialLinks.email}
-          target="_blank"
           rel="noopener noreferrer"
-          aria-label={t('Email')}
+          target="_blank"
           title={t('Email')}
         >
-          <span className="gh-portal-share-icon" aria-hidden="true">
+          <span aria-hidden="true" className="gh-portal-share-icon">
             <EnvelopeIcon />
           </span>
         </a>
 
-        <div className="gh-portal-share-more" ref={moreMenuRef}>
+        <div ref={moreMenuRef} className="gh-portal-share-more">
           <button
+            aria-expanded={isMoreMenuOpen}
+            aria-haspopup="menu"
+            aria-label={t('More options')}
             className="gh-portal-btn gh-portal-share-action more"
+            title={t('More options')}
             type="button"
             onClick={onToggleMoreMenu}
-            aria-label={t('More options')}
-            title={t('More options')}
-            aria-haspopup="menu"
-            aria-expanded={isMoreMenuOpen}
           >
-            <span className="gh-portal-share-icon" aria-hidden="true">
+            <span aria-hidden="true" className="gh-portal-share-icon">
               <EllipsisIcon />
             </span>
           </button>
           {isMoreMenuOpen && (
-            <div className="gh-portal-share-more-menu" role="menu" aria-label={t('More options')}>
+            <div aria-label={t('More options')} className="gh-portal-share-more-menu" role="menu">
               <a
                 className="gh-portal-share-more-item"
                 href={socialLinks.facebook}
-                target="_blank"
                 rel="noopener noreferrer"
                 role="menuitem"
+                target="_blank"
                 onClick={onClickMoreItem}
               >
-                <span className="gh-portal-share-more-item-icon" aria-hidden="true">
+                <span aria-hidden="true" className="gh-portal-share-more-item-icon">
                   <FacebookIcon />
                 </span>
                 <span>{t('Facebook')}</span>
@@ -233,12 +238,12 @@ const ShareModal = () => {
               <a
                 className="gh-portal-share-more-item"
                 href={socialLinks.threads}
-                target="_blank"
                 rel="noopener noreferrer"
                 role="menuitem"
+                target="_blank"
                 onClick={onClickMoreItem}
               >
-                <span className="gh-portal-share-more-item-icon" aria-hidden="true">
+                <span aria-hidden="true" className="gh-portal-share-more-item-icon">
                   <ThreadsIcon />
                 </span>
                 <span>{t('Threads')}</span>
@@ -246,12 +251,12 @@ const ShareModal = () => {
               <a
                 className="gh-portal-share-more-item"
                 href={socialLinks.bluesky}
-                target="_blank"
                 rel="noopener noreferrer"
                 role="menuitem"
+                target="_blank"
                 onClick={onClickMoreItem}
               >
-                <span className="gh-portal-share-more-item-icon" aria-hidden="true">
+                <span aria-hidden="true" className="gh-portal-share-more-item-icon">
                   <BlueSkyIcon />
                 </span>
                 <span>{t('Bluesky')}</span>

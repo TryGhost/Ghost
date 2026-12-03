@@ -12,14 +12,16 @@ const getHostWindow = () => {
   return window;
 };
 
-const createShareLink = (baseUrl, params) => {
+const createShareLink = (baseUrl: string, params: Record<string, string>) => {
   const search = new URLSearchParams(params);
   return `${baseUrl}?${search.toString()}`;
 };
 
-const createEmailShareLink = ({ shareTitle, shareUrl }) => {
+type ShareLinkInput = { shareTitle: string; shareUrl: string };
+
+const createEmailShareLink = ({ shareTitle, shareUrl }: ShareLinkInput) => {
   const body = [shareTitle, shareUrl].filter(Boolean).join('\n\n');
-  const params = [];
+  const params: string[] = [];
 
   if (shareTitle) {
     params.push(`subject=${encodeURIComponent(shareTitle)}`);
@@ -33,7 +35,7 @@ const createEmailShareLink = ({ shareTitle, shareUrl }) => {
   return `mailto:${query}`;
 };
 
-const createLinkedinShareLink = ({ shareTitle, shareUrl }) => {
+const createLinkedinShareLink = ({ shareTitle, shareUrl }: ShareLinkInput) => {
   return createShareLink('https://www.linkedin.com/shareArticle', {
     mini: 'true',
     url: shareUrl,
@@ -47,7 +49,8 @@ const gatherShareData = () => {
   const loc = hostWindow.location;
 
   // helper to reduce some repetition of querySelector
-  const q = (selector, attr = 'content') => doc.querySelector(selector)?.[attr] || '';
+  const q = (selector: string, attr: 'content' | 'href' = 'content') =>
+    doc.querySelector<HTMLElement & { content?: string; href?: string }>(selector)?.[attr] || '';
 
   const shareUrl = q('link[rel="canonical"]', 'href') || loc.origin + loc.pathname + loc.search;
   const shareTitle = q('meta[property="og:title"]') || doc.title || '';
