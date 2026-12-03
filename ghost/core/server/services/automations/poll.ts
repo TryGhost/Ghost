@@ -13,6 +13,7 @@ import { Member } from '../../models';
 const settingsCache = require('../../../shared/settings-cache');
 
 type MemberWelcomeEmailService = {
+  getBatchSize: () => number;
   sendAutomationEmailBatch: (options: {
     email: {
       designSettingId: string | null;
@@ -315,6 +316,33 @@ const finishStep = async (
   return nextReadyAt;
 };
 
+/**
+ * Splits sends into chunks that each go out in one Mailgun call. A chunk holds at most
+ * `batchSize` sends of one action revision, so all its recipients get the same email, and no
+ * address twice, because Mailgun keys recipient variables by address. Each send joins the first
+ * chunk it fits, so claim order is kept within each chunk.
+ */
+const chunkEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
+  const chunksByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
+  for (const send of sends) {
+    const revisionId = send.step.automation_action_revision_id;
+    const address = send.member.email.toLowerCase();
+    let chunks = chunksByRevision.get(revisionId);
+    if (!chunks) {
+      chunks = [];
+      chunksByRevision.set(revisionId, chunks);
+    }
+    let chunk = chunks.find((c) => c.sends.length < batchSize && !c.addresses.has(address));
+    if (!chunk) {
+      chunk = { sends: [], addresses: new Set() };
+      chunks.push(chunk);
+    }
+    chunk.sends.push(send);
+    chunk.addresses.add(address);
+  }
+  return [...chunksByRevision.values()].flat().map((chunk) => chunk.sends);
+};
+
 const recordEmailSent = async (
   automationsApi: PollOptions['automationsApi'],
   { step, memberId, member }: EmailSend,
@@ -416,7 +444,7 @@ const prepareStep = async (
   }
 };
 
-/** Sends the emails, then records and finishes each sent step. */
+/** Sends the emails in chunks, then records and finishes each sent step. */
 const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
@@ -431,9 +459,12 @@ const sendEmails = async ({
       nextReadyAt: await handleStepExecutionFailure({ automationsApi, err, step }),
     }));
 
-  let settings: { trackClicks: boolean; trackOpens: boolean };
+  let settings: { chunks: EmailSend[][]; trackClicks: boolean; trackOpens: boolean };
   try {
+    const batchSize = memberWelcomeEmailService.getBatchSize();
+    assert(Number.isInteger(batchSize) && batchSize > 0, `Invalid email batch size ${batchSize}`);
     settings = {
+      chunks: chunkEmailSends(emailSends, batchSize),
       trackClicks: Boolean(settingsCache.get('email_track_clicks')),
       trackOpens: Boolean(settingsCache.get('email_track_opens')),
     };
@@ -442,10 +473,7 @@ const sendEmails = async ({
     const outcomes = await Promise.all(emailSends.map(({ step }) => retry(step, err)));
     return { outcomes, sentWithMailgun: false };
   }
-  const { trackClicks, trackOpens } = settings;
-
-  // For now each chunk holds one send.
-  const chunks = emailSends.map((emailSend) => [emailSend]);
+  const { chunks, trackClicks, trackOpens } = settings;
 
   const chunkResults = await Promise.all(
     chunks.map(async (chunk) => {
