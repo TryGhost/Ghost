@@ -7,6 +7,7 @@ export { type FilterRelations } from './sql';
 export { type PathOf, defineRelations } from './relations';
 export {
   type FilterContext,
+  type KeyRewrites,
   type Step,
   type Transform,
   WITHHELD_FIELDS,

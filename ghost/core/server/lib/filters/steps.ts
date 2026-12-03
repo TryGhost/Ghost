@@ -11,12 +11,17 @@ export interface FilterContext {
   readonly context?: { readonly public?: boolean; readonly internal?: boolean };
 }
 
-export type Transform = (
-  filter: ParsedFilter,
-  context: FilterContext,
-) => ParsedFilter | Promise<ParsedFilter>;
+export type KeyRewrites = Readonly<Record<string, string>>;
 
-export type Step = (filter: ParsedFilter, context: FilterContext) => ParsedFilter;
+export interface Transform<Rewrites extends KeyRewrites = KeyRewrites> {
+  (filter: ParsedFilter, context: FilterContext): ParsedFilter | Promise<ParsedFilter>;
+  readonly rewrites?: Rewrites;
+}
+
+export interface Step<Rewrites extends KeyRewrites = KeyRewrites> {
+  (filter: ParsedFilter, context: FilterContext): ParsedFilter;
+  readonly rewrites?: Rewrites;
+}
 
 export function listOf<T extends Transform>(oneOrMany: T | readonly T[]): readonly T[] {
   return typeof oneOrMany === 'function' ? [oneOrMany] : oneOrMany;
@@ -49,7 +54,7 @@ export function drop(rejects: (key: string) => boolean): Step {
   };
 }
 
-export function alias(renames: Readonly<Record<string, string>>): Step {
+export function alias<const Renames extends KeyRewrites>(renames: Renames): Step<Renames> {
   const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));
   return (filter) => expandFilters(filter, expansions);
 }
@@ -81,15 +86,22 @@ export function never(keys: Iterable<string>): Step {
 }
 
 /** A filter key that stands for another key together with a condition. */
-export interface KeyWithCondition {
+export interface KeyWithCondition<
+  Key extends string = string,
+  Replacement extends string = string,
+> {
   /** The key a filter uses, such as `opened_emails.post_id`. */
-  readonly key: string;
+  readonly key: Key;
   /** The key it stands for, such as `emails.post_id`. */
-  readonly replacement: string;
+  readonly replacement: Replacement;
   readonly condition: string;
 }
 
-export function aliasWith({ key, replacement, condition }: KeyWithCondition): Step {
+export function aliasWith<const Key extends string, const Replacement extends string>({
+  key,
+  replacement,
+  condition,
+}: KeyWithCondition<Key, Replacement>): Step<{ readonly [Name in Key]: Replacement }> {
   const expansions = [{ key, replacement, expansion: parseFilter(condition) }];
   const expandsKey = (name: string) => name === key;
   return (filter) => expandFilters(expandAllFilters(filter, expandsKey), expansions);
