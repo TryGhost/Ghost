@@ -9,7 +9,8 @@ import {
   Button,
 } from '@tryghost/shade/components';
 import { PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
-import { Box, Container } from '@tryghost/shade/primitives';
+import { Box, Container, H1 } from '@tryghost/shade/primitives';
+import { cn } from '@tryghost/shade/utils';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { toast } from 'sonner';
 import {
@@ -45,6 +46,19 @@ import {
 } from '@/members/members-screen';
 import { useMembersScreen } from '@/members/members-screen-context';
 
+// With large titles on, the header sticks as a whole once its breadcrumb is 24px from the top, and
+// its buttons are level with the name's first line, under the breadcrumb.
+const LARGE_TITLE_CLASS_NAME = [
+  '[--list-page-header-top:min(0px,calc(24px-var(--large-title-space)))]',
+  '[&_[data-list-page=header]]:top-(--list-page-header-top)',
+  '[&_[data-list-page=header]]:bg-background',
+  '[&_[data-list-page=header]]:pt-(--large-title-space)!',
+  '[&_[data-list-page=header]:has([data-slot=filter-bar])]:pb-0!',
+  '[&_[data-page-header=left]]:flex-1',
+  '[&_[data-page-header=actions]]:mt-12',
+  '[&_[data-page-header=actions]]:min-h-[calc(var(--large-title-size)*1.15)]',
+].join(' ');
+
 function SegmentTrail({
   name,
   children,
@@ -79,10 +93,12 @@ function SegmentTitle({ name, count }: { name: string | undefined; count?: React
 
   if (largeTitles) {
     return (
-      <PageHeader.Title>
+      <>
         <SegmentTrail name={name} />
-        {name} {count}
-      </PageHeader.Title>
+        <H1 className="mt-3 line-clamp-3 text-[length:var(--large-title-size)]! leading-[1.15]! font-title! tracking-[-0.03em]! break-words [&_[data-page-header=count]]:ml-2 [&_[data-page-header=count]]:tracking-normal">
+          {name} {count}
+        </H1>
+      </>
     );
   }
 
@@ -275,4 +291,12 @@ const SegmentMembersRoute: React.FC = () => {
   );
 };
 
-export default SegmentMembersRoute;
+export default function SegmentPage() {
+  const { largeTitles } = usePageChrome();
+
+  return (
+    <div className={cn('contents', largeTitles && LARGE_TITLE_CLASS_NAME)}>
+      <SegmentMembersRoute />
+    </div>
+  );
+}

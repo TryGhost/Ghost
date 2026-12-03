@@ -156,7 +156,9 @@ export function EditSegmentButton({
         <PopoverTrigger asChild>
           <PageHeader.Action data-testid="edit-segment" label="Edit segment">
             <LucideIcon.ChartPie />
-            <span className="hidden sm:inline">Edit segment</span>
+            <span className="hidden sm:inline in-data-[large-title-host]:sm:max-lg:hidden">
+              Edit segment
+            </span>
           </PageHeader.Action>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 px-2 pt-1 pb-0" collisionPadding={16}>
