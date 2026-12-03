@@ -255,7 +255,7 @@ export interface SaveEnginePorts<
   onSaveFailed?: (failure: SaveFailure) => void;
 }
 
-export interface SaveEngine {
+export interface SaveEngine<P = unknown> {
   dispatch(kind: 'schedule', options: ScheduleOptions): Promise<SaveCompletion>;
   dispatch(kind: 'publish', options?: PublishOptions): Promise<SaveCompletion>;
   dispatch(kind: 'settings', options?: SettingsSaveOptions): Promise<SaveCompletion>;
@@ -264,6 +264,8 @@ export interface SaveEngine {
   ): Promise<SaveCompletion>;
   getState(): SaveEngineState;
   getPendingSave(): PendingSave | null;
+  /** An update whose answer was lost and may have landed, until the next save reads it back. */
+  getUnconfirmed(): P | null;
   subscribe(listener: (state: SaveEngineState) => void): () => void;
   reauthSucceeded(): void;
   reauthAbandoned(): void;
@@ -430,7 +432,7 @@ export function createSaveEngine<
   S extends SaveSnapshot = SaveSnapshot,
   P extends SaveRequest<S> = SaveRequest<S>,
   R extends SaveResult = SaveResult,
->(ports: SaveEnginePorts<S, P, R>): SaveEngine {
+>(ports: SaveEnginePorts<S, P, R>): SaveEngine<P> {
   const autosaveDebounceMs = (): number => ports.autosaveDebounceMs?.() ?? AUTOSAVE_DEBOUNCE_MS;
   const schedule = ports.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
   const cancel = ports.clearTimeout ?? ((handle) => globalThis.clearTimeout(handle as number));
@@ -1285,6 +1287,7 @@ export function createSaveEngine<
     dispatch,
     getState: () => state,
     getPendingSave,
+    getUnconfirmed: () => unconfirmed,
     subscribe,
     reauthSucceeded,
     reauthAbandoned,

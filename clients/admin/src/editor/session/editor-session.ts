@@ -361,8 +361,6 @@ export function createEditorSession({
   const writerEdits = new Map<AdoptedKey, number>();
   // The version the in-flight request was built at, or null when none is.
   let inFlightSince: number | null = null;
-  // An update whose answer was lost, which may have landed; the engine reads it back before the next save.
-  let unanswered: PreparedSave | null = null;
   // The excerpt under the title is canvas content: a settings save leaves it for Update.
   let excerptOnCanvas = false;
   // A restore's own save holds the revision, not the writer's work.
@@ -796,7 +794,6 @@ export function createEditorSession({
   // response arriving after disposal is dropped by the engine instead.
   async function execute(prepared: PreparedSave): Promise<SaveOutcome<EditorSaveResult>> {
     inFlightSince = prepared.builtAtVersion;
-    unanswered = null;
     try {
       const saved = prepared.isCreate
         ? await transport.create(prepared.payload)
@@ -804,7 +801,6 @@ export function createEditorSession({
 
       if (!saved) {
         inFlightSince = null;
-        unanswered = prepared.isCreate ? null : prepared;
         releaseSavedPublishTime();
         return { ok: false, error: { kind: 'unknown', message: saveFailureMessage } };
       }
@@ -821,16 +817,13 @@ export function createEditorSession({
     } catch (error) {
       inFlightSince = null;
       releaseSavedPublishTime();
-      const failure = toSaveError(error, saveFailureMessage);
-      if (!prepared.isCreate && (failure.kind === 'transport' || failure.kind === 'unknown')) {
-        unanswered = prepared;
-      }
-      return { ok: false, error: failure };
+      return { ok: false, error: toSaveError(error, saveFailureMessage) };
     }
   }
 
   /** Whether `post` is exactly the server copy an unanswered update of this session would have left. */
   function holdsUnanswered(post: EditorRecord): boolean {
+    const unanswered = engine.getUnconfirmed();
     return (
       unanswered !== null &&
       post.status === unanswered.target.status &&
@@ -841,7 +834,6 @@ export function createEditorSession({
   // A write landed when the server holds this session's saved copy with exactly
   // that write over it; a copy anyone else touched stays theirs to collide with.
   async function confirm(prepared: PreparedSave): Promise<ConfirmOutcome<EditorSaveResult>> {
-    unanswered = null;
     if (prepared.isCreate) {
       return { ok: true, result: null };
     }
@@ -1210,7 +1202,6 @@ export function createEditorSession({
             pendingSlugEdits.clear();
             writerEdits.clear();
             inFlightSince = null;
-            unanswered = null;
             version += 1;
             tracker.load(identity.id, live);
             slug.reset();
