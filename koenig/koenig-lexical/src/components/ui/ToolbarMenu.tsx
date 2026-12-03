@@ -47,7 +47,6 @@ export type ToolbarIcon = keyof typeof TOOLBAR_ICONS;
 export interface ToolbarMenuProps {
     children?: React.ReactNode;
     hide?: boolean;
-    [key: string]: unknown;
 }
 
 export function ToolbarMenu({children, hide, ...props}: ToolbarMenuProps) {
@@ -71,7 +70,6 @@ export interface ToolbarMenuItemProps {
     secondary?: boolean;
     dataTestId?: string;
     hide?: boolean;
-    [key: string]: unknown;
 }
 
 export function ToolbarMenuItem({label, isActive, onClick, icon, shortcutKeys, secondary, dataTestId, hide, ...props}: ToolbarMenuItemProps) {
