@@ -91,9 +91,7 @@ const checked = (newer: boolean | null): Check =>
 
 /** A reload that read nothing, or whose copy was kept off typing begun meanwhile, tells nothing. */
 const reloaded = (outcome: ReloadOutcome): Check =>
-  outcome === 'failed' || outcome === 'superseded' || outcome === 'withdrawn'
-    ? 'unknown'
-    : 'current';
+  outcome === 'failed' || outcome === 'superseded' ? 'unknown' : 'current';
 
 /** What a new answer about the lease means for a tab that has seen the earlier ones. */
 export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
@@ -289,7 +287,12 @@ export function useEditLease({
     let superseded = false;
     // What the tab typed is kept: the writer decides whether to reload over it.
     void (async () => {
-      const newer = await ports.current.hasNewerVersion();
+      let newer: boolean | null;
+      try {
+        newer = await ports.current.hasNewerVersion();
+      } catch {
+        newer = null;
+      }
       if (newer === false || superseded || !holding.current) {
         return;
       }
@@ -382,36 +385,34 @@ export function useEditLease({
       return;
     }
     let cancelled = false;
+    const ask = async (): Promise<Check | 'offered'> => {
+      const port = ports.current;
+      const newer = checked(await port.hasNewerVersion());
+      if (newer !== 'outdated' || port.isDirty() || cancelled) {
+        return newer;
+      }
+      // Offered with the newer-version notice, not given: a document replaced now is one the
+      // writer may be about to type into. The offer is a read of its own, and can fail.
+      const outcome = await port.reload({ onlyIf: () => false });
+      if (outcome !== 'withdrawn') {
+        return 'unknown';
+      }
+      return port.isDirty() ? 'outdated' : 'offered';
+    };
     const timer = setTimeout(
       () => {
         void (async () => {
-          const port = ports.current;
-          let check: Check;
-          try {
-            check = checked(await port.hasNewerVersion());
-          } catch {
-            check = 'unknown';
-          }
+          const answer = await ask().catch((): Check => 'unknown');
           if (cancelled) {
             return;
           }
-          const behind = check === 'outdated' && !port.isDirty();
-          if (behind) {
-            // Offered with the newer-version notice, not given: a document replaced now is one
-            // the writer may be about to type into.
-            void port.reload({ onlyIf: () => false }).catch(() => undefined);
-          }
-          setTrack((current) =>
-            current.rechecks === rechecks && current.unchecked
-              ? {
-                  ...current,
-                  rechecks: rechecks + 1,
-                  unchecked: check === 'unknown' || behind,
-                  offered: behind,
-                  outdated: (check === 'outdated' && !behind) || current.outdated,
-                }
-              : current,
-          );
+          setTrack((current) => ({
+            ...current,
+            rechecks: rechecks + 1,
+            unchecked: answer === 'unknown' || answer === 'offered',
+            offered: answer === 'offered',
+            outdated: answer === 'outdated' || current.outdated,
+          }));
         })();
       },
       offered ? 0 : RECHECK_MS,

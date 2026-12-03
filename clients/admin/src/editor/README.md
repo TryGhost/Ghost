@@ -332,9 +332,9 @@ answers. An editor that opens with polling off has no lease either.
   flag off, a server that does not know the lease, a new post that has not
   been created yet, or presence failing. A tab that was locked behind someone
   first catches up as it does when the holder leaves: it reads the latest copy,
-  or, with unsaved work on an older one, shows the outdated notice. While there
-  is no lease, others may save unseen, so the tab catches up again once the
-  lease comes back. A tab with unsaved work from that spell that finds someone
+  or, with unsaved work on an older one, shows the outdated notice. If that
+  read fails it asks again, as above. While there is no lease, others may save
+  unseen, so the tab catches up again once the lease comes back. A tab with unsaved work from that spell that finds someone
   else holding the returned lease locks and keeps that work, with Copy
   content; it saves nothing, since the holder claimed a free lease and reads
   no later copy.

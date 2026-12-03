@@ -743,6 +743,92 @@ describe('useEditLease', () => {
       expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
     });
 
+    it('asks again ten seconds after a read that told nothing', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS - 1));
+      expect(ports.hasNewerVersion).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps asking a clean tab whose offer of a later version could not be read', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValue('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      // Two offers tried, while the writer only reads: nothing waits on an edit.
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+      expect(ports.reload).toHaveBeenCalledTimes(3);
+      expect(hook.result.current).toEqual({ locked: false });
+    });
+
+    it('locks as outdated when the writer began typing while the later version was being offered', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockImplementation(() => {
+        ports.isDirty.mockReturnValue(true);
+        return Promise.resolve('withdrawn');
+      });
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
+    it('offers nothing once someone else holds the lease before the answer comes', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      let answer!: (newer: boolean | null) => void;
+      ports.hasNewerVersion.mockReturnValueOnce(
+        new Promise<boolean | null>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(async () => {
+        answer(true);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets an offer once a later catch-up reads again', async () => {
+      const { hook, ports } = setup(theirs);
+      ports.reload.mockResolvedValueOnce('failed').mockResolvedValueOnce('withdrawn');
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      ports.hasNewerVersion.mockResolvedValueOnce(true).mockResolvedValue(false);
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(ports.reload).toHaveBeenCalledTimes(2);
+
+      ports.reload.mockResolvedValue('failed');
+      hook.rerender({ lease: theirs, active: [] });
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      // The failed catch-up asks again on the clock, not only at the writer's next edit.
+      expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again after a claim whose question throws', async () => {
+      const { hook, ports } = setup('free', true);
+      ports.hasNewerVersion.mockRejectedValueOnce(new Error('broken')).mockResolvedValue(true);
+      hook.rerender({ lease: mine, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current).toEqual({ locked: false });
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
     it('keeps asking while the question fails, and stops once it is answered', async () => {
       const { hook, ports } = setup(theirs, true);
       ports.hasNewerVersion
