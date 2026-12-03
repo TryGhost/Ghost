@@ -1,13 +1,20 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 
 async function hashFile(filePath: string): Promise<{ sha256: string; bytes: number }> {
   const hash = crypto.createHash('sha256');
   let bytes = 0;
   for await (const chunk of fs.createReadStream(filePath)) {
-    hash.update(chunk as Buffer);
-    bytes += (chunk as Buffer).length;
+    // Without an encoding the stream yields Buffers; anything else fails the hash, not the upload
+    if (!Buffer.isBuffer(chunk)) {
+      throw new errors.IncorrectUsageError({
+        message: 'Expected the upload to be read as Buffer chunks',
+      });
+    }
+    hash.update(chunk);
+    bytes += chunk.length;
   }
   return { sha256: hash.digest('hex'), bytes };
 }
