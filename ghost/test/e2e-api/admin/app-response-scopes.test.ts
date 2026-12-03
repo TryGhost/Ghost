@@ -173,9 +173,9 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     for (const field of ['id', 'subject', 'recipient_filter', 'error_data', 'html']) {
       assert(!Object.hasOwn(post.email, field), field);
     }
-    for (const field of ['email_segment', 'email_subject']) {
-      assert(!Object.hasOwn(post, field), field);
-    }
+    assert(!Object.hasOwn(post, 'email_segment'));
+    assert(Object.hasOwn(post, 'email_subject'));
+    assert.equal(post.email_subject, owner.email_subject);
   });
 
   it("returns a newsletter's member counts only to an app holding post:read_stats", async function () {

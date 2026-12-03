@@ -78,7 +78,6 @@ describe.skipIf(!isBetterAuth)('What every route listed for apps returns an app'
           {
             lexical: markdownToLexical('revised'),
             visibility: 'tiers',
-            email_subject: EMAIL_SUBJECT,
             tiers: [{ id: tiers.tiers[0].id }],
             updated_at: read.posts[0].updated_at,
           },

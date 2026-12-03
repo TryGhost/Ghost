@@ -180,9 +180,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         resource,
         // An app reads how a post's email went, never who it went to or what it said
         'email' in record.shape
-          ? record
-              .omit({ email_segment: true, email_subject: true })
-              .extend({ email: emails.emailDelivery.nullable() })
+          ? record.omit({ email_segment: true }).extend({ email: emails.emailDelivery.nullable() })
           : record,
       ).parse(body);
     });

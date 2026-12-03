@@ -35,23 +35,23 @@ function withRelations(reader: Reader, api: Reader['api'], record: z.ZodObject) 
   });
 }
 
-/** A post's own record for each reader. An app never receives who an email went to, or its subject. */
+/** A post's own record for each reader. An app never receives who the post's email went to. */
 const records = {
   posts: {
     content: contentPosts.record,
     admin: adminPosts.record,
-    app: adminPosts.record.omit({ email_segment: true, email_subject: true }),
+    app: adminPosts.record.omit({ email_segment: true }),
   },
   pages: { content: contentPages.record, admin: adminPages.record, app: adminPages.record },
   previews: {
     content: contentPosts.previewRecord,
     admin: adminPosts.previewRecord,
-    app: adminPosts.previewRecord.omit({ email_segment: true, email_subject: true }),
+    app: adminPosts.previewRecord.omit({ email_segment: true }),
   },
   emailPosts: {
     content: adminPosts.emailPostRecord,
     admin: adminPosts.emailPostRecord,
-    app: adminPosts.emailPostRecord.omit({ email_segment: true, email_subject: true }),
+    app: adminPosts.emailPostRecord.omit({ email_segment: true }),
   },
 };
 

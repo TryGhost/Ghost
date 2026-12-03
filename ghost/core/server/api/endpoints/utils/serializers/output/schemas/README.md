@@ -119,9 +119,12 @@ so their responses are as before. The conditions so far:
 
 What no scope opens is chosen by the reader's kind:
 
-- An app reads an email as `emails.emailDelivery`, how sending went, never who it
-  went to or what it said, and a post without `email_segment` or
-  `email_subject`.
+- An app reads an email as `emails.emailDelivery`: its status, counts and
+  timestamps, never who it went to or what it said, so never the email's
+  `subject`.
+- An app reads a post's `email_subject`, which the post's author wrote and an
+  app can write, but never its `email_segment`, which says who the email went
+  to.
 
 ## How a response is stripped
 
