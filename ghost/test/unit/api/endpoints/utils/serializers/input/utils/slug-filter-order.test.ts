@@ -26,6 +26,15 @@ describe('Unit: endpoints/utils/serializers/input/utils/slug-filter-order', func
     assert.deepEqual(result.bindings, ['foo', 0, 'bar', 1]);
   });
 
+  it('orders by the first slug list outside a negated group', function () {
+    const result = slugFilterOrder(
+      'posts',
+      parseCondition('-(slug:[skipped])+tag:news+(slug:[first,second],slug:[third])'),
+    );
+
+    assert.deepEqual(result.bindings, ['first', 0, 'second', 1]);
+  });
+
   it('handles single slug', function () {
     const result = slugFilterOrder('posts', parseCondition('slug:[only-one]'));
 
