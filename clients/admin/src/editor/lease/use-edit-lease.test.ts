@@ -35,6 +35,21 @@ describe('advanceLease', () => {
     expect(recovered).toMatchObject({ syncing: true, sync: 1 });
   });
 
+  it('finds the copy behind once a hold lapsed and was given back, and not while it is kept', () => {
+    const held = advanceLease(INITIAL_TRACK, mine);
+    expect(advanceLease(held, { ...mine })).toMatchObject({ syncing: false, sync: 0 });
+    const regained = advanceLease(held, { ...mine, regained: 1 });
+    expect(regained).toMatchObject({ syncing: true, sync: 1, claims: 0 });
+    // Later answers carry the same count, and are not read for again.
+    const read = { ...regained, syncing: false };
+    expect(advanceLease(read, { ...mine, regained: 1 })).toMatchObject({ syncing: false, sync: 1 });
+    expect(advanceLease(read, { ...mine, regained: 2 })).toMatchObject({ syncing: true, sync: 2 });
+    expect(advanceLease(advanceLease(held, 'pending'), { ...mine })).toMatchObject({
+      syncing: true,
+      sync: 1,
+    });
+  });
+
   it('marks the lease lost only for a tab that held it', () => {
     expect(advanceLease(INITIAL_TRACK, theirs).lost).toBe(false);
     expect(advanceLease(advanceLease(INITIAL_TRACK, mine), theirs).lost).toBe(true);
@@ -290,6 +305,106 @@ describe('useEditLease', () => {
     hook.rerender({ lease: 'free', active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.reload).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('reads the latest copy into a clean tab whose hold lapsed while someone saved', async () => {
+    const { hook, ports } = setup(mine);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it.each(['free', null] as const)(
+    'reads the latest copy as usual when someone holds the post after a lapse, then it is %s',
+    async (after) => {
+      const { hook, ports } = setup(mine);
+      hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.rerender({ lease: theirs, active: [] });
+      hook.rerender({ lease: after, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.reload).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toEqual({ locked: false });
+    },
+  );
+
+  it('reads again when the lease stops being kept while it checks a lapsed hold', async () => {
+    const { hook, ports } = setup(mine, true);
+    let answer: (newer: boolean) => void = () => {};
+    ports.hasNewerVersion.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    answer(true);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('reads the latest copy as usual when its lease comes back from someone else with an old count', async () => {
+    const { hook, ports } = setup(mine);
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    hook.rerender({ lease: theirs, active: [] });
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('withdraws the reload of a lapsed hold whose question came back after the tab opened', async () => {
+    const { hook, ports } = setup(mine);
+    let answer!: (newer: boolean) => void;
+    ports.hasNewerVersion.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+    expect(hook.result.current).toEqual({ locked: false });
+    await act(async () => {
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(ports.reload.mock.calls[0][0]?.onlyIf?.()).toBe(false);
+  });
+
+  it('leaves a clean tab as it is when its hold lapsed and nobody saved', async () => {
+    const { hook, ports } = setup(mine);
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('keeps unsaved work and locks as outdated when a lapsed hold comes back over a later save', async () => {
+    const { hook, ports } = setup(mine, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('reads nothing again while a hold is kept', async () => {
+    const { hook, ports } = setup(mine, true);
+    hook.rerender({ lease: { ...mine }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).not.toHaveBeenCalled();
+    expect(ports.reload).not.toHaveBeenCalled();
     expect(hook.result.current).toEqual({ locked: false });
   });
 

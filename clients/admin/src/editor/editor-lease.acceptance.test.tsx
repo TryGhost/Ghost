@@ -698,6 +698,37 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked).toBe(false);
   });
 
+  it('checks its copy when a hold that lapsed while the laptop slept comes back', async () => {
+    // The poller reads the clock it started with, so the clock is moved from the start.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    const reads = fakePublishedPost(() => current);
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    const loaded = reads.requests.length;
+    await editorScreen.titleInput().fill('Typed before the laptop slept');
+    await expect.poll(() => state.mine).toBe(true);
+    // The claim's own check finds the copy current.
+    await expect.poll(() => reads.requests.length).toBeGreaterThan(loaded);
+    await settleRequests();
+    expect(page.getByTestId(editorLeaseOutdated).query()).toBeNull();
+
+    // Asleep past the lease window: someone took the free post, saved it and left.
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    vi.setSystemTime(Date.now() + 200_000);
+    const sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+
+    await expect.element(page.getByTestId(editorLeaseOutdated)).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed before the laptop slept');
+    expect(canvasLocked()).toBe(true);
+  });
+
   it('stays outdated and only watches while someone else holds the post, and after they leave', async () => {
     let current = { title: 'Published example', updated_at: LOADED_AT };
     fakePublishedPost(() => current);

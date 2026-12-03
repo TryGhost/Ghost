@@ -45,6 +45,8 @@ export interface LeaseTrack {
   /** Counts the times this tab became free to edit a copy that may be behind. */
   sync: number;
   syncing: boolean;
+  /** The read under way follows this tab's own hold lapsing, so its copy may well be current. */
+  lapsed: boolean;
   /** This tab's unsaved work is on a version the server has moved past. */
   outdated: boolean;
   /** Counts the times this tab took a free lease by starting to edit. */
@@ -63,6 +65,7 @@ export const INITIAL_TRACK: LeaseTrack = {
   holder: null,
   sync: 0,
   syncing: false,
+  lapsed: false,
   outdated: false,
   claims: 0,
   beaten: 0,
@@ -86,6 +89,7 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       raced: false,
       sync: track.stale ? track.sync + 1 : track.sync,
       syncing: track.stale,
+      lapsed: track.stale ? false : track.lapsed,
     };
   }
   if (lease === 'free') {
@@ -98,6 +102,7 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       raced: false,
       sync: track.stale ? track.sync + 1 : track.sync,
       syncing: track.stale || track.syncing,
+      lapsed: track.stale ? false : track.lapsed,
     };
   }
   if (!lease.mine) {
@@ -114,16 +119,22 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       beaten: track.lease === 'free' && !track.outdated ? track.beaten + 1 : track.beaten,
     };
   }
-  // The first answer finds the copy the editor has just read; any later one may find it behind.
-  const behind = track.stale && !holds(track.lease);
+  // The first answer finds the copy the editor has just read; any later one may find it behind,
+  // as may a hold that lapsed and was given back, since anyone could have saved meanwhile.
+  const before = typeof track.lease === 'object' && track.lease?.mine ? track.lease : null;
+  const regained = before !== null && (lease.regained ?? 0) > (before.regained ?? 0);
+  const behind = (track.stale && !holds(track.lease)) || regained;
   return {
     ...track,
     lease,
     answered: true,
+    // Someone may have held it meanwhile, so a read cut short by a spell with no lease starts again.
+    stale: track.stale || regained,
     lost: false,
     raced: false,
     sync: behind ? track.sync + 1 : track.sync,
     syncing: behind || track.syncing,
+    lapsed: behind ? regained : track.lapsed,
     claims: track.lease === 'free' ? track.claims + 1 : track.claims,
   };
 }
@@ -286,7 +297,7 @@ export function useEditLease({
     !active.some((entry) => entry.userId === track.holder);
   // A tab of this browser says so itself, which is how the writer's own other tab is heard from.
   const settled = gone || (held?.mine === true && held.heard === true);
-  const { sync, syncing } = track;
+  const { sync, syncing, lapsed } = track;
   const finished = useRef(0);
 
   useEffect(() => {
@@ -303,9 +314,18 @@ export function useEditLease({
         // A read given up on is withdrawn: the tab has opened on its copy by then, and a document
         // replaced under a writer is a document they may be about to type into.
         let gaveUp = false;
-        const read = port.isDirty()
-          ? port.hasNewerVersion()
-          : port.reload({ onlyIf: () => !gaveUp }).then(() => false);
+        const reading = async () => {
+          if (port.isDirty()) {
+            return port.hasNewerVersion();
+          }
+          // A reload that lands late is refused once the writer has typed. After its own hold
+          // lapsed the tab is often current, and a reload would cost the writer their place.
+          if (!lapsed || (await port.hasNewerVersion())) {
+            await port.reload({ onlyIf: () => !gaveUp });
+          }
+          return false;
+        };
+        const read = reading();
         let giveUp: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<false>((resolve) => {
           giveUp = setTimeout(() => {
@@ -332,7 +352,7 @@ export function useEditLease({
     const wait = takenAt === undefined ? 0 : settled ? TAKEOVER_GRACE_MS : TAKEOVER_MAX_MS;
     const timer = setTimeout(finish, wait);
     return () => clearTimeout(timer);
-  }, [sync, syncing, takenAt, settled]);
+  }, [sync, syncing, lapsed, takenAt, settled]);
 
   // Only a reload ends it, whoever holds the lease meanwhile.
   if (track.outdated) {
