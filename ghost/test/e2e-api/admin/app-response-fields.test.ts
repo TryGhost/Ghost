@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   newsletters,
+  site,
+  slugs,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
@@ -91,5 +93,13 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
     assert(body.newsletters.length > 1);
     newsletters.responsesFor({ include: newsletters.INCLUDES }).browse.parse(body);
+  });
+
+  it('returns a generated slug as the slug record', async function () {
+    slugs.responses.generate.parse(await getAs(['slug:generate'], 'slugs/post/a post title/'));
+  });
+
+  it('returns the site as the site record', async function () {
+    site.responses.read.parse(await getAs([], 'site/'));
   });
 });

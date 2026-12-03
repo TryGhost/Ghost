@@ -2,9 +2,9 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response: a caller receives only what the schema
-declares. Posts, pages, users, tags, tiers, newsletters and emails have full
-schemas so far, so the schemas decide which of their fields each caller
-receives, wherever one sits in a response.
+declares. Posts, pages, users, tags, tiers, newsletters, emails, generated
+slugs and the site have full schemas so far, so the schemas decide which of
+their fields each caller receives, wherever one sits in a response.
 
 This folder has two parts:
 
@@ -29,8 +29,8 @@ two resources, and the Admin API's `users.record` extends the Content API's
 same pattern: the Admin API's `tags.record` extends the Content API's with
 the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
-`tiers.record` is the Content API's. Emails are returned only by the Admin
-API.
+`tiers.record` is the Content API's. Emails, generated slugs and the site are
+returned only by the Admin API, and the Members API's site is the Admin API's.
 
 A post's `record` holds only its own fields. The resources it holds, its
 authors, tags, tiers and, in the Admin API, its newsletter, email and

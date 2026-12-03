@@ -3,6 +3,8 @@ import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
 import type { Reader } from './reader';
+import { siteSchema } from './site';
+import { slugSchema } from './slugs';
 import { tagSchema } from './tags';
 import { tierSchema } from './tiers';
 import { userSchema } from './users';
@@ -26,5 +28,7 @@ export function responseSchema(reader: Reader) {
     tiers: z.array(tierSchema(reader)).optional(),
     newsletters: z.array(newsletterSchema(reader)).optional(),
     emails: z.array(emailSchema(reader)).optional(),
+    slugs: z.array(slugSchema(reader)).optional(),
+    site: siteSchema(reader).optional(),
   });
 }
