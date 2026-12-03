@@ -215,7 +215,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
         ref={ref}
         {...rest}
         className={cn(
-          'group border-b border-border-default in-data-[admin7-mobile=true]:max-lg:border-b-border in-data-[admin7-mobile=true]:max-lg:[--table-row-hover:transparent]',
+          'group border-b border-border-default max-lg:border-b-border max-lg:[--table-row-hover:transparent]',
           // A light blue rather than a grey: selection is a different
           // kind of state from hover, and two greys a step apart read as
           // degrees of the same thing.
@@ -306,7 +306,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                                   reader would read every row's full dispatch details
                                   aloud, always. */}
                     {emailSendingState.status !== 'failed' && statusDetail && (
-                      <span className="in-data-[admin7-mobile=true]:max-sm:hidden">
+                      <span className="max-sm:hidden">
                         <FadingText show={isHovered}> {statusDetail}</FadingText>
                       </span>
                     )}
@@ -347,13 +347,13 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                 className={cn(
                   'my-4 shrink-0',
                   'relative z-10',
-                  'ms-8 in-data-[admin7-mobile=true]:max-sm:ms-0',
+                  'ms-8 max-sm:ms-0',
                   // Below 1200px the metrics are hidden, so with avatars beside it the
                   // action needs no extra separation and the title keeps the room.
                   presenceActive && presenceActive.length > 0 && 'max-[1200px]:ms-2',
                   'text-muted-foreground hover:bg-background hover:text-foreground',
                   isHovered && 'bg-background',
-                  'in-data-[admin7-mobile=true]:max-sm:border-transparent in-data-[admin7-mobile=true]:max-sm:bg-transparent in-data-[admin7-mobile=true]:max-sm:shadow-none in-data-[admin7-mobile=true]:max-sm:hover:bg-transparent in-data-[admin7-mobile=true]:max-sm:hover:text-muted-foreground',
+                  'max-sm:border-transparent max-sm:bg-transparent max-sm:shadow-none max-sm:hover:bg-transparent max-sm:hover:text-muted-foreground',
                 )}
                 size="icon"
                 variant={isHovered ? 'outline' : 'ghost'}

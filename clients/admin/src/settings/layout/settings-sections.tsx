@@ -24,7 +24,7 @@ import { SETTINGS_GROUPS, type SettingsGroupId, getSettingsGroup } from './setti
 
 // Mobile hardening tightens the page padding and spacing between sections.
 const PAGE_CLASS_NAME =
-  'mx-auto max-w-[760px] gap-16 px-8 py-16 in-data-[admin7-mobile=true]:max-lg:max-w-none in-data-[admin7-mobile=true]:max-lg:gap-12 in-data-[admin7-mobile=true]:max-lg:px-(--page-gutter) in-data-[admin7-mobile=true]:max-lg:pt-10 tablet:px-(--page-gutter)';
+  'mx-auto max-w-[760px] gap-16 px-8 py-16 max-lg:max-w-none max-lg:gap-12 max-lg:px-(--page-gutter) max-lg:pt-10 tablet:px-(--page-gutter)';
 
 const GROUP_FADE_ID = 'settings-group-fade';
 
@@ -114,7 +114,7 @@ const GroupedSettings: React.FC = () => {
             onClickCapture={() => activateSearchResultGroup(group.id)}
           >
             <SettingsSectionHeading>{group.title}</SettingsSectionHeading>
-            <Stack className="gap-12 in-data-[admin7-mobile=true]:max-lg:gap-6" gap="none">
+            <Stack className="gap-12 max-lg:gap-6" gap="none">
               <SettingsGroupContent key={generation} group={group.id} />
             </Stack>
           </Box>

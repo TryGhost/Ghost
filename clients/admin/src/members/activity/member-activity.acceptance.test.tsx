@@ -422,15 +422,17 @@ describe('Member activity', () => {
       .poll(() => screen.root().element().scrollWidth - screen.root().element().clientWidth)
       .toBe(0);
     await screen.filterButton().click();
-    await expect.element(screen.eventType('Signups')).toBeVisible();
+    await expect
+      .element(page.getByRole('checkbox', { name: 'Signups', exact: true }))
+      .toBeVisible();
     await userEvent.keyboard('{Escape}');
-    await expect.element(screen.search()).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Show member search' })).toBeVisible();
   });
   it('opens mobile search, restores focus on Escape, and retains event filters after selecting a member', async () => {
     world();
     fakeMembers(({ search }) => (search === 'Grace' ? [grace] : []));
     await page.viewport(390, 844);
-    await renderAdminApp('/members-activity', { labs: { admin7Mobile: true } });
+    await renderAdminApp('/members-activity', { labs: { admin7Mobile: false } });
     const searchTrigger = page.getByRole('button', { name: 'Show member search' });
     await expect.element(screen.search()).not.toBeInTheDocument();
     await searchTrigger.click();

@@ -205,7 +205,7 @@ const MembersPage: React.FC<MembersPageProps> = ({
           )}
           data-testid="members-page"
         >
-          <ListPage.Header className="py-4 in-data-[admin7-mobile=true]:max-sm:pt-5! sidebar:py-5">
+          <ListPage.Header className="py-4 max-sm:pt-5! sidebar:py-5">
             <div ref={setHeaderContentRef} className="flex flex-col gap-4 sidebar:gap-6">
               <PageHeader blurredBackground={false} sticky={false}>
                 <PageHeader.Left>
@@ -357,7 +357,7 @@ const Members: React.FC = () => {
       <Box className="size-full">
         <Container className="relative flex h-full flex-col" size="page">
           <ListPage>
-            <ListPage.Header className="py-4 in-data-[admin7-mobile=true]:max-sm:pt-5! sidebar:py-6">
+            <ListPage.Header className="py-4 max-sm:pt-5! sidebar:py-6">
               <PageHeader blurredBackground={false} sticky={false}>
                 <PageHeader.Left>
                   <PageHeader.Title>Members</PageHeader.Title>
