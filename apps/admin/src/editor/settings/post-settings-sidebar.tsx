@@ -237,7 +237,9 @@ export function PostSettingsSidebar({
     tags: canTag ? <MemoTagsSection session={session} /> : null,
     excerpt: hasInlineExcerpt ? null : <ExcerptSection session={session} />,
     'comments-enabled':
-      postType === 'post' && canManagePost ? <CommentsEnabledSection session={session} /> : null,
+      postType === 'post' && canManagePost && session.supportsCommentsEnabled ? (
+        <CommentsEnabledSection session={session} />
+      ) : null,
     featured: canManagePost ? <FeaturedSection postType={postType} session={session} /> : null,
     access: canManagePost ? <MemoAccessSection postType={postType} session={session} /> : null,
     authors: canCreditOthers ? (
