@@ -218,6 +218,36 @@ it('clears a rejected code and its error once a new code is sent', async () => {
   await expect(authScreen.retryButton()).toHaveCount(0);
 });
 
+it('ignores a rejection for a code that a resend has since replaced', async () => {
+  const rejection = deferred<void>();
+  const verifyApi = fakeAdminEndpoint(
+    'PUT',
+    '/session/verify/',
+    async () => {
+      await rejection.promise;
+      return new Response('Unauthorized', { status: 401 });
+    },
+    textReply,
+  );
+  fakeAdminEndpoint('POST', '/session/verify/', plainText('OK'), textReply);
+  await renderAdminApp('/signin/verify', signedOut());
+
+  try {
+    await authScreen.codeInput().fill('123456');
+    await expect.poll(() => verifyApi.requests.length).toBe(1);
+    await authScreen.resendButton().click();
+    await expect.element(page.getByRole('button', { name: 'Sent' })).toBeDisabled();
+  } finally {
+    rejection.resolve();
+  }
+
+  await expect.element(authScreen.codeInput()).toBeEnabled();
+  await expect(authScreen.text('Your verification code is incorrect.')).toHaveCount(0);
+  await expect.element(authScreen.codeInput()).toHaveValue('');
+  await expect.element(authScreen.codeInput()).not.toHaveAttribute('aria-invalid');
+  await expect.element(authScreen.verifyButton()).toBeEnabled();
+});
+
 it('shows why a resend failed', async () => {
   fakeAdminEndpoint(
     'POST',

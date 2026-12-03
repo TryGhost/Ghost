@@ -24,6 +24,8 @@ export default function SigninVerify() {
   const [flowError, setFlowError] = useState('');
   const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const verifying = useRef(false);
+  // Counts the codes sent, so a check for a replaced code can't report on the new one.
+  const codeEntry = useRef(0);
 
   const failWith = (message: string, setMessage: (message: string) => void) => {
     setMessage(message);
@@ -32,6 +34,7 @@ export default function SigninVerify() {
 
   // A new code replaces whatever was typed, so the old code and its error go with it.
   const resetForNewCode = () => {
+    codeEntry.current += 1;
     setCode('');
     setCodeError('');
     setFlowError('');
@@ -57,16 +60,24 @@ export default function SigninVerify() {
 
     verifying.current = true;
     setSubmitState('running');
+    const entry = codeEntry.current;
+    const replaced = () => entry !== codeEntry.current;
     try {
       const { error } = await authClient.twoFactor.verifyOtp({ code: trimmed });
       if (!error) {
         reloadAdmin(takeSigninRedirect());
+      } else if (replaced()) {
+        setSubmitState('idle');
       } else if (error.code === 'INVALID_CODE') {
         failWith('Your verification code is incorrect.', setCodeError);
       } else {
         failWith(error.message ?? '', setFlowError);
       }
     } catch (error) {
+      if (replaced()) {
+        setSubmitState('idle');
+        return;
+      }
       failWith(
         describeUnexpectedError(error, 'There was a problem verifying the code. Please try again.'),
         setFlowError,
