@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import type { Knex } from 'knex';
 import type { GhostServer } from '../../../../core/server/ghost-server';
 import sinon, { type SinonStub } from 'sinon';
+const { parseCondition } = require('../../../../core/server/lib/filters');
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
 const models = require('../../../../core/server/models');
 const events = require('../../../../core/server/lib/common/events');
@@ -152,7 +153,7 @@ describe('Atomic newsletter publication', function () {
   it('creates one email when two publication requests overlap', async function () {
     await Promise.all([getPostsService().editPost(frame()), getPostsService().editPost(frame())]);
     assert.equal((await readPost()).get('status'), 'published');
-    const emails = await models.Email.findAll({ filter: `post_id:'${post.id}'` });
+    const emails = await models.Email.findAll({ filter: parseCondition(`post_id:'${post.id}'`) });
     assert.equal(emails.length, 1);
     assert.equal(sendingJobs().length, 1);
   });

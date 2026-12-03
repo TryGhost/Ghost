@@ -2,7 +2,8 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
 const models = require('../../models');
-const { rejectPagesContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutPagesContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
@@ -47,7 +48,7 @@ const controller = {
     query(frame) {
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPagesContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPagesContentApiRestrictedFields),
       };
       return models.Post.findPage(options);
     },
@@ -97,7 +98,7 @@ const controller = {
 
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPagesContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPagesContentApiRestrictedFields),
       };
       const model = await models.Post.findOne(data, options);
       if (!model) {

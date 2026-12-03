@@ -72,12 +72,15 @@ describe('Pages API', function () {
   });
 
   describe('Browse', function () {
-    it('Can browse with restricted filter fields', async function () {
+    it('Rejects a filter on a restricted field', async function () {
       await agent
         .get('/pages/?filter=authors.password:abcd&limit=1')
-        .expectStatus(200)
-        .matchBodySnapshot({
-          pages: new Array(1).fill(matchPageShallowIncludes),
+        .expectStatus(400)
+        .expect(({ body }) => {
+          assert.equal(
+            body.errors[0].context,
+            'Error parsing filter Filtering by authors.password is not allowed.',
+          );
         });
     });
   });

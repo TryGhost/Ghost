@@ -60,7 +60,14 @@ when there is no lease to obey.
   poll asks to hold. The first of those is sent at once, not with the poll
   that was due. A tab that neither holds the lease nor wants it goes back to
   watching, which gives up the lease if it had it.
-- `takeOver()` makes the next poll, sent at once, ask to take the lease.
+- With `releaseLease` the tab watches even while it holds the lease, and the
+  next poll, sent at once, gives it up. `takeOver()` still asks to take it.
+  The editor does this while its unsaved work is outdated, so nobody else is
+  kept waiting on it.
+- `takeOver()` makes the next poll, sent at once, ask to take the lease. The
+  answer carries the server time of the takeover as `takenAt` while the tab
+  holds the lease. A lease the tab holds again after failing open, or after
+  polling stopped for idleness, carries none: it was held, not taken over.
 - The tab keeps polling at the 30-second cadence while it is hidden and does
   not send a leave, so switching tabs does not give the document away. The
   30-minute idle stop still applies and still sends the leave, and so does
@@ -84,6 +91,11 @@ when there is no lease to obey.
   answers `heard` once its own poll says it no longer does, which the taker's
   lease then carries as `heard: true`. Nothing depends on it: in a browser
   without the channel, or between browsers, the tabs learn from their polls.
+
+An `observer` option hears each lease poll's status, and the lease failing open
+for one of four reasons: no first answer (`first_answer`), answers that stopped
+(`stale`), a missing endpoint (`unsupported`) or a refused lease field
+(`lease_field_422`). It is for reporting and never changes what the poller does.
 
 What the editor does with the lease is described in the
 [editor README](../../editor/README.md#the-lease).

@@ -248,15 +248,30 @@ locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
+The editor reads `editorLease` once, when it opens, from the site config Admin
+already has. Admin reads that config again only when a screen needs it and its
+copy is more than five minutes old. A change to the flag therefore never
+reaches an open editor: it takes effect in editors opened after Admin has read
+it, and at once in a tab that loads Admin again. Turning `editorLease` off
+does not release a tab that is already open.
+
+`editorPresencePolling` is the switch that does. With it off the server
+answers 404 for presence, which leaves every open tab with no lease to obey at
+its next poll. A tab whose Admin has read the change stays with no lease until
+the post is opened again, even if polling is turned back on. One that has not
+asks again every five minutes, and takes the lease up again once presence
+answers. An editor that opens with polling off has no lease either.
+
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
-  work. From then on it holds the lease, saved or not, until it leaves or
-  another tab takes over.
+  work. From then on it holds the lease, saved or not, until it leaves,
+  another tab takes over, or it shows the outdated notice below.
 - A tab that takes a free lease checks that its copy is the latest. When a
-  later version was saved by someone it never saw, the latest is loaded over
-  what was just typed, and a notice says so. The check is dropped if the lease
-  is lost before it answers: by then what the tab typed is kept for the writer
-  to copy, not loaded over.
+  later version was saved by someone it never saw, the tab keeps what was just
+  typed and stays read-only with the outdated notice described below, which
+  offers Reload and Copy content. Its next save would collide, and what was
+  typed can be any length, a paste included. The check is dropped if the lease
+  is lost before it answers.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
@@ -275,26 +290,50 @@ into whether this tab is locked.
 - A tab that loses the lease saves its draft at once, then locks. Unsaved edits
   to a published post are never saved for the writer, so they stay in that
   tab: its card says the unsaved changes are still here and offers Copy
-  content.
+  content. An outdated tab that took the lease over and then loses it saves
+  nothing, since its save could only collide, and keeps the outdated notice.
 - A tab that becomes free to edit with unsaved work is not read over. It asks
   the server whether a later version was saved. If none was, it opens as it
   is. If one was, its next save would collide, so it stays read-only and a
   notice above the header says so, with Reload and Copy content. Reload asks
-  first, then discards the unsaved work and reads the latest copy. If the
-  question cannot be answered, the tab opens and the collision check judges
-  its save. When a save from this tab has already collided, the collision
-  banner is shown alone, since it offers the same two ways out.
+  first, then discards the unsaved work and reads the latest copy. When a save
+  from this tab has already collided, the collision banner is shown alone,
+  since it offers the same two ways out.
+- An outdated tab stays outdated until the writer reloads it, whoever holds
+  the lease meanwhile. It gives the lease up and only watches, so others are
+  not kept waiting on it, unless the writer took the lease over to get there.
+  Such a tab keeps the lease, through polls that fail, until someone else
+  holds it.
+  Another tab taking the free lease is not a race this tab lost: nothing it
+  typed is put back, and it saves nothing. Until the reload the tab shows only
+  the outdated notice, with no editing avatar or takeover card, and whoever
+  holds the lease meanwhile appears among the viewers.
+- While a tab that becomes free to edit catches up, it is locked and dimmed.
+  Each read or question is given up after five seconds, which opens the tab
+  on the copy it has: a tab that then takes the lease asks again, as any claim
+  does, and otherwise the collision check judges its next save. A tab already
+  known to be outdated stays so. An answer that arrives while a save from
+  this tab is still out finds no later version, since that save may be the
+  later version and its own answer says whether it collided.
 - Closing or reloading the tab gives the lease up at once. A tab that dies
   without telling the server keeps the lease until the server's lease window
   runs out; Edit here or Take over does not wait for that.
 - With no lease to obey, the editor behaves as it does without the flag: the
   flag off, a server that does not know the lease, a new post that has not
-  been created yet, or presence failing.
+  been created yet, or presence failing. A tab that was locked behind someone
+  first catches up as it does when the holder leaves: it reads the latest copy,
+  or, with unsaved work on an older one, shows the outdated notice. While there
+  is no lease, others may save unseen, so the tab catches up again once the
+  lease comes back. A tab with unsaved work from that spell that finds someone
+  else holding the returned lease locks and keeps that work, with Copy
+  content; it saves nothing, since the holder claimed a free lease and reads
+  no later copy.
 
 A locked tab shows the document read-only at 75% opacity, with the title and
 body headings further dimmed to 60% opacity. It can be read, scrolled, selected
 and copied from, and nothing in it can be changed. The editor is also read-only
-for the moment before the server's first answer. That wait looks like an open
+for the moment before the server's first answer, except on a post this tab
+has just created, which nobody else can be editing. That wait looks like an open
 editor, at full opacity and with usable-looking settings, unless this tab's
 last poll, usually from the posts list, saw someone else on the document.
 
@@ -340,6 +379,57 @@ first, the confirmation closes.
 
 The lease is advisory. The server refuses no save because of it, and the
 collision check still decides a save built on an older version.
+
+### What the lease reports
+
+`lease/lease-telemetry.ts` reports to Sentry what the lease did in each editor
+open. It sends lengths, counts and durations, never content.
+
+- While the editor is mounted, every event carries these tags, with the flag on
+  or off:
+  - `editor_lease`: the flag as read when the editor opened
+  - `presence_polling`: the live polling flag
+  - `lease_state`: one of `off`, `none` (flag on but no lease to obey),
+    `pending`, `free`, `mine`, `own_tab`, `other`, `taking` or `outdated`
+  - `others_present`: `0`, `1` or `2+` other users on the post, while polling
+- With the flag on, events also carry a `lease` context: counts of takeovers,
+  losses, race reverts, outdated locks and fail-opens, the last poll's status,
+  the time since the last answer, the others present and the tab id.
+- Each change of `lease_state` leaves an `editor.lease` breadcrumb.
+- A failed save carries the tags of the editor that made it, plus
+  `lease_lost_before_save` with the flag on. The tags travel with the save,
+  since a save can fail after the editor has closed, when the scope says nothing
+  or speaks for another editor. A conflict also carries `behind`: how far the
+  server's copy had moved past the one the save was built on, in rounded
+  seconds as Core's `post-save-collision` metric gives `behindS`, bucketed with
+  the labels of its `sinceLastSave` (`negative`, `under-15s`, `15-60s`,
+  `1-10min`, `10-60min`, `1-24h`, `over-24h`).
+- Only an editor open with the flag on sends lease messages, and none once the
+  editor has closed; a presence poll still out when it closes reports nothing.
+- `Editor opened` is sent for one open in a hundred, with the flag on or off,
+  and carries `sample_rate`. It is the denominator for every rate below, in
+  each arm.
+- Messages are grouped by their fixed text. They carry `counted: true`, so
+  Sentry's `Dedupe` keeps a repeat (see the [Sentry README](../sentry/README.md)),
+  and the scope's `lease_state` is still the state the tab was in when the
+  thing happened:
+
+| Message                              | Level   | When                                                                                                                                                                                                                                         |
+| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed (`lease_event: race_revert`), or a reload the writer confirmed on the outdated notice landed (`reload_discarded`), with `discard_size` (`<20` to `>200`) against the copy the document was loaded at |
+| `Editor lease outdated`              | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`) or catching up did (`catch_up`), with `discard_size`                                                                                         |
+| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)                                                                                                                                                                |
+| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                                                                |
+| `Editor lease failed open`           | warning | At most once per reason per editor open, with `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off                                                  |
+| `Editor opened`                      | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                                                                          |
+
+Core's metrics line up with these reports as follows. `leaseFlag`, on
+`post-save-collision`, `presence-poll` and `presence-leave`, is the server's
+live flag, while `editor_lease` is the flag as the editor read it when it
+opened, so the two can differ for a while after a change. On `presence-poll`,
+the `leaseResult` values `took-from-own-tab` and `took-from-other-user` match a
+`took` message with `own_tab` true or false, and `held-by-own-tab` and
+`held-by-other-user` match `lease_state` `own_tab` and `other`.
 
 ## Editor font
 

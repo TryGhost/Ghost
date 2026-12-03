@@ -97,6 +97,38 @@ function collisionExtra(error: SaveError): { collision?: unknown } {
   return details ? { collision: details } : {};
 }
 
+/**
+ * How far the server's copy had moved past the one the save was built on, as a tag: Core's
+ * `behindS`, bucketed with the labels of Core's `sinceLastSave`, `negative` included.
+ */
+export function behindBucket(details: unknown): string | undefined {
+  const { clientUpdatedAt, serverUpdatedAt } = (details ?? {}) as Record<string, unknown>;
+  if (typeof clientUpdatedAt !== 'string' || typeof serverUpdatedAt !== 'string') {
+    return undefined;
+  }
+  const gap = Date.parse(serverUpdatedAt) - Date.parse(clientUpdatedAt);
+  if (!Number.isFinite(gap)) {
+    return undefined;
+  }
+  const seconds = Math.round(gap / 1000);
+  if (seconds < 0) {
+    return 'negative';
+  }
+  if (seconds < 15) {
+    return 'under-15s';
+  }
+  if (seconds < 60) {
+    return '15-60s';
+  }
+  if (seconds < 600) {
+    return '1-10min';
+  }
+  if (seconds < 3600) {
+    return '10-60min';
+  }
+  return seconds < 86_400 ? '1-24h' : 'over-24h';
+}
+
 /** Sentry titles and groups a failure by this error's name; the transport error is its cause. */
 function saveFailureError(error: SaveError): Error {
   const kind = error.kind.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
@@ -133,9 +165,14 @@ export function isExpectedFailure(error: unknown): boolean {
  * (`isExpectedSaveError()`): every other failure is reported once, with what the
  * request was. A forbidden save or an abandoned sign-in is noted as a message.
  */
-export function reportSaveFailure(failure: EditorSaveFailure, postType: PostType): void {
+export function reportSaveFailure(
+  failure: EditorSaveFailure,
+  postType: PostType,
+  editorTags: Record<string, TagValue> = {},
+): void {
   const { command, error, persisted, durationMs, postId, status } = failure;
   const tags = definedTags({
+    ...editorTags,
     savePostTask: true,
     post_type: postType,
     save_intent: command.kind,
@@ -178,9 +215,13 @@ export function reportSaveFailure(failure: EditorSaveFailure, postType: PostType
     return;
   }
 
+  const collision = collisionExtra(error);
   reportEditorError(saveFailureError(error), {
-    tags,
-    extra: { post_id: postId, duration_ms: durationMs, ...collisionExtra(error) },
+    tags:
+      error.kind === 'conflict'
+        ? definedTags({ ...tags, behind: behindBucket(collision.collision) })
+        : tags,
+    extra: { post_id: postId, duration_ms: durationMs, ...collision },
   });
 }
 

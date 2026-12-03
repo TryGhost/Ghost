@@ -33,6 +33,7 @@ import type { ActivePresence, PresenceResourceType } from '@/shared/presence/pre
 import { type PresentUser, userInitials } from '@/shared/presence/present-users';
 import { usePresentUsers } from '@/shared/presence/use-present-users';
 import type { EditLease } from './use-edit-lease';
+import { isRefusedTyping } from './refused-typing';
 
 const NOBODY: ActivePresence[] = [];
 /** Long enough to cross from the avatar onto its card. */
@@ -206,21 +207,6 @@ export function LeaseTakeoverConfirm({
       </AlertDialogContent>
     </AlertDialog>
   );
-}
-
-/** Whether a key press was an attempt to write somewhere that takes no writing. */
-function isRefusedTyping(event: KeyboardEvent): boolean {
-  if (event.key.length !== 1 || event.key === ' ') {
-    return false;
-  }
-  if (event.metaKey || event.ctrlKey || event.altKey) {
-    return false;
-  }
-  const target = event.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-    return target.readOnly;
-  }
-  return !(target instanceof HTMLElement && target.isContentEditable);
 }
 
 /**

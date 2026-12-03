@@ -7,6 +7,8 @@ const _ = require('lodash');
 
 // Ghost Internals
 const models = require('../../core/server/models');
+const db = require('../../core/server/data/db');
+const { PostSegmentBindingsService } = require('../../core/server/services/posts/segment-bindings');
 
 // Other Test Utilities
 const e2eUtils = require('./e2e-utils');
@@ -48,6 +50,7 @@ const initFixtures = async function initFixtures() {
 const setup = function setup(...args) {
   return async function innerSetup() {
     debug('Setup start');
+    models.Post.bindSegmentsWith(new PostSegmentBindingsService({ knex: db.knex }));
     try {
       return await initFixtures(...args);
     } finally {
