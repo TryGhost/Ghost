@@ -26,9 +26,13 @@ module.exports = {
 
     if (frame.response) {
       frame.response = removeXBY(frame.response);
-
-      const reader = { api: utils.isContentAPI(frame) ? 'content' : 'admin' };
-      stripToSchema(frame.response, responseSchema(reader));
     }
+  },
+
+  // Runs after the response cache, so the cached response is the same for every reader
+  forReader(response, apiConfig, frame) {
+    const reader = { api: utils.isContentAPI(frame) ? 'content' : 'admin' };
+
+    return stripToSchema(response, responseSchema(reader));
   },
 };

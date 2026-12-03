@@ -22,17 +22,18 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         [content, ['id', 'name']],
         [admin, ['id', 'name', 'email']],
       ] as const) {
-        const response = {
-          users: [user()],
-          authors: [user()],
-          posts: [{ title: 'A post', authors: [user()], primary_author: user() }],
-          pages: [{ title: 'A page', authors: [user()], primary_author: null }],
-          previews: [{ authors: [user()] }],
-          email_posts: [{ post_revisions: [{ id: 'revision-1', author: user() }] }],
-          meta: { pagination: { page: 1 } },
-        };
-
-        stripToSchema(response, responseSchema(reader));
+        const response = stripToSchema(
+          {
+            users: [user()],
+            authors: [user()],
+            posts: [{ title: 'A post', authors: [user()], primary_author: user() }],
+            pages: [{ title: 'A page', authors: [user()], primary_author: null }],
+            previews: [{ authors: [user()] }],
+            email_posts: [{ post_revisions: [{ id: 'revision-1', author: user() }] }],
+            meta: { pagination: { page: 1 } },
+          },
+          responseSchema(reader),
+        );
 
         const users = [
           ...response.users,

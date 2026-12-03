@@ -41,11 +41,19 @@ A reader is who a response is for: a Content API caller or an Admin API caller.
 `recordFor(INCLUDES)`, because a response may hold any of them.
 `responseSchema(reader)` declares the root keys that hold users or posts, such
 as `users`, `authors` and `posts`, and keeps every other key as the endpoint's
-serialiser left it. After every endpoint, the output stage in `../all.js`
-removes from the response every key missing from that schema, at every depth,
-with `stripToSchema`. It reads only the schema's structure and never checks a
-value, so a value of an unexpected type is returned as it is, never as an error.
-Key order is kept.
+serialiser left it.
+
+`stripToSchema` returns the response without every key missing from that
+schema, at every depth. It reads only the schema's structure and never checks
+a value, so a value of an unexpected type is returned as it is, never as an
+error. It never changes the response it is given: it copies only the objects
+and arrays that lose a key, and keeps key order.
+
+The API pipeline caches what the output serializers return, under a key with
+no caller in it, so the strip runs after the cache, in `forReader` in
+`../all.js`. The cached response is the same for every reader, and each
+reader's copy is stripped from it. Webhooks call the output serializers
+directly, so they call `forReader` themselves.
 
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema. `postSchema` is a loose object
