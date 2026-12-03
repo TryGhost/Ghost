@@ -274,10 +274,10 @@ answers. An editor that opens with polling off has no lease either.
   is lost before it answers.
 - A tab that held the lease and was given it back after its polls stopped long
   enough for it to lapse treats its copy as possibly behind, since someone may
-  have taken the free document and saved meanwhile. It reads the latest copy
-  as when the holder leaves: with nothing unsaved it loads that copy, and with
-  unsaved work it keeps it and shows the outdated notice when a later version
-  was saved.
+  have taken the free document and saved meanwhile. It locks while it asks
+  whether a later version was saved. If one was, a tab with nothing unsaved
+  loads it, and one with unsaved work keeps that work and shows the outdated
+  notice. If none was, the tab opens as it is.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun

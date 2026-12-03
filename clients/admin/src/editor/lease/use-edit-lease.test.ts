@@ -290,12 +290,22 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: false });
   });
 
-  it('reads the latest copy into a clean tab whose hold lapsed and was given back', async () => {
+  it('reads the latest copy into a clean tab whose hold lapsed while someone saved', async () => {
     const { hook, ports } = setup(mine);
+    ports.hasNewerVersion.mockResolvedValue(true);
     hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
     expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('leaves a clean tab as it is when its hold lapsed and nobody saved', async () => {
+    const { hook, ports } = setup(mine);
+    hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    expect(ports.reload).not.toHaveBeenCalled();
     expect(hook.result.current).toEqual({ locked: false });
   });
 
