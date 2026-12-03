@@ -26,8 +26,10 @@ type ModelEvents = {
   on(event: string, listener: ModelEventListener): ModelEvents;
 };
 
+const SETTINGS_TITLE_EDITED = 'settings.title.edited' as const;
+
 type SettingsTitleEditedBody = {
-  type: 'settings.title.edited';
+  type: typeof SETTINGS_TITLE_EDITED;
   siteId: string;
   siteUrl: string;
   title: string;
@@ -86,7 +88,7 @@ export class ContentCheckService {
       }
 
       const payload: SettingsTitleEditedBody = {
-        type: 'settings.title.edited',
+        type: SETTINGS_TITLE_EDITED,
         siteId,
         siteUrl: this.#urlUtils.getSiteUrl(),
         title,
@@ -115,12 +117,12 @@ export class ContentCheckService {
 
   subscribeEvents(): void {
     this.#events
-      .removeListener('settings.title.edited', this.#listener)
-      .on('settings.title.edited', this.#listener);
+      .removeListener(SETTINGS_TITLE_EDITED, this.#listener)
+      .on(SETTINGS_TITLE_EDITED, this.#listener);
   }
 
   unsubscribeEvents(): void {
-    this.#events.removeListener('settings.title.edited', this.#listener);
+    this.#events.removeListener(SETTINGS_TITLE_EDITED, this.#listener);
   }
 
   #readContentCheckConfig(): {
