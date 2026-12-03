@@ -554,9 +554,6 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - name: Check formatting
-        run: pnpm format:check
-
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
@@ -586,6 +583,11 @@ jobs:
 
       - name: Lint documentation
         run: pnpm lint:docs
+
+      # Here rather than in the Lint job: oxfmt checks the whole repository,
+      # Markdown included, and Lint is skipped for documentation-only changes.
+      - name: Check formatting
+        run: pnpm format:check
 
   job_service_inventory:
     name: Validate service inventory
