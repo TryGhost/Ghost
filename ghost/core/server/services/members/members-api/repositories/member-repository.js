@@ -16,6 +16,7 @@ const { NotFoundError } = require('@tryghost/errors');
 const validator = require('@tryghost/validator');
 const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
+const { isSameEmailAddress } = require('../utils/same-email-address');
 const { afterCommit } = require('../../../../lib/after-commit');
 const { builder: f } = require('../../../../lib/filters');
 const {
@@ -466,15 +467,29 @@ module.exports = class MemberRepository {
     return await this._Member.findOne(data, options);
   }
 
+  /**
+   * Finds the member stored under this email address. Unlike `get({email})`, a member stored
+   * under a spelling that only the database collation treats as equal (accents, `ß`) is not
+   * returned: only a case-insensitive match of the stored address counts.
+   *
+   * @param {string} email
+   * @param {object} [options]
+   */
+  async getByEmail(email, options) {
+    const member = await this._Member.findOne({ email }, options);
+    if (!member || !isSameEmailAddress(member.get('email'), email)) {
+      return null;
+    }
+    return member;
+  }
+
   async getByToken(token, options) {
     const data = await this.tokenService.decodeToken(token);
 
-    return this.get(
-      {
-        email: data.sub,
-      },
-      options,
-    );
+    // The token names the address it was issued for. If that member's address has since
+    // changed, another member stored under a spelling only the collation treats as equal
+    // is not that member.
+    return this.getByEmail(data.sub, options);
   }
 
   _generateTransientId() {

@@ -25,6 +25,7 @@ type Customer = Exclude<StripeCustomer, { deleted: true }>;
 
 /** The attributes of a member that a paid signup or upgrade reads. */
 interface MemberAttributes {
+  email: string;
   name: string | null;
   created_at: Date;
   status: string;
@@ -258,8 +259,10 @@ async function complete(
     signupEmail === 'send' ||
     (signupEmail === 'unless_welcome_email' && !(await deps.isPaidWelcomeEmailActive()))
   ) {
-    // Not awaited: the checkout is complete whether or not the email goes out.
-    void deps.sendSignupEmail(email);
+    // Not awaited: the checkout is complete whether or not the email goes out. An existing
+    // member's link goes to their stored address: the lookup by the customer's address also
+    // matches spellings that differ in accents or `ß`, which are other mailboxes.
+    void deps.sendSignupEmail(member ? member.get('email') : email);
   }
   return { result: 'handled' };
 }

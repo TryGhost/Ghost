@@ -795,6 +795,14 @@ describe('Create Stripe Checkout Session', function () {
       assert.ok(email.html.includes(`r=${encodeURIComponent(page)}`));
     });
 
+    it('emails the sign-in link to a paid member’s own address when the address typed differs in accents', async function () {
+      // MySQL's default collation finds paid@test.com for this spelling, another mailbox
+      await startCheckout({ customerEmail: 'paid@tést.com' }).expectStatus(403);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
     for (const status of ['free', 'comped', 'gift']) {
       for (const signedIn of [true, false]) {
         it(`lets a ${status} member subscribe ${signedIn ? 'signed in' : 'by email'}`, async function () {

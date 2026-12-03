@@ -27,6 +27,7 @@ describe('MemberController', function () {
       };
 
       const memberRepository = {
+        getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
         updateSubscription: sinon
           .mock('updateSubscription')
           .once()
@@ -96,12 +97,46 @@ describe('MemberController', function () {
       memberRepository.updateSubscription.verify();
     });
 
+    it('Does not update a subscription when no member is stored under the token address', async function () {
+      // getByToken returns null when only the database collation matches the token's address
+      const memberRepository = {
+        getByToken: sinon.fake.resolves(null),
+        updateSubscription: sinon.mock('updateSubscription').never(),
+      };
+
+      const controller = new MemberController({
+        tracking,
+        memberRepository,
+      });
+
+      const req = {
+        body: {
+          identity: 'token',
+          cancel_at_period_end: true,
+        },
+        params: {
+          id: 'subscription_id',
+        },
+      };
+      const res = {
+        writeHead: sinon.fake(),
+        end: sinon.fake(),
+      };
+
+      await controller.updateSubscription(req, res);
+
+      memberRepository.updateSubscription.verify();
+      sinon.assert.calledOnce(res.writeHead);
+      sinon.assert.calledWith(res.writeHead, 400);
+    });
+
     it('Does not update a subscription plan via tierId/cadence branch if the Tier is not active', async function () {
       const tokenService = {
         decodeToken: sinon.fake.resolves({ sub: 'fake@email.com' }),
       };
 
       const memberRepository = {
+        getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
         updateSubscription: sinon.mock('updateSubscription').never(),
       };
 
@@ -151,6 +186,7 @@ describe('MemberController', function () {
       };
 
       const memberRepository = {
+        getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
         updateSubscription: sinon.mock('updateSubscription').never(),
       };
 
@@ -204,6 +240,7 @@ describe('MemberController', function () {
       };
 
       const memberRepository = {
+        getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
         updateSubscription: sinon.mock('updateSubscription').never(),
       };
 
@@ -251,6 +288,7 @@ describe('MemberController', function () {
       };
 
       const memberRepository = {
+        getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
         updateSubscription: sinon
           .mock('updateSubscription')
           .once()
@@ -301,6 +339,7 @@ describe('MemberController', function () {
         };
 
         const memberRepository = {
+          getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
           updateSubscription: sinon
             .mock('updateSubscription')
             .once()
@@ -353,6 +392,7 @@ describe('MemberController', function () {
         };
 
         const memberRepository = {
+          getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
           updateSubscription: sinon.fake(),
           cancelSubscription: sinon
             .mock('cancelSubscription')
@@ -395,6 +435,74 @@ describe('MemberController', function () {
 
         memberRepository.cancelSubscription.verify();
       });
+    });
+  });
+
+  describe('updateEmailAddress', function () {
+    const member = { id: 'member_1', get: () => 'jamie@example.com' };
+
+    function buildController(existing: { id: string } | null) {
+      const memberRepository = {
+        getByToken: sinon.fake.resolves(member),
+        // Finds members by the database collation, which ignores case and accents
+        get: sinon.fake.resolves(existing),
+      };
+      const sendEmailWithMagicLink = sinon.fake.resolves(undefined);
+      const controller = new MemberController({
+        tracking,
+        memberRepository,
+        sendEmailWithMagicLink,
+        settingsCache: { get: () => [] },
+      });
+      const res = { writeHead: sinon.fake(), end: sinon.fake() };
+      return { controller, memberRepository, sendEmailWithMagicLink, res };
+    }
+
+    it('sends no confirmation link for an address another member holds under another spelling', async function () {
+      const { controller, memberRepository, sendEmailWithMagicLink, res } = buildController({
+        id: 'member_2',
+      });
+
+      await controller.updateEmailAddress(
+        { body: { identity: 'token', email: 'jámie-other@example.com' } },
+        res,
+      );
+
+      sinon.assert.calledOnceWithExactly(memberRepository.get, {
+        email: 'jámie-other@example.com',
+      });
+      sinon.assert.notCalled(sendEmailWithMagicLink);
+      sinon.assert.calledOnceWithExactly(res.writeHead, 201);
+    });
+
+    it('sends the confirmation link for an address no member holds', async function () {
+      const { controller, sendEmailWithMagicLink, res } = buildController(null);
+
+      await controller.updateEmailAddress(
+        { body: { identity: 'token', email: 'jamie-new@example.com' } },
+        res,
+      );
+
+      sinon.assert.calledOnce(sendEmailWithMagicLink);
+      const args = sendEmailWithMagicLink.firstCall.args[0];
+      sinon.assert.match(args, {
+        email: 'jamie-new@example.com',
+        tokenData: { oldEmail: 'jamie@example.com' },
+        requestedType: 'updateEmail',
+      });
+      sinon.assert.calledOnceWithExactly(res.writeHead, 201);
+    });
+
+    it('sends the confirmation link when the member changes the case of their own address', async function () {
+      const { controller, sendEmailWithMagicLink, res } = buildController({ id: 'member_1' });
+
+      await controller.updateEmailAddress(
+        { body: { identity: 'token', email: 'Jamie@Example.com' } },
+        res,
+      );
+
+      sinon.assert.calledOnce(sendEmailWithMagicLink);
+      sinon.assert.calledOnceWithExactly(res.writeHead, 201);
     });
   });
 });
