@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { IncorrectUsageError } from '@tryghost/errors';
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '../../../support/define-service';
 
 const VERIFICATION_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const VERIFICATION_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
@@ -17,7 +17,7 @@ const TEMPLATE_FILES = {
   cardStyles: '../../lib/email-rendering/partials/card-styles.hbs',
   emailWrapper: '../../lib/email-rendering/partials/email-wrapper.hbs',
   styles: '../email-service/email-templates/partials/styles.hbs',
-  wrapper: './email-templates/wrapper.hbs',
+  wrapper: '../../lib/email-rendering/partials/automated-email-wrapper.hbs',
 } as const;
 
 type TemplateName = keyof typeof TEMPLATE_FILES;
@@ -52,8 +52,10 @@ export default defineService('Member welcome emails', () => {
   const { registerHelpers } = require('../email-service/helpers/register-helpers');
   const verifyEmailTemplate = require('../newsletters/emails/verify-email');
   const SingleUseTokenProvider = require('../members/single-use-token-provider');
-  const MemberWelcomeEmailRenderer = require('./member-welcome-email-renderer');
-  const MemberWelcomeEmailService = require('./member-welcome-email-service');
+  const { MemberWelcomeEmailRenderer } = require('./member-welcome-email-renderer');
+  const {
+    MemberWelcomeEmailService,
+  }: typeof import('./member-welcome-email-service') = require('./member-welcome-email-service');
 
   assert(
     emailAddress.service,

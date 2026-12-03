@@ -2,8 +2,10 @@ const logging = require('@tryghost/logging');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
-const { validateMaxConcurrency } = require('../../lib/promise-pool');
+const { validateMaxConcurrency } = require('#support/async');
+const { builder: f } = require('../../lib/filters');
 const {
   RECIPIENT_VERIFICATION_CODE,
   recipientVerificationError,
@@ -492,7 +494,7 @@ class BatchSendingService {
 
     // findAll returns a bookshelf collection, we want to return a plain array to align with the createBatches method
     const batches = await this.#models.EmailBatch.findAll({
-      filter: "email_id:'" + email.id + "'",
+      filter: f.eq('email_id', email.id),
     });
     return batches.models;
   }
@@ -578,16 +580,20 @@ class BatchSendingService {
     const startedAt = Date.now();
     this.#checkPreparationActive();
     // Parse once outside retries: malformed filters and newsletter settings cannot recover.
-    const queries = segments.map((segment) => {
-      const filter = this.#emailSegmenter.getMemberFilterForSegment(
-        newsletter,
-        email.get('recipient_filter'),
-        segment,
-      );
-      return this.#models.Member.getFilteredCollectionQuery({
-        filter: filter + `+id:<'${email.id}'`,
-      });
-    });
+    const filters = await Promise.all(
+      segments.map((segment) => {
+        const filter = this.#emailSegmenter.getMemberFilterForSegment(
+          newsletter,
+          email.get('recipient_filter'),
+          segment,
+        );
+        // Members who join after the email was created don't receive it
+        return this.#models.Member.resolveFilter({
+          filter: allOf(filter, `id:<'${email.id}'`),
+        });
+      }),
+    );
+    const queries = filters.map((filter) => filter.query());
     const candidates = await this.retryDb(
       () => {
         this.#checkPreparationActive();
@@ -1740,7 +1746,7 @@ class BatchSendingService {
    */
   async getBatchMembers(batchId, expectedCount) {
     const models = await this.#models.EmailRecipient.findAll({
-      filter: `batch_id:'${batchId}'`,
+      filter: f.eq('batch_id', batchId),
       withRelated: ['member', 'member.stripeSubscriptions', 'member.products'],
     });
 

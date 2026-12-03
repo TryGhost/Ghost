@@ -715,7 +715,10 @@ describe('Members API - Member Offers', function () {
         id: stripeCouponId,
         object: 'coupon',
         percent_off: 20,
+        amount_off: null,
+        currency: null,
         duration: 'once',
+        duration_in_months: null,
       });
 
       const mockPrice = {
@@ -756,6 +759,7 @@ describe('Members API - Member Offers', function () {
         status: 'active',
         customer: customerId,
         cancel_at_period_end: false,
+        canceled_at: null,
         current_period_end: Math.floor(currentPeriodEnd.getTime() / 1000),
         start_date: Math.floor(discountStart.getTime() / 1000),
         items: {
@@ -1077,6 +1081,8 @@ describe('Members API - Member Offers', function () {
         id: stripeCouponId,
         object: 'coupon',
         percent_off: 20,
+        amount_off: null,
+        currency: null,
         duration: 'repeating',
         duration_in_months: 3,
       });
@@ -1118,6 +1124,7 @@ describe('Members API - Member Offers', function () {
         status: 'active',
         customer: customerId,
         cancel_at_period_end: false,
+        canceled_at: null,
         current_period_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
         start_date: Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60,
         items: {

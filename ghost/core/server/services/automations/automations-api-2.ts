@@ -4,15 +4,18 @@ import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
   EmailRecipientToInsert,
+  LockedRunStep,
   RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
+import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -37,7 +40,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   labs,
   repository,
 }: Readonly<{
-  domainEvents: Pick<DomainEvents, 'dispatch'>;
+  domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
@@ -46,11 +49,56 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
 
+  // This could be inlined into `retryStep`, but in a followup change (NY-1645), we'll call it from another place.
+  const rescheduleStep = async (step: LockedRunStep, readyAt: Readonly<Date>): Promise<boolean> =>
+    await repository.withTransaction(async (trx) => {
+      const active = await repository.isAutomationActiveForRunStep(trx, step.id);
+      const now = new Date();
+      const updated = await repository.updateLockedRunStep(
+        trx,
+        step,
+        active
+          ? {
+              status: 'pending',
+              started_at: null,
+              finished_at: null,
+              ready_at: readyAt,
+              updated_at: now,
+            }
+          : { status: 'automation disabled', finished_at: now, updated_at: now },
+      );
+      return active && updated;
+    });
+
   return {
+    getMemberEnrollments: (memberId: string): Promise<string[]> =>
+      repository.withConnection(
+        async (connection) => await repository.getMemberEnrollments(connection, memberId),
+      ),
+
     getNumberOfAutomations: (): Promise<number> =>
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
+
+    hasActiveLabelAddedTrigger: (labelId: string): Promise<boolean> =>
+      repository.withConnection(async (connection) =>
+        repository.hasActiveLabelAddedTrigger(connection, labelId),
+      ),
+
+    markStepTerminal: async (
+      step: LockedRunStep,
+      status: AutomationStepTerminalStatus,
+    ): Promise<boolean> => {
+      const now = new Date();
+      return await repository.withConnection((connection) =>
+        repository.updateLockedRunStep(connection, step, {
+          status,
+          finished_at: now,
+          updated_at: now,
+        }),
+      );
+    },
 
     notify: async (
       event: ReadonlyDeep<
@@ -75,6 +123,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
             eventName: 'label_added';
             labelId: string;
             memberIds: string[];
+            isBulk: boolean;
           }
       >,
     ): Promise<void> => {
@@ -84,6 +133,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         return;
       }
 
+      let priority = AUTOMATION_RUN_STEP_PRIORITY_HIGH;
       let memberIds: readonly string[];
       let findFirstActionOptions: Parameters<typeof repository.findFirstActionRevisions>[1];
       switch (eventName) {
@@ -134,6 +184,9 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         case 'label_added':
           if (!labs.isSet('automationsLeadMagnets')) {
             return;
+          }
+          if (event.isBulk) {
+            priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
           }
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, labelId: event.labelId };
@@ -201,6 +254,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
               created_at: now,
               updated_at: now,
               ready_at: readyAt,
+              priority,
             };
             stepsToInsert.push(step);
           }
@@ -255,6 +309,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
 
     requestPoll,
+
+    retryStep: (step: LockedRunStep, retryAt: Readonly<Date>) => rescheduleStep(step, retryAt),
 
     trackEmailClicked: async (
       {
@@ -343,3 +399,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
   };
 };
+
+export type AutomationsApi2<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi2<RepositoryTransaction>
+>;

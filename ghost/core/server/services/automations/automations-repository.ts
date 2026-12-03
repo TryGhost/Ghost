@@ -1,4 +1,5 @@
 import type { ReadonlyDeep } from 'type-fest';
+import type { AutomationStepStatus } from './automation-step-status';
 import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import type { AutomationTriggerRule, AutomationTriggerRuleDefinition } from './trigger-rules';
 
@@ -101,6 +102,7 @@ type AutomationStepBase = {
   action_id: string;
   automation_action_revision_id: string;
   ready_at: Date;
+  priority: number;
   step_attempts: number;
 };
 
@@ -119,18 +121,6 @@ export type AutomationStepToRun = ReadonlyDeep<
         }
     )
 >;
-
-export const AUTOMATION_STEP_TERMINAL_STATUSES = [
-  'automation disabled',
-  'failed',
-  'finished',
-  'member changed status',
-  'member changed tier',
-  'member unsubscribed',
-] as const;
-
-export type AutomationStepTerminalStatus = (typeof AUTOMATION_STEP_TERMINAL_STATUSES)[number];
-export type AutomationStepStatus = 'pending' | AutomationStepTerminalStatus;
 
 export type AutomationRunHistoryAction =
   | WaitAction
@@ -207,27 +197,11 @@ export type AutomationsRepository = {
    * Returns the next step's ready time, or null if no next step was created.
    */
   finishStepAndEnqueueNext(
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by' | 'action_id' | 'automation_run_id'>,
+    step: Pick<
+      AutomationStepToRun,
+      'id' | 'locked_by' | 'action_id' | 'automation_run_id' | 'priority'
+    >,
   ): Promise<Date | null>;
-  /**
-   * Stop a locked step without continuing the automation, preserving the
-   * reason it ended.
-   *
-   * Returns whether the step was updated.
-   */
-  markStepTerminal(
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by'>,
-    status: AutomationStepTerminalStatus,
-  ): Promise<boolean>;
-  /**
-   * Put a locked step back in the queue for another attempt.
-   *
-   * Returns whether the step was updated.
-   */
-  retryStep(
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by'>,
-    retryAt: Readonly<Date>,
-  ): Promise<boolean>;
   /**
    * Fetch sent emails by their Mailgun IDs.
    */

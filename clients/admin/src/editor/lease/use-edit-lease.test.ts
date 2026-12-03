@@ -1,0 +1,553 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ActivePresence } from '@/shared/presence/presence-api';
+import type { LeaseStatus } from '@/shared/presence/use-presence';
+import {
+  CATCH_UP_MS,
+  INITIAL_TRACK,
+  RACE_WINDOW_MS,
+  TAKEOVER_GRACE_MS,
+  TAKEOVER_MAX_MS,
+  advanceLease,
+  releaseOutdated,
+  useEditLease,
+} from './use-edit-lease';
+
+const ME = 'm'.repeat(24);
+const OTHER = 'o'.repeat(24);
+const POST = 'p'.repeat(24);
+const mine: LeaseStatus = { userId: ME, mine: true };
+const theirs: LeaseStatus = { userId: OTHER, mine: false };
+const present = (ts: number): ActivePresence[] => [
+  { userId: OTHER, resourceId: POST, resourceType: 'post', ts },
+];
+
+describe('advanceLease', () => {
+  it('finds the copy fresh on a first answer and behind on any later one', () => {
+    const first = advanceLease(INITIAL_TRACK, mine);
+    expect(first).toMatchObject({ answered: true, syncing: false, sync: 0 });
+
+    const waited = advanceLease(advanceLease(INITIAL_TRACK, theirs), { ...mine });
+    expect(waited).toMatchObject({ syncing: true, sync: 1, holder: OTHER, lost: false });
+
+    const recovered = advanceLease(advanceLease(first, null), { ...mine });
+    expect(recovered).toMatchObject({ syncing: true, sync: 1 });
+  });
+
+  it('marks the lease lost only for a tab that held it', () => {
+    expect(advanceLease(INITIAL_TRACK, theirs).lost).toBe(false);
+    expect(advanceLease(advanceLease(INITIAL_TRACK, mine), theirs).lost).toBe(true);
+  });
+
+  it('keeps an outdated copy outdated, lost or raced by nobody, when someone else holds the lease', () => {
+    const held = { ...advanceLease(INITIAL_TRACK, mine), outdated: true };
+    expect(advanceLease(held, theirs)).toMatchObject({ outdated: true, lost: false });
+    const released = { ...advanceLease(INITIAL_TRACK, 'free'), outdated: true };
+    expect(advanceLease(released, theirs)).toMatchObject({ outdated: true, beaten: 0 });
+  });
+
+  it('finds a free document ready as it was read, and behind once someone has held it', () => {
+    expect(advanceLease(INITIAL_TRACK, 'free')).toMatchObject({
+      answered: true,
+      syncing: false,
+      sync: 0,
+    });
+    const released = advanceLease(advanceLease(INITIAL_TRACK, theirs), 'free');
+    expect(released).toMatchObject({ syncing: true, sync: 1, lost: false });
+  });
+
+  it('catches up a tab kept from editing when the lease stops being kept', () => {
+    expect(advanceLease(INITIAL_TRACK, null)).toMatchObject({ syncing: false, sync: 0 });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, mine), null)).toMatchObject({
+      syncing: false,
+      sync: 0,
+    });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, 'free'), null)).toMatchObject({
+      syncing: false,
+      sync: 0,
+    });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, theirs), null)).toMatchObject({
+      syncing: true,
+      sync: 1,
+    });
+  });
+
+  it('counts taking a free lease, and finding a free one held after all', () => {
+    const free = advanceLease(INITIAL_TRACK, 'free');
+    expect(advanceLease(free, mine)).toMatchObject({ claims: 1, beaten: 0, syncing: false });
+    expect(advanceLease(free, theirs)).toMatchObject({ claims: 0, beaten: 1 });
+    // A lease this tab held and lost was not found free.
+    expect(advanceLease(advanceLease(INITIAL_TRACK, mine), theirs)).toMatchObject({ beaten: 0 });
+    expect(advanceLease(advanceLease(INITIAL_TRACK, theirs), { ...mine })).toMatchObject({
+      claims: 0,
+    });
+  });
+});
+
+describe('releaseOutdated', () => {
+  const tookOver: LeaseStatus = { ...mine, takenAt: 1 };
+
+  it('lets go of a lease the tab claimed, and keeps one it took over, once outdated', () => {
+    expect(releaseOutdated(null, false, mine)).toBeNull();
+    expect(releaseOutdated(null, true, mine)).toBe(true);
+    expect(releaseOutdated(null, true, 'free')).toBe(true);
+    expect(releaseOutdated(null, true, tookOver)).toBe(false);
+  });
+
+  it('keeps a taken-over lease through answers that say nothing, until someone else holds it', () => {
+    let release = releaseOutdated(null, true, tookOver);
+    for (const lease of [null, 'pending', { ...mine }, 'free'] as LeaseStatus[]) {
+      release = releaseOutdated(release, true, lease);
+      expect(release).toBe(false);
+    }
+    release = releaseOutdated(release, true, theirs);
+    expect(release).toBe(true);
+    expect(releaseOutdated(release, true, 'free')).toBe(true);
+    expect(releaseOutdated(release, false, 'free')).toBeNull();
+  });
+});
+
+describe('useEditLease', () => {
+  const setup = (lease: LeaseStatus, dirty = false, createdHere = false) => {
+    const ports = {
+      isDirty: vi.fn(() => dirty),
+      flush: vi.fn(),
+      reload: vi.fn().mockResolvedValue('reloaded'),
+      hasNewerVersion: vi.fn().mockResolvedValue(false),
+      revert: vi.fn(() => true),
+      onDiscardingTyping: vi.fn(),
+    };
+    const hook = renderHook(
+      (props: { lease: LeaseStatus; active: ActivePresence[] }) =>
+        useEditLease({ ...props, currentUserId: ME, createdHere, ...ports }),
+      { initialProps: { lease, active: [] as ActivePresence[] } },
+    );
+    return { hook, ports };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('leaves the editor alone when there is no lease, and waits while the answer is pending', () => {
+    expect(setup(null).hook.result.current).toEqual({ locked: false });
+    expect(setup('pending').hook.result.current).toEqual({ locked: true, reason: 'pending' });
+  });
+
+  it('leaves a document this tab created open while the first answer is pending, and only then', () => {
+    const { hook } = setup(null, true, true);
+    hook.rerender({ lease: 'pending', active: [] });
+    expect(hook.result.current).toEqual({ locked: false });
+    hook.rerender({ lease: mine, active: [] });
+    hook.rerender({ lease: 'pending', active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending' });
+  });
+
+  it('opens at once for the tab the first answer names, without reading again', async () => {
+    const { hook, ports } = setup('pending');
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS));
+    expect(hook.result.current).toEqual({ locked: false });
+    expect(ports.reload).not.toHaveBeenCalled();
+  });
+
+  it('says who holds the document, and whether that is another of the writer’s tabs', () => {
+    expect(setup(theirs).hook.result.current).toEqual({
+      locked: true,
+      reason: 'held',
+      userId: OTHER,
+      ownTab: false,
+      lost: false,
+      raced: false,
+    });
+    expect(setup({ userId: ME, mine: false }).hook.result.current).toMatchObject({ ownTab: true });
+  });
+
+  it('reads the latest copy before opening when the holder leaves', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: { ...mine }, active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('reads the latest copy before opening when presence stops answering about a held document', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: null, active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('stays locked as outdated when presence stops answering and unsaved work is behind', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('opens on the copy it has when the read takes too long, and a late reload changes nothing here', async () => {
+    const { hook, ports } = setup(theirs);
+    let land!: (outcome: string) => void;
+    ports.reload.mockReturnValue(
+      new Promise<string>((resolve) => {
+        land = resolve;
+      }),
+    );
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS - 1));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(hook.result.current).toEqual({ locked: false });
+    await act(async () => {
+      land('reloaded');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('opens with unsaved work when the question about a later version takes too long', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockReturnValue(new Promise<boolean>(() => {}));
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('keeps unsaved work in the tab when the lease comes back held by someone else', async () => {
+    const { hook, ports } = setup('free', true);
+    hook.rerender({ lease: null, active: [] });
+    hook.rerender({ lease: theirs, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    // They claimed a free lease and read nothing more: a save from here would land on their copy.
+    expect(ports.flush).not.toHaveBeenCalled();
+    expect(ports.revert).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', lost: false });
+  });
+
+  it('stays outdated while it checks again, and after a check that takes too long', async () => {
+    const { hook, ports } = setup('free', true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    hook.rerender({ lease: null, active: [] });
+    ports.hasNewerVersion.mockReturnValue(new Promise<boolean>(() => {}));
+    hook.rerender({ lease: 'free', active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('drops a check of a claimed copy that comes back once the tab no longer holds the lease', async () => {
+    const { hook, ports } = setup('free', true);
+    let answer!: (newer: boolean) => void;
+    ports.hasNewerVersion.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    hook.rerender({ lease: null, active: [] });
+    await act(async () => {
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('reads again when the lease comes back after a spell with none', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: null, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    hook.rerender({ lease: 'free', active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('keeps unsaved work rather than read over it, and opens when nothing was saved meanwhile', async () => {
+    const { hook, ports } = setup(theirs, true);
+    hook.rerender({ lease: { ...mine }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('stays locked over a version saved meanwhile until the unsaved work is gone', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    const held = { ...mine };
+    hook.rerender({ lease: held, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    // The writer's own reload is what leaves nothing unsaved.
+    ports.isDirty.mockReturnValue(false);
+    hook.rerender({ lease: held, active: [] });
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('stays outdated through someone else’s hold until a reload leaves nothing unsaved', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    hook.rerender({ lease: theirs, active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    hook.rerender({ lease: 'free', active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    ports.isDirty.mockReturnValue(false);
+    hook.rerender({ lease: theirs, active: [] });
+    expect(hook.result.current).toMatchObject({ locked: true, reason: 'held' });
+  });
+
+  it('puts nothing back, and saves nothing, when another tab takes the lease an outdated tab let go', async () => {
+    const { hook, ports } = setup('free', true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    // Released, as the editor does for an outdated tab, moments after typing began.
+    hook.rerender({ lease: 'free', active: [] });
+    hook.rerender({ lease: theirs, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.revert).not.toHaveBeenCalled();
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(ports.flush).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('saves nothing when a tab that took over onto an outdated copy loses the lease', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine, takenAt: 1 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+
+    hook.rerender({ lease: theirs, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.flush).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('never opens a tab known to be outdated when a later check takes too long', async () => {
+    const { hook, ports } = setup(theirs, true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: { ...mine }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    hook.rerender({ lease: theirs, active: [] });
+
+    ports.hasNewerVersion.mockReturnValue(new Promise<boolean>(() => {}));
+    hook.rerender({ lease: { ...mine }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('waits the longest after a takeover while the holder is on the document, whatever it has sent since', async () => {
+    const { hook, ports } = setup(theirs);
+    const taken = { ...mine, takenAt: 5_000 };
+    hook.rerender({ lease: taken, active: present(4_000) });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'taking' });
+    // A later heartbeat can be another of the holder's tabs, so it is no sign the holder heard.
+    hook.rerender({ lease: taken, active: present(6_000) });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS - 1));
+    expect(ports.reload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('waits the longest after taking over from the writer’s own other tab, which is never listed', async () => {
+    const { hook, ports } = setup({ userId: ME, mine: false });
+    hook.rerender({ lease: { ...mine, takenAt: 5_000 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS - 1));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'taking' });
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('waits only the grace period once the tab it took the lease from says it knows', async () => {
+    const { hook, ports } = setup({ userId: ME, mine: false });
+    const taken = { ...mine, takenAt: 5_000 };
+    hook.rerender({ lease: taken, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'taking' });
+
+    hook.rerender({ lease: { ...taken, heard: true }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_GRACE_MS - 1));
+    expect(ports.reload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('waits only the grace period when the holder has already gone', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: { ...mine, takenAt: 5_000 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_GRACE_MS));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('gives up waiting on a holder that never polls again', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: { ...mine, takenAt: 5_000 }, active: present(4_000) });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS - 1));
+    expect(hook.result.current).toEqual({ locked: true, reason: 'taking' });
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('saves the draft at once and locks when another tab takes the lease', async () => {
+    const { hook, ports } = setup(mine);
+    expect(hook.result.current).toEqual({ locked: false });
+    hook.rerender({ lease: theirs, active: present(1_000) });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.flush).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', lost: true });
+
+    hook.rerender({ lease: { ...mine, takenAt: 9_000 }, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_GRACE_MS));
+    expect(hook.result.current).toEqual({ locked: false });
+    expect(ports.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays locked when the lease moves on again during a takeover', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: { ...mine, takenAt: 5_000 }, active: present(4_000) });
+    hook.rerender({ lease: theirs, active: present(6_000) });
+    await act(() => vi.advanceTimersByTimeAsync(TAKEOVER_MAX_MS));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ locked: true, reason: 'held' });
+  });
+
+  it('leaves a document nobody holds open for editing', async () => {
+    const { hook, ports } = setup('pending');
+    hook.rerender({ lease: 'free', active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(hook.result.current).toEqual({ locked: false });
+    expect(ports.reload).not.toHaveBeenCalled();
+  });
+
+  it('reads the latest copy before opening once the holder has left it free', async () => {
+    const { hook, ports } = setup(theirs);
+    hook.rerender({ lease: 'free', active: [] });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('checks its copy when it takes a free lease, and keeps what it typed when the copy is the latest', async () => {
+    const { hook, ports } = setup('free', true);
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: false });
+  });
+
+  it('keeps what it typed and locks as outdated when it took a free lease on an older copy', async () => {
+    const { hook, ports } = setup('free', true);
+    ports.hasNewerVersion.mockResolvedValue(true);
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+  });
+
+  it('leaves unsaved work alone when the lease is lost while its copy is still being checked', async () => {
+    const { hook, ports } = setup('free', true);
+    let answer!: (newer: boolean) => void;
+    ports.hasNewerVersion.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    hook.rerender({ lease: mine, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    // Another tab takes over before the check comes back.
+    hook.rerender({ lease: theirs, active: [] });
+    await act(async () => {
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(ports.reload).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', lost: true });
+  });
+
+  describe('when a free lease turns out to be someone else’s', () => {
+    /** Free, then typing begins, then `afterMs` later the answer names another holder. */
+    const beatenAfter = async (afterMs: number, revertWorks = true) => {
+      const { hook, ports } = setup('free');
+      ports.revert.mockReturnValue(revertWorks);
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: 'free', active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(afterMs));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      return { hook, ports };
+    };
+
+    it('puts back what was typed a moment ago, locks, and says so', async () => {
+      const { hook, ports } = await beatenAfter(200);
+      expect(ports.revert).toHaveBeenCalledTimes(1);
+      // Said before the typing goes, so what is reported is what the writer had.
+      expect(ports.onDiscardingTyping).toHaveBeenCalledExactlyOnceWith('race_revert', 200);
+      expect(ports.onDiscardingTyping.mock.invocationCallOrder[0]).toBeLessThan(
+        ports.revert.mock.invocationCallOrder[0],
+      );
+      expect(ports.reload).not.toHaveBeenCalled();
+      expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: true });
+    });
+
+    it('reads the server’s copy when the loaded one cannot be put back', async () => {
+      const { ports } = await beatenAfter(200, false);
+      expect(ports.reload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
+    });
+
+    it('keeps work that is older than a moment', async () => {
+      const { hook, ports } = await beatenAfter(RACE_WINDOW_MS + 1);
+      expect(ports.revert).not.toHaveBeenCalled();
+      expect(ports.onDiscardingTyping).not.toHaveBeenCalled();
+      expect(ports.reload).not.toHaveBeenCalled();
+      expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: false });
+    });
+
+    it('has nothing to put back in a tab that was only reading', async () => {
+      const { hook, ports } = setup('free');
+      hook.rerender({ lease: theirs, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(ports.revert).not.toHaveBeenCalled();
+      expect(ports.onDiscardingTyping).not.toHaveBeenCalled();
+      expect(hook.result.current).toMatchObject({ locked: true, reason: 'held', raced: false });
+    });
+  });
+
+  it('keeps unsaved work when a lease it held is taken, rather than putting it back', async () => {
+    const { hook, ports } = setup(mine, true);
+    hook.rerender({ lease: theirs, active: [] });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(ports.revert).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ lost: true, raced: false });
+  });
+});

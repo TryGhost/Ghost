@@ -22,6 +22,7 @@ const EmailSegmenter = require('./email-segmenter');
 const SendingService = require('./sending-service');
 const { isSendablePostStatus } = require('./send-eligibility');
 const logging = require('@tryghost/logging');
+const { builder: f } = require('../../lib/filters');
 
 const messages = {
   archivedNewsletterError: 'Cannot send email to archived newsletters',
@@ -257,12 +258,12 @@ class EmailService {
    */
   async resumeInterruptedSends() {
     const maxAgeMs = this.#config.get('bulkEmail:resumeMaxAgeMs');
-    const cutoffIso = new Date(Date.now() - maxAgeMs).toISOString();
+    const cutoff = new Date(Date.now() - maxAgeMs);
 
     // Stale rows: too old to safely resume. Flip to `failed` so they surface in admin UI
     // for operator review instead of being silently stuck in their current status forever.
     const stale = await this.#models.Email.findAll({
-      filter: `status:[${RESUMABLE_EMAIL_STATUSES.join(',')}]+created_at:<'${cutoffIso}'`,
+      filter: f.and(f.in('status', RESUMABLE_EMAIL_STATUSES), f.lt('created_at', cutoff)),
     });
     for (const email of stale.models) {
       try {
@@ -284,7 +285,7 @@ class EmailService {
 
     // Fresh rows: within the cutoff. Resume through the normal emailJob path.
     const fresh = await this.#models.Email.findAll({
-      filter: `status:[${RESUMABLE_EMAIL_STATUSES.join(',')}]+created_at:>'${cutoffIso}'`,
+      filter: f.and(f.in('status', RESUMABLE_EMAIL_STATUSES), f.gt('created_at', cutoff)),
     });
     if (stale.models.length === 0 && fresh.models.length === 0) {
       return;
@@ -366,7 +367,7 @@ class EmailService {
     if (this.#models.EmailBatch) {
       try {
         const batches = await this.#models.EmailBatch.findAll({
-          filter: `email_id:'${email.id}'`,
+          filter: f.eq('email_id', email.id),
         });
         for (const batch of batches.models || batches) {
           const status = batch.get('status');

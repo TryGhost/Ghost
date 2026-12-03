@@ -29,6 +29,14 @@ const BACKUP_TABLES = [
   'user_sessions',
   'verifications',
   'user_two_factors',
+  'oauth_clients',
+  'oauth_resources',
+  'oauth_client_resources',
+  'oauth_refresh_tokens',
+  'oauth_access_tokens',
+  'oauth_consents',
+  'oauth_client_assertions',
+  'oauth_jwks',
   'subscriptions',
   'mobiledoc_revisions',
   'post_revisions',
@@ -48,9 +56,7 @@ const BACKUP_TABLES = [
   'members_current_subscription',
   'members_subscription_created_events',
   'members_newsletters',
-  'members_metafields',
   'members_metafield_values',
-  'members_metafield_bindings',
   'mentions',
   'comments',
   'comment_likes',
@@ -85,9 +91,7 @@ const BACKUP_TABLES = [
   'welcome_email_automation_runs',
   'welcome_email_automated_emails',
   'tinybird_syncs',
-  'stripe_checkout_config',
-  'tier_requirements',
-  'tier_requirement_tiers',
+  'pending_checkouts',
 ];
 
 // NOTE: exposing only tables which are going to be included in a "default" export file
@@ -114,6 +118,12 @@ const TABLES_ALLOWLIST = [
   'offers',
   'offer_redemptions',
   'snippets',
+  'segments',
+  'members_metafields',
+  'members_metafield_bindings',
+  'stripe_checkout_config',
+  'tier_requirements',
+  'tier_requirement_tiers',
 ];
 
 // NOTE: these are non-core settings keys which should never end up in the export file

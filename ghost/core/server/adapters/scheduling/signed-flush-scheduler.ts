@@ -1,7 +1,10 @@
 import logging from '@tryghost/logging';
 import type { SchedulerAdapter, SchedulerJob } from '@tryghost/adapter-base-scheduling';
+import { fireAndForget } from '../../../shared/fire-and-forget';
 import type { InternalApiKey, InternalKeys } from '../../services/internal-keys';
 import { buildSignedJob } from './build-signed-job';
+import type { SchedulingAdapter } from './error-capture';
+import { getSchedulerIdempotencyKey } from './get-scheduler-idempotency-key';
 
 // The default scheduling adapter can ping up to 50ms before the scheduled
 // time, and the flush queries truncate "now" to whole seconds — an exactly
@@ -15,7 +18,7 @@ function normalizeTime(time: number): number {
 
 interface SignedFlushSchedulerOptions {
   apiUrl: string;
-  adapter: SchedulerAdapter;
+  adapter: SchedulerAdapter & Pick<SchedulingAdapter, 'dedupesByIdempotencyKey'>;
   internalKeys: InternalKeys;
   // Admin API path segments of the flush endpoint the armed callback hits
   // (e.g. ['gifts', 'flush_deliveries']).
@@ -36,7 +39,7 @@ interface SignedFlushSchedulerOptions {
  */
 export class SignedFlushScheduler {
   readonly #apiUrl: string;
-  readonly #adapter: SchedulerAdapter;
+  readonly #adapter: SignedFlushSchedulerOptions['adapter'];
   readonly #internalKeys: InternalKeys;
   readonly #endpoint: SignedFlushSchedulerOptions['endpoint'];
   readonly #name: string;
@@ -97,15 +100,13 @@ export class SignedFlushScheduler {
       const job = this.#buildJob(time, key);
       this.#scheduledTimes.add(time);
 
-      // schedule() captures asynchronous failures instead of throwing, so a
-      // silent failure leaves the time marked armed; the daily recovery pass
-      // sends the work at most a day late.
-      this.#adapter.schedule(job);
+      // Silently fail. This can leave the time marked armed. The daily
+      // recovery pass will handle work whose flush never ran.
+      fireAndForget(() => this.#adapter.schedule(job));
     } catch (err) {
-      // A synchronous key, job-construction, or adapter failure must not escape
-      // into the caller. Remove any marker so a later call can retry; the
-      // caller's recovery pass handles the work if it does not.
-      this.#scheduledTimes.delete(time);
+      // Key and job-construction failures must not escape into the caller.
+      // Remove any marker so a later call can retry; the caller's recovery
+      // pass handles the work if it does not.
       logging.error(
         {
           event: { name: `${this.#name}_scheduler.schedule.failed` },
@@ -129,6 +130,8 @@ export class SignedFlushScheduler {
     // rebuilt job; only key rotation has a distinct stale URL to
     // unschedule.
     const bootstrap = !previousKey;
+    // An adapter that dedupes by idempotency key already holds the boot job
+    const skipUnschedule = bootstrap && this.#adapter.dedupesByIdempotencyKey === true;
     const scheduledTimes = new Set(pending.map(normalizeTime));
 
     this.#scheduledTimes.clear();
@@ -141,15 +144,18 @@ export class SignedFlushScheduler {
       // Reuse the boot job so correctness doesn't depend on token
       // signing being deterministic.
       const staleJob = previousKey ? this.#buildJob(time, previousKey) : job;
-      this.#adapter.unschedule(staleJob, { bootstrap });
+      if (!skipUnschedule) {
+        fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
+      }
 
       if (previousKey) {
         for (const delayMs of this.#legacyDelaysMs) {
-          this.#adapter.unschedule(this.#buildJob(time, previousKey, delayMs), { bootstrap });
+          const legacyJob = this.#buildJob(time, previousKey, delayMs);
+          fireAndForget(() => this.#adapter.unschedule(legacyJob, { bootstrap }));
         }
       }
 
-      this.#adapter.schedule(job);
+      fireAndForget(() => this.#adapter.schedule(job));
       this.#scheduledTimes.add(time);
     }
   }
@@ -160,6 +166,12 @@ export class SignedFlushScheduler {
       path: this.#endpoint,
       time: time + delayMs,
       key,
+      getIdempotencyKey: (url) =>
+        getSchedulerIdempotencyKey({
+          namespace: this.#name.replaceAll('_', '-'),
+          date: new Date(time + delayMs),
+          url,
+        }),
     });
   }
 }

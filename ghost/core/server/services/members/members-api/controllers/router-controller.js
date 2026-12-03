@@ -16,9 +16,19 @@ const { isEmail } = require('@tryghost/validator');
 const { normalizeEmail } = require('../utils/normalize-email');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { getInboxLinks } = require('../../../../lib/get-inbox-links');
+const { builder: f } = require('../../../../lib/filters');
 const { SIGNUP_CONTEXTS } = require('../../../../lib/member-signup-contexts');
+const {
+  DonationCheckoutRequest,
+  SubscriptionCheckoutRequest,
+  donationMetadataOf,
+  readCheckoutRequest,
+  startSubscriptionCheckout,
+} = require('./checkout-request');
+const { reportUnexpectedFailure } = require('./checkout-sentry');
 
 /** @import { CheckoutService } from '../../../stripe-checkout-config' */
+/** @import { PendingCheckoutRepository } from '../../../stripe/pending-checkouts/repository' */
 /** @typedef {import('../../../../lib/member-signup-contexts').SignupContext} SignupContext */
 
 const messages = {
@@ -31,6 +41,7 @@ const messages = {
   offerArchived: 'This offer is archived.',
   tierNotFound: 'This tier does not exist.',
   tierArchived: 'This tier is archived.',
+  tierFree: "This tier is free, so it can't be bought.",
   existingSubscription: 'A subscription exists for this Member.',
   unableToCheckout: 'Unable to initiate checkout session',
   inviteOnly: 'This site is invite-only, contact the owner for access.',
@@ -71,27 +82,6 @@ function extractGiftToken(input) {
   }
 
   return input.trim();
-}
-
-const RESERVED_CHECKOUT_METADATA_KEYS = new Set([
-  'ghost_donation',
-  'ghost_gift',
-  'ghost_gift_id',
-  'ghostSignupContext',
-  'gift_token',
-  'tier_id',
-  'cadence',
-  'duration',
-]);
-
-function removeReservedCheckoutMetadata(metadata) {
-  if (!metadata || typeof metadata !== 'object') {
-    return;
-  }
-
-  for (const key of RESERVED_CHECKOUT_METADATA_KEYS) {
-    delete metadata[key];
-  }
 }
 
 /**
@@ -157,6 +147,7 @@ module.exports = class RouterController {
    * @param {any} deps.urlUtils
    * @param {any} deps.emailAddressService
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
+   * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
    * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
    */
   constructor({
@@ -179,6 +170,7 @@ module.exports = class RouterController {
     emailAddressService,
     giftService,
     checkouts,
+    pendingCheckouts,
     tracking,
   }) {
     this._offersAPI = offersAPI;
@@ -200,6 +192,7 @@ module.exports = class RouterController {
     this._emailAddressService = emailAddressService;
     this._giftService = giftService;
     this._checkouts = checkouts;
+    this._pendingCheckouts = pendingCheckouts;
     this._tracking = tracking;
   }
 
@@ -391,76 +384,6 @@ module.exports = class RouterController {
     res.end(JSON.stringify(sessionInfo));
   }
 
-  async _setAttributionMetadata(metadata) {
-    // Don't allow to set the source manually
-    delete metadata.attribution_id;
-    delete metadata.attribution_url;
-    delete metadata.attribution_type;
-    delete metadata.referrer_source;
-    delete metadata.referrer_medium;
-    delete metadata.referrer_url;
-    delete metadata.utm_source;
-    delete metadata.utm_medium;
-    delete metadata.utm_campaign;
-    delete metadata.utm_term;
-    delete metadata.utm_content;
-
-    if (metadata.urlHistory) {
-      // The full attribution history doesn't fit in the Stripe metadata (can't store objects + limited to 50 keys and 500 chars values)
-      // So we need to add top-level attributes with string values
-      const urlHistory = metadata.urlHistory;
-      delete metadata.urlHistory;
-
-      const attribution = await this._memberAttributionService.getAttribution(urlHistory);
-
-      // Don't set null properties
-      if (attribution.id) {
-        metadata.attribution_id = attribution.id;
-      }
-
-      if (attribution.url) {
-        metadata.attribution_url = attribution.url;
-      }
-
-      if (attribution.type) {
-        metadata.attribution_type = attribution.type;
-      }
-
-      if (attribution.referrerSource) {
-        metadata.referrer_source = attribution.referrerSource;
-      }
-
-      if (attribution.referrerMedium) {
-        metadata.referrer_medium = attribution.referrerMedium;
-      }
-
-      if (attribution.referrerUrl) {
-        metadata.referrer_url = attribution.referrerUrl;
-      }
-
-      // UTM parameters
-      if (attribution.utmSource) {
-        metadata.utm_source = attribution.utmSource;
-      }
-
-      if (attribution.utmMedium) {
-        metadata.utm_medium = attribution.utmMedium;
-      }
-
-      if (attribution.utmCampaign) {
-        metadata.utm_campaign = attribution.utmCampaign;
-      }
-
-      if (attribution.utmTerm) {
-        metadata.utm_term = attribution.utmTerm;
-      }
-
-      if (attribution.utmContent) {
-        metadata.utm_content = attribution.utmContent;
-      }
-    }
-  }
-
   /**
    * Read the passed tier, offer and cadence from the request body and return the corresponding objects, or throws if validation fails
    * @returns
@@ -587,13 +510,18 @@ module.exports = class RouterController {
    * @param {number|null} [options.giftTrialDays] Stable continuation decision from gift subscriptions
    * @param {string} [options.referrer] Page to return to after signing in with the magic link
    * @param {boolean} options.isAuthenticated
-   * @param {object} options.metadata Metadata to be passed to Stripe
+   * @param {import('zod').output<typeof import('./checkout-request').SubscriptionCheckoutRequest>} options.request
+   * @param {{id: string}[]} [options.newsletters]
+   * @param {Partial<import('../../../../lib/db-types/attribution').Attribution>} options.attribution
    * @returns
    */
   async _createSubscriptionCheckoutSession(options) {
-    if (options.tier && options.tier.id === 'free') {
+    // A free tier has nothing to pay for: checking it out would create a Stripe product for it
+    // and then fail on its missing price. Refuse it before anything reaches Stripe.
+    if (options.tier?.type === 'free') {
       throw new BadRequestError({
-        message: tpl(messages.badRequest),
+        message: tpl(messages.tierFree),
+        context: `Tier with id "${options.tier.id}" is free`,
       });
     }
 
@@ -611,12 +539,6 @@ module.exports = class RouterController {
       });
     }
 
-    if (options.offer) {
-      // Attach offer information to stripe metadata for free trial offers
-      // free trial offers don't have associated stripe coupons
-      options.metadata.offer = options.offer.id;
-    }
-
     const member = options.member;
     /** @type {SignupContext} */
     let ghostSignupContext =
@@ -630,9 +552,9 @@ module.exports = class RouterController {
         tokenData: {
           email: options.email,
           attribution: {
-            id: options.metadata.attribution_id ?? null,
-            type: options.metadata.attribution_type ?? null,
-            url: options.metadata.attribution_url ?? null,
+            id: options.attribution?.id ?? null,
+            type: options.attribution?.type ?? null,
+            url: options.attribution?.url ?? null,
           },
         },
         type: 'signup',
@@ -667,10 +589,22 @@ module.exports = class RouterController {
       }
     }
 
-    // Set by server to distinguish between checkout flows in Stripe webhooks.
-    options.metadata.ghostSignupContext = ghostSignupContext;
+    const { metadata, subscriptionMetadata } = await startSubscriptionCheckout(
+      this._pendingCheckouts,
+      {
+        request: options.request,
+        signupContext: ghostSignupContext,
+        newsletters: options.newsletters,
+        offerId: options.offer?.id ?? null,
+        attribution: options.attribution,
+      },
+    );
 
-    const paymentLink = await this._paymentsService.getPaymentLink(options);
+    const paymentLink = await this._paymentsService.getPaymentLink({
+      ...options,
+      metadata,
+      subscriptionMetadata,
+    });
 
     return { url: paymentLink };
   }
@@ -836,16 +770,6 @@ module.exports = class RouterController {
         }
         attempt.buying({ existing: Boolean(member), verified: isAuthenticated });
 
-        await this._setAttributionMetadata(metadata);
-
-        if (metadata.newsletters) {
-          metadata.newsletters = JSON.stringify(
-            await this._validateNewsletters(JSON.parse(metadata.newsletters)),
-          );
-        }
-
-        removeReservedCheckoutMetadata(metadata);
-
         const siteUrl = this._urlUtils.getSiteUrl();
         const successUrl = sanitizeReturnUrl(req.body.successUrl, siteUrl);
         const cancelUrl = sanitizeReturnUrl(req.body.cancelUrl, siteUrl);
@@ -855,12 +779,26 @@ module.exports = class RouterController {
           cancelUrl,
           email: req.body.customerEmail,
           member,
-          metadata,
           isAuthenticated,
         };
 
         let response;
         if (type === 'subscription') {
+          const request = readCheckoutRequest(SubscriptionCheckoutRequest, metadata);
+          const attribution = await this._memberAttributionService.getAttribution(
+            request.urlHistory,
+          );
+          const newsletters = await this._validateNewsletters(request.newsletters);
+
+          // A site without Stripe has no Stripe client to check out with, so refuse the way gift
+          // and donation checkouts do. This checks Stripe alone, not whether signups are open,
+          // so a site that has closed signups but kept Stripe still sells subscriptions.
+          if (!this._settingsHelpers.isStripeConnected()) {
+            throw new DisabledFeatureError({
+              message: tpl(messages.notConfigured),
+            });
+          }
+
           if (!membersEnabled) {
             throw new BadRequestError({
               message: tpl(messages.badRequest),
@@ -894,6 +832,9 @@ module.exports = class RouterController {
 
           response = await this._createSubscriptionCheckoutSession({
             ...options,
+            request,
+            newsletters,
+            attribution,
             tier,
             cadence,
             offer,
@@ -906,7 +847,14 @@ module.exports = class RouterController {
           }
         } else if (type === 'donation') {
           options.personalNote = parsePersonalNote(req.body.personalNote);
-          response = await this._createDonationCheckoutSession(options);
+          const request = readCheckoutRequest(DonationCheckoutRequest, metadata);
+          response = await this._createDonationCheckoutSession({
+            ...options,
+            metadata: donationMetadataOf(
+              request,
+              await this._memberAttributionService.getAttribution(request.urlHistory),
+            ),
+          });
         } else if (type === 'gift') {
           if (!membersEnabled) {
             throw new BadRequestError({
@@ -950,7 +898,7 @@ module.exports = class RouterController {
       // else is a bug or an outage, which the members API's error handler answers with a 500 and
       // reports to Sentry.
       if (err instanceof stripeErrors.StripeError) {
-        this._sentry?.captureException?.(err);
+        reportUnexpectedFailure(this._sentry, err);
         throw new BadRequestError({ err, message: tpl(messages.unableToCheckout) });
       }
       throw err;
@@ -1203,7 +1151,7 @@ module.exports = class RouterController {
    * Validates the newsletters in the request body
    * @param {object[]} requestedNewsletters
    * @param {string} requestedNewsletters[].name
-   * @returns {Promise<object[] | undefined>} The validated newsletters
+   * @returns {Promise<{id: string}[] | undefined>} The validated newsletters
    */
   async _validateNewsletters(requestedNewsletters) {
     if (!requestedNewsletters || !Array.isArray(requestedNewsletters)) {
@@ -1220,17 +1168,8 @@ module.exports = class RouterController {
     }
 
     const requestedNewsletterNames = requestedNewsletters.map((newsletter) => newsletter.name);
-    // Each name is embedded in a single-quoted item of an NQL `name:[...]`
-    // array, so both quote characters are escaped (a name may contain either).
-    // NQL has no `\\` escape — a lone backslash is read literally — so we
-    // escape quotes only; doubling backslashes would corrupt names that
-    // legitimately contain one. This keeps any injected operators inside the
-    // quoted string, preventing filter breakout.
-    const requestedNewsletterNamesFilter = requestedNewsletterNames.map(
-      (newsletter) => `'${newsletter.replace(/("|')/g, '\\$1')}'`,
-    );
     const matchedNewsletters = await this._newslettersService.getAll({
-      filter: `name:[${requestedNewsletterNamesFilter}]`,
+      filter: f.in('name', requestedNewsletterNames),
       columns: ['id', 'name', 'status'],
     });
 

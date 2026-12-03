@@ -3,10 +3,14 @@ import errors from '@tryghost/errors';
 import { OembedData } from './oembed-schema';
 import { USER_AGENT } from './user-agent';
 
+// Whether the extractor's provider list has an endpoint for a URL
+export { hasProvider } from '@extractus/oembed-extractor';
+
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /**
- * Fetches oEmbed data for a URL from its allowlisted provider endpoint
+ * Fetches oEmbed data for a URL from the endpoint the extractor's provider
+ * list maps it to
  *
  * `fetch` should be `externalRequest.fetch` so requests get SSRF protection
  */

@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
-import { chainTransformers, getUsedKeys, rejectStatements } from '@tryghost/mongo-utils';
+import { chainTransformers, rejectStatements } from '@tryghost/mongo-utils';
+import { never } from '../../../lib/filters';
 
 const schema = require('../../../data/schema').tables;
 
@@ -288,17 +289,7 @@ export function restrictAdminApiQueryOptions<T extends Record<string, unknown>>(
   };
 }
 
-export const validateAdminApiBulkFilterTransformer = (input: unknown) => {
-  const restrictedField = getUsedKeys(input).find(isAdminApiRestrictedKey);
-
-  if (restrictedField) {
-    throw new errors.BadRequestError({
-      message: 'Restricted fields cannot be used in bulk operation filters.',
-    });
-  }
-
-  return input;
-};
+export const validateAdminApiBulkFilterTransformer = never(ADMIN_API_RESTRICTED_FIELDS);
 
 export function rejectAuthorsRestrictedOrderFields(
   order: string | string[] | undefined,

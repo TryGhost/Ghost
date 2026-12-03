@@ -1,4 +1,5 @@
 const ghostBookshelf = require('./base');
+const { builder: f, callerTransform, defaultTo } = require('../lib/filters');
 
 const Mention = ghostBookshelf.Model.extend(
   {
@@ -8,11 +9,10 @@ const Mention = ghostBookshelf.Model.extend(
       verified: false,
       revalidation_failure_count: 0,
     },
-    defaultFilters() {
-      return 'deleted:false';
-    },
   },
   {
+    filterTransforms: [callerTransform, defaultTo(f.eq('deleted', false))],
+
     permittedOptions(methodName) {
       let options = ghostBookshelf.Model.permittedOptions.call(this, methodName);
       const validOptions = {

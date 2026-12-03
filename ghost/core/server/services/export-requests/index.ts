@@ -1,10 +1,10 @@
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '../../../support/define-service';
 import { ExportRequestsService } from './export-requests-service';
 
 export default defineService('Export Requests', () => {
   const config = require('../../../shared/config');
-  const logging = require('@tryghost/logging');
+  const { getLogger } = require('#foundation/logging');
   const request = require('@tryghost/request');
 
-  return new ExportRequestsService({ config, logging, request });
+  return new ExportRequestsService({ config, logging: getLogger(), request });
 });

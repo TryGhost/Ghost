@@ -1,11 +1,20 @@
-import nql from '@tryghost/nql';
 import assert from 'assert/strict';
 import { Knex } from 'knex';
+import mingo from 'mingo';
 import {
   BookshelfRepository,
   ModelClass,
   ModelInstance,
 } from '../../../../../../core/server/services/recommendations/service/bookshelf-repository';
+import {
+  type Condition,
+  type ParsedFilter,
+  parseFilter,
+} from '../../../../../../core/server/lib/filters';
+import {
+  type Transform,
+  ResolvedFilter,
+} from '../../../../../../core/server/models/base/plugins/resolved-filter';
 
 type SimpleEntity = {
   id: string;
@@ -117,23 +126,29 @@ class Model implements ModelClass<string> {
     return Promise.resolve(item);
   }
 
-  getFilteredCollection({
-    filter,
-    mongoTransformer,
-  }: {
-    filter?: string;
-    mongoTransformer?: unknown;
-  }) {
-    // Filter all items by filter and mongoTransformer
+  async resolveFilter(options: { filter?: string | Condition; mongoTransformer?: Transform }) {
+    const { filter, mongoTransformer } = options;
+    const parsed = typeof filter === 'string' ? parseFilter(filter) : filter?.node;
+    const matched = parsed && mongoTransformer ? await mongoTransformer(parsed, {}) : parsed;
+    return new ResolvedFilter(
+      { ...options },
+      {
+        collection: () => this.filtered(matched),
+        apply: () => {
+          throw new Error('The repository only builds new queries');
+        },
+      },
+    );
+  }
+
+  filtered(filter: ParsedFilter | undefined) {
     if (!filter) {
       return this;
     }
-    const n = nql(filter, {
-      transformer: mongoTransformer,
-    });
+    const query = new mingo.Query(filter);
 
     const duplicate = new Model();
-    duplicate.items = this.items.filter((item) => n.queryJSON(item));
+    duplicate.items = this.items.filter((item) => query.test(item));
     return duplicate;
   }
 

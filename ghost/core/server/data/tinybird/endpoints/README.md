@@ -29,7 +29,7 @@ These can vary across pageviews within a session:
 
 ### How Filtering Works
 
-All endpoint filtering is handled through `filtered_sessions.pipe`, which uses a two-stage approach:
+Most endpoint filtering goes through `filtered_sessions.pipe`, which uses a two-stage approach:
 
 **Stage 1: Hit-Level Filters (`hit_filtered_sessions.pipe`)**
 
@@ -42,6 +42,15 @@ NODE sessions_filtered_by_session_attributes
 ```
 
 Further filters the stage 1 sessions by session-level attributes (source, device, utm_*) from `mv_session_data`. These filters check attributes from the **first hit only**. The result is the set of session IDs that match **all** filter criteria.
+
+When `api_kpis` receives both date bounds and only an audience filter, it checks
+whether any in-range hit matches the audience as it builds each session. All
+in-range hits in a qualifying session contribute to its KPIs. Admin's site-wide
+Overview and Web views send both bounds and the Everyone audience by default.
+
+Requests missing a date bound use the two-stage path. On that side of the
+range, session aggregation leaves the scan open and the hit-level filter
+supplies a default bound.
 
 ### Building Sessions Only for Matching Sessions
 

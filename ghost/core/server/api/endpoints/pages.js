@@ -1,6 +1,7 @@
 const models = require('../../models');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
+const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const ALLOWED_INCLUDES = [
@@ -19,7 +20,8 @@ const messages = {
   pageNotFound: 'Page not found.',
 };
 
-const postsService = getPostServiceInstance();
+// Only the instances that edit need metrics, to record refused saves.
+const postsService = getPostServiceInstance({ metrics });
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -163,7 +165,7 @@ const controller = {
       unsafeAttrs: UNSAFE_ATTRS,
     },
     async query(frame) {
-      const model = await models.Post.edit(frame.data.pages[0], frame.options);
+      const model = await postsService.editPage(frame);
 
       const cacheInvalidation = postsService.handleCacheInvalidation(model);
 
@@ -201,7 +203,7 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, frame.options);
+      return await postsService.bulkEdit(frame.data.bulk, { ...frame.options, postType: 'page' });
     },
   },
 
@@ -214,9 +216,10 @@ const controller = {
     permissions: {
       docName: 'posts',
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy(frame.options);
+      const result = await postsService.bulkDestroy({ ...frame.options, postType: 'page' });
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }

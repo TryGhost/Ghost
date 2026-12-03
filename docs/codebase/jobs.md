@@ -35,8 +35,14 @@ Current examples include:
   which schedules one recurring job per pipeline (newsletters, automations,
   gifts), each in its own queue. Overlapping ticks are skipped by the analytics
   wrapper's own per-process fetch guard rather than queued. A tick is awaited
-  as one handler run, continuation passes included, so a shutdown during a
-  long fetch drains it up to `server:shutdownTimeout`.
+  as one handler run, continuation passes included. A pre-stop task signals
+  each pipeline when shutdown begins, so a running fetch stops at its next
+  Mailgun page or member-stats batch instead of holding the jobs drain. The
+  exception is the missing-events sweep's aggregation, which still runs to
+  the end and can hold the drain while it does. A replay of that sweep skips
+  aggregation when it stores nothing new, so stopping it early would leave
+  members uncounted. It is usually empty, because the latest pass has already
+  stored those events.
 
 For recurring work, copy the gift reminders job above, scheduled in
 [`gifts/jobs/index.js`](../../ghost/core/server/services/gifts/jobs/index.js).
@@ -116,7 +122,9 @@ that doesn't report what it holds has to ignore an id it already has instead.
 Only a job type that sets
 `static replayAfterRestart = true` runs again; the rows of every other type are
 dropped instead, and the job is lost unless something else recovers it.
-Newsletter sends don't set it, because the newsletter boot scan recovers them.
+Newsletter sends set it: the send job checks the email's post and age itself,
+and the newsletter boot scan doesn't run while the outbox keeps rows until
+their jobs settle.
 A lease only shows that a process went quiet, not that it stopped: one that
 stalls or loses the database for longer than the lease can still be running a
 job when another process starts it again. A type that sets

@@ -183,6 +183,7 @@ class VerificationTrigger {
    *
    * @param {object} [options]
    * @param {boolean} [options.newsletterSend] Also run the checks that are only worth their cost before a newsletter send
+   * @returns {Promise<boolean>}
    */
   async checkVerificationRequired({ newsletterSend = false } = {}) {
     // Check if import threshold is reached (could happen that a long import is in progress and we didn't check the threshold yet)

@@ -21,6 +21,7 @@ export class EmailAnalyticsServiceWrapper {
   #fetching = false;
   #restoredSchedule = false;
   #fetchOpenedEvents = true;
+  #shutdown = new AbortController();
 
   get #logPrefix(): string {
     return `[EmailAnalytics:${this.#logName}]`;
@@ -75,6 +76,34 @@ export class EmailAnalyticsServiceWrapper {
 
   get service(): EmailAnalyticsService {
     return this.#service;
+  }
+
+  /**
+   * Stops a running fetch at its next batch boundary. Runs before the HTTP
+   * server drain so the jobs drain doesn't wait out the fetch.
+   */
+  onPreStop(): void {
+    this.#shutdown.abort();
+  }
+
+  /**
+   * Re-arms fetching after a stop. Only an in-process restart (test harness)
+   * reuses this instance on a new server.
+   */
+  onStart(): void {
+    if (this.#shutdown.signal.aborted) {
+      this.#shutdown = new AbortController();
+    }
+  }
+
+  #stopping(signal: AbortSignal): boolean {
+    if (!signal.aborted) {
+      return false;
+    }
+    logging.info(
+      `[Background Job] ${this.#jobType} stopped early for shutdown | ${this.#logPrefix}`,
+    );
+    return true;
   }
 
   _logJobCompletion(
@@ -188,35 +217,46 @@ export class EmailAnalyticsServiceWrapper {
 
   async fetchLatestOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<number> {
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest-opened',
-      () => this.service.fetchLatestOpenedEvents({ maxEvents }),
+      () => this.service.fetchLatestOpenedEvents({ maxEvents, signal }),
       'latestOpened',
     );
   }
 
   async fetchLatestNonOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<number> {
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     return this.#fetchAndLog(
       'latest',
-      () => this.service.fetchLatestNonOpenedEvents({ maxEvents }),
+      () => this.service.fetchLatestNonOpenedEvents({ maxEvents, signal }),
       'latest',
     );
   }
 
-  async fetchMissing({ maxEvents = Infinity }: { maxEvents?: number } = {}): Promise<number> {
+  async fetchMissing({
+    maxEvents = Infinity,
+    signal = this.#shutdown.signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<number> {
     // The missing-events sweep trails the delivery pipeline by design, so it has no lag of its own
-    return this.#fetchAndLog('missing', () => this.service.fetchMissing({ maxEvents }));
+    return this.#fetchAndLog('missing', () => this.service.fetchMissing({ maxEvents, signal }));
   }
 
-  async fetchScheduled({ maxEvents }: { maxEvents: number }): Promise<number> {
+  async fetchScheduled({
+    maxEvents,
+    signal = this.#shutdown.signal,
+  }: {
+    maxEvents: number;
+    signal?: AbortSignal;
+  }): Promise<number> {
     if (maxEvents < 300) {
       return 0;
     }
 
-    return this.#fetchAndLog('scheduled', () => this.service.fetchScheduled({ maxEvents }));
+    return this.#fetchAndLog('scheduled', () => this.service.fetchScheduled({ maxEvents, signal }));
   }
 
   async startFetch(): Promise<void> {
@@ -238,6 +278,11 @@ export class EmailAnalyticsServiceWrapper {
       logging.info(`[Background Job] ${this.#jobType} skipped because a fetch is already running`);
       return;
     }
+    // Kept for the whole run so a re-arm can't revive a run that is stopping
+    const signal = this.#shutdown.signal;
+    if (this.#stopping(signal)) {
+      return;
+    }
     this.#fetching = true;
 
     // NOTE: Data shows we can process ~2500 events per minute on Pro for a large-ish db (150k members).
@@ -245,16 +290,25 @@ export class EmailAnalyticsServiceWrapper {
     try {
       // Prioritize opens since they are the most important (only data directly displayed to users)
       const c1 = this.#fetchOpenedEvents
-        ? await this.fetchLatestOpenedEvents({ maxEvents: 10000 })
+        ? await this.fetchLatestOpenedEvents({ maxEvents: 10000, signal })
         : 0;
+      if (this.#stopping(signal)) {
+        return;
+      }
       if (c1 >= 10000) {
         return await this._restartFetch('high opened event count');
       }
 
       // Set limits on how much we fetch without checkings for opened events. During surge events (following newsletter send)
       //  we want to make sure we don't spend too much time collecting delivery data.
-      const c2 = await this.fetchLatestNonOpenedEvents({ maxEvents: 10000 - c1 });
-      const c3 = await this.fetchMissing({ maxEvents: 10000 - c1 - c2 });
+      const c2 = await this.fetchLatestNonOpenedEvents({ maxEvents: 10000 - c1, signal });
+      if (this.#stopping(signal)) {
+        return;
+      }
+      const c3 = await this.fetchMissing({ maxEvents: 10000 - c1 - c2, signal });
+      if (this.#stopping(signal)) {
+        return;
+      }
 
       // Always restart immediately instead of waiting for the next scheduled job if we're fetching a lot of events
       if (c1 + c2 + c3 > 10000) {
@@ -262,7 +316,10 @@ export class EmailAnalyticsServiceWrapper {
       }
 
       // Only backfill if we're not currently fetching a lot of events
-      const c4 = await this.fetchScheduled({ maxEvents: 10000 });
+      const c4 = await this.fetchScheduled({ maxEvents: 10000, signal });
+      if (this.#stopping(signal)) {
+        return;
+      }
       if (c4 > 0) {
         return await this._restartFetch('scheduled backfill');
       }
@@ -279,8 +336,6 @@ export class EmailAnalyticsServiceWrapper {
         },
         `[Background Job] ${this.#jobType} completed in ${Date.now() - startedAt}ms with ${c1 + c2 + c3 + c4} events | ${this.#logPrefix}`,
       );
-
-      this.#fetching = false;
     } catch (e) {
       logging.error(
         e,
@@ -289,8 +344,9 @@ export class EmailAnalyticsServiceWrapper {
 
       // Log again only the error, otherwise we lose the stack trace
       logging.error(e);
+    } finally {
+      this.#fetching = false;
     }
-    this.#fetching = false;
   }
 
   // Awaited by its callers so a job handler awaiting startFetch() spans the

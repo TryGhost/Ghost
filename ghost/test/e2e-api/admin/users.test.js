@@ -153,6 +153,18 @@ describe('User API', function () {
     }
   });
 
+  it('Can filter users by role', async function () {
+    await agent
+      .get(`users/?filter=${encodeURIComponent("roles.name:'Owner'")}&include=roles`)
+      .expectStatus(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.users.map((user) => [user.id, user.roles.map((role) => role.name)]),
+          [[fixtureManager.get('users', 0).id, ['Owner']]],
+        );
+      });
+  });
+
   it('Can not order users by password', async function () {
     await agent
       .get('users/?order=password%20ASC')
@@ -883,11 +895,11 @@ describe('User API: permission includes', function () {
   // Pinned separately from the role map so that a change to the map, or to
   // where the API reads permissions from, has to update this too.
   const PERMISSION_COUNTS = {
-    Administrator: 151,
-    Editor: 56,
-    Author: 33,
-    Contributor: 24,
-    'Super Editor': 76,
+    Administrator: 152,
+    Editor: 58,
+    Author: 35,
+    Contributor: 26,
+    'Super Editor': 78,
   };
 
   const PERMISSION_KEYS = ['action_type', 'object_id', 'object_type'];

@@ -44,6 +44,9 @@
     "typescript": "catalog:"
   },
   "nx": {
+    "implicitDependencies": [
+      "ghost"
+    ],
     "namedInputs": {
       "packageTemplate": [
         "{workspaceRoot}/packages/_template/**/*"
@@ -82,7 +85,7 @@
         "{workspaceRoot}/ghost/package.json",
         "{workspaceRoot}/ghost/tsconfig.json",
         "{workspaceRoot}/ghost/test/tsconfig.json",
-        "{workspaceRoot}/ghost/core/kernel/define-service.ts",
+        "{workspaceRoot}/ghost/core/support/define-service.ts",
         "{workspaceRoot}/ghost/core/server/services/README.md",
         "{workspaceRoot}/ghost/test/unit/server/services/legacy-service-inventory.test.ts"
       ]

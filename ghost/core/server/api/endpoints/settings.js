@@ -3,6 +3,7 @@ const fs = require('fs-extra');
 const models = require('../../models');
 const routeSettings = require('../../services/route-settings');
 const { BadRequestError } = require('@tryghost/errors');
+const { builder: f } = require('../../lib/filters');
 const settingsService = require('../../services/settings/settings-service');
 const membersService = require('../../services/members');
 const stripeService = require('../../services/stripe');
@@ -14,7 +15,7 @@ const isBetterAuth = auth.isBetterAuth;
 
 /**
  * @param {Object} frame
- * @param {{state?: string}} checked - Gets the Better Auth state the token was checked against
+ * @param {{state?: string, prop?: string}} checked - Gets the state the token was checked against
  */
 async function getStripeConnectData(frame, checked) {
   const stripeConnectIntegrationToken = frame.data.settings.find(
@@ -28,7 +29,11 @@ async function getStripeConnectData(frame, checked) {
           checked.state = await auth.stripeConnectState.get(frame.options.context.user);
           return checked.state;
         }
-      : (prop) => frame.original.session?.[prop];
+      : (prop) => {
+          checked.prop = prop;
+          checked.state = frame.original.session?.[prop];
+          return checked.state;
+        };
 
     return await settingsBREADService.getStripeConnectData(
       stripeConnectIntegrationToken,
@@ -38,7 +43,8 @@ async function getStripeConnectData(frame, checked) {
   }
 }
 
-// Only a saved token uses up its Better Auth state, so a failed save can be retried
+// Only a saved token uses up its state, so a failed save can be retried and
+// the state is good for one key, under either auth engine
 async function editSettings(frame) {
   const checked = {};
   const stripeConnectData = await getStripeConnectData(frame, checked);
@@ -49,7 +55,12 @@ async function editSettings(frame) {
   );
 
   if (stripeConnectData && checked.state) {
-    await auth.stripeConnectState.clear(frame.options.context.user, checked.state);
+    if (isBetterAuth) {
+      await auth.stripeConnectState.clear(frame.options.context.user, checked.state);
+    } else if (frame.original.session?.[checked.prop] === checked.state) {
+      // A connection started meanwhile keeps its own state
+      delete frame.original.session[checked.prop];
+    }
   }
   return result;
 }
@@ -120,7 +131,7 @@ const controller = {
     async query(frame) {
       const paidMembers = await membersService.api.memberBREADService.browse({
         limit: 0,
-        filter: 'status:paid',
+        filter: f.eq('status', 'paid'),
       });
       if (paidMembers?.meta?.pagination?.total !== 0) {
         throw new BadRequestError({

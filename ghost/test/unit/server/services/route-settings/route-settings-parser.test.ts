@@ -3,6 +3,7 @@ import {
   parseRouteSettings,
   serializeRouteSettings,
 } from '../../../../../core/server/services/route-settings/route-settings-parser';
+import parseYaml from '../../../../../core/server/services/route-settings/yaml-parser';
 import { buildRouteSettings } from './route-settings-fixture';
 
 // The raw objects here have no YAML text behind them, so an empty source is attached.
@@ -482,6 +483,114 @@ describe('services/route-settings/route-settings-parser', function () {
             author: '/author/{slug}/',
           },
           yamlSource: '',
+        });
+      });
+    });
+
+    describe('parsed from YAML text', function () {
+      it('parses a representative routes.yaml', function () {
+        const yamlSource = `routes:
+  /about/: about
+  /features/:
+    template: [features, page]
+    data: page.features
+  /podcast/rss/:
+    template: podcast/rss
+    content_type: text/xml
+  /news/:
+    controller: channel
+    filter: tag:news+featured:true
+    order: published_at desc
+    limit: 10
+    rss: false
+    data:
+      featured:
+        type: browse
+        resource: posts
+        filter: featured:true
+        limit: "3"
+      intro:
+        type: read
+        resource: pages
+        slug: news-intro
+
+collections:
+  /blog/:
+    permalink: /blog/{year}/{slug}/
+    template: blog
+    filter: primary_tag:blog
+    order: published_at asc
+    limit: all
+    data: tag.blog
+  /:
+    permalink: /{slug}/
+    template: [home, index]
+    rss: true
+
+taxonomies:
+  tag: /topic/{slug}/
+  author: /writer/{slug}/
+`;
+
+        assert.deepEqual(parseRouteSettings(parseYaml(yamlSource), yamlSource), {
+          routes: [
+            { type: 'template', path: '/about/', templates: ['about'] },
+            {
+              type: 'template',
+              path: '/features/',
+              templates: ['features', 'page'],
+              data: 'page.features',
+            },
+            {
+              type: 'template',
+              path: '/podcast/rss/',
+              templates: ['podcast/rss'],
+              contentType: 'text/xml',
+            },
+            {
+              type: 'channel',
+              path: '/news/',
+              templates: [],
+              filter: 'tag:news+featured:true',
+              order: 'published_at desc',
+              limit: 10,
+              rss: false,
+              data: {
+                featured: {
+                  type: 'browse',
+                  resource: 'posts',
+                  filter: 'featured:true',
+                  limit: 3,
+                },
+                intro: { type: 'read', resource: 'pages', slug: 'news-intro' },
+              },
+            },
+          ],
+          collections: [
+            {
+              path: '/blog/',
+              permalink: '/blog/{year}/{slug}/',
+              templates: ['blog'],
+              filter: 'primary_tag:blog',
+              order: 'published_at asc',
+              limit: 'all',
+              data: 'tag.blog',
+            },
+            { path: '/', permalink: '/{slug}/', templates: ['home', 'index'], rss: true },
+          ],
+          taxonomies: { tag: '/topic/{slug}/', author: '/writer/{slug}/' },
+          yamlSource,
+        });
+      });
+
+      // No validated field can hold a Date, but js-yaml makes one from an
+      // unquoted timestamp; it must still be rejected rather than stringified.
+      it('still rejects an unquoted timestamp in a string field', function () {
+        const yamlSource = 'collections:\n  /:\n    permalink: /{slug}/\n    filter: 2024-01-01\n';
+
+        assert.throws(() => parseRouteSettings(parseYaml(yamlSource), yamlSource), {
+          errorType: 'ValidationError',
+          message: /a date was provided/,
         });
       });
     });

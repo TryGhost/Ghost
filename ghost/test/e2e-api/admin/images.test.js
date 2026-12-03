@@ -534,7 +534,7 @@ describe('Images API', function () {
     await agent
       .post('/images/upload/')
       .body(JSON.stringify({}))
-      .expectStatus(422)
+      .expectStatus(415)
       .matchBodySnapshot({
         errors: [
           {

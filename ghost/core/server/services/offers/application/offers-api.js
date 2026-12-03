@@ -10,6 +10,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const debug = require('@tryghost/debug')('offers:api');
+const { builder: f } = require('../../../lib/filters');
 /** @import {PublicOfferDTO, OfferDTO} from './offer-mapper' */
 
 const messages = {
@@ -36,7 +37,7 @@ class OffersAPI {
     const activeRetentionOffers = await this.repository.getAll(
       {
         transacting: options.transacting,
-        filter: 'status:active+redemption_type:retention',
+        filter: f.and(f.eq('status', 'active'), f.eq('redemption_type', 'retention')),
       },
       { withRedemptionStats: false },
     );
@@ -194,7 +195,7 @@ class OffersAPI {
       const allOffers = await this.repository.getAll(
         {
           transacting: transaction,
-          filter: 'status:active',
+          filter: f.eq('status', 'active'),
         },
         { withRedemptionStats: false },
       );

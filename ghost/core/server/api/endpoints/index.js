@@ -15,6 +15,10 @@ module.exports = {
     return apiFramework.pipeline(require('./automation-performance-stats'), localUtils);
   },
 
+  get automationEnrollments() {
+    return apiFramework.pipeline(require('./automation-enrollments'), localUtils);
+  },
+
   get automationRuns() {
     return apiFramework.pipeline(require('./automation-runs'), localUtils);
   },
@@ -51,9 +55,8 @@ module.exports = {
     return apiFramework.pipeline(require('./integrations'), localUtils);
   },
 
-  // @TODO: transform
   get session() {
-    return require('./session');
+    return apiFramework.pipeline(require('./session'), localUtils);
   },
 
   get schedules() {
@@ -362,6 +365,10 @@ module.exports = {
 
   get appSessions() {
     return apiFramework.pipeline(require('./app-sessions'), localUtils);
+  },
+
+  get appTokens() {
+    return apiFramework.pipeline(require('./app-tokens'), localUtils);
   },
 
   get giftLinks() {

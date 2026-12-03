@@ -1,6 +1,8 @@
 import type { Knex } from 'knex';
 import { mapKeys, chainTransformers } from '@tryghost/mongo-utils';
 import errors from '@tryghost/errors';
+import type { Transform, ResolvedFilter } from '../../../models/base/plugins/resolved-filter';
+import { type Condition, builder as f } from '../../../lib/filters';
 
 type Entity<T> = {
   id: T;
@@ -12,15 +14,21 @@ type Order<T> = {
   direction: 'asc' | 'desc';
 };
 
+/** A model whose query has a filter applied, as a resolved filter's collection() returns it. */
+export type FilteredCollection<T> = {
+  count(): Promise<number>;
+  query: (f?: (q: Knex.QueryBuilder) => void) => Knex.QueryBuilder;
+  fetchAll: () => Promise<ModelInstance<T>[]>;
+};
+
 export type ModelClass<T> = {
   destroy: (data: { id: T }) => Promise<void>;
   findOne: (data: { id: T }, options?: { require?: boolean }) => Promise<ModelInstance<T> | null>;
   add: (data: object) => Promise<ModelInstance<T>>;
-  getFilteredCollection: (options: { filter?: string; mongoTransformer?: unknown }) => {
-    count(): Promise<number>;
-    query: (f?: (q: Knex.QueryBuilder) => void) => Knex.QueryBuilder;
-    fetchAll: () => Promise<ModelInstance<T>[]>;
-  };
+  resolveFilter: (options: {
+    filter?: string | Condition;
+    mongoTransformer?: Transform;
+  }) => Promise<ResolvedFilter<FilteredCollection<T>>>;
 };
 
 export type ModelInstance<T> = {
@@ -50,7 +58,11 @@ export type AllOptions<T extends Entity<unknown> = Entity<unknown>> = {
   include?: IncludeOption<T>;
 };
 
-export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
+type FetchOptions<T extends Entity<unknown>> = Omit<AllOptions<T>, 'filter'> & {
+  filter?: string | Condition;
+};
+
+export abstract class BookshelfRepository<IDType extends f.Value, T extends Entity<IDType>> {
   protected Model: ModelClass<IDType>;
 
   constructor(Model: ModelClass<IDType>) {
@@ -107,7 +119,7 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
 
   async getById(id: IDType): Promise<T | null> {
     const models = await this.#fetchAll({
-      filter: `id:'${id}'`,
+      filter: f.eq('id', id),
       limit: 1,
     });
     if (models.length === 1) {
@@ -116,8 +128,8 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
     return null;
   }
 
-  async #fetchAll(options: AllOptions<T> = {}): Promise<T[]> {
-    const { filter, order, page, limit } = options;
+  async #fetchAll({ filter, ...options }: FetchOptions<T> = {}): Promise<T[]> {
+    const { order, page, limit } = options;
     if (page !== undefined) {
       if (page < 1) {
         throw new errors.BadRequestError({ message: 'page must be greater or equal to 1' });
@@ -127,10 +139,11 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
       }
     }
 
-    const collection = this.Model.getFilteredCollection({
+    const resolved = await this.Model.resolveFilter({
       filter,
       mongoTransformer: this.#getNQLKeyTransformer(),
     });
+    const collection = resolved.collection();
     const orderString = this.#orderToString(order);
 
     collection.query((q) => {
@@ -182,11 +195,11 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
   }
 
   async getCount({ filter }: { filter?: string } = {}): Promise<number> {
-    const collection = this.Model.getFilteredCollection({
+    const resolved = await this.Model.resolveFilter({
       filter,
       mongoTransformer: this.#getNQLKeyTransformer(),
     });
-    return await collection.count();
+    return await resolved.collection().count();
   }
 
   async getGroupedCount<K extends keyof T>({
@@ -198,10 +211,11 @@ export abstract class BookshelfRepository<IDType, T extends Entity<IDType>> {
   }): Promise<({ count: number } & Record<K, T[K]>)[]> {
     const columnName = this.#entityFieldToColumn(groupBy);
 
-    const data = (await this.Model.getFilteredCollection({
+    const resolved = await this.Model.resolveFilter({
       filter,
       mongoTransformer: this.#getNQLKeyTransformer(),
-    })
+    });
+    const data = (await resolved
       .query()
       .select(columnName)
       .count('* as count')

@@ -6,6 +6,10 @@ import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+} from '../../../../../core/server/services/automations/constants';
 import ghostConfig from '../../../../../core/shared/config';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
@@ -66,6 +70,12 @@ const createDatabase = async (): Promise<Knex> => {
 
   const fakeEmailDesignSettingId = id();
   const defaultEmailDesignSettingId = id();
+
+  await database.schema.createTable('settings', (table) => {
+    table.text('id').primary();
+    table.text('key').notNullable();
+  });
+  await database('settings').insert({ id: id(), key: 'site_uuid' });
 
   await database.schema.createTable('members', (table) => {
     table.text('id').primary();
@@ -195,6 +205,7 @@ const createDatabase = async (): Promise<Knex> => {
       .references('id')
       .inTable('automation_action_revisions');
     table.text('ready_at').notNullable();
+    table.integer('priority').notNullable().defaultTo(10);
     table.integer('step_attempts').notNullable().defaultTo(0);
     table.text('started_at');
     table.text('finished_at');
@@ -2176,7 +2187,10 @@ describe('automations repository', function () {
       const action = await getActionByIndex(automation.id, 0);
       const run = await insertRun(automation.id);
       const readyAt = new Date('2024-01-01T00:00:00.000Z');
-      const stepRow = await insertStep(run.id, action.revision_id, { ready_at: readyAt });
+      const stepRow = await insertStep(run.id, action.revision_id, {
+        ready_at: readyAt,
+        priority: 20,
+      });
       const ruleRow = await knex('automation_trigger_rules')
         .where('automation_id', automation.id)
         .first();
@@ -2206,6 +2220,7 @@ describe('automations repository', function () {
           action_id: action.action_id,
           automation_action_revision_id: action.revision_id,
           ready_at: new Date(toRepositoryDateISOString(readyAt)),
+          priority: 20,
           step_attempts: 1,
           type: 'wait',
           wait_hours: 48,
@@ -2356,6 +2371,28 @@ describe('automations repository', function () {
       assert.equal(result.nextStepReadyAt, null);
     });
 
+    it('selects and returns ready steps in priority order', async function () {
+      const automation = await getAutomationBySlug('member-welcome-email-free');
+      const action = await getActionByIndex(automation.id, 0);
+      const run = await insertRun(automation.id);
+      const insertReadyStep = (day: number, priority: number) =>
+        insertStep(run.id, action.revision_id, {
+          ready_at: new Date(Date.UTC(2024, 0, day)),
+          priority,
+        });
+
+      const firstLow = await insertReadyStep(1, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      await insertReadyStep(2, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      const high = await insertReadyStep(3, AUTOMATION_RUN_STEP_PRIORITY_HIGH);
+
+      const { steps } = await repo.fetchAndLockSteps(2);
+
+      assert.deepEqual(
+        steps.map((step) => step.id),
+        [high.id, firstLow.id],
+      );
+    });
+
     it('respects the limit argument', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const action = await getActionByIndex(automation.id, 0);
@@ -2473,6 +2510,7 @@ describe('automations repository', function () {
       const run = await insertRun(automation.id);
       const stepRow = await insertStep(run.id, action.revision_id, {
         ready_at: new Date(Date.now() - 1000).toISOString(),
+        priority: 20,
       });
       const step = await getLockedStep(stepRow.id);
       const lockedStep = await getStepById(step.id);
@@ -2502,6 +2540,7 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_run_id, run.id);
       assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
       assert.equal(nextStep.status, 'pending');
+      assert.equal(nextStep.priority, 20);
       assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
 
@@ -2703,186 +2742,6 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_action_revision_id, updatedNextAction.revision_id);
       assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
-  });
-
-  describe('markStepTerminal', function () {
-    it('marks a locked step with a terminal status and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const lockedStep = await getStepById(step.id);
-      assert.equal(typeof lockedStep.started_at, 'string');
-
-      const beforeMark = Date.now();
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-      const afterMark = Date.now();
-
-      assert.equal(didMark, true);
-
-      const marked = await getStepById(step.id);
-      assert.equal(marked.status, 'member unsubscribed');
-      assert.equal(marked.locked_by, null);
-      assert.equal(marked.locked_at, null);
-      assert.equal(marked.started_at, lockedStep.started_at);
-      assert.equal(marked.ready_at, lockedStep.ready_at);
-      assert.equal(marked.step_attempts, 1);
-      assert.equal((await getStepsByRunId(run.id)).length, 1);
-      const markedFinishedAt = marked.finished_at;
-      assert(typeof markedFinishedAt === 'string');
-      assert(markedFinishedAt >= toDatabaseDate(new Date(beforeMark - 1000)));
-      assert(markedFinishedAt <= toDatabaseDate(new Date(afterMark)));
-    });
-
-    it('does not overwrite a step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-          locked_at: null,
-        })
-        .where('id', step.id);
-
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.equal(unchanged.status, 'finished');
-      assert.equal(unchanged.finished_at, finishedAt);
-      assert.equal(unchanged.locked_by, step.locked_by);
-      assert.equal(unchanged.locked_at, null);
-    });
-
-    it('does not mark a step terminal if the step lock has been taken by another runner', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const otherLockedAt = new Date().toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          locked_by: 'other-runner-lock',
-          locked_at: otherLockedAt,
-          updated_at: otherLockedAt,
-        })
-        .where('id', stepRow.id);
-
-      const beforeMark = await getStepById(stepRow.id);
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(stepRow.id);
-      assert.deepEqual(unchanged, beforeMark);
-    });
-  });
-
-  describe('retryStep', function () {
-    it('reschedules a locked step for retry and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const retryAt = new Date(Date.now() + 60 * 1000);
-
-      const beforeRetry = Date.now();
-      const didRetry = await repo.retryStep(step, retryAt);
-      const afterRetry = Date.now();
-
-      assert.equal(didRetry, true);
-
-      const retried = await getStepById(step.id);
-      assert.equal(retried.status, 'pending');
-      assert.equal(retried.ready_at, toDatabaseDate(retryAt));
-      assert.equal(retried.started_at, null);
-      assert.equal(retried.finished_at, null);
-      assert.equal(retried.locked_by, null);
-      assert.equal(retried.locked_at, null);
-      assert.equal(retried.step_attempts, 1);
-      const retriedUpdatedAt = retried.updated_at;
-      assert(typeof retriedUpdatedAt === 'string');
-      assert(retriedUpdatedAt >= toDatabaseDate(new Date(beforeRetry - 1000)));
-      assert(retriedUpdatedAt <= toDatabaseDate(new Date(afterRetry)));
-    });
-
-    it('does not retry a locked step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-        })
-        .where('id', step.id);
-
-      const beforeRetry = await getStepById(step.id);
-      const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-      assert.equal(didRetry, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.deepEqual(unchanged, beforeRetry);
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'marks the step disabled instead of retrying when the automation was disabled after the step was locked (%s)',
-      async function (status) {
-        const automation = await getAutomationBySlug('member-welcome-email-free');
-        const action = await getActionByIndex(automation.id, 0);
-        const run = await insertRun(automation.id);
-        const stepRow = await insertStep(run.id, action.revision_id, {
-          ready_at: new Date(Date.now() - 1000).toISOString(),
-        });
-        const step = await getLockedStep(stepRow.id);
-        const lockedStep = await getStepById(step.id);
-
-        await knex('automations')
-          .update({
-            status,
-            updated_at: toDatabaseDate(new Date()),
-          })
-          .where('id', automation.id);
-
-        const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-        assert.equal(didRetry, false);
-
-        const disabled = await getStepById(step.id);
-        assert.equal(disabled.status, 'automation disabled');
-        assert.equal(disabled.locked_by, null);
-        assert.equal(disabled.locked_at, null);
-        assert.equal(disabled.started_at, lockedStep.started_at);
-        assert.equal(disabled.ready_at, stepRow.ready_at);
-        assert.equal(typeof disabled.finished_at, 'string');
-      },
-    );
   });
 
   describe('getAutomatedEmailRecipientsByMailgunIds', function () {

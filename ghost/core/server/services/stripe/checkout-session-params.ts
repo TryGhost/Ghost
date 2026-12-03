@@ -1,5 +1,4 @@
 import { STRIPE_ALLOWED_COUNTRIES } from '@tryghost/checkout';
-import { z } from 'zod';
 import { snakeKeys, type SnakeKeys } from '../../lib/case-keys';
 import type {
   CheckoutAsks,
@@ -11,6 +10,7 @@ import {
   COLLECTED_SECTIONS,
   SECTION_NAMES,
 } from '../stripe-checkout-config/models';
+import { StripeRefusal } from './stripe-api-responses';
 
 /** The Stripe Checkout session parameters that one part of a checkout can add to a session. */
 export interface CheckoutSessionParams {
@@ -53,15 +53,6 @@ export type Refusal =
   | { named: true; part: CheckoutPart; param: string }
   // Never empty, so that each retry leaves out at least one more part, and the retries always end.
   | { named: false; parts: [CheckoutPart, ...CheckoutPart[]] };
-
-/**
- * The error stripe-node throws when Stripe rejects a request as invalid. `param` is the parameter
- * Stripe objected to, when Stripe names one.
- */
-const StripeRefusal = z.object({
-  type: z.literal('StripeInvalidRequestError'),
-  param: z.string().nullish(),
-});
 
 /** Whether Stripe rejected a request as invalid, whatever the reason. */
 export const isStripeRefusal = (err: unknown): boolean => StripeRefusal.safeParse(err).success;

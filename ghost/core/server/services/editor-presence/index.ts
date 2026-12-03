@@ -1,4 +1,4 @@
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '../../../support/define-service';
 import { EditorPresenceService, resolveRetentionMs } from './editor-presence-service';
 import { MemoryPresenceStore } from './memory-presence-store';
 import { RedisPresenceStore, type RedisPresenceClient } from './redis-presence-store';
@@ -24,6 +24,7 @@ export default defineService('Editor Presence', () => {
   const adapterManager = require('../adapter-manager').default;
   const logging = require('@tryghost/logging');
   const metrics = require('@tryghost/metrics');
+  const labs = require('../../../shared/labs');
 
   const cache = adapterManager.getAdapter('cache:presence');
   // The adapter's `ttl` (seconds) sets how long a site's key may live.
@@ -41,6 +42,7 @@ export default defineService('Editor Presence', () => {
   return new EditorPresenceService({
     store,
     metrics,
+    leaseFlag: () => labs.isSet('editorLease'),
     retentionMs,
   });
 });

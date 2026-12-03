@@ -52,7 +52,7 @@ export class TKNode extends TextNode {
  * @param text - The text used inside the TKNode.
  * @returns - The TKNode with the embedded text.
  */
-export function $createTKNode(text: string) {
+export function $createTKNode(text: string): TKNode {
     return $applyNodeReplacement(new TKNode(text));
 }
 

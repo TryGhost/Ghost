@@ -58,7 +58,8 @@ function fixture(t: TestContext, files: Record<string, string>) {
     'tools/scripts/package.json': '{"type":"module"}',
     'tools/configs/oxlint/package.json': '{"type":"module"}',
     '.dependency-cruiser-known-violations.json': '[]',
-    'apps/empty.ts': 'export {};',
+    'clients/empty.ts': 'export {};',
+    'framework/empty.ts': 'export {};',
     [config]: 'export const enabled = true; export interface Config {}',
     ...files,
   })) {
@@ -254,7 +255,7 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root), /duplicate entry/);
   f.write(
     '.dependency-cruiser-known-violations.json',
-    JSON.stringify([{ ...known, rule: 'kernel-not-application' }]),
+    JSON.stringify([{ ...known, rule: 'support-not-application' }]),
   );
   assert.throws(() => readKnownViolations(f.root));
 });
@@ -346,17 +347,144 @@ it('matches external packages across stores without merging subpaths or workspac
 
 it('continues enforcing non-service boundaries in the same scan', (t) => {
   const f = fixture(t, {
-    'ghost/core/kernel/forbidden.ts': "import '../shared/config';",
+    'ghost/core/support/forbidden.ts': "import '../shared/config';",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /kernel-not-application/);
+  assert.match(result.stderr, /support-not-application/);
+});
+
+it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
+  const support = 'framework/support/src/async';
+  const f = fixture(t, {
+    [`${support}/index.ts`]: "export * from './pool.ts';",
+    [`${support}/pool.ts`]: "import '@tryghost/errors'; export const pool = 1;",
+    'framework/foundation/src/index.ts': "import '../../support/src/async/index.ts';",
+    [`${support}/forbidden.ts`]: `
+      import '../../../../ghost/core/shared/config.ts';
+      import '../../../../clients/empty.ts';
+      import '#support/async';
+      import '../../../foundation/src/index.ts';
+      import '@tryghost/foundation';
+    `,
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      `error framework-not-application: ${support}/forbidden.ts → #support/async`,
+      `error framework-not-application: ${support}/forbidden.ts → clients/empty.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
+      `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,
+      `error support-not-foundation: ${support}/forbidden.ts → framework/foundation/src/index.ts`,
+    ].sort(),
+  );
+  // The commit hook checks staged framework files with the same rules.
+  assert.equal(f.lint([`${support}/forbidden.ts`]).status, 1);
+  rmSync(path.join(f.root, support, 'forbidden.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': "import '../core/shared/config.ts'; export type Options = {};",
+    'ghost/core/server/lib/runtime.js': "require('../../../bootstrap/index.ts');",
+    'ghost/core/shared/typed.ts': "import type { Options } from '../../bootstrap/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
+      'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
+  rmSync(path.join(f.root, 'ghost/core/shared/typed.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('resolves #support/* from a service to the Support source the allowlist names', (t) => {
+  const support = 'framework/support';
+  const f = fixture(t, {
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${alpha}/approved.js`]: "require('#support/async');",
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './async': {
+          source: './src/async/index.ts',
+          types: './build/async/index.d.ts',
+          default: './build/async/index.js',
+        },
+      },
+    }),
+    [`${support}/src/async/index.ts`]: 'export const pool = 1;',
+  });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const graph = f.graph();
+  assert.ok(
+    edges(graph).some(
+      ([from, specifier, to]) =>
+        from === `${alpha}/approved.js` &&
+        specifier === '#support/async' &&
+        to === `${support}/src/async/index.ts`,
+    ),
+  );
+  assert.deepEqual(violations(graph), []);
+});
+
+it('allows Better Auth values from subpaths and types from the root, but not values from the root', (t) => {
+  const auth = 'ghost/core/server/auth/better-auth';
+  const f = fixture(t, {
+    [`${auth}/subpath.ts`]: "import { APIError } from 'better-auth/api'; export default APIError;",
+    [`${auth}/typed.ts`]: "import type { User } from 'better-auth'; export type A = User;",
+    [`${auth}/value.ts`]: "import { APIError } from 'better-auth'; export default APIError;",
+  });
+  f.write(
+    'node_modules/better-auth/package.json',
+    JSON.stringify({
+      name: 'better-auth',
+      type: 'module',
+      exports: { '.': './dist/index.mjs', './api': './dist/api/index.mjs' },
+    }),
+  );
+  f.write('node_modules/better-auth/dist/index.mjs', 'export class APIError {}');
+  f.write('node_modules/better-auth/dist/api/index.mjs', 'export class APIError {}');
+  const root = 'node_modules/better-auth/dist/index.mjs';
+  const graph = f.graph('ghost/core');
+  assert.ok(labels(graph, `${auth}/typed.ts`, root)?.includes('type-only'));
+  assert.deepEqual(violations(graph), [
+    ['core-better-auth-via-subpaths', `${auth}/value.ts`, root],
+  ]);
+});
+
+it('names the file the installed Better Auth root entry point resolves to', () => {
+  // The rule matches the resolved file, so it would stop matching, silently, if an upgrade
+  // moved the root entry point.
+  const { forbidden } = createRequire(import.meta.url)(
+    path.join(repository, '.dependency-cruiser.cjs'),
+  ) as { forbidden: { name: string; to: { path: string } }[] };
+  const rule = forbidden.find(({ name }) => name === 'core-better-auth-via-subpaths');
+  assert.ok(rule);
+  const core = createRequire(path.join(repository, 'ghost/package.json'));
+  assert.match(core.resolve('better-auth'), new RegExp(rule.to.path));
+  assert.doesNotMatch(core.resolve('better-auth/api'), new RegExp(rule.to.path));
+  assert.doesNotMatch(core.resolve('better-auth/minimal'), new RegExp(rule.to.path));
 });
 
 it('rejects a defineService root outside the services directory unless it is a listed exception', (t) => {
-  const helper = 'ghost/core/kernel/define-service.ts';
+  const helper = 'ghost/core/support/define-service.ts';
   const use = (depth: number) =>
-    `import { defineService } from '${'../'.repeat(depth)}kernel/define-service'; export default defineService;`;
+    `import { defineService } from '${'../'.repeat(depth)}support/define-service'; export default defineService;`;
   const outside = 'ghost/core/server/lib/capability/index.ts';
   const nested = `${alpha}/nested/index.ts`;
   const f = fixture(t, {
@@ -365,7 +493,7 @@ it('rejects a defineService root outside the services directory unless it is a l
     'ghost/core/server/auth/better-auth/index.ts': use(3),
     // Types say nothing about where an instance is built.
     'ghost/core/server/web/consumer.ts':
-      "import type { defineService } from '../../kernel/define-service'; export type Root = typeof defineService;",
+      "import type { defineService } from '../../support/define-service'; export type Root = typeof defineService;",
   });
   const allowed = f.lint();
   assert.equal(allowed.status, 0, allowed.stderr);
@@ -399,7 +527,7 @@ it('lists only roots outside the services directory that exist and use defineSer
   });
   assert.deepEqual(listed, ['ghost/core/server/auth/better-auth/index.ts']);
   for (const file of listed) {
-    assert.match(readFileSync(path.join(repository, file), 'utf8'), /kernel\/define-service'/);
+    assert.match(readFileSync(path.join(repository, file), 'utf8'), /support\/define-service'/);
   }
 });
 
@@ -421,7 +549,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
     'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
     'ghost/core/server/lib/db-types/boolean.ts': 'export const boolean = true;',
     'ghost/core/server/lib/db-types/json.ts': 'export const json = true;',
-    'ghost/core/kernel/clock.ts': 'export const getUnixTime = () => 0; export const moment = {};',
+    'ghost/core/support/clock.ts': 'export const getUnixTime = () => 0; export const moment = {};',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -431,7 +559,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       import 'node:crypto'; import 'util'; import 'bson-objectid';
       import '../../lib/db-types/date'; import '../../lib/db-types/boolean'; import '../../lib/db-types/json';
       import '../../lib/public-jwk'; import '../jobs-service/job';
-      import {getUnixTime, moment} from '../../../kernel/clock';
+      import {getUnixTime, moment} from '../../../support/clock';
     `,
   });
   for (const name of [
@@ -497,22 +625,22 @@ it('sees type-only imports and leaves them out of the runtime dependency rules',
 });
 
 it('applies a rule that does not exclude types to type-only imports', (t) => {
-  const kernel = 'ghost/core/kernel/primitive.ts';
+  const support = 'ghost/core/support/primitive.ts';
   const f = fixture(t, {
-    [kernel]: "import type { Config } from '../shared/config'; export type A = Config;",
+    [support]: "import type { Config } from '../shared/config'; export type A = Config;",
     'ghost/core/shared/typed.ts':
       "import type { Model } from '../server/models/model'; export type B = Model;",
     'ghost/core/server/models/model.ts': 'export interface Model {}',
   });
   const graph = f.graph('ghost/core');
-  assert.ok(labels(graph, kernel, config)?.includes('type-only'));
+  assert.ok(labels(graph, support, config)?.includes('type-only'));
   assert.deepEqual(violations(graph), [
-    ['kernel-not-application', kernel, config],
     [
       'shared-not-server-or-frontend',
       'ghost/core/shared/typed.ts',
       'ghost/core/server/models/model.ts',
     ],
+    ['support-not-application', support, config],
   ]);
 });
 
@@ -922,7 +1050,8 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/db-types/object-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-message-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
-    'ghost/core/server/lib/promise-pool.ts',
+    'framework/support/src/async/index.ts',
+    'framework/support/build/async/index.js',
     'ghost/core/server/lib/soonest-timer.ts',
     'ghost/core/server/lib/auto-filling-map.ts',
     'ghost/core/server/lib/member-signup-contexts.ts',
@@ -940,6 +1069,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/after-commit-extra.ts',
     'ghost/core/shared/errify-extra.ts',
     'packages/parse-email-address/src/internal.ts',
+    'framework/support/src/async/promise-pool.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');
@@ -1197,12 +1327,12 @@ it('allows the Koenig default nodes entry required by Member welcome emails with
 });
 
 it('allows the email design computation required by Member welcome emails without allowing its siblings', (t) => {
-  const approved = 'ghost/core/server/lib/email-rendering/email-design.js';
+  const approved = 'ghost/core/server/lib/email-rendering/email-design.ts';
   const rejected = 'ghost/core/server/lib/email-rendering/email-design-extra.js';
   const f = fixture(t, {
     [`${alpha}/approved.js`]: "require('../../lib/email-rendering/email-design');",
     [`${alpha}/rejected.ts`]: "import '../../lib/email-rendering/email-design-extra';",
-    [approved]: 'module.exports = { getEmailDesign() {} };',
+    [approved]: 'export const getEmailDesign = () => ({});',
     [rejected]: 'module.exports = {};',
   });
   const graph = f.graph();
@@ -1465,7 +1595,7 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     'package.ts': "import '@tryghost/errors-extra';",
     'security-package.ts': "import '@tryghost/security-extra';",
     'shared.ts': "import '../../lib/db-types/other';",
-    'kernel.ts': "import '../../../kernel/clock-extra';",
+    'support.ts': "import '../../../support/clock-extra';",
   };
   const f = fixture(t, {
     ...Object.fromEntries(
@@ -1477,7 +1607,7 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     [`${alpha}/implementation.ts`]: "import './test/helper';",
     [`${services}/alpha-extra/helper.ts`]: 'export {};',
     'ghost/core/server/lib/db-types/other.ts': 'export {};',
-    'ghost/core/kernel/clock-extra.ts': 'export {};',
+    'ghost/core/support/clock-extra.ts': 'export {};',
     'node_modules/@tryghost/errors-extra/package.json': '{"main":"index.js"}',
     'node_modules/@tryghost/errors-extra/index.js': 'module.exports = {};',
     'node_modules/@tryghost/security-extra/package.json': '{"main":"index.js"}',
@@ -1598,6 +1728,26 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   ]);
 });
 
+it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/bootstrap/index.ts': 'export {};',
+    'ghost/bootstrap/index.js': '',
+  });
+  for (const args of [
+    ['init', '-q'],
+    ['add', 'ghost'],
+  ]) {
+    const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const committed = f.lint();
+  assert.equal(committed.status, 1, committed.stderr);
+  assert.match(
+    committed.stderr,
+    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+  );
+});
+
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
   const f = fixture(t, { [`${alpha}/index.ts`]: 'export {};' });
   // Not a repository: nothing is committed, so there is nothing to check.
@@ -1677,17 +1827,17 @@ it('resolves the approved workspace export to source without a build and keeps o
 
 it('preserves app boundaries and the test-selector allowance after workspace exports resolve', (t) => {
   const f = fixture(t, {
-    'apps/shade/src/forbidden.ts': "import '@tryghost/admin-x-framework/helpers';",
-    'apps/admin-x-framework/src/forbidden.ts': "import '@tryghost/activitypub/api';",
-    'apps/admin-x-framework/src/root.ts': "import '@tryghost/activitypub';",
-    'apps/portal/src/forbidden.ts': "import '@tryghost/shade/primitives';",
-    'apps/portal/src/test-data.ts': "import '@tryghost/test-data';",
-    'apps/portal/src/selectors.ts': "import '@tryghost/test-data/selectors/member';",
+    'clients/shade/src/forbidden.ts': "import '@tryghost/admin-x-framework/helpers';",
+    'clients/admin-x-framework/src/forbidden.ts': "import '@tryghost/activitypub/api';",
+    'clients/admin-x-framework/src/root.ts': "import '@tryghost/activitypub';",
+    'clients/portal/src/forbidden.ts': "import '@tryghost/shade/primitives';",
+    'clients/portal/src/test-data.ts': "import '@tryghost/test-data';",
+    'clients/portal/src/selectors.ts': "import '@tryghost/test-data/selectors/member';",
   });
   for (const [name, directory, subpath, target] of [
-    ['@tryghost/admin-x-framework', 'apps/admin-x-framework', './helpers', 'helpers.ts'],
-    ['@tryghost/activitypub', 'apps/activitypub', './api', 'index.ts'],
-    ['@tryghost/shade', 'apps/shade', './primitives', 'primitives.ts'],
+    ['@tryghost/admin-x-framework', 'clients/admin-x-framework', './helpers', 'helpers.ts'],
+    ['@tryghost/activitypub', 'clients/activitypub', './api', 'index.ts'],
+    ['@tryghost/shade', 'clients/shade', './primitives', 'primitives.ts'],
     ['@tryghost/test-data', 'packages/testing/test-data', '.', 'index.ts'],
   ] as const) {
     f.write(
@@ -1712,35 +1862,43 @@ it('preserves app boundaries and the test-selector allowance after workspace exp
     f.link(directory, `node_modules/${name}`);
   }
   f.write('packages/testing/test-data/src/selectors/member.ts', 'export const member = "member";');
-  const graph = f.graph('apps');
+  const graph = f.graph('clients');
   const expected = [
     [
       'framework-not-feature-apps',
-      'apps/admin-x-framework/src/forbidden.ts',
-      'apps/activitypub/src/index.ts',
+      'clients/admin-x-framework/src/forbidden.ts',
+      'clients/activitypub/src/index.ts',
     ],
-    ['framework-not-feature-apps', 'apps/admin-x-framework/src/root.ts', '@tryghost/activitypub'],
+    [
+      'framework-not-feature-apps',
+      'clients/admin-x-framework/src/root.ts',
+      '@tryghost/activitypub',
+    ],
     [
       'no-test-data-in-production-source',
-      'apps/portal/src/test-data.ts',
+      'clients/portal/src/test-data.ts',
       'packages/testing/test-data/src/index.ts',
     ],
-    ['public-apps-not-admin-libs', 'apps/portal/src/forbidden.ts', 'apps/shade/src/primitives.ts'],
-    ['shade-is-leaf', 'apps/shade/src/forbidden.ts', 'apps/admin-x-framework/src/helpers.ts'],
+    [
+      'public-apps-not-admin-libs',
+      'clients/portal/src/forbidden.ts',
+      'clients/shade/src/primitives.ts',
+    ],
+    ['shade-is-leaf', 'clients/shade/src/forbidden.ts', 'clients/admin-x-framework/src/helpers.ts'],
   ];
   assert.deepEqual(violations(graph), expected);
   assert.ok(
     edges(graph).some(
       ([from, , to]) =>
-        from === 'apps/portal/src/selectors.ts' &&
+        from === 'clients/portal/src/selectors.ts' &&
         to === 'packages/testing/test-data/src/selectors/member.ts',
     ),
   );
-  const output = 'apps/activitypub/dist/activitypub.js';
+  const output = 'clients/activitypub/dist/activitypub.js';
   f.write(output, "import '../../../packages/output-only/index.js';");
-  f.write('apps/activitypub/dist/unreferenced.js', 'export {};');
+  f.write('clients/activitypub/dist/unreferenced.js', 'export {};');
   f.write('packages/output-only/index.js', 'export {};');
-  const built = f.graph('apps');
+  const built = f.graph('clients');
   assert.deepEqual(
     violations(built),
     expected.map(([rule, from, to]) => [rule, from, to === '@tryghost/activitypub' ? output : to]),
@@ -1748,7 +1906,7 @@ it('preserves app boundaries and the test-selector allowance after workspace exp
   assert.ok(
     edges(built).some(
       ([from, specifier, to]) =>
-        from === 'apps/admin-x-framework/src/root.ts' &&
+        from === 'clients/admin-x-framework/src/root.ts' &&
         specifier === '@tryghost/activitypub' &&
         to === output,
     ),
@@ -1756,7 +1914,7 @@ it('preserves app boundaries and the test-selector allowance after workspace exp
   assert.deepEqual(built.modules.find(({ source }) => source === output)?.dependencies, []);
   assert.ok(!built.modules.some(({ source }) => source === 'packages/output-only/index.js'));
   assert.ok(
-    !built.modules.some(({ source }) => source === 'apps/activitypub/dist/unreferenced.js'),
+    !built.modules.some(({ source }) => source === 'clients/activitypub/dist/unreferenced.js'),
   );
 });
 
@@ -1768,6 +1926,7 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'ghost/package.json',
     'packages/**/*',
     'contracts/**/*',
+    'framework/**/*',
     'koenig/**/*',
     '.dependency-cruiser-known-violations.json',
     'tools/scripts/lib/dependency-boundaries.ts',

@@ -1,6 +1,7 @@
 const urlUtils = require('../../../shared/url-utils').default;
 const models = require('../../models');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
+const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const contentImportService = require('../../services/content-import');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
@@ -23,7 +24,8 @@ const allowedIncludes = [
 ];
 const unsafeAttrs = ['status', 'authors', 'visibility'];
 
-const postsService = getPostServiceInstance();
+// Only the instances that edit need metrics, to record refused saves.
+const postsService = getPostServiceInstance({ metrics });
 
 /**
  * @param {string} event
@@ -101,6 +103,7 @@ const controller = {
     },
     permissions: {
       method: 'browse',
+      finerScope: 'post:export',
     },
     validation: {},
     async query(frame) {
@@ -118,7 +121,7 @@ const controller = {
     },
     permissions: {
       docName: 'content_imports',
-      method: 'importContent',
+      method: 'import_content',
     },
     async query(frame) {
       // The content-import service stages and validates the upload before this response;
@@ -281,6 +284,7 @@ const controller = {
     options: ['filter'],
     permissions: {
       method: 'destroy',
+      finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
       const result = await postsService.bulkDestroy(frame.options);

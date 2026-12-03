@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ActivePresence } from '@/shared/presence/presence-api';
+import type { LeaseStatus } from '@/shared/presence/use-presence';
+
+/** Once the previous holder has gone, or has said it knows: time for its last save to land. */
+export const TAKEOVER_GRACE_MS = 3_000;
+/** For a previous holder still on the document: time for its next poll to tell it, and for its last save. */
+export const TAKEOVER_MAX_MS = 12_000;
+/** Work begun this recently is the few characters of a lost race, not work worth keeping in the tab. */
+export const RACE_WINDOW_MS = 10_000;
+/** A read of the latest copy this slow is given up on: the tab opens on the copy it has. */
+export const CATCH_UP_MS = 5_000;
+
+/** Whether this tab may edit the document, and why not when it may not. */
+export type EditLease =
+  | { locked: false }
+  /** Not known yet or, with `reading`, this tab is reading the latest copy before it opens. */
+  | { locked: true; reason: 'pending'; reading?: true }
+  | {
+      locked: true;
+      reason: 'held';
+      userId: string;
+      ownTab: boolean;
+      /** This tab held the lease and it was taken. */
+      lost: boolean;
+      /** This tab began editing a moment after the holder did, and what it typed was put back. */
+      raced: boolean;
+    }
+  /** This tab took the lease over and is waiting for the previous holder's last save. */
+  | { locked: true; reason: 'taking' }
+  /** This tab's unsaved work is on a version someone has since saved over. */
+  | { locked: true; reason: 'outdated' };
+
+export interface LeaseTrack {
+  lease: LeaseStatus;
+  /** The server has answered since the editor opened. */
+  answered: boolean;
+  /** Someone else held the lease at some point since this tab read the document, so its copy may be behind. */
+  stale: boolean;
+  /** This tab held the lease and another took it. */
+  lost: boolean;
+  /** The last holder other than this tab. */
+  holder: string | null;
+  /** Counts the times this tab became free to edit a copy that may be behind. */
+  sync: number;
+  syncing: boolean;
+  /** This tab's unsaved work is on a version the server has moved past. */
+  outdated: boolean;
+  /** Counts the times this tab took a free lease by starting to edit. */
+  claims: number;
+  /** Counts the times someone else turned out to hold a lease this tab had found free. */
+  beaten: number;
+  /** The last such time cost this tab what it had just typed. */
+  raced: boolean;
+}
+
+export const INITIAL_TRACK: LeaseTrack = {
+  lease: null,
+  answered: false,
+  stale: false,
+  lost: false,
+  holder: null,
+  sync: 0,
+  syncing: false,
+  outdated: false,
+  claims: 0,
+  beaten: 0,
+  raced: false,
+};
+
+const holds = (lease: LeaseStatus) => typeof lease === 'object' && lease !== null && lease.mine;
+
+/** What a new answer about the lease means for a tab that has seen the earlier ones. */
+export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
+  if (lease === 'pending') {
+    return { ...track, lease, stale: track.stale || track.answered, syncing: false, raced: false };
+  }
+  if (lease === null) {
+    // No lease to obey, but a tab kept from editing may hold an old copy: it catches up first.
+    return {
+      ...track,
+      lease,
+      stale: track.stale || track.answered,
+      raced: false,
+      sync: track.stale ? track.sync + 1 : track.sync,
+      syncing: track.stale,
+    };
+  }
+  if (lease === 'free') {
+    // Nobody holds it, so this tab may edit, once it has caught up on anyone who held it meanwhile.
+    return {
+      ...track,
+      lease,
+      answered: true,
+      lost: false,
+      raced: false,
+      sync: track.stale ? track.sync + 1 : track.sync,
+      syncing: track.stale || track.syncing,
+    };
+  }
+  if (!lease.mine) {
+    return {
+      ...track,
+      lease,
+      answered: true,
+      stale: true,
+      // An outdated tab's save could only collide, and having released the lease it raced nobody.
+      lost: track.lost || (holds(track.lease) && !track.outdated),
+      holder: lease.userId,
+      syncing: false,
+      raced: false,
+      beaten: track.lease === 'free' && !track.outdated ? track.beaten + 1 : track.beaten,
+    };
+  }
+  // The first answer finds the copy the editor has just read; any later one may find it behind.
+  const behind = track.stale && !holds(track.lease);
+  return {
+    ...track,
+    lease,
+    answered: true,
+    lost: false,
+    raced: false,
+    sync: behind ? track.sync + 1 : track.sync,
+    syncing: behind || track.syncing,
+    claims: track.lease === 'free' ? track.claims + 1 : track.claims,
+  };
+}
+
+/**
+ * Whether an outdated tab gives the lease up; null while it is not outdated. Decided as it turns
+ * outdated, so a lease taken over on purpose stays held through answers that say nothing.
+ */
+export function releaseOutdated(
+  previous: boolean | null,
+  outdated: boolean,
+  lease: LeaseStatus,
+): boolean | null {
+  if (!outdated) {
+    return null;
+  }
+  if (typeof lease === 'object' && lease !== null && !lease.mine) {
+    return true;
+  }
+  return (
+    previous ?? !(typeof lease === 'object' && lease?.mine === true && lease.takenAt !== undefined)
+  );
+}
+
+export interface EditLeaseOptions {
+  lease: LeaseStatus;
+  /** The others on the document, which shows whether the previous holder has left it since a takeover. */
+  active: ActivePresence[];
+  currentUserId?: string;
+  isDirty: () => boolean;
+  /** Saves a draft's unsaved work at once. */
+  flush: () => void;
+  reload: (options?: { discardUnsaved?: boolean }) => Promise<unknown>;
+  /** Whether the server holds a later version than this tab's document. */
+  hasNewerVersion: () => Promise<boolean>;
+  /** Puts back the copy the document was loaded at, with no request; false when it could not. */
+  revert: () => boolean;
+  /** This tab created the document, so nobody else can hold it before the server first answers. */
+  createdHere?: boolean;
+  /** Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting. */
+  onDiscardingTyping?: (event: 'race_revert', dirtyMs: number) => void;
+}
+
+/**
+ * Turns the lease into whether this tab may edit. Nobody holds a document
+ * until someone edits it: a tab that only reads never locks anyone out, and
+ * the first to type takes the lease.
+ *
+ * - While someone else holds it, the tab is locked.
+ * - Once it is free again the tab reads the latest copy, then opens. Unsaved
+ *   work is not read over: the tab opens as it is when nothing was saved
+ *   meanwhile, and stays locked as outdated when something was. A read that
+ *   is slow opens the tab anyway, and the collision check judges its save.
+ * - A tab that starts editing a free document checks that its copy is the
+ *   latest. When it is not, the tab keeps what it typed and locks as outdated.
+ * - An outdated tab stays locked as outdated, whoever holds the lease, until a
+ *   reload leaves it with nothing unsaved.
+ * - A tab that started a moment after someone else did loses the race: what
+ *   it typed is put back and it locks. Work older than a moment is kept.
+ * - After a takeover the tab first gives the previous holder's editor time to
+ *   learn of it and land its last save: the longer wait unless that holder is
+ *   known to have left. A tab that loses the lease saves its draft at once, so
+ *   the next holder reads those words.
+ */
+export function useEditLease({
+  lease,
+  active,
+  currentUserId,
+  isDirty,
+  flush,
+  reload,
+  hasNewerVersion,
+  revert,
+  createdHere = false,
+  onDiscardingTyping,
+}: EditLeaseOptions): EditLease {
+  const [track, setTrack] = useState<LeaseTrack>(INITIAL_TRACK);
+  const dirty = isDirty();
+  let next = track.lease === lease ? track : advanceLease(track, lease);
+  // A reload is the only way a locked tab loses its unsaved work, and it reads the latest copy.
+  if (next.outdated && !dirty) {
+    next = { ...next, outdated: false };
+  }
+  if (next !== track) {
+    setTrack(next);
+  }
+
+  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert, onDiscardingTyping });
+  // Refs may not be written during render; the effects below read the latest callbacks.
+  useEffect(() => {
+    ports.current = { isDirty, flush, reload, hasNewerVersion, revert, onDiscardingTyping };
+  });
+
+  // When the unsaved work began, to tell a lost race from work worth keeping.
+  const dirtySince = useRef<number | null>(null);
+  useEffect(() => {
+    dirtySince.current = dirty ? (dirtySince.current ?? Date.now()) : null;
+  }, [dirty]);
+
+  useEffect(() => {
+    if (track.lost) {
+      ports.current.flush();
+    }
+  }, [track.lost]);
+
+  const { beaten } = track;
+  useEffect(() => {
+    const began = dirtySince.current;
+    if (beaten === 0 || began === null || Date.now() - began > RACE_WINDOW_MS) {
+      return;
+    }
+    ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
+    if (!ports.current.revert()) {
+      void ports.current.reload({ discardUnsaved: true });
+    }
+    setTrack((current) => (current.beaten === beaten ? { ...current, raced: true } : current));
+  }, [beaten]);
+
+  const holding = useRef(false);
+  useEffect(() => {
+    holding.current = holds(track.lease);
+  });
+
+  const { claims } = track;
+  useEffect(() => {
+    if (claims === 0) {
+      return;
+    }
+    let superseded = false;
+    // What the tab typed is kept: the writer decides whether to reload over it.
+    void (async () => {
+      if ((await ports.current.hasNewerVersion()) && !superseded && holding.current) {
+        setTrack((current) =>
+          current.claims === claims ? { ...current, outdated: true } : current,
+        );
+      }
+    })();
+    return () => {
+      superseded = true;
+    };
+  }, [claims]);
+
+  const held = typeof track.lease === 'object' ? track.lease : null;
+  const takenAt = held?.mine ? held.takenAt : undefined;
+  // Only a holder no longer on the document is known to have stopped. A heartbeat since can be
+  // another of its tabs, and the writer's own other tab is never listed, so neither says it heard.
+  const gone =
+    currentUserId !== undefined &&
+    track.holder !== currentUserId &&
+    !active.some((entry) => entry.userId === track.holder);
+  // A tab of this browser says so itself, which is how the writer's own other tab is heard from.
+  const settled = gone || (held?.mine === true && held.heard === true);
+  const { sync, syncing } = track;
+  const finished = useRef(0);
+
+  useEffect(() => {
+    if (!syncing) {
+      return;
+    }
+    const finish = () => {
+      if (finished.current === sync) {
+        return;
+      }
+      finished.current = sync;
+      void (async () => {
+        const port = ports.current;
+        // A reload that lands late is refused once the writer has typed.
+        const read = port.isDirty() ? port.hasNewerVersion() : port.reload().then(() => false);
+        let giveUp: ReturnType<typeof setTimeout> | undefined;
+        const slow = new Promise<false>((resolve) => {
+          giveUp = setTimeout(() => resolve(false), CATCH_UP_MS);
+        });
+        const outdated = await Promise.race([read, slow]);
+        clearTimeout(giveUp);
+        setTrack((current) =>
+          current.sync === sync && current.syncing
+            ? // With no lease to obey, others may still save, so a later answer reads again.
+              // Outdated stays known: a claim's check may have found it while this read was out.
+              {
+                ...current,
+                stale: current.lease === null,
+                syncing: false,
+                outdated: outdated || current.outdated,
+              }
+            : current,
+        );
+      })();
+    };
+    const wait = takenAt === undefined ? 0 : settled ? TAKEOVER_GRACE_MS : TAKEOVER_MAX_MS;
+    const timer = setTimeout(finish, wait);
+    return () => clearTimeout(timer);
+  }, [sync, syncing, takenAt, settled]);
+
+  // Only a reload ends it, whoever holds the lease meanwhile.
+  if (track.outdated) {
+    return { locked: true, reason: 'outdated' };
+  }
+  if (track.lease === 'pending') {
+    // A new post's first save brings its lease into play mid-sentence; locking then would drop keys.
+    return createdHere && !track.answered ? { locked: false } : { locked: true, reason: 'pending' };
+  }
+  if (track.lease !== null && track.lease !== 'free' && !track.lease.mine) {
+    return {
+      locked: true,
+      reason: 'held',
+      userId: track.lease.userId,
+      ownTab: track.lease.userId === currentUserId,
+      lost: track.lost,
+      raced: track.raced,
+    };
+  }
+  if (track.syncing) {
+    return takenAt === undefined
+      ? { locked: true, reason: 'pending', reading: true }
+      : { locked: true, reason: 'taking' };
+  }
+  return { locked: false };
+}

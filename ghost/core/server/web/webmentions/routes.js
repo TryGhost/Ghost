@@ -3,7 +3,7 @@ const api = require('../../api').endpoints;
 const { http } = require('@tryghost/api-framework');
 const shared = require('../shared');
 
-const bodyParser = require('body-parser');
+const { urlencoded } = require('express');
 
 /**
  * @returns {import('express').Router}
@@ -20,7 +20,7 @@ module.exports = function apiRoutes() {
   // Webmentions
   router.post(
     '/receive',
-    bodyParser.urlencoded({ extended: true, limit: '64kb' }),
+    urlencoded({ extended: true, limit: '64kb' }),
     http(api.mentions.receive),
   );
 

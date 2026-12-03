@@ -114,10 +114,17 @@ describe('Post Model', function () {
             assert.equal(paginationResult.meta.pagination.pages, 1);
             assert.equal(paginationResult.data.length, 2);
 
-            paginationResult = await models.Post.findPage({ limit: 10, page: 2, status: 'all' });
+            paginationResult = await models.Post.findPage({
+              filter: 'status:[published,draft,scheduled,sent]',
+              limit: 10,
+              page: 2,
+            });
             assert.equal(paginationResult.meta.pagination.pages, 11);
 
-            paginationResult = await models.Post.findPage({ limit: 'all', status: 'all' });
+            paginationResult = await models.Post.findPage({
+              filter: 'status:[published,draft,scheduled,sent]',
+              limit: 'all',
+            });
             assert.equal(paginationResult.meta.pagination.page, 1);
             assert.equal(paginationResult.meta.pagination.limit, 'all');
             assert.equal(paginationResult.meta.pagination.pages, 1);
