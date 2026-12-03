@@ -9,7 +9,6 @@ import IconToggleGroup from '@/settings/components/icon-toggle-group';
 import NewsletterCardFields from './newsletter-card-fields';
 import NewsletterPreview from './newsletter-preview';
 import { ContentWidthField, LineSpacingField } from './newsletter-spacing-fields';
-import { DEFAULT_DIVIDER_STYLE, type DividerStyle } from './newsletter-divider';
 import { DividerStyleField } from './newsletter-divider-field';
 import React, { useCallback, useEffect, useState } from 'react';
 import useSettingGroup from '@/settings/hooks/use-setting-group';
@@ -48,7 +47,7 @@ import {
 } from '@tryghost/admin-x-framework/hooks';
 import { HostLimitError } from '@tryghost/admin-x-framework/errors';
 import { Inline, Stack } from '@tryghost/shade/primitives';
-import { LucideIcon } from '@tryghost/shade/utils';
+import { LucideIcon, cn } from '@tryghost/shade/utils';
 import {
   type Newsletter,
   useBrowseNewsletters,
@@ -69,18 +68,42 @@ import { renderReplyToEmail, renderSenderEmail } from '@/settings/utils/newslett
 import { textColorForBackgroundColor } from '@tryghost/color-utils';
 import { toast } from 'sonner';
 import { useGlobalData } from '@/settings/providers/global-data-context';
-import { DEFAULT_CARD_DESIGN, type NewsletterCardDesign } from './newsletter-card';
-import { DEFAULT_TITLE_META, type NewsletterTitleMeta } from './newsletter-title-meta';
-import {
-  MONO_FONT_CATEGORY,
-  NO_MONO_FONTS,
-  SYSTEM_MONO_CLASS,
-  splitMonoFonts,
-  withMonoFonts,
-} from './newsletter-fonts';
+import { MONO_FONT_CATEGORY, SYSTEM_MONO_CLASS } from './newsletter-fonts';
 import { downloadPreviewPng } from './newsletter-preview-screenshot';
-import { DEFAULT_SPACING, type NewsletterSpacing, type PreviewDevice } from './newsletter-spacing';
+import { hasDesignOptions, newsletterDesign } from './newsletter-design';
+import { type PreviewDevice } from './newsletter-spacing';
 import { navigateTo } from '@/utils/navigation';
+
+/**
+ * The Content and Design tabs' sections. With the design options on they fold into an accordion
+ * where one section is open at a time; otherwise they stack as titled sections, as they always
+ * have. Fold this back into FormAccordion when the newsletterDesignOptions flag is removed.
+ */
+const SettingsSections: React.FC<{
+  accordion: boolean;
+  children: React.ReactNode;
+  defaultValue: string;
+}> = ({ accordion, children, defaultValue }) =>
+  accordion ? (
+    <FormAccordion defaultValue={defaultValue}>{children}</FormAccordion>
+  ) : (
+    <>{children}</>
+  );
+
+const SettingsSection: React.FC<{
+  accordion: boolean;
+  children: React.ReactNode;
+  compact?: boolean;
+  title: string;
+  value: string;
+}> = ({ accordion, children, compact, title, value }) =>
+  accordion ? (
+    <FormAccordionSection compact={compact} title={title} value={value}>
+      {children}
+    </FormAccordionSection>
+  ) : (
+    <FormSection title={title}>{children}</FormSection>
+  );
 
 const ReplyToEmailField: React.FC<{
   newsletter: Newsletter;
@@ -144,30 +167,9 @@ const Sidebar: React.FC<{
   validate: () => void;
   errors: ErrorMessages;
   clearError: (field: string) => void;
-  spacing: NewsletterSpacing;
-  onSpacingChange: (spacing: NewsletterSpacing) => void;
-  card: NewsletterCardDesign;
-  onCardChange: (card: NewsletterCardDesign) => void;
-  titleMeta: NewsletterTitleMeta;
-  onTitleMetaChange: (titleMeta: NewsletterTitleMeta) => void;
-  dividerStyle: DividerStyle;
-  onDividerStyleChange: (dividerStyle: DividerStyle) => void;
-}> = ({
-  newsletter,
-  onlyOne,
-  updateNewsletter,
-  validate,
-  errors,
-  clearError,
-  spacing,
-  onSpacingChange,
-  card,
-  onCardChange,
-  titleMeta,
-  onTitleMetaChange,
-  dividerStyle,
-  onDividerStyleChange,
-}) => {
+  /** Shows the layout, card, spacing, divider and byline options, and folds sections away. */
+  designOptions: boolean;
+}> = ({ newsletter, onlyOne, updateNewsletter, validate, errors, clearError, designOptions }) => {
   type FontOption = { value: string; label: string; className?: string };
   const upgradeRoute = useUpgradeRoute();
   const { mutateAsync: editNewsletter } = useEditNewsletter();
@@ -195,11 +197,20 @@ const Sidebar: React.FC<{
     setNewsletters(apiNewsletters || []);
   }, [apiNewsletters]);
 
+  const design = newsletterDesign(newsletter);
+
+  // System mono is one of the design options. It's also listed whenever a font already uses it,
+  // so the select never shows an empty value.
+  const showMonoFont =
+    designOptions ||
+    newsletter.title_font_category === MONO_FONT_CATEGORY ||
+    newsletter.body_font_category === MONO_FONT_CATEGORY;
   const fontOptions: FontOption[] = [
     { value: 'serif', label: 'Elegant serif', className: 'font-serif' },
     { value: 'sans_serif', label: 'Clean sans-serif' },
-    // Prototype: preview only, never saved; see splitMonoFonts.
-    { value: MONO_FONT_CATEGORY, label: 'System mono', className: SYSTEM_MONO_CLASS },
+    ...(showMonoFont
+      ? [{ value: MONO_FONT_CATEGORY, label: 'System mono', className: SYSTEM_MONO_CLASS }]
+      : []),
   ];
 
   const fontWeightOptions: Record<string, { options: FontOption[]; map?: Record<string, string> }> =
@@ -375,6 +386,58 @@ const Sidebar: React.FC<{
     });
   };
 
+  const imageCornersField = (
+    <Inline className="w-full" gap="sm" justify="between">
+      <FieldTitle>Image corners</FieldTitle>
+      <IconToggleGroup
+        label="Image corners"
+        options={[
+          {
+            value: 'square',
+            label: 'Squared',
+            icon: <LucideIcon.Square className="size-3.5!" />,
+          },
+          {
+            value: 'rounded',
+            label: 'Rounded',
+            icon: <LucideIcon.Squircle className="size-3.5!" />,
+          },
+        ]}
+        value={newsletter.image_corners || 'square'}
+        onValueChange={(imageCorners) => updateNewsletter({ image_corners: imageCorners })}
+      />
+    </Inline>
+  );
+
+  const promoteBadge = (separatorClassName: string, className: string) => (
+    <>
+      <Separator className={separatorClassName} />
+      <div className={cn('flex w-full items-start', className)}>
+        <span>
+          <LucideIcon.Heart className="mt-[-1px] mr-2 size-5 text-red" />
+        </span>
+        <FieldGroup className="gap-8">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="newsletter-show-badge">
+                Promote independent publishing
+              </FieldLabel>
+              <FieldDescription>
+                Show you&apos;re a part of the indie publishing movement with a small badge in the
+                footer
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              checked={Boolean(newsletter.show_badge)}
+              id="newsletter-show-badge"
+              onCheckedChange={(checked) => updateNewsletter({ show_badge: checked })}
+            />
+          </Field>
+        </FieldGroup>
+      </div>
+    </>
+  );
+
   const tabs = [
     {
       id: 'generalSettings',
@@ -468,196 +531,179 @@ const Sidebar: React.FC<{
       id: 'content',
       title: 'Content',
       contents: (
-        <FormAccordion defaultValue="header">
-          <FormAccordionSection title="Header" value="header" compact>
-            <HeaderImageField
-              inputId="newsletter-header-image"
-              value={newsletter.header_image || ''}
-              onChange={(headerImage) => updateNewsletter({ header_image: headerImage || null })}
-              onUploadError={handleError}
-            />
-            {icon && (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="newsletter-show-header-icon">Publication icon</FieldLabel>
-                <Switch
-                  checked={Boolean(newsletter.show_header_icon)}
-                  id="newsletter-show-header-icon"
-                  onCheckedChange={(checked) => updateNewsletter({ show_header_icon: checked })}
-                />
-              </Field>
-            )}
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-header-title">Publication title</FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_header_title)}
-                id="newsletter-show-header-title"
-                onCheckedChange={(checked) => updateNewsletter({ show_header_title: checked })}
+        <>
+          <SettingsSections accordion={designOptions} defaultValue="header">
+            <SettingsSection accordion={designOptions} title="Header" value="header" compact>
+              <HeaderImageField
+                inputId="newsletter-header-image"
+                value={newsletter.header_image || ''}
+                onChange={(headerImage) => updateNewsletter({ header_image: headerImage || null })}
+                onUploadError={handleError}
               />
-            </Field>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-header-name">Newsletter name</FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_header_name)}
-                id="newsletter-show-header-name"
-                onCheckedChange={(checked) => updateNewsletter({ show_header_name: checked })}
-              />
-            </Field>
-          </FormAccordionSection>
-
-          <FormAccordionSection title="Title section" value="title-section" compact>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-post-title">Post title</FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_post_title_section)}
-                id="newsletter-show-post-title"
-                onCheckedChange={(checked) =>
-                  updateNewsletter({ show_post_title_section: checked })
-                }
-              />
-            </Field>
-            {newsletter.show_post_title_section && (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="newsletter-show-excerpt">Post excerpt</FieldLabel>
-                <Switch
-                  checked={Boolean(newsletter.show_excerpt)}
-                  id="newsletter-show-excerpt"
-                  onCheckedChange={(checked) => updateNewsletter({ show_excerpt: checked })}
-                />
-              </Field>
-            )}
-            {/* Prototype: preview only, not saved. */}
-            {newsletter.show_post_title_section && (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="newsletter-show-byline">Byline</FieldLabel>
-                <Switch
-                  checked={titleMeta.showByline}
-                  id="newsletter-show-byline"
-                  onCheckedChange={(checked) =>
-                    onTitleMetaChange({ ...titleMeta, showByline: checked })
-                  }
-                />
-              </Field>
-            )}
-            {newsletter.show_post_title_section && (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="newsletter-show-view-in-browser">
-                  View in browser link
-                </FieldLabel>
-                <Switch
-                  checked={titleMeta.showViewInBrowser}
-                  id="newsletter-show-view-in-browser"
-                  onCheckedChange={(checked) =>
-                    onTitleMetaChange({ ...titleMeta, showViewInBrowser: checked })
-                  }
-                />
-              </Field>
-            )}
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-feature-image">Feature image</FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_feature_image)}
-                id="newsletter-show-feature-image"
-                onCheckedChange={(checked) => updateNewsletter({ show_feature_image: checked })}
-              />
-            </Field>
-          </FormAccordionSection>
-
-          <FormAccordionSection title="Footer" value="footer" compact>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-feedback-enabled">
-                Ask your readers for feedback
-              </FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.feedback_enabled)}
-                id="newsletter-feedback-enabled"
-                onCheckedChange={(checked) => updateNewsletter({ feedback_enabled: checked })}
-              />
-            </Field>
-            {commentsEnabled && (
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor="newsletter-show-comment-cta">
-                  Add a link to your comments
-                </FieldLabel>
-                <Switch
-                  checked={Boolean(newsletter.show_comment_cta)}
-                  id="newsletter-show-comment-cta"
-                  onCheckedChange={(checked) => updateNewsletter({ show_comment_cta: checked })}
-                />
-              </Field>
-            )}
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-share-button">Show share button</FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_share_button)}
-                id="newsletter-show-share-button"
-                onCheckedChange={(checked) => updateNewsletter({ show_share_button: checked })}
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-latest-posts">
-                Share your latest posts
-              </FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_latest_posts)}
-                id="newsletter-show-latest-posts"
-                onCheckedChange={(checked) => updateNewsletter({ show_latest_posts: checked })}
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor="newsletter-show-subscription-details">
-                Show subscription details
-              </FieldLabel>
-              <Switch
-                checked={Boolean(newsletter.show_subscription_details)}
-                id="newsletter-show-subscription-details"
-                onCheckedChange={(checked) =>
-                  updateNewsletter({ show_subscription_details: checked })
-                }
-              />
-            </Field>
-            <HtmlField
-              containerClassName="mt-2"
-              hint="Any extra information or legal text"
-              nodes="MINIMAL_NODES"
-              placeholder=" "
-              title="Email footer"
-              value={newsletter.footer_content || ''}
-              onChange={(html) => updateNewsletter({ footer_content: html })}
-            />
-            <Separator className="mt-6" />
-            <div className="mt-2 flex w-full items-start">
-              <span>
-                <LucideIcon.Heart className="mt-[-1px] mr-2 size-5 text-red" />
-              </span>
-              <FieldGroup className="gap-8">
+              {icon && (
                 <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="newsletter-show-badge">
-                      Promote independent publishing
-                    </FieldLabel>
-                    <FieldDescription>
-                      Show you&apos;re a part of the indie publishing movement with a small badge in
-                      the footer
-                    </FieldDescription>
-                  </FieldContent>
+                  <FieldLabel htmlFor="newsletter-show-header-icon">Publication icon</FieldLabel>
                   <Switch
-                    checked={Boolean(newsletter.show_badge)}
-                    id="newsletter-show-badge"
-                    onCheckedChange={(checked) => updateNewsletter({ show_badge: checked })}
+                    checked={Boolean(newsletter.show_header_icon)}
+                    id="newsletter-show-header-icon"
+                    onCheckedChange={(checked) => updateNewsletter({ show_header_icon: checked })}
                   />
                 </Field>
-              </FieldGroup>
-            </div>
-          </FormAccordionSection>
-        </FormAccordion>
+              )}
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-header-title">Publication title</FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_header_title)}
+                  id="newsletter-show-header-title"
+                  onCheckedChange={(checked) => updateNewsletter({ show_header_title: checked })}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-header-name">Newsletter name</FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_header_name)}
+                  id="newsletter-show-header-name"
+                  onCheckedChange={(checked) => updateNewsletter({ show_header_name: checked })}
+                />
+              </Field>
+            </SettingsSection>
+
+            <SettingsSection
+              accordion={designOptions}
+              title="Title section"
+              value="title-section"
+              compact
+            >
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-post-title">Post title</FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_post_title_section)}
+                  id="newsletter-show-post-title"
+                  onCheckedChange={(checked) =>
+                    updateNewsletter({ show_post_title_section: checked })
+                  }
+                />
+              </Field>
+              {newsletter.show_post_title_section && (
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="newsletter-show-excerpt">Post excerpt</FieldLabel>
+                  <Switch
+                    checked={Boolean(newsletter.show_excerpt)}
+                    id="newsletter-show-excerpt"
+                    onCheckedChange={(checked) => updateNewsletter({ show_excerpt: checked })}
+                  />
+                </Field>
+              )}
+              {designOptions && newsletter.show_post_title_section && (
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="newsletter-show-byline">Show byline</FieldLabel>
+                  <Switch
+                    checked={design.showByline}
+                    id="newsletter-show-byline"
+                    onCheckedChange={(checked) => updateNewsletter({ show_byline: checked })}
+                  />
+                </Field>
+              )}
+              {designOptions && newsletter.show_post_title_section && (
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="newsletter-show-view-in-browser">
+                    Show View in browser
+                  </FieldLabel>
+                  <Switch
+                    checked={design.showViewInBrowser}
+                    id="newsletter-show-view-in-browser"
+                    onCheckedChange={(checked) =>
+                      updateNewsletter({ show_view_in_browser: checked })
+                    }
+                  />
+                </Field>
+              )}
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-feature-image">Feature image</FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_feature_image)}
+                  id="newsletter-show-feature-image"
+                  onCheckedChange={(checked) => updateNewsletter({ show_feature_image: checked })}
+                />
+              </Field>
+            </SettingsSection>
+
+            <SettingsSection accordion={designOptions} title="Footer" value="footer" compact>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-feedback-enabled">
+                  Ask your readers for feedback
+                </FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.feedback_enabled)}
+                  id="newsletter-feedback-enabled"
+                  onCheckedChange={(checked) => updateNewsletter({ feedback_enabled: checked })}
+                />
+              </Field>
+              {commentsEnabled && (
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor="newsletter-show-comment-cta">
+                    Add a link to your comments
+                  </FieldLabel>
+                  <Switch
+                    checked={Boolean(newsletter.show_comment_cta)}
+                    id="newsletter-show-comment-cta"
+                    onCheckedChange={(checked) => updateNewsletter({ show_comment_cta: checked })}
+                  />
+                </Field>
+              )}
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-share-button">Show share button</FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_share_button)}
+                  id="newsletter-show-share-button"
+                  onCheckedChange={(checked) => updateNewsletter({ show_share_button: checked })}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-latest-posts">
+                  Share your latest posts
+                </FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_latest_posts)}
+                  id="newsletter-show-latest-posts"
+                  onCheckedChange={(checked) => updateNewsletter({ show_latest_posts: checked })}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor="newsletter-show-subscription-details">
+                  Show subscription details
+                </FieldLabel>
+                <Switch
+                  checked={Boolean(newsletter.show_subscription_details)}
+                  id="newsletter-show-subscription-details"
+                  onCheckedChange={(checked) =>
+                    updateNewsletter({ show_subscription_details: checked })
+                  }
+                />
+              </Field>
+              <HtmlField
+                containerClassName="mt-2"
+                hint="Any extra information or legal text"
+                nodes="MINIMAL_NODES"
+                placeholder=" "
+                title="Email footer"
+                value={newsletter.footer_content || ''}
+                onChange={(html) => updateNewsletter({ footer_content: html })}
+              />
+              {/* The badge folds away with the footer settings. */}
+              {designOptions && promoteBadge('mt-6', 'mt-2')}
+            </SettingsSection>
+          </SettingsSections>
+          {!designOptions && promoteBadge('mt-8', 'my-5')}
+        </>
       ),
     },
     {
       id: 'design',
       title: 'Design',
       contents: (
-        <FormAccordion defaultValue="global">
-          <FormAccordionSection title="Global" value="global">
+        <SettingsSections accordion={designOptions} defaultValue="global">
+          <SettingsSection accordion={designOptions} title="Global" value="global">
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -672,7 +718,7 @@ const Sidebar: React.FC<{
               value={newsletter.background_color || 'light'}
               onChange={(color) => updateNewsletter({ background_color: color! })}
             />
-            <NewsletterCardFields card={card} onChange={onCardChange} />
+            {designOptions && <NewsletterCardFields design={design} onChange={updateNewsletter} />}
             <Inline className="w-full" gap="sm" justify="between">
               <FieldTitle className="shrink-0">Heading font</FieldTitle>
               <Field className="max-w-[200px]">
@@ -736,12 +782,14 @@ const Sidebar: React.FC<{
                 </Select>
               </Field>
             </Inline>
-            <ContentWidthField
-              value={spacing.contentWidth}
-              onChange={(contentWidth) => onSpacingChange({ ...spacing, contentWidth })}
-            />
-          </FormAccordionSection>
-          <FormAccordionSection title="Header" value="header">
+            {designOptions && (
+              <ContentWidthField
+                value={design.contentWidth}
+                onChange={(contentWidth) => updateNewsletter({ content_width: contentWidth })}
+              />
+            )}
+          </SettingsSection>
+          <SettingsSection accordion={designOptions} title="Header" value="header">
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -799,9 +847,9 @@ const Sidebar: React.FC<{
                 }
               />
             </Inline>
-          </FormAccordionSection>
+          </SettingsSection>
 
-          <FormAccordionSection title="Body" value="body">
+          <SettingsSection accordion={designOptions} title="Body" value="body">
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -821,31 +869,16 @@ const Sidebar: React.FC<{
               value={newsletter.section_title_color}
               onChange={(color) => updateNewsletter({ section_title_color: color })}
             />
-            <LineSpacingField
-              value={spacing.lineSpacing}
-              onChange={(lineSpacing) => onSpacingChange({ ...spacing, lineSpacing })}
-            />
-            <Inline className="w-full" gap="sm" justify="between">
-              <FieldTitle>Image corners</FieldTitle>
-              <IconToggleGroup
-                label="Image corners"
-                options={[
-                  {
-                    value: 'square',
-                    label: 'Squared',
-                    icon: <LucideIcon.Square className="size-3.5!" />,
-                  },
-                  {
-                    value: 'rounded',
-                    label: 'Rounded',
-                    icon: <LucideIcon.Squircle className="size-3.5!" />,
-                  },
-                ]}
-                value={newsletter.image_corners || 'square'}
-                onValueChange={(imageCorners) => updateNewsletter({ image_corners: imageCorners })}
-              />
-            </Inline>
-            <Separator className="my-1 bg-border-default" />
+            {designOptions && (
+              <>
+                <LineSpacingField
+                  value={design.lineSpacing}
+                  onChange={(lineSpacing) => updateNewsletter({ line_spacing: lineSpacing })}
+                />
+                {imageCornersField}
+                <Separator className="my-1 bg-border-default" />
+              </>
+            )}
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -912,7 +945,7 @@ const Sidebar: React.FC<{
                 }
               />
             </Inline>
-            <Separator className="my-1 bg-border-default" />
+            {designOptions && <Separator className="my-1 bg-border-default" />}
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -957,8 +990,17 @@ const Sidebar: React.FC<{
                 onValueChange={(linkStyle) => updateNewsletter({ link_style: linkStyle })}
               />
             </Inline>
-            <Separator className="my-1 bg-border-default" />
-            <DividerStyleField value={dividerStyle} onChange={onDividerStyleChange} />
+            {/* Image corners sit at the end of Body unless the design options regroup it. */}
+            {!designOptions && imageCornersField}
+            {designOptions && (
+              <>
+                <Separator className="my-1 bg-border-default" />
+                <DividerStyleField
+                  value={design.dividerStyle}
+                  onChange={(dividerStyle) => updateNewsletter({ divider_style: dividerStyle })}
+                />
+              </>
+            )}
             <ColorPickerField
               direction="rtl"
               eyedropper={true}
@@ -978,8 +1020,8 @@ const Sidebar: React.FC<{
               value={newsletter.divider_color || 'light'}
               onChange={(color) => updateNewsletter({ divider_color: color })}
             />
-          </FormAccordionSection>
-        </FormAccordion>
+          </SettingsSection>
+        </SettingsSections>
       ),
     },
   ];
@@ -1019,6 +1061,8 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
   const { updateRoute } = useSettingsNavigation();
   const returnRoute = useFeatureFlag('automations') ? 'emails' : 'newsletters';
   const handleError = useHandleError();
+  // Older servers don't return the design options, so they're only shown when they can be saved.
+  const designOptions = useFeatureFlag('newsletterDesignOptions') && hasDesignOptions(newsletter);
 
   const {
     formState,
@@ -1078,38 +1122,23 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
     },
   });
 
-  // Prototype: System mono is preview only, so it's kept out of the saved fonts.
-  const [monoFonts, setMonoFonts] = useState(NO_MONO_FONTS);
   const updateNewsletter = (fields: Partial<Newsletter>) => {
-    const split = splitMonoFonts(fields, monoFonts);
-    setMonoFonts(split.monoFonts);
-    updateForm((state) => ({ ...state, ...split.fields }));
+    updateForm((state) => ({ ...state, ...fields }));
   };
-  const displayedNewsletter = withMonoFonts(formState, monoFonts);
 
   useEffect(() => {
     setFormState(() => newsletter);
   }, [setFormState, newsletter]);
 
-  // Prototype: spacing, card, title meta, divider style and device only drive the preview; nothing is saved.
-  const [spacing, setSpacing] = useState<NewsletterSpacing>(DEFAULT_SPACING);
-  const [card, setCard] = useState<NewsletterCardDesign>(DEFAULT_CARD_DESIGN);
-  const [titleMeta, setTitleMeta] = useState<NewsletterTitleMeta>(DEFAULT_TITLE_META);
-  const [dividerStyle, setDividerStyle] = useState<DividerStyle>(DEFAULT_DIVIDER_STYLE);
   const [previewDevice, setPreviewDevice] = useState<PreviewDevice>('desktop');
 
   // The preview toolbar centres its content in a row; stretch so the preview keeps its full height.
-  const preview = (
+  const preview = designOptions ? (
     <Stack className="size-full self-stretch" gap="none">
-      <NewsletterPreview
-        card={card}
-        device={previewDevice}
-        dividerStyle={dividerStyle}
-        newsletter={displayedNewsletter}
-        spacing={spacing}
-        titleMeta={titleMeta}
-      />
+      <NewsletterPreview device={previewDevice} newsletter={formState} designOptions />
     </Stack>
+  ) : (
+    <NewsletterPreview newsletter={formState} />
   );
   // TEMPORARY (prototype): saves the preview as a PNG for sharing design variations.
   const [savingPng, setSavingPng] = useState(false);
@@ -1156,20 +1185,13 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
   );
   const sidebar = (
     <Sidebar
-      card={card}
       clearError={clearError}
-      dividerStyle={dividerStyle}
+      designOptions={designOptions}
       errors={errors}
-      newsletter={displayedNewsletter}
+      newsletter={formState}
       onlyOne={onlyOne}
-      spacing={spacing}
-      titleMeta={titleMeta}
       updateNewsletter={updateNewsletter}
       validate={validate}
-      onCardChange={setCard}
-      onDividerStyleChange={setDividerStyle}
-      onSpacingChange={setSpacing}
-      onTitleMetaChange={setTitleMeta}
     />
   );
 
@@ -1177,12 +1199,13 @@ const NewsletterDetailModalContent: React.FC<{ newsletter: Newsletter; onlyOne: 
     <PreviewModalContent
       buttonsDisabled={okProps.disabled}
       cancelLabel="Close"
-      deviceSelector={deviceSelector}
+      deviceSelector={designOptions ? deviceSelector : undefined}
       dirty={saveState === 'unsaved'}
       okLabel={okProps.label || 'Save'}
       okVariant={okProps.variant}
       preview={preview}
       previewBgColor={'grey'}
+      previewToolbar={designOptions}
       sidebar={sidebar}
       sidebarPadding={false}
       testId="newsletter-modal"

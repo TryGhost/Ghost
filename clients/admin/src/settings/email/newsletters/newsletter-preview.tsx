@@ -1,33 +1,23 @@
+import LegacyNewsletterPreviewContent from './legacy-newsletter-preview-content';
 import NewsletterPreviewContent from './newsletter-preview-content';
 import React from 'react';
 import { type Newsletter } from '@tryghost/admin-x-framework/api/newsletters';
+import { type PreviewDevice } from './newsletter-spacing';
+import { cardBackgroundColor, newsletterDesign } from './newsletter-design';
 import { getSettingValues } from '@tryghost/admin-x-framework/api/settings';
 import { renderReplyToEmail, renderSenderEmail } from '@/settings/utils/newsletter-emails';
 import { textColorForBackgroundColor } from '@tryghost/color-utils';
 import { useGlobalData } from '@/settings/providers/global-data-context';
-import { DEFAULT_SPACING, type NewsletterSpacing, type PreviewDevice } from './newsletter-spacing';
-import { DEFAULT_CARD_DESIGN, type NewsletterCardDesign, hasCard } from './newsletter-card';
-import { DEFAULT_TITLE_META, type NewsletterTitleMeta } from './newsletter-title-meta';
-import { DEFAULT_DIVIDER_STYLE, type DividerStyle } from './newsletter-divider';
 
 const NewsletterPreview: React.FC<{
   newsletter: Newsletter;
-  /** Prototype: margin and line spacing stops, preview only. */
-  spacing?: NewsletterSpacing;
+  /**
+   * Shows the newsletter's design options (layout, card, spacing, divider, byline) and the
+   * phone preview. Off, the preview looks exactly as it does today.
+   */
+  designOptions?: boolean;
   device?: PreviewDevice;
-  /** Prototype: content background (card look) and its corners, preview only. */
-  card?: NewsletterCardDesign;
-  /** Prototype: byline and "View in browser" visibility, preview only. */
-  titleMeta?: NewsletterTitleMeta;
-  dividerStyle?: DividerStyle;
-}> = ({
-  newsletter,
-  spacing = DEFAULT_SPACING,
-  device = 'desktop',
-  card = DEFAULT_CARD_DESIGN,
-  titleMeta = DEFAULT_TITLE_META,
-  dividerStyle = DEFAULT_DIVIDER_STYLE,
-}) => {
+}> = ({ newsletter, designOptions = false, device = 'desktop' }) => {
   const { currentUser, settings, siteData, config } = useGlobalData();
   const [title, icon, commentsEnabled, supportEmailAddress, defaultEmailAddress] =
     getSettingValues<string>(settings, [
@@ -80,25 +70,13 @@ const NewsletterPreview: React.FC<{
     return 'transparent';
   };
 
-  /** The card's colour when the card look is on, otherwise undefined (no card). */
-  const cardBackgroundColor = () => {
-    if (!hasCard(card)) {
-      return undefined;
-    }
-
-    const validHex = /#([0-9a-f]{3}){1,2}$/i;
-
-    if (validHex.test(card.contentBackground)) {
-      return card.contentBackground;
-    }
-
-    return '#ffffff';
-  };
+  const design = designOptions ? newsletterDesign(newsletter) : undefined;
+  const cardColor = design && cardBackgroundColor(design);
 
   // The colour the content sits on, so the one that text, links, buttons and titles derive from:
-  // the card when the card look is on, otherwise the email background. The page colour around
+  // the card when the layout is Card, otherwise the email background. The page colour around
   // the card never carries text.
-  const contentSurfaceColor = () => cardBackgroundColor() ?? backgroundColor();
+  const contentSurfaceColor = () => cardColor ?? backgroundColor();
 
   const buttonColor = () => {
     const value = newsletter.button_color;
@@ -239,51 +217,54 @@ const NewsletterPreview: React.FC<{
     secondaryHeaderTextColor,
   };
 
+  const previewProps = {
+    accentColor: siteData.accent_color,
+    authorPlaceholder: currentUser.name || currentUser.email,
+    backgroundColor: colors.backgroundColor || '#ffffff',
+    bodyFontCategory: newsletter.body_font_category,
+    buttonCorners: newsletter.button_corners || 'rounded',
+    buttonStyle: newsletter.button_style || 'fill',
+    footerContent: newsletter.footer_content,
+    headerBackgroundColor: colors.headerBackgroundColor || 'transparent',
+    headerIcon: newsletter.show_header_icon ? icon : undefined,
+    headerImage: newsletter.header_image,
+    headerSubtitle,
+    headerTitle,
+    imageCorners: newsletter.image_corners || 'square',
+    linkStyle: newsletter.link_style || 'underline',
+    senderEmail: renderSenderEmail(newsletter, config, defaultEmailAddress),
+    senderName: newsletter.sender_name || title,
+    senderReplyTo: renderReplyToEmail(newsletter, config, supportEmailAddress, defaultEmailAddress),
+    showBadge: newsletter.show_badge,
+    showCommentCta,
+    showExcerpt: newsletter.show_excerpt,
+    showFeatureImage: newsletter.show_feature_image,
+    showFeedback,
+    showLatestPosts: newsletter.show_latest_posts,
+    showPostTitleSection: newsletter.show_post_title_section,
+    showShareButton,
+    showSubscriptionDetails: newsletter.show_subscription_details,
+    siteTitle: title,
+    titleAlignment: newsletter.title_alignment,
+    titleFontCategory: newsletter.title_font_category,
+    titleFontWeight: newsletter.title_font_weight || 'bold',
+    ...colors,
+  };
+
+  if (!design) {
+    return <LegacyNewsletterPreviewContent {...previewProps} />;
+  }
+
   return (
     <NewsletterPreviewContent
-      accentColor={siteData.accent_color}
-      authorPlaceholder={currentUser.name || currentUser.email}
-      backgroundColor={colors.backgroundColor || '#ffffff'}
-      bodyFontCategory={newsletter.body_font_category}
-      buttonCorners={newsletter.button_corners || 'rounded'}
-      buttonStyle={newsletter.button_style || 'fill'}
-      cardBackgroundColor={cardBackgroundColor()}
-      cardCorners={card.contentCorners}
+      {...previewProps}
+      cardBackgroundColor={cardColor}
+      cardCorners={design.cardCorners}
       device={device}
-      dividerStyle={dividerStyle}
-      footerContent={newsletter.footer_content}
-      headerBackgroundColor={colors.headerBackgroundColor || 'transparent'}
-      headerIcon={newsletter.show_header_icon ? icon : undefined}
-      headerImage={newsletter.header_image}
-      headerSubtitle={headerSubtitle}
-      headerTitle={headerTitle}
-      imageCorners={newsletter.image_corners || 'square'}
-      linkStyle={newsletter.link_style || 'underline'}
-      senderEmail={renderSenderEmail(newsletter, config, defaultEmailAddress)}
-      senderName={newsletter.sender_name || title}
-      senderReplyTo={renderReplyToEmail(
-        newsletter,
-        config,
-        supportEmailAddress,
-        defaultEmailAddress,
-      )}
-      showBadge={newsletter.show_badge}
-      showByline={titleMeta.showByline}
-      showCommentCta={showCommentCta}
-      showExcerpt={newsletter.show_excerpt}
-      showFeatureImage={newsletter.show_feature_image}
-      showFeedback={showFeedback}
-      showLatestPosts={newsletter.show_latest_posts}
-      showPostTitleSection={newsletter.show_post_title_section}
-      showShareButton={showShareButton}
-      showSubscriptionDetails={newsletter.show_subscription_details}
-      showViewInBrowser={titleMeta.showViewInBrowser}
-      siteTitle={title}
-      spacing={spacing}
-      titleAlignment={newsletter.title_alignment}
-      titleFontCategory={newsletter.title_font_category}
-      titleFontWeight={newsletter.title_font_weight || 'bold'}
-      {...colors}
+      dividerStyle={design.dividerStyle}
+      showByline={design.showByline}
+      showViewInBrowser={design.showViewInBrowser}
+      spacing={{ contentWidth: design.contentWidth, lineSpacing: design.lineSpacing }}
     />
   );
 };

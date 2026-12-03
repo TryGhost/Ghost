@@ -13,7 +13,7 @@ import {
   type PreviewDevice,
   resolveNewsletterSpacing,
 } from './newsletter-spacing';
-import { CARD_PAGE_BAND_PX, CARD_RADIUS_PX, type ContentCorners } from './newsletter-card';
+import { CARD_PAGE_BAND_PX, CARD_RADIUS_PX, type CardCorners } from './newsletter-card';
 import { DEFAULT_DIVIDER_STYLE, type DividerStyle } from './newsletter-divider';
 import { DividerLine } from './newsletter-divider-line';
 import {
@@ -65,7 +65,7 @@ const NewsletterPreviewContent: React.FC<{
   backgroundColor?: string;
   /** Prototype: the card's colour when the card look is on; undefined keeps today's flat look. */
   cardBackgroundColor?: string;
-  cardCorners?: ContentCorners;
+  cardCorners?: CardCorners;
   /** Prototype: show the byline row ("By [author] • date"). */
   showByline?: boolean;
   /** Prototype: show the "View in browser" link. */

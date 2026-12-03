@@ -127,6 +127,92 @@ describe('Newsletter settings', () => {
     });
   });
 
+  describe('design options', () => {
+    const DESIGN_OPTIONS_ON = { labs: { newsletterDesignOptions: true } };
+    // Core 6.81+ returns these; the newsletter() builder leaves them out, like older servers.
+    const designNewsletter = {
+      ...activeNewsletter,
+      layout: 'flat',
+      card_color: null,
+      card_corners: 'rounded',
+      content_width: 'wide',
+      line_spacing: 'default',
+      divider_style: 'thin',
+      show_byline: true,
+      show_view_in_browser: true,
+    };
+
+    async function expectNoDesignOptions(modal: ReturnType<typeof settingsScreen.newsletterModal>) {
+      await modal.getByRole('tab', { name: 'Content' }).click();
+      await expect.element(modal.getByLabelText('Post title')).toBeVisible();
+      await expect(modal.getByLabelText('Show byline')).toHaveCount(0);
+      await expect(modal.getByLabelText('Show View in browser')).toHaveCount(0);
+
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect.element(modal.getByLabelText('Divider color', { exact: false })).toBeVisible();
+      await expect(modal.getByText('Layout', { exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('combobox', { name: 'Content width' })).toHaveCount(0);
+      await expect(modal.getByText('Line spacing', { exact: true })).toHaveCount(0);
+      await expect(modal.getByText('Divider style', { exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('radio', { name: 'Mobile' })).toHaveCount(0);
+    }
+
+    it('saves the design options with the newsletter', async () => {
+      const updated = {
+        ...designNewsletter,
+        layout: 'card',
+        content_width: 'narrow',
+        show_byline: false,
+        body_font_category: 'mono' as const,
+      };
+      fakeNewsletterWorld([designNewsletter, archivedNewsletter]);
+      const editApi = fakeNewsletterEdit(updated);
+      await renderAdminApp('/settings/newsletters', DESIGN_OPTIONS_ON);
+
+      const modal = await openNewsletter(activeNewsletter.name);
+      await modal.getByRole('tab', { name: 'Content' }).click();
+      await modal.getByRole('button', { name: 'Title section' }).click();
+      await modal.getByLabelText('Show byline').click();
+
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect(modal.getByText('Card corners', { exact: true })).toHaveCount(0);
+      await modal.getByRole('radio', { name: 'Card' }).click();
+      await expect.element(modal.getByText('Card corners', { exact: true })).toBeVisible();
+      await modal.getByRole('combobox', { name: 'Content width' }).click();
+      await settingsScreen.selectOption('Narrow').click();
+      await modal.getByTestId('body-font-select').click();
+      await settingsScreen.selectOption('System mono').click();
+      await modal.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect.element(modal.getByRole('button', { name: 'Saved' })).toBeVisible();
+      expect(editApi.lastRequest?.body).toMatchObject({
+        newsletters: [
+          {
+            id: activeNewsletter.id,
+            layout: 'card',
+            content_width: 'narrow',
+            show_byline: false,
+            body_font_category: 'mono',
+          },
+        ],
+      });
+    });
+
+    it("shows today's controls when the flag is off", async () => {
+      fakeNewsletterWorld([designNewsletter, archivedNewsletter]);
+      await renderAdminApp('/settings/newsletters');
+
+      await expectNoDesignOptions(await openNewsletter(activeNewsletter.name));
+    });
+
+    it("shows today's controls when the server doesn't return the design options", async () => {
+      fakeNewsletterWorld();
+      await renderAdminApp('/settings/newsletters', DESIGN_OPTIONS_ON);
+
+      await expectNoDesignOptions(await openNewsletter(activeNewsletter.name));
+    });
+  });
+
   describe('email addresses', () => {
     it('validates and requests verification for a self-hosted sender address', async () => {
       const updated = { ...activeNewsletter, sender_email: 'test@test.com' };
