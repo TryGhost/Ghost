@@ -2,11 +2,14 @@ const ghostBookshelf = require('./base');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
-const { rejectStatements } = require('@tryghost/mongo-utils');
-const { callerTransform } = require('../lib/filters');
+const { alias, never } = require('../lib/filters');
 
-const rejectParentId = (filter, options) =>
-  options.parentId === undefined ? filter : rejectStatements(filter, (key) => key === 'parent_id');
+const reportCountAlias = alias({ 'count.reports': 'report_count' });
+const reportCountHidden = never(['report_count']);
+const reportCount = (filter, options) => {
+  const aliased = reportCountAlias(filter, options);
+  return options.browseAll ? aliased : reportCountHidden(aliased, options);
+};
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -80,6 +83,17 @@ const Comment = ghostBookshelf.Model.extend(
       };
     },
 
+    filterRelations() {
+      return {
+        report_count: {
+          type: 'aggregate',
+          tableName: 'comment_reports',
+          joinFrom: 'comment_id',
+          aggregate: { fn: 'count', column: 'comment_reports.id' },
+        },
+      };
+    },
+
     post() {
       return this.belongsTo('Post', 'post_id');
     },
@@ -130,13 +144,6 @@ const Comment = ghostBookshelf.Model.extend(
 
         if (options.parentId !== undefined) {
           qb.where('comments.parent_id', options.parentId);
-        }
-
-        // Filter by report count (extracted from filter in controller)
-        if (options.reportCount !== undefined) {
-          const subquery =
-            '(SELECT COUNT(*) FROM comment_reports WHERE comment_reports.comment_id = comments.id)';
-          qb.whereRaw(`${subquery} ${options.reportCount.op} ?`, [options.reportCount.value]);
         }
 
         if (options.pinnedFirst) {
@@ -224,7 +231,7 @@ const Comment = ghostBookshelf.Model.extend(
       return softDelete();
     },
 
-    filterTransforms: [callerTransform, rejectParentId],
+    filterTransforms: reportCount,
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
       // we want to apply filters when fetching replies so we don't expose data that should be hidden
@@ -495,7 +502,6 @@ const Comment = ghostBookshelf.Model.extend(
       options.push('parentId');
       options.push('isAdmin');
       options.push('browseAll');
-      options.push('reportCount');
       options.push('pinnedFirst');
       if (methodName === 'findPage') {
         options.push('post_id');

@@ -1,7 +1,6 @@
 import errors from '@tryghost/errors';
 import type { Tracer } from '../../lib/tracing/tracer';
 import { SegmentError, SegmentNotFoundError } from './errors';
-import { FILTER_NAMES_SEGMENT, FILTER_UNPARSEABLE } from './models';
 
 // The span names and attribute names for segments, which dashboards query. The service reports
 // what happened, and this module decides how it is recorded.
@@ -9,18 +8,13 @@ import { FILTER_NAMES_SEGMENT, FILTER_UNPARSEABLE } from './models';
 export type SegmentRejection =
   | 'not_found'
   | 'name_taken'
-  | 'filter_unparseable'
   | 'slug_changed'
   | 'slug_taken'
   | 'slug_unusable'
   | 'no_free_slug'
-  | 'filter_names_segment'
   | 'order_out_of_date'
+  | 'in_use'
   | 'invalid';
-
-const RULE_REJECTIONS = new Map<string | null, SegmentRejection>(
-  [FILTER_UNPARSEABLE, FILTER_NAMES_SEGMENT].map(({ code, reason }) => [code, reason]),
-);
 
 /** What a command that changes a segment reports. */
 export interface SegmentChangeAttempt {
@@ -61,7 +55,7 @@ export function segmentsTracking({ tracer }: { tracer: Tracer }) {
           if (err instanceof SegmentError || err instanceof SegmentNotFoundError) {
             span.setAttribute('rejection', err.reason);
           } else if (err instanceof errors.ValidationError) {
-            span.setAttribute('rejection', RULE_REJECTIONS.get(err.code) ?? 'invalid');
+            span.setAttribute('rejection', 'invalid');
           }
           throw err;
         }

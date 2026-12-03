@@ -11,6 +11,7 @@ const {
   MEMBER_WELCOME_EMAIL_SLUGS,
 } = require('../../services/member-welcome-emails/constants');
 const { validateEmailSenderFields } = require('./utils/validate-email-sender-fields');
+const { builder: f } = require('../../lib/filters');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 
 const messages = {
@@ -40,9 +41,9 @@ const DEFAULT_DESCRIPTION_BY_SLUG = {
 const EMAIL_FIELDS = ['subject', 'lexical', 'email_design_setting_id'];
 const SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
 
-const MEMBER_WELCOME_EMAIL_FILTER = Object.values(MEMBER_WELCOME_EMAIL_SLUGS)
-  .map((slug) => `slug:${slug}`)
-  .join(',');
+const MEMBER_WELCOME_EMAIL_FILTER = f
+  .on('automations')
+  .in('slug', Object.values(MEMBER_WELCOME_EMAIL_SLUGS));
 
 function flattenAutomation(
   automation,

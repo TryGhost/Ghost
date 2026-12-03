@@ -1,39 +1,7 @@
-const { flowRight } = require('lodash');
-const { mapKeyValues, mapQuery } = require('@tryghost/mongo-utils');
 const DomainEvents = require('@tryghost/domain-events');
 const Offer = require('./domain/models/offer');
 const sentry = require('../../../shared/sentry');
 const logger = require('@tryghost/logging');
-
-const statusTransformer = mapKeyValues({
-  key: {
-    from: 'status',
-    to: 'active',
-  },
-  values: [
-    {
-      from: 'active',
-      to: true,
-    },
-    {
-      from: 'archived',
-      to: false,
-    },
-  ],
-});
-
-const rejectInvalidTransformer = (input) =>
-  mapQuery(input, function (value, key) {
-    if (key !== 'status' && key !== 'redemption_type') {
-      return;
-    }
-
-    return {
-      [key]: value,
-    };
-  });
-
-const mongoTransformer = flowRight(statusTransformer, rejectInvalidTransformer);
 
 /**
  * @typedef {object} BaseOptions
@@ -43,7 +11,7 @@ const mongoTransformer = flowRight(statusTransformer, rejectInvalidTransformer);
 /**
  * @typedef {object} ListOptions
  * @prop {import('knex').Knex.Transaction} transacting
- * @prop {string | import('../../lib/filters').Condition} filter
+ * @prop {import('../../lib/filters').Condition} filter
  */
 
 class OfferBookshelfRepository {
@@ -207,7 +175,6 @@ class OfferBookshelfRepository {
   async getAll(options, { withRedemptionStats = true } = {}) {
     const models = await this.OfferModel.findAll({
       ...options,
-      mongoTransformer,
       withRelated: ['product'],
     });
 

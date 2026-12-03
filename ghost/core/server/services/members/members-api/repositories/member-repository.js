@@ -935,6 +935,14 @@ module.exports = class MemberRepository {
           // CASE: We are changing products & there were no active stripe subscriptions - the member gets non-Stripe access
           memberStatusData.status = data.status || 'comped';
         }
+      } else if (
+        incomingProductIds.length === 0 &&
+        data.status === 'free' &&
+        initialMember.get('status') === 'gift'
+      ) {
+        // CASE: A gift is ending or being refunded, but its tier has already been removed, so there is no
+        // tier change to derive the status from. The gift was the member's only access - the member is "free"
+        memberStatusData.status = 'free';
       }
     }
 
@@ -1235,9 +1243,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
 
     const selected = await this._Member.resolveFilter(filterOptions);
@@ -1272,9 +1278,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
     const selected = await this._Member.resolveFilter(filterOptions);
     const memberRows = await selected.query().select('members.id').distinct();

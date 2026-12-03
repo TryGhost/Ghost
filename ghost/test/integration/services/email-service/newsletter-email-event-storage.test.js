@@ -5,6 +5,7 @@ const logging = require('@tryghost/logging');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
 const DomainEvents = require('@tryghost/domain-events');
 const emailAnalytics = require('../../../../core/server/services/email-analytics');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 async function resetFailures(models, emailId) {
   await models.EmailRecipientFailure.destroy({
@@ -324,7 +325,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored permanent failure
       const permanentFailures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(permanentFailures.length, 1);
 
@@ -434,7 +435,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored permanent failure
       const permanentFailures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(permanentFailures.length, 1);
 
@@ -543,7 +544,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored permanent failure
       const permanentFailures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(permanentFailures.length, 1);
 
@@ -646,7 +647,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored permanent failure
       const permanentFailures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(permanentFailures.length, 1);
 
@@ -781,7 +782,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored temporary failure
       const failures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(failures.length, 1);
 
@@ -891,7 +892,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored temporary failure
       const failures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(failures.length, 1);
 
@@ -998,7 +999,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored temporary failure
       const failures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(failures.length, 1);
 
@@ -1105,7 +1106,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Check we have a stored temporary failure
       const failures = await models.EmailRecipientFailure.findAll({
-        filter: `email_recipient_id:'${emailRecipient.id}'`,
+        filter: parseCondition(`email_recipient_id:'${emailRecipient.id}'`),
       });
       assert.equal(failures.length, 1);
 

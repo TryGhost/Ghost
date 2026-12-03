@@ -78,6 +78,21 @@ export function quoteSlugSegment(segment: string): string {
   return named ? slugSegment(named.key, named.slug) : segment;
 }
 
+const SAVED_SEGMENT_PREFIX = 'segment:';
+
+export function savedSegment(slug: string): string {
+  return `${SAVED_SEGMENT_PREFIX}${slug}`;
+}
+
+export function readSavedSegment(segment: string): string | null {
+  const trimmed = segment.trim();
+  if (!trimmed.startsWith(SAVED_SEGMENT_PREFIX)) {
+    return null;
+  }
+  const slug = trimmed.slice(SAVED_SEGMENT_PREFIX.length);
+  return BARE_VALUE.test(slug) && !NULL_WORDS.includes(slug) ? slug : null;
+}
+
 /**
  * Expands the API's legacy segment sentinels into the filters used by Admin,
  * rewrites bare tier ids to `tier_id:<id>`, which Core accepts, and quotes the

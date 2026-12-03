@@ -5,6 +5,7 @@ const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const contentImportService = require('../../services/content-import');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const allowedIncludes = [
   'tags',
   'authors',
@@ -23,6 +24,13 @@ const allowedIncludes = [
   'post_revisions.author',
 ];
 const unsafeAttrs = ['status', 'authors', 'visibility'];
+const postFilterTransforms = [
+  narrow(f.eq('type', 'post')),
+  defaultUnless(
+    (key) => key.endsWith('status'),
+    f.in('status', ['draft', 'published', 'scheduled', 'sent']),
+  ),
+];
 
 // Only the instances that edit need metrics, to record refused saves.
 const postsService = getPostServiceInstance({ metrics });
@@ -68,6 +76,7 @@ const controller = {
       'debug',
       'absolute_urls',
     ],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
@@ -151,6 +160,7 @@ const controller = {
       'transacting',
     ],
     data: ['id', 'slug', 'uuid'],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
@@ -217,6 +227,7 @@ const controller = {
       'forUpdate',
       'transacting',
     ],
+    filterTransforms: postFilterTransforms,
     validation: {
       options: {
         include: {
@@ -272,7 +283,10 @@ const controller = {
       method: 'edit',
     },
     async query(frame) {
-      return await postsService.bulkEdit(frame.data.bulk, frame.options);
+      return await postsService.bulkEdit(
+        frame.data.bulk,
+        restrictAdminApiQueryOptions(frame.options),
+      );
     },
   },
 
@@ -287,7 +301,7 @@ const controller = {
       finerScope: 'post:bulk_destroy',
     },
     async query(frame) {
-      const result = await postsService.bulkDestroy(frame.options);
+      const result = await postsService.bulkDestroy(restrictAdminApiQueryOptions(frame.options));
       if (result.allDraft) {
         frame.setHeader('X-Cache-Invalidate', '');
       }

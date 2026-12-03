@@ -444,7 +444,11 @@ describe('createEditorSession', () => {
     });
     expect(state.updates).toHaveLength(0);
 
-    expect(session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }))).toBe(true);
+    expect(
+      session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+        discardUnsaved: true,
+      }),
+    ).toBe(true);
     session.patchLexical(body('Written on top of theirs'));
     await session.dispatchExplicit();
 
@@ -491,7 +495,7 @@ describe('createEditorSession', () => {
     session.setBaseline(record().lexical);
     session.patchLexical(body('Unsaved edit'));
     await session.dispatchExplicit();
-    expect(session.recordReloaded(reloaded)).toBe(true);
+    expect(session.recordReloaded(reloaded, { discardUnsaved: true })).toBe(true);
     session.setBaseline(reloaded.lexical);
 
     const snapshot = session.getSaveSnapshot();
@@ -513,6 +517,7 @@ describe('createEditorSession', () => {
     expect(
       session.recordReloaded(
         record({ title: 'Server title', updated_at: '2026-01-02T00:00:00.000Z' }),
+        { discardUnsaved: true },
       ),
     ).toBe(true);
     expect(session.getView()).toMatchObject({
@@ -551,7 +556,7 @@ describe('createEditorSession', () => {
       session.patchTitle('Edited after recovery');
     });
 
-    expect(session.recordReloaded(reloaded)).toBe(true);
+    expect(session.recordReloaded(reloaded, { discardUnsaved: true })).toBe(true);
     expect(recovered).toBe(true);
     expect(session.getFields().title).toBe('Edited after recovery');
     expect(session.getView().pendingSave).toMatchObject({ blockedBy: null });
@@ -566,7 +571,11 @@ describe('createEditorSession', () => {
     const seen: boolean[] = [];
     session.subscribe(() => seen.push(session.isDirty()));
 
-    expect(session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }))).toBe(true);
+    expect(
+      session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+        discardUnsaved: true,
+      }),
+    ).toBe(true);
 
     expect(session.isDirty()).toBe(false);
     expect(seen.at(-1)).toBe(false);
@@ -581,7 +590,11 @@ describe('createEditorSession', () => {
 
     session.patchLexical(body('Mine'));
     await session.dispatchExplicit();
-    expect(session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }))).toBe(true);
+    expect(
+      session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+        discardUnsaved: true,
+      }),
+    ).toBe(true);
     session.patchLexical(body('Written on top of theirs'));
     await session.dispatchExplicit();
 
@@ -595,10 +608,52 @@ describe('createEditorSession', () => {
     await session.dispatchExplicit();
     expect(session.getState().kind).toBe('conflict');
 
-    const accepted = session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }));
+    const accepted = session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+      discardUnsaved: true,
+    });
 
     expect(accepted).toBe(true);
     expect(session.getState().kind).toBe('idle');
+  });
+
+  describe('refuses a copy read before the writer’s latest edit', () => {
+    const theirs = () => record({ title: 'Their title', updated_at: THEIR_SAVE_AT });
+
+    it('when the edit has met a collision since the read began', async () => {
+      const { session } = sessionHarness(
+        { record: record(), baseline: record().lexical },
+        { failUpdateWith: updateCollision() },
+      );
+      const readAtVersion = session.getSaveSnapshot().version;
+      session.patchLexical(body('Typed after the tab opened'));
+      await session.dispatchExplicit();
+      expect(session.getState().kind).toBe('conflict');
+
+      expect(session.recordReloaded(theirs(), { readAtVersion })).toBe(false);
+
+      expect(session.getLiveLexical()).toBe(JSON.stringify(body('Typed after the tab opened')));
+      expect(session.getSaveSnapshot()).toMatchObject({ updatedAt: LOADED_AT, isDirty: true });
+      expect(session.getState().kind).toBe('conflict');
+    });
+
+    it('when the writer confirmed a discard of what came before it', () => {
+      const { session } = sessionHarness({ record: record(), baseline: record().lexical });
+      session.patchLexical(body('Confirmed away'));
+      const readAtVersion = session.getSaveSnapshot().version;
+      session.patchLexical(body('Typed while the read was out'));
+
+      expect(session.recordReloaded(theirs(), { discardUnsaved: true, readAtVersion })).toBe(false);
+      expect(session.getLiveLexical()).toBe(JSON.stringify(body('Typed while the read was out')));
+    });
+
+    it('but replaces what the writer confirmed when nothing came after', () => {
+      const { session } = sessionHarness({ record: record(), baseline: record().lexical });
+      session.patchLexical(body('Confirmed away'));
+      const readAtVersion = session.getSaveSnapshot().version;
+
+      expect(session.recordReloaded(theirs(), { discardUnsaved: true, readAtVersion })).toBe(true);
+      expect(session.getView()).toMatchObject({ title: 'Their title', isDirty: false });
+    });
   });
 
   it('keeps the conflict while the reload brings back the token the server rejected', async () => {
@@ -613,6 +668,7 @@ describe('createEditorSession', () => {
         lexical: buildLexicalParagraph('Their words'),
         updated_at: LOADED_AT,
       }),
+      { discardUnsaved: true },
     );
 
     expect(accepted).toBe(false);
@@ -634,7 +690,7 @@ describe('createEditorSession', () => {
     expect(session.recordRefetched(newer)).toBe(false);
     expect(session.getState().kind).toBe('conflict');
 
-    expect(session.recordReloaded(newer)).toBe(true);
+    expect(session.recordReloaded(newer, { discardUnsaved: true })).toBe(true);
     expect(session.getState().kind).toBe('idle');
     expect(session.getSaveSnapshot().title).toBe('Their title');
     expect(session.getLiveLexical()).toBe(newer.lexical);
@@ -655,6 +711,7 @@ describe('createEditorSession', () => {
         lexical: buildLexicalParagraph('Their words'),
         updated_at: updatedAt,
       }),
+      { discardUnsaved: true },
     );
 
     expect(accepted).toBe(false);
@@ -677,6 +734,7 @@ describe('createEditorSession', () => {
           slug: 'their-slug',
           updated_at: '2026-01-02T00:00:00.000Z',
         }),
+        { discardUnsaved: true },
       ),
     ).toBe(true);
     session.patchLexical(body('Written on top of theirs'));
@@ -693,7 +751,11 @@ describe('createEditorSession', () => {
     await session.dispatchExplicit();
     const before = session.getSaveSnapshot().version;
 
-    expect(session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }))).toBe(true);
+    expect(
+      session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+        discardUnsaved: true,
+      }),
+    ).toBe(true);
 
     expect(session.getSaveSnapshot().version).toBeGreaterThan(before);
   });
@@ -716,6 +778,7 @@ describe('createEditorSession', () => {
         title: 'Not this one',
         updated_at: '2026-01-02T00:00:00.000Z',
       }),
+      { discardUnsaved: true },
     );
 
     expect(accepted).toBe(false);

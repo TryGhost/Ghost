@@ -235,7 +235,6 @@ export const rolePermissions = {
   Contributor: {
     post: ['browse', 'read', 'edit', 'add', 'destroy'],
     setting: ['browse', 'read'],
-    segment: ['browse', 'read'],
     slug: 'all',
     stat: 'all',
     tag: ['browse', 'read'],

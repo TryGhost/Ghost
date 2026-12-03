@@ -74,6 +74,9 @@ class PublishFlow extends BasePage {
   readonly scheduleDateInput: Locator;
   readonly scheduleTimeInput: Locator;
   readonly emailRecipientsSetting: Locator;
+  readonly freeRecipientsCheckbox: Locator;
+  readonly specificRecipientsCheckbox: Locator;
+  readonly recipientSearch: Locator;
   readonly continueButton: Locator;
   readonly confirmButton: Locator;
 
@@ -90,6 +93,13 @@ class PublishFlow extends BasePage {
     this.scheduleDateInput = page.getByTestId(publishScheduleDate);
     this.scheduleTimeInput = page.getByTestId(publishScheduleTime);
     this.emailRecipientsSetting = page.getByTestId(publishSettingEmailRecipients);
+    this.freeRecipientsCheckbox = this.emailRecipientsSetting.getByRole('checkbox', {
+      name: /^Free/,
+    });
+    this.specificRecipientsCheckbox = this.emailRecipientsSetting.getByRole('checkbox', {
+      name: /^Specific people/,
+    });
+    this.recipientSearch = this.emailRecipientsSetting.getByRole('combobox');
     this.continueButton = page.getByTestId(publishContinue);
     this.confirmButton = page.getByTestId(publishConfirm);
   }
@@ -121,6 +131,28 @@ class PublishFlow extends BasePage {
       await this.scheduleTimeInput.fill(time);
       await this.scheduleTimeInput.blur();
     }
+  }
+
+  async openRecipients(): Promise<void> {
+    await this.emailRecipientsSetting.getByRole('button').first().click();
+  }
+
+  recipientOptions(group: string): Locator {
+    return this.page.getByRole('group', { name: group }).getByRole('option');
+  }
+
+  /** Sends to the named tiers, segments and labels, and to free members only when asked. */
+  async chooseSpecificRecipients(names: string[], { free = false } = {}): Promise<void> {
+    await this.openRecipients();
+    if ((await this.freeRecipientsCheckbox.isChecked()) !== free) {
+      await this.freeRecipientsCheckbox.click();
+    }
+    await this.specificRecipientsCheckbox.check();
+    for (const name of names) {
+      await this.recipientSearch.click();
+      await this.page.getByRole('option', { name, exact: true }).click();
+    }
+    await this.recipientSearch.press('Escape');
   }
 
   async confirm(): Promise<void> {

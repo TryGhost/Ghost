@@ -22,7 +22,9 @@ module.exports = function handlePageParam(req, res, next, page) {
 
   if (page === 1) {
     // CASE: page 1 is an alias for the collection index, do a permanent 301 redirect
-    return urlUtils.redirect301(res, req.originalUrl.replace(pageRegex, '/'));
+    const [path, ...query] = req.originalUrl.split('?');
+    const redirectUrl = [path.replace(pageRegex, '/'), ...query].join('?');
+    return urlUtils.redirect301(res, redirectUrl);
   } else if (page < 1 || isNaN(page)) {
     return next(
       new errors.NotFoundError({

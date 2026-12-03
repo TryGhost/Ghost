@@ -7,6 +7,8 @@ const lexicalLib = require('../../../../lib/lexical');
 const validator = require('@tryghost/validator');
 const postsMetaSchema = require('../../../schema').tables.posts_meta;
 const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id']));
+const segments = require('../../../../services/segments').default;
+const { segmentSlugsIn } = require('../../../../services/segments/expansion');
 
 class PostsImporter extends BaseImporter {
   constructor(allDataFromFile) {
@@ -131,7 +133,7 @@ class PostsImporter extends BaseImporter {
   /**
    * Replace all identifier references.
    */
-  replaceIdentifiers() {
+  async replaceIdentifiers(modelOptions) {
     const ownerUserId = _.find(this.requiredExistingData.users, (user) => {
       if (user.roles[0].name === 'Owner') {
         return true;
@@ -241,7 +243,32 @@ class PostsImporter extends BaseImporter {
       delete objectInFile.newsletter_id;
     });
 
+    await this.draftPostsToUnknownSegments(modelOptions);
+
     return super.replaceIdentifiers();
+  }
+
+  async draftPostsToUnknownSegments(modelOptions) {
+    const sends = this.dataToImport
+      .filter((post) => post.status === 'scheduled' && post.newsletter_id)
+      .map((post) => ({ post, slugs: segmentSlugsIn(post.email_recipient_filter ?? '') }))
+      .filter(({ slugs }) => slugs.length > 0);
+    if (sends.length === 0) {
+      return;
+    }
+    const stored = await segments.service.browse({}, modelOptions.transacting);
+    const known = new Set(stored.map((segment) => segment.slug));
+    for (const { post, slugs } of sends) {
+      const missing = slugs.filter((slug) => !known.has(slug));
+      if (missing.length > 0) {
+        post.status = 'draft';
+        this.problems.push({
+          message: `Post "${post.title}" was imported as a draft without its email recipients, because they name a segment this site does not have: ${missing.join(', ')}.`,
+          help: this.modelName,
+          context: JSON.stringify(post),
+        });
+      }
+    }
   }
 
   beforeImport() {

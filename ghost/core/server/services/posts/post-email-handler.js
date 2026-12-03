@@ -1,6 +1,7 @@
 const { BadRequestError } = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
+const { parseCondition } = require('../../lib/filters');
 const {
   RETRY_UNKNOWN_OUTCOME_CODE,
   RETRY_NOT_FAILED_CODE,
@@ -30,6 +31,10 @@ class PostEmailHandler {
    * @returns {Promise<import('../email-service/email-service').EmailPreflight|null>}
    */
   async validateBeforeSave(frame) {
+    if (frame.options.email_segment) {
+      this.models.Post.rejectSegmentRecipients(frame.options.email_segment);
+    }
+
     const newStatus = frame.data.posts[0].status;
 
     if (!EMAIL_SENDING_STATUSES.includes(newStatus)) {
@@ -91,7 +96,7 @@ class PostEmailHandler {
     this.models.Post.rejectSegmentRecipients(emailRecipientFilter);
 
     try {
-      await this.models.Member.findPage({ filter: emailRecipientFilter, limit: 1 });
+      await this.models.Member.findPage({ filter: parseCondition(emailRecipientFilter), limit: 1 });
     } catch (err) {
       throw new BadRequestError({
         message: tpl(messages.invalidEmailSegment),

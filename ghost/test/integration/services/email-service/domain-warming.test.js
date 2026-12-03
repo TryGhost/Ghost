@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const db = require('../../../../core/server/data/db');
 const { mockSystemTime } = require('../../../utils/clock-utils');
 const { waitForEmailStatus, waitForNoActiveSends } = require('../../../utils/batch-email-utils');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 describe('Domain Warming Integration Tests', function () {
   let agent;
@@ -115,13 +116,15 @@ describe('Domain Warming Integration Tests', function () {
 
   // Helper: Count recipients by domain type
   async function countRecipientsByDomain(emailId) {
-    const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailId}'` });
+    const batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailId}'`),
+    });
     let customDomainCount = 0;
     let fallbackDomainCount = 0;
 
     for (const batch of batches.models) {
       const recipients = await models.EmailRecipient.findAll({
-        filter: `batch_id:'${batch.id}'`,
+        filter: parseCondition(`batch_id:'${batch.id}'`),
       });
 
       if (batch.get('fallback_sending_domain') === false) {
@@ -337,7 +340,9 @@ describe('Domain Warming Integration Tests', function () {
       assert.ok(totalCount > 0, 'Should have sent to some members');
       assert.ok(csdCount === null, `CSD count should be null`);
 
-      const batches = await models.EmailBatch.findAll({ filter: `email_id:'${email.id}'` });
+      const batches = await models.EmailBatch.findAll({
+        filter: parseCondition(`email_id:'${email.id}'`),
+      });
       const fallbackValues = batches.models.map((b) => b.get('fallback_sending_domain'));
       const uniqueValues = [...new Set(fallbackValues)];
 

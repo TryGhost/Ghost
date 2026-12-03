@@ -5,7 +5,7 @@ const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
 const { mapKeyValues } = require('@tryghost/mongo-utils');
-const { alias, aliasWith, callerTransform } = require('../lib/filters');
+const { alias, aliasWith, builder: f } = require('../lib/filters');
 const { memberAvatarImage } = require('../services/members/member-avatar');
 const { MemberCommentingCodec } = require('../services/members/commenting');
 const { LabelAddedToMembersEvent } = require('../../shared/events/label-added-to-members-event');
@@ -128,7 +128,10 @@ function applyDeferredJoinForDeepOffset(qb) {
     .innerJoin(idSubquery.as('deep_page'), 'members.id', 'deep_page.deep_page_id');
 }
 
-const FREE_SUBSCRIBER_FILTER = '(subscribed:true+email_disabled:0)+status:free';
+const FREE_SUBSCRIBER_FILTER = f.and(
+  f.and(f.eq('subscribed', true), f.eq('email_disabled', 0)),
+  f.eq('status', 'free'),
+).node;
 const FREE_SUBSCRIBER_SQL =
   'select * from `members` where ((`members`.`email_disabled` = ? and `members`.`id` in (' +
   'select `members_newsletters`.`member_id` from `members_newsletters` ' +
@@ -666,7 +669,6 @@ const Member = ghostBookshelf.Model.extend(
 
     filterTransforms: [
       segmentStep,
-      callerTransform,
       mapSubscribedToNewsletterStatus,
       createMetafieldsFilterTransformer(),
       openedEmailsPost,
@@ -694,7 +696,7 @@ const Member = ghostBookshelf.Model.extend(
 
     async canOptimizeFreeSubscriberFilter(options) {
       if (
-        options.filter !== FREE_SUBSCRIBER_FILTER ||
+        !_.isEqual(options.filter?.node, FREE_SUBSCRIBER_FILTER) ||
         options.search ||
         !['mysql', 'mysql2'].includes(ghostBookshelf.knex.client.config.client)
       ) {

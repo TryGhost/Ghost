@@ -159,7 +159,7 @@ class OffersAPI {
 
   /**
    * @param {object} options
-   * @param {string} options.filter
+   * @param {import('../../../lib/filters').Condition} [options.filter]
    * @returns {Promise<OfferDTO[]>}
    */
   async listOffers(options) {

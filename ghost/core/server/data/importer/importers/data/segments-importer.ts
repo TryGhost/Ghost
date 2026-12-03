@@ -3,12 +3,7 @@ import type { Knex } from 'knex';
 import { z } from 'zod';
 import segments from '../../../../services/segments';
 import { NameTakenError } from '../../../../services/segments/errors';
-import {
-  FILTER_NAMES_SEGMENT,
-  FILTER_UNPARSEABLE,
-  MAX_NAME_LENGTH,
-  type SegmentData,
-} from '../../../../services/segments/models';
+import { MAX_NAME_LENGTH, type SegmentData } from '../../../../services/segments/models';
 import {
   type ExportedSegment,
   SavedMemberView,
@@ -78,13 +73,7 @@ function rejection(err: unknown): string {
   if (!(err instanceof errors.ValidationError)) {
     throw err;
   }
-  if (err.code === FILTER_UNPARSEABLE.code) {
-    return 'Segment was not imported because its filter is not valid NQL.';
-  }
-  if (err.code === FILTER_NAMES_SEGMENT.code) {
-    return 'Segment was not imported because its filter names another segment.';
-  }
-  return 'Segment was not imported because its name or filter is invalid.';
+  return `Segment was not imported: ${err.message}`;
 }
 
 interface ImportProblem {

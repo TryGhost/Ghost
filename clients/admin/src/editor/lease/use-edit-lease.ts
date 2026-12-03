@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActivePresence } from '@/shared/presence/presence-api';
 import type { LeaseStatus } from '@/shared/presence/use-presence';
+import type { DocumentReloadOptions } from '@/editor/session/use-editor-session';
 
 /** Once the previous holder has gone, or has said it knows: time for its last save to land. */
 export const TAKEOVER_GRACE_MS = 3_000;
@@ -72,6 +73,7 @@ export const INITIAL_TRACK: LeaseTrack = {
 };
 
 const holds = (lease: LeaseStatus) => typeof lease === 'object' && lease !== null && lease.mine;
+const isOthers = (lease: LeaseStatus) => typeof lease === 'object' && lease !== null && !lease.mine;
 
 /** What a new answer about the lease means for a tab that has seen the earlier ones. */
 export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
@@ -165,7 +167,7 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: { discardUnsaved?: boolean }) => Promise<unknown>;
+  reload: (options?: DocumentReloadOptions) => Promise<unknown>;
   /** Whether the server holds a later version than this tab's document. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
@@ -238,6 +240,12 @@ export function useEditLease({
     }
   }, [track.lost]);
 
+  // The track as last rendered, for reads that land after it has moved on.
+  const latest = useRef(track);
+  useEffect(() => {
+    latest.current = track;
+  });
+
   const { beaten } = track;
   useEffect(() => {
     const began = dirtySince.current;
@@ -246,7 +254,11 @@ export function useEditLease({
     }
     ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
     if (!ports.current.revert()) {
-      void ports.current.reload({ discardUnsaved: true });
+      // Once the tab is unlocked, what it holds is the writer's again.
+      const stillLockedByRace = () =>
+        latest.current.beaten === beaten &&
+        (isOthers(latest.current.lease) || latest.current.lease === 'pending');
+      void ports.current.reload({ discardUnsaved: true, onlyIf: stillLockedByRace });
     }
     setTrack((current) => (current.beaten === beaten ? { ...current, raced: true } : current));
   }, [beaten]);
@@ -299,6 +311,9 @@ export function useEditLease({
       finished.current = sync;
       void (async () => {
         const port = ports.current;
+        // A read given up on is withdrawn: the tab has opened on its copy by then, and a document
+        // replaced under a writer is a document they may be about to type into.
+        let gaveUp = false;
         const reading = async () => {
           if (port.isDirty()) {
             return port.hasNewerVersion();
@@ -306,14 +321,17 @@ export function useEditLease({
           // A reload that lands late is refused once the writer has typed. After its own hold
           // lapsed the tab is often current, and a reload would cost the writer their place.
           if (!lapsed || (await port.hasNewerVersion())) {
-            await port.reload();
+            await port.reload({ onlyIf: () => !gaveUp });
           }
           return false;
         };
         const read = reading();
         let giveUp: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<false>((resolve) => {
-          giveUp = setTimeout(() => resolve(false), CATCH_UP_MS);
+          giveUp = setTimeout(() => {
+            gaveUp = true;
+            resolve(false);
+          }, CATCH_UP_MS);
         });
         const outdated = await Promise.race([read, slow]);
         clearTimeout(giveUp);
