@@ -253,19 +253,22 @@ describe('SessionBanners', () => {
     expect(screen.queryByTestId(editorConflictReloadConfirm)).not.toBeInTheDocument();
   });
 
-  it('says so when the newer version could not be read, and keeps offering it', async () => {
-    const error = vi.spyOn(toast, 'error').mockReturnValue('');
-    renderBanners(
-      { kind: 'idle' },
-      { newerVersionAvailable: true, onReload: () => Promise.resolve('failed') },
-    );
+  it.each<ReloadOutcome>(['failed', 'superseded'])(
+    'says so when the newer version was %s, and keeps offering it',
+    async (outcome) => {
+      const error = vi.spyOn(toast, 'error').mockReturnValue('');
+      renderBanners(
+        { kind: 'idle' },
+        { newerVersionAvailable: true, onReload: () => Promise.resolve(outcome) },
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
-    await waitFor(() => expect(error).toHaveBeenCalledWith('Couldn’t reload this post'));
-    expect(screen.getByTestId(editorNewerVersionNotice)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
-  });
+      await waitFor(() => expect(error).toHaveBeenCalledWith('Couldn’t reload this post'));
+      expect(screen.getByTestId(editorNewerVersionNotice)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled();
+    },
+  );
 
   it('gives way to a collision', () => {
     renderBanners(CONFLICT, { newerVersionAvailable: true });

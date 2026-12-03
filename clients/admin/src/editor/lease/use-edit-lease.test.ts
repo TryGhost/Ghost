@@ -216,18 +216,11 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: false });
   });
 
-  it('withdraws a catch-up read it stopped waiting for', async () => {
+  it('never discards with a catch-up read, so one that lands after the writer typed is refused', async () => {
     const { hook, ports } = setup(theirs);
-    ports.reload.mockReturnValue(new Promise(() => {}));
     hook.rerender({ lease: null, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
-    expect(onlyIf?.()).toBe(true);
-
-    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
-
-    expect(hook.result.current).toEqual({ locked: false });
-    expect(onlyIf?.()).toBe(false);
+    expect(ports.reload).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('opens with unsaved work when the question about a later version takes too long', async () => {
@@ -539,9 +532,10 @@ describe('useEditLease', () => {
 
     it('reads the server’s copy when the loaded one cannot be put back', async () => {
       const { ports } = await beatenAfter(200, false);
-      expect(ports.reload).toHaveBeenCalledTimes(1);
-      expect(ports.reload.mock.calls[0][0]).toMatchObject({ discardUnsaved: true });
-      expect(ports.reload.mock.calls[0][0]?.onlyIf).toBeTypeOf('function');
+      expect(ports.reload).toHaveBeenCalledExactlyOnceWith({
+        discardUnsaved: true,
+        onlyIf: expect.any(Function) as () => boolean,
+      });
     });
 
     it('withdraws that read once the race no longer locks the tab', async () => {

@@ -283,6 +283,15 @@ describe('createSaveEngine', () => {
       expect(adopt).toHaveBeenCalledTimes(1);
     });
 
+    it('replaces a post still clean when the copy lands, however its edit version moved', () => {
+      const h = setup({ isDirty: false });
+      const readAtVersion = h.snapshot.version;
+      // A change that leaves nothing unsaved, as a re-emitted body does.
+      h.patch({ version: readAtVersion + 1 });
+
+      expect(h.engine.contentReloaded(FUTURE, undefined, { readAtVersion })).toBe(true);
+    });
+
     it('replaces unsaved work without a collision only when the writer chose to discard it', () => {
       const h = setup({ isDirty: true });
       expect(h.engine.contentReloaded(FUTURE)).toBe(false);

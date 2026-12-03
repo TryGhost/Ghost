@@ -19,9 +19,9 @@ export type SaveIntent =
   | 'revert';
 
 export interface ReloadOptions {
-  /** The writer confirmed that the server's copy may replace their unsaved work. */
+  /** The server's copy may replace unsaved work: the writer confirmed it, or the lease lost a race for it. */
   discardUnsaved?: boolean;
-  /** The edit version the replacement was read at: any edit since refuses it, confirmed or not. */
+  /** The edit version the replacement was read at: unsaved work edited since is kept, confirmed or not. */
   readAtVersion?: number;
 }
 
@@ -1159,7 +1159,8 @@ export function createSaveEngine<
     adopt?: () => void,
     options: ReloadOptions = {},
   ): boolean {
-    const candidate = updatedAt ?? readSnapshot()?.updatedAt;
+    const snapshot = readSnapshot();
+    const candidate = updatedAt ?? snapshot?.updatedAt;
     if (
       adopting ||
       disposed ||
@@ -1169,8 +1170,9 @@ export function createSaveEngine<
       !isCollisionToken(candidate) ||
       candidate === conflict?.updatedAt ||
       // Unsaved work is replaced only when the writer chose that, and never work done after the read.
-      (!options.discardUnsaved && readSnapshot()?.isDirty !== false) ||
-      (options.readAtVersion !== undefined && readSnapshot()?.version !== options.readAtVersion)
+      (snapshot?.isDirty !== false &&
+        (!options.discardUnsaved ||
+          (options.readAtVersion !== undefined && snapshot?.version !== options.readAtVersion)))
     ) {
       return false;
     }

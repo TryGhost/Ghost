@@ -505,7 +505,7 @@ export function LeaseOutdatedNotice({
     setReloading(true);
     const outcome = await onReload({ discardUnsaved: true });
     setReloading(false);
-    if (outcome === 'gone' || outcome === 'failed' || outcome === 'superseded') {
+    if (outcome === 'gone' || outcome === 'failed') {
       toast.error(`Couldn’t reload this ${resourceType}`);
     }
   };

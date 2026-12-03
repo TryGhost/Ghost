@@ -299,17 +299,11 @@ export function useEditLease({
       finished.current = sync;
       void (async () => {
         const port = ports.current;
-        // A read given up on is withdrawn: the tab has opened on its copy by the time it lands.
-        let gaveUp = false;
-        const read = port.isDirty()
-          ? port.hasNewerVersion()
-          : port.reload({ onlyIf: () => !gaveUp }).then(() => false);
+        // A reload that lands late is refused once the writer has typed.
+        const read = port.isDirty() ? port.hasNewerVersion() : port.reload().then(() => false);
         let giveUp: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<false>((resolve) => {
-          giveUp = setTimeout(() => {
-            gaveUp = true;
-            resolve(false);
-          }, CATCH_UP_MS);
+          giveUp = setTimeout(() => resolve(false), CATCH_UP_MS);
         });
         const outdated = await Promise.race([read, slow]);
         clearTimeout(giveUp);

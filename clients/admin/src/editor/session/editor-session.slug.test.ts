@@ -289,6 +289,28 @@ describe('createEditorSession', () => {
       expect(outcome).toBe('unchanged');
     });
 
+    it('keeps a slug edit begun after a confirmed reload’s read, while its slug is still generating', () => {
+      const { session } = sessionHarness(
+        { record: record(), baseline: record().lexical },
+        { generateSlug: () => new Promise<string>(() => {}) },
+      );
+      const readAtVersion = session.getSaveSnapshot().version;
+
+      void session.editSlug('A New Slug');
+
+      expect(
+        session.recordReloaded(
+          record({
+            title: 'Their title',
+            slug: 'their-slug',
+            updated_at: '2026-01-02T00:00:00.000Z',
+          }),
+          { discardUnsaved: true, readAtVersion },
+        ),
+      ).toBe(false);
+      expect(session.isDirty()).toBe(true);
+    });
+
     it('can save the reloaded document before an obsolete slug request answers', async () => {
       const generated = deferred<string>();
       const hooks: HarnessHooks = {

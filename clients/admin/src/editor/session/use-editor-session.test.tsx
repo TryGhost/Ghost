@@ -423,6 +423,29 @@ describe('useEditorSession reload', () => {
     expect(result.current.state.kind).toBe('conflict');
   });
 
+  it('keeps an edit made after a confirmed discard began reading', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const read = deferred<{ posts: EditorRecord[] }>();
+    stable.fetchApi.mockReturnValueOnce(read.promise);
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Confirmed away'));
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload({ discardUnsaved: true });
+    });
+    act(() => result.current.bind.onTitleChange('Typed after confirming'));
+
+    let outcome = '';
+    await act(async () => {
+      read.resolve({ posts: [newer] });
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('superseded');
+    expect(result.current.bind.title).toBe('Typed after confirming');
+  });
+
   it('replaces nothing once the caller no longer wants the copy', async () => {
     const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
     const read = deferred<{ posts: EditorRecord[] }>();

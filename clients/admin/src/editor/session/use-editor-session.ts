@@ -71,7 +71,10 @@ export type ReloadOutcome =
   | 'withdrawn';
 
 export interface DocumentReloadOptions {
-  /** The writer confirmed that the server's copy may replace what was unsaved when the reload began. */
+  /**
+   * The server's copy may replace what was unsaved when the reload began: the writer confirmed it,
+   * or (the race fallback) the lease decided it. Edits made after the reload began are kept.
+   */
   discardUnsaved?: boolean;
   /** Asked as the read lands, before anything is replaced: false withdraws a reload whose reason has passed. */
   onlyIf?: () => boolean;
