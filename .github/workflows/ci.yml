@@ -1745,11 +1745,8 @@ jobs:
 
   job_docker:
     name: Build Docker Images
-    # Builds admin itself (Dockerfile admin-build stage), so it doesn't wait for
-    # job_build_admin. Not gated on job_build_e2e_public_apps: that artifact is
-    # only needed for the E2E image, and on tag runs a failure there must not
-    # block the release, so the job waits for it (via wait-for-artifact) just
-    # before the E2E image.
+    # Builds admin and the public apps itself (Dockerfile admin-build and
+    # public-apps-build stages), so it waits for no other build job.
     needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
     if: needs.job_setup.outputs.run_e2e == 'true'
@@ -1961,16 +1958,17 @@ jobs:
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta-full.outputs.tags }}" | head -n1)
           echo "Saving image: $IMAGE_TAG"
-          docker save "$IMAGE_TAG" | gzip > docker-image-production.tar.gz
-          echo "Image saved as docker-image-production.tar.gz"
-          ls -lh docker-image-production.tar.gz
+          # Outside the repo root: the e2e build below uses `.` as its context, and
+          # a stray tarball there would bust the shared COPY layer.
+          docker save "$IMAGE_TAG" | gzip > "${RUNNER_TEMP}/docker-image-production.tar.gz"
+          ls -lh "${RUNNER_TEMP}/docker-image-production.tar.gz"
 
       - name: Upload image artifact
         if: steps.strategy.outputs.use-artifact == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-image-production
-          path: docker-image-production.tar.gz
+          path: ${{ runner.temp }}/docker-image-production.tar.gz
           retention-days: 1
 
       - name: Inspect image size and layers
@@ -2022,11 +2020,10 @@ jobs:
 
           } >> $GITHUB_STEP_SUMMARY
 
-      # ---- Build the ghost-e2e image here, while the production "full" image is
-      # still warm in this job's BuildKit cache. The e2e image is FROM the full
-      # image + a COPY of the public-app UMD bundles + 6 ENV vars. Building it in
-      # this same job (same buildx builder) means the base resolves from the local
-      # BuildKit cache instead of a 54s re-pull on a separate fresh runner.
+      # ---- Build the ghost-e2e image here: the e2e target is the full image + the
+      # public-app UMD bundles + 6 ENV vars. Every stage under it but
+      # public-apps-build is warm in this builder's cache from the full build
+      # above, workspace install included, so only the cached nx build runs.
       # ghost-e2e stays a SEPARATE tag, so the deployed production image stays clean.
       #
       # On tag runs every e2e step below is continue-on-error: this job gates the
@@ -2035,57 +2032,6 @@ jobs:
       # release.js --skip-checks can bypass a red e2e lane pre-tag but has no
       # override inside this run. The e2e tests on the tag run still fail visibly
       # if the image is missing or broken.
-      - name: Resolve full image tag for E2E base
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        env:
-          FULL_IMAGE_TAGS: ${{ steps.meta-full.outputs.tags }}
-        run: |
-          # Use the first full-image tag as the FROM base for the e2e build.
-          GHOST_IMAGE_TAG="${FULL_IMAGE_TAGS%%$'\n'*}"
-          echo "GHOST_IMAGE_TAG=${GHOST_IMAGE_TAG}" >> "$GITHUB_ENV"
-
-      - name: Wait for public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: ./.github/actions/wait-for-artifact
-        with:
-          artifact-name: e2e-public-apps
-          job-name: Build E2E Public App Assets
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Extract into a clean staging dir and build from there: the tarball holds
-      # exactly the clients/*/umd paths the Dockerfile COPYs, while the workspace at
-      # this point is dirty (node_modules, dist/ outputs from the earlier builds)
-      # and the root-anchored .dockerignore patterns don't cover the nested
-      # copies — using `.` as context would ship hundreds of MB into the builder
-      # and let stray build output under clients/*/umd leak into the image.
-      - name: Download public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: e2e-public-apps
-          path: ${{ runner.temp }}/e2e-context
-
-      - name: Extract public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        run: |
-          tar -xzf "${RUNNER_TEMP}/e2e-context/e2e-public-apps.tar.gz" -C "${RUNNER_TEMP}/e2e-context"
-          rm "${RUNNER_TEMP}/e2e-context/e2e-public-apps.tar.gz"
-
-      # On the artifact (fork/cross-repo) path the full image is only loaded into
-      # the local docker daemon (never pushed), so the default docker-container
-      # buildx driver — which resolves FROM via a registry — cannot see it. Spin up
-      # a second buildx builder on the host `docker` driver, which shares the
-      # daemon's image store, and use it only for the e2e build on this path. The
-      # production builds keep using the default builder so their registry cache
-      # import/export keeps working.
-      - name: Set up Docker Buildx (e2e host driver)
-        if: steps.strategy.outputs.use-artifact == 'true'
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        id: buildx-e2e-host
-        with:
-          driver: docker
-
       - name: Docker meta (e2e)
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
         id: meta-e2e
@@ -2110,26 +2056,19 @@ jobs:
         env:
           BUILDKIT_PROGRESS: plain
         with:
-          # Artifact path: use the host `docker`-driver builder so FROM resolves the
-          # locally loaded full image. Registry path: empty → default (docker-container)
-          # builder, where the just-built full image's layers are warm in BuildKit cache.
-          builder: ${{ steps.strategy.outputs.use-artifact == 'true' && steps.buildx-e2e-host.outputs.name || '' }}
-          context: ${{ runner.temp }}/e2e-context
-          file: e2e/Dockerfile.e2e
-          # GHOST_IMAGE is the full image tag we just built. On the registry path
-          # it was pushed moments ago by the same buildx builder, so its layers are
-          # already in this builder's BuildKit cache — FROM resolves from cache, not
-          # a full re-download. On the artifact path the full image was load:true'd
-          # into the local daemon, so it resolves there.
+          # Same context and build args as the full image, so its stages cache-hit.
+          context: .
+          file: Dockerfile.production
+          target: e2e
           build-args: |
-            GHOST_IMAGE=${{ env.GHOST_IMAGE_TAG }}
+            NODE_VERSION=${{ env.NODE_VERSION }}
+            GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_BRANCH=${{ github.event.pull_request.number || github.ref_name }}
+            IS_SHIPPING=${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.use-artifact == 'true' }}
           tags: ${{ steps.meta-e2e.outputs.tags }}
           labels: ${{ steps.meta-e2e.outputs.labels }}
-          cache-from: ${{ steps.strategy.outputs.should-push == 'true' && format('type=registry,ref={0}:cache-main', steps.strategy.outputs.image-e2e-name) || '' }}
-          # See core image above: PRs skip cache-to; only main/tag publish cache-main.
-          cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=max', steps.strategy.outputs.image-e2e-name) || '' }}
 
       - name: Save E2E image as artifact
         if: steps.strategy.outputs.use-artifact == 'true'
@@ -2306,10 +2245,11 @@ jobs:
     name: Build E2E Public App Assets
     needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
-    # Doubles as public-app build verification and the gate for publish_continuous:
-    # the `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
+    # Public-app build verification and the gate for publish_continuous: the
+    # `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
     # `nx run-many --target=build --projects='tag:public-app'` build the publish flow
-    # requires, so there's no separate build_public_apps job. Intentionally has no
+    # requires. The E2E image builds its own copy (Dockerfile public-apps-build), so
+    # nothing waits on this job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
     # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
     # publish-packages.yml) hold the privileged path.
@@ -2328,28 +2268,6 @@ jobs:
 
       - name: Build public apps for E2E
         run: pnpm --filter @tryghost/e2e build:apps
-
-      - name: Pack public app artifacts
-        run: |
-          apps=(
-            clients/portal/umd
-            clients/comments-ui/umd
-            clients/sodo-search/umd
-            clients/signup-form/umd
-            clients/announcement-bar/umd
-            clients/admin-toolbar/umd
-          )
-          # Nx cache restores keep the uploader's file modes; Ghost reads these as a non-root user
-          chmod -R u=rwX,go=rX "${apps[@]}"
-          tar -czf e2e-public-apps.tar.gz "${apps[@]}"
-          ls -lh e2e-public-apps.tar.gz
-
-      - name: Upload public app artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-public-apps
-          path: e2e-public-apps.tar.gz
-          retention-days: 1
 
   job_e2e_tests:
     name: E2E Tests (${{ matrix.projectName }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
