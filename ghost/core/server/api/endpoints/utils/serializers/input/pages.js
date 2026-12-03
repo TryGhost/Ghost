@@ -2,8 +2,6 @@ const _ = require('lodash');
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:pages');
 const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { getUsedKeys } = require('@tryghost/mongo-utils');
-const { builder: f, narrow, refine } = require('../../../../../lib/filters');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
 const { forceGatingHtmlColumn } = require('./utils/gating');
@@ -106,32 +104,9 @@ function handlePostsMeta(frame) {
   frame.data.pages[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - the content api endpoints for pages forces the model layer to return static pages only
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  frame.options.filter = refine(frame.options.filter, narrow(f.eq('type', 'page')));
-};
-
-const forceStatusFilter = (frame) => {
-  const statuses = f.in('status', ['draft', 'published', 'scheduled']);
-  if (!frame.options.filter) {
-    frame.options.filter = statuses;
-  } else if (!getUsedKeys(frame.options.filter.node).some((key) => key.endsWith('status'))) {
-    frame.options.filter = f.and(frame.options.filter, statuses);
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       // CASE: the content api endpoint for posts should not return mobiledoc or lexical
@@ -146,7 +121,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -154,8 +128,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       removeSourceFormats(frame);
@@ -166,7 +138,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -235,10 +206,7 @@ module.exports = {
 
   edit(apiConfig, frame) {
     debug('edit');
-    this.add(...arguments, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
+    this.add(apiConfig, frame, { add: false });
   },
 
   destroy(apiConfig, frame) {
@@ -251,14 +219,6 @@ module.exports = {
 
     defaultFormat(frame);
     defaultRelations(frame);
-  },
-
-  bulkEdit(apiConfig, frame) {
-    forcePageFilter(frame);
-  },
-
-  bulkDestroy(apiConfig, frame) {
-    forcePageFilter(frame);
   },
 
   copy(apiConfig, frame) {

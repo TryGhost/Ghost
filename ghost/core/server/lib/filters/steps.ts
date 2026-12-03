@@ -35,6 +35,12 @@ export function narrow(condition: Condition): Step {
     getUsedKeys(filter).length > 0 ? { $and: [filter, condition.node] } : condition.node;
 }
 
+export function defaultUnless(names: (key: string) => boolean, condition: Condition): Step {
+  const fallback = narrow(condition);
+  return (filter, context) =>
+    getUsedKeys(filter).some(names) ? filter : fallback(filter, context);
+}
+
 export function drop(rejects: (key: string) => boolean): Step {
   return (filter) => {
     const kept: unknown = rejectStatements(filter, rejects);

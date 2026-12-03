@@ -1,9 +1,4 @@
 const localUtils = require('../../index');
-const { builder: f, narrow, refine } = require('../../../../../lib/filters');
-
-const forceActiveFilter = (frame) => {
-  frame.options.filter = refine(frame.options.filter, narrow(f.eq('active', true)));
-};
 
 function convertTierInput(input) {
   const converted = Object.assign({}, input);
@@ -39,9 +34,6 @@ function convertTierInput(input) {
 module.exports = {
   all(_apiConfig, frame) {
     if (localUtils.isContentAPI(frame)) {
-      // CASE: content api can only have active tiers
-      forceActiveFilter(frame);
-
       // CASE: content api includes these by default
       const defaultRelations = ['monthly_price', 'yearly_price', 'benefits'];
       if (!frame.options.withRelated) {

@@ -6,12 +6,13 @@ const postsPublicService = require('../../services/posts-public').default;
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const postsService = getPostServiceInstance();
 const { withoutPostsContentApiRestrictedFields } = require('./utils/api-filter-utils');
-const { refine } = require('../../lib/filters');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
 const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers', 'sentiment'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
+const postsOnly = narrow(f.eq('type', 'post'));
 
 const messages = {
   postNotFound: 'Post not found.',
@@ -58,6 +59,7 @@ const controller = {
       'collection',
       'skipPagination',
     ],
+    filterTransforms: postsOnly,
     validation: {
       options: {
         include: {
@@ -98,6 +100,7 @@ const controller = {
     },
     options: ['include', 'fields', 'formats', 'debug', 'absolute_urls'],
     data: ALLOWED_READ_FIELDS,
+    filterTransforms: postsOnly,
     validation: {
       options: {
         include: {
