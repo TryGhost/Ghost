@@ -399,20 +399,33 @@ open. It sends lengths, counts and durations, never content.
 - A failed save carries the tags of the editor that made it, plus
   `lease_lost_before_save` with the flag on. The tags travel with the save,
   since a save can fail after the editor has closed, when the scope says nothing
-  or speaks for another editor. A conflict also carries `collision_gap`: how far
-  the server's copy had moved past the one the save was built on (`<15s` to
-  `>1h`).
+  or speaks for another editor. A conflict also carries `behind`: how far the
+  server's copy had moved past the one the save was built on, in the buckets of
+  Core's `behindS` on its collision log line (`under-15s`, `15-60s`, `1-10min`,
+  `10-60min`, `1-24h`, `over-24h`).
+- Only an editor open with the flag on sends lease messages, and none once the
+  editor has closed; a presence poll still out when it closes reports nothing.
+- `Editor opened` is sent for one open in a hundred, with the flag on or off,
+  and carries `sample_rate`. It is the denominator for every rate below, in
+  each arm.
 - Messages are grouped by their fixed text. They carry `counted: true`, so
   Sentry's `Dedupe` keeps a repeat (see the [Sentry README](../sentry/README.md)),
   and the scope's `lease_state` is still the state the tab was in when the
   thing happened:
 
-| Message                              | Level   | When                                                                               |
-| ------------------------------------ | ------- | ---------------------------------------------------------------------------------- |
-| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed, with `discard_size` (`<20` to `>200`)     |
-| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)      |
-| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it      |
-| `Editor lease failed open`           | warning | At most once per editor open, for one open in ten (`sample_rate`), with the reason |
+| Message                              | Level   | When                                                                                                                                                                                            |
+| ------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed (`lease_event: race_revert`), or the writer confirmed Reload on the outdated notice (`reload_discarded`), with `discard_size` (`<20` to `>200`)         |
+| `Editor lease outdated`              | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`) or catching up did (`catch_up`), with `dirty` and `discard_size`                                |
+| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)                                                                                                                   |
+| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                   |
+| `Editor lease failed open`           | warning | At most once per editor open, with the reason and `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off |
+| `Editor opened`                      | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                             |
+
+Core logs a save collision with fields of its own. They line up with these
+tags as follows: `leaseFlag` is `editor_lease`; `took-from-own-tab` and
+`took-from-other-user` are a `took` message with `own_tab` true or false; and
+`held-by-*` is `lease_state` `own_tab` or `other`.
 
 ## Editor font
 

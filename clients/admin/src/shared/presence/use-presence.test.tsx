@@ -557,6 +557,32 @@ describe('usePresence lease', () => {
       return { hook, observer };
     };
 
+    it.each([
+      ['answers', () => Promise.resolve(answer(mine))],
+      ['fails', () => Promise.reject(new APIError(new Response(null, { status: 503 })))],
+      [
+        'refuses the lease field',
+        () => Promise.reject(new APIError(new Response(null, { status: 422 }))),
+      ],
+    ])('tells nothing of a poll that %s after the editor closed', async (_, settle) => {
+      let finish!: () => void;
+      mocks.poll.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = () => void settle().then(resolve, reject);
+        }),
+      );
+      mocks.poll.mockResolvedValue(answer());
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.unmount();
+      await act(async () => {
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(observer.polled).not.toHaveBeenCalled();
+      expect(observer.failedOpen).not.toHaveBeenCalled();
+    });
+
     it('hears each poll’s status, with 0 when nothing answered', async () => {
       mocks.poll
         .mockResolvedValueOnce(answer(mine))

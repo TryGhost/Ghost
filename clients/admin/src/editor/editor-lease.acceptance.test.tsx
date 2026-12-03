@@ -1117,6 +1117,8 @@ describe('Post editor lease, as reported to Sentry', () => {
     // Locked behind Alex, not only waiting for the first answer, or the keys count as `pending`.
     await expect.element(avatar()).toBeVisible();
 
+    // Into the read-only title, not the body, where a locked editor takes no keys either.
+    (editorScreen.titleInput().element() as HTMLTextAreaElement).focus();
     await userEvent.keyboard('xy');
     state.other = null;
     pollNow();
@@ -1191,5 +1193,166 @@ describe('Post editor lease, as reported to Sentry', () => {
     expect(
       sentryEvents(ingest).some(({ message }) => /^Editor (lease|refused)/.test(message ?? '')),
     ).toBe(false);
+  });
+
+  const typedIn = (ingest: ReturnType<typeof fakeSentryIngest>, text: string) =>
+    ingest.requests.some(({ body }) => String(body).includes(text));
+
+  it('keeps answered presence polls out of the breadcrumbs, and the others in', async () => {
+    fakePublishedPost();
+    const ingest = fakeSentryIngest();
+    const { polls, state } = fakeLease();
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    for (let i = 0; i < 3; i += 1) {
+      const sent = polls.requests.length;
+      pollNow();
+      await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    }
+    state.missing = true;
+    const sent = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(sent);
+    await settleRequests();
+
+    Sentry.captureMessage('Acceptance probe');
+
+    await expect.poll(() => sentMessage(ingest, 'Acceptance probe')).toBeDefined();
+    const crumbs = (sentMessage(ingest, 'Acceptance probe')?.breadcrumbs ?? []) as Array<{
+      type?: string;
+      data?: { url?: string; status_code?: number };
+    }>;
+    const presence = crumbs.filter(
+      ({ type, data }) => type === 'http' && /\/presence\/$/.test(data?.url ?? ''),
+    );
+    expect(presence.map(({ data }) => data?.status_code)).toEqual([404]);
+    expect(crumbs.some(({ type, data }) => type === 'http' && data?.url?.includes('/posts/'))).toBe(
+      true,
+    );
+  });
+
+  it('reports taking over from the writer’s own other tab, with that tab’s word', async () => {
+    fakePublishedPost();
+    const ingest = fakeSentryIngest();
+    const { state, me } = fakeLease();
+    state.other = me;
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    const otherTab = new BroadcastChannel('ghost-editor-lease');
+    onTestFinished(() => otherTab.close());
+    otherTab.onmessage = ({ data }: MessageEvent<{ lease: string; from: string }>) => {
+      otherTab.postMessage({ type: 'heard', lease: data.lease, from: 'other-tab', to: data.from });
+    };
+
+    await avatar().click();
+    await card().getByRole('button', { name: 'Edit here' }).click();
+    await confirmTakeover('Edit here');
+
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease taken over')?.tags, { timeout: 7_000 })
+      .toEqual(
+        expect.objectContaining({
+          lease_event: 'took',
+          own_tab: true,
+          heard: true,
+          // The state the tab was in as it happened: the scope moves on after.
+          lease_state: 'taking',
+          counted: true,
+        }),
+      );
+  });
+
+  it('tags a save that failed after the lease was taken with the loss and how far behind it was', async () => {
+    fakeEditorChrome();
+    fakeAdminEndpoint('POST', '/presence/leave/', () => new Response(null, { status: 204 }));
+    alex();
+    const draft = post({ id: POST_ID, status: 'draft', published_at: null, updated_at: LOADED_AT });
+    fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/\\?`), () => ({
+      posts: [{ ...draft, title: 'Published example' }],
+    }));
+    const saves = fakeAdminEndpoint(
+      'PUT',
+      new RegExp(`^/posts/${POST_ID}/\\?`),
+      () =>
+        new Response(
+          JSON.stringify({
+            errors: [
+              {
+                type: 'UpdateCollisionError',
+                code: 'UPDATE_COLLISION',
+                message: 'Saving failed!',
+                context: 'Someone else is editing this post.',
+                details: {
+                  changedFields: ['title'],
+                  clientUpdatedAt: LOADED_AT,
+                  serverUpdatedAt: SAVED_LATER_AT,
+                },
+              },
+            ],
+          }),
+          { status: 409, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const ingest = fakeSentryIngest();
+    const { state } = fakeLease();
+    await open({ ...LEASE_ON, boot: sentryBoot(), autosaveDebounceMs: 60_000 });
+    await expect.poll(canvasLocked).toBe(false);
+    await editorScreen.titleInput().fill('Typed before Alex took it');
+    await expect.poll(() => state.mine).toBe(true);
+
+    state.mine = false;
+    state.other = OTHER_USER;
+    pollNow();
+
+    await expect.poll(() => saves.requests.length).toBeGreaterThan(0);
+    await expect
+      .poll(() => sentryEvents(ingest).find(({ exception }) => exception !== undefined)?.tags)
+      .toEqual(
+        expect.objectContaining({
+          lease_lost_before_save: true,
+          editor_lease: 'on',
+          lease_state: 'other',
+          behind: '1-10min',
+        }),
+      );
+    expect(sentMessage(ingest, 'Editor lease taken over')?.tags).toMatchObject({
+      lease_event: 'lost',
+      own_tab: false,
+      dirty: true,
+    });
+    expect(typedIn(ingest, 'Typed before Alex')).toBe(false);
+  });
+
+  it('reports an outdated lock and the reload that discarded the typing, by length only', async () => {
+    let current = { title: 'Published example', updated_at: LOADED_AT };
+    fakePublishedPost(() => current);
+    const ingest = fakeSentryIngest();
+    fakeLease();
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    await expect.poll(canvasLocked).toBe(false);
+    current = { title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    await editorScreen.titleInput().fill('Typed on the old copy');
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect.element(notice).toBeVisible();
+
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease outdated')?.tags)
+      .toEqual(
+        expect.objectContaining({
+          lease_event: 'claim_behind',
+          dirty: true,
+          discard_size: '<20',
+          counted: true,
+        }),
+      );
+
+    await notice.getByRole('button', { name: 'Reload' }).click();
+    await page
+      .getByTestId(editorLeaseReloadConfirm)
+      .getByRole('button', { name: 'Discard and reload' })
+      .click();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease discarded typing')?.tags)
+      .toEqual(expect.objectContaining({ lease_event: 'reload_discarded', discard_size: '<20' }));
+    expect(typedIn(ingest, 'Typed on the old')).toBe(false);
   });
 });

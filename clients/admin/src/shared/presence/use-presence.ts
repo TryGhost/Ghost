@@ -253,12 +253,15 @@ export function usePresence(
               leaseSupported = false;
               disarm();
               answerWith(null);
-              observerRef.current?.polled(422);
-              observerRef.current?.failedOpen('lease_field_422');
+              // A poll that outlived its editor reports nothing.
+              if (isCurrent()) {
+                observerRef.current?.polled(422);
+                observerRef.current?.failedOpen('lease_field_422');
+              }
               raw = await api.poll(window, current);
             }
             const response = parsePresenceResponse(raw);
-            if (mode && leaseSupported) {
+            if (mode && leaseSupported && isCurrent()) {
               observerRef.current?.polled(200);
             }
             if (isCurrent()) {
@@ -303,7 +306,7 @@ export function usePresence(
             }
             return true;
           } catch (error) {
-            if (mode && leaseSupported) {
+            if (mode && leaseSupported && isCurrent()) {
               observerRef.current?.polled(
                 error instanceof APIError ? (error.response?.status ?? 0) : 0,
               );

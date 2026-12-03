@@ -214,6 +214,16 @@ function EditorContent({
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
+  // A discard puts back the copy the document was loaded at.
+  const discardedLengths = () => ({
+    before: session.contentText().length,
+    after: session.loadedRecord
+      ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
+      : null,
+  });
+  useEffect(() => {
+    leaseTelemetry.measureWith(discardedLengths);
+  });
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
@@ -238,13 +248,7 @@ function EditorContent({
     revert: session.revert,
     createdHere: record === undefined,
     onDiscardingTyping: (event, dirtyMs) =>
-      leaseTelemetry.discardingTyping(event, dirtyMs, {
-        before: session.contentText().length,
-        // A lost race puts back the copy the document was loaded at.
-        after: session.loadedRecord
-          ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
-          : null,
-      }),
+      leaseTelemetry.discardingTyping(event, dirtyMs, discardedLengths()),
   });
   useLeaseTelemetrySnapshot(leaseTelemetry, {
     state: leaseState(leaseArm, presence.lease, editLease),
@@ -583,6 +587,7 @@ function EditorContent({
             contentText={session.contentText}
             lease={editLease}
             resourceType={postType}
+            onDiscard={() => leaseTelemetry.reloadDiscarded()}
             onReload={session.reload}
           />
         )}

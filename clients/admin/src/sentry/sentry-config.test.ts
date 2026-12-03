@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inboundFiltersIntegration, replayIntegration, type Event } from '@sentry/react';
+import {
+  getDefaultIntegrations,
+  inboundFiltersIntegration,
+  replayIntegration,
+  type Event,
+} from '@sentry/react';
 import {
   beforeBreadcrumb,
   beforeSend,
@@ -295,6 +300,31 @@ describe('countingDedupe', () => {
     expect(dedupe.processEvent?.(event, {}, client)).toBeNull();
     expect(processEvent).toHaveBeenCalledExactlyOnceWith(event, {}, client);
     expect(dedupe.name).toBe('Dedupe');
+  });
+
+  it('drops a repeated error but keeps every counted message, with the SDK’s own Dedupe', () => {
+    const config = getSentryConfig({ dsn: DSN, environment: 'production', version: '6.1' });
+    const integrations = (config.integrations as (defaults: Integration[]) => Integration[])(
+      getDefaultIntegrations({}),
+    );
+    const dedupe = integrations.find((integration) => integration.name === 'Dedupe');
+    const error = (): Event => ({
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value: 'Failed',
+            stacktrace: { frames: [{ filename: 'app.js', lineno: 1, function: 'save' }] },
+          },
+        ],
+      },
+    });
+    const counted = (): Event => ({ message: 'Editor lease taken over', tags: { counted: true } });
+
+    expect(dedupe?.processEvent?.(error(), {}, client)).not.toBeNull();
+    expect(dedupe?.processEvent?.(error(), {}, client)).toBeNull();
+    expect(dedupe?.processEvent?.(counted(), {}, client)).not.toBeNull();
+    expect(dedupe?.processEvent?.(counted(), {}, client)).not.toBeNull();
   });
 
   it('wraps the default Dedupe outside tests', () => {

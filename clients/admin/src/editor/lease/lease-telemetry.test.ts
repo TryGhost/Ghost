@@ -2,8 +2,9 @@ import { act, renderHook } from '@testing-library/react';
 import * as Sentry from '@sentry/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  FAIL_OPEN_SAMPLE_RATE,
   LeaseTelemetry,
+  OPENED_SAMPLE_RATE,
+  UNSUPPORTED_SAMPLE_RATE,
   type LeaseSnapshot,
   type LeaseState,
   leaseState,
@@ -32,8 +33,8 @@ const snapshot = (state: LeaseState, overrides: Partial<LeaseSnapshot> = {}): Le
   ...overrides,
 });
 
-/** A telemetry on a clock the test moves, sampled for fail-open unless told otherwise. */
-function telemetry({ enabled = true, random = 0 } = {}) {
+/** A telemetry on a clock the test moves: sampled for a missing endpoint, not for opens, unless told. */
+function telemetry({ enabled = true, random = 0.05 } = {}) {
   let time = 1_000;
   const subject = new LeaseTelemetry(enabled, { now: () => time, random: () => random });
   return {
@@ -323,13 +324,16 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('other'));
     subject.failedOpen('unsupported');
     subject.failedOpen('stale');
-    expect(onlyMessage('Editor lease failed open')).toMatchObject({
+    expect(onlyMessage('Editor lease failed open')).toEqual({
+      level: 'warning',
       tags: {
         lease_fail_open: 'unsupported',
         was_holding: false,
         was_locked: true,
-        sample_rate: FAIL_OPEN_SAMPLE_RATE,
+        sample_rate: UNSUPPORTED_SAMPLE_RATE,
+        counted: true,
       },
+      contexts: { lease: expect.objectContaining({ fail_opens: 1 }) as unknown },
     });
     expect(Sentry.setContext).toHaveBeenLastCalledWith(
       'lease',
@@ -346,15 +350,121 @@ describe('LeaseTelemetry', () => {
     });
   });
 
-  it('only counts failing open in an editor open outside the sample', () => {
-    const { subject } = telemetry({ random: FAIL_OPEN_SAMPLE_RATE });
+  it.each(['first_answer', 'stale', 'lease_field_422'] as const)(
+    'reports failing open for %s in every editor open',
+    (reason) => {
+      const { subject } = telemetry({ random: 0.99 });
+      subject.update(snapshot('mine'));
+      subject.failedOpen(reason);
+      expect(onlyMessage('Editor lease failed open')).toMatchObject({
+        tags: { lease_fail_open: reason, sample_rate: 1 },
+      });
+    },
+  );
+
+  it('only counts a missing endpoint in an editor open outside its sample', () => {
+    const { subject } = telemetry({ random: UNSUPPORTED_SAMPLE_RATE });
     subject.update(snapshot('mine'));
-    subject.failedOpen('first_answer');
+    subject.failedOpen('unsupported');
     expect(messages()).toEqual([]);
     expect(Sentry.setContext).toHaveBeenLastCalledWith(
       'lease',
       expect.objectContaining({ fail_opens: 1 }),
     );
+  });
+
+  it('sends nothing for polls, however many', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    for (const status of [200, 200, 503, 0, 200, 404]) {
+      subject.polled(status);
+    }
+    expect(messages()).toEqual([]);
+  });
+
+  it.each([true, false])('reports a sampled editor open with the lease %s', (enabled) => {
+    const { subject } = telemetry({ enabled, random: OPENED_SAMPLE_RATE / 2 });
+    subject.update(snapshot(enabled ? 'pending' : 'off'));
+    subject.update(snapshot(enabled ? 'free' : 'off', { others: 1 }));
+    expect(onlyMessage('Editor opened')).toEqual({
+      level: 'info',
+      tags: { sample_rate: OPENED_SAMPLE_RATE, counted: true },
+      contexts: {},
+    });
+  });
+
+  it('reports no open outside the sample', () => {
+    const { subject } = telemetry({ random: OPENED_SAMPLE_RATE });
+    subject.update(snapshot('pending'));
+    expect(messages()).toEqual([]);
+  });
+
+  it('sends no lease report with the lease off', () => {
+    const { subject } = telemetry({ enabled: false, random: 0.05 });
+    subject.update(snapshot('off'));
+    subject.failedOpen('stale');
+    subject.failedOpen('unsupported');
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.reloadDiscarded();
+    subject.update(snapshot('outdated', { lost: true, dirty: true }));
+    expect(messages()).toEqual([]);
+  });
+
+  it('sends and publishes nothing once disposed, until attached again', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.dispose();
+    vi.clearAllMocks();
+    subject.polled(200);
+    subject.failedOpen('stale');
+    subject.update(snapshot('other', { lost: true }));
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.reloadDiscarded();
+    expect(messages()).toEqual([]);
+    expect(Sentry.setContext).not.toHaveBeenCalled();
+    expect(Sentry.setTags).not.toHaveBeenCalled();
+
+    subject.attach();
+    subject.failedOpen('stale');
+    expect(messageNamed('Editor lease failed open')).toHaveLength(1);
+  });
+
+  it.each([
+    ['mine', 'claim_behind'],
+    ['pending', 'catch_up'],
+    ['taking', 'catch_up'],
+  ] as const)('reports an outdated lock reached from %s as %s, once', (from, event) => {
+    const { subject } = telemetry();
+    subject.measureWith(() => ({ before: 260, after: 30 }));
+    subject.update(snapshot(from));
+    subject.update(snapshot('outdated', { dirty: true }));
+    subject.update(snapshot('outdated', { dirty: true, others: 1 }));
+    expect(onlyMessage('Editor lease outdated')).toEqual({
+      level: 'warning',
+      tags: { lease_event: event, dirty: true, discard_size: '>200', counted: true },
+      contexts: { lease: expect.objectContaining({ outdated: 1 }) as unknown },
+    });
+  });
+
+  it('reports a new outdated lock once the last one ended', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('outdated', { dirty: true }));
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('outdated', { dirty: true }));
+    expect(messageNamed('Editor lease outdated')).toHaveLength(2);
+  });
+
+  it('reports unsaved work discarded by a reload over an outdated copy', () => {
+    const { subject } = telemetry();
+    subject.measureWith(() => ({ before: 50, after: 40 }));
+    subject.update(snapshot('outdated', { dirty: true }));
+    subject.reloadDiscarded();
+    expect(onlyMessage('Editor lease discarded typing')).toEqual({
+      level: 'warning',
+      tags: { lease_event: 'reload_discarded', discard_size: '<20', counted: true },
+      contexts: { lease: expect.any(Object) as unknown },
+    });
   });
 });
 

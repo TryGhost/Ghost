@@ -22,8 +22,10 @@ export type LeaseState =
   | 'taking'
   | 'outdated';
 
-/** Fail-open is reported for this share of editor opens. */
-export const FAIL_OPEN_SAMPLE_RATE = 0.1;
+/** A missing endpoint is mostly polling turned off on purpose, so its fail-open is sampled. */
+export const UNSUPPORTED_SAMPLE_RATE = 0.1;
+/** Editor opens reported, as the denominator for every rate, in both arms. */
+export const OPENED_SAMPLE_RATE = 0.01;
 
 const LOCKED: ReadonlySet<LeaseState> = new Set([
   'pending',
@@ -67,6 +69,11 @@ function sizeBucket(chars: number): string {
   return chars <= 200 ? '20-200' : '>200';
 }
 
+/** What a discard drops, as a tag; nothing when the copy it puts back is not known. */
+function discardSize({ before, after }: DiscardedLengths): { discard_size?: string } {
+  return after === null ? {} : { discard_size: sizeBucket(Math.abs(before - after)) };
+}
+
 function othersBucket(others: number): string {
   return others < 2 ? String(others) : '2+';
 }
@@ -103,7 +110,12 @@ export interface DiscardedLengths {
 export class LeaseTelemetry implements LeaseObserver {
   readonly enabled: boolean;
   private readonly now: () => number;
-  private readonly sampled: boolean;
+  /** One draw per editor open, so each sampled report is a fixed share of opens. */
+  private readonly draw: number;
+  private disposed = false;
+  private openedReported = false;
+  private outdatedReported = false;
+  private lengths: () => DiscardedLengths = () => ({ before: 0, after: null });
   private snapshot: LeaseSnapshot | null = null;
   private stateSince = 0;
   private lockSince = 0;
@@ -130,7 +142,12 @@ export class LeaseTelemetry implements LeaseObserver {
   ) {
     this.enabled = enabled;
     this.now = now;
-    this.sampled = random() < FAIL_OPEN_SAMPLE_RATE;
+    this.draw = random();
+  }
+
+  /** How long the document is now, and the copy a discard puts back, read when a report needs them. */
+  measureWith(lengths: () => DiscardedLengths): void {
+    this.lengths = lengths;
   }
 
   /**
@@ -157,6 +174,9 @@ export class LeaseTelemetry implements LeaseObserver {
 
   /** Each presence poll's HTTP status; 0 when nothing answered. */
   polled(status: number): void {
+    if (this.disposed) {
+      return;
+    }
     this.lastPollStatus = status;
     if (status >= 200 && status < 300) {
       this.lastAnswerAt = this.now();
@@ -168,9 +188,13 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   failedOpen(reason: FailOpenReason): void {
+    if (this.disposed) {
+      return;
+    }
     this.counts.fail_opens += 1;
     this.publishContext();
-    if (this.failedOpenReported || !this.sampled) {
+    const rate = reason === 'unsupported' ? UNSUPPORTED_SAMPLE_RATE : 1;
+    if (this.failedOpenReported || this.draw >= rate) {
       return;
     }
     this.failedOpenReported = true;
@@ -179,12 +203,24 @@ export class LeaseTelemetry implements LeaseObserver {
       lease_fail_open: reason,
       was_holding: state === 'mine',
       was_locked: state !== undefined && LOCKED.has(state),
-      sample_rate: FAIL_OPEN_SAMPLE_RATE,
+      sample_rate: rate,
+    });
+  }
+
+  /** The writer confirmed Reload on the outdated notice, discarding their unsaved work. */
+  reloadDiscarded(): void {
+    const lengths = this.lengths();
+    this.message('Editor lease discarded typing', 'warning', {
+      lease_event: 'reload_discarded',
+      ...discardSize(lengths),
     });
   }
 
   /** Called just before what the tab typed in the last `dirtyMs` is put back. */
   discardingTyping(event: 'race_revert', dirtyMs: number, lengths: DiscardedLengths): void {
+    if (this.disposed) {
+      return;
+    }
     this.counts.race_reverts += 1;
     this.message(
       'Editor lease discarded typing',
@@ -192,9 +228,7 @@ export class LeaseTelemetry implements LeaseObserver {
       {
         lease_event: event,
         dirty_age: ageBucket(dirtyMs),
-        ...(lengths.after === null
-          ? {}
-          : { discard_size: sizeBucket(Math.max(0, lengths.before - lengths.after)) }),
+        ...discardSize(lengths),
       },
       {
         lease_discard: {
@@ -207,6 +241,9 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   update(next: LeaseSnapshot): void {
+    if (this.disposed) {
+      return;
+    }
     const previous = this.snapshot;
     this.snapshot = next;
     const now = this.now();
@@ -215,6 +252,7 @@ export class LeaseTelemetry implements LeaseObserver {
       this.lockSince = now;
       this.publishTags();
       this.publishContext();
+      this.opened();
       return;
     }
     if (previous.state === next.state) {
@@ -250,8 +288,17 @@ export class LeaseTelemetry implements LeaseObserver {
         dirty: next.dirty,
       });
     }
-    if (next.state === 'outdated') {
+    if (next.state === 'outdated' && !this.outdatedReported) {
+      this.outdatedReported = true;
       this.counts.outdated += 1;
+      // From an open, editing tab its own claim found the copy behind; otherwise catching up did.
+      this.message('Editor lease outdated', 'warning', {
+        lease_event: previous.state === 'mine' ? 'claim_behind' : 'catch_up',
+        dirty: next.dirty,
+        ...discardSize(this.lengths()),
+      });
+    } else if (next.state !== 'outdated') {
+      this.outdatedReported = false;
     }
 
     const wasLocked = LOCKED.has(previous.state);
@@ -269,7 +316,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** A key the locked editor ignored; reported once per lock, when the lock ends. */
   refusedKey(): void {
     const state = this.snapshot?.state;
-    if (state === undefined || !LOCKED.has(state)) {
+    if (this.disposed || state === undefined || !LOCKED.has(state)) {
       return;
     }
     this.refusedKeys += 1;
@@ -282,7 +329,9 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   publishTags(): void {
-    Sentry.setTags(this.scopeTags());
+    if (!this.disposed) {
+      Sentry.setTags(this.scopeTags());
+    }
   }
 
   private scopeTags(): Record<string, string> {
@@ -300,6 +349,7 @@ export class LeaseTelemetry implements LeaseObserver {
 
   /** Puts this editor open back on the scope, as a remounted effect does. */
   attach(): void {
+    this.disposed = false;
     this.publishTags();
     this.publishContext();
   }
@@ -307,6 +357,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** Ends the editor open: reports a lock still refusing keys and clears what it put on the scope. */
   dispose(): void {
     this.endLock(this.now());
+    this.disposed = true;
     Sentry.setTags({
       editor_lease: undefined,
       presence_polling: undefined,
@@ -341,9 +392,18 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   private publishContext(): void {
-    if (this.enabled) {
+    if (this.enabled && !this.disposed) {
       Sentry.setContext('lease', this.context());
     }
+  }
+
+  /** In both arms, unlike every other report. */
+  private opened(): void {
+    if (this.openedReported || this.draw >= OPENED_SAMPLE_RATE) {
+      return;
+    }
+    this.openedReported = true;
+    this.send('Editor opened', 'info', { sample_rate: OPENED_SAMPLE_RATE }, {});
   }
 
   private message(
@@ -352,12 +412,19 @@ export class LeaseTelemetry implements LeaseObserver {
     tags: Record<string, string | number | boolean>,
     contexts: Record<string, Record<string, unknown>> = {},
   ): void {
+    if (this.enabled && !this.disposed) {
+      this.send(message, level, tags, { lease: this.context(), ...contexts });
+    }
+  }
+
+  private send(
+    message: string,
+    level: Sentry.SeverityLevel,
+    tags: Record<string, string | number | boolean>,
+    contexts: Record<string, Record<string, unknown>>,
+  ): void {
     // The scope still carries the state the tab was in when this happened: tags move on after.
-    Sentry.captureMessage(message, {
-      level,
-      tags: { ...tags, [COUNTED_TAG]: true },
-      contexts: { lease: this.context(), ...contexts },
-    });
+    Sentry.captureMessage(message, { level, tags: { ...tags, [COUNTED_TAG]: true }, contexts });
   }
 }
 
