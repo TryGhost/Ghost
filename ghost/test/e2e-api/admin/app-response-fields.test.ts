@@ -13,7 +13,10 @@ import {
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
-import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
+import {
+  authors,
+  tiers as contentTiers,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
@@ -155,6 +158,10 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         `${resource}/${id}/?formats=${contract.FORMATS}&include=${contract.INCLUDES}`,
       );
       const author = authors.record;
+      const tier = contentTiers.postTierRecord.omit({
+        monthly_price_id: true,
+        yearly_price_id: true,
+      });
 
       assert(body[resource][0].post_revisions.length > 0);
       resourceResponse(
@@ -162,6 +169,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         contract.recordFor(contract.INCLUDES).extend({
           authors: z.array(author),
           primary_author: author,
+          tiers: z.array(tier),
           post_revisions: z.array(
             posts.revisionRecord.extend({ author: author.omit({ url: true }) }),
           ),
