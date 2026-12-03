@@ -785,3 +785,188 @@ describe('createEditorSession', () => {
     expect(session.getSaveSnapshot().title).toBe('Hello');
   });
 });
+
+// The surface remounts a render after the document is replaced; what the outgoing one
+// reports would otherwise be saved under the new version token.
+describe('createEditorSession document epoch', () => {
+  const theirs = () =>
+    record({
+      title: 'Their title',
+      lexical: buildLexicalParagraph('Their body'),
+      custom_excerpt: 'Their excerpt',
+      updated_at: THEIR_SAVE_AT,
+    });
+
+  it('never sends a body the outgoing surface reports after a reload under the new version', async () => {
+    const { session, state } = sessionHarness({ record: record(), baseline: record().lexical });
+    const outgoing = session.documentEpoch();
+
+    expect(session.recordReloaded(theirs())).toBe(true);
+    expect(session.patchLexical(body('Hello, and a late keystroke'), outgoing)).toBe(false);
+    await session.dispatchExplicit();
+
+    expect(session.getLiveLexical()).toBe(theirs().lexical);
+    expect(session.getSaveSnapshot().isDirty).toBe(false);
+    expect(state.updates).toHaveLength(1);
+    expect(state.updates[0].payload.lexical).toBe(theirs().lexical);
+  });
+
+  it('drops the outgoing surface’s title, excerpt, title commit, feature image and baseline reports', () => {
+    const { session } = sessionHarness({ record: record(), baseline: record().lexical });
+    const outgoing = session.documentEpoch();
+    session.recordReloaded(theirs());
+
+    expect(session.patchTitle('Hello, and a late keystroke', outgoing)).toBe(false);
+    expect(session.patchFeatureImage({ feature_image_caption: 'An old caption' }, outgoing)).toBe(
+      false,
+    );
+    expect(session.patchExcerpt('An excerpt from the old copy', outgoing)).toBe(false);
+    expect(session.commitTitle('Hello, and a late keystroke', outgoing)).toBe(false);
+    expect(session.setBaseline(record().lexical, outgoing)).toBe(false);
+    expect(session.baselineFailed(outgoing)).toBe(false);
+
+    expect(session.getFields()).toMatchObject({
+      title: 'Their title',
+      custom_excerpt: 'Their excerpt',
+      feature_image_caption: null,
+    });
+    // The old baseline never reached the new copy, so the old body typed back in
+    // is an edit rather than a match for it.
+    session.patchLexical(body('Hello'), session.documentEpoch());
+    expect(session.getSaveSnapshot().isDirty).toBe(true);
+  });
+
+  it('keeps the mounted surface current through saves, refetches and refused reloads', async () => {
+    const { session } = sessionHarness({ record: record(), baseline: record().lexical });
+    const loaded = session.documentEpoch();
+
+    session.patchLexical(body('Mine'), loaded);
+    await session.dispatchExplicit();
+    expect(
+      session.recordRefetched(record({ updated_at: session.getSaveSnapshot().updatedAt ?? '' })),
+    ).toBe(true);
+    expect(session.patchLexical(body('Mine, after a refetch'), loaded)).toBe(true);
+
+    // Refused: the work is unsaved and the writer did not discard it.
+    expect(session.recordReloaded(record({ updated_at: LATER_SAVE_AT }))).toBe(false);
+    expect(session.patchLexical(body('Mine, after a refused reload'), loaded)).toBe(true);
+
+    expect(
+      session.recordReloaded(record({ updated_at: LATER_SAVE_AT }), { discardUnsaved: true }),
+    ).toBe(true);
+    expect(session.patchLexical(body('Mine, from the replaced copy'), loaded)).toBe(false);
+  });
+
+  it('moves once a restored revision is persisted, and drops the outgoing surface’s report', async () => {
+    const { session } = sessionHarness({ record: record(), baseline: record().lexical });
+    const outgoing = session.documentEpoch();
+    const restored = buildLexicalParagraph('A restored revision');
+
+    expect(
+      await session.restoreRevision({
+        lexical: restored,
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      }),
+    ).toBe(true);
+    expect(session.patchLexical(body('Hello, and a late keystroke'), outgoing)).toBe(false);
+
+    expect(session.getLiveLexical()).toBe(restored);
+    expect(session.getSaveSnapshot().isDirty).toBe(false);
+  });
+
+  it('drops what the outgoing surface reports while the restore is saving', async () => {
+    const restored = buildLexicalParagraph('A restored revision');
+    let reported: boolean[] = [];
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          const outgoing = session.documentEpoch();
+          reported = [
+            session.patchLexical(body('Hello, and an upload finishing'), outgoing),
+            session.patchFeatureImage({ feature_image: 'https://example.com/late.png' }, outgoing),
+          ];
+        },
+      },
+    );
+
+    expect(
+      await session.restoreRevision({
+        lexical: restored,
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      }),
+    ).toBe(true);
+
+    expect(reported).toEqual([false, false]);
+    expect(session.getLiveLexical()).toBe(restored);
+    expect(session.getFields().feature_image).toBeNull();
+    expect(session.getSaveSnapshot().isDirty).toBe(false);
+  });
+
+  it('keeps the body the surface reports while a restore that then fails is saving, and forgets it by the next restore', async () => {
+    let reported: boolean | undefined;
+    let uploading = true;
+    const upload = body('Hello, and an upload');
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        failSave: () => true,
+        duringSave: () => {
+          if (uploading) {
+            reported = session.patchLexical(upload, session.documentEpoch());
+          }
+        },
+      },
+    );
+    const restore = () =>
+      session.restoreRevision({
+        lexical: buildLexicalParagraph('A restored revision'),
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      });
+
+    expect(await restore()).toBe(false);
+    expect(reported).toBe(false);
+    expect(session.getLiveLexical()).toBe(JSON.stringify(upload));
+    expect(session.hasUnsavedContent()).toBe(true);
+
+    uploading = false;
+    const typed = body('Hello, and an upload, and typing');
+    session.patchLexical(typed, session.documentEpoch());
+    expect(await restore()).toBe(false);
+    expect(session.getLiveLexical()).toBe(JSON.stringify(typed));
+  });
+
+  it('stays put when a restore is not persisted, so the surface still showing the post keeps writing', async () => {
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      { failSave: () => true },
+    );
+    const mounted = session.documentEpoch();
+
+    expect(
+      await session.restoreRevision({
+        lexical: buildLexicalParagraph('A restored revision'),
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      }),
+    ).toBe(false);
+
+    expect(session.patchLexical(body('Hello, still typing'), mounted)).toBe(true);
+    expect(session.getLiveLexical()).toBe(JSON.stringify(body('Hello, still typing')));
+  });
+});
