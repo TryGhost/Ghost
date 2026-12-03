@@ -68,6 +68,8 @@ interface ApiUtils {
   validators?: { input?: Dictionary };
 }
 
+type ForReader = (response: unknown, apiConfig: ApiConfiguration, frame: Frame) => unknown;
+
 // Replacer for JSON.stringify that returns every plain object with its keys
 // sorted, so the serialized output is deterministic at every depth. Unlike an
 // array replacer — which acts as a recursive key whitelist and silently drops
@@ -214,6 +216,17 @@ const STAGES = {
         apiUtils.serializers?.output ?? {},
         frame,
       );
+    },
+
+    /**
+     * What the caller receives of a response, from the output serializers' `all.forReader`. It runs
+     * after the response cache, on cached and fresh responses alike, so the cache holds only what
+     * every caller of a route shares. It must not change the response it is given, which may be
+     * the cached value itself.
+     */
+    forReader(response: unknown, apiUtils: ApiUtils, apiConfig: ApiConfiguration, frame: Frame) {
+      const all = apiUtils.serializers?.output?.all as { forReader?: ForReader } | undefined;
+      return all?.forReader ? all.forReader(response, apiConfig, frame) : response;
     },
   },
 
@@ -474,7 +487,7 @@ function pipeline(
       if (apiImpl.cache) {
         const response = await apiImpl.cache.get(cacheKey, getResponse);
         if (response) {
-          return response;
+          return STAGES.serialisation.forReader(response, apiUtils, apiConfig, frame);
         }
       }
 
@@ -490,7 +503,7 @@ function pipeline(
         await apiImpl.cache.set(cacheKey, response);
       }
 
-      return response;
+      return STAGES.serialisation.forReader(response, apiUtils, apiConfig, frame);
     } as ControllerHandler;
     obj[method] = implWrapper;
 

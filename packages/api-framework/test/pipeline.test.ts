@@ -711,6 +711,47 @@ describe('Pipeline', function () {
       assert.equal(apiController.browse.cache.set.calledOnce, false);
     });
 
+    it('caches the response before forReader, and runs forReader on every response', async function () {
+      const cached = new Map<string, unknown>();
+      const cache = {
+        async get(key: string, loader: () => Promise<unknown>) {
+          if (!cached.has(key)) {
+            cached.set(key, await loader());
+          }
+          return cached.get(key);
+        },
+        set: sinon.stub(),
+      };
+      const forReader = sinon.fake(
+        (response: unknown, _apiConfig: unknown, frame: shared.Frame) => ({
+          response,
+          reader: (frame.options.context?.principal as { kind: string }).kind,
+        }),
+      );
+      const result = shared.pipeline(
+        { docName: 'posts', browse: { cache } },
+        { serializers: { output: { all: { forReader } } } },
+      );
+
+      validationInputStub.resolves();
+      serialisationInputStub.resolves();
+      permissionsStub.resolves();
+      queryStub.resolves('response');
+      serialisationOutputStub.callsFake(
+        function (response, _apiUtils, _apiConfig, _apiImpl, frame) {
+          frame.response = response;
+        },
+      );
+
+      const fresh = await result.browse({ context: { principal: { kind: 'user' } } });
+      const hit = await result.browse({ context: { principal: { kind: 'app' } } });
+
+      assert.deepEqual([...cached.values()], ['response']);
+      assert.deepEqual(fresh, { response: 'response', reader: 'user' });
+      assert.deepEqual(hit, { response: 'response', reader: 'app' });
+      assert.equal(queryStub.calledOnce, true);
+    });
+
     it.each(['Editor', 'Author', 'Contributor'])(
       'denies %s access to a response cached by an Owner',
       async function (role) {
