@@ -29,7 +29,12 @@ const messages = {
 // flags in this list always return `true`, allows quick global enable prior to full flag removal
 // Admin no longer reads selfServeArchives or admin7EditorImprovements; they stay
 // enabled for older Admin builds during independent deployments.
-const GA_FEATURES = ['selfServeArchives', 'admin7EditorImprovements', 'inAppSupport'];
+const GA_FEATURES = [
+  'selfServeArchives',
+  'admin7EditorImprovements',
+  'inAppSupport',
+  'memberSegments',
+];
 
 // These features are considered publicly available and can be enabled/disabled by users
 const PUBLIC_BETA_FEATURES = [
@@ -62,7 +67,6 @@ const PRIVATE_FEATURES = [
   'editorPresence',
   'editorLeaseV2',
   'oauthBridge',
-  'memberSegments',
   'settingsGroupedNav',
 ];
 

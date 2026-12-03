@@ -17,7 +17,7 @@ it('says a segment could not be saved when the server fails, and keeps the name 
     { status: 500 },
   );
   const link = `/members?${new URLSearchParams({ filter: "name:~'Vip'" }).toString()}`;
-  await renderAdminApp(link, { labs: { memberSegments: true } });
+  await renderAdminApp(link);
 
   await page.getByRole('button', { name: 'Save segment', exact: true }).click();
   await page.getByRole('textbox', { name: 'Segment name' }).fill('Big spenders');
