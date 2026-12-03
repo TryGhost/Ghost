@@ -3,9 +3,13 @@ import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
 import {
+  closeSentry,
   currentRoute,
   editorReadLanded,
   fakeAdminEndpoint,
+  fakeSentryIngest,
+  sentryBoot,
+  sentryEvents,
   fakeEditorChrome,
   post,
   renderAdminApp,
@@ -721,5 +725,47 @@ describe('Post editor update collision', () => {
       status: 'published',
       updated_at: THEIR_SAVE_AT,
     });
+  });
+});
+
+describe('Post editor update collision, as reported to Sentry', () => {
+  afterEach(closeSentry);
+
+  it('reports unsaved work a confirmed reload replaced, by length only, with the lease off', async () => {
+    const ingest = fakeSentryIngest();
+    const { saveApi } = fakeCollidingPost();
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave({ boot: sentryBoot() }));
+    await collide(saveApi);
+
+    await editorScreen.reloadAfterConflict().click();
+    await editorScreen.confirmConflictReload().click();
+    await expect.element(editorScreen.body()).toHaveTextContent('Their version of the body');
+
+    const replaced = () =>
+      sentryEvents(ingest).find(({ message }) => message === 'Editor reload replaced unsaved work');
+    await expect
+      .poll(() => replaced()?.tags)
+      .toEqual(
+        expect.objectContaining({
+          editor_lease: 'off',
+          reload_source: 'conflict_banner',
+          reload_outcome: 'reloaded',
+          confirmed: true,
+          unsaved: true,
+          dirty_age: 'under-2s',
+          post_type: 'post',
+          post_status: 'draft',
+        }),
+      );
+    expect(replaced()?.contexts?.reload).toEqual({
+      chars_before: expect.any(Number) as number,
+      chars_after: expect.any(Number) as number,
+      dirty_ms: expect.any(Number) as number,
+      read_ms: expect.any(Number) as number,
+    });
+    // Lengths and durations only: neither copy's words leave the page.
+    const sent = JSON.stringify(replaced());
+    expect(sent).not.toContain('Hello from React');
+    expect(sent).not.toContain('Their version');
   });
 });

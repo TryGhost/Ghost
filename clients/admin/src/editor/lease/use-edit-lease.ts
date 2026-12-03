@@ -156,7 +156,7 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: DocumentReloadOptions) => Promise<unknown>;
+  reload: (options: DocumentReloadOptions) => Promise<unknown>;
   /** Whether the server holds a later version than this tab's document. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
@@ -247,7 +247,11 @@ export function useEditLease({
       const stillLockedByRace = () =>
         latest.current.beaten === beaten &&
         (isOthers(latest.current.lease) || latest.current.lease === 'pending');
-      void ports.current.reload({ discardUnsaved: true, onlyIf: stillLockedByRace });
+      void ports.current.reload({
+        source: 'race_fallback',
+        discardUnsaved: true,
+        onlyIf: stillLockedByRace,
+      });
     }
     setTrack((current) => (current.beaten === beaten ? { ...current, raced: true } : current));
   }, [beaten]);
@@ -305,7 +309,7 @@ export function useEditLease({
         let gaveUp = false;
         const read = port.isDirty()
           ? port.hasNewerVersion()
-          : port.reload({ onlyIf: () => !gaveUp }).then(() => false);
+          : port.reload({ source: 'catch_up', onlyIf: () => !gaveUp }).then(() => false);
         let giveUp: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<false>((resolve) => {
           giveUp = setTimeout(() => {

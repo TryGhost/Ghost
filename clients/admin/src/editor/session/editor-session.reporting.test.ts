@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import { DEFAULT_TITLE } from '@/editor/engine/save-engine';
 import {
@@ -180,5 +180,25 @@ describe('createEditorSession reporting', () => {
     session.dispose();
 
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('createEditorSession unsaved age', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('counts from the edit that left the document unsaved until a save leaves nothing unsaved', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    expect(session.unsavedFor()).toBeNull();
+
+    session.patchLexical(body('First'));
+    vi.advanceTimersByTime(90_000);
+    session.patchLexical(body('First and second'));
+    expect(session.unsavedFor()).toBe(90_000);
+
+    await session.dispatchExplicit();
+    expect(session.unsavedFor()).toBeNull();
   });
 });

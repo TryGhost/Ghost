@@ -114,7 +114,7 @@ describe('useEditLease', () => {
       isDirty: vi.fn(() => dirty),
       flush: vi.fn(),
       reload: vi
-        .fn<(options?: DocumentReloadOptions) => Promise<unknown>>()
+        .fn<(options: DocumentReloadOptions) => Promise<unknown>>()
         .mockResolvedValue('reloaded'),
       hasNewerVersion: vi.fn().mockResolvedValue(false),
       revert: vi.fn(() => true),
@@ -222,13 +222,14 @@ describe('useEditLease', () => {
     hook.rerender({ lease: null, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
     const options = ports.reload.mock.calls[0][0];
-    expect(options?.discardUnsaved).toBeUndefined();
-    expect(options?.onlyIf?.()).toBe(true);
+    expect(options.source).toBe('catch_up');
+    expect(options.discardUnsaved).toBeUndefined();
+    expect(options.onlyIf?.()).toBe(true);
 
     await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
 
     expect(hook.result.current).toEqual({ locked: false });
-    expect(options?.onlyIf?.()).toBe(false);
+    expect(options.onlyIf?.()).toBe(false);
   });
 
   it('opens with unsaved work when the question about a later version takes too long', async () => {
@@ -541,6 +542,7 @@ describe('useEditLease', () => {
     it('reads the server’s copy when the loaded one cannot be put back', async () => {
       const { ports } = await beatenAfter(200, false);
       expect(ports.reload).toHaveBeenCalledExactlyOnceWith({
+        source: 'race_fallback',
         discardUnsaved: true,
         onlyIf: expect.any(Function) as () => boolean,
       });
@@ -548,7 +550,7 @@ describe('useEditLease', () => {
 
     it('withdraws that read once the race no longer locks the tab', async () => {
       const { hook, ports } = await beatenAfter(200, false);
-      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+      const onlyIf = ports.reload.mock.calls[0][0].onlyIf;
       hook.rerender({ lease: { ...theirs }, active: [] });
       expect(onlyIf?.()).toBe(true);
       // Waiting for an answer is still locked.
@@ -564,7 +566,7 @@ describe('useEditLease', () => {
 
     it('withdraws that read once a later race has begun', async () => {
       const { hook, ports } = await beatenAfter(200, false);
-      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+      const onlyIf = ports.reload.mock.calls[0][0].onlyIf;
 
       hook.rerender({ lease: 'free', active: [] });
       hook.rerender({ lease: { ...theirs }, active: [] });

@@ -19,8 +19,10 @@ import {
   reportKoenigError,
   reportKoenigRenderError,
   reportLeaveConfirmation,
+  reportReload,
   reportSaveFailure,
   reportShownAlert,
+  type ReloadReport,
 } from './report-error';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn(), captureMessage: vi.fn() }));
@@ -641,5 +643,116 @@ describe('reportLeaveConfirmation', () => {
     expect(sent.length).toBeLessThan(2048);
     expect(sent).not.toContain('word0 ');
     expect(sent).not.toContain('word1999');
+  });
+});
+
+describe('reportReload', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  /** A copy that landed on a published post unsaved for three minutes. */
+  const landed = (overrides: Partial<ReloadReport> = {}): ReloadReport => ({
+    source: 'conflict_banner',
+    outcome: 'reloaded',
+    postType: 'post',
+    postStatus: 'published',
+    unsaved: true,
+    unsavedMs: 180_000,
+    newer: true,
+    charsBefore: 2_600,
+    charsAfter: 400,
+    readMs: 85,
+    ...overrides,
+  });
+
+  it('reports unsaved work a reload replaced, by lengths, ages and whether the writer confirmed', () => {
+    reportReload(landed());
+
+    expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+      'Editor reload replaced unsaved work',
+      {
+        level: 'warning',
+        tags: {
+          counted: true,
+          reload_source: 'conflict_banner',
+          reload_outcome: 'reloaded',
+          confirmed: true,
+          unsaved: true,
+          dirty_age: '1-10min',
+          discard_size: 'over-2000',
+          post_type: 'post',
+          post_status: 'published',
+        },
+        contexts: {
+          reload: { chars_before: 2_600, chars_after: 400, dirty_ms: 180_000, read_ms: 85 },
+        },
+      },
+    );
+  });
+
+  it.each([
+    ['conflict_banner', true],
+    ['outdated_notice', true],
+    ['race_fallback', false],
+    ['catch_up', false],
+    ['newer_version', false],
+  ] as const)('marks a replacement from %s as confirmed: %s', (source, confirmed) => {
+    reportReload(landed({ source }));
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0][1]).toMatchObject({
+      tags: { confirmed },
+    });
+  });
+
+  it.each(['superseded', 'withdrawn', 'refused'] as const)(
+    'reports a %s reload that left unsaved work over a later version',
+    (outcome) => {
+      reportReload(landed({ source: 'race_fallback', outcome }));
+
+      expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+        'Editor reload left a newer version unread',
+        {
+          level: 'warning',
+          tags: {
+            counted: true,
+            reload_source: 'race_fallback',
+            reload_outcome: outcome,
+            confirmed: false,
+            unsaved: true,
+            dirty_age: '1-10min',
+            post_type: 'post',
+            post_status: 'published',
+          },
+          contexts: {
+            reload: { chars_before: 2_600, chars_after: 400, dirty_ms: 180_000, read_ms: 85 },
+          },
+        },
+      );
+    },
+  );
+
+  it('reports a withdrawn read that leaves a clean tab behind a later version', () => {
+    reportReload(
+      landed({ source: 'catch_up', outcome: 'withdrawn', unsaved: false, unsavedMs: null }),
+    );
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0]).toEqual([
+      'Editor reload left a newer version unread',
+      expect.objectContaining({
+        tags: expect.not.objectContaining({ dirty_age: expect.anything() as unknown }) as unknown,
+      }),
+    ]);
+  });
+
+  it.each([
+    ['a reload over a clean document', { unsaved: false, unsavedMs: null }],
+    ['a refusal of the version already held', { outcome: 'refused', newer: false }],
+    ['a withdrawal that found nothing later', { outcome: 'withdrawn', newer: false }],
+    [
+      'a refusal while nothing was unsaved',
+      { outcome: 'refused', unsaved: false, unsavedMs: null },
+    ],
+  ] as const)('says nothing of %s', (_label, overrides) => {
+    reportReload(landed(overrides));
+    expect(Sentry.captureMessage).not.toHaveBeenCalled();
   });
 });

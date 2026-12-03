@@ -38,7 +38,10 @@ import {
   reportEditorError,
   reportEditorNotice,
   reportLeaveConfirmation,
+  reportReload,
   reportSaveFailure,
+  type ReloadReport,
+  type ReloadSource,
 } from '@/editor/report-error';
 import { contentToText } from './content-text';
 import {
@@ -71,6 +74,8 @@ export type ReloadOutcome =
   | 'withdrawn';
 
 export interface DocumentReloadOptions {
+  /** What asked for the reload, as reported when it meets unsaved work. */
+  source: ReloadSource;
   /**
    * The server's copy may replace what was unsaved when the reload began: the writer confirmed it,
    * or (the race fallback) the lease decided it. Edits made after the reload began are kept.
@@ -110,6 +115,8 @@ export interface EditorSessionHandle {
   /** The record the session is loaded at, replaced by a reload. */
   loadedRecord?: EditorRecord;
   isDirty: () => boolean;
+  /** How long the document has been unsaved, since it last was not; null while nothing is. */
+  unsavedFor: () => number | null;
   /** Whether a reload would discard the writer's own work, as opposed to only a failed save. */
   hasUnsavedContent: () => boolean;
   /** The unsaved title and body as plain text, for the writer to keep. */
@@ -118,7 +125,7 @@ export interface EditorSessionHandle {
    * Replaces the document with the server's copy, or says why it could not. Unsaved work is kept
    * unless the writer chose to discard it, and an edit made while the read was out always is.
    */
-  reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
+  reload: (options: DocumentReloadOptions) => Promise<ReloadOutcome>;
   /** Asks the server whether a later version than this document's was saved. False when the read fails. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was last loaded at, dropping unsaved work, with no request. False when it could not. */
@@ -141,6 +148,8 @@ export interface EditorSessionHandle {
   commitSettings: () => void;
   /** Requests a field save on the gesture that ends a canvas edit: the excerpt under the title or the feature image. */
   commitField: () => void;
+  /** A field save whose completion the caller acts on, such as a lost lease's flush. */
+  saveField: () => Promise<SaveCompletion>;
   /** The title the engine holds, which is the default title while the input is blank. */
   title: string;
   /** The slug the machine holds, which the URL section's input reads. */
@@ -478,12 +487,41 @@ export function useEditorSession({
     }
   }, [saved, session, state]);
 
+  const landingReport = useCallback(
+    (
+      source: ReloadSource,
+      fresh: EditorRecord,
+      startedAt: number,
+    ): Omit<ReloadReport, 'outcome'> => {
+      const fields = session.getFields();
+      return {
+        source,
+        postType,
+        postStatus: session.getSaveSnapshot().status,
+        unsaved: session.hasUnsavedContent(),
+        unsavedMs: session.unsavedFor(),
+        newer: session.isBehind(fresh),
+        charsBefore: contentToText(
+          fields.title === DEFAULT_TITLE ? '' : fields.title,
+          session.getLiveLexical(),
+        ).length,
+        charsAfter: contentToText(
+          fresh.title === DEFAULT_TITLE ? '' : fresh.title,
+          fresh.lexical ?? null,
+        ).length,
+        readMs: Date.now() - startedAt,
+      };
+    },
+    [postType, session],
+  );
+
   // Its own request: a query refetch would land before the session could refuse the copy.
   const reload = useCallback(
-    async ({ discardUnsaved, onlyIf }: DocumentReloadOptions = {}): Promise<ReloadOutcome> => {
+    async ({ source, discardUnsaved, onlyIf }: DocumentReloadOptions): Promise<ReloadOutcome> => {
       if (!persistedId) {
         return 'failed';
       }
+      const startedAt = Date.now();
       // Whatever the writer does to the document from here on is not what they chose to discard.
       const readAtVersion = session.getSaveSnapshot().version;
 
@@ -523,16 +561,22 @@ export function useEditorSession({
         fresh = cached;
       }
 
+      // What the copy meets, measured before it can replace anything.
+      const landing = landingReport(source, fresh, startedAt);
       if (onlyIf?.() === false) {
         // Not taken, but still news: a later version shows the newer-version notice once clean.
-        if (session.isBehind(fresh)) {
+        if (landing.newer) {
           session.recordRefetched(fresh);
         }
+        reportReload({ ...landing, outcome: 'withdrawn' });
         return 'withdrawn';
       }
       if (!session.recordReloaded(fresh, { discardUnsaved, readAtVersion })) {
-        return session.getSaveSnapshot().version === readAtVersion ? 'failed' : 'superseded';
+        const superseded = session.getSaveSnapshot().version !== readAtVersion;
+        reportReload({ ...landing, outcome: superseded ? 'superseded' : 'refused' });
+        return superseded ? 'superseded' : 'failed';
       }
+      reportReload({ ...landing, outcome: 'reloaded' });
       // The loader owns the same query. Seed it with the accepted document so a
       // quick close and reopen cannot resurrect the stale version it first read.
       queryClient.setQueryData(queryKey, data);
@@ -542,7 +586,7 @@ export function useEditorSession({
       setContentKey((key) => key + 1);
       return 'reloaded';
     },
-    [fetchApi, persistedId, postType, queryClient, session],
+    [fetchApi, landingReport, persistedId, postType, queryClient, session],
   );
 
   // The loaded copy can be behind the session's own saves; the session then refuses it.
@@ -712,6 +756,8 @@ export function useEditorSession({
       contentKey,
       loadedRecord,
       hasUnsavedContent: session.hasUnsavedContent,
+      unsavedFor: session.unsavedFor,
+      saveField: session.saveField,
       contentText,
       reload,
       hasNewerVersion,

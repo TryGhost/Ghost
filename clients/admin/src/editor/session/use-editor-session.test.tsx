@@ -7,7 +7,8 @@ import { postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { dispatchedIntents } from './__test-utils__/save-engine-spy';
 import { record, updateCollision } from './__test-utils__/session-harness';
-import { reportLeaveConfirmation, reportSaveFailure } from '@/editor/report-error';
+import { reportLeaveConfirmation, reportReload, reportSaveFailure } from '@/editor/report-error';
+import { contentToText } from './content-text';
 import type { SaveCompletion } from '@/editor/engine/save-engine';
 import { searchIndexQueryKey } from '@/shared/search-index';
 import { deferred } from '@/utils/deferred';
@@ -47,6 +48,7 @@ vi.mock('./editor-session', async (importOriginal) => {
 });
 
 beforeEach(() => {
+  vi.mocked(reportReload).mockClear();
   dispatchedIntents.length = 0;
   postApi.read = undefined;
   postApi.edit.mockReset();
@@ -57,6 +59,7 @@ vi.mock('@/editor/report-error', () => ({
   reportEditorError: vi.fn(),
   reportEditorNotice: vi.fn(),
   reportLeaveConfirmation: vi.fn(),
+  reportReload: vi.fn(),
   reportSaveFailure: vi.fn(),
 }));
 
@@ -107,6 +110,10 @@ function setup(loaded: EditorRecord = record()) {
     { wrapper: Wrapper },
   );
 }
+
+/** Characters a document with this title and body holds, as the reload report counts them. */
+const charsOf = (title: string, lexical: string | null | undefined) =>
+  contentToText(title, lexical ?? null).length;
 
 /**
  * The handle is what every editor component memoizes on, so its identity has to
@@ -378,7 +385,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload();
+      reloading = result.current.reload({ source: 'newer_version' });
     });
     await waitFor(() => expect(cancelQueries).toHaveBeenCalledTimes(1));
     act(() => result.current.bind.onTitleChange('Typed while reloading'));
@@ -403,7 +410,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload();
+      reloading = result.current.reload({ source: 'newer_version' });
     });
     act(() => result.current.bind.onTitleChange('Typed while reloading'));
     await act(async () => {
@@ -421,6 +428,18 @@ describe('useEditorSession reload', () => {
     expect(result.current.bind.title).toBe('Typed while reloading');
     expect(result.current.contentKey).toBe(0);
     expect(result.current.state.kind).toBe('conflict');
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'newer_version',
+      outcome: 'superseded',
+      postType: 'post',
+      postStatus: record().status,
+      unsaved: true,
+      unsavedMs: expect.any(Number) as number,
+      newer: true,
+      charsBefore: charsOf('Typed while reloading', record().lexical),
+      charsAfter: charsOf('Their title', newer.lexical),
+      readMs: expect.any(Number) as number,
+    });
   });
 
   it('keeps work held behind a collision from a reload nobody confirmed', async () => {
@@ -436,12 +455,41 @@ describe('useEditorSession reload', () => {
 
     let outcome = '';
     await act(async () => {
-      outcome = await result.current.reload();
+      outcome = await result.current.reload({ source: 'newer_version' });
     });
 
     expect(outcome).toBe('failed');
     expect(result.current.bind.title).toBe('Typed before the read');
     expect(result.current.state.kind).toBe('conflict');
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: 'refused', unsaved: true, newer: true }),
+    );
+  });
+
+  it('reports the unsaved work a confirmed discard replaced', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Confirmed away'));
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload({ source: 'conflict_banner', discardUnsaved: true });
+    });
+
+    expect(outcome).toBe('reloaded');
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'conflict_banner',
+      outcome: 'reloaded',
+      postType: 'post',
+      postStatus: record().status,
+      unsaved: true,
+      unsavedMs: expect.any(Number) as number,
+      newer: true,
+      charsBefore: charsOf('Confirmed away', record().lexical),
+      charsAfter: charsOf('Their title', newer.lexical),
+      readMs: expect.any(Number) as number,
+    });
   });
 
   it('keeps an edit made after a confirmed discard began reading', async () => {
@@ -453,7 +501,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload({ discardUnsaved: true });
+      reloading = result.current.reload({ source: 'conflict_banner', discardUnsaved: true });
     });
     act(() => result.current.bind.onTitleChange('Typed after confirming'));
 
@@ -476,7 +524,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload({ onlyIf: () => wanted });
+      reloading = result.current.reload({ source: 'catch_up', onlyIf: () => wanted });
     });
     wanted = false;
 
@@ -491,6 +539,15 @@ describe('useEditorSession reload', () => {
     expect(result.current.loadedRecord?.updated_at).not.toBe(newer.updated_at);
     // The writer decides when to read it in.
     expect(result.current.newerVersionAvailable).toBe(true);
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        source: 'catch_up',
+        outcome: 'withdrawn',
+        unsaved: false,
+        unsavedMs: null,
+        newer: true,
+      }),
+    );
   });
 
   it('leaves the screen’s read alone when the writer left before the reload’s read came back', async () => {
@@ -503,7 +560,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload();
+      reloading = result.current.reload({ source: 'newer_version' });
     });
     unmount();
     // Disposal follows the unmount by a tick.
@@ -528,7 +585,7 @@ describe('useEditorSession reload', () => {
 
     let reloading!: Promise<string>;
     act(() => {
-      reloading = result.current.reload();
+      reloading = result.current.reload({ source: 'newer_version' });
     });
     unmount();
     // Disposal follows the unmount by a tick.

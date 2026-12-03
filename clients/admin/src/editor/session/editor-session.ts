@@ -192,6 +192,8 @@ export interface EditorSession {
   getPublishedAt: () => string | null;
   /** Requests a field save for a canvas edit: a draft saves it, any other status keeps it for Update. */
   commitField: () => void;
+  /** A field save whose completion the caller acts on, such as a lost lease's flush. */
+  saveField: () => Promise<SaveCompletion>;
   /** Requests a settings save: a draft saves the whole document, any other status the changed settings alone. */
   commitSettings: () => void;
   /** The slug the machine holds, which a title commit moves without a field patch. */
@@ -228,6 +230,8 @@ export interface EditorSession {
   leaveRequested: () => Promise<LeaveDecision>;
   /** Writes the draft's local copy now if it holds unsaved work, for a page that is going away. */
   flushLocalRevision: () => void;
+  /** How long the document has been unsaved, since it last was not; null while nothing is. */
+  unsavedFor: () => number | null;
   dispose: () => void;
 }
 
@@ -371,6 +375,8 @@ export function createEditorSession({
   let refusedSettings = false;
   // The latest version a refused read carried; stale once the held token reaches it.
   let newerVersion: string | null = null;
+  // When the document last went from nothing unsaved to something.
+  let unsavedSince: number | null = null;
 
   function livePublishedAt(): string | null {
     return stagedPublishedAt ?? publishedAt;
@@ -410,6 +416,7 @@ export function createEditorSession({
     const pendingSave =
       view?.pendingSave?.blockedBy === pending?.blockedBy ? (view?.pendingSave ?? null) : pending;
     const isDirty = getSnapshot().isDirty;
+    unsavedSince = isDirty ? (unsavedSince ?? Date.now()) : null;
     const currentSlug = machine.getState().slug;
     const currentPublishedAt = livePublishedAt();
     const settings =
@@ -1048,6 +1055,7 @@ export function createEditorSession({
     getFields: () => live,
 
     commitField,
+    saveField: () => engine.dispatch('field'),
     commitSettings,
     getSlug: () => machine.getState().slug,
     editSlug,
@@ -1242,6 +1250,7 @@ export function createEditorSession({
     },
 
     flushLocalRevision,
+    unsavedFor: () => (unsavedSince === null ? null : Date.now() - unsavedSince),
 
     dispose: () => {
       if (disposed) {

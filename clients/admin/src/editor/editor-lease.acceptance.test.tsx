@@ -1211,7 +1211,7 @@ describe('Post editor lease, as reported to Sentry', () => {
 
     await expect.poll(() => sentMessage(ingest, 'Editor lease discarded typing')).toBeDefined();
     const sent = sentMessage(ingest, 'Editor lease discarded typing');
-    expect(sent?.tags).toMatchObject({ lease_event: 'race_revert', discard_size: '<20' });
+    expect(sent?.tags).toMatchObject({ lease_event: 'race_revert', discard_size: 'under-20' });
     const discard = sent?.contexts?.lease_discard as { chars_before: number; chars_after: number };
     expect(discard.chars_before - discard.chars_after).toBe(
       'Typed a moment too late'.length - 'Published example'.length,
@@ -1395,11 +1395,17 @@ describe('Post editor lease, as reported to Sentry', () => {
           behind: '1-10min',
         }),
       );
-    expect(sentMessage(ingest, 'Editor lease taken over')?.tags).toMatchObject({
-      lease_event: 'lost',
-      own_tab: false,
-      dirty: true,
-    });
+    // Sent once the draft save the loss sent has failed, so the work is known to be stranded.
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease taken over')?.tags)
+      .toMatchObject({
+        lease_event: 'lost',
+        own_tab: false,
+        dirty: true,
+        post_status: 'draft',
+        dirty_age: 'under-2s',
+        flush: 'failed',
+      });
     expect(typedIn(ingest, 'Typed before Alex')).toBe(false);
   });
 
@@ -1420,7 +1426,9 @@ describe('Post editor lease, as reported to Sentry', () => {
       .toEqual(
         expect.objectContaining({
           lease_event: 'claim_behind',
-          discard_size: '<20',
+          discard_size: 'under-20',
+          post_status: 'published',
+          dirty_age: 'under-2s',
           counted: true,
         }),
       );
@@ -1433,7 +1441,23 @@ describe('Post editor lease, as reported to Sentry', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect
       .poll(() => sentMessage(ingest, 'Editor lease discarded typing')?.tags)
-      .toEqual(expect.objectContaining({ lease_event: 'reload_discarded', discard_size: '<20' }));
+      .toEqual(
+        expect.objectContaining({
+          lease_event: 'reload_discarded',
+          discard_size: 'under-20',
+          post_status: 'published',
+        }),
+      );
+    // The same discard as the reload reporter sees it, in this arm as in the other.
+    expect(sentMessage(ingest, 'Editor reload replaced unsaved work')?.tags).toEqual(
+      expect.objectContaining({
+        editor_lease: 'on',
+        reload_source: 'outdated_notice',
+        reload_outcome: 'reloaded',
+        confirmed: true,
+        post_status: 'published',
+      }),
+    );
     expect(typedIn(ingest, 'Typed on the old')).toBe(false);
   });
 });

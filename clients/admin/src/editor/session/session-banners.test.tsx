@@ -132,7 +132,10 @@ describe('SessionBanners', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
     // Nothing of the writer's own is unsaved, so the failed save is all a discard drops.
-    expect(onReload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
+    expect(onReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'conflict_banner',
+      discardUnsaved: true,
+    });
     expect(screen.queryByTestId(editorConflictReloadConfirm)).not.toBeInTheDocument();
   });
 
@@ -157,7 +160,10 @@ describe('SessionBanners', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard and reload' }));
 
-    expect(onReload).toHaveBeenCalledExactlyOnceWith({ discardUnsaved: true });
+    expect(onReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'conflict_banner',
+      discardUnsaved: true,
+    });
   });
 
   it.each<ReloadOutcome>(['failed', 'superseded'])(
@@ -249,7 +255,7 @@ describe('SessionBanners', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 
     // Shown only while nothing is unsaved, so it discards nothing.
-    expect(onReload).toHaveBeenCalledExactlyOnceWith();
+    expect(onReload).toHaveBeenCalledExactlyOnceWith({ source: 'newer_version' });
     expect(screen.queryByTestId(editorConflictReloadConfirm)).not.toBeInTheDocument();
   });
 

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { presenceTabId } from '@tryghost/admin-x-framework/api/presence';
 import { COUNTED_TAG } from '@/sentry/counted';
+import type { PostStatus, SaveCompletion } from '@/editor/engine/save-engine';
+import { discardSizeBucket, unsavedAgeBucket } from '@/editor/report-error';
 import type { FailOpenReason, LeaseObserver, LeaseStatus } from '@/shared/presence/use-presence';
 import { isRefusedTyping } from './refused-typing';
 import type { EditLease } from './use-edit-lease';
@@ -54,24 +56,22 @@ export function leaseState(enabled: boolean, lease: LeaseStatus, edit: EditLease
   return 'mine';
 }
 
-/** A bucket keeps a duration usable as a tag. */
-function ageBucket(ms: number): string {
-  if (ms < 2_000) {
-    return '<2s';
-  }
-  return ms <= 10_000 ? '2-10s' : '>10s';
-}
-
-function sizeBucket(chars: number): string {
-  if (chars < 20) {
-    return '<20';
-  }
-  return chars <= 200 ? '20-200' : '>200';
-}
-
 /** What a discard drops, as a tag; nothing when the copy it puts back is not known. */
 function discardSize({ before, after }: DiscardedLengths): { discard_size?: string } {
-  return after === null ? {} : { discard_size: sizeBucket(Math.abs(before - after)) };
+  return after === null ? {} : { discard_size: discardSizeBucket(Math.abs(before - after)) };
+}
+
+/** How long the work is unsaved and what the post is, as tags; no age while nothing is unsaved. */
+function documentTags({ unsavedMs, postStatus }: DocumentFacts): Record<string, string> {
+  return {
+    post_status: postStatus,
+    ...(unsavedMs === null ? {} : { dirty_age: unsavedAgeBucket(unsavedMs) }),
+  };
+}
+
+/** A flush's result, as a tag: what happened to it, or why it was not sent. */
+function flushResult(completion: SaveCompletion): string {
+  return completion.kind === 'dropped' ? completion.reason : completion.kind;
 }
 
 function othersBucket(others: number): string {
@@ -102,6 +102,19 @@ export interface DiscardedLengths {
   after: number | null;
 }
 
+/** What the document is when a report needs it. */
+export interface DocumentFacts {
+  /** How long the document has been unsaved; null while nothing is. */
+  unsavedMs: number | null;
+  postStatus: PostStatus;
+}
+
+/** A loss waits for its flush to settle, so the report says whether the work was saved. */
+interface PendingLoss {
+  tags: Record<string, string | boolean>;
+  flush: string | null;
+}
+
 /**
  * Reports what the lease does in one editor open: scope tags on every event, a
  * `lease` context, a breadcrumb per change, and messages for typing it discarded
@@ -116,6 +129,10 @@ export class LeaseTelemetry implements LeaseObserver {
   private openedReported = false;
   private outdatedReported = false;
   private lengths: () => DiscardedLengths = () => ({ before: 0, after: null });
+  private facts: () => DocumentFacts = () => ({ unsavedMs: null, postStatus: 'draft' });
+  private pendingLoss: PendingLoss | null = null;
+  /** A flush result that settled before the loss it belongs to was seen. */
+  private earlyFlush: string | null = null;
   private snapshot: LeaseSnapshot | null = null;
   private stateSince = 0;
   private lockSince = 0;
@@ -147,8 +164,25 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   /** How long the document is now, and the copy a discard puts back, read when a report needs them. */
-  measureWith(lengths: () => DiscardedLengths): void {
+  measureWith(lengths: () => DiscardedLengths, facts?: () => DocumentFacts): void {
     this.lengths = lengths;
+    if (facts) {
+      this.facts = facts;
+    }
+  }
+
+  /** The draft save a lost lease sends settled; the loss is reported with it. */
+  flushed(completion: SaveCompletion): void {
+    if (this.disposed) {
+      return;
+    }
+    const result = flushResult(completion);
+    if (!this.pendingLoss) {
+      this.earlyFlush = result;
+      return;
+    }
+    this.pendingLoss.flush = result;
+    this.reportLoss();
   }
 
   /**
@@ -208,8 +242,8 @@ export class LeaseTelemetry implements LeaseObserver {
     });
   }
 
-  /** A reload the writer confirmed on the outdated notice landed, discarding their unsaved work. */
-  reloadDiscarded(lengths: DiscardedLengths): void {
+  /** A reload the writer confirmed on the outdated notice landed, discarding their unsaved work, as it was before. */
+  reloadDiscarded(lengths: DiscardedLengths, facts: DocumentFacts = this.facts()): void {
     if (this.disposed) {
       return;
     }
@@ -217,6 +251,7 @@ export class LeaseTelemetry implements LeaseObserver {
     this.message('Editor lease discarded typing', 'warning', {
       lease_event: 'reload_discarded',
       ...discardSize(lengths),
+      ...documentTags(facts),
     });
   }
 
@@ -231,7 +266,7 @@ export class LeaseTelemetry implements LeaseObserver {
       'warning',
       {
         lease_event: event,
-        dirty_age: ageBucket(dirtyMs),
+        dirty_age: unsavedAgeBucket(dirtyMs),
         ...discardSize(lengths),
       },
       {
@@ -276,7 +311,7 @@ export class LeaseTelemetry implements LeaseObserver {
       this.takingFrom = previous.state;
     } else if (previous.state === 'taking') {
       if (next.state === 'mine' || next.state === 'outdated') {
-        this.tookOver(now - this.stateSince, next.heard);
+        this.tookOver(now - this.stateSince, next.heard, next.state);
       }
       this.takingFrom = null;
     }
@@ -286,11 +321,19 @@ export class LeaseTelemetry implements LeaseObserver {
     if (next.lost && !this.lossReported) {
       this.lossReported = true;
       this.counts.losses += 1;
-      this.message('Editor lease taken over', 'info', {
-        lease_event: 'lost',
-        own_tab: next.state === 'own_tab',
-        dirty: next.dirty,
-      });
+      this.pendingLoss = {
+        tags: {
+          lease_event: 'lost',
+          own_tab: next.state === 'own_tab',
+          dirty: next.dirty,
+          ...documentTags(this.facts()),
+        },
+        flush: this.earlyFlush,
+      };
+      this.earlyFlush = null;
+      if (this.pendingLoss.flush !== null) {
+        this.reportLoss();
+      }
     }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
@@ -299,6 +342,7 @@ export class LeaseTelemetry implements LeaseObserver {
       this.message('Editor lease outdated', 'warning', {
         lease_event: previous.state === 'mine' ? 'claim_behind' : 'catch_up',
         ...discardSize(this.lengths()),
+        ...documentTags(this.facts()),
       });
     } else if (next.state !== 'outdated') {
       this.outdatedReported = false;
@@ -329,6 +373,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** Ends a lock the page is going away under; a closing tab runs no unmount. */
   pageHidden(): void {
     this.endLock(this.now());
+    this.reportLoss();
   }
 
   publishTags(): void {
@@ -360,6 +405,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** Ends the editor open: reports a lock still refusing keys and clears what it put on the scope. */
   dispose(): void {
     this.endLock(this.now());
+    this.reportLoss();
     this.disposed = true;
     Sentry.setTags({
       editor_lease: undefined,
@@ -370,14 +416,27 @@ export class LeaseTelemetry implements LeaseObserver {
     Sentry.setContext('lease', null);
   }
 
-  private tookOver(waitMs: number, heard: boolean): void {
+  private tookOver(waitMs: number, heard: boolean, result: 'mine' | 'outdated'): void {
     this.counts.takeovers += 1;
     this.message(
       'Editor lease taken over',
       'info',
-      { lease_event: 'took', own_tab: this.takingFrom === 'own_tab', heard },
+      { lease_event: 'took', own_tab: this.takingFrom === 'own_tab', heard, took_result: result },
       { lease_takeover: { wait_ms: waitMs } },
     );
+  }
+
+  /** Sends a loss with its flush's result, or `unsettled` when the editor goes first. */
+  private reportLoss(): void {
+    const loss = this.pendingLoss;
+    if (!loss) {
+      return;
+    }
+    this.pendingLoss = null;
+    this.message('Editor lease taken over', 'info', {
+      ...loss.tags,
+      flush: loss.flush ?? 'unsettled',
+    });
   }
 
   private endLock(now: number): void {
@@ -451,10 +510,11 @@ export function useLeaseTelemetrySnapshot(
   telemetry: LeaseTelemetry,
   snapshot: LeaseSnapshot,
   lengths: () => DiscardedLengths,
+  facts?: () => DocumentFacts,
 ): void {
   // Before the snapshot below, so a report it sends reads this render's lengths.
   useEffect(() => {
-    telemetry.measureWith(lengths);
+    telemetry.measureWith(lengths, facts);
   });
   const { state, polling, heard, lost, dirty, others } = snapshot;
   useEffect(() => {

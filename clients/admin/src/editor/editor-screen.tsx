@@ -221,11 +221,16 @@ function EditorContent({
       ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
       : null,
   });
+  const documentFacts = () => ({
+    unsavedMs: session.unsavedFor(),
+    postStatus: session.getSaveSnapshot().status,
+  });
   const reloadOutdated = async (options?: { discardUnsaved?: boolean }) => {
     const lengths = discardedLengths();
-    const outcome = await session.reload(options);
+    const facts = documentFacts();
+    const outcome = await session.reload({ ...options, source: 'outdated_notice' });
     if (outcome === 'reloaded') {
-      leaseTelemetry.reloadDiscarded(lengths);
+      leaseTelemetry.reloadDiscarded(lengths, facts);
     }
     return outcome;
   };
@@ -247,7 +252,7 @@ function EditorContent({
     active: presence.active,
     currentUserId: currentUser?.id,
     isDirty: session.isDirty,
-    flush: session.commitField,
+    flush: () => void session.saveField().then((flushed) => leaseTelemetry.flushed(flushed)),
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
@@ -266,6 +271,7 @@ function EditorContent({
       others: presence.active.length,
     },
     discardedLengths,
+    documentFacts,
   );
   const release = releaseOutdated(
     releasing,

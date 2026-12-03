@@ -7,8 +7,9 @@ import {
   getErrorMessage,
 } from '@tryghost/admin-x-framework/errors';
 import { loadedKoenigVersion } from '@/settings/components/koenig-loader';
+import { COUNTED_TAG } from '@/sentry/counted';
 import type { PostType } from '@/editor/card-config';
-import type { SaveError } from '@/editor/engine/save-engine';
+import type { PostStatus, SaveError } from '@/editor/engine/save-engine';
 import type { EditorLeaveConfirmation, EditorSaveFailure } from '@/editor/session/editor-session';
 import { toSaveError } from '@/editor/session/error-mapping';
 
@@ -127,6 +128,111 @@ export function behindBucket(details: unknown): string | undefined {
     return '10-60min';
   }
   return seconds < 86_400 ? '1-24h' : 'over-24h';
+}
+
+/** How long work has been unsaved, as a tag; the same labels as `behind`, from two seconds. */
+export function unsavedAgeBucket(ms: number): string {
+  const seconds = ms / 1000;
+  if (seconds < 2) {
+    return 'under-2s';
+  }
+  if (seconds <= 10) {
+    return '2-10s';
+  }
+  if (seconds < 60) {
+    return '10-60s';
+  }
+  if (seconds < 600) {
+    return '1-10min';
+  }
+  if (seconds < 3600) {
+    return '10-60min';
+  }
+  return seconds < 86_400 ? '1-24h' : 'over-24h';
+}
+
+/** How many characters a discard drops, as a tag. */
+export function discardSizeBucket(chars: number): string {
+  if (chars < 20) {
+    return 'under-20';
+  }
+  if (chars <= 200) {
+    return '20-200';
+  }
+  return chars <= 2000 ? '200-2000' : 'over-2000';
+}
+
+/** What asked for a reload of the document from the server. */
+export type ReloadSource =
+  | 'catch_up'
+  | 'race_fallback'
+  | 'outdated_notice'
+  | 'conflict_banner'
+  | 'newer_version';
+
+/** Only these reloads replace unsaved work after a confirm the writer answered. */
+const CONFIRMING_SOURCES: ReadonlySet<ReloadSource> = new Set([
+  'outdated_notice',
+  'conflict_banner',
+]);
+
+export interface ReloadReport {
+  source: ReloadSource;
+  /** `refused`: the session would not take the copy (a save out, unsaved work, the same version). */
+  outcome: 'reloaded' | 'superseded' | 'withdrawn' | 'refused';
+  postType: PostType;
+  postStatus: PostStatus;
+  /** The writer's own work was unsaved as the copy landed. */
+  unsaved: boolean;
+  /** How long the document had been unsaved as the copy landed; null while it is clean. */
+  unsavedMs: number | null;
+  /** The copy read is a later version than the one the document holds. */
+  newer: boolean;
+  /** Characters in the document as the copy landed, and in the copy. */
+  charsBefore: number;
+  charsAfter: number;
+  readMs: number;
+}
+
+/**
+ * Reports a reload that met unsaved work, in both lease arms: one that replaced it,
+ * and one that kept it or was withdrawn, leaving a later version unread. Lengths and
+ * durations only, never content.
+ */
+export function reportReload(report: ReloadReport): void {
+  const replaced = report.outcome === 'reloaded';
+  // A copy that met nothing unsaved is news only when a withdrawn read leaves the tab behind it.
+  const left = report.newer && (report.unsaved || report.outcome === 'withdrawn');
+  if (replaced ? !report.unsaved : !left) {
+    return;
+  }
+  Sentry.captureMessage(
+    replaced ? 'Editor reload replaced unsaved work' : 'Editor reload left a newer version unread',
+    {
+      level: 'warning',
+      tags: definedTags({
+        [COUNTED_TAG]: true,
+        reload_source: report.source,
+        reload_outcome: report.outcome,
+        confirmed: CONFIRMING_SOURCES.has(report.source),
+        unsaved: report.unsaved,
+        dirty_age: report.unsavedMs === null ? undefined : unsavedAgeBucket(report.unsavedMs),
+        discard_size: replaced
+          ? discardSizeBucket(Math.abs(report.charsBefore - report.charsAfter))
+          : undefined,
+        post_type: report.postType,
+        post_status: report.postStatus,
+      }),
+      contexts: {
+        reload: {
+          chars_before: report.charsBefore,
+          chars_after: report.charsAfter,
+          dirty_ms: report.unsavedMs,
+          read_ms: report.readMs,
+        },
+      },
+    },
+  );
 }
 
 /** Sentry titles and groups a failure by this error's name; the transport error is its cause. */
