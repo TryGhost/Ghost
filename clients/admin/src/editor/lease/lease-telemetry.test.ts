@@ -193,7 +193,7 @@ describe('LeaseTelemetry', () => {
         dirty: true,
         post_status: 'published',
         dirty_age: '1-10min',
-        flush: 'not-draft',
+        flush_outcome: 'not-draft',
         counted: true,
       },
       contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
@@ -212,7 +212,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('own_tab', { lost: true }));
     subject.flushed({ kind: 'dropped', reason: 'clean' });
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
-      tags: { lease_event: 'lost', own_tab: true, flush: 'clean' },
+      tags: { lease_event: 'lost', own_tab: true, flush_outcome: 'clean' },
     });
     subject.update(snapshot('mine'));
     subject.update(snapshot('other', { lost: true }));
@@ -230,7 +230,7 @@ describe('LeaseTelemetry', () => {
     });
     subject.update(snapshot('other', { lost: true, dirty: true }));
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
-      tags: { lease_event: 'lost', flush: 'failed' },
+      tags: { lease_event: 'lost', flush_outcome: 'failed' },
     });
   });
 
@@ -242,7 +242,7 @@ describe('LeaseTelemetry', () => {
       subject.update(snapshot('other', { lost: true, dirty: true }));
       subject[end]();
       expect(onlyMessage('Editor lease taken over')).toMatchObject({
-        tags: { lease_event: 'lost', flush: 'unsettled' },
+        tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
       });
       subject.flushed({ kind: 'saved' } as never);
       expect(messageNamed('Editor lease taken over')).toHaveLength(1);

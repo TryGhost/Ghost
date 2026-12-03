@@ -435,7 +435,7 @@ export class LeaseTelemetry implements LeaseObserver {
     this.pendingLoss = null;
     this.message('Editor lease taken over', 'info', {
       ...loss.tags,
-      flush: loss.flush ?? 'unsettled',
+      flush_outcome: loss.flush ?? 'unsettled',
     });
   }
 

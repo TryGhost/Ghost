@@ -1404,7 +1404,7 @@ describe('Post editor lease, as reported to Sentry', () => {
         dirty: true,
         post_status: 'draft',
         dirty_age: 'under-2s',
-        flush: 'failed',
+        flush_outcome: 'failed',
       });
     expect(typedIn(ingest, 'Typed before Alex')).toBe(false);
   });
