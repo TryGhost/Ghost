@@ -2,12 +2,12 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response, and Ghost strips each response to the schema
-for its reader. Users have full schemas so far. Posts and pages have a
-stand-in that declares only the users they hold, so a user is stripped
+for its reader. Users and tags have full schemas so far. Posts and pages have
+a stand-in that declares only the users they hold, so a user is stripped
 wherever it sits in a response. The user records are enforced for every
-reader, so a caller receives only the user fields they declare. Records added
-after them are enforced for any reader with a scope list, such as an app, so
-it receives only the fields they declare. For a reader with unlimited scopes,
+reader, so a caller receives only the user fields they declare. The other
+records are enforced for any reader with a scope list, such as an app, so it
+receives only the fields they declare. For a reader with unlimited scopes,
 such as a staff session, a staff token, an integration key or the Content API,
 those records are report-only: the strip keeps any field missing from them and
 reports it, as [Report-only records](#report-only-records) explains.
@@ -21,7 +21,7 @@ This folder has two parts:
   and `response.ts` for the shared primitives and envelopes. `response.ts` is
   a stand-in for the package's file of the same name.
 - The files beside it are Core's: `reader.ts` says who a response is for,
-  a schema function per resource, such as `userSchema`, picks
+  a schema function per resource, such as `userSchema` and `tagSchema`, picks
   its record for a reader, and `responseSchema` is the schema applied to every
   response.
 
@@ -31,7 +31,9 @@ Each resource module exports a strict `record`, the response envelopes built
 from it as `responses`, and `z.output` types such as `UserRecord`. The Content
 API returns staff users as `authors`, and the Admin API as `users`; they are
 two resources, and the Admin API's `users.record` extends the Content API's
-`authors.record`, so a field both APIs return is written once.
+`authors.record`, so a field both APIs return is written once. Tags follow the
+same pattern: the Admin API's `tags.record` extends the Content API's with
+the tag's timestamps.
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
@@ -106,15 +108,15 @@ Content API are as before. What the groups give so far:
 ## How a response is stripped
 
 `responseSchema(reader)` declares the root keys that hold resources, such as
-`users` and `posts`. It is one schema for every response and can't
+`users`, `tags` and `posts`. It is one schema for every response and can't
 tell which endpoint it serves, so it stands in until each controller method
 names its own response contract. For a reader with a scope list, such as an
 app, the root is strict, so the reader receives no root key missing from it.
 For a reader with unlimited scopes it is loose and keeps every other key as the
 endpoint's serialiser left it. The root keys of the other routes apps can
 call have no record yet, so they are declared as `unknown` and returned whole:
-`tags`, `tiers`, `newsletters`, `site`, `slugs`, and `stats`, which holds
-counts keyed by post. None of them holds a user.
+`tiers`, `newsletters`, `site`, `slugs`, and `stats`, which holds counts keyed
+by post. None of them holds a user.
 
 A scoped reader's `meta` is a browse response's `meta`, which holds only
 pagination. Staff endpoints each add their own keys to `meta`, such as a
@@ -157,12 +159,12 @@ return enforcedForScoped(reader, record);
 ```
 
 `reportOnly(record)` makes every object in the record report-only: the strip
-keeps each key missing from one of them and reports its path. A record
-extended onto it afterwards, such as a relation, keeps its own behaviour. In
-development and tests a report throws, so a developer or a test that receives
-an undeclared field sees it fail and fixes the record before the field ships.
-Any other environment, production included, keeps the field and logs a warning
-once per field per process:
+keeps each key missing from one of them and reports its path, such as
+`tags[].count.members`. A record extended onto it afterwards, such as a
+relation, keeps its own behaviour. In development and tests a report throws,
+so a developer or a test that receives an undeclared field sees it fail and
+fixes the record before the field ships. Any other environment, production
+included, keeps the field and logs a warning once per field per process:
 
 ```text
 The admin API response field tags[].a_new_column is missing from its record
@@ -174,8 +176,7 @@ serialiser returning it. Either way, the warning stops.
 
 Once production logs show no warnings for a record, enforce it for every reader
 by returning the record without `enforcedForScoped`. Users were enforced from
-the start; every record added after them starts report-only for readers with
-unlimited scopes.
+the start; every other record is report-only for readers with unlimited scopes.
 
 ## Adding a field
 
@@ -184,7 +185,8 @@ Content API returns it, or to the Admin API's record if only the Admin API
 does. A field an include adds goes in `recordFor`. Any field missing
 from an enforced record is removed from the response, and any field missing
 from a report-only record is reported. A user's `password`, `visibility` and
-`locale` are in neither user record.
+`locale` are in neither user record, and a tag's `parent` in neither tag
+record.
 
 Users in the member activity feed (`events[].data.userAttribution`) and the
 database export sit under root keys missing from the response schema, so they
