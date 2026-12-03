@@ -2,7 +2,14 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import type { PresenceResource } from '@tryghost/admin-x-framework/api/presence';
-import { LEASE_PENDING_MS, LEASE_STALE_MS, usePresence, usePresenceEnabled } from './use-presence';
+import { STOP_AFTER_MS } from './activity-poller';
+import {
+  LEASE_PENDING_MS,
+  LEASE_STALE_MS,
+  LEASE_WINDOW_MS,
+  usePresence,
+  usePresenceEnabled,
+} from './use-presence';
 import { useVisibleResources } from './use-visible-resources';
 
 const mocks = vi.hoisted(() => {
@@ -443,6 +450,159 @@ describe('usePresence lease', () => {
     expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
     expect(hook.result.current.lease).toEqual(mine);
     hook.unmount();
+  });
+
+  describe('after its polls stop', () => {
+    /** A laptop asleep: the clock moves on and no timer fires until it wakes. */
+    const sleep = (ms: number) => vi.setSystemTime(Date.now() + ms);
+    const wake = async () => {
+      await act(async () => {
+        setHidden(false);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    };
+
+    it('says the lease was given back when its hold may have lapsed meanwhile', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(hook.result.current.lease).toEqual(mine);
+
+      sleep(LEASE_WINDOW_MS + 1_000);
+      await wake();
+      expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('says nothing after a gap no longer than the lease window, or at the usual pace', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      sleep(LEASE_WINDOW_MS);
+      await wake();
+      expect(hook.result.current.lease).toEqual(mine);
+
+      act(() => setHidden(true));
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
+    });
+
+    it('counts the gap from when the last answered poll was sent, not when it was answered', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      // The next poll, sent ten seconds on, is answered twenty seconds after that.
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 20_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+      expect(hook.result.current.lease).toEqual(mine);
+
+      // Past the window since that poll was sent, not since it was answered.
+      sleep(LEASE_WINDOW_MS - 10_000);
+      await wake();
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('says so once when a poll sent before the sleep is answered after it', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 1_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+
+      // The lid closes with that poll out; its answer is handled on waking.
+      sleep(LEASE_WINDOW_MS + 60_000);
+      await wake();
+      // The poll out answers, then the one asked for on waking follows it.
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(3);
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('drops a takeover’s wait once the hold has lapsed', async () => {
+      mocks.poll.mockResolvedValue(answer(holder));
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      mocks.poll.mockResolvedValue(answer(mine, 5_000));
+      await act(async () => {
+        hook.result.current.takeOver();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(hook.result.current.lease).toEqual({ ...mine, takenAt: 5_000 });
+
+      sleep(LEASE_WINDOW_MS + 1_000);
+      await wake();
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('says so when the tab wakes before its idle stop', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      sleep(31 * 60_000);
+      await wake();
+      expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+      expect(hook.result.current.lease).toEqual({ ...mine, regained: 1 });
+      hook.unmount();
+    });
+
+    it('stops for idleness when a poll falls due first, and polls again on input', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      sleep(31 * 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(hook.result.current.lease).toBe('pending');
+      await act(async () => {
+        document.dispatchEvent(new Event('keydown'));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+      expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
+    });
+
+    it('waits for a new answer instead when the idle stop comes first', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(STOP_AFTER_MS - 31_000));
+      // The last poll answers late, so the next falls due after the idle stop.
+      mocks.poll.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(answer(mine)), 5_000);
+          }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      const polls = mocks.poll.mock.calls.length;
+      // Asleep with the idle stop due in a second, before the next poll.
+      sleep(31 * 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(polls);
+      expect(hook.result.current.lease).toBe('pending');
+      await act(async () => {
+        document.dispatchEvent(new Event('keydown'));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
+    });
   });
 
   it('keeps a takeover through a page restored from the back/forward cache', async () => {

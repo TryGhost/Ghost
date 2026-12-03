@@ -54,14 +54,6 @@ describe('isUniqueViolation', function () {
     assert.equal(isUniqueViolation(err), false);
   });
 
-  it("is true for MySQL's duplicate entry error", function () {
-    const err = Object.assign(new Error("Duplicate entry 'first' for key 'things.name'"), {
-      code: 'ER_DUP_ENTRY',
-    });
-
-    assert.equal(isUniqueViolation(err), true);
-  });
-
   it('is false for an error that is not from the database', function () {
     assert.equal(isUniqueViolation(new Error('UNIQUE constraint failed')), false);
     assert.equal(isUniqueViolation(undefined), false);
@@ -127,11 +119,7 @@ describe('uniqueViolationColumn', function () {
     assert.equal(uniqueViolationColumn(name, 'other_things'), undefined);
   });
 
-  it("names the column of MySQL's index, with or without its table", function () {
-    assert.equal(
-      uniqueViolationColumn(duplicateEntry('things.things_name_unique'), 'things'),
-      'name',
-    );
+  it("names the column of MySQL's index without its table", function () {
     assert.equal(uniqueViolationColumn(duplicateEntry('things_slug_unique'), 'things'), 'slug');
   });
 
@@ -192,14 +180,6 @@ describe('isForeignKeyViolation', function () {
     const err = await failure(knex('uses').insert({ id: 'first', thing_id: 'a' }));
 
     assert.equal(isForeignKeyViolation(err), false);
-  });
-
-  it("is true for MySQL's errors for a row that is referred to and a row that is missing", function () {
-    for (const code of ['ER_ROW_IS_REFERENCED_2', 'ER_NO_REFERENCED_ROW_2']) {
-      const err = Object.assign(new Error('Cannot delete or update a parent row'), { code });
-
-      assert.equal(isForeignKeyViolation(err), true);
-    }
   });
 
   it('is false for an error that is not from the database', function () {

@@ -31,6 +31,8 @@ export function seenOthersOn(resource: PresenceResource): boolean {
 export const LEASE_PENDING_MS = 5_000;
 /** An answer this old, with every poll since failing, is dropped: a broken endpoint must not hold the editor shut. */
 export const LEASE_STALE_MS = 60_000;
+/** The server lets a lease go when its holder has not asked for this long (Core's lease window). */
+export const LEASE_WINDOW_MS = 150_000;
 
 /**
  * Who may edit the document. `pending` until the server has answered, `free`
@@ -38,9 +40,11 @@ export const LEASE_STALE_MS = 60_000;
  * (not asked for, an older server, or presence failing), otherwise the holder.
  * `takenAt` is the server time at which this tab took the lease over, while it
  * still holds it, and `heard` that the tab it was taken from has said it knows.
+ * `regained` counts the times this tab's hold lapsed between two answers and the
+ * server gave it the lease again, so someone else may have saved meanwhile.
  */
 export type LeaseStatus =
-  | (PresenceLease & { takenAt?: number; heard?: boolean })
+  | (PresenceLease & { takenAt?: number; heard?: boolean; regained?: number })
   | 'pending'
   | 'free'
   | null;
@@ -154,6 +158,9 @@ export function usePresence(
     let leaseAnswered = false;
     let takenAt: number | undefined;
     let heard = false;
+    let regained = 0;
+    // When the last answered poll asked, which bounds when the server last saw this tab's hold.
+    let answeredAskAt = 0;
     // The tab that says it took the lease from this one, answered once this tab's own poll agrees.
     let taker: string | undefined;
     const self = presenceTabId();
@@ -253,6 +260,7 @@ export function usePresence(
               ? 'hold'
               : 'watch';
           const mode = leaseKey && leaseSupported ? asking : undefined;
+          const askedAt = Date.now();
           try {
             let raw: unknown;
             try {
@@ -293,6 +301,16 @@ export function usePresence(
                 }
                 const held = holdingRef.current;
                 holdingRef.current = response.lease?.mine ?? false;
+                // Polls that stopped longer than the window let the lease go, as a sleeping laptop's do.
+                // An answer that took that long itself, sent before a sleep, says nothing of when.
+                const answeredAt = Date.now();
+                if (answeredAt - askedAt <= LEASE_WINDOW_MS) {
+                  if (held && holdingRef.current && answeredAt - answeredAskAt > LEASE_WINDOW_MS) {
+                    regained += 1;
+                    forgetTakeover();
+                  }
+                  answeredAskAt = askedAt;
+                }
                 if (leaseKey && mode === 'take' && holdingRef.current) {
                   channel?.post({ type: 'taken', lease: leaseKey, from: self });
                 }
@@ -309,6 +327,7 @@ export function usePresence(
                     ...response.lease,
                     ...(takenAt === undefined ? {} : { takenAt }),
                     ...(heard ? { heard } : {}),
+                    ...(response.lease.mine && regained > 0 ? { regained } : {}),
                   });
                 } else {
                   answerWith(response.lease === null ? 'free' : null);

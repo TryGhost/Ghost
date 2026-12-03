@@ -128,6 +128,8 @@ export interface EditorSessionHandle {
   /** Puts a revision's content back into the editor and saves it; true once persisted. */
   restoreRevision: (restored: RestoredRevision) => Promise<boolean>;
   patchFeatureImage: EditorSession['patchFeatureImage'];
+  /** The session's current epoch; surfaces pin it as `contentKey` moves. */
+  documentEpoch: EditorSession['documentEpoch'];
   /** The feature image's alt text and caption the session holds, another writer's once adopted. */
   featureImageAlt: string | null;
   featureImageCaption: string | null;
@@ -599,36 +601,53 @@ export function useEditorSession({
     [session, title],
   );
 
+  // Read as `contentKey` moves, not at each render: a render between the replacement
+  // and the remount must keep the outgoing surface on its own epoch.
+  const [surface, setSurface] = useState(() => ({
+    key: contentKey,
+    epoch: session.documentEpoch(),
+  }));
+  if (surface.key !== contentKey) {
+    setSurface({ key: contentKey, epoch: session.documentEpoch() });
+  }
+  const { epoch } = surface;
+
   const isNew = !record;
   const onTitleChange = useCallback(
     (next: string) => {
-      setTitle(next);
-      session.patchTitle(next);
+      if (session.patchTitle(next, epoch)) {
+        setTitle(next);
+      }
     },
-    [session],
+    [epoch, session],
   );
 
-  const onExcerptChange = useCallback((next: string) => session.patchExcerpt(next), [session]);
+  const onExcerptChange = useCallback(
+    (next: string) => void session.patchExcerpt(next, epoch),
+    [epoch, session],
+  );
 
   const onTitleBlur = useCallback(() => {
-    session.commitTitle(title);
-    session.commitField();
-  }, [session, title]);
+    if (session.commitTitle(title, epoch)) {
+      session.commitField();
+    }
+  }, [epoch, session, title]);
 
   const onLexicalChange = useCallback(
     (lexical: unknown) => {
-      session.patchLexical(lexical);
-      session.dispatchAutosave();
+      if (session.patchLexical(lexical, epoch)) {
+        session.dispatchAutosave();
+      }
     },
-    [session],
+    [epoch, session],
   );
 
   const onSecondaryChange = useCallback(
-    (lexical: unknown) => session.setBaseline(lexical as LexicalInput),
-    [session],
+    (lexical: unknown) => void session.setBaseline(lexical as LexicalInput, epoch),
+    [epoch, session],
   );
 
-  const onSecondaryError = useCallback(() => session.baselineFailed(), [session]);
+  const onSecondaryError = useCallback(() => void session.baselineFailed(epoch), [epoch, session]);
 
   const dispatchPublish = useMemo(
     () =>
@@ -720,6 +739,7 @@ export function useEditorSession({
       newerVersionAvailable,
       restoreRevision,
       patchFeatureImage: session.patchFeatureImage,
+      documentEpoch: session.documentEpoch,
       featureImageAlt,
       featureImageCaption,
       settings,
