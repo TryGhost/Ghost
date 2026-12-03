@@ -198,7 +198,7 @@ body {
 
 /* Site custom-font families for the settings font pickers. The font-* utilities
    must be generated in this Tailwind lane; the font files themselves load with
-   settings/custom-fonts.css in the settings chunk. */
+   settings/load-custom-fonts.ts when a font picker screen loads. */
 @theme {
   --font-cardo: Cardo;
   --font-manrope: Manrope;

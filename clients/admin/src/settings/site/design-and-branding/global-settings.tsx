@@ -1,5 +1,4 @@
 import BrandIcon from '@/shared/brand-icon/brand-icon';
-import '@/settings/custom-fonts.css';
 import ColorPickerField from '@/settings/components/color-picker-field';
 import FormSection from '@/settings/components/form-section';
 import React, { useState } from 'react';
@@ -34,10 +33,13 @@ import { type SettingValue, getSettingValues } from '@tryghost/admin-x-framework
 import { type Theme, useBrowseThemes } from '@tryghost/admin-x-framework/api/themes';
 import { formatNumber } from '@tryghost/shade/utils';
 import { getImageUrl, useUploadImage } from '@tryghost/admin-x-framework/api/images';
+import { loadCustomFonts } from '@/settings/load-custom-fonts';
 import { useFramework } from '@tryghost/admin-x-framework';
 import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import type { BodyFontName, HeadingFontName } from '@tryghost/custom-fonts';
+
+loadCustomFonts();
 
 interface FontSelectOption {
   className?: string;

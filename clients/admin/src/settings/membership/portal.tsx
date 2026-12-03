@@ -1,13 +1,15 @@
-import '@/settings/custom-fonts.css';
 import FakeLogo from '@/settings/assets/images/portal-splash-default-logo.png';
 import React from 'react';
 import TopLevelGroup from '@/settings/components/top-level-group';
 import UserAddIcon from '@/settings/assets/images/portal-splash-user-add.png';
 import { Banner, Button, Link } from '@tryghost/shade/components';
 import { getSettingValues } from '@tryghost/admin-x-framework/api/settings';
+import { loadCustomFonts } from '@/settings/load-custom-fonts';
 import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 import { withErrorBoundary } from '@/settings/components/with-error-boundary';
+
+loadCustomFonts();
 
 const SignupOptionImage: React.FC<{ color: string; title: string; price: string }> = ({
   title,
