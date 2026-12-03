@@ -211,6 +211,9 @@ export const getEmailDesignOptions = (settings: EmailDesignOptionsSettings = {})
     contentParagraphGap: lineSpacing.paragraphGap,
     // The content cell, callout text and toggle content
     contentTextLineHeight: lineSpacing.textLineHeight,
+    // Line spacing is for the post's reading text. When it isn't today's, the
+    // footer, latest posts and paywall text are held at today's spacing.
+    hasCustomLineSpacing: lineSpacing !== LINE_SPACINGS.default,
     showByline: settings.showByline !== false,
     showViewInBrowser: settings.showViewInBrowser !== false,
   };

@@ -650,6 +650,7 @@ describe('getEmailDesignOptions', function () {
     contentLineHeight: 1.6,
     contentParagraphGap: 1.5,
     contentTextLineHeight: 1.5,
+    hasCustomLineSpacing: false,
     showByline: true,
     showViewInBrowser: true,
   };
@@ -696,6 +697,12 @@ describe('getEmailDesignOptions', function () {
       assert.equal(result.contentTextLineHeight, values.textLineHeight, lineSpacing);
       assert.equal(result.contentParagraphGap, values.paragraphGap, lineSpacing);
     }
+  });
+
+  it('marks line spacing as custom only when it differs from today', function () {
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'tight' }).hasCustomLineSpacing, true);
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'loose' }).hasCustomLineSpacing, true);
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'default' }).hasCustomLineSpacing, false);
   });
 
   it("falls back to today's values for invalid settings", function () {

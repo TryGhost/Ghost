@@ -924,6 +924,29 @@ a[data-flickr-embed] img {
     display: none;
 }
 
+{{!-- Only emitted for a newsletter whose line spacing isn't today's, so other emails render exactly as before --}}
+{{#if hasCustomLineSpacing}}
+/* Line spacing only changes the post's reading text: keep today's spacing
+   for footer content, latest posts and the paywall */
+.footer > p,
+.footer > ul,
+.footer > ol,
+.footer > dl {
+    margin-bottom: 1.5em;
+}
+
+.footer p,
+.footer ul,
+.footer ol,
+.footer dl,
+.footer li,
+.footer blockquote,
+.latest-post p,
+.kg-paywall p {
+    line-height: 1.6;
+}
+{{/if}}
+
 /* -------------------------------------
     RESPONSIVE AND MOBILE FRIENDLY STYLES
 ------------------------------------- */

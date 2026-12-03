@@ -3202,6 +3202,52 @@ describe('Email renderer', function () {
         assert.match($('style').text(), /border-spacing: 18px 0 !important;/);
       });
 
+      it('keeps footer and paywall text at fixed line spacing when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        renderedPost = '<p>Public paragraph</p><!--members-only--><p>Members paragraph</p>';
+        basePost = { ...basePost, visibility: 'paid' };
+        const footer = '<p>Footer paragraph</p><ul><li>Footer item</li></ul>';
+        const post = createModel(basePost);
+        const lineHeight = ($, el) =>
+          $(el)
+            .attr('style')
+            .match(/line-height: ([\d.]+);(?!.*line-height)/)[1];
+
+        for (const [lineSpacing, bodyLineHeight] of [
+          ['tight', '1.5'],
+          ['default', '1.6'],
+          ['loose', '1.7'],
+        ]) {
+          const newsletter = createModel({
+            ...baseNewsletter,
+            line_spacing: lineSpacing,
+            footer_content: footer,
+          });
+          const response = await emailRenderer.renderBody(post, newsletter, 'status:free', {});
+          await validateHtml(response.html);
+          const $ = cheerio.load(response.html);
+
+          const bodyParagraph = $('.post-content-row p')
+            .filter((i, el) => $(el).text() === 'Public paragraph')
+            .first();
+          assert.equal(lineHeight($, bodyParagraph), bodyLineHeight, lineSpacing);
+
+          const paywallParagraph = $('.kg-paywall p').first();
+          assert.match(paywallParagraph.text(), /Become a paid member/);
+          assert.equal(lineHeight($, paywallParagraph), '1.6', lineSpacing);
+
+          const footerParagraph = $('td.footer > p').first();
+          assert.equal(lineHeight($, footerParagraph), '1.6', lineSpacing);
+          // The last margin-bottom wins in the inline style
+          assert.match(
+            footerParagraph.attr('style'),
+            /margin(-bottom)?: [^;]*1\.5em[^;]*;(?!.*margin)/,
+            lineSpacing,
+          );
+          assert.equal(lineHeight($, $('td.footer li').first()), '1.6', lineSpacing);
+        }
+      });
+
       it('shows the byline and View in browser by default when the flag is on', async function () {
         labsEnabled = { newsletterDesignOptions: true };
         const $ = await render({ show_byline: true, show_view_in_browser: true });
