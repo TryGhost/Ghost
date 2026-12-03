@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { browseResponse } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
+import {
+  browseResponse,
+  resourceResponse,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
 import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
@@ -55,6 +58,16 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
     assert(body.users.length > 1);
     browseResponse('users', authors.recordFor(authors.INCLUDES)).parse(body);
+  });
+
+  it('reads a staff user by id and by slug as the public author record', async function () {
+    const { id, slug } = await knex()('users')
+      .where({ id: fixtureManager.get('users', 0).id })
+      .first('id', 'slug');
+
+    for (const path of [`users/${id}/`, `users/slug/${slug}/`]) {
+      resourceResponse('users', authors.record).parse(await getAs(['user:read'], path));
+    }
   });
 
   it('returns staff the Admin API user record', async function () {
