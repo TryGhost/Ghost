@@ -152,6 +152,10 @@ describe('automations poll', function () {
   let scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
   let options: PollOptionsStubs;
   let settingsCacheGet: sinon.SinonStub;
+  let memberFindOne: sinon.SinonStub<
+    [{ id: string }, unknown?],
+    Promise<ReturnType<typeof buildMember> | null>
+  >;
 
   beforeEach(function () {
     sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), shouldAdvanceTime: true });
@@ -187,7 +191,7 @@ describe('automations poll', function () {
     settingsCacheGet = sinon.stub(settingsCache, 'get');
     settingsCacheGet.withArgs('email_track_clicks').returns(false);
     settingsCacheGet.withArgs('email_track_opens').returns(false);
-    sinon.stub(Member, 'findOne').resolves(buildMember());
+    memberFindOne = sinon.stub(Member, 'findOne').resolves(buildMember());
   });
 
   afterEach(function () {
@@ -227,6 +231,36 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(automationsApi.retryStep, step1, retryAt);
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
+
+  for (const lastStep of ['without', 'with'] as const) {
+    it(`keeps the earliest next poll when the step ${lastStep} a next step finishes last`, async function () {
+      const nextReadyAt = new Date(Date.now() + 60 * 1000);
+      const withNext = buildWaitStep({ id: 'with-next' });
+      const withoutNext = buildWaitStep({ id: 'without-next' });
+      automationsApi.fetchAndLockSteps.resolves({
+        steps: [withNext, withoutNext],
+        nextStepReadyAt: null,
+      });
+      const finishLast = async <T>(value: T): Promise<T> => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        return value;
+      };
+      automationsApi.finishStepAndEnqueueNext
+        .withArgs(withNext)
+        .callsFake(() =>
+          lastStep === 'with' ? finishLast(nextReadyAt) : Promise.resolve(nextReadyAt),
+        );
+      automationsApi.finishStepAndEnqueueNext
+        .withArgs(withoutNext)
+        .callsFake(() => (lastStep === 'without' ? finishLast(null) : Promise.resolve(null)));
+
+      await poll(options);
+
+      sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
+    });
+  }
 
   it('enqueues another immediate poll when the batch is full', async function () {
     const beforePoll = new Date();
@@ -701,6 +735,75 @@ describe('automations poll', function () {
     );
     sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
+  });
+
+  it('retries the step if ending the run of an unsubscribed member fails', async function () {
+    const step = buildEmailStep();
+    automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+    automationsApi.markStepTerminal.rejects(new Error('db down'));
+    Member.findOne.resolves(buildMember({ enable_updates_and_announcements: false }));
+    const pollStart = Date.now();
+
+    await poll(options);
+
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledOnce(automationsApi.retryStep);
+    const [retriedStep, retryAt] = automationsApi.retryStep.firstCall.args;
+    assert.equal(retriedStep, step);
+    assert.ok(Math.abs(retryAt.getTime() - (pollStart + RETRY_DELAY_MS)) < 2000);
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
+  });
+
+  for (const failingKey of ['enable_updates_and_announcements', 'email'] as const) {
+    it(`retries only the email step whose member's ${failingKey} can't be read`, async function () {
+      const failing = buildEmailStep({ id: 'failing', member_id: 'failing-member' });
+      const other = buildEmailStep({ id: 'other', member_id: 'other-member' });
+      automationsApi.fetchAndLockSteps.resolves({ steps: [failing, other], nextStepReadyAt: null });
+      memberFindOne.callsFake(async ({ id }) => {
+        const member = buildMember({ email: `${id}@example.com` });
+        if (id === 'failing-member') {
+          const get = sinon.stub(member, 'get').callThrough();
+          get.withArgs(failingKey).throws(new Error('read failed'));
+        }
+        return member;
+      });
+
+      await poll(options);
+
+      assert.deepEqual(
+        memberWelcomeEmailService.sendAutomationEmailBatch
+          .getCalls()
+          .map((call) => call.args[0].recipients.map(({ stepId }) => stepId)),
+        [['other']],
+      );
+      assert.deepEqual(
+        automationsApi.retryStep.getCalls().map((call) => call.args[0].id),
+        ['failing'],
+      );
+      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, other);
+    });
+  }
+
+  it("retries the email steps, and still finishes wait steps and enqueues the next poll, when the email settings can't be read", async function () {
+    const nextReadyAt = new Date(Date.now() + 60 * 1000);
+    const wait = buildWaitStep({ id: 'wait' });
+    const emails = [buildEmailStep({ id: 'email-1' }), buildEmailStep({ id: 'email-2' })];
+    automationsApi.fetchAndLockSteps.resolves({ steps: [wait, ...emails], nextStepReadyAt: null });
+    automationsApi.finishStepAndEnqueueNext.withArgs(wait).resolves(nextReadyAt);
+    settingsCacheGet.withArgs('email_track_clicks').throws(new Error('settings unavailable'));
+
+    await poll(options);
+
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, wait);
+    assert.deepEqual(
+      automationsApi.retryStep
+        .getCalls()
+        .map((call) => call.args[0].id)
+        .toSorted(),
+      ['email-1', 'email-2'],
+    );
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
   });
 
   it('sends email if updates & announcements is unset and the member has newsletter subscriptions', async function () {
