@@ -68,8 +68,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store,id=pnpm-store \
 
 # Build ghost's production workspace dependency closure (kg-*/adapters; @tryghost/i18n
 # has no build script and is skipped) plus ghost's own server output. Driven with
-# pnpm recursive filters rather than nx to avoid the NX_NATIVE_COMMAND_RUNNER
-# segfault workaround inside the container.
+# pnpm recursive filters rather than nx.
 RUN pnpm --filter-prod "ghost^..." -r run build && \
     pnpm --filter ghost run build:tsc && \
     pnpm --filter ghost run build:assets
