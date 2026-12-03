@@ -1,3 +1,4 @@
+import type { ChangeEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 
 export const SwitchStyles = `
@@ -78,6 +79,16 @@ export const SwitchStyles = `
     }
 `;
 
+type SwitchProps = {
+  id?: string | undefined;
+  label?: string;
+  onToggle: (event: ChangeEvent<HTMLInputElement>, checked: boolean) => void;
+  checked?: boolean;
+  disabled?: boolean;
+  dataTestId?: string;
+  presentational?: boolean;
+};
+
 function Switch({
   id,
   label = '',
@@ -86,21 +97,21 @@ function Switch({
   disabled = false,
   dataTestId = 'switch-input',
   presentational = false,
-}) {
+}: SwitchProps) {
   const [isChecked, setIsChecked] = useState(checked);
 
   useEffect(() => {
     setIsChecked(checked);
   }, [checked]);
 
-  const inputRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (inputRef.current && inputRef.current.checked !== isChecked) {
       inputRef.current.checked = isChecked;
     }
   }, [isChecked, id]);
 
-  const handleChange = (event) => {
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (disabled) {
       return;
     }
@@ -124,10 +135,10 @@ function Switch({
       <label className="switch" htmlFor={id}>
         <input
           ref={inputRef}
-          type="checkbox"
           checked={isChecked}
           disabled={disabled}
           id={id}
+          type="checkbox"
           onChange={handleChange}
           {...inputProps}
         />

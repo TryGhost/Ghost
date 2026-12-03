@@ -1,4 +1,4 @@
-/** @import { CSSProperties, MouseEventHandler, ReactNode } from 'react' */
+import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
 
 import LoaderIcon from '../../images/icons/loader.svg?react';
 import { isCookiesDisabled } from '../../utils/helpers';
@@ -77,10 +77,18 @@ export const ActionButtonStyles = `
     }
 `;
 
-const Styles = ({ brandColor, disabled, style = {}, isPrimary }) => {
+type StylesArgs = {
+  brandColor?: string | null | undefined;
+  disabled?: boolean | undefined;
+  retry?: boolean | undefined;
+  style?: CSSProperties | null | undefined;
+  isPrimary?: boolean | undefined;
+};
+
+const Styles = ({ brandColor, disabled, style = {}, isPrimary }: StylesArgs) => {
   const backgroundColor = brandColor || '#3eb0ef';
   let opacity = '1.0';
-  let pointerEvents = 'auto';
+  let pointerEvents: CSSProperties['pointerEvents'] = 'auto';
 
   if (disabled) {
     opacity = '0.5';
@@ -97,20 +105,21 @@ const Styles = ({ brandColor, disabled, style = {}, isPrimary }) => {
   };
 };
 
-/** @param {{
- *   label: ReactNode,
- *   onClick: MouseEventHandler<HTMLButtonElement>,
- *   disabled?: boolean,
- *   retry?: boolean,
- *   brandColor?: string | undefined,
- *   isRunning?: boolean,
- *   isPrimary?: boolean,
- *   isDestructive?: boolean,
- *   classes?: string,
- *   style?: CSSProperties,
- *   tabIndex?: number,
- *   dataTestId?: string,
- * }} props */
+export type ActionButtonProps = {
+  label: ReactNode;
+  onClick: MouseEventHandler<HTMLButtonElement> | (() => unknown);
+  disabled?: boolean | undefined;
+  retry?: boolean | undefined;
+  brandColor?: string | null | undefined;
+  isRunning?: boolean | null | undefined;
+  isPrimary?: boolean | undefined;
+  isDestructive?: boolean | undefined;
+  classes?: string | undefined;
+  style?: CSSProperties | undefined;
+  tabIndex?: number | undefined;
+  dataTestId?: string | undefined;
+};
+
 function ActionButton({
   label,
   onClick,
@@ -124,7 +133,7 @@ function ActionButton({
   style = {},
   tabIndex = undefined,
   dataTestId,
-}) {
+}: ActionButtonProps) {
   const Style = Styles({ disabled, retry, brandColor, style, isPrimary });
 
   let className = 'gh-portal-btn';
@@ -144,12 +153,12 @@ function ActionButton({
   return (
     <button
       className={className}
-      style={Style.button}
-      onClick={(e) => onClick(e)}
-      disabled={disabled}
-      type="submit"
-      tabIndex={tabIndex}
       data-test-button={dataTestId}
+      disabled={disabled}
+      style={Style.button}
+      tabIndex={tabIndex}
+      type="submit"
+      onClick={(e) => onClick(e)}
     >
       {isRunning ? <LoaderIcon className={loaderClassName} /> : label}
     </button>

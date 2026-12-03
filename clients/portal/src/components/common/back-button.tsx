@@ -50,7 +50,14 @@ export const BackButtonStyles = `
     }
 `;
 
-function ActionButton({ brandColor, label = null, hidden = false, onClick }) {
+type ActionButtonProps = {
+  brandColor?: string | undefined;
+  label?: string | null | undefined;
+  hidden?: boolean | undefined;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+};
+
+function ActionButton({ brandColor, label = null, hidden = false, onClick }: ActionButtonProps) {
   if (hidden) {
     return null;
   }
@@ -63,6 +70,7 @@ function ActionButton({ brandColor, label = null, hidden = false, onClick }) {
     <button
       className="gh-portal-btn gh-portal-btn-back"
       style={brandColor ? { color: brandColor } : undefined}
+      type="button"
       onClick={(e) => onClick(e)}
     >
       <LeftArrowIcon /> {label}

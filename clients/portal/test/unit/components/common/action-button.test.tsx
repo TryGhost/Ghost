@@ -27,7 +27,7 @@ describe('ActionButton', () => {
   test('fires onClick', () => {
     const { buttonEl, mockOnClickFn } = setup();
 
-    fireEvent.click(buttonEl);
+    fireEvent.click(buttonEl!);
     expect(mockOnClickFn).toHaveBeenCalled();
   });
 });

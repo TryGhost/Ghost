@@ -33,9 +33,9 @@ describe('Switch', () => {
 
   test('calls onToggle with the new checked state when the input fires change', () => {
     const { mockOnToggle, container } = setup();
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
-    fireEvent.click(input);
+    fireEvent.click(input!);
 
     expect(mockOnToggle).toHaveBeenCalledTimes(1);
     expect(mockOnToggle).toHaveBeenCalledWith(expect.anything(), true);
@@ -44,11 +44,11 @@ describe('Switch', () => {
   test('does not call onToggle when disabled', () => {
     const mockOnToggle = vi.fn();
     const { container } = render(
-      <Switch id="disabled-switch" label="Disabled" onToggle={mockOnToggle} disabled={true} />,
+      <Switch disabled={true} id="disabled-switch" label="Disabled" onToggle={mockOnToggle} />,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
-    fireEvent.click(input);
+    fireEvent.click(input!);
 
     expect(mockOnToggle).not.toHaveBeenCalled();
   });
@@ -61,9 +61,9 @@ describe('Switch', () => {
         <Switch id="bubbling-switch" label="Bubble" onToggle={mockOnToggle} />
       </div>,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
-    fireEvent.click(input);
+    fireEvent.click(input!);
 
     expect(outerClickHandler).toHaveBeenCalled();
   });
@@ -72,17 +72,17 @@ describe('Switch', () => {
     const { container } = render(
       <Switch id="labelled-switch" label="My nice toggle" onToggle={() => {}} />,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
     expect(input).toHaveAttribute('aria-label', 'My nice toggle');
   });
 
   test('in presentational mode, hides itself from the accessibility tree and focus order', () => {
     const { container } = render(
-      <Switch id="pres-switch" label="Presentational" onToggle={() => {}} presentational={true} />,
+      <Switch id="pres-switch" label="Presentational" presentational={true} onToggle={() => {}} />,
     );
     const wrapper = container.querySelector('.gh-portal-for-switch');
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
     // The whole widget is hidden from screen readers; the parent row
     // exposes role=button + aria-pressed instead.
@@ -99,17 +99,17 @@ describe('Switch', () => {
   test('in presentational mode, shows the checked prop instead of toggling itself', () => {
     const mockOnToggle = vi.fn();
     const { container, rerender } = render(
-      <Switch id="pres-switch" onToggle={mockOnToggle} checked={true} presentational={true} />,
+      <Switch checked={true} id="pres-switch" presentational={true} onToggle={mockOnToggle} />,
     );
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
-    fireEvent.click(input);
+    fireEvent.click(input!);
 
     expect(mockOnToggle).toHaveBeenCalledWith(expect.anything(), false);
     expect(input).toBeChecked();
 
     rerender(
-      <Switch id="pres-switch" onToggle={mockOnToggle} checked={false} presentational={true} />,
+      <Switch checked={false} id="pres-switch" presentational={true} onToggle={mockOnToggle} />,
     );
     expect(input).not.toBeChecked();
   });
@@ -117,7 +117,7 @@ describe('Switch', () => {
   test('non-presentational mode keeps the input accessible', () => {
     const { container } = render(<Switch id="acc-switch" label="Accessible" onToggle={() => {}} />);
     const wrapper = container.querySelector('.gh-portal-for-switch');
-    const input = container.querySelector('input[type="checkbox"]');
+    const input = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
     expect(wrapper).not.toHaveAttribute('aria-hidden');
     expect(input).not.toHaveAttribute('tabindex');
