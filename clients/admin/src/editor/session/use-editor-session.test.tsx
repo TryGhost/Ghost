@@ -423,6 +423,27 @@ describe('useEditorSession reload', () => {
     expect(result.current.state.kind).toBe('conflict');
   });
 
+  it('keeps work held behind a collision from a reload nobody confirmed', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
+    postApi.edit.mockRejectedValueOnce(updateCollision());
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Typed before the read'));
+    await act(async () => {
+      await result.current.saveExplicit();
+    });
+    expect(result.current.state.kind).toBe('conflict');
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload();
+    });
+
+    expect(outcome).toBe('failed');
+    expect(result.current.bind.title).toBe('Typed before the read');
+    expect(result.current.state.kind).toBe('conflict');
+  });
+
   it('keeps an edit made after a confirmed discard began reading', async () => {
     const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
     const read = deferred<{ posts: EditorRecord[] }>();

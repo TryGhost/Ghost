@@ -245,7 +245,8 @@ export function useEditLease({
     if (!ports.current.revert()) {
       // Once the tab is unlocked, what it holds is the writer's again.
       const stillLockedByRace = () =>
-        latest.current.beaten === beaten && isOthers(latest.current.lease);
+        latest.current.beaten === beaten &&
+        (isOthers(latest.current.lease) || latest.current.lease === 'pending');
       void ports.current.reload({ discardUnsaved: true, onlyIf: stillLockedByRace });
     }
     setTrack((current) => (current.beaten === beaten ? { ...current, raced: true } : current));
@@ -299,11 +300,18 @@ export function useEditLease({
       finished.current = sync;
       void (async () => {
         const port = ports.current;
-        // A reload that lands late is refused once the writer has typed.
-        const read = port.isDirty() ? port.hasNewerVersion() : port.reload().then(() => false);
+        // A read given up on is withdrawn: the tab has opened on its copy by then, and a document
+        // replaced under a writer is a document they may be about to type into.
+        let gaveUp = false;
+        const read = port.isDirty()
+          ? port.hasNewerVersion()
+          : port.reload({ onlyIf: () => !gaveUp }).then(() => false);
         let giveUp: ReturnType<typeof setTimeout> | undefined;
         const slow = new Promise<false>((resolve) => {
-          giveUp = setTimeout(() => resolve(false), CATCH_UP_MS);
+          giveUp = setTimeout(() => {
+            gaveUp = true;
+            resolve(false);
+          }, CATCH_UP_MS);
         });
         const outdated = await Promise.race([read, slow]);
         clearTimeout(giveUp);

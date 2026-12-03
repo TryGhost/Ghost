@@ -216,11 +216,19 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: false });
   });
 
-  it('never discards with a catch-up read, so one that lands after the writer typed is refused', async () => {
+  it('withdraws a catch-up read it stopped waiting for', async () => {
     const { hook, ports } = setup(theirs);
+    ports.reload.mockReturnValue(new Promise(() => {}));
     hook.rerender({ lease: null, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(ports.reload).toHaveBeenCalledExactlyOnceWith();
+    const options = ports.reload.mock.calls[0][0];
+    expect(options?.discardUnsaved).toBeUndefined();
+    expect(options?.onlyIf?.()).toBe(true);
+
+    await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
+
+    expect(hook.result.current).toEqual({ locked: false });
+    expect(options?.onlyIf?.()).toBe(false);
   });
 
   it('opens with unsaved work when the question about a later version takes too long', async () => {
@@ -543,11 +551,25 @@ describe('useEditLease', () => {
       const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
       hook.rerender({ lease: { ...theirs }, active: [] });
       expect(onlyIf?.()).toBe(true);
+      // Waiting for an answer is still locked.
+      hook.rerender({ lease: 'pending', active: [] });
+      expect(onlyIf?.()).toBe(true);
 
       hook.rerender({ lease: 'free', active: [] });
       await act(() => vi.advanceTimersByTimeAsync(0));
 
       expect(hook.result.current).not.toMatchObject({ locked: true, reason: 'held' });
+      expect(onlyIf?.()).toBe(false);
+    });
+
+    it('withdraws that read once a later race has begun', async () => {
+      const { hook, ports } = await beatenAfter(200, false);
+      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+
+      hook.rerender({ lease: 'free', active: [] });
+      hook.rerender({ lease: { ...theirs }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
       expect(onlyIf?.()).toBe(false);
     });
 
