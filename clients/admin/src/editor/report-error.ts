@@ -97,8 +97,11 @@ function collisionExtra(error: SaveError): { collision?: unknown } {
   return details ? { collision: details } : {};
 }
 
-/** How far the server's copy had moved past the one the save was built on, as a tag. */
-export function collisionGap(details: unknown): string | undefined {
+/**
+ * How far the server's copy had moved past the one the save was built on, as a tag: Core's
+ * `behindS`, bucketed with the labels of Core's `sinceLastSave`, `negative` included.
+ */
+export function behindBucket(details: unknown): string | undefined {
   const { clientUpdatedAt, serverUpdatedAt } = (details ?? {}) as Record<string, unknown>;
   if (typeof clientUpdatedAt !== 'string' || typeof serverUpdatedAt !== 'string') {
     return undefined;
@@ -107,17 +110,23 @@ export function collisionGap(details: unknown): string | undefined {
   if (!Number.isFinite(gap)) {
     return undefined;
   }
-  const seconds = gap / 1000;
+  const seconds = Math.round(gap / 1000);
+  if (seconds < 0) {
+    return 'negative';
+  }
   if (seconds < 15) {
-    return '<15s';
+    return 'under-15s';
   }
   if (seconds < 60) {
     return '15-60s';
   }
   if (seconds < 600) {
-    return '1-10m';
+    return '1-10min';
   }
-  return seconds < 3600 ? '10-60m' : '>1h';
+  if (seconds < 3600) {
+    return '10-60min';
+  }
+  return seconds < 86_400 ? '1-24h' : 'over-24h';
 }
 
 /** Sentry titles and groups a failure by this error's name; the transport error is its cause. */
@@ -210,7 +219,7 @@ export function reportSaveFailure(
   reportEditorError(saveFailureError(error), {
     tags:
       error.kind === 'conflict'
-        ? definedTags({ ...tags, collision_gap: collisionGap(collision.collision) })
+        ? definedTags({ ...tags, behind: behindBucket(collision.collision) })
         : tags,
     extra: { post_id: postId, duration_ms: durationMs, ...collision },
   });

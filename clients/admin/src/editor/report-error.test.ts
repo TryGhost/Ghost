@@ -12,7 +12,7 @@ import type { EditorSaveFailure } from '@/editor/session/editor-session';
 import { body, record, sessionHarness } from '@/editor/session/__test-utils__/session-harness';
 import { preloadKoenig } from '@/settings/components/koenig-loader';
 import {
-  collisionGap,
+  behindBucket,
   koenigErrorReporters,
   reportEditorError,
   reportEditorNotice,
@@ -279,7 +279,7 @@ describe('reportSaveFailure', () => {
     );
 
     expect(vi.mocked(Sentry.captureException).mock.calls[0][1]).toMatchObject({
-      tags: { collision_gap: '>1h' },
+      tags: { behind: '1-24h' },
       extra: { post_id: 'post-1', duration_ms: 120, collision },
     });
   });
@@ -296,24 +296,27 @@ describe('reportSaveFailure', () => {
 
     expect(exceptionTags(0)).toMatchObject(editor);
     // Core gave no details, so there is no gap to tell.
-    expect(exceptionTags(0)).not.toHaveProperty('collision_gap');
+    expect(exceptionTags(0)).not.toHaveProperty('behind');
     expect(exceptionTags(1)).toMatchObject(editor);
   });
 
   it.each([
-    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:14.999Z', '<15s'],
+    ['2026-01-01T00:00:10.000Z', '2026-01-01T00:00:00.000Z', 'negative'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:14.400Z', 'under-15s'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:14.600Z', '15-60s'],
     ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:15.000Z', '15-60s'],
-    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:09:59.000Z', '1-10m'],
-    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:10:00.000Z', '10-60m'],
-    ['2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z', '>1h'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:09:59.000Z', '1-10min'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:10:00.000Z', '10-60min'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T01:00:00.000Z', '1-24h'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 'over-24h'],
   ])('buckets a copy saved at %s and overtaken at %s as %s', (client, server, bucket) => {
-    expect(collisionGap({ clientUpdatedAt: client, serverUpdatedAt: server })).toBe(bucket);
+    expect(behindBucket({ clientUpdatedAt: client, serverUpdatedAt: server })).toBe(bucket);
   });
 
   it.each([undefined, {}, { clientUpdatedAt: 'nope', serverUpdatedAt: 'nope' }])(
     'leaves the gap out when the details do not say (%j)',
     (details) => {
-      expect(collisionGap(details)).toBeUndefined();
+      expect(behindBucket(details)).toBeUndefined();
     },
   );
 
