@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ActivePresence } from '@/shared/presence/presence-api';
 import type { LeaseStatus } from '@/shared/presence/use-presence';
-import type { DocumentReloadOptions } from '@/editor/session/use-editor-session';
+import type { DocumentReloadOptions, ReloadOutcome } from '@/editor/session/use-editor-session';
 
 /** Once the previous holder has gone, or has said it knows: time for its last save to land. */
 export const TAKEOVER_GRACE_MS = 3_000;
@@ -11,6 +11,8 @@ export const TAKEOVER_MAX_MS = 12_000;
 export const RACE_WINDOW_MS = 10_000;
 /** A read of the latest copy this slow is given up on: the tab opens on the copy it has. */
 export const CATCH_UP_MS = 5_000;
+/** A tab that could not tell whether its copy is current asks again this often, while it may edit. */
+export const RECHECK_MS = 10_000;
 
 /** Whether this tab may edit the document, and why not when it may not. */
 export type EditLease =
@@ -47,6 +49,10 @@ export interface LeaseTrack {
   syncing: boolean;
   /** This tab's unsaved work is on a version the server has moved past. */
   outdated: boolean;
+  /** A read meant to say whether this tab's copy is current failed or was given up on. */
+  unchecked: boolean;
+  /** Counts the answers to asking again, so an unanswered one is asked once more. */
+  rechecks: number;
   /** Counts the times this tab took a free lease by starting to edit. */
   claims: number;
   /** Counts the times someone else turned out to hold a lease this tab had found free. */
@@ -64,6 +70,8 @@ export const INITIAL_TRACK: LeaseTrack = {
   sync: 0,
   syncing: false,
   outdated: false,
+  unchecked: false,
+  rechecks: 0,
   claims: 0,
   beaten: 0,
   raced: false,
@@ -71,6 +79,22 @@ export const INITIAL_TRACK: LeaseTrack = {
 
 const holds = (lease: LeaseStatus) => typeof lease === 'object' && lease !== null && lease.mine;
 const isOthers = (lease: LeaseStatus) => typeof lease === 'object' && lease !== null && !lease.mine;
+
+/** What a read about this tab's copy found: a later version, none, or nothing it could tell. */
+type Check = 'outdated' | 'current' | 'unknown';
+
+const checked = (newer: boolean | null): Check =>
+  newer === null ? 'unknown' : newer ? 'outdated' : 'current';
+
+/** A reload that read nothing, or whose copy was kept off typing begun meanwhile, tells nothing. */
+const reloaded = (outcome: ReloadOutcome): Check =>
+  outcome === 'failed' || outcome === 'superseded' || outcome === 'withdrawn'
+    ? 'unknown'
+    : 'current';
+
+/** A withdrawn read offered any later version; typing begun meanwhile is checked again. */
+const offered = (outcome: ReloadOutcome, dirty: boolean): Check =>
+  outcome === 'failed' || dirty ? 'unknown' : 'current';
 
 /** What a new answer about the lease means for a tab that has seen the earlier ones. */
 export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack {
@@ -156,9 +180,9 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: DocumentReloadOptions) => Promise<unknown>;
-  /** Whether the server holds a later version than this tab's document. */
-  hasNewerVersion: () => Promise<boolean>;
+  reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
+  /** Whether the server holds a later version than this tab's document; null when the read failed. */
+  hasNewerVersion: () => Promise<boolean | null>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
   revert: () => boolean;
   /** This tab created the document, so nobody else can hold it before the server first answers. */
@@ -265,11 +289,17 @@ export function useEditLease({
     let superseded = false;
     // What the tab typed is kept: the writer decides whether to reload over it.
     void (async () => {
-      if ((await ports.current.hasNewerVersion()) && !superseded && holding.current) {
-        setTrack((current) =>
-          current.claims === claims ? { ...current, outdated: true } : current,
-        );
+      const newer = await ports.current.hasNewerVersion();
+      if (newer === false || superseded || !holding.current) {
+        return;
       }
+      setTrack((current) =>
+        current.claims !== claims
+          ? current
+          : newer
+            ? { ...current, outdated: true }
+            : { ...current, unchecked: true },
+      );
     })();
     return () => {
       superseded = true;
@@ -303,17 +333,17 @@ export function useEditLease({
         // A read given up on is withdrawn: the tab has opened on its copy by then, and a document
         // replaced under a writer is a document they may be about to type into.
         let gaveUp = false;
-        const read = port.isDirty()
-          ? port.hasNewerVersion()
-          : port.reload({ onlyIf: () => !gaveUp }).then(() => false);
+        const read: Promise<Check> = port.isDirty()
+          ? port.hasNewerVersion().then(checked)
+          : port.reload({ onlyIf: () => !gaveUp }).then(reloaded);
         let giveUp: ReturnType<typeof setTimeout> | undefined;
-        const slow = new Promise<false>((resolve) => {
+        const slow = new Promise<Check>((resolve) => {
           giveUp = setTimeout(() => {
             gaveUp = true;
-            resolve(false);
+            resolve('unknown');
           }, CATCH_UP_MS);
         });
-        const outdated = await Promise.race([read, slow]);
+        const check = await Promise.race([read, slow]);
         clearTimeout(giveUp);
         setTrack((current) =>
           current.sync === sync && current.syncing
@@ -323,7 +353,8 @@ export function useEditLease({
                 ...current,
                 stale: current.lease === null,
                 syncing: false,
-                outdated: outdated || current.outdated,
+                outdated: check === 'outdated' || current.outdated,
+                unchecked: check === 'unknown',
               }
             : current,
         );
@@ -333,6 +364,48 @@ export function useEditLease({
     const timer = setTimeout(finish, wait);
     return () => clearTimeout(timer);
   }, [sync, syncing, takenAt, settled]);
+
+  // A tab that may edit, on a copy nobody has confirmed is current, asks again until it is told.
+  const { rechecks } = track;
+  const recheck =
+    track.unchecked &&
+    !track.syncing &&
+    !track.outdated &&
+    track.lease !== 'pending' &&
+    !isOthers(track.lease);
+  useEffect(() => {
+    if (!recheck) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const port = ports.current;
+        // A clean tab is offered a later version with the newer-version notice, not given it:
+        // a document replaced now is one the writer may be about to type into.
+        const check = port.isDirty()
+          ? checked(await port.hasNewerVersion())
+          : offered(await port.reload({ onlyIf: () => false }), port.isDirty());
+        if (cancelled) {
+          return;
+        }
+        setTrack((current) =>
+          current.rechecks === rechecks && current.unchecked
+            ? {
+                ...current,
+                rechecks: rechecks + 1,
+                unchecked: check === 'unknown',
+                outdated: check === 'outdated' || current.outdated,
+              }
+            : current,
+        );
+      })();
+    }, RECHECK_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [recheck, rechecks]);
 
   // Only a reload ends it, whoever holds the lease meanwhile.
   if (track.outdated) {

@@ -1135,6 +1135,47 @@ describe('Post editor lease', () => {
     await expect.element(editorScreen.conflictBanner()).toBeVisible();
   });
 
+  it('asks again whether the copy is current after its reads failed, and locks once it is told it is behind', async () => {
+    fakePublishedPost();
+    alex();
+    const published = post({
+      id: POST_ID,
+      status: 'published',
+      published_at: LOADED_AT,
+      title: 'Published example',
+      updated_at: LOADED_AT,
+    });
+    let answer: 'loaded' | 'failing' | 'newer' = 'loaded';
+    const reads = fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/\\?`), () => {
+      if (answer === 'failing') {
+        return new Response(null, { status: 500 });
+      }
+      return answer === 'loaded'
+        ? { posts: [published] }
+        : { posts: [{ ...published, title: 'Saved by Alex', updated_at: SAVED_LATER_AT }] };
+    });
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open(LEASE_ON);
+    await expect.element(avatar()).toBeVisible();
+
+    // Alex saved and left, and neither the catch-up read nor the claim's question gets an answer.
+    const answered = reads.requests.length;
+    answer = 'failing';
+    state.other = null;
+    pollNow();
+    await expect.poll(canvasLocked, { timeout: 10_000 }).toBe(false);
+    await editorScreen.titleInput().fill('Typed on the old copy');
+    await expect.poll(() => state.mine).toBe(true);
+    await expect.poll(() => reads.requests.length).toBeGreaterThanOrEqual(answered + 2);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+
+    answer = 'newer';
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect.element(notice, { timeout: 15_000 }).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+  });
+
   it('stays editable against a server that refuses the lease field', async () => {
     fakePublishedPost();
     const polls = fakeAdminEndpoint('POST', '/presence/', ({ body }) =>

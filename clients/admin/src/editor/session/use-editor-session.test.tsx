@@ -366,6 +366,22 @@ describe('useEditorSession reload', () => {
     expect(stable.fetchApi.mock.calls.length).toBe(requests);
   });
 
+  it('tells a later version, none, and a read that failed apart when asked', async () => {
+    const { result } = setup();
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    const answers: (boolean | null)[] = [];
+    stable.fetchApi
+      .mockResolvedValueOnce({ posts: [newer] })
+      .mockResolvedValueOnce({ posts: [result.current.loadedRecord] })
+      .mockRejectedValueOnce(new Error('offline'));
+    for (let asked = 0; asked < 3; asked += 1) {
+      await act(async () => {
+        answers.push(await result.current.hasNewerVersion());
+      });
+    }
+    expect(answers).toEqual([true, false, null]);
+  });
+
   it('refuses a newer version when the writer edits while the reload waits', async () => {
     const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
     stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
