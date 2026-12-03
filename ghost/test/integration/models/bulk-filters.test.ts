@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { byNQL } from '../../../core/server/models/base/plugins/bulk-filters';
+import { parseCondition } from '../../../core/server/lib/filters';
 
 const testUtils = require('../../utils');
 const models = require('../../../core/server/models');
@@ -27,7 +28,7 @@ describe('Bulk filters: byNQL', function () {
 
     await models.Comment.bulkEditWhere({
       data: { status: 'hidden' },
-      where: await byNQL(`member_id:-null+member_id:-'${member1}'`),
+      where: await byNQL(parseCondition(`member_id:-null+member_id:-'${member1}'`)),
     });
 
     assert.deepEqual(await knex('comments').where('status', 'hidden').pluck('id'), [c3.id]);

@@ -22,7 +22,7 @@ import {
   baseClasses,
   baseClassPackages,
 } from '../core/server/services/adapter-manager/base-classes';
-import { loadAdapterClass } from '../core/support/adapter-manager';
+import { loadAdapterClass } from '#foundation/adapter-manager';
 
 type AdapterType = keyof typeof baseClasses;
 

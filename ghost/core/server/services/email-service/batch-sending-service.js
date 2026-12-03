@@ -2,7 +2,6 @@ const logging = require('@tryghost/logging');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
 const { validateMaxConcurrency } = require('#support/async');
 const { builder: f } = require('../../lib/filters');
@@ -50,6 +49,8 @@ class BatchSendingService {
   #emailRenderer;
   #sendingService;
   #emailSegmenter;
+  #onAudiencePrepared;
+  #tracking;
   #domainWarmingService;
   #jobsService;
   #models;
@@ -79,6 +80,7 @@ class BatchSendingService {
    * @param {SendingService} dependencies.sendingService
    * @param {JobsService} dependencies.jobsService
    * @param {EmailSegmenter} dependencies.emailSegmenter
+   * @param {import('./tracking').EmailTracking} dependencies.tracking
    * @param {DomainWarmingService} dependencies.domainWarmingService
    * @param {object} dependencies.models
    * @param {object} dependencies.models.EmailRecipient
@@ -98,6 +100,8 @@ class BatchSendingService {
     sendingService,
     jobsService,
     emailSegmenter,
+    onAudiencePrepared,
+    tracking,
     domainWarmingService,
     models,
     db,
@@ -113,6 +117,8 @@ class BatchSendingService {
     this.#sendingService = sendingService;
     this.#jobsService = jobsService;
     this.#emailSegmenter = emailSegmenter;
+    this.#onAudiencePrepared = onAudiencePrepared;
+    this.#tracking = tracking;
     this.#domainWarmingService = domainWarmingService;
     this.#models = models;
     this.#db = db;
@@ -543,27 +549,29 @@ class BatchSendingService {
   }
 
   async #rebuildPreparation({ email, post, newsletter }) {
-    const attemptId = ObjectID().toHexString();
-    const startedAt = Date.now();
-    await this.#startPreparation(email, attemptId);
-    const counts = await this.#prepareAudience({ email, post, newsletter, attemptId });
-    const batches = await this.#completePreparation(email, { ...counts, attemptId });
-    logging.info(
-      {
-        event: { name: 'email.batches.created' },
-        email_id: email.id,
-        attempt_id: attemptId,
-        duration_ms: Date.now() - startedAt,
-        batches_total: batches.length,
-        email_count: email.get('email_count'),
-        candidate_count: counts.candidateCount,
-        preparation_excluded_count: counts.excludedCount,
-        concurrency: this.#batchCreationConcurrency,
-        recipient_filter: email.get('recipient_filter'),
-      },
-      'Created newsletter batches',
-    );
-    return batches;
+    return this.#tracking.prepareAudience(email.get('recipient_filter'), async () => {
+      const attemptId = ObjectID().toHexString();
+      const startedAt = Date.now();
+      await this.#startPreparation(email, attemptId);
+      const counts = await this.#prepareAudience({ email, post, newsletter, attemptId });
+      const batches = await this.#completePreparation(email, { ...counts, attemptId });
+      logging.info(
+        {
+          event: { name: 'email.batches.created' },
+          email_id: email.id,
+          attempt_id: attemptId,
+          duration_ms: Date.now() - startedAt,
+          batches_total: batches.length,
+          email_count: email.get('email_count'),
+          candidate_count: counts.candidateCount,
+          preparation_excluded_count: counts.excludedCount,
+          concurrency: this.#batchCreationConcurrency,
+          recipient_filter: email.get('recipient_filter'),
+        },
+        'Created newsletter batches',
+      );
+      return batches;
+    });
   }
 
   #checkPreparationActive(signal) {
@@ -589,7 +597,7 @@ class BatchSendingService {
         );
         // Members who join after the email was created don't receive it
         return this.#models.Member.resolveFilter({
-          filter: allOf(filter, `id:<'${email.id}'`),
+          filter: f.and(filter, f.lt('id', email.id)),
         });
       }),
     );
@@ -794,7 +802,16 @@ class BatchSendingService {
     // Finish freezing fully prepared recipients during shutdown. The retry policy
     // limits this final save to one attempt, avoiding a needless discard and rebuild.
     await this.retryDb(
-      () => email.save(preparation, { patch: true, require: false, autoRefresh: false }),
+      () =>
+        this.#models.Email.transaction(async (transacting) => {
+          await email.save(preparation, {
+            patch: true,
+            require: false,
+            autoRefresh: false,
+            transacting,
+          });
+          await this.#onAudiencePrepared(email.get('post_id'), transacting);
+        }),
       {
         ...this.#getBeforeRetryConfig(email),
         description: `save preparation boundary for email ${email.id}`,

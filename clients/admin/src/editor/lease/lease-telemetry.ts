@@ -89,6 +89,8 @@ export interface LeaseSnapshot {
   dirty: boolean;
   /** Other users on the document. */
   others: number;
+  /** An outdated lock found by the read after a lapsed hold, or by asking again after a read told nothing. */
+  outdatedBy?: 'lapse' | 'recheck';
 }
 
 export interface LeaseTelemetryClock {
@@ -363,9 +365,10 @@ export class LeaseTelemetry implements LeaseObserver {
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
       this.counts.outdated += 1;
-      // From an open, editing tab its own claim found the copy behind; otherwise catching up did.
+      // A lapse's read or asking again says it found it; otherwise, from an open editing tab its own
+      // claim found the copy behind, and from any other catching up did.
       this.message('Editor lease outdated', 'warning', {
-        lease_event: previous.state === 'mine' ? 'claim_behind' : 'catch_up',
+        lease_event: next.outdatedBy ?? (previous.state === 'mine' ? 'claim_behind' : 'catch_up'),
         ...discardSize(this.lengths()),
         ...documentTags(this.facts()),
       });

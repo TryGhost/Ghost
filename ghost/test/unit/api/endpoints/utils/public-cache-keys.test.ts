@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 // Use the CJS instances reached by the endpoint controllers and serializers.
 const { pipeline } = require('@tryghost/api-framework');
 const MemoryCache = require('../../../../../core/server/adapters/cache/MemoryCache');
+const { prepareFilter } = require('../../../../../core/server/api/endpoints/utils/prepare-filter');
 const gating = require('../../../../../core/server/api/endpoints/utils/serializers/output/utils/post-gating');
 const pagesController = require('../../../../../core/server/api/endpoints/pages-public');
 
@@ -67,6 +68,7 @@ describe('Public post response cache member isolation', function () {
         const api = pipeline(
           controller,
           {
+            prepareFilter,
             serializers: {
               input: {},
               output: {

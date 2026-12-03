@@ -202,6 +202,36 @@ describe('Segments in a site export and import', function () {
     ]);
   });
 
+  it('exports a segment the setting already holds as a saved member view only once', async function () {
+    await saveSharedViews(JSON.stringify([memberView('VIP', 'label:vip')]));
+    await add('VIP', 'label:vip');
+    await add('Gold', 'label:vip');
+
+    const { settings = [] } = await exportSavedViews();
+
+    const views: unknown[] = JSON.parse(String(settings[0].value));
+    assert.deepEqual(views, [memberView('VIP', 'label:vip'), memberView('Gold', 'label:vip')]);
+  });
+
+  it('exports the setting as it is when it cannot be read as views', async function () {
+    await saveSharedViews('"not a list"');
+    await add('VIP', 'label:vip');
+
+    const { settings = [] } = await exportSavedViews();
+
+    assert.equal(settings[0].value, '"not a list"');
+  });
+
+  it('exports the setting as it is when the segments would make it longer than an older version stores', async function () {
+    await saveSharedViews(JSON.stringify([postsView]));
+    await add('Long', `label:${'a'.repeat(33000)}`);
+    await add('Longer', `label:${'b'.repeat(33000)}`);
+
+    const { settings = [] } = await exportSavedViews();
+
+    assert.equal(settings[0].value, JSON.stringify([postsView]));
+  });
+
   it('imports the saved member views of an export from an older version', async function () {
     const views = [memberView('VIP', 'label:vip'), postsView, memberView('Free', 'status:free')];
 
@@ -378,7 +408,24 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Free']);
     assert.match(
       problems.find(({ help }) => help === 'Segment')?.message ?? '',
-      /names another segment/,
+      /cannot name another segment/,
+    );
+  });
+
+  it('skips a segment whose filter names a withheld field and imports the rest', async function () {
+    const problems = await importData({
+      segments: [
+        { name: 'Free', filter: 'status:free', sort_order: 0 },
+        { name: 'Guessing', filter: "password:'guess'", sort_order: 1 },
+        { name: 'Paid', filter: 'status:paid', sort_order: 2 },
+      ],
+      settings: [],
+    });
+
+    assert.deepEqual(await names(), ['Free', 'Paid']);
+    assert.equal(
+      problems.find(({ help }) => help === 'Segment')?.message,
+      "Segment was not imported: A segment's filter cannot filter by password, token, gift_link_token, secret.",
     );
   });
 
@@ -406,7 +453,7 @@ describe('Segments in a site export and import', function () {
         .map(({ message, context }) => ({ message, segment: JSON.parse(context) })),
       [
         {
-          message: 'Segment was not imported because its filter is not valid NQL.',
+          message: "Segment was not imported: A segment's filter is not valid NQL.",
           segment: { name: 'VIP', filter: 'label:vip+' },
         },
       ],
@@ -431,7 +478,7 @@ describe('Segments in a site export and import', function () {
     assert.deepEqual(await names(), ['Legacy']);
     assert.deepEqual(
       problems.filter(({ help }) => help === 'Segment').map(({ message }) => message),
-      ['Segment was not imported because its filter is not valid NQL.'],
+      ["Segment was not imported: A segment's filter is not valid NQL."],
     );
   });
 

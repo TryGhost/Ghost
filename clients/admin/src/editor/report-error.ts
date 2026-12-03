@@ -168,7 +168,9 @@ export type ReloadSource =
   | 'race_fallback'
   | 'outdated_notice'
   | 'conflict_banner'
-  | 'newer_version';
+  | 'newer_version'
+  | 'lapse'
+  | 'recheck';
 
 /** Only these reloads replace unsaved work after a confirm the writer answered. */
 const CONFIRMING_SOURCES: ReadonlySet<ReloadSource> = new Set([

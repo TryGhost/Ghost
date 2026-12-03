@@ -637,6 +637,36 @@ describe('LeaseTelemetry', () => {
     });
   });
 
+  it.each(['lapse', 'recheck'] as const)(
+    'reports an outdated lock found by %s as such, even from an editing tab',
+    (outdatedBy) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine'));
+      subject.update(snapshot('outdated', { dirty: true, outdatedBy }));
+      expect(onlyMessage('Editor lease outdated')).toMatchObject({
+        tags: { lease_event: outdatedBy },
+      });
+    },
+  );
+
+  it('reads rate-limited polls as failures, in the context a fail-open sends', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.polled(200);
+    subject.polled(429);
+    subject.polled(429);
+    subject.polled(429);
+    subject.failedOpen('stale');
+    expect(onlyMessage('Editor lease failed open')).toMatchObject({
+      contexts: {
+        lease: expect.objectContaining({
+          last_poll_status: 429,
+          consecutive_failures: 3,
+        }) as unknown,
+      },
+    });
+  });
+
   it('reports a new outdated lock once the last one ended', () => {
     const { subject } = telemetry();
     subject.update(snapshot('mine'));

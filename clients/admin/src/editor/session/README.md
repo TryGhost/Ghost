@@ -398,6 +398,23 @@ close and reopen whose own read fails cannot resurrect the version it first read
 A reload whose read comes back after the writer has left the editor changes
 nothing, since the query by then belongs to whichever editor opens the post next.
 
+The outgoing editor surface stays mounted for a render after a reload, a revert
+or a restored revision replaces the document, and can still report a keystroke
+or a finished upload. Such a change describes the replaced copy, and the next
+save would send it under the new version token, overwriting the other writer
+with no collision. Koenig reports its whole body as the new instance mounts,
+which usually repairs the body, but nothing repairs the title, excerpt, slug or
+feature image. A restore's harm is the reverse: the next save quietly undoes the
+revision. The session's document epoch therefore moves with each replacement:
+inside the adoption of a reload or revert, and once a restore's save lands. The
+surface's body, title, excerpt, title commit, baseline and feature image reports
+carry the epoch the surface was seeded at, read as `contentKey` moves, and the
+session drops any that carry another. It also drops them while a restore saves;
+if that restore fails, the last body reported meanwhile is kept, since the
+surface still shows it. A feature image upload still running when the document
+is replaced is therefore not applied. The settings sidebar is not part of the
+surface.
+
 A reload replaces only a document with nothing unsaved, collision or not.
 `reload({ discardUnsaved: true })` replaces unsaved work too: the collision
 banner and the outdated notice pass it after their own confirm, and the lease's
@@ -409,7 +426,8 @@ the copy lands, and a caller whose reason for reading has passed withdraws it
 (`withdrawn`); a later version it found still shows the newer-version notice
 once nothing is unsaved. `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
-its own that adopts nothing. It answers false when that read fails, and when
+its own that adopts nothing. It answers null when that read fails, false for a
+post that is gone, and false when
 the answer arrives while a save is out, since that save may be the later
 version and its own answer says whether it collided. Nor is the copy a later
 version when it is exactly what an update of this session would have left, one

@@ -1,10 +1,19 @@
 import { IncorrectUsageError } from '@tryghost/errors';
+import type { Logger } from '#foundation/logging';
 
-type CreateService<Service> = () => Service | Promise<Service>;
+/**
+ * What boot can pass a service root's `create`. It lists only what Foundation
+ * provides; adding to it means adding a Foundation mechanism, not a
+ * service-specific dependency. A service builds or requires everything else
+ * itself.
+ */
+export type FoundationDependencies = { readonly logging: Logger };
+
+type CreateService<Service> = (dependencies: FoundationDependencies) => Service | Promise<Service>;
 
 /** Separates what a service builds once from what it acquires on each boot. */
 export interface ServiceLifecycle<Service> {
-  /** Builds the instance once per process. The instance is retained across stop(). */
+  /** Builds the instance once per process, optionally from the Foundation dependencies. The instance is retained across stop(). */
   readonly create: CreateService<Service>;
   /** Acquires listeners, timers and the like. Runs after `create`, and on each init() after a stop(). */
   readonly start?: (service: Service) => unknown;
@@ -13,7 +22,8 @@ export interface ServiceLifecycle<Service> {
 }
 
 interface ServiceRoot<Service> {
-  readonly init: () => Promise<void>;
+  /** Boot passes the Foundation dependencies; roots whose `create` ignores them may be initialized without. */
+  readonly init: (dependencies?: FoundationDependencies) => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly service: Service;
 }
@@ -24,8 +34,9 @@ interface ServiceRoot<Service> {
  * @param name - Service name used when reporting access before initialization.
  * @param definition - A `create` callback returning a fully initialized instance,
  * synchronously or asynchronously, or a {@link ServiceLifecycle} that adds `start` and
- * `stop` hooks. If `create` fails after acquiring resources it must release them before
- * throwing or rejecting; defineService can only clean up a failed `start`.
+ * `stop` hooks. `create` may take the {@link FoundationDependencies}, which boot
+ * passes to init(). If `create` fails after acquiring resources it must
+ * release them before throwing or rejecting; defineService can only clean up a failed `start`.
  * An optional extras object groups transitional helpers without invoking them.
  * @see [Service initialization](./README.md#service-initialization)
  */
@@ -52,8 +63,11 @@ export function defineService<Service, Extras extends object>(
   let started = false;
   let initialization: Promise<void> | undefined;
 
-  async function startService(): Promise<void> {
-    const { service } = (created ??= { service: await lifecycle.create() });
+  async function startService(dependencies?: FoundationDependencies): Promise<void> {
+    // Only a root whose `create` ignores the dependencies may be initialized without them.
+    const { service } = (created ??= {
+      service: await lifecycle.create(dependencies as FoundationDependencies),
+    });
     try {
       await lifecycle.start?.(service);
     } catch (error) {
@@ -65,8 +79,8 @@ export function defineService<Service, Extras extends object>(
   }
 
   const root = {
-    init(): Promise<void> {
-      initialization ??= startService().catch((error) => {
+    init(dependencies?: FoundationDependencies): Promise<void> {
+      initialization ??= startService(dependencies).catch((error) => {
         initialization = undefined;
         throw error;
       });

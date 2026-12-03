@@ -210,11 +210,11 @@ describe('Reading the members of a segment', function () {
     const unparseable = await storeSegment('Unparseable', 'label:[vip');
     const nested = await storeSegment('Nested', `segment:${slug}`);
 
-    for (const [id, stored, code] of [
-      [unparseable, 'unparseable', 'SEGMENT_FILTER_UNPARSEABLE'],
-      [nested, 'nested', 'SEGMENT_FILTER_NAMES_SEGMENT'],
+    for (const [id, stored, message] of [
+      [unparseable, 'unparseable', "A segment's filter is not valid NQL."],
+      [nested, 'nested', "A segment's filter cannot name another segment."],
     ] as const) {
-      const rejection = { statusCode: 422, code, context: `Segment: ${stored}` };
+      const rejection = { statusCode: 422, message, context: `Segment: ${stored}` };
       await assert.rejects(service().members(id), rejection);
       await assert.rejects(service().hasMember(id, memberId('ada')), rejection);
     }

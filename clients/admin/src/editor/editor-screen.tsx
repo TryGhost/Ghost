@@ -261,6 +261,8 @@ function EditorContent({
       lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
       dirty: session.isDirty(),
       others: presence.active.length,
+      outdatedBy:
+        editLease.locked && editLease.reason === 'outdated' ? editLease.foundBy : undefined,
     },
     discardedLengths,
     documentFacts,

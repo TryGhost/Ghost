@@ -272,6 +272,13 @@ answers. An editor that opens with polling off has no lease either.
   offers Reload and Copy content. Its next save would collide, and what was
   typed can be any length, a paste included. The check is dropped if the lease
   is lost before it answers.
+- A tab that held the lease and was given it back after its polls stopped long
+  enough for it to lapse treats its copy as possibly behind, since someone may
+  have taken the free document and saved meanwhile. It locks while it asks
+  whether a later version was saved. If one was, a tab with nothing unsaved
+  loads it, and one with unsaved work keeps that work and shows the outdated
+  notice. If none was, the tab opens as it is. If the question fails or takes
+  over five seconds, the tab opens and asks again, as described below.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun
@@ -312,14 +319,21 @@ answers. An editor that opens with polling off has no lease either.
   the outdated notice, with no editing avatar or takeover card, and whoever
   holds the lease meanwhile appears among the viewers.
 - While a tab that becomes free to edit catches up, it is locked and dimmed.
-  Each read or question is given up after five seconds, which opens the tab
-  on the copy it has: a tab that then takes the lease asks again, as any claim
-  does, and otherwise the collision check judges its next save. A read given
-  up on replaces nothing when it lands later; if it found a later version, a
-  tab with nothing unsaved offers it with the newer-version notice. A tab already
-  known to be outdated stays so. An answer that arrives while a save from
-  this tab is still out finds no later version, since that save may be the
-  later version and its own answer says whether it collided.
+  Each read or question is given up after five seconds, which opens the tab on
+  the copy it has. A read given up on replaces nothing when it lands later; if
+  it found a later version, a tab with nothing unsaved offers it with the
+  newer-version notice. A tab whose read failed or was given up on, or whose
+  claim's question failed, asks again ten seconds later while it may edit,
+  until it is told. Each ask that tells nothing, including one slower than
+  five seconds, doubles the wait before the next, up to a minute. With unsaved
+  work on an older copy it becomes outdated. With nothing unsaved it is
+  offered the later version, never given it, and asks once more at the
+  writer's first edit, becoming outdated if the copy is still behind. A reload
+  whose copy was kept off typing begun meanwhile counts as no answer, and a
+  post that is gone as no later version. A tab already known to be outdated
+  stays so. An answer that arrives while a save from this tab is still out
+  finds no later version, since that save may be the later version and its own
+  answer says whether it collided.
 - Closing or reloading the tab gives the lease up at once. A tab that dies
   without telling the server keeps the lease until the server's lease window
   runs out; Edit here or Take over does not wait for that.
@@ -327,10 +341,11 @@ answers. An editor that opens with polling off has no lease either.
   flag off, a server that does not know the lease, a new post that has not
   been created yet, or presence failing. A tab that was locked behind someone
   first catches up as it does when the holder leaves: it reads the latest copy,
-  or, with unsaved work on an older one, shows the outdated notice. While there
-  is no lease, others may save unseen, so the tab catches up again once the
-  lease comes back. A tab with unsaved work from that spell that finds someone
-  else holding the returned lease locks and keeps that work, with Copy
+  or, with unsaved work on an older one, shows the outdated notice. If that
+  read fails it asks again, as above. While there is no lease, others may save
+  unseen, so the tab catches up again once the lease comes back. A tab with
+  unsaved work from that spell that finds someone else holding the returned
+  lease locks and keeps that work, with Copy
   content; it saves nothing, since the holder claimed a free lease and reads
   no later copy.
 
@@ -398,8 +413,10 @@ open. It sends lengths, counts and durations, never content.
     `pending`, `free`, `mine`, `own_tab`, `other`, `taking` or `outdated`
   - `others_present`: `0`, `1` or `2+` other users on the post, while polling
 - With the flag on, events also carry a `lease` context: counts of takeovers,
-  losses, race reverts, outdated locks and fail-opens, the last poll's status,
-  the time since the last answer, the others present and the tab id.
+  losses, race reverts, outdated locks and fail-opens, the last poll's status
+  (429 when the presence rate limit refused or held it back), how many polls in
+  a row failed, the time since the last answer, the others present and the tab
+  id.
 - Each change of `lease_state` leaves an `editor.lease` breadcrumb.
 - A failed save carries the tags of the editor that made it, plus
   `lease_lost_before_save` with the flag on. The tags travel with the save,
@@ -432,10 +449,10 @@ open. It sends lengths, counts and durations, never content.
 | Message                                     | Level   | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Editor lease discarded typing`             | warning | A lost race put back what the tab typed (`lease_event: race_revert`, with `dirty_age`; a revert that cannot run falls back to a reload, which sends the reload message instead), or a reload the writer confirmed on the outdated notice landed (`reload_discarded`, with `dirty_age` and `post_status`), with `discard_size` against the copy the document was loaded at                                                                                                                                                                                                                                                                                                                                  |
-| `Editor lease outdated`                     | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`) or catching up did (`catch_up`), with `discard_size`, `dirty_age` and `post_status`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `Editor lease outdated`                     | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`), catching up did (`catch_up`), the read after its own hold lapsed did (`lapse`), or asking again after a read that told nothing did (`recheck`), with `discard_size`, `dirty_age` and `post_status`                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `Editor lease taken over`                   | info    | This tab finished a takeover (`lease_event: took`, with `took_result`: `mine`, or `outdated` when the copy it opened on was behind) or lost the lease (`lost`, with `dirty`, `dirty_age`, `post_status` and `flush_outcome`). A loss is sent once the draft save it sends has settled: `flush_outcome` is the save's result (`saved`, `failed`, `blocked`, `superseded`, `needs-retry`), why it was not sent (`not-draft`, `clean`, `suppressed`, `conflict`, `halted`, `disposed`), or `unsettled` when the page was hidden or closed, or another loss came, first. Unsaved work (`dirty: true`) with `flush_outcome` other than `saved` stayed in the tab, unless a later save carried it (`superseded`) |
-| `Editor reload replaced unsaved work`       | warning | Either arm. A reload replaced unsaved work (a confirmed Reload on the outdated notice also sends `reload_discarded`, so count one of the two): `reload_source`, `reload_outcome`, `unsaved`, `save_in_flight` (`conflict_banner`, `outdated_notice`, `race_fallback`, `catch_up`, `newer_version`), `confirmed` (the writer answered a confirm; `false` includes the lost-race fallback, which discards by design), `dirty_age`, `discard_size`, `post_type`, `post_status`, and a `reload` context of the lengths and the read's duration                                                                                                                                                                 |
-| `Editor reload left a newer version unread` | warning | Either arm. A reload found a later version and did not take it: refused or `superseded` over unsaved work, or `withdrawn` by the lease, in which case a tab with nothing unsaved is sent too (`reload_outcome`, `unsaved`, and `save_in_flight`, true when a save of the tab's own was out, whose write the later version may be), with the tags above except `confirmed` and `discard_size`                                                                                                                                                                                                                                                                                                               |
+| `Editor reload replaced unsaved work`       | warning | Either arm. A reload replaced unsaved work (a confirmed Reload on the outdated notice also sends `reload_discarded`, so count one of the two): `reload_source`, `reload_outcome`, `unsaved`, `save_in_flight` (`conflict_banner`, `outdated_notice`, `race_fallback`, `catch_up`, `lapse`, `recheck`, `newer_version`), `confirmed` (the writer answered a confirm; `false` includes the lost-race fallback, which discards by design), `dirty_age`, `discard_size`, `post_type`, `post_status`, and a `reload` context of the lengths and the read's duration                                                                                                                                             |
+| `Editor reload left a newer version unread` | warning | Either arm. A reload found a later version and did not take it: refused or `superseded` over unsaved work, or `withdrawn` by the lease (`recheck` is always withdrawn: it only offers the later version), in which case a tab with nothing unsaved is sent too (`reload_outcome`, `unsaved`, and `save_in_flight`, true when a save of the tab's own was out, whose write the later version may be), with the tags above except `confirmed` and `discard_size`                                                                                                                                                                                                                                             |
 | `Editor refused typing while locked`        | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `Editor lease failed open`                  | warning | At most once per reason per editor open, with `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `Editor opened`                             | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

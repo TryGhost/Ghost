@@ -14,6 +14,7 @@ const {
 const testUtils = require('../../utils');
 const { StripeProduct } = require('../../../core/server/models/stripe-product');
 const { StripePrice } = require('../../../core/server/models/stripe-price');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 describe('Member Model', function run() {
   beforeAll(testUtils.teardownDb);
@@ -460,12 +461,14 @@ describe('Member Model', function run() {
 
       assertExists(memberProduct, 'Product should have been attached to member');
 
-      const vipProductMembers = await Member.findPage({ filter: 'products:vip' });
+      const vipProductMembers = await Member.findPage({ filter: parseCondition('products:vip') });
       const foundMemberInVIP = vipProductMembers.data.find((model) => model.id === member.id);
 
       assertExists(foundMemberInVIP, 'Member should have been included in products filter');
 
-      const podcastProductMembers = await Member.findPage({ filter: 'products:podcast' });
+      const podcastProductMembers = await Member.findPage({
+        filter: parseCondition('products:podcast'),
+      });
       const foundMemberInPodcast = podcastProductMembers.data.find(
         (model) => model.id === member.id,
       );
@@ -507,7 +510,9 @@ describe('Member Model', function run() {
 
       assertExists(member, 'Member should have been created');
 
-      const membersByName = await Member.findPage({ filter: `name:'Name Filter Test'` });
+      const membersByName = await Member.findPage({
+        filter: parseCondition(`name:'Name Filter Test'`),
+      });
       const foundMember = membersByName.data.find((model) => model.id === member.id);
 
       assertExists(foundMember, 'Member should have been included in name filter');
@@ -541,7 +546,7 @@ describe('Member Model', function run() {
       assertExists(member, 'Member should have been created');
 
       const membersByName = await Member.findPage({
-        filter: `email:email-filter-test@test.member`,
+        filter: parseCondition(`email:email-filter-test@test.member`),
       });
       const foundMember = membersByName.data.find((model) => model.id === member.id);
 
@@ -652,7 +657,7 @@ describe('Member Model', function run() {
 
       {
         const members = await Member.findPage({
-          filter: `subscriptions.status:canceled+subscriptions.status:-active`,
+          filter: parseCondition(`subscriptions.status:canceled+subscriptions.status:-active`),
         });
         assert.equal(
           members.data.length,
@@ -679,7 +684,7 @@ describe('Member Model', function run() {
 
       {
         const members = await Member.findPage({
-          filter: `subscriptions.status:canceled+subscriptions.status:-active`,
+          filter: parseCondition(`subscriptions.status:canceled+subscriptions.status:-active`),
         });
         assert.equal(
           members.data.length,
@@ -689,7 +694,9 @@ describe('Member Model', function run() {
       }
 
       {
-        const members = await Member.findPage({ filter: `subscriptions.plan_interval:year` });
+        const members = await Member.findPage({
+          filter: parseCondition(`subscriptions.plan_interval:year`),
+        });
         assert.equal(members.data.length, 1, 'Can search for members by plan_interval');
       }
 
@@ -705,7 +712,9 @@ describe('Member Model', function run() {
 
       {
         const members = await Member.findPage({
-          filter: `subscriptions.plan_interval:month+subscriptions.plan_interval:-year`,
+          filter: parseCondition(
+            `subscriptions.plan_interval:month+subscriptions.plan_interval:-year`,
+          ),
         });
         assert.equal(members.data.length, 0, 'Can search for members by plan_interval');
       }
@@ -723,7 +732,9 @@ describe('Member Model', function run() {
         context,
       );
 
-      const activeMembers = await Member.findPage({ filter: 'subscriptions.status:active' });
+      const activeMembers = await Member.findPage({
+        filter: parseCondition('subscriptions.status:active'),
+      });
       const found = activeMembers.data.find(
         (model) => model.get('email') === 'no-subs@test.member',
       );
@@ -820,7 +831,9 @@ describe('Member Model', function run() {
 
       const offerId = addRedemption.get('offer_id');
 
-      const members = await Member.findPage({ filter: `offer_redemptions:${offerId}` });
+      const members = await Member.findPage({
+        filter: parseCondition(`offer_redemptions:${offerId}`),
+      });
       // convert members to json
       const membersJson = members.data.map((model) => model.toJSON());
       assert.equal(membersJson[0].email, email, 'Can search for members with offer_redemptions');

@@ -116,6 +116,32 @@ function assertFileWithin(root: string, relativePath: string) {
   assert.ok(statSync(resolved).isFile(), `Expected a file: ${relativePath}`);
 }
 
+// Evidence lives in Ghost, or in the framework code a service is built on.
+const frameworkEvidence = '../framework/';
+function assertEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assertFileWithin(
+      path.join(coreRoot, frameworkEvidence),
+      relativePath.slice(frameworkEvidence.length),
+    );
+  } else {
+    assertFileWithin(coreRoot, relativePath);
+  }
+}
+
+function assertTestEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assert.ok(
+      /^\.\.\/framework\/[^/]+\/test\//.test(relativePath),
+      `Expected a test path: ${relativePath}`,
+    );
+    assertEvidence(relativePath);
+    return;
+  }
+  assert.ok(relativePath.startsWith('test/'), `Expected a test path: ${relativePath}`);
+  assertFileWithin(path.join(coreRoot, 'test'), relativePath.slice('test/'.length));
+}
+
 // Extract catalogue names only. Oxlint separately enforces the root's source shape.
 function declaredExtras(fileName: string): string[] {
   const source = ts.createSourceFile(
@@ -259,11 +285,10 @@ describe('legacy service inventory', function () {
       );
       for (const bug of bugs) {
         for (const source of bug.sources) {
-          assertFileWithin(coreRoot, source);
+          assertEvidence(source);
         }
         for (const test of bug.tests ?? []) {
-          assert.ok(test.startsWith('test/'), `Expected a test path: ${test}`);
-          assertFileWithin(path.join(coreRoot, 'test'), test.slice('test/'.length));
+          assertTestEvidence(test);
         }
       }
     }
@@ -315,10 +340,10 @@ describe('legacy service inventory', function () {
         );
       }
       for (const source of dependencies.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
       for (const source of service.migration.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
 
       assert.equal(new Set(service.entryPoints).size, service.entryPoints.length);
@@ -343,11 +368,10 @@ describe('legacy service inventory', function () {
       for (const contract of Object.values(service.contracts)) {
         assert.ok(contract);
         for (const source of contract.sources) {
-          assertFileWithin(coreRoot, source);
+          assertEvidence(source);
         }
         for (const test of contract.tests) {
-          assert.ok(test.startsWith('test/'), `Expected a test path: ${test}`);
-          assertFileWithin(path.join(coreRoot, 'test'), test.slice('test/'.length));
+          assertTestEvidence(test);
         }
       }
 

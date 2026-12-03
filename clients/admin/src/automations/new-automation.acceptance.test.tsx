@@ -10,6 +10,7 @@ import {
   label as buildLabel,
   member,
   renderAdminApp,
+  segmentFixture,
   settingsResponse,
   settleTransitions,
   unsavedChangesGuarded,
@@ -545,18 +546,16 @@ describe('New automation', () => {
             status: 422,
           }),
       );
-      const vips = {
+      const vips = segmentFixture({
         id: '64b6f7b7c8f1a2b3c4d5e6f8',
         name: 'VIPs',
-        slug: 'vips',
         filter: 'label:vip',
-      };
-      const locals = {
+      });
+      const locals = segmentFixture({
         id: '64b6f7b7c8f1a2b3c4d5e6f9',
         name: 'Hollywood locals',
-        slug: 'hollywood-locals',
         filter: 'geolocation:~Hollywood',
-      };
+      });
       fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
 
       await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
