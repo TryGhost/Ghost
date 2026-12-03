@@ -170,15 +170,14 @@ describe('Posts API', function () {
   });
 
   it('Rejects a filter on a restricted field', async function () {
-    await agent
+    const { body } = await agent
       .get('posts/?filter=authors.password:abcd&limit=2')
-      .expectStatus(400)
-      .expect(({ body }) => {
-        assert.equal(
-          body.errors[0].context,
-          'Error parsing filter Filtering by authors.password is not allowed.',
-        );
-      });
+      .expectStatus(400);
+
+    assert.equal(
+      body.errors[0].context,
+      'Error parsing filter Filtering by authors.password is not allowed.',
+    );
   });
 
   const browseIds = async (filter?: string) => {
@@ -291,12 +290,11 @@ describe('Posts API', function () {
     });
 
     it('Rejects an export filter on a restricted field', async function () {
-      await agent
+      const { body } = await agent
         .get('posts/export?filter=authors.password:abcd')
-        .expectStatus(400)
-        .expect(({ body }) => {
-          assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
-        });
+        .expectStatus(400);
+
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
     });
   });
 
