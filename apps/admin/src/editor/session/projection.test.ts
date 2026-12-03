@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { record } from '@/editor/session/__test-utils__/session-harness';
-import { projectionOf } from '@/editor/session/projection';
+import { hasCommentsEnabledSupport, projectionOf } from '@/editor/session/projection';
 
 describe('projectionOf email subject boundary', () => {
   it.each(['A custom subject', '', null, undefined])(
@@ -34,4 +34,35 @@ describe('projectionOf email subject boundary', () => {
       lexical: response.lexical,
     });
   });
+});
+
+describe('projectionOf comments_enabled support boundary', () => {
+  it('treats an omitted comments_enabled field as unsupported while retaining the true default', () => {
+    const response = record();
+    Reflect.deleteProperty(response, 'comments_enabled');
+
+    expect(hasCommentsEnabledSupport(response)).toBe(false);
+    expect(projectionOf(response).comments_enabled).toBe(true);
+  });
+
+  it.each([null, undefined])(
+    'treats comments_enabled: %s as unsupported while retaining the true default',
+    (value) => {
+      const response = record();
+      Reflect.set(response, 'comments_enabled', value);
+
+      expect(hasCommentsEnabledSupport(response)).toBe(false);
+      expect(projectionOf(response).comments_enabled).toBe(true);
+    },
+  );
+
+  it.each([true, false])(
+    'preserves backend support when comments_enabled is %s',
+    (commentsEnabled) => {
+      const response = record({ comments_enabled: commentsEnabled });
+
+      expect(hasCommentsEnabledSupport(response)).toBe(true);
+      expect(projectionOf(response).comments_enabled).toBe(commentsEnabled);
+    },
+  );
 });
