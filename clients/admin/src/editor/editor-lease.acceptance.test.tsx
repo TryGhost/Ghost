@@ -183,6 +183,31 @@ describe('Post editor lease', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('My first edit');
   });
 
+  it('takes the post with a settings edit and keeps it once that edit is saved', async () => {
+    fakePublishedPost();
+    const saves = fakeAdminEndpoint('PUT', new RegExp(`^/posts/${POST_ID}/\\?`), ({ body }) => ({
+      posts: [{ ...(body as { posts: object[] }).posts[0], updated_at: SAVED_LATER_AT }],
+    }));
+    const { polls, state } = fakeLease();
+    await open();
+    await expect.poll(canvasLocked).toBe(false);
+    await editorScreen.settingsToggle().click();
+
+    await editorScreen.settingsFeatured().click();
+
+    await expect.poll(() => asked(polls.requests)).toContain('hold');
+    expect(state.mine).toBe(true);
+    await expect.poll(() => saves.requests.length).toBe(1);
+    await settleRequests();
+
+    const before = polls.requests.length;
+    pollNow();
+    await expect.poll(() => polls.requests.length).toBeGreaterThan(before);
+    expect(new Set(asked(polls.requests.slice(before)))).toEqual(new Set(['hold']));
+    expect(state.mine).toBe(true);
+    await expect.element(editorScreen.settingsFeatured()).toBeEnabled();
+  });
+
   describe('while someone else is editing', () => {
     it('closes the tag list and disables tag editing when another tab takes over', async () => {
       fakePublishedPost();
