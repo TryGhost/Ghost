@@ -3,6 +3,7 @@ import {
   browseResponse,
   resourceResponse,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
+import { tags } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
 import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
@@ -68,6 +69,12 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     for (const path of [`users/${id}/`, `users/slug/${slug}/`]) {
       resourceResponse('users', authors.record).parse(await getAs(['user:read'], path));
     }
+  });
+
+  it('returns tags as the Admin API tag record', async function () {
+    const body = await getAs(['tag:browse'], 'tags/?include=count.posts');
+
+    tags.responsesFor({ include: ['count.posts'] }).browse.parse(body);
   });
 
   it('returns staff the Admin API user record', async function () {
