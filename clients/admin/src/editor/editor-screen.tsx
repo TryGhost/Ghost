@@ -22,8 +22,7 @@ import {
 } from './lease/lease-notice';
 import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
 import { releaseOutdated, useEditLease } from './lease/use-edit-lease';
-import { DEFAULT_TITLE } from '@/editor/engine/save-engine';
-import { contentToText } from './session/content-text';
+import { leaseTelemetryPorts } from './lease/lease-telemetry-ports';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
 import { NotFound } from '@/shared/not-found';
@@ -215,20 +214,10 @@ function EditorContent({
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
-  // Measured against the copy the document was loaded at, whichever copy a discard reads.
-  const discardedLengths = () => ({
-    before: session.contentText().length,
-    after: session.loadedRecord
-      ? contentToText(
-          session.loadedRecord.title === DEFAULT_TITLE ? '' : session.loadedRecord.title,
-          session.loadedRecord.lexical ?? null,
-        ).length
-      : null,
-  });
-  const documentFacts = () => ({
-    unsavedMs: session.unsavedFor(),
-    postStatus: session.getSaveSnapshot().status,
-  });
+  const { discardedLengths, documentFacts, flush, onDiscardingTyping } = leaseTelemetryPorts(
+    session,
+    leaseTelemetry,
+  );
   const reloadOutdated = async (options?: { discardUnsaved?: boolean }) => {
     const lengths = discardedLengths();
     const facts = documentFacts();
@@ -256,17 +245,12 @@ function EditorContent({
     active: presence.active,
     currentUserId: currentUser?.id,
     isDirty: session.isDirty,
-    flush: () => {
-      const flushNumber = leaseTelemetry.flushStarted();
-      void session.saveField().then((flushed) => leaseTelemetry.flushed(flushed, flushNumber));
-    },
+    flush,
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
     createdHere: record === undefined,
-    // The session's age restarts at each save that lands; the lease's window does not.
-    onDiscardingTyping: (event, dirtyMs) =>
-      leaseTelemetry.discardingTyping(event, session.unsavedFor() ?? dirtyMs, discardedLengths()),
+    onDiscardingTyping,
   });
   useLeaseTelemetrySnapshot(
     leaseTelemetry,
