@@ -235,6 +235,38 @@ describe('Content Formatters', function () {
     });
   });
 
+  describe('sanitizeHtml', function () {
+    it('removes forms and form controls, keeping their text', function () {
+      const result = sanitizeHtml(`
+                <p>Before</p>
+                <form action="/submit" method="POST">
+                    <input type="hidden" name="field" value="value">
+                    <select name="choice"><option>One</option></select>
+                    <textarea name="text">Notes</textarea>
+                    <button type="submit">Send</button>
+                </form>
+            `);
+
+      const div = renderHtml(result);
+
+      expect(div.querySelector('form, input, select, textarea, button')).toBeNull();
+      expect(div.textContent).toContain('Before');
+      expect(div.textContent).toContain('Send');
+    });
+
+    it('removes inline styles and style elements', function () {
+      const result = sanitizeHtml(`
+                <style>a { display: none; }</style>
+                <a href="https://example.com" style="position: fixed; inset: 0">Example</a>
+            `);
+
+      const div = renderHtml(result);
+
+      expect(div.querySelector('style')).toBeNull();
+      expect(div.querySelector('a')?.hasAttribute('style')).toBe(false);
+    });
+  });
+
   describe('sanitizeArticleContent', function () {
     it('keeps YouTube iframe embeds intact', function () {
       const result = sanitizeArticleContent(`
@@ -393,6 +425,39 @@ describe('Content Formatters', function () {
 
       expect(link.getAttribute('target')).toBe('_blank');
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
+    it('removes forms but keeps the controls Ghost cards use', function () {
+      const result = sanitizeArticleContent(`
+                <form action="/submit" method="POST" id="f">
+                    <input type="hidden" name="field" value="value">
+                    <button type="submit">Send</button>
+                </form>
+                <div class="kg-audio-card">
+                    <button class="kg-audio-play-icon" form="f" formaction="/submit">Play</button>
+                    <input type="range" class="kg-audio-seek-slider" form="f" max="100" value="0">
+                </div>
+            `);
+
+      const div = renderHtml(result);
+
+      expect(div.querySelector('form')).toBeNull();
+      expect(div.querySelector('.kg-audio-play-icon')).not.toBeNull();
+      expect(div.querySelector('.kg-audio-seek-slider')).not.toBeNull();
+      div.querySelectorAll('button, input').forEach((control) => {
+        expect(control.hasAttribute('form')).toBe(false);
+        expect(control.hasAttribute('formaction')).toBe(false);
+      });
+    });
+
+    it('keeps inline styles that Ghost cards rely on', function () {
+      const result = sanitizeArticleContent(
+        '<div class="kg-gallery-image" style="flex: 1.5 1 0%"><img src="https://example.com/a.png"></div>',
+      );
+
+      expect(renderHtml(result).querySelector('.kg-gallery-image')?.getAttribute('style')).toBe(
+        'flex: 1.5 1 0%',
+      );
     });
 
     it('does not loosen the default sanitizeHtml rules', function () {

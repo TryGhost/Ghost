@@ -20,8 +20,22 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, '&#x27;');
 }
 
+// Attributes that tie a control to a form elsewhere in the document or
+// override where it submits
+const FORM_OWNER_ATTRS = [
+  'form',
+  'formaction',
+  'formenctype',
+  'formmethod',
+  'formnovalidate',
+  'formtarget',
+];
+
 export function sanitizeHtml(html: string): string {
-  return DOMPurify.sanitize(html);
+  return DOMPurify.sanitize(html, {
+    FORBID_TAGS: ['form', 'input', 'button', 'select', 'textarea', 'style'],
+    FORBID_ATTR: ['style', ...FORM_OWNER_ATTRS],
+  });
 }
 
 // Removes any <script> unless it loads a Twitter/X embed widget from an allowed
@@ -98,6 +112,10 @@ export function sanitizeArticleContent(content: string): string {
   return articlePurify.sanitize(content, {
     ADD_TAGS: ['iframe', 'script'],
     ADD_ATTR: ['target', 'frameborder', 'allowfullscreen', 'async', 'charset', 'sandbox'],
+    // Audio, video and toggle cards need their buttons and inputs, but
+    // nothing in an article needs to submit anything
+    FORBID_TAGS: ['form'],
+    FORBID_ATTR: FORM_OWNER_ATTRS,
     // Without this the HTML parser hoists leading <script>/<style> tags
     // into <head>, which DOMPurify then discards — content starting with
     // an embed script would lose it
