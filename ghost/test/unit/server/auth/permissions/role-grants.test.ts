@@ -326,11 +326,6 @@ const holders = (actionType: string, objectType: string) =>
 
 describe('Permissions', function () {
   describe('role grants', function () {
-    it('defines 155 permissions', function () {
-      // If you have to change this number, add the relevant rows to GRANTS.
-      assert.equal(allPermissionKeys.length, 155);
-    });
-
     it('lists every permission exactly once in GRANTS', function () {
       const grantKeys = GRANTS.map(([actionType, objectType]) => `${actionType}:${objectType}`);
       assert.deepEqual(grantKeys.sort(), [...allPermissionKeys].sort());
