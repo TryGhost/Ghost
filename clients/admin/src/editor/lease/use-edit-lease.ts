@@ -11,8 +11,10 @@ export const TAKEOVER_MAX_MS = 12_000;
 export const RACE_WINDOW_MS = 10_000;
 /** A read of the latest copy this slow is given up on: the tab opens on the copy it has. */
 export const CATCH_UP_MS = 5_000;
-/** A tab that could not tell whether its copy is current asks again this often, while it may edit. */
+/** A tab that could not tell whether its copy is current asks again after this, while it may edit. */
 export const RECHECK_MS = 10_000;
+/** Each ask that tells nothing doubles the wait before the next, up to this. */
+export const RECHECK_MAX_MS = 60_000;
 
 /** Whether this tab may edit the document, and why not when it may not. */
 export type EditLease =
@@ -53,6 +55,8 @@ export interface LeaseTrack {
   unchecked: boolean;
   /** Counts the answers to asking again, so an unanswered one is asked once more. */
   rechecks: number;
+  /** Asks in a row that told nothing, which space out the next. */
+  misses: number;
   /** Asking again found a later version and offered it to a clean tab; asked again once it is edited. */
   offered: boolean;
   /** Counts the times this tab took a free lease by starting to edit. */
@@ -74,6 +78,7 @@ export const INITIAL_TRACK: LeaseTrack = {
   outdated: false,
   unchecked: false,
   rechecks: 0,
+  misses: 0,
   offered: false,
   claims: 0,
   beaten: 0,
@@ -359,6 +364,7 @@ export function useEditLease({
                 syncing: false,
                 outdated: check === 'outdated' || current.outdated,
                 unchecked: check === 'unknown',
+                misses: 0,
                 offered: false,
               }
             : current,
@@ -372,7 +378,7 @@ export function useEditLease({
 
   // A tab that may edit, on a copy nobody has confirmed is current, asks again until it is told.
   // Once a later version is offered to a clean tab, the next ask waits for the writer's first edit.
-  const { rechecks, offered } = track;
+  const { rechecks, offered, misses } = track;
   const recheck =
     track.unchecked &&
     !track.syncing &&
@@ -394,6 +400,9 @@ export function useEditLease({
       // Offered with the newer-version notice, not given: a document replaced now is one the
       // writer may be about to type into. The offer is a read of its own, and can fail.
       const outcome = await port.reload({ onlyIf: () => false });
+      if (outcome === 'gone') {
+        return 'current';
+      }
       if (outcome !== 'withdrawn') {
         return 'unknown';
       }
@@ -402,26 +411,33 @@ export function useEditLease({
     const timer = setTimeout(
       () => {
         void (async () => {
-          const answer = await ask().catch((): Check => 'unknown');
+          // As slow as the catch-up gives up on, an ask tells nothing and the next is sent.
+          let giveUp: ReturnType<typeof setTimeout> | undefined;
+          const slow = new Promise<Check>((resolve) => {
+            giveUp = setTimeout(() => resolve('unknown'), CATCH_UP_MS);
+          });
+          const answer = await Promise.race([ask().catch((): Check => 'unknown'), slow]);
+          clearTimeout(giveUp);
           if (cancelled) {
             return;
           }
           setTrack((current) => ({
             ...current,
             rechecks: rechecks + 1,
+            misses: answer === 'unknown' ? misses + 1 : 0,
             unchecked: answer === 'unknown' || answer === 'offered',
             offered: answer === 'offered',
             outdated: answer === 'outdated' || current.outdated,
           }));
         })();
       },
-      offered ? 0 : RECHECK_MS,
+      offered ? 0 : Math.min(RECHECK_MS * 2 ** misses, RECHECK_MAX_MS),
     );
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [recheck, rechecks, offered]);
+  }, [recheck, rechecks, offered, misses]);
 
   // Only a reload ends it, whoever holds the lease meanwhile.
   if (track.outdated) {
