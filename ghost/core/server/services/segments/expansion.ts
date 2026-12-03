@@ -1,9 +1,14 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { type ParsedFilter, filterError, parseFilter, type Transform } from '../../lib/filters';
+import {
+  type ParsedFilter,
+  filterError,
+  parseFilter,
+  statementsIn,
+  type Transform,
+} from '../../lib/filters';
 import {
   decodeOrReject,
-  eachSegmentStatement,
   filterNamesSegment,
   isPlainObject,
   namesSegment,
@@ -82,6 +87,12 @@ function statementOf(value: unknown) {
   return { ...parsed.data, slugs: parsed.data.slugs.map((slug) => slug.toLowerCase()) };
 }
 
+function slugsNamedIn(filter: ParsedFilter): string[] {
+  return statementsIn(filter)
+    .filter(({ key }) => key === SEGMENT_KEY)
+    .flatMap(({ value }) => statementOf(value).slugs);
+}
+
 /** Replaces each `segment` statement in `node`, and in the filters it holds, with its segments' filters. */
 function expandObject(
   node: ParsedFilter,
@@ -152,8 +163,7 @@ export async function expandSegments(
   filter: ParsedFilter,
   source: SegmentSource,
 ): Promise<ParsedFilter> {
-  const named: string[] = [];
-  eachSegmentStatement(filter, (value) => named.push(...statementOf(value).slugs));
+  const named = slugsNamedIn(filter);
   if (named.length === 0) {
     return filter;
   }
@@ -181,9 +191,7 @@ export function segmentSlugsIn(filter: string): string[] {
   if (!filterNamesSegment(filter)) {
     return [];
   }
-  const named: string[] = [];
-  eachSegmentStatement(parseFilter(filter), (value) => named.push(...statementOf(value).slugs));
-  return [...new Set(named)];
+  return [...new Set(slugsNamedIn(parseFilter(filter)))];
 }
 
 // A members filter names a saved segment by its slug with the `segment` key. The members model's
