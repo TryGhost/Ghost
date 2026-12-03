@@ -1,0 +1,98 @@
+{{!--
+    Styles for card-layout-wrapper.hbs, after the shared styles. In the card layout
+    `backgroundColor` is the card colour, so the shared styles already colour the
+    content for the card. These add the page around it, the card and its corners.
+--}}
+<style>
+/* -------------------------------------
+    CARD LAYOUT
+------------------------------------- */
+body {
+    background-color: {{pageBackgroundColor}};
+}
+
+.card-page {
+    background-color: {{pageBackgroundColor}};
+}
+
+.card-page-cell {
+    padding: {{cardPageGap}}px;
+}
+
+.card {
+    max-width: 600px;
+    margin: 0 auto;
+    background-color: {{backgroundColor}};
+    {{#if cardRadius}}
+    border-radius: {{cardRadius}}px;
+    {{/if}}
+}
+
+/* The header image fills the top of the card. The header colour sits behind it,
+   so transparent images show the header colour. */
+.card-header-image {
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    {{#if headerBackgroundColor}}
+    background-color: {{headerBackgroundColor}};
+    {{else}}
+    background-color: {{backgroundColor}};
+    {{/if}}
+    {{#if cardRadius}}
+    border-radius: {{cardRadius}}px {{cardRadius}}px 0 0;
+    {{/if}}
+}
+
+/* Rounded on the image itself, rather than clipped by the card */
+.card-header-image img {
+    display: block;
+    width: 100%;
+    max-width: 600px;
+    border-radius: {{#if cardRadius}}{{cardRadius}}px {{cardRadius}}px 0 0{{else}}0{{/if}};
+}
+
+{{#if cardRadius}}
+/* The header and body tables have their own background, so they get the card's
+   corners too. Below a header image, the first of them takes the top corners. */
+.card-content-top > table:first-of-type,
+.card-content-top > table:first-of-type .header-main,
+.card-content-top > table:first-of-type .main {
+    border-top-left-radius: {{cardRadius}}px;
+    border-top-right-radius: {{cardRadius}}px;
+}
+
+/* Collapsed borders ignore border-radius; the header has no border spacing, so
+   separate borders look the same */
+.card-content-top > table.header {
+    border-collapse: separate;
+}
+
+/* The body is always at the bottom */
+table.card table.body,
+table.card table.body .main {
+    border-bottom-left-radius: {{cardRadius}}px;
+    border-bottom-right-radius: {{cardRadius}}px;
+}
+
+{{/if}}
+/* -------------------------------------
+    CARD LAYOUT ON PHONES
+    The card fills the screen, with no page gap and square corners.
+------------------------------------- */
+@media only screen and (max-width: 620px) {
+    table.card-page td.card-page-cell {
+        padding: 0 !important;
+    }
+
+    table.card,
+    table.card .card-header-image,
+    table.card .card-header-image img,
+    table.card table.header,
+    table.card .header-main,
+    table.card table.body,
+    table.card .main {
+        border-radius: 0 !important;
+    }
+}
+</style>

@@ -3394,6 +3394,162 @@ describe('Email renderer', function () {
         assert.ok($('.post-title').hasClass('post-title-serif'));
         assert.ok(!$.html().includes('ui-monospace'));
       });
+
+      describe('card layout', function () {
+        const cardLayout = {
+          layout: 'card',
+          card_color: '#fdf8ee',
+          card_corners: 'rounded',
+          background_color: '#e8e2d6',
+        };
+
+        it('keeps the flat layout when the flag is off', async function () {
+          const $ = await render(cardLayout);
+
+          assert.equal($('.card-page').length, 0);
+          assert.equal($('.card').length, 0);
+          assert.match($('table.body').attr('style'), /background-color: #e8e2d6;/);
+        });
+
+        it('keeps the flat layout when the flag is on and the layout is flat', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, layout: 'flat' });
+
+          assert.equal($('.card-page').length, 0);
+          assert.equal($('.card').length, 0);
+          assert.match($('table.body').attr('style'), /background-color: #e8e2d6;/);
+        });
+
+        it('puts the header and body on a card on the page colour when the flag is on', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render(cardLayout);
+
+          const page = $('table.card-page');
+          assert.equal(page.attr('bgcolor'), '#e8e2d6');
+          assert.match(page.attr('style'), /background-color: #e8e2d6;/);
+          assert.match($('td.card-page-cell').attr('style'), /padding: 50px;/);
+          assert.match($('body').attr('style'), /background-color: #e8e2d6;/);
+
+          const card = page.find('table.card');
+          assert.equal(card.attr('bgcolor'), '#fdf8ee');
+          assert.match(card.attr('style'), /max-width: 600px;/);
+          assert.match(card.attr('style'), /border-radius: 12px;/);
+          assert.equal(card.find('table.header').length, 1);
+          assert.equal(card.find('table.body').length, 1);
+          assert.equal(card.find('td.footer').length > 0, true);
+          // The content inside the card is the card colour
+          assert.match($('table.body').attr('style'), /background-color: #fdf8ee;/);
+          assert.match($('table.main').attr('style'), /background-color: #fdf8ee;/);
+
+          // The header is the first table on the card and the body the last, so they
+          // carry the card's corners
+          assert.match($('table.header').attr('style'), /border-top-left-radius: 12px;/);
+          assert.match($('table.header-main').attr('style'), /border-top-right-radius: 12px;/);
+          assert.doesNotMatch($('table.body').attr('style'), /border-top-left-radius/);
+          assert.match($('table.body').attr('style'), /border-bottom-left-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-bottom-right-radius: 12px;/);
+          // The shared phone styles match class="body" exactly
+          assert.equal($('table.body').attr('class'), 'body');
+
+          // Outlook on Windows gets a 600px table in the card colour
+          assert.match($.html(), /<!--\[if mso\]>\s*<table[^>]*width="600"[^>]*bgcolor="#fdf8ee">/);
+
+          // Phones: no page gap and square corners
+          const styles = $('style').text();
+          assert.match(styles, /td\.card-page-cell \{\s*padding: 0 !important;/);
+          assert.match(styles, /table\.card,[^{]*\{\s*border-radius: 0 !important;/);
+        });
+
+        it('keeps the card square when its corners are square', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({
+            ...cardLayout,
+            card_corners: 'square',
+            header_image: 'https://example.com/header.png',
+          });
+
+          assert.doesNotMatch($('table.card').attr('style'), /border-radius/);
+          assert.doesNotMatch($('table.header').attr('style'), /radius/);
+          assert.match($('.card-header-image img').attr('style'), /border-radius: 0;/);
+        });
+
+        it('fills the top of the card with the header image, on the header colour', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({
+            ...cardLayout,
+            header_image: 'https://example.com/header.png',
+            header_background_color: '#ffe9a8',
+          });
+
+          // The image is the card's first row, outside the header's gutter
+          const imageCell = $(
+            'table.card > tbody > tr:first-child > td, table.card > tr:first-child > td',
+          ).first();
+          assert.ok(imageCell.hasClass('card-header-image'));
+          assert.equal(imageCell.attr('bgcolor'), '#ffe9a8');
+          assert.match(imageCell.attr('style'), /background-color: #ffe9a8;/);
+          assert.match(imageCell.attr('style'), /padding: 0;/);
+
+          const image = imageCell.find('img');
+          assert.equal(image.attr('src'), 'https://example.com/header.png');
+          assert.equal(image.attr('width'), '600');
+          assert.match(image.attr('style'), /width: 100%;/);
+          // Rounded on the image itself
+          assert.match(image.attr('style'), /border-radius: 12px 12px 0 0;/);
+
+          assert.equal($('.header-image').length, 0);
+          // The image takes the top corners, so the header doesn't
+          assert.doesNotMatch($('table.header').attr('style'), /radius/);
+          // Header content and post title stay on the header colour, the body on the card colour
+          assert.match($('table.header').attr('style'), /background-color: #ffe9a8;/);
+          assert.match($('table.body').attr('style'), /background-color: #fdf8ee;/);
+        });
+
+        it('derives text colours from the card colour, not the page colour', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost = '<h2>Section</h2><p>Body text</p>';
+          const $ = await render({
+            ...cardLayout,
+            card_color: '#1f2430',
+            background_color: '#ffffff',
+            button_color: null,
+            link_color: null,
+            post_title_color: null,
+            section_title_color: null,
+          });
+
+          assert.equal($('table.card-page').attr('bgcolor'), '#ffffff');
+          assert.match($('.post-content-row p').first().attr('style'), /color: #ffffff;/);
+          assert.match($('.post-content-row h2').attr('style'), /color: #ffffff;/);
+          assert.match($('.post-title a').attr('style'), /color: #FFFFFF;/i);
+          assert.match($('td.footer').first().attr('style'), /rgba\(255, 255, 255, \.6\)/);
+
+          // Cards inside the post get the card colour too
+          const { design } = renderersStub.lexical.render.lastCall.args[1];
+          assert.equal(design.backgroundColor, '#1f2430');
+          assert.equal(design.backgroundIsDark, true);
+          assert.equal(design.buttonColor.toUpperCase(), '#FFFFFF');
+          assert.equal(design.linkColor.toUpperCase(), '#FFFFFF');
+        });
+
+        it('gives the body the top corners when there is no header', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, show_post_title_section: false });
+
+          assert.equal($('table.header').length, 0);
+          assert.match($('table.body').attr('style'), /border-top-left-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-top-right-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-bottom-left-radius: 12px;/);
+        });
+
+        it('keeps the content width inside the card', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, content_width: 'narrow' });
+
+          assert.match($('table.card table.main').attr('style'), /border-spacing: 72px 0;/);
+          assert.match($('table.card table.header-main').attr('style'), /border-spacing: 72px 0;/);
+        });
+      });
     });
 
     const testLexicalRenderDesignOptions = async function ({ expectedObject }) {

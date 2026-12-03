@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   getEmailDesign,
   getEmailDesignOptions,
+  getNewsletterEmailDesign,
 } = require('../../../../../core/server/lib/email-rendering/email-design');
 
 const VALID_HEX_COLORS = ['#f00', '#F00', '#ab9801', '#AB9801'];
@@ -644,6 +645,11 @@ describe('getEmailDesignOptions', function () {
   // 1.6 paragraph line height, 1.5em paragraph gap, 1.5 for text set directly in the
   // content cell, and the byline and View in browser shown.
   const TODAY = {
+    hasCardLayout: false,
+    cardColor: '#ffffff',
+    cardRadius: 12,
+    cardPageGap: 50,
+    pageBackgroundColor: '#ffffff',
     contentGutter: 20,
     contentGutterMobile: 20,
     contentGutterMobileSpacing: 10,
@@ -736,10 +742,110 @@ describe('getEmailDesignOptions', function () {
     }
   });
 
+  it('uses the card layout only when the layout is card', function () {
+    assert.equal(getEmailDesignOptions({ layout: 'card' }).hasCardLayout, true);
+    for (const layout of ['flat', null, undefined, '', 'Card', 'hasOwnProperty']) {
+      assert.equal(getEmailDesignOptions({ layout }).hasCardLayout, false, String(layout));
+    }
+  });
+
+  it('uses a white card when the card colour is missing or invalid', function () {
+    for (const cardColor of VALID_HEX_COLORS) {
+      assert.equal(getEmailDesignOptions({ cardColor }).cardColor, cardColor);
+    }
+    for (const cardColor of INVALID_HEX_COLORS) {
+      assert.equal(getEmailDesignOptions({ cardColor }).cardColor, '#ffffff');
+    }
+  });
+
+  it('gives the card a 12px radius unless its corners are square', function () {
+    assert.equal(getEmailDesignOptions({ cardCorners: 'square' }).cardRadius, 0);
+    for (const cardCorners of ['rounded', null, undefined, 'foo']) {
+      assert.equal(getEmailDesignOptions({ cardCorners }).cardRadius, 12, String(cardCorners));
+    }
+  });
+
+  it('uses the background colour as the page colour', function () {
+    assert.equal(
+      getEmailDesignOptions({ backgroundColor: '#e8e2d6' }).pageBackgroundColor,
+      '#e8e2d6',
+    );
+    assert.equal(
+      getEmailDesignOptions({ backgroundColor: 'light' }).pageBackgroundColor,
+      '#ffffff',
+    );
+  });
+
   it('does not add values to getEmailDesign, which welcome emails also use', function () {
     const design = getEmailDesign({});
     for (const key of Object.keys(TODAY)) {
       assert.equal(Object.hasOwn(design, key), false, key);
     }
+  });
+});
+
+describe('getNewsletterEmailDesign', function () {
+  const settings = {
+    accentColor: '#ff1a75',
+    backgroundColor: '#e8e2d6',
+    buttonColor: null,
+    dividerColor: null,
+    headerBackgroundColor: null,
+    linkColor: null,
+    postTitleColor: null,
+    sectionTitleColor: null,
+  };
+
+  it('is getEmailDesign for the flat layout', function () {
+    const flat = getEmailDesignOptions({ layout: 'flat', cardColor: '#000000' });
+    assert.deepEqual(getNewsletterEmailDesign(settings, flat), getEmailDesign(settings));
+    assert.deepEqual(
+      getNewsletterEmailDesign(settings, getEmailDesignOptions()),
+      getEmailDesign(settings),
+    );
+  });
+
+  it('derives the colours from the card colour in the card layout', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#ffffff' });
+    const design = getNewsletterEmailDesign({ ...settings, backgroundColor: '#000000' }, card);
+
+    assert.deepEqual(design, getEmailDesign({ ...settings, backgroundColor: '#ffffff' }));
+    assert.equal(design.backgroundColor, '#ffffff');
+    assert.equal(design.backgroundIsDark, false);
+    assert.equal(design.textColor.toUpperCase(), '#000000');
+  });
+
+  it('turns auto colours light on a dark card, whatever the page colour', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#1f2430' });
+    const design = getNewsletterEmailDesign(settings, card);
+
+    assert.equal(design.backgroundColor, '#1f2430');
+    assert.equal(design.backgroundIsDark, true);
+    assert.equal(design.headerBackgroundIsDark, true);
+    for (const key of ['textColor', 'buttonColor', 'linkColor', 'postTitleColor']) {
+      assert.equal(design[key].toUpperCase(), '#FFFFFF', key);
+    }
+    assert.equal(design.buttonTextColor.toUpperCase(), '#000000');
+    // Not derived from the background
+    assert.equal(design.dividerColor, '#e0e7eb');
+    assert.equal(design.sectionTitleColor, null);
+  });
+
+  it('keeps chosen colours in the card layout', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#1f2430' });
+    const design = getNewsletterEmailDesign(
+      {
+        ...settings,
+        linkColor: 'accent',
+        postTitleColor: '#123456',
+        headerBackgroundColor: '#ffffff',
+      },
+      card,
+    );
+
+    assert.equal(design.linkColor, '#ff1a75');
+    assert.equal(design.postTitleColor, '#123456');
+    // The header colour sits under the header, so header text follows it
+    assert.equal(design.headerBackgroundIsDark, false);
   });
 });
