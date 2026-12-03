@@ -1,9 +1,9 @@
 import {ToolbarMenuItem} from './ToolbarMenu';
 
 export interface LinkToolbarProps {
-    href?: string;
-    onEdit?: () => void;
-    onRemove?: () => void;
+    href: string;
+    onEdit: () => void;
+    onRemove: () => void;
 }
 
 export function LinkToolbar({href, onEdit, onRemove}: LinkToolbarProps) {
