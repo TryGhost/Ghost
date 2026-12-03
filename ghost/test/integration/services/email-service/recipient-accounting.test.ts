@@ -4,6 +4,9 @@ import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
 import { PostSegmentBindingsService } from '../../../../core/server/services/posts/segment-bindings';
+import { emailTracking } from '../../../../core/server/services/email-service/tracking';
+import { tracer } from '../../../../core/server/lib/tracing';
+import { segmentSlugsIn } from '../../../../core/server/services/segments/expansion';
 import { recipientVerificationError } from '../../../../core/server/services/email-service/recipient-accounting';
 import { SendingStatusService } from '../../../../core/server/services/email-service/sending-status-service';
 
@@ -167,6 +170,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
       emailRenderer: renderer,
       emailSegmenter: segmenter,
       onAudiencePrepared,
+      tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
       domainWarmingService: { isEnabled: () => true },
       sendingService: new SendingService({
         emailProvider: sender,
@@ -968,6 +972,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
         emailRenderer: renderer,
         emailSegmenter: segmenter,
         onAudiencePrepared,
+        tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
         domainWarmingService: { isEnabled: () => enabled },
         sendingService: sender,
       });

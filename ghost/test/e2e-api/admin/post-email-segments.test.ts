@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { SpanDocument } from '../../../core/server/lib/tracing/create-tracer';
 
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const db = require('../../../core/server/data/db');
@@ -170,6 +171,29 @@ describe('Emailing a post to segments', function () {
       const { body: read } = await agent.get(`posts/${draft.id}/`).expectStatus(200);
       assert.equal(read.posts[0].status, 'draft');
       assert.equal(read.posts[0].email, null);
+    });
+  });
+
+  describe('Audience preparation', function () {
+    let metrics: { tracked(name: string): SpanDocument[] };
+
+    beforeEach(function () {
+      metrics = mockManager.mockMetrics();
+    });
+
+    it('records how many segments the recipients of each prepared email name', async function () {
+      const vip = await addSegment('VIP', 'label:[vip]');
+      const founders = await addSegment('Founders', 'label:[founder]');
+
+      const toSegments = await publishTo(`segment:[${vip.slug},${founders.slug}]`);
+      await recipientsOf(toSegments.email.id);
+      const toFree = await publishTo('status:free');
+      await recipientsOf(toFree.email.id);
+
+      expect(metrics.tracked('email.prepare_audience')).toMatchObject([
+        { event: { outcome: 'success' }, numeric_labels: { segments: 2 } },
+        { event: { outcome: 'success' }, numeric_labels: { segments: 0 } },
+      ]);
     });
   });
 

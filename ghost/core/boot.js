@@ -381,6 +381,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const emailSuppressionList = require('./server/services/email-suppression-list');
   const emailService = require('./server/services/email-service');
   const { PostSegmentBindingsService } = require('./server/services/posts/segment-bindings');
+  const { emailTracking } = require('./server/services/email-service/tracking');
+  const { segmentSlugsIn } = require('./server/services/segments/expansion');
+  const { tracer } = require('./server/lib/tracing');
   const emailAnalytics = require('./server/services/email-analytics');
   const oembed = require('./server/services/oembed').default;
   const mentionsService = require('./server/services/mentions').default;
@@ -465,6 +468,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       ghostServer,
       jobsService,
       onAudiencePrepared: (postId, transacting) => postSegmentBindings.destroy(postId, transacting),
+      tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
     }),
     emailAnalytics.init({
       automationsApi,
