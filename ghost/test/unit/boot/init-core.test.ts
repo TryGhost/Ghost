@@ -18,7 +18,6 @@ function createCoreHarness() {
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
-    './server/services/adapter-manager': { default: { init() {} } },
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
     './server/services/limits': { init: async () => {} },
@@ -41,6 +40,7 @@ function createCoreHarness() {
       initCore({
         config: { get: (key: string) => (key === 'uploads' ? uploads : {}) },
         logging,
+        adapterManager: { init() {} },
       }),
     applyImageUploadConfig,
     uploads,

@@ -395,11 +395,6 @@ const serviceDependencyDecisions = {
   // Each names the file, its dependencies and the refactor.
   deferred: [
     {
-      from: '^ghost/core/server/services/adapter-manager/base-classes\\.ts$',
-      to: '^packages/adapters/[^/]+-base/',
-      until: "PLA-541 moves Ghost's adapter registry into boot",
-    },
-    {
       from: '^ghost/core/server/services/jobs-service/register-job-handlers\\.ts$',
       to: '-job\\.(ts|js)$',
       until: 'PLA-543 moves job handler registration into boot',
@@ -518,25 +513,28 @@ module.exports = {
       comment:
         'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
       severity: 'error',
-      from: { path: '^ghost/core/' },
+      from: {
+        path: '^ghost/core/',
+        // The one exception: Core's adapter-manager service root re-exports the
+        // manager bootstrap composes, so the Core code that still looks adapters
+        // up there keeps the same instance and cache. Remove this when those
+        // consumers receive their adapters from bootstrap instead (PLA-666).
+        pathNot: '^ghost/core/server/services/adapter-manager/index\\.ts$',
+      },
       to: { path: '^ghost/bootstrap/' },
     },
-    // Foundation's adapter manager is composed in one place. Until PLA-659 moves
-    // that composition into bootstrap, Ghost's configured instance and its
-    // registry and config modules are the only Core importers; the validation
-    // CLI, ghost/bin/validate-adapters.ts, is the other, outside this scan.
-    // Everything else uses the configured instance.
+    // Foundation's adapter manager is composed in one place: bootstrap's adapter
+    // composition builds Ghost's configured instance, and the validation CLI,
+    // ghost/bin/validate-adapters.ts, shares its loader. Everything else uses
+    // the configured instance.
     {
       name: 'foundation-adapter-manager-composition-only',
       comment:
-        "Only Ghost's adapter manager composition imports #foundation/adapter-manager. Use the configured instance from server/services/adapter-manager instead.",
+        "Only Ghost's adapter manager composition in ghost/bootstrap/adapters imports #foundation/adapter-manager. Use the configured instance it provides instead.",
       severity: 'error',
       from: {
         path: '^ghost/',
-        pathNot: [
-          '^ghost/core/server/services/adapter-manager/',
-          '^ghost/bin/validate-adapters\\.ts$',
-        ],
+        pathNot: ['^ghost/bootstrap/adapters/', '^ghost/bin/validate-adapters\\.ts$'],
       },
       to: {
         path: '^#foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',

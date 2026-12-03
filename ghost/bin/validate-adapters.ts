@@ -17,12 +17,14 @@ import {
   collectLoadedFiles,
   formatDuplicateReport,
 } from './lib/duplicate-deps';
-import { adapterPaths } from '../core/server/services/adapter-manager/adapter-paths';
-import {
-  baseClasses,
-  baseClassPackages,
-} from '../core/server/services/adapter-manager/base-classes';
+import config from '../core/shared/config';
+import { buildAdapterPaths } from '../bootstrap/adapters/adapter-paths';
+import { baseClasses, baseClassPackages } from '../bootstrap/adapters/base-classes';
 import { loadAdapterClass } from '#foundation/adapter-manager';
+
+// The same search paths, in the same order, as Ghost's configured adapter
+// manager, built from config without starting Ghost.
+const adapterPaths = buildAdapterPaths(config);
 
 type AdapterType = keyof typeof baseClasses;
 

@@ -51,7 +51,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     'initServices',
     {
       'node:assert/strict': assert,
-      './server/services/adapter-manager': { default: { getAdapter: () => scheduler } },
       './server/adapters/scheduling/error-capture': { withErrorCapture: (value: unknown) => value },
       './shared/url-utils': { default: { urlFor: () => 'https://example.com/ghost/api/admin' } },
       './shared/settings-cache': { get: () => 'site-id' },
@@ -99,7 +98,13 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   );
   return {
     initServices: (ghostServer?: { registerCleanupTask: sinon.SinonStub }): Promise<void> =>
-      initServices({ config: {}, prometheusClient: null, jobsService, ghostServer }),
+      initServices({
+        config: {},
+        prometheusClient: null,
+        jobsService,
+        ghostServer,
+        adapterManager: { getAdapter: () => scheduler },
+      }),
     stripe,
     emailAddress,
     gifts,

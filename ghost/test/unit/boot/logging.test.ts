@@ -19,6 +19,9 @@ function createBoot(steps: string[]) {
           steps.push('config');
           return config;
         }
+        if (name === '@tryghost/metrics' || name === './shared/flush') {
+          return {};
+        }
         throw new Error(`Step 0 should not load ${name} after logging failed`);
       },
       globals: { process: { exit, on() {} }, console: { error: consoleError }, Date },
@@ -54,6 +57,25 @@ describe('Boot step 0 logging', function () {
     await assert.rejects(bootGhost({}), Exited);
 
     assert.match(String(consoleError.firstCall.args[0]), /needs a provideLogger option/);
+    sinon.assert.calledOnceWithExactly(exit, 1);
+  });
+
+  it('exits when the caller passes no adapter composition', async function () {
+    const steps: string[] = [];
+    const { bootGhost, exit, consoleError } = createBoot(steps);
+
+    await assert.rejects(
+      bootGhost({
+        provideLogger() {
+          steps.push('logging');
+          return {};
+        },
+      }),
+      Exited,
+    );
+
+    assert.deepEqual(steps, ['config', 'logging']);
+    assert.match(String(consoleError.firstCall.args[0]), /needs a provideAdapterManager option/);
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 });
