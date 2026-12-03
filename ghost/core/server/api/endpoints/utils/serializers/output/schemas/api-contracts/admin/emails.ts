@@ -3,9 +3,15 @@ import { browseResponse, datetime, id, resourceResponse } from '../response';
 
 const count = z.number().int().nonnegative();
 
-/** How an email's sending went: its status, counts and timestamps. */
-export const emailDelivery = z.strictObject({
+/** Whether a post went out as an email: the email and its status. `failed` means it did not. */
+export const emailStatus = z.strictObject({
+  id,
+  post_id: id,
   status: z.enum(['pending', 'submitting', 'submitted', 'failed']),
+});
+
+/** How an email's sending went: its counts and timestamps. */
+export const emailDelivery = z.strictObject({
   email_count: count,
   csd_email_count: count.nullable(),
   delivered_count: count,
@@ -16,10 +22,11 @@ export const emailDelivery = z.strictObject({
   updated_at: datetime.nullable(),
 });
 
-/** An email as the Admin API returns it, alone or under the post it was sent for. */
-export const record = emailDelivery.extend({
-  id,
-  post_id: id,
+/**
+ * What an email said and who it went to: its sender, subject, content, recipient filter and
+ * settings. Its error fields are here too, as `error` is free text from the email provider.
+ */
+export const emailContent = z.strictObject({
   uuid: z.string(),
   recipient_filter: z.string(),
   error: z.string().nullable(),
@@ -36,6 +43,9 @@ export const record = emailDelivery.extend({
   feedback_enabled: z.boolean(),
   newsletter_id: id.nullable(),
 });
+
+/** An email as the Admin API returns it, alone or under the post it was sent for. */
+export const record = emailStatus.extend(emailDelivery.shape).extend(emailContent.shape);
 
 export const responses = {
   browse: browseResponse('emails', record),

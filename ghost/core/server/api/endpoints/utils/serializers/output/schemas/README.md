@@ -36,9 +36,10 @@ A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
 without their Stripe price IDs, which the tiers endpoint never returns. Fields
-that describe one aspect of a resource can be their own record that the full
-record extends, such as an email's `emailDelivery`: its status, counts and
-timestamps.
+that describe one aspect of a resource can be their own records, with the full
+record as their merge, so the full record can't drift from them. An email is
+`emailStatus` (whether it went out), `emailDelivery` (its counts and
+timestamps) and `emailContent` (what it said and who it went to).
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
