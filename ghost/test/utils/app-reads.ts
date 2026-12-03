@@ -44,33 +44,63 @@ const PUBLIC_AUTHOR = [
 const allBut = (table: TableName, ...hidden: string[]) =>
   columnsOf(table).filter((column) => !hidden.includes(column));
 
+// What names a related resource where a post holds it
+const NAMED = ['name', 'slug'];
+
+// A post with every resource it holds, each as no more than its name, and its email as no more
+// than whether it was sent
 const POSTS: Reads = {
   columns: {
     posts: allBut('posts', 'email_recipient_filter'),
     posts_meta: '*',
     post_revisions: '*',
     posts_authors: '*',
-    users: PUBLIC_AUTHOR,
+    posts_tags: '*',
+    posts_products: '*',
+    users: NAMED,
+    tags: NAMED,
+    products: NAMED,
+    newsletters: NAMED,
+    emails: ['status'],
   },
-  rows: ['posts', 'posts_meta', 'posts_authors', 'post_revisions', 'users'],
+  rows: [
+    'posts',
+    'posts_meta',
+    'posts_authors',
+    'post_revisions',
+    'users',
+    'posts_tags',
+    'tags',
+    'posts_products',
+    'products',
+    'newsletters',
+    'emails',
+  ],
 };
-
 const TAGS: Reads = { columns: { tags: '*', posts_tags: '*' }, rows: ['tags', 'posts_tags'] };
+// Stripe's price ids are Ghost's link to Stripe, not part of a tier
+const TIERS: Reads = {
+  columns: {
+    products: allBut('products', 'monthly_price_id', 'yearly_price_id'),
+    posts_products: '*',
+  },
+  rows: ['products', 'posts_products'],
+};
+const NEWSLETTERS: Reads = { columns: { newsletters: '*' }, rows: ['newsletters'] };
+const STAFF: Reads = {
+  columns: { users: PUBLIC_AUTHOR },
+  rows: ['users', 'posts', 'posts_authors'],
+};
 
 export const APP_READS: Partial<Record<string, Reads>> = {
   'post:browse': POSTS,
   'post:read': POSTS,
   'tag:browse': TAGS,
   'tag:read': TAGS,
-  'product:browse': {
-    // Stripe's price ids are Ghost's link to Stripe, not part of a tier
-    columns: {
-      products: allBut('products', 'monthly_price_id', 'yearly_price_id'),
-      posts_products: '*',
-    },
-    rows: ['products', 'posts_products'],
-  },
-  'newsletter:browse': { columns: { newsletters: '*' }, rows: ['newsletters'] },
+  'product:browse': TIERS,
+  'product:read': TIERS,
+  'newsletter:browse': NEWSLETTERS,
+  'newsletter:read': NEWSLETTERS,
   'post:read_stats': {
     // How an email's sending went, and the member events behind each count, counted but never
     // read: which member, what they wrote, or who the email went to
@@ -104,7 +134,8 @@ export const APP_READS: Partial<Record<string, Reads>> = {
       'redirects',
     ],
   },
-  'user:browse': { columns: { users: PUBLIC_AUTHOR }, rows: ['users', 'posts', 'posts_authors'] },
+  'user:browse': STAFF,
+  'user:read': STAFF,
   'slug:generate': {
     columns: { posts: ['slug'], tags: ['slug'], users: ['slug'] },
     rows: ['posts', 'tags', 'users'],
@@ -326,6 +357,31 @@ export async function removeAppTokens(knex: Knex) {
   await knex('user_sessions').del();
 }
 
+/** The first record a resource's list route returns, such as the first post of `GET /posts`. */
+export type FirstListed = (resource: string) => Promise<{ id: string; slug: string }>;
+
+/**
+ * Reads the first record of each resource's list route, once each, so a route that reads one
+ * record reads one Ghost lists.
+ */
+export function firstListedBy(get: (path: string) => Promise<{ body: any }>): FirstListed {
+  const records = new Map<string, Promise<{ id: string; slug: string }>>();
+  return (resource) => {
+    let record = records.get(resource);
+    if (!record) {
+      record = get(`${resource}/?limit=1`).then(({ body }) => {
+        const [first] = body[resource] ?? [];
+        if (!first) {
+          throw new Error(`GET /${resource} lists nothing to read one of`);
+        }
+        return first;
+      });
+      records.set(resource, record);
+    }
+    return record;
+  };
+}
+
 /**
  * A read-only request for a route, with real ids, or null for a route that changes data.
  * Writes would change what the next request reads, so these tests only read.
@@ -333,6 +389,7 @@ export async function removeAppTokens(knex: Knex) {
 export async function readRequestFor(
   knex: Knex,
   route: string,
+  firstListed: FirstListed,
 ): Promise<{ method: 'get' | 'post'; path: string; body?: object } | null> {
   const [method = '', path = ''] = route.split(' ');
   if (route === 'POST /stats/posts-member-counts') {
@@ -352,14 +409,6 @@ export async function readRequestFor(
   if (method !== 'GET') {
     return null;
   }
-  const post = await knex('posts').where({ type: 'post' }).orderBy('id').first('id', 'slug');
-  const page = await knex('posts').where({ type: 'page' }).orderBy('id').first('id', 'slug');
-  const tag = await knex('tags').orderBy('id').first('id', 'slug');
-  const rows: Record<string, { id: string; slug: string }> = {
-    posts: post,
-    pages: page,
-    tags: tag,
-  };
   let resource = '';
   const parts: string[] = [];
   for (const segment of path.split('/').slice(1)) {
@@ -367,13 +416,11 @@ export async function readRequestFor(
       resource = segment === 'slug' ? resource : segment;
       parts.push(segment);
     } else if (resource === 'slugs') {
+      const post = await firstListed('posts');
       parts.push({ ':type': 'post', ':name': 'a title', ':id': post.id }[segment] ?? '');
     } else if (segment === ':id' || segment === ':slug') {
-      const row = rows[resource];
-      if (!row) {
-        throw new Error(`No row to read for ${route}`);
-      }
-      parts.push(segment === ':id' ? row.id : row.slug);
+      const record = await firstListed(resource);
+      parts.push(segment === ':id' ? record.id : record.slug);
     } else {
       throw new Error(`No value for ${segment} in ${route}`);
     }

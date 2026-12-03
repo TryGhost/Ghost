@@ -9,6 +9,7 @@ import {
   includesFor,
   LISTED_ROUTES,
   OUT_OF_TEST,
+  firstListedBy,
   readRequestFor,
   readsFor,
   readsIn,
@@ -41,6 +42,9 @@ describe.skipIf(!isBetterAuth)('What Ghost reads to answer an app', function () 
   let agent: Agent;
   const knex = () => models.Base.knex;
   const tokenFor = appTokens(knex, () => fixtureManager.get('users', 0).id);
+  const firstListed = firstListedBy(async (listPath) =>
+    agent.get(listPath).header('Authorization', await tokenFor([...APP_PERMISSION_KEYS])),
+  );
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
@@ -68,7 +72,7 @@ describe.skipIf(!isBetterAuth)('What Ghost reads to answer an app', function () 
     ];
     const totals = { requests: 0, statements: 0, wildcards: 0, hidden: 0 };
     for (const { scope, route } of LISTED_ROUTES) {
-      const request = await readRequestFor(knex(), route);
+      const request = await readRequestFor(knex(), route, firstListed);
       if (!request) {
         continue;
       }
