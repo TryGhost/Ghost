@@ -272,6 +272,12 @@ answers. An editor that opens with polling off has no lease either.
   offers Reload and Copy content. Its next save would collide, and what was
   typed can be any length, a paste included. The check is dropped if the lease
   is lost before it answers.
+- A tab that held the lease and was given it back after its polls stopped long
+  enough for it to lapse treats its copy as possibly behind, since someone may
+  have taken the free document and saved meanwhile. It reads the latest copy
+  as when the holder leaves: with nothing unsaved it loads that copy, and with
+  unsaved work it keeps it and shows the outdated notice when a later version
+  was saved.
 - Two tabs that start within a moment of each other are settled by the
   server. The later one is put back to the copy it loaded, with no request,
   locks, and its card says what it typed was not kept. Unsaved work begun

@@ -84,6 +84,13 @@ when there is no lease to obey.
   again, through idleness too.
 - When polling stops for idleness the lease has been given up, so the lease
   reads `pending` until the next answer.
+- A tab whose polls stopped for longer than the lease window, 150 seconds,
+  may have lost the lease meanwhile without being told: a laptop asleep, or a
+  tab the browser froze in the background. When the next answer still says it
+  holds the lease, the server has given it back, and the lease carries a
+  `regained` count that rises each time. The gap runs from when the last
+  answered poll was sent to when this answer arrives, by the wall clock, which
+  goes on through sleep. Any takeover wait is dropped with it.
 - The server tells a tab it lost the lease only at that tab's next poll. Tabs
   of one browser on the same site also tell each other, over a
   `BroadcastChannel`. A tab that has taken the lease over says `taken`; every

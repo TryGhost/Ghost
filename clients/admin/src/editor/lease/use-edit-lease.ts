@@ -112,8 +112,11 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       beaten: track.lease === 'free' && !track.outdated ? track.beaten + 1 : track.beaten,
     };
   }
-  // The first answer finds the copy the editor has just read; any later one may find it behind.
-  const behind = track.stale && !holds(track.lease);
+  // The first answer finds the copy the editor has just read; any later one may find it behind,
+  // as may a hold that lapsed and was given back, since anyone could have saved meanwhile.
+  const before = typeof track.lease === 'object' && track.lease?.mine ? track.lease : null;
+  const regained = before !== null && (lease.regained ?? 0) > (before.regained ?? 0);
+  const behind = (track.stale && !holds(track.lease)) || regained;
   return {
     ...track,
     lease,
