@@ -173,10 +173,8 @@ export interface EditorSession {
   /** Dirty for a reason other than the failed save itself: work a reload would discard. */
   hasUnsavedContent: () => boolean;
   /**
-   * Which copy of the document the editor surface was seeded with. It moves in the same
-   * step that replaces the document, so the surface's change entry points below take
-   * the epoch they were seeded at and drop a change carrying an older one: it comes
-   * from a surface showing a copy that is gone. Each returns whether it applied.
+   * Moves with each replacement of the document. Entry points given an older epoch
+   * drop the change, which comes from a surface showing a replaced copy, and return false.
    */
   documentEpoch: () => number;
   patchTitle: (title: string, epoch?: number) => boolean;

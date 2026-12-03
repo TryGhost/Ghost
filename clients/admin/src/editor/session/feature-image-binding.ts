@@ -104,8 +104,8 @@ export function useFeatureImageBinding(
   const [caption, setCaption] = useState(record?.feature_image_caption ?? null);
   const [captionKey, setCaptionKey] = useState(0);
   const [captionFocused, setCaptionFocused] = useState(false);
-  // The epoch of the surface keyed on `contentKey`, read as the key moves, so an
-  // upload or caption edit from the replaced surface is dropped.
+  // Read as `contentKey` moves, as the session hook does, so the replaced surface's
+  // uploads and caption edits are dropped.
   const [loaded, setLoaded] = useState(() => ({ key: contentKey, epoch: port.documentEpoch() }));
   const { epoch } = loaded;
   const captionRef = useRef(caption);

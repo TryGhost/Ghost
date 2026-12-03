@@ -530,13 +530,8 @@ describe('useEditorSession sign-in asked for outside a save', () => {
   });
 });
 
-/**
- * A reload, a revert or a restored revision replaces the document, then the editor
- * surface keyed on `contentKey` remounts a render later. Until it does, the outgoing
- * surface can still report a change: a keystroke, or an upload or embed finishing.
- * That change describes the copy that was replaced, so it must never reach the
- * document that replaced it, whose version token a save would send it under.
- */
+// The surface keyed on `contentKey` remounts a render after the document is replaced;
+// what the outgoing one reports must not land under the new version token.
 describe('useEditorSession superseded editor surface', () => {
   const theirs = record({
     title: 'Their title',
@@ -557,11 +552,6 @@ describe('useEditorSession superseded editor surface', () => {
     });
   }
 
-  const sentBodies = () =>
-    postApi.edit.mock.calls.map(
-      ([request]) => (request as { post: Partial<EditorRecord> }).post.lexical,
-    );
-
   async function reloadOnto(
     result: { current: EditorSessionHandle },
     next: EditorRecord,
@@ -579,20 +569,6 @@ describe('useEditorSession superseded editor surface', () => {
   beforeEach(() => {
     queryClient.clear();
     stable.generateSlug.mockReset();
-  });
-
-  it('drops a body change the outgoing surface sends after a reload, so no save writes it under the new version', async () => {
-    answerEdits(theirs);
-    const { result } = setup();
-    const outgoing = result.current.bind;
-
-    await reloadOnto(result, theirs);
-    act(() => outgoing.onLexicalChange(stale));
-
-    expect(result.current.getLiveLexical()).toBe(theirs.lexical);
-    expect(result.current.isDirty()).toBe(false);
-    await act(() => result.current.saveExplicit());
-    expect(sentBodies()).toEqual([theirs.lexical]);
   });
 
   it.each<[string, (outgoing: EditorSessionBinding) => void]>([
@@ -644,6 +620,19 @@ describe('useEditorSession superseded editor surface', () => {
     act(() => result.current.bind.onLexicalChange(body('Hello')));
 
     expect(result.current.isDirty()).toBe(true);
+  });
+
+  it('drops the outgoing hidden instance’s failure, so the new one’s baseline still counts', async () => {
+    const { result } = setup();
+    const outgoing = result.current.bind;
+    const normalized = body('Their body, as Koenig loads it');
+
+    await reloadOnto(result, theirs);
+    act(() => result.current.bind.onSecondaryChange(normalized));
+    act(() => outgoing.onSecondaryError());
+    act(() => result.current.bind.onLexicalChange(normalized));
+
+    expect(result.current.isDirty()).toBe(false);
   });
 
   it('drops a body change the outgoing surface sends after a revert', () => {

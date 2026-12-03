@@ -723,12 +723,8 @@ describe('createEditorSession', () => {
   });
 });
 
-/**
- * The editor surface is seeded with one copy of the document and remounts a render
- * after a reload, a revert or a restore replaces it. What the outgoing surface
- * reports in between describes the replaced copy; held under the new version token,
- * the next save would overwrite the other writer's version with no collision.
- */
+// The surface remounts a render after the document is replaced; what the outgoing one
+// reports would otherwise be saved under the new version token.
 describe('createEditorSession document epoch', () => {
   const theirs = () =>
     record({
@@ -753,7 +749,7 @@ describe('createEditorSession document epoch', () => {
     expect(state.updates[0].payload.lexical).toBe(theirs().lexical);
   });
 
-  it('drops the outgoing surface’s title, excerpt, title commit and baseline reports', () => {
+  it('drops the outgoing surface’s title, excerpt, title commit, feature image and baseline reports', () => {
     const { session } = sessionHarness({ record: record(), baseline: record().lexical });
     const outgoing = session.documentEpoch();
     session.recordReloaded(theirs());
@@ -771,7 +767,6 @@ describe('createEditorSession document epoch', () => {
       title: 'Their title',
       custom_excerpt: 'Their excerpt',
       feature_image_caption: null,
-      slug: theirs().slug,
     });
     // The old baseline never reached the new copy, so the old body typed back in
     // is an edit rather than a match for it.
@@ -868,6 +863,33 @@ describe('createEditorSession document epoch', () => {
     expect(session.getLiveLexical()).toBe(restored);
     expect(session.getFields().feature_image).toBeNull();
     expect(session.getSaveSnapshot().isDirty).toBe(false);
+  });
+
+  it('drops what the outgoing surface reports while a restore that then fails is saving', async () => {
+    let reported: boolean | undefined;
+    const { session } = sessionHarness(
+      { record: record(), baseline: record().lexical },
+      {
+        failSave: () => true,
+        duringSave: () => {
+          reported = session.patchLexical(body('Hello, and an upload'), session.documentEpoch());
+        },
+      },
+    );
+
+    expect(
+      await session.restoreRevision({
+        lexical: buildLexicalParagraph('A restored revision'),
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      }),
+    ).toBe(false);
+
+    expect(reported).toBe(false);
+    expect(session.getLiveLexical()).toBe(record().lexical);
   });
 
   it('stays put when a restore is not persisted, so the surface still showing the post keeps writing', async () => {

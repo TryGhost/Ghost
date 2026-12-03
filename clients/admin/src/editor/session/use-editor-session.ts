@@ -571,9 +571,8 @@ export function useEditorSession({
     [session, title],
   );
 
-  // The epoch of the surface keyed on `contentKey`, read as the key moves. A render
-  // between the document's replacement and the remount keeps the outgoing surface
-  // on its own epoch, so the session drops what it reports.
+  // Read as `contentKey` moves, not at each render: a render between the replacement
+  // and the remount must keep the outgoing surface on its own epoch.
   const [surface, setSurface] = useState(() => ({
     key: contentKey,
     epoch: session.documentEpoch(),

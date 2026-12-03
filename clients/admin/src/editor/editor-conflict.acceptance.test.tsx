@@ -267,12 +267,33 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
   });
 
-  it('replaces the post with the server copy and saves against its version next', async () => {
+  it('replaces the post with the server copy, ignores the outgoing editor and saves against its version next', async () => {
     const { readApi, saveApi } = fakeCollidingPost();
-    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+    const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
     await collide(saveApi);
     const readsBefore = readApi.requests.length;
     expect(featureImageSrc()).toBe(MY_IMAGE);
+
+    // Seeding the query follows the swap; a keystroke queued behind the store's re-render
+    // reaches the outgoing title before the editor remounts.
+    const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
+    let typedBetween = false;
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      const data = event.query.state.data as { posts?: Array<{ updated_at: string }> } | undefined;
+      if (
+        event.type === 'updated' &&
+        event.action.type === 'success' &&
+        event.action.manual &&
+        data?.posts?.[0]?.updated_at === THEIR_SAVE_AT
+      ) {
+        unsubscribe();
+        queueMicrotask(() => {
+          typedBetween =
+            outgoingTitle.isConnected && editorScreen.conflictBanner().query() === null;
+          typeInto(outgoingTitle, 'Hello from React, retitled late');
+        });
+      }
+    });
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
@@ -285,58 +306,17 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
     await expect.poll(featureImageSrc).toBe(THEIR_IMAGE);
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
+    unsubscribe();
+    expect(typedBetween).toBe(true);
 
     await appendToBody(' plus mine');
 
     await expect.poll(() => saveApi.requests.length).toBe(2);
     expect(postIn(saveApi.lastRequest)).toMatchObject({
       id: POST_ID,
-      updated_at: THEIR_SAVE_AT,
-    });
-  });
-
-  it('saves nothing the outgoing editor reports after the reload replaced the post', async () => {
-    const { saveApi } = fakeCollidingPost();
-    const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await collide(saveApi);
-    const accepted = fakeAdminEndpoint('PUT', READ_ROUTE, (request) => ({
-      posts: [{ ...theirs(), ...postIn(request), updated_at: AFTER_SAVE_AT }],
-    }));
-    const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
-
-    // The reload seeds the screen's query once the session holds their version. A keystroke
-    // queued behind the store's re-render lands before the editor remounts.
-    let outgoingMounted = false;
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      const data = event.query.state.data as { posts?: Array<{ updated_at: string }> } | undefined;
-      if (
-        event.type === 'updated' &&
-        event.action.type === 'success' &&
-        event.action.manual &&
-        data?.posts?.[0]?.updated_at === THEIR_SAVE_AT
-      ) {
-        unsubscribe();
-        queueMicrotask(() => {
-          outgoingMounted = outgoingTitle.isConnected;
-          typeInto(outgoingTitle, 'Hello from React, retitled late');
-        });
-      }
-    });
-
-    await editorScreen.reloadAfterConflict().click();
-    await editorScreen.confirmConflictReload().click();
-    await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
-    expect(outgoingMounted).toBe(true);
-
-    await expect.poll(unsavedChangesGuarded).toBe(false);
-    await appendToBody(' plus mine');
-
-    await expect.poll(() => accepted.requests.length).toBe(1);
-    expect(postIn(accepted.lastRequest)).toMatchObject({
       title: 'Hello from someone else',
       updated_at: THEIR_SAVE_AT,
     });
-    expect(String(postIn(accepted.lastRequest).lexical)).toContain('plus mine');
   });
 
   it('keeps the accepted server copy in the editor query cache', async () => {

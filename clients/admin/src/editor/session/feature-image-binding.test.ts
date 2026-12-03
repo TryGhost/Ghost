@@ -405,7 +405,7 @@ describe('useFeatureImageBinding through the session', () => {
     });
   });
 
-  it('drops an upload or caption edit from the surface a reload replaced', () => {
+  it('drops uploads and field edits from the surface a reload replaced', () => {
     const loaded = sessionRecord({ feature_image: IMAGE, feature_image_caption: 'My caption' });
     const theirs = sessionRecord({
       feature_image: 'https://example.com/theirs.png',
@@ -441,10 +441,13 @@ describe('useFeatureImageBinding through the session', () => {
     rerender({ held: theirs, contentKey: 1 });
     act(() => outgoing.onFeatureImageChange('https://example.com/late-upload.png'));
     act(() => outgoing.onFeatureImageCaptionChange('<p>My caption, and a late keystroke</p>'));
+    act(() => outgoing.onFeatureImageAltChange('My alt, and a late keystroke'));
+    act(() => outgoing.onFeatureImageClear());
 
     expect(result.current.featureImage).toBe(theirs.feature_image);
     expect(session.getFields()).toMatchObject({
       feature_image: theirs.feature_image,
+      feature_image_alt: null,
       feature_image_caption: 'Their caption',
     });
     expect(session.isDirty()).toBe(false);
