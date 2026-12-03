@@ -1,4 +1,5 @@
 import {ToolbarMenu} from './ToolbarMenu';
+import {ToolbarMenuItem} from './ToolbarMenu';
 import {ToolbarMenuSeparator} from './ToolbarMenu';
 import type {Meta, StoryFn} from '@storybook/react-vite';
 import type {ToolbarMenuItemProps} from './ToolbarMenu';
@@ -29,6 +30,10 @@ const story: Meta<typeof ToolbarMenu> = {
 };
 export default story;
 
+function item(Story: StoryFn<typeof ToolbarMenuItem>, key: string) {
+    return <Story key={key} {...(Story.args as ToolbarMenuItemProps)} />;
+}
+
 const Template: StoryFn<typeof ToolbarMenu> = (args) => {
     return (
         <div className="flex">
@@ -40,53 +45,53 @@ const Template: StoryFn<typeof ToolbarMenu> = (args) => {
 export const Text: StoryFn<typeof ToolbarMenu> = Template.bind({});
 Text.args = {
     children: [
-        <Bold key='bold' {...(Bold.args as ToolbarMenuItemProps)} />,
-        <Italic key='italic' {...(Italic.args as ToolbarMenuItemProps)} />,
-        <HeadingTwo key='heading-two' {...(HeadingTwo.args as ToolbarMenuItemProps)} />,
-        <HeadingThree key='heading-three' {...(HeadingThree.args as ToolbarMenuItemProps)} />,
+        item(Bold, 'bold'),
+        item(Italic, 'italic'),
+        item(HeadingTwo, 'heading-two'),
+        item(HeadingThree, 'heading-three'),
         <ToolbarMenuSeparator key='sep-1' />,
-        <Quote key='quote' {...(Quote.args as ToolbarMenuItemProps)} />,
-        <Link key='link' {...(Link.args as ToolbarMenuItemProps)} />,
+        item(Quote, 'quote'),
+        item(Link, 'link'),
         <ToolbarMenuSeparator key='sep-2' />,
-        <Snippet key='snippet' {...(Snippet.args as ToolbarMenuItemProps)} />
+        item(Snippet, 'snippet')
     ]
 };
 
 export const Image: StoryFn<typeof ToolbarMenu> = Template.bind({});
 Image.args = {
     children: [
-        <ImgRegular key='img-regular' {...(ImgRegular.args as ToolbarMenuItemProps)} />,
-        <ImgWide key='img-wide' {...(ImgWide.args as ToolbarMenuItemProps)} />,
-        <ImgFull key='img-full' {...(ImgFull.args as ToolbarMenuItemProps)} />,
+        item(ImgRegular, 'img-regular'),
+        item(ImgWide, 'img-wide'),
+        item(ImgFull, 'img-full'),
         <ToolbarMenuSeparator key='sep-1' />,
-        <Link key='link' {...(Link.args as ToolbarMenuItemProps)} />,
-        <ImgReplace key='img-replace' {...(ImgReplace.args as ToolbarMenuItemProps)} />,
+        item(Link, 'link'),
+        item(ImgReplace, 'img-replace'),
         <ToolbarMenuSeparator key='sep-2' />,
-        <Snippet key='snippet' {...(Snippet.args as ToolbarMenuItemProps)} />
+        item(Snippet, 'snippet')
     ]
 };
 
 export const Gallery: StoryFn<typeof ToolbarMenu> = Template.bind({});
 Gallery.args = {
     children: [
-        <Add key='add' {...(Add.args as ToolbarMenuItemProps)} />,
+        item(Add, 'add'),
         <ToolbarMenuSeparator key='sep-1' />,
-        <Snippet key='snippet' {...(Snippet.args as ToolbarMenuItemProps)} />
+        item(Snippet, 'snippet')
     ]
 };
 
 export const EditableCards: StoryFn<typeof ToolbarMenu> = Template.bind({});
 EditableCards.args = {
     children: [
-        <Edit key='edit' {...(Edit.args as ToolbarMenuItemProps)} />,
+        item(Edit, 'edit'),
         <ToolbarMenuSeparator key='sep-1' />,
-        <Snippet key='snippet' {...(Snippet.args as ToolbarMenuItemProps)} />
+        item(Snippet, 'snippet')
     ]
 };
 
 export const NonEditableCards: StoryFn<typeof ToolbarMenu> = Template.bind({});
 NonEditableCards.args = {
     children: [
-        <Snippet key='snippet' {...(Snippet.args as ToolbarMenuItemProps)} />
+        item(Snippet, 'snippet')
     ]
 };
