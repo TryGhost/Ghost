@@ -92,6 +92,15 @@
     },
     "targets": {
       "test:unit": {
+        "dependsOn": [
+          "build",
+          {
+            "projects": [
+              "@tryghost/foundation"
+            ],
+            "target": "build"
+          }
+        ],
         "inputs": [
           "default",
           "^default",
