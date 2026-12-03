@@ -157,3 +157,61 @@ export const getEmailDesign = (settings: EmailDesignSettings) => {
     titleWeight: String(titleWeight),
   };
 };
+
+// Newsletter design options, behind the private `newsletterDesignOptions` flag.
+// The Admin preview uses the same values
+// (clients/admin/src/settings/email/newsletters/newsletter-spacing.ts).
+//
+// The email partials are shared with welcome emails, so every template that uses
+// them needs these values. A missing or unknown setting falls back to today's look
+// (content width wide, line spacing default, byline and View in browser shown).
+
+// On phones `.wrapper` adds 10px padding inside the table's border spacing.
+const MOBILE_WRAPPER_PADDING = 10;
+
+const CONTENT_WIDTHS = {
+  narrow: { desktop: 72, mobile: 28 },
+  default: { desktop: 44, mobile: 24 },
+  wide: { desktop: 20, mobile: 20 },
+} as const;
+
+// `textLineHeight` is for text set directly in the content cell, callouts and
+// toggles. Today it sits 0.1 below paragraphs, and each preset keeps that step.
+const LINE_SPACINGS = {
+  tight: { lineHeight: 1.5, textLineHeight: 1.4, paragraphGap: 1.41 },
+  default: { lineHeight: 1.6, textLineHeight: 1.5, paragraphGap: 1.5 },
+  loose: { lineHeight: 1.7, textLineHeight: 1.6, paragraphGap: 1.6 },
+} as const;
+
+const getPreset = <T extends object>(presets: T, value: unknown, fallback: keyof T): T[keyof T] =>
+  typeof value === 'string' && Object.hasOwn(presets, value)
+    ? presets[value as keyof T]
+    : presets[fallback];
+
+type EmailDesignOptionsSettings = {
+  contentWidth?: unknown;
+  lineSpacing?: unknown;
+  showByline?: unknown;
+  showViewInBrowser?: unknown;
+};
+
+export const getEmailDesignOptions = (settings: EmailDesignOptionsSettings = {}) => {
+  const contentWidth = getPreset(CONTENT_WIDTHS, settings.contentWidth, 'wide');
+  const lineSpacing = getPreset(LINE_SPACINGS, settings.lineSpacing, 'default');
+
+  return {
+    // Side gutter in px. Desktop is the table's border spacing; on phones the
+    // border spacing plus `.wrapper` padding adds up to `contentGutterMobile`.
+    contentGutter: contentWidth.desktop,
+    contentGutterMobile: contentWidth.mobile,
+    contentGutterMobileSpacing: contentWidth.mobile - MOBILE_WRAPPER_PADDING,
+    // Paragraphs, lists and quotes
+    contentLineHeight: lineSpacing.lineHeight,
+    // Gap below paragraphs, lists and quotes, in em
+    contentParagraphGap: lineSpacing.paragraphGap,
+    // The content cell, callout text and toggle content
+    contentTextLineHeight: lineSpacing.textLineHeight,
+    showByline: settings.showByline !== false,
+    showViewInBrowser: settings.showViewInBrowser !== false,
+  };
+};

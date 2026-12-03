@@ -533,7 +533,7 @@ h3.latest-posts-header {
     max-width: 600px !important;
     font-family: Georgia, serif;
     font-size: 18px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     color: #15212A;
     padding-bottom: 20px;
     border-bottom: 1px solid {{dividerColor}};
@@ -542,7 +542,7 @@ h3.latest-posts-header {
 .post-content-sans-serif {
     max-width: 600px !important;
     font-size: 17px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     color: #15212A;
     padding-bottom: 20px;
     border-bottom: 1px solid {{dividerColor}};
@@ -865,7 +865,7 @@ a[data-flickr-embed] img {
     color: #15212A;
     {{/if}}
     font-size: 16px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     padding: 0 24px 24px;
 }
 
@@ -905,7 +905,7 @@ a[data-flickr-embed] img {
 }
 
 .header-main {
-    border-spacing: 20px 0;
+    border-spacing: {{contentGutter}}px 0;
     width: 100%;
     max-width: 600px;
     background: #ffffff;
@@ -962,7 +962,7 @@ a[data-flickr-embed] img {
 
     table.body .kg-callout-text {
         font-size: 16px !important;
-        line-height: 1.5 !important;
+        line-height: {{contentTextLineHeight}} !important;
     }
 
     table.body pre {
@@ -972,7 +972,7 @@ a[data-flickr-embed] img {
 
     table.body .main,
     table.header .header-main {
-        border-spacing: 10px 0 !important;
+        border-spacing: {{contentGutterMobileSpacing}}px 0 !important;
         border-left-width: 0 !important;
         border-radius: 0 !important;
         border-right-width: 0 !important;
@@ -1144,7 +1144,7 @@ a[data-flickr-embed] img {
 
     table.body blockquote {
         font-size: 16px !important;
-        line-height: 1.6;
+        line-height: {{contentLineHeight}};
         margin-bottom: 0;
     }
 

@@ -1,6 +1,9 @@
 // @ts-check
 const assert = require('node:assert/strict');
-const { getEmailDesign } = require('../../../../../core/server/lib/email-rendering/email-design');
+const {
+  getEmailDesign,
+  getEmailDesignOptions,
+} = require('../../../../../core/server/lib/email-rendering/email-design');
 
 const VALID_HEX_COLORS = ['#f00', '#F00', '#ab9801', '#AB9801'];
 const INVALID_HEX_COLORS = [
@@ -633,5 +636,91 @@ describe('getEmailDesign', function () {
         assert.equal(result.titleWeight, '700');
       }
     });
+  });
+});
+
+describe('getEmailDesignOptions', function () {
+  // Today's email: 20px gutter (10px border spacing + 10px `.wrapper` padding on phones),
+  // 1.6 paragraph line height, 1.5em paragraph gap, 1.5 for text set directly in the
+  // content cell, and the byline and View in browser shown.
+  const TODAY = {
+    contentGutter: 20,
+    contentGutterMobile: 20,
+    contentGutterMobileSpacing: 10,
+    contentLineHeight: 1.6,
+    contentParagraphGap: 1.5,
+    contentTextLineHeight: 1.5,
+    showByline: true,
+    showViewInBrowser: true,
+  };
+
+  it("returns today's values with no settings (flag off, welcome emails)", function () {
+    assert.deepEqual(getEmailDesignOptions(), TODAY);
+    assert.deepEqual(getEmailDesignOptions({}), TODAY);
+  });
+
+  it("returns today's values for the settings existing newsletters have", function () {
+    const result = getEmailDesignOptions({
+      contentWidth: 'wide',
+      lineSpacing: 'default',
+      showByline: true,
+      showViewInBrowser: true,
+    });
+    assert.deepEqual(result, TODAY);
+  });
+
+  it('maps each content width to desktop and mobile gutters', function () {
+    const expected = {
+      narrow: { desktop: 72, mobile: 28 },
+      default: { desktop: 44, mobile: 24 },
+      wide: { desktop: 20, mobile: 20 },
+    };
+    for (const [contentWidth, { desktop, mobile }] of Object.entries(expected)) {
+      const result = getEmailDesignOptions({ contentWidth });
+      assert.equal(result.contentGutter, desktop, contentWidth);
+      assert.equal(result.contentGutterMobile, mobile, contentWidth);
+      // The mobile `.wrapper` padding (10px) makes up the rest of the phone gutter
+      assert.equal(result.contentGutterMobileSpacing, mobile - 10, contentWidth);
+    }
+  });
+
+  it('maps each line spacing to line heights and paragraph gap', function () {
+    const expected = {
+      tight: { lineHeight: 1.5, textLineHeight: 1.4, paragraphGap: 1.41 },
+      default: { lineHeight: 1.6, textLineHeight: 1.5, paragraphGap: 1.5 },
+      loose: { lineHeight: 1.7, textLineHeight: 1.6, paragraphGap: 1.6 },
+    };
+    for (const [lineSpacing, values] of Object.entries(expected)) {
+      const result = getEmailDesignOptions({ lineSpacing });
+      assert.equal(result.contentLineHeight, values.lineHeight, lineSpacing);
+      assert.equal(result.contentTextLineHeight, values.textLineHeight, lineSpacing);
+      assert.equal(result.contentParagraphGap, values.paragraphGap, lineSpacing);
+    }
+  });
+
+  it("falls back to today's values for invalid settings", function () {
+    for (const value of [null, undefined, '', 'foo', 'hasOwnProperty', 1, ['narrow']]) {
+      const result = getEmailDesignOptions({ contentWidth: value, lineSpacing: value });
+      assert.deepEqual(result, TODAY);
+    }
+  });
+
+  it('hides the byline and View in browser only when they are switched off', function () {
+    const hidden = getEmailDesignOptions({ showByline: false, showViewInBrowser: false });
+    assert.equal(hidden.showByline, false);
+    assert.equal(hidden.showViewInBrowser, false);
+
+    for (const value of [true, null, undefined]) {
+      const result = getEmailDesignOptions({ showByline: value, showViewInBrowser: value });
+      assert.equal(result.showByline, true);
+      assert.equal(result.showViewInBrowser, true);
+    }
+  });
+
+  it('does not add values to getEmailDesign, which welcome emails also use', function () {
+    const design = getEmailDesign({});
+    for (const key of Object.keys(TODAY)) {
+      assert.equal(Object.hasOwn(design, key), false, key);
+    }
   });
 });

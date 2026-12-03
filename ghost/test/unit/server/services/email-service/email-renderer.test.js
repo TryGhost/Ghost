@@ -3155,6 +3155,94 @@ describe('Email renderer', function () {
       });
     });
 
+    describe('newsletter design options', function () {
+      const designOptions = {
+        content_width: 'narrow',
+        line_spacing: 'tight',
+        show_byline: false,
+        show_view_in_browser: false,
+      };
+
+      const render = async (newsletterData) => {
+        const post = createModel(basePost);
+        const newsletter = createModel({ ...baseNewsletter, ...newsletterData });
+        const response = await emailRenderer.renderBody(post, newsletter, null, {});
+        await validateHtml(response.html);
+        return cheerio.load(response.html);
+      };
+
+      const getMeta = ($) => ({
+        hasMetaRow: $('.post-meta-wrapper').length === 1,
+        hasByline: $('.post-meta-wrapper').text().includes('By Test Author'),
+        viewInBrowserLinks: $('.post-meta-wrapper .view-online-link').length,
+      });
+
+      it('ignores saved design options when the flag is off', async function () {
+        const $ = await render(designOptions);
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 2 });
+        assert.match($('table.main').attr('style'), /border-spacing: 20px 0;/);
+        assert.match(
+          $('.post-content-row p').first().attr('style'),
+          /margin: 0 0 1\.5em 0; line-height: 1\.6;/,
+        );
+      });
+
+      it('applies content width and line spacing when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ content_width: 'narrow', line_spacing: 'tight' });
+
+        assert.match($('table.main').attr('style'), /border-spacing: 72px 0;/);
+        assert.match($('table.header-main').attr('style'), /border-spacing: 72px 0;/);
+        assert.match(
+          $('.post-content-row p').first().attr('style'),
+          /margin: 0 0 1\.41em 0; line-height: 1\.5;/,
+        );
+        // Phones: 18px border spacing + 10px wrapper padding = 28px
+        assert.match($('style').text(), /border-spacing: 18px 0 !important;/);
+      });
+
+      it('shows the byline and View in browser by default when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: true, show_view_in_browser: true });
+
+        // One link for desktop, one for the mobile row
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 2 });
+      });
+
+      it('hides the byline when the flag is on and show_byline is off', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: false, show_view_in_browser: true });
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: false, viewInBrowserLinks: 1 });
+        // View in browser takes the byline's cell, so it follows the title alignment
+        assert.ok($('.post-meta-wrapper .view-online-link').closest('td').hasClass('post-meta'));
+        assert.equal($('.post-meta-wrapper .view-online-mobile').length, 0);
+      });
+
+      it('hides View in browser when the flag is on and show_view_in_browser is off', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: true, show_view_in_browser: false });
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 0 });
+        assert.equal($('.post-meta-wrapper .view-online').length, 0);
+      });
+
+      it('removes the meta row and its padding when both are hidden and the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: false, show_view_in_browser: false });
+
+        assert.deepEqual(getMeta($), {
+          hasMetaRow: false,
+          hasByline: false,
+          viewInBrowserLinks: 0,
+        });
+        assert.equal($('.view-online-link').length, 0);
+        // The post title is still rendered
+        assert.equal($('.post-title-link').text(), 'Test Post');
+      });
+    });
+
     const testLexicalRenderDesignOptions = async function ({ expectedObject }) {
       const post = createModel(basePost);
       const newsletter = createModel({

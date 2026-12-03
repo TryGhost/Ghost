@@ -33,7 +33,7 @@ function restoreReplacementStrings(url) {
 const { DateTime } = require('luxon');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
-const { getEmailDesign } = require('../../lib/email-rendering/email-design');
+const { getEmailDesign, getEmailDesignOptions } = require('../../lib/email-rendering/email-design');
 const { builder: f } = require('../../lib/filters');
 const { registerHelpers } = require('./helpers/register-helpers');
 const crypto = require('crypto');
@@ -1227,6 +1227,26 @@ class EmailRenderer {
   }
 
   /**
+   * Content width, line spacing and byline options, behind the private
+   * `newsletterDesignOptions` flag. With the flag off nothing saved on the
+   * newsletter is read, so the email renders exactly as before.
+   * @param {Newsletter} newsletter
+   * @returns {ReturnType<typeof getEmailDesignOptions>}
+   */
+  #getEmailDesignOptions(newsletter) {
+    if (!this.#labs?.isSet('newsletterDesignOptions')) {
+      return getEmailDesignOptions();
+    }
+
+    return getEmailDesignOptions({
+      contentWidth: newsletter.get('content_width'),
+      lineSpacing: newsletter.get('line_spacing'),
+      showByline: newsletter.get('show_byline'),
+      showViewInBrowser: newsletter.get('show_view_in_browser'),
+    });
+  }
+
+  /**
    * Get email preheader text from post model
    * @param {Post} postModel
    * @param {SegmentAudience} audience
@@ -1496,6 +1516,7 @@ class EmailRenderer {
 
       //CSS
       ...emailDesign,
+      ...this.#getEmailDesignOptions(newsletter),
       showBadge: newsletter.get('show_badge'),
       headerImage,
       headerImageWidth,
