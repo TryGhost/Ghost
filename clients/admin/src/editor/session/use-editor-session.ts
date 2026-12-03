@@ -569,36 +569,54 @@ export function useEditorSession({
     [session, title],
   );
 
+  // The epoch of the surface keyed on `contentKey`, read as the key moves. A render
+  // between the document's replacement and the remount keeps the outgoing surface
+  // on its own epoch, so the session drops what it reports.
+  const [surface, setSurface] = useState(() => ({
+    key: contentKey,
+    epoch: session.documentEpoch(),
+  }));
+  if (surface.key !== contentKey) {
+    setSurface({ key: contentKey, epoch: session.documentEpoch() });
+  }
+  const { epoch } = surface;
+
   const isNew = !record;
   const onTitleChange = useCallback(
     (next: string) => {
-      setTitle(next);
-      session.patchTitle(next);
+      if (session.patchTitle(next, epoch)) {
+        setTitle(next);
+      }
     },
-    [session],
+    [epoch, session],
   );
 
-  const onExcerptChange = useCallback((next: string) => session.patchExcerpt(next), [session]);
+  const onExcerptChange = useCallback(
+    (next: string) => void session.patchExcerpt(next, epoch),
+    [epoch, session],
+  );
 
   const onTitleBlur = useCallback(() => {
-    session.commitTitle(title);
-    session.commitField();
-  }, [session, title]);
+    if (session.commitTitle(title, epoch)) {
+      session.commitField();
+    }
+  }, [epoch, session, title]);
 
   const onLexicalChange = useCallback(
     (lexical: unknown) => {
-      session.patchLexical(lexical);
-      session.dispatchAutosave();
+      if (session.patchLexical(lexical, epoch)) {
+        session.dispatchAutosave();
+      }
     },
-    [session],
+    [epoch, session],
   );
 
   const onSecondaryChange = useCallback(
-    (lexical: unknown) => session.setBaseline(lexical as LexicalInput),
-    [session],
+    (lexical: unknown) => void session.setBaseline(lexical as LexicalInput, epoch),
+    [epoch, session],
   );
 
-  const onSecondaryError = useCallback(() => session.baselineFailed(), [session]);
+  const onSecondaryError = useCallback(() => void session.baselineFailed(epoch), [epoch, session]);
 
   const dispatchPublish = useMemo(
     () =>

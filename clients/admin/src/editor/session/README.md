@@ -398,6 +398,15 @@ close and reopen whose own read fails cannot resurrect the version it first read
 A reload whose read comes back after the writer has left the editor changes
 nothing, since the query by then belongs to whichever editor opens the post next.
 
+The outgoing editor surface stays mounted for a render after a reload, a revert
+or a restored revision replaces the document, and can still report a keystroke
+or a finished upload. Such a change describes the replaced copy, and the next
+save would send it under the new version token, overwriting the other writer
+with no collision. The session's document epoch therefore moves in the same step
+as the replacement. The surface's body, title, excerpt, title commit and
+baseline reports carry the epoch the surface was seeded at, read as
+`contentKey` moves, and the session drops any that carry an older one.
+
 With no collision to recover from, a reload replaces only a document with
 nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,
 for a caller that has had the writer confirm it. `hasNewerVersion()` asks the

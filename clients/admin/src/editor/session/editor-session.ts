@@ -172,8 +172,15 @@ export interface EditorSession {
   isDirty: () => boolean;
   /** Dirty for a reason other than the failed save itself: work a reload would discard. */
   hasUnsavedContent: () => boolean;
-  patchTitle: (title: string) => void;
-  patchExcerpt: (excerpt: string) => void;
+  /**
+   * Which copy of the document the editor surface was seeded with. It moves in the same
+   * step that replaces the document, so the surface's change entry points below take
+   * the epoch they were seeded at and drop a change carrying an older one: it comes
+   * from a surface showing a copy that is gone. Each returns whether it applied.
+   */
+  documentEpoch: () => number;
+  patchTitle: (title: string, epoch?: number) => boolean;
+  patchExcerpt: (excerpt: string, epoch?: number) => boolean;
   patchFeatureImage: (
     patch: Partial<
       Pick<EditablePostProjection, 'feature_image' | 'feature_image_alt' | 'feature_image_caption'>
@@ -198,12 +205,12 @@ export interface EditorSession {
   getSlug: () => string;
   /** Routes a manual slug edit through the slug machine, then the same save policy. */
   editSlug: (input: string) => Promise<SlugEditOutcome>;
-  patchLexical: (lexical: unknown) => void;
+  patchLexical: (lexical: unknown, epoch?: number) => boolean;
   /** Writes a revision's fields into the post and saves them; true once persisted. */
   restoreRevision: (restored: RestoredRevision) => Promise<boolean>;
-  setBaseline: (lexical: LexicalInput) => void;
-  baselineFailed: () => void;
-  commitTitle: (title: string) => void;
+  setBaseline: (lexical: LexicalInput, epoch?: number) => boolean;
+  baselineFailed: (epoch?: number) => boolean;
+  commitTitle: (title: string, epoch?: number) => boolean;
   dispatchAutosave: () => void;
   dispatchExplicit: () => Promise<SaveCompletion>;
   /** Retries a failed save: a settings save on a post that is not a draft as one, else explicitly. */
@@ -353,6 +360,7 @@ export function createEditorSession({
     : newPostProjection(currentUserId);
   let latestRevision: RevisionProjection | null = latestRevisionOf(record);
   let version = 0;
+  let epoch = 0;
   let disposed = false;
   // A proposal is unsaved work before it becomes a sanitized document field.
   const pendingSlugEdits = new Set<symbol>();
@@ -464,6 +472,11 @@ export function createEditorSession({
         onError(error);
       }
     }
+  }
+
+  // A surface seeded before the document was last replaced shows a copy that is gone.
+  function superseded(from: number | undefined): boolean {
+    return from !== undefined && from !== epoch;
   }
 
   function patchLive(patch: EditablePostPatch): void {
@@ -1030,10 +1043,21 @@ export function createEditorSession({
 
     // A blank title persists as the default, so the live projection carries it
     // even while the input stays empty.
-    patchTitle: (title) => patchLive({ title: title.trim() ? title : DEFAULT_TITLE }),
-    patchExcerpt: (excerpt) => {
+    documentEpoch: () => epoch,
+    patchTitle: (title, from) => {
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive({ title: title.trim() ? title : DEFAULT_TITLE });
+      return true;
+    },
+    patchExcerpt: (excerpt, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       excerptOnCanvas = true;
       patchLive({ custom_excerpt: excerpt === '' ? null : excerpt });
+      return true;
     },
     patchFeatureImage: (patch) => patchLive(patch),
 
@@ -1065,7 +1089,13 @@ export function createEditorSession({
       notifyChanged();
     },
     getPublishedAt: livePublishedAt,
-    patchLexical: (lexical) => patchLive({ lexical: JSON.stringify(lexical) }),
+    patchLexical: (lexical, from) => {
+      if (superseded(from)) {
+        return false;
+      }
+      patchLive({ lexical: JSON.stringify(lexical) });
+      return true;
+    },
 
     restoreRevision: async (restored) => {
       if (disposed || restored.lexical === null || engine.getState().kind === 'reauth-pending') {
@@ -1102,6 +1132,8 @@ export function createEditorSession({
           return false;
         }
         tracker.revisionRestored(identity.id, revision);
+        // The surface re-seeds from the revision.
+        epoch += 1;
         notifyChanged();
         return true;
       } finally {
@@ -1109,22 +1141,34 @@ export function createEditorSession({
       }
     },
 
-    setBaseline: (lexical) => {
+    setBaseline: (lexical, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       tracker.setBaseline(identity.id, lexical);
       notifyChanged();
       recordLocalRevision();
+      return true;
     },
-    baselineFailed: () => {
+    baselineFailed: (from) => {
+      if (superseded(from)) {
+        return false;
+      }
       tracker.baselineFailed(identity.id);
       notifyChanged();
       recordLocalRevision();
+      return true;
     },
 
     // Only a draft's title drives the slug; a published URL must not move.
-    commitTitle: (title) => {
+    commitTitle: (title, from) => {
+      if (superseded(from)) {
+        return false;
+      }
       if (status === 'draft') {
         slug.commitTitle(title);
       }
+      return true;
     },
     dispatchAutosave: () => void engine.dispatch('autosave'),
     dispatchExplicit: () => engine.dispatch('explicit'),
@@ -1203,6 +1247,7 @@ export function createEditorSession({
             writerEdits.clear();
             inFlightSince = null;
             version += 1;
+            epoch += 1;
             tracker.load(identity.id, live);
             slug.reset();
             // The machine may notify subscribers, so the document boundary must be

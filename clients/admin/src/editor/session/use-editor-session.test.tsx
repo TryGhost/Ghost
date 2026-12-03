@@ -1,18 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { buildPostEditorReadParams } from '@tryghost/admin-x-framework/api/post-contract';
 import { postsDataType } from '@tryghost/admin-x-framework/api/posts';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { dispatchedIntents } from './__test-utils__/save-engine-spy';
-import { record } from './__test-utils__/session-harness';
+import { body, record } from './__test-utils__/session-harness';
 import { reportLeaveConfirmation, reportSaveFailure } from '@/editor/report-error';
-import type { SaveCompletion } from '@/editor/engine/save-engine';
+import type { ReloadOptions, SaveCompletion } from '@/editor/engine/save-engine';
 import { searchIndexQueryKey } from '@/shared/search-index';
 import { deferred } from '@/utils/deferred';
 import type { EditorRecord } from './projection';
-import { useEditorSession } from './use-editor-session';
+import {
+  useEditorSession,
+  type EditorSessionBinding,
+  type EditorSessionHandle,
+} from './use-editor-session';
 
 type SaveEngineModule = typeof import('@/editor/engine/save-engine');
 type EditorSessionModule = typeof import('./editor-session');
@@ -31,12 +36,18 @@ const postApi = vi.hoisted(() => ({
 // Every read the screen offers the session, in order.
 const offeredReads = vi.hoisted((): EditorRecord[] => []);
 
+// Renders each session notification at once, before the caller's own state
+// updates are queued, as a sync-lane store update can.
+const notify = vi.hoisted(() => ({ renderAtOnce: false }));
+
 vi.mock('./editor-session', async (importOriginal) => {
   const actual = await importOriginal<EditorSessionModule>();
   const createEditorSession: EditorSessionModule['createEditorSession'] = (options) => {
     const session = actual.createEditorSession(options);
     return {
       ...session,
+      subscribe: (listener) =>
+        session.subscribe(() => (notify.renderAtOnce ? flushSync(listener) : listener())),
       recordRefetched: (read) => {
         offeredReads.push(read);
         return session.recordRefetched(read);
@@ -51,6 +62,7 @@ beforeEach(() => {
   postApi.read = undefined;
   postApi.edit.mockReset();
   offeredReads.length = 0;
+  notify.renderAtOnce = false;
 });
 
 vi.mock('@/editor/report-error', () => ({
@@ -523,5 +535,259 @@ describe('useEditorSession sign-in asked for outside a save', () => {
     unmount();
 
     await expect(request).resolves.toBe(false);
+  });
+});
+
+/**
+ * A reload, a revert or a restored revision replaces the document, then the editor
+ * surface keyed on `contentKey` remounts a render later. Until it does, the outgoing
+ * surface can still report a change: a keystroke, or an upload or embed finishing.
+ * That change describes the copy that was replaced, so it must never reach the
+ * document that replaced it, whose version token a save would send it under.
+ */
+describe('useEditorSession superseded editor surface', () => {
+  const theirs = record({
+    title: 'Their title',
+    lexical: JSON.stringify(body('Their body')),
+    custom_excerpt: 'Their excerpt',
+    updated_at: '2026-01-02T00:00:00.000Z',
+  });
+  const stale = body('Hello, and a late keystroke');
+
+  // Each update is answered with the record it wrote, at the next version.
+  function answerEdits(base: EditorRecord) {
+    let saved = 0;
+    postApi.edit.mockImplementation(({ post }: { post: Partial<EditorRecord> }) => {
+      saved += 1;
+      return Promise.resolve({
+        posts: [{ ...base, ...post, updated_at: `2026-01-03T00:00:0${saved}.000Z` }],
+      });
+    });
+  }
+
+  const sentBodies = () =>
+    postApi.edit.mock.calls.map(
+      ([request]) => (request as { post: Partial<EditorRecord> }).post.lexical,
+    );
+
+  async function reloadOnto(
+    result: { current: EditorSessionHandle },
+    next: EditorRecord,
+    options?: ReloadOptions,
+  ) {
+    stable.fetchApi.mockResolvedValueOnce({ posts: [next] });
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload(options);
+    });
+    expect(outcome).toBe('reloaded');
+  }
+
+  // A save's answer is a later version than any read, so it must not outlive its spec.
+  beforeEach(() => {
+    queryClient.clear();
+    stable.generateSlug.mockReset();
+  });
+
+  it('drops a body change the outgoing surface sends after a reload, so no save writes it under the new version', async () => {
+    answerEdits(theirs);
+    const { result } = setup();
+    const outgoing = result.current.bind;
+
+    await reloadOnto(result, theirs);
+    act(() => outgoing.onLexicalChange(stale));
+
+    expect(result.current.getLiveLexical()).toBe(theirs.lexical);
+    expect(result.current.isDirty()).toBe(false);
+    await act(() => result.current.saveExplicit());
+    expect(sentBodies()).not.toContain(JSON.stringify(stale));
+  });
+
+  it.each<[string, (outgoing: EditorSessionBinding) => void]>([
+    ['title', (outgoing) => outgoing.onTitleChange('Hello, and a late keystroke')],
+    ['excerpt', (outgoing) => outgoing.onExcerptChange('An excerpt from the old copy')],
+  ])('drops the outgoing surface’s %s after a reload', async (_, report) => {
+    answerEdits(theirs);
+    const { result } = setup();
+    const outgoing = result.current.bind;
+
+    await reloadOnto(result, theirs);
+    act(() => report(outgoing));
+
+    expect(result.current.bind.title).toBe('Their title');
+    expect(result.current.getSaveSnapshot().title).toBe('Their title');
+    expect(result.current.settings.custom_excerpt).toBe('Their excerpt');
+    expect(result.current.slug).toBe(theirs.slug);
+    expect(result.current.isDirty()).toBe(false);
+    expect(postApi.edit).not.toHaveBeenCalled();
+  });
+
+  it('drops the outgoing surface’s title commit, which would move a draft’s slug off the new title', async () => {
+    stable.generateSlug.mockImplementation(({ text }: { text: string }) =>
+      Promise.resolve(text.toLowerCase().replace(/\W+/g, '-')),
+    );
+    const followed = record({ ...theirs, slug: 'their-title' });
+    answerEdits(followed);
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('An abandoned title'));
+    const outgoing = result.current.bind;
+
+    await reloadOnto(result, followed, { discardUnsaved: true });
+    await act(async () => {
+      outgoing.onTitleBlur();
+      await Promise.resolve();
+    });
+
+    expect(stable.generateSlug).not.toHaveBeenCalled();
+    expect(result.current.slug).toBe('their-title');
+    expect(postApi.edit).not.toHaveBeenCalled();
+  });
+
+  it('drops the outgoing hidden instance’s baseline, so the old body typed back in still counts as unsaved', async () => {
+    const { result } = setup();
+    const outgoing = result.current.bind;
+
+    await reloadOnto(result, theirs);
+    act(() => outgoing.onSecondaryChange(body('Hello')));
+    act(() => result.current.bind.onLexicalChange(body('Hello')));
+
+    expect(result.current.isDirty()).toBe(true);
+  });
+
+  it('drops a body change the outgoing surface sends after a revert', () => {
+    const loaded = record();
+    const { result } = setup(loaded);
+    act(() => result.current.bind.onLexicalChange(body('Typed and not wanted')));
+    const outgoing = result.current.bind;
+
+    let reverted = false;
+    act(() => {
+      reverted = result.current.revert();
+    });
+    act(() => outgoing.onLexicalChange(body('Typed and not wanted, still')));
+
+    expect(reverted).toBe(true);
+    expect(result.current.getLiveLexical()).toBe(loaded.lexical);
+    expect(result.current.isDirty()).toBe(false);
+  });
+
+  it('drops a body change the outgoing surface sends after a revision is restored', async () => {
+    const loaded = record();
+    answerEdits(loaded);
+    const { result } = setup(loaded);
+    const outgoing = result.current.bind;
+    const restored = JSON.stringify(body('A restored revision'));
+
+    let persisted = false;
+    await act(async () => {
+      persisted = await result.current.restoreRevision({
+        lexical: restored,
+        title: 'Restored',
+        custom_excerpt: null,
+        feature_image: null,
+        feature_image_alt: null,
+        feature_image_caption: null,
+      });
+    });
+    act(() => outgoing.onLexicalChange(body('Hello, and a late keystroke')));
+
+    expect(persisted).toBe(true);
+    expect(result.current.getLiveLexical()).toBe(restored);
+    expect(result.current.isDirty()).toBe(false);
+  });
+
+  it('records typing in the surface that replaced it, and saves it at the new version', async () => {
+    answerEdits(theirs);
+    const { result } = setup();
+
+    await reloadOnto(result, theirs);
+    const mine = body('Their body, and mine');
+    act(() => result.current.bind.onLexicalChange(mine));
+    act(() => result.current.bind.onTitleChange('Their title, and mine'));
+
+    expect(result.current.getLiveLexical()).toBe(JSON.stringify(mine));
+    expect(result.current.bind.title).toBe('Their title, and mine');
+    expect(result.current.isDirty()).toBe(true);
+    await act(() => result.current.saveExplicit());
+    expect(postApi.edit.mock.lastCall?.[0]).toMatchObject({
+      post: {
+        lexical: JSON.stringify(mine),
+        title: 'Their title, and mine',
+        updated_at: theirs.updated_at,
+      },
+    });
+  });
+
+  /** The screen's shape: one surface per `contentKey`, each keeping its latest bind. */
+  function keyedScreen(loaded: EditorRecord) {
+    const surfaces: EditorSessionBinding[] = [];
+    const handle: { current: EditorSessionHandle } = { current: undefined! };
+    const mount = () => surfaces.push(undefined!) - 1;
+    const rendered = (index: number, bind: EditorSessionBinding) => {
+      surfaces[index] = bind;
+    };
+    const keep = (current: EditorSessionHandle) => {
+      handle.current = current;
+    };
+
+    function Surface({ bind }: { bind: EditorSessionBinding }) {
+      const [index] = useState(mount);
+      useLayoutEffect(() => rendered(index, bind));
+      return null;
+    }
+
+    function Screen() {
+      const current = useEditorSession({
+        postType: 'post',
+        record: loaded,
+        siteUrl: 'https://example.com',
+      });
+      useLayoutEffect(() => keep(current));
+      return <Surface key={current.contentKey} bind={current.bind} />;
+    }
+
+    render(<Screen />, { wrapper: Wrapper });
+    return { surfaces, handle };
+  }
+
+  it('keeps the outgoing surface on its own copy through a render between the swap and its remount', async () => {
+    notify.renderAtOnce = true;
+    const { surfaces, handle } = keyedScreen(record());
+    const first = surfaces[0];
+
+    await reloadOnto(handle, theirs);
+
+    expect(surfaces).toHaveLength(2);
+    // The session's notification re-rendered the outgoing surface before it went.
+    expect(surfaces[0]).not.toBe(first);
+    act(() => surfaces[0].onLexicalChange(stale));
+    expect(handle.current.getLiveLexical()).toBe(theirs.lexical);
+    expect(handle.current.isDirty()).toBe(false);
+
+    const mine = body('Their body, and mine');
+    act(() => surfaces[1].onLexicalChange(mine));
+    expect(handle.current.getLiveLexical()).toBe(JSON.stringify(mine));
+  });
+
+  it('keeps each surface on its own copy across consecutive reloads', async () => {
+    const { surfaces, handle } = keyedScreen(record());
+    const later = record({
+      title: 'Later title',
+      lexical: JSON.stringify(body('A later body')),
+      updated_at: '2026-01-04T00:00:00.000Z',
+    });
+
+    await reloadOnto(handle, theirs);
+    await reloadOnto(handle, later);
+
+    expect(surfaces).toHaveLength(3);
+    act(() => surfaces[0].onLexicalChange(stale));
+    act(() => surfaces[1].onLexicalChange(body('Their body, late')));
+    expect(handle.current.getLiveLexical()).toBe(later.lexical);
+    expect(handle.current.isDirty()).toBe(false);
+
+    const mine = body('A later body, and mine');
+    act(() => surfaces[2].onLexicalChange(mine));
+    expect(handle.current.getLiveLexical()).toBe(JSON.stringify(mine));
   });
 });
