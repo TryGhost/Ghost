@@ -1,4 +1,3 @@
-import { Link } from '@tryghost/admin-x-framework';
 import {
   type Segment,
   useDeleteSegment,
@@ -16,29 +15,9 @@ import {
   Button,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { type SegmentWriteFailure, segmentWriteFailure } from './segment-write-failure';
-
-type UsedByPost = NonNullable<Segment['usage']>['posts'][number];
-
-function UsedIn({ posts }: { posts: UsedByPost[] }) {
-  const scheduled = posts.every(({ status }) => status === 'scheduled') ? 'scheduled ' : '';
-
-  return (
-    <>
-      the {scheduled}
-      {posts.length === 1 ? 'post' : 'posts'}{' '}
-      {posts.map((post, index) => (
-        <Fragment key={post.id}>
-          {index > 0 && (index === posts.length - 1 ? ' and ' : ', ')}
-          <Link className="font-semibold text-foreground underline" to={`/editor/post/${post.id}`}>
-            {post.title}
-          </Link>
-        </Fragment>
-      ))}
-    </>
-  );
-}
+import { type UsedByPost, UsedIn } from './used-in';
 
 function SegmentInUse({ segment, posts }: { segment: Segment; posts: UsedByPost[] }) {
   return (
