@@ -6,6 +6,7 @@ import {
   type Event,
 } from '@sentry/react';
 import { loadedKoenigVersion } from '@/settings/components/koenig-loader';
+import { COUNTED_TAG } from './counted';
 
 export type Integration = Extract<NonNullable<BrowserOptions['integrations']>, unknown[]>[number];
 
@@ -14,6 +15,24 @@ const FILTERED_URL_REGEX = /\/e\.ghost\.org|plausible\.io/;
 const LEXICAL_ERROR_REGEX = /Minified Lexical error #\d+/;
 
 export const AUTOMATIONS_MASK_ATTRIBUTE = 'data-sentry-automations-mask';
+
+/**
+ * `Dedupe` drops an event identical to the one before it by message alone. Counted
+ * events pass untouched, and the event they would be compared with stays the last other one.
+ */
+export function countingDedupe(dedupe: Integration): Integration {
+  return {
+    ...dedupe,
+    name: dedupe.name,
+    setupOnce: () => undefined,
+    processEvent: (event, hint, client) => {
+      if (event.tags?.[COUNTED_TAG] === true || !dedupe.processEvent) {
+        return event;
+      }
+      return dedupe.processEvent(event, hint, client);
+    },
+  };
+}
 
 export interface SentryConfigInput {
   dsn: string;
@@ -63,9 +82,11 @@ export function getSentryConfig({
     ],
     integrations: (defaultIntegrations) => [
       // Tests send identical events back to back
-      ...defaultIntegrations.filter(
-        (integration) => !(environment === 'testing' && integration.name === 'Dedupe'),
-      ),
+      ...defaultIntegrations
+        .filter((integration) => !(environment === 'testing' && integration.name === 'Dedupe'))
+        .map((integration) =>
+          integration.name === 'Dedupe' ? countingDedupe(integration) : integration,
+        ),
       ...extraIntegrations,
     ],
   };
@@ -93,9 +114,23 @@ export function getSentryConfig({
   return config;
 }
 
+/** Presence polls every few seconds; their answered requests would push the rest out of the buffer. */
+const PRESENCE_URL_REGEX = /\/ghost\/api\/admin\/presence\//;
+
 export function beforeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
+  // Fetch and XHR breadcrumbs are typed `http`; their category is `fetch` or `xhr`
+  if (breadcrumb.type !== 'http') {
+    return breadcrumb;
+  }
   const url: unknown = breadcrumb.data?.url;
-  if (breadcrumb.category === 'http' && typeof url === 'string' && FILTERED_URL_REGEX.test(url)) {
+  if (typeof url !== 'string') {
+    return breadcrumb;
+  }
+  if (FILTERED_URL_REGEX.test(url)) {
+    return null;
+  }
+  const status: unknown = breadcrumb.data?.status_code;
+  if (PRESENCE_URL_REGEX.test(url) && typeof status === 'number' && status >= 200 && status < 300) {
     return null;
   }
   return breadcrumb;

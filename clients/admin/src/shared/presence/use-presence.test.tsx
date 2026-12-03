@@ -550,6 +550,115 @@ describe('usePresence lease', () => {
     hook.unmount();
   });
 
+  describe('told to an observer', () => {
+    const observed = (lease = true) => {
+      const observer = { polled: vi.fn(), failedOpen: vi.fn() };
+      const hook = renderHook(() => usePresence([resource], resource, { lease, observer }));
+      return { hook, observer };
+    };
+
+    it.each([
+      ['answers', () => Promise.resolve(answer(mine))],
+      ['fails', () => Promise.reject(new APIError(new Response(null, { status: 503 })))],
+      [
+        'refuses the lease field',
+        () => Promise.reject(new APIError(new Response(null, { status: 422 }))),
+      ],
+    ])('tells nothing of a poll that %s after the editor closed', async (_, settle) => {
+      let finish!: () => void;
+      mocks.poll.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = () => void settle().then(resolve, reject);
+        }),
+      );
+      mocks.poll.mockResolvedValue(answer());
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      hook.unmount();
+      await act(async () => {
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      // Nor later, from a fail-open it would otherwise have set going.
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_STALE_MS));
+      expect(observer.polled).not.toHaveBeenCalled();
+      expect(observer.failedOpen).not.toHaveBeenCalled();
+    });
+
+    it('hears each poll’s status, with 0 when nothing answered', async () => {
+      mocks.poll
+        .mockResolvedValueOnce(answer(mine))
+        .mockRejectedValueOnce(new APIError(new Response(null, { status: 503 })))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(observer.polled.mock.calls).toEqual([[200], [503], [0]]);
+      hook.unmount();
+    });
+
+    it('hears nothing about a poll that does not follow a lease', async () => {
+      const { hook, observer } = observed(false);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(mocks.poll).toHaveBeenCalled();
+      expect(observer.polled).not.toHaveBeenCalled();
+      hook.unmount();
+    });
+
+    it('hears that the lease failed open when the first answer does not come', async () => {
+      mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 503 })));
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS));
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('first_answer');
+      hook.unmount();
+    });
+
+    it('hears that the lease failed open when answers stop', async () => {
+      mocks.poll.mockResolvedValueOnce(answer(holder));
+      mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 503 })));
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(10_000 + LEASE_STALE_MS));
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('stale');
+      hook.unmount();
+    });
+
+    it('hears that the lease failed open when the endpoint is missing', async () => {
+      mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 404 })));
+      const { hook, observer } = observed();
+      // Past the first-answer wait, which a missing endpoint must not also report.
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS + 1));
+      expect(observer.polled).toHaveBeenCalledExactlyOnceWith(404);
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('unsupported');
+      hook.unmount();
+    });
+
+    it('hears that the lease failed open when the server refuses the field', async () => {
+      mocks.poll.mockRejectedValueOnce(new APIError(new Response(null, { status: 422 })));
+      mocks.poll.mockResolvedValue({ presence: [{ active: [], serverTime: 0 }] });
+      const { hook, observer } = observed();
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(observer.failedOpen).toHaveBeenCalledExactlyOnceWith('lease_field_422');
+      // Polls that no longer ask about the lease are not reported.
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(observer.polled.mock.calls).toEqual([[422]]);
+      // Nor is the endpoint going away afterwards: the lease had already failed open.
+      mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 404 })));
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(observer.failedOpen).toHaveBeenCalledTimes(1);
+      hook.unmount();
+    });
+
+    it('tells an observer nothing while the lease is not followed', async () => {
+      mocks.poll.mockRejectedValue(new APIError(new Response(null, { status: 404 })));
+      const { hook, observer } = observed(false);
+      await act(() => vi.advanceTimersByTimeAsync(LEASE_PENDING_MS + 1));
+      expect(observer.failedOpen).not.toHaveBeenCalled();
+      hook.unmount();
+    });
+  });
+
   it('reports no lease when the server keeps none, and waits again once polling stops for idleness', async () => {
     mocks.poll.mockResolvedValue(answer());
     const hook = withLease();

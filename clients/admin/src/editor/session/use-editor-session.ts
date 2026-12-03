@@ -169,6 +169,8 @@ export interface UseEditorSessionOptions {
   siteUrl: string;
   /** Authors a post this session creates. */
   currentUserId?: string;
+  /** Tags for each failed save this session reports, read when it fails. */
+  saveFailureTags?: () => Record<string, string | boolean>;
 }
 
 /** A page is never sent, so the page write contract has no such status. */
@@ -215,6 +217,7 @@ export function useEditorSession({
   record,
   siteUrl,
   currentUserId,
+  saveFailureTags,
 }: UseEditorSessionOptions): EditorSessionHandle {
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
@@ -289,7 +292,7 @@ export function useEditorSession({
         );
       },
       onError: reportEditorError,
-      onSaveFailed: (failure) => reportSaveFailure(failure, postType),
+      onSaveFailed: (failure) => reportSaveFailure(failure, postType, saveFailureTags?.()),
       onLeaveConfirmed: (leave) => reportLeaveConfirmation(leave, postType),
       localRevisions: createLocalRevisionWriter({
         type: postType,

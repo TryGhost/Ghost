@@ -380,6 +380,57 @@ first, the confirmation closes.
 The lease is advisory. The server refuses no save because of it, and the
 collision check still decides a save built on an older version.
 
+### What the lease reports
+
+`lease/lease-telemetry.ts` reports to Sentry what the lease did in each editor
+open. It sends lengths, counts and durations, never content.
+
+- While the editor is mounted, every event carries these tags, with the flag on
+  or off:
+  - `editor_lease`: the flag as read when the editor opened
+  - `presence_polling`: the live polling flag
+  - `lease_state`: one of `off`, `none` (flag on but no lease to obey),
+    `pending`, `free`, `mine`, `own_tab`, `other`, `taking` or `outdated`
+  - `others_present`: `0`, `1` or `2+` other users on the post, while polling
+- With the flag on, events also carry a `lease` context: counts of takeovers,
+  losses, race reverts, outdated locks and fail-opens, the last poll's status,
+  the time since the last answer, the others present and the tab id.
+- Each change of `lease_state` leaves an `editor.lease` breadcrumb.
+- A failed save carries the tags of the editor that made it, plus
+  `lease_lost_before_save` with the flag on. The tags travel with the save,
+  since a save can fail after the editor has closed, when the scope says nothing
+  or speaks for another editor. A conflict also carries `behind`: how far the
+  server's copy had moved past the one the save was built on, in rounded
+  seconds as Core's `post-save-collision` metric gives `behindS`, bucketed with
+  the labels of its `sinceLastSave` (`negative`, `under-15s`, `15-60s`,
+  `1-10min`, `10-60min`, `1-24h`, `over-24h`).
+- Only an editor open with the flag on sends lease messages, and none once the
+  editor has closed; a presence poll still out when it closes reports nothing.
+- `Editor opened` is sent for one open in a hundred, with the flag on or off,
+  and carries `sample_rate`. It is the denominator for every rate below, in
+  each arm.
+- Messages are grouped by their fixed text. They carry `counted: true`, so
+  Sentry's `Dedupe` keeps a repeat (see the [Sentry README](../sentry/README.md)),
+  and the scope's `lease_state` is still the state the tab was in when the
+  thing happened:
+
+| Message                              | Level   | When                                                                                                                                                                                                                                         |
+| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Editor lease discarded typing`      | warning | A lost race put back what the tab typed (`lease_event: race_revert`), or a reload the writer confirmed on the outdated notice landed (`reload_discarded`), with `discard_size` (`<20` to `>200`) against the copy the document was loaded at |
+| `Editor lease outdated`              | warning | Once per outdated lock: the tab's own claim found its copy behind (`lease_event: claim_behind`) or catching up did (`catch_up`), with `discard_size`                                                                                         |
+| `Editor lease taken over`            | info    | This tab finished a takeover (`lease_event: took`) or lost the lease (`lost`)                                                                                                                                                                |
+| `Editor refused typing while locked` | warning | Once per lock, when it ends or the page hides, if keys were refused during it                                                                                                                                                                |
+| `Editor lease failed open`           | warning | At most once per reason per editor open, with `sample_rate`: every open for `first_answer`, `stale` and `lease_field_422`, one in ten for `unsupported`, which is mostly polling turned off                                                  |
+| `Editor opened`                      | info    | One open in a hundred, in both arms (`sample_rate`)                                                                                                                                                                                          |
+
+Core's metrics line up with these reports as follows. `leaseFlag`, on
+`post-save-collision`, `presence-poll` and `presence-leave`, is the server's
+live flag, while `editor_lease` is the flag as the editor read it when it
+opened, so the two can differ for a while after a change. On `presence-poll`,
+the `leaseResult` values `took-from-own-tab` and `took-from-other-user` match a
+`took` message with `own_tab` true or false, and `held-by-own-tab` and
+`held-by-other-user` match `lease_state` `own_tab` and `other`.
+
 ## Editor font
 
 The settings panel's Editor font row offers a choice of three fonts to read the

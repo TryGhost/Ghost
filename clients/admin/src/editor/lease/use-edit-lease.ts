@@ -161,6 +161,8 @@ export interface EditLeaseOptions {
   revert: () => boolean;
   /** This tab created the document, so nobody else can hold it before the server first answers. */
   createdHere?: boolean;
+  /** Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting. */
+  onDiscardingTyping?: (event: 'race_revert', dirtyMs: number) => void;
 }
 
 /**
@@ -194,6 +196,7 @@ export function useEditLease({
   hasNewerVersion,
   revert,
   createdHere = false,
+  onDiscardingTyping,
 }: EditLeaseOptions): EditLease {
   const [track, setTrack] = useState<LeaseTrack>(INITIAL_TRACK);
   const dirty = isDirty();
@@ -206,10 +209,10 @@ export function useEditLease({
     setTrack(next);
   }
 
-  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert });
+  const ports = useRef({ isDirty, flush, reload, hasNewerVersion, revert, onDiscardingTyping });
   // Refs may not be written during render; the effects below read the latest callbacks.
   useEffect(() => {
-    ports.current = { isDirty, flush, reload, hasNewerVersion, revert };
+    ports.current = { isDirty, flush, reload, hasNewerVersion, revert, onDiscardingTyping };
   });
 
   // When the unsaved work began, to tell a lost race from work worth keeping.
@@ -230,6 +233,7 @@ export function useEditLease({
     if (beaten === 0 || began === null || Date.now() - began > RACE_WINDOW_MS) {
       return;
     }
+    ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
     if (!ports.current.revert()) {
       void ports.current.reload({ discardUnsaved: true });
     }
