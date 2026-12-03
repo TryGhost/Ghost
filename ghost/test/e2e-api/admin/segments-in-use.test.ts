@@ -225,20 +225,36 @@ describe('Segments in use by a pending send', function () {
       assert.equal(read.posts[0].status, 'draft');
     });
 
-    it('keeps the segment in use when posts are unscheduled in bulk, which keeps their recipients', async function () {
+    it('releases the segment when posts are unscheduled in bulk, as when one is unscheduled alone', async function () {
       const vip = await addSegment('VIP');
-      const scheduled = await schedule(`segment:${vip.slug}`);
+      const alone = await schedule(`segment:${vip.slug}`, 'Alone');
+      const first = await schedule(`segment:${vip.slug}`, 'First');
+      const second = await schedule(`segment:-${vip.slug}`, 'Second');
 
+      await editPost(alone, { status: 'draft' });
       await agent
-        .put(`posts/bulk/?filter=${encodeURIComponent(`id:'${scheduled.id}'`)}`)
+        .put(`posts/bulk/?filter=${encodeURIComponent(`id:['${first.id}','${second.id}']`)}`)
         .body({ bulk: { action: 'unschedule' } })
         .expectStatus(200);
 
-      const { body } = await agent.get(`posts/${scheduled.id}/`).expectStatus(200);
-      const [draft]: Post[] = body.posts;
-      assert.equal(draft.status, 'draft');
-      assert.equal(draft.email_segment, `segment:${vip.slug}`);
-      await agent.delete(`segments/${vip.id}/`).expectStatus(422);
+      const { body } = await agent
+        .get(
+          `posts/?filter=${encodeURIComponent(`id:['${alone.id}','${first.id}','${second.id}']`)}`,
+        )
+        .expectStatus(200);
+      const states = body.posts.map(({ status, email_segment, newsletter: sentThrough }: Post) => ({
+        status,
+        email_segment,
+        newsletter: sentThrough,
+      }));
+      assert.deepEqual(states, [
+        { status: 'draft', email_segment: 'all', newsletter: null },
+        { status: 'draft', email_segment: 'all', newsletter: null },
+        { status: 'draft', email_segment: 'all', newsletter: null },
+      ]);
+      const { body: read } = await agent.get(`segments/${vip.id}/?include=usage`).expectStatus(200);
+      assert.deepEqual(read.segments[0].usage.posts, []);
+      await agent.delete(`segments/${vip.id}/`).expectStatus(204);
     });
 
     it('does not put a copy of a scheduled post in use', async function () {
