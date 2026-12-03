@@ -93,7 +93,9 @@ an app the Content API's author record wherever a user sits.
 ## How a response is stripped
 
 `responseSchema(reader)` declares the root keys that hold resources, such as
-`users`, `tags` and `posts`. For an app the root is strict, so an app receives
+`users`, `tags` and `posts`. It is one schema for every response and can't
+tell which endpoint it serves, so it stands in until each controller method
+names its own response contract. For an app the root is strict, so an app receives
 no root key missing from it. For every other reader it is loose and keeps
 every other key as the endpoint's serialiser left it. `stats`, the root key of
 the post stats routes apps can call, has no record yet, so it is declared as

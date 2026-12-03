@@ -13,7 +13,8 @@ import { userSchema } from './users';
 /**
  * Any API response as the reader receives it. Responses hold their resources under a root key
  * named for the resource. An app receives only the keys declared here; other readers also keep
- * every other key as the endpoint's serialiser left it.
+ * every other key as the endpoint's serialiser left it. One schema serves every endpoint, so it
+ * stands in until each controller method names its own response contract.
  */
 export function responseSchema(reader: Reader) {
   const users = z.array(userSchema(reader)).optional();
