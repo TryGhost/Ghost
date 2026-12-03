@@ -1,5 +1,12 @@
 import { useState } from 'react';
 
+type ShareLinkDetails = {
+  shareTitle: string;
+  shareUrl: string;
+};
+
+type MetadataElement = Element & { content?: string; href?: string };
+
 const getHostWindow = () => {
   try {
     if (window.parent && window.parent !== window && window.parent.location.href) {
@@ -12,12 +19,12 @@ const getHostWindow = () => {
   return window;
 };
 
-const createShareLink = (baseUrl, params) => {
+const createShareLink = (baseUrl: string, params: Record<string, string>) => {
   const search = new URLSearchParams(params);
   return `${baseUrl}?${search.toString()}`;
 };
 
-const createEmailShareLink = ({ shareTitle, shareUrl }) => {
+const createEmailShareLink = ({ shareTitle, shareUrl }: ShareLinkDetails) => {
   const body = [shareTitle, shareUrl].filter(Boolean).join('\n\n');
   const params = [];
 
@@ -33,7 +40,7 @@ const createEmailShareLink = ({ shareTitle, shareUrl }) => {
   return `mailto:${query}`;
 };
 
-const createLinkedinShareLink = ({ shareTitle, shareUrl }) => {
+const createLinkedinShareLink = ({ shareTitle, shareUrl }: ShareLinkDetails) => {
   return createShareLink('https://www.linkedin.com/shareArticle', {
     mini: 'true',
     url: shareUrl,
@@ -46,8 +53,9 @@ const gatherShareData = () => {
   const doc = hostWindow.document;
   const loc = hostWindow.location;
 
-  // helper to reduce some repetition of querySelector
-  const q = (selector, attr = 'content') => doc.querySelector(selector)?.[attr] || '';
+  // Read DOM properties so link URLs resolve relative to the host page.
+  const q = (selector: string, attr: 'content' | 'href' = 'content') =>
+    doc.querySelector<MetadataElement>(selector)?.[attr] || '';
 
   const shareUrl = q('link[rel="canonical"]', 'href') || loc.origin + loc.pathname + loc.search;
   const shareTitle = q('meta[property="og:title"]') || doc.title || '';
