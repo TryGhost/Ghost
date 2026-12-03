@@ -61,10 +61,9 @@ itself, such as config or a request client. Adding to `FoundationDependencies`
 means adding a Foundation mechanism, not a service-specific dependency, and a
 `create` that asks for anything else fails to type-check.
 
-Boot passes the Foundation dependencies only to roots that read them. A root
-whose `create` takes no argument keeps an `init()` without one; a root whose
-`create` takes them requires them, and only the call that runs `create` uses
-them:
+`init()` takes the Foundation dependencies as an optional argument. Boot passes
+them to roots whose `create` reads them; roots that ignore them are initialized
+with `init()` as before. Only the call that runs `create` uses them:
 
 ```ts
 export default defineService('Example', ({ logging }: FoundationDependencies) => {

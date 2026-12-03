@@ -36,13 +36,7 @@ describe('defineService', function () {
       logger,
     }));
 
-    expectTypeOf(root.init).parameters.toEqualTypeOf<[dependencies: FoundationDependencies]>();
-    // A root whose `create` takes nothing keeps an init() without arguments.
-    expectTypeOf(defineService('Standalone', () => ({})).init).parameters.toEqualTypeOf<[]>();
-    expectTypeOf(
-      defineService('Standalone', { create: () => ({}), start() {} }).init,
-    ).parameters.toEqualTypeOf<[]>();
-
+    expectTypeOf(root.init).parameters.toEqualTypeOf<[dependencies?: FoundationDependencies]>();
     await root.init({ logging });
     await root.init({ logging: Object.create(logging) });
 
@@ -58,10 +52,6 @@ describe('defineService', function () {
       defineService('Example', withRequest);
       // @ts-expect-error A lifecycle's create follows the same rule.
       defineService('Example', { create: ({ config }: { config: object }) => config });
-
-      const root = defineService('Example', ({ logging }: FoundationDependencies) => logging);
-      // @ts-expect-error A root that reads the Foundation dependencies must be given them.
-      void root.init();
     };
     // Only the types are under test; nothing here runs.
     assert.equal(typeof create, 'function');

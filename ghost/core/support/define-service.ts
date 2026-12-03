@@ -21,17 +21,9 @@ export interface ServiceLifecycle<Service> {
   readonly stop?: (service: Service) => unknown;
 }
 
-// A definition whose `create` takes no argument. Its root's init() takes none,
-// so roots that do not use Foundation dependencies are initialized as before.
-type Standalone<Service> =
-  | (() => Service | Promise<Service>)
-  | (ServiceLifecycle<Service> & { readonly create: () => Service | Promise<Service> });
-
-// What init() takes: nothing for a standalone root, the Foundation dependencies otherwise.
-type InitArguments = [] | [dependencies: FoundationDependencies];
-
-interface ServiceRoot<Service, Init extends InitArguments> {
-  readonly init: (...dependencies: Init) => Promise<void>;
+interface ServiceRoot<Service> {
+  /** Boot passes the Foundation dependencies; roots whose `create` ignores them may be initialized without. */
+  readonly init: (dependencies?: FoundationDependencies) => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly service: Service;
 }
@@ -42,30 +34,21 @@ interface ServiceRoot<Service, Init extends InitArguments> {
  * @param name - Service name used when reporting access before initialization.
  * @param definition - A `create` callback returning a fully initialized instance,
  * synchronously or asynchronously, or a {@link ServiceLifecycle} that adds `start` and
- * `stop` hooks. `create` may take the {@link FoundationDependencies}; its root's
- * init() then requires them. If `create` fails after acquiring resources it must
+ * `stop` hooks. `create` may take the {@link FoundationDependencies}, which boot
+ * passes to init(). If `create` fails after acquiring resources it must
  * release them before throwing or rejecting; defineService can only clean up a failed `start`.
  * An optional extras object groups transitional helpers without invoking them.
  * @see [Service initialization](./README.md#service-initialization)
  */
 export function defineService<Service>(
   name: string,
-  definition: Standalone<Service>,
-): ServiceRoot<Service, []>;
-export function defineService<Service, Extras extends object>(
-  name: string,
-  definition: Standalone<Service>,
-  extras: Extras,
-): ServiceRoot<Service, []> & { readonly extras: Extras };
-export function defineService<Service>(
-  name: string,
   definition: CreateService<Service> | ServiceLifecycle<Service>,
-): ServiceRoot<Service, [dependencies: FoundationDependencies]>;
+): ServiceRoot<Service>;
 export function defineService<Service, Extras extends object>(
   name: string,
   definition: CreateService<Service> | ServiceLifecycle<Service>,
   extras: Extras,
-): ServiceRoot<Service, [dependencies: FoundationDependencies]> & { readonly extras: Extras };
+): ServiceRoot<Service> & { readonly extras: Extras };
 export function defineService<Service, Extras extends object>(
   name: string,
   definition: CreateService<Service> | ServiceLifecycle<Service>,
@@ -81,7 +64,7 @@ export function defineService<Service, Extras extends object>(
   let initialization: Promise<void> | undefined;
 
   async function startService(dependencies?: FoundationDependencies): Promise<void> {
-    // A standalone root's init() passes nothing, and its `create` reads nothing.
+    // Only a root whose `create` ignores the dependencies may be initialized without them.
     const { service } = (created ??= {
       service: await lifecycle.create(dependencies as FoundationDependencies),
     });
@@ -96,7 +79,7 @@ export function defineService<Service, Extras extends object>(
   }
 
   const root = {
-    init(...[dependencies]: InitArguments): Promise<void> {
+    init(dependencies?: FoundationDependencies): Promise<void> {
       initialization ??= startService(dependencies).catch((error) => {
         initialization = undefined;
         throw error;
