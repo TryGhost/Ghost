@@ -199,7 +199,7 @@ function EditorContent({
 }: EditorContentProps) {
   // Read once per editor open, so a flag reaching an open tab never locks it mid-edit. Polling
   // turned off releases the tab for the rest of the open; turned back on, it does not lock it again.
-  const leaseFlag = useFeatureFlag('editorLease');
+  const leaseFlag = useFeatureFlag('editorLeaseV2');
   const [leaseArm] = useState(leaseFlag);
   const polling = usePresenceEnabled();
   const [leaseEnabled, setLeaseEnabled] = useState(leaseArm && polling);
