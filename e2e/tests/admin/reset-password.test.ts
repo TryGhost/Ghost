@@ -24,7 +24,9 @@ test.describe('Ghost Admin - Reset Password', () => {
     await loginPage.requestPasswordReset(ghostAccountOwner.email);
     await expect
       .soft(loginPage.body)
-      .toContainText('An email with password reset instructions has been sent.');
+      .toContainText(
+        "If that email address belongs to a staff user, we've sent password reset instructions.",
+      );
 
     const messages = await emailClient.search({ subject: 'Reset Password', to: email });
     const latestMessage = await emailClient.getMessageDetailed(messages[0]);
@@ -54,7 +56,9 @@ test.describe('Ghost Admin - Reset Password', () => {
     await loginPage.requestPasswordReset(ghostAccountOwner.email);
     await expect
       .soft(loginPage.body)
-      .toContainText('An email with password reset instructions has been sent.');
+      .toContainText(
+        "If that email address belongs to a staff user, we've sent password reset instructions.",
+      );
 
     const messages = await emailClient.search({
       subject: 'Reset Password',
