@@ -6,10 +6,11 @@ schema for its reader. Posts, pages, users, tags, tiers, newsletters, emails,
 generated slugs and the site have full schemas so far, wherever one sits in a
 response. The user records are enforced for every reader, so a caller
 receives only the user fields they declare. The other records are enforced
-for apps, so an app receives only the fields they declare. For staff and the
-Content API those records are report-only: the strip keeps any field missing
-from them and reports it, as [Report-only records](#report-only-records)
-explains.
+for any reader with a scope list, such as an app, so it receives only the
+fields they declare. For a reader with unlimited scopes, such as a staff
+session, a staff token, an integration key or the Content API, those records
+are report-only: the strip keeps any field missing from them and reports it,
+as [Report-only records](#report-only-records) explains.
 
 This folder has two parts:
 
