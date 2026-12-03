@@ -1,8 +1,9 @@
 const tiers = require('../../services/tiers').default;
+const contracts = require('./utils/serializers/output/schemas/api-contracts/admin');
 
 // `requirements` is not a relation of a tier. It is allowed here only so callers can ask for
 // what each tier's members must give; the input serializer reads it as whether to list them.
-const includes = { include: { values: ['requirements'] } };
+const includes = { include: { values: contracts.tiers.INCLUDES } };
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
