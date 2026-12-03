@@ -2,7 +2,7 @@ import {useKoenigSelectedCardContext} from '../../context/KoenigSelectedCardCont
 import type React from 'react';
 
 interface ActionToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
-    isVisible?: boolean;
+    isVisible: boolean;
 }
 
 export function ActionToolbar({isVisible, children, ...props}: ActionToolbarProps) {
