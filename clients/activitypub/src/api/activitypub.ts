@@ -300,7 +300,7 @@ export interface GetAccountFollowsResponse {
 
 export interface Notification {
   id: string;
-  type: 'like' | 'reply' | 'repost' | 'follow' | 'mention';
+  type: 'like' | 'reply' | 'repost' | 'follow' | 'mention' | 'quote';
   actor: {
     id: string;
     name: string;
