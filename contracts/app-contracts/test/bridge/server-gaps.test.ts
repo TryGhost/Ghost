@@ -241,11 +241,19 @@ describe('the include and order of a post, page or newsletter request', () => {
     expect(included('/pages/?include=tags,post_revisions.author')).toEqual(
       refused("Apps can't include post_revisions.author on GET /pages/"),
     );
-    // A newsletter's member counts are member data, which no scope grants.
-    for (const count of ['count.members', 'count.active_members', 'count.posts,count.members']) {
-      expect(included(`/newsletters/?include=${count}`), count).toEqual(
-        refused(/^Apps can't include count\.(active_)?members on GET /),
-      );
+  });
+
+  it('refuses a newsletter’s member counts without post:read_stats', () => {
+    const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
+    for (const path of ['/newsletters/', `/newsletters/${ID}/`]) {
+      for (const count of ['count.members', 'count.active_members']) {
+        expect(included(`${path}?include=count.posts,${count}`), count).toEqual(
+          refused(`This app wasn't approved for post:read_stats, which including ${count} needs`),
+        );
+        expect(included(`${path}?include=count.posts,${count}`, stats), count).toBe(
+          `count.posts,${count}`,
+        );
+      }
     }
   });
 
