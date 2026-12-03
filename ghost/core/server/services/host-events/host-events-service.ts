@@ -90,7 +90,7 @@ export class HostEventsService {
 
       if (!webhookSecret) {
         this.#logging.warn(
-          'Host events webhook is misconfigured: hostSettings:hostEvents:webhookUrl is set but webhookSecret is missing.',
+          'Host events webhook is misconfigured: hostSettings:events:webhookUrl is set but webhookSecret is missing.',
         );
         return;
       }
@@ -142,8 +142,8 @@ export class HostEventsService {
     webhookSecret: string | null;
     siteUuid: string;
   } {
-    const webhookUrl = this.#config.get('hostSettings:hostEvents:webhookUrl');
-    const webhookSecret = this.#config.get('hostSettings:hostEvents:webhookSecret');
+    const webhookUrl = this.#config.get('hostSettings:events:webhookUrl');
+    const webhookSecret = this.#config.get('hostSettings:events:webhookSecret');
     const siteUuid = this.#settingsCache.get('site_uuid');
 
     return {

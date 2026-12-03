@@ -50,8 +50,8 @@ describe('Host Events service root', function () {
     sandbox = sinon.createSandbox();
 
     getConfig = sandbox.stub(config, 'get').callThrough();
-    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(WEBHOOK_URL);
-    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns(WEBHOOK_SECRET);
+    getConfig.withArgs('hostSettings:events:webhookUrl').returns(WEBHOOK_URL);
+    getConfig.withArgs('hostSettings:events:webhookSecret').returns(WEBHOOK_SECRET);
 
     getSetting = sandbox.stub(settingsCache, 'get').callThrough();
     getSetting.withArgs('site_uuid').returns(SITE_UUID);
@@ -222,25 +222,25 @@ describe('Host Events service root', function () {
   });
 
   it('does not request when config is incomplete', async function () {
-    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns('');
+    getConfig.withArgs('hostSettings:events:webhookUrl').returns('');
     const { service, request, logging: loggingFake } = createService();
 
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.notCalled(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(undefined);
+    getConfig.withArgs('hostSettings:events:webhookUrl').returns(undefined);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.notCalled(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:hostEvents:webhookUrl').returns(WEBHOOK_URL);
-    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns('');
+    getConfig.withArgs('hostSettings:events:webhookUrl').returns(WEBHOOK_URL);
+    getConfig.withArgs('hostSettings:events:webhookSecret').returns('');
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.calledOnce(loggingFake.warn);
 
-    getConfig.withArgs('hostSettings:hostEvents:webhookSecret').returns(null);
+    getConfig.withArgs('hostSettings:events:webhookSecret').returns(null);
     await service.sendTitleChanged(titleModel(SAMPLE_TITLE));
     sinon.assert.notCalled(request);
     sinon.assert.calledTwice(loggingFake.warn);
