@@ -22,6 +22,7 @@ import {
 } from './lease/lease-notice';
 import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
 import { releaseOutdated, useEditLease } from './lease/use-edit-lease';
+import { DEFAULT_TITLE } from '@/editor/engine/save-engine';
 import { contentToText } from './session/content-text';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
@@ -218,7 +219,10 @@ function EditorContent({
   const discardedLengths = () => ({
     before: session.contentText().length,
     after: session.loadedRecord
-      ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
+      ? contentToText(
+          session.loadedRecord.title === DEFAULT_TITLE ? '' : session.loadedRecord.title,
+          session.loadedRecord.lexical ?? null,
+        ).length
       : null,
   });
   const documentFacts = () => ({
@@ -252,13 +256,17 @@ function EditorContent({
     active: presence.active,
     currentUserId: currentUser?.id,
     isDirty: session.isDirty,
-    flush: () => void session.saveField().then((flushed) => leaseTelemetry.flushed(flushed)),
+    flush: () => {
+      const flushNumber = leaseTelemetry.flushStarted();
+      void session.saveField().then((flushed) => leaseTelemetry.flushed(flushed, flushNumber));
+    },
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
     createdHere: record === undefined,
+    // The session's age restarts at each save that lands; the lease's window does not.
     onDiscardingTyping: (event, dirtyMs) =>
-      leaseTelemetry.discardingTyping(event, dirtyMs, discardedLengths()),
+      leaseTelemetry.discardingTyping(event, session.unsavedFor() ?? dirtyMs, discardedLengths()),
   });
   useLeaseTelemetrySnapshot(
     leaseTelemetry,

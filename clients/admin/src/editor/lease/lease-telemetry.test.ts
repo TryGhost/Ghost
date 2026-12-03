@@ -184,7 +184,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('other', { lost: true, dirty: false }));
     // Sent once the draft save the loss sends has settled, with what became of it.
     expect(messageNamed('Editor lease taken over')).toHaveLength(0);
-    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
       tags: {
@@ -215,13 +215,13 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('own_tab', { lost: true }));
     subject.update(snapshot('pending'));
     subject.update(snapshot('own_tab', { lost: true }));
-    subject.flushed({ kind: 'dropped', reason: 'clean' });
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
       tags: { lease_event: 'lost', own_tab: true, flush_outcome: 'clean' },
     });
     subject.update(snapshot('mine'));
     subject.update(snapshot('other', { lost: true }));
-    subject.flushed({ kind: 'dropped', reason: 'clean' });
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
     expect(messageNamed('Editor lease taken over')).toHaveLength(2);
   });
 
@@ -230,7 +230,7 @@ describe('LeaseTelemetry', () => {
     subject.measureWith(noLengths, () => ({ unsavedMs: null, postStatus: 'draft' }));
     subject.update(snapshot('mine'));
     subject.update(snapshot('other', { lost: true }));
-    subject.flushed({ kind: 'dropped', reason: 'clean' });
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
       tags: {
@@ -251,18 +251,38 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('mine', { dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: true }));
     subject.failedOpen('stale');
-    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     const sent = onlyMessage('Editor lease taken over') as { contexts: { lease: object } };
     expect(sent.contexts.lease).toMatchObject({ losses: 1, fail_opens: 0 });
+  });
+
+  it('gives each loss its own flush, however late the earlier one settles', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    const first = subject.flushStarted();
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.update(snapshot('mine', { dirty: true }));
+    const second = subject.flushStarted();
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+
+    subject.flushed({ kind: 'dropped', reason: 'conflict' }, first);
+    expect(messageNamed('Editor lease taken over')).toHaveLength(1);
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, second);
+    expect(
+      messageNamed('Editor lease taken over').map(([, sent]) => (sent as { tags: object }).tags),
+    ).toEqual([
+      expect.objectContaining({ flush_outcome: 'unsettled' }),
+      expect.objectContaining({ flush_outcome: 'not-draft' }),
+    ]);
   });
 
   it('gives a flush with no loss waiting to no later loss', () => {
     const { subject } = telemetry();
     subject.update(snapshot('mine', { dirty: true }));
-    subject.flushed({ kind: 'dropped', reason: 'conflict' });
+    subject.flushed({ kind: 'dropped', reason: 'conflict' }, 0);
     subject.update(snapshot('other', { lost: true, dirty: true }));
     expect(messageNamed('Editor lease taken over')).toHaveLength(0);
-    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
       tags: { lease_event: 'lost', flush_outcome: 'not-draft' },
     });
@@ -277,7 +297,7 @@ describe('LeaseTelemetry', () => {
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
       tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
     });
-    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     expect(messageNamed('Editor lease taken over')).toHaveLength(2);
   });
 
@@ -286,7 +306,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('mine', { dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: true }));
     subject.dispose();
-    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
       tags: { flush_outcome: 'unsettled' },
     });
@@ -302,7 +322,7 @@ describe('LeaseTelemetry', () => {
       expect(onlyMessage('Editor lease taken over')).toMatchObject({
         tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
       });
-      subject.flushed({ kind: 'saved' } as never);
+      subject.flushed({ kind: 'saved' } as never, 0);
       expect(messageNamed('Editor lease taken over')).toHaveLength(1);
     },
   );

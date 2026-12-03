@@ -242,6 +242,36 @@ describe('createEditorSession unsaved age', () => {
     expect(session.unsavedFor()).toBe(2_000);
   });
 
+  it('counts a slug edit begun while a save was out as unsaved from then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        generateSlug: () => new Promise<string>(() => {}),
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          void session.editSlug('A new slug');
+          vi.advanceTimersByTime(3_000);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(3_000);
+  });
+
+  it('saves a draft field save when asked for one to wait on', async () => {
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    session.patchLexical(body('Flushed'));
+    await expect(session.saveField()).resolves.toMatchObject({
+      kind: 'saved',
+      executedAs: 'field',
+    });
+  });
+
   it('keeps counting canvas work a settings save left for Update', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const published = record({ status: 'published', published_at: '2025-12-01T00:00:00.000Z' });

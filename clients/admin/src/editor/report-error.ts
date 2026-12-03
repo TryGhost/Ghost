@@ -188,6 +188,8 @@ export interface ReloadReport {
   unsavedMs: number | null;
   /** The copy read is a later version than the one the document holds. */
   newer: boolean;
+  /** A save of this tab's was out as the copy landed: the later version may be its own write. */
+  saveInFlight: boolean;
   /** Characters in the document as the copy landed, and in the copy. */
   charsBefore: number;
   charsAfter: number;
@@ -216,6 +218,7 @@ export function reportReload(report: ReloadReport): void {
         reload_outcome: report.outcome,
         confirmed: replaced ? CONFIRMING_SOURCES.has(report.source) : undefined,
         unsaved: report.unsaved,
+        save_in_flight: report.saveInFlight,
         dirty_age: report.unsavedMs === null ? undefined : unsavedAgeBucket(report.unsavedMs),
         discard_size: replaced
           ? discardSizeBucket(Math.abs(report.charsBefore - report.charsAfter))

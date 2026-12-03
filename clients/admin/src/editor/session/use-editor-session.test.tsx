@@ -436,6 +436,7 @@ describe('useEditorSession reload', () => {
       unsaved: true,
       unsavedMs: expect.any(Number) as number,
       newer: true,
+      saveInFlight: false,
       charsBefore: charsOf('Typed while reloading', record().lexical),
       charsAfter: charsOf('Their title', newer.lexical),
       readMs: expect.any(Number) as number,
@@ -469,6 +470,7 @@ describe('useEditorSession reload', () => {
       unsaved: true,
       unsavedMs: expect.any(Number) as number,
       newer: true,
+      saveInFlight: false,
       charsBefore: charsOf('Typed before the read', record().lexical),
       charsAfter: charsOf('Their title', newer.lexical),
       readMs: expect.any(Number) as number,
@@ -494,7 +496,12 @@ describe('useEditorSession reload', () => {
 
     expect(outcome).toBe('failed');
     expect(reportReload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ outcome: 'refused', unsaved: true, newer: true }),
+      expect.objectContaining({
+        outcome: 'refused',
+        unsaved: true,
+        newer: true,
+        saveInFlight: true,
+      }),
     );
   });
 
@@ -519,6 +526,7 @@ describe('useEditorSession reload', () => {
       unsaved: true,
       unsavedMs: expect.any(Number) as number,
       newer: true,
+      saveInFlight: false,
       charsBefore: charsOf('Confirmed away', record().lexical),
       charsAfter: charsOf('Their title', newer.lexical),
       readMs: expect.any(Number) as number,
@@ -565,6 +573,8 @@ describe('useEditorSession reload', () => {
 
       expect(reportReload).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
+          // Typed when the read began, so unsaved for as long as the read took.
+          unsavedMs: 1_234,
           readMs: 1_234,
           charsAfter: charsOf('', newer.lexical),
         }),
@@ -572,6 +582,33 @@ describe('useEditorSession reload', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('replaces nothing and reports nothing once the writer left while the cache settled', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
+    const cancelled = deferred<void>();
+    const cancelQueries = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockReturnValueOnce(cancelled.promise);
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Unsaved'));
+
+    let reloading!: Promise<string>;
+    act(() => {
+      reloading = result.current.reload({ source: 'conflict_banner', discardUnsaved: true });
+    });
+    await waitFor(() => expect(cancelQueries).toHaveBeenCalled());
+    act(() => result.current.dispose());
+
+    let outcome = '';
+    await act(async () => {
+      cancelled.resolve();
+      outcome = await reloading;
+    });
+
+    expect(outcome).toBe('abandoned');
+    expect(reportReload).not.toHaveBeenCalled();
   });
 
   it('keeps an edit made after a confirmed discard began reading', async () => {
@@ -629,6 +666,7 @@ describe('useEditorSession reload', () => {
       unsaved: false,
       unsavedMs: null,
       newer: true,
+      saveInFlight: false,
       charsBefore: charsOf(record().title, record().lexical),
       charsAfter: charsOf('Their title', newer.lexical),
       readMs: expect.any(Number) as number,

@@ -662,6 +662,7 @@ describe('reportReload', () => {
     unsaved: true,
     unsavedMs: 180_000,
     newer: true,
+    saveInFlight: false,
     charsBefore: 2_600,
     charsAfter: 400,
     readMs: 85,
@@ -681,6 +682,7 @@ describe('reportReload', () => {
           reload_outcome: 'reloaded',
           confirmed: true,
           unsaved: true,
+          save_in_flight: false,
           dirty_age: '1-10min',
           discard_size: 'over-2000',
           post_type: 'post',
@@ -720,6 +722,7 @@ describe('reportReload', () => {
             reload_source: 'race_fallback',
             reload_outcome: outcome,
             unsaved: true,
+            save_in_flight: false,
             dirty_age: '1-10min',
             post_type: 'post',
             post_status: 'published',
@@ -731,6 +734,13 @@ describe('reportReload', () => {
       );
     },
   );
+
+  it('says when a save of this tab was out as the copy landed', () => {
+    reportReload(landed({ outcome: 'refused', saveInFlight: true }));
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0][1]).toMatchObject({
+      tags: { reload_outcome: 'refused', save_in_flight: true },
+    });
+  });
 
   it('reports a withdrawn read that leaves a clean tab behind a later version', () => {
     reportReload(
@@ -745,6 +755,7 @@ describe('reportReload', () => {
           reload_source: 'catch_up',
           reload_outcome: 'withdrawn',
           unsaved: false,
+          save_in_flight: false,
           post_type: 'post',
           post_status: 'published',
         },

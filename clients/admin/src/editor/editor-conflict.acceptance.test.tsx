@@ -769,5 +769,7 @@ describe('Post editor update collision, as reported to Sentry', () => {
     expect(sent).not.toContain('Hello from React');
     expect(sent).not.toContain('Their version');
     expect(sent).not.toContain('and more');
+    // Nor in anything else this editor sent.
+    expect(ingest.requests.some(({ body }) => String(body).includes('and more'))).toBe(false);
   });
 });

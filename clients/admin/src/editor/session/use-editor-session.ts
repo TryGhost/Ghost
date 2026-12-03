@@ -227,6 +227,13 @@ function recordIn(
   return postType === 'page' ? data?.pages?.[0] : data?.posts?.[0];
 }
 
+/** The engine states in which a save of this tab's is out or about to be. */
+const SAVING: ReadonlySet<SaveEngineState['kind']> = new Set([
+  'preparing',
+  'saving',
+  'pending-coalesced',
+]);
+
 /** Whether `token` names a later version than `held`. */
 function isLaterToken(token: string | null | undefined, held: string | null): boolean {
   return isCollisionToken(token) && isCollisionToken(held) && Date.parse(token) > Date.parse(held);
@@ -497,16 +504,17 @@ export function useEditorSession({
       source: ReloadSource,
       fresh: EditorRecord,
       startedAt: number,
+      withdrawn: boolean,
     ): Omit<ReloadReport, 'outcome'> => {
       const snapshot = session.getSaveSnapshot();
       const unsaved = session.hasUnsavedContent();
-      // By version alone, while a save is out too: the copy stays unread either way.
+      // By version alone, while a save is out too: the copy stays unread either way, though
+      // it may be that save's own write before its answer.
       const newer = isLaterToken(fresh.updated_at, snapshot.updatedAt);
       // Lengths only where a report can follow: they read the whole document.
+      const reportable = unsaved || (newer && withdrawn);
       const length = (heading: string, lexical: string | null) =>
-        unsaved || newer
-          ? contentToText(heading === DEFAULT_TITLE ? '' : heading, lexical).length
-          : 0;
+        reportable ? contentToText(heading === DEFAULT_TITLE ? '' : heading, lexical).length : 0;
       return {
         source,
         postType,
@@ -514,6 +522,7 @@ export function useEditorSession({
         unsaved,
         unsavedMs: session.unsavedFor(),
         newer,
+        saveInFlight: SAVING.has(session.getState().kind),
         charsBefore: length(session.getFields().title, session.getLiveLexical()),
         charsAfter: length(fresh.title, fresh.lexical ?? null),
         readMs: Date.now() - startedAt,
@@ -558,6 +567,9 @@ export function useEditorSession({
       // Before adopting: an older refetch must not land after the seed below, and an
       // edit made while this waits must reach the session's own refusal.
       await queryClient.cancelQueries({ queryKey, exact: true });
+      if (left()) {
+        return 'abandoned';
+      }
 
       // A normal detail refetch may have completed while this isolated reload was
       // in flight. Never replace a version we already know is newer.
@@ -568,9 +580,10 @@ export function useEditorSession({
         fresh = cached;
       }
 
+      const withdrawn = onlyIf?.() === false;
       // What the copy meets, measured before it can replace anything.
-      const landing = landingReport(source, fresh, startedAt);
-      if (onlyIf?.() === false) {
+      const landing = landingReport(source, fresh, startedAt, withdrawn);
+      if (withdrawn) {
         // Not taken, but still news: a later version shows the newer-version notice once clean.
         if (session.isBehind(fresh)) {
           session.recordRefetched(fresh);
@@ -583,7 +596,6 @@ export function useEditorSession({
         reportReload({ ...landing, outcome: superseded ? 'superseded' : 'refused' });
         return superseded ? 'superseded' : 'failed';
       }
-      reportReload({ ...landing, outcome: 'reloaded' });
       // The loader owns the same query. Seed it with the accepted document so a
       // quick close and reopen cannot resurrect the stale version it first read.
       queryClient.setQueryData(queryKey, data);
@@ -591,6 +603,8 @@ export function useEditorSession({
       setInitialLexical(fresh.lexical ?? null);
       setLoadedRecord(fresh);
       setContentKey((key) => key + 1);
+      // Once the document is replaced and remounting, so a report cannot stand in its way.
+      reportReload({ ...landing, outcome: 'reloaded' });
       return 'reloaded';
     },
     [fetchApi, landingReport, persistedId, postType, queryClient, session],

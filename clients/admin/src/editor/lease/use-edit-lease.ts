@@ -244,10 +244,11 @@ export function useEditLease({
   const { beaten } = track;
   useEffect(() => {
     const began = dirtySince.current;
-    if (beaten === 0 || began === null || Date.now() - began > RACE_WINDOW_MS) {
+    const dirtyMs = began === null ? null : Date.now() - began;
+    if (beaten === 0 || dirtyMs === null || dirtyMs > RACE_WINDOW_MS) {
       return;
     }
-    const settled = ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
+    const settled = ports.current.onDiscardingTyping?.('race_revert', dirtyMs);
     const reverted = ports.current.revert();
     settled?.(reverted);
     if (!reverted) {

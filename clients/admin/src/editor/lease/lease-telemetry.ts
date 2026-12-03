@@ -114,6 +114,8 @@ interface PendingLoss {
   /** Read as the loss happened, as the scope and context would have said then. */
   tags: Record<string, string | boolean>;
   context: Record<string, unknown>;
+  /** The flush the loss sent: started in the same render, just before the loss is seen. */
+  flushNumber: number;
   flush: string | null;
 }
 
@@ -133,6 +135,7 @@ export class LeaseTelemetry implements LeaseObserver {
   private lengths: () => DiscardedLengths = () => ({ before: 0, after: null });
   private facts: () => DocumentFacts = () => ({ unsavedMs: null, postStatus: 'draft' });
   private pendingLoss: PendingLoss | null = null;
+  private flushes = 0;
   private snapshot: LeaseSnapshot | null = null;
   private stateSince = 0;
   private lockSince = 0;
@@ -171,12 +174,15 @@ export class LeaseTelemetry implements LeaseObserver {
     }
   }
 
-  /**
-   * The draft save a lost lease sends settled; the loss is reported with it. It settles after the
-   * render that saw the loss, so a result with no loss waiting belongs to none.
-   */
-  flushed(completion: SaveCompletion): void {
-    if (!this.pendingLoss) {
+  /** A lost lease sent its draft save; what it returns names that save when it settles. */
+  flushStarted(): number {
+    this.flushes += 1;
+    return this.flushes;
+  }
+
+  /** A lost lease's draft save settled; the loss that sent it is reported with the result. */
+  flushed(completion: SaveCompletion, flushNumber: number): void {
+    if (this.pendingLoss?.flushNumber !== flushNumber) {
       return;
     }
     this.pendingLoss.flush = flushResult(completion);
@@ -342,6 +348,7 @@ export class LeaseTelemetry implements LeaseObserver {
       // An earlier loss whose flush is still out is sent as it stands.
       this.reportLoss();
       this.pendingLoss = {
+        flushNumber: this.flushes,
         context: this.context(),
         tags: {
           lease_state: previous.state,
