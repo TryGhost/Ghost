@@ -279,7 +279,7 @@ class PostsService {
       resource,
       actor: actorKind(context),
       ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
-      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      leaseFlag: Boolean(this.isSet?.('editorLeaseV2')),
       ...(Number.isFinite(behindS) ? { behindS } : {}),
       ...(Number.isFinite(sinceLastSaveS)
         ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }

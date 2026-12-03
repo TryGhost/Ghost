@@ -262,3 +262,11 @@ describe('Labs Service - Flag Integrity', function () {
     );
   });
 });
+
+describe('Labs Service - Retired flags', function () {
+  it('keeps the retired editorLease key unregistered, so settings cannot turn it on', function () {
+    assert.equal(labs.WRITABLE_KEYS_ALLOWLIST.includes('editorLeaseV2'), true);
+    assert.equal(labs.WRITABLE_KEYS_ALLOWLIST.includes('editorLease'), false);
+    assert.equal(labs.getAllFlags().includes('editorLease'), false);
+  });
+});

@@ -241,19 +241,23 @@ is open the bar's actions are hidden with the word count.
 
 ## The lease
 
-Behind the `editorLease` Labs flag, which needs `editorPresencePolling`, one
+Behind the `editorLeaseV2` Labs flag, which needs `editorPresencePolling`, one
 editor tab at a time may edit a post or page. Nobody holds a document until
 someone edits it: opening one takes nothing, so a writer who only reads never
 locks anyone out, and the first unsaved edit takes the lease. The presence
 poll says who holds the document, and `lease/use-edit-lease.ts` turns that
 into whether this tab is locked.
 
-The editor reads `editorLease` once, when it opens, from the site config Admin
+The editor reads `editorLeaseV2` once, when it opens, from the site config Admin
 already has. Admin reads that config again only when a screen needs it and its
 copy is more than five minutes old. A change to the flag therefore never
 reaches an open editor: it takes effect in editors opened after Admin has read
-it, and at once in a tab that loads Admin again. Turning `editorLease` off
+it, and at once in a tab that loads Admin again. Turning `editorLeaseV2` off
 does not release a tab that is already open.
+
+The flag used to be called `editorLease`. Admin builds from before the rename
+read that key live and run an older lease that can discard typing, so nothing
+reads it now and it must never be turned on, registered or reused.
 
 `editorPresencePolling` is the switch that does. With it off the server
 answers 404 for presence, which leaves every open tab with no lease to obey at

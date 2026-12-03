@@ -60,7 +60,9 @@ const PRIVATE_FEATURES = [
   'apps',
   'editorPresencePolling',
   'editorPresence',
-  'editorLease',
+  // Never register `editorLease` again: Admin builds from before the rename read it live
+  // and run an older lease that discards typing.
+  'editorLeaseV2',
   'oauthBridge',
   'memberSegments',
   'settingsGroupedNav',
