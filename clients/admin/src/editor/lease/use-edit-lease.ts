@@ -87,6 +87,7 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       raced: false,
       sync: track.stale ? track.sync + 1 : track.sync,
       syncing: track.stale,
+      lapsed: track.stale ? false : track.lapsed,
     };
   }
   if (lease === 'free') {
@@ -99,6 +100,7 @@ export function advanceLease(track: LeaseTrack, lease: LeaseStatus): LeaseTrack 
       raced: false,
       sync: track.stale ? track.sync + 1 : track.sync,
       syncing: track.stale || track.syncing,
+      lapsed: track.stale ? false : track.lapsed,
     };
   }
   if (!lease.mine) {

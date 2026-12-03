@@ -55,6 +55,23 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(2);
   });
 
+  it('stops for idleness when a poll out across a sleep answers after it, and polls again on input', async () => {
+    const poll = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(true), 1_000);
+        }),
+    );
+    const onPause = vi.fn<(reason: PauseReason) => void>();
+    ({ stop } = startActivityPoller({ poll, onPause }));
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onPause).toHaveBeenCalledExactlyOnceWith('idle');
+    poll.mockResolvedValue(true);
+    document.dispatchEvent(new Event('keydown'));
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
   it('returns to the 10 s cadence once the pending idle interval has run', async () => {
     const poll = vi.fn().mockResolvedValue(true);
     ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));

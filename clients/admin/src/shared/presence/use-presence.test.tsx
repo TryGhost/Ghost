@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APIError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import type { PresenceResource } from '@tryghost/admin-x-framework/api/presence';
+import { STOP_AFTER_MS } from './activity-poller';
 import {
   LEASE_PENDING_MS,
   LEASE_STALE_MS,
@@ -579,9 +580,12 @@ describe('usePresence lease', () => {
 
     it('waits for a new answer instead when the idle stop comes first', async () => {
       const hook = withLease(true);
-      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(STOP_AFTER_MS - 1_000));
+      const polls = mocks.poll.mock.calls.length;
+      // Asleep with the idle stop due in a second, before the next poll.
       sleep(31 * 60_000);
-      await act(() => vi.advanceTimersByTimeAsync(30 * 60_000));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(mocks.poll).toHaveBeenCalledTimes(polls);
       expect(hook.result.current.lease).toBe('pending');
       await act(async () => {
         document.dispatchEvent(new Event('keydown'));

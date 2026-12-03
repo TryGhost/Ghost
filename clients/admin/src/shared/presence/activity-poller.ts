@@ -64,7 +64,7 @@ export function startActivityPoller({
   }
 
   async function run() {
-    // A timer that fires late, after a sleep, finds the tab idle past the stop it would have made.
+    // A timer or answer that comes late, after a sleep, finds the tab idle past the stop it would have made.
     if (active && idleFor() >= STOP_AFTER_MS) {
       pause('idle');
       return;
@@ -94,7 +94,9 @@ export function startActivityPoller({
       }
     } finally {
       inFlight = false;
-      if (active && eligible()) {
+      if (active && idleFor() >= STOP_AFTER_MS) {
+        pause('idle');
+      } else if (active && eligible()) {
         // Poll at once when the tab became active again, or a poll was asked for, during this request.
         const delay =
           requestGeneration !== generation || again
