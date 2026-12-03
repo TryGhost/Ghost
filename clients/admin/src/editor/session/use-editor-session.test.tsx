@@ -99,11 +99,11 @@ function Wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-function setup(loaded: EditorRecord = record()) {
+function setup(loaded: EditorRecord = record(), postType: 'post' | 'page' = 'post') {
   return renderHook(
     () =>
       useEditorSession({
-        postType: 'post',
+        postType,
         record: loaded,
         siteUrl: 'https://example.com',
       }),
@@ -609,6 +609,21 @@ describe('useEditorSession reload', () => {
 
     expect(outcome).toBe('abandoned');
     expect(reportReload).not.toHaveBeenCalled();
+  });
+
+  it('reports a page as a page', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ pages: [newer] });
+    const { result } = setup(record(), 'page');
+    act(() => result.current.bind.onTitleChange('Confirmed away'));
+
+    await act(async () => {
+      await result.current.reload({ source: 'conflict_banner', discardUnsaved: true });
+    });
+
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ postType: 'page', outcome: 'reloaded' }),
+    );
   });
 
   it('keeps an edit made after a confirmed discard began reading', async () => {

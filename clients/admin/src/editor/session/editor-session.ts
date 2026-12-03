@@ -377,14 +377,13 @@ export function createEditorSession({
   let newerVersion: string | null = null;
   // When the document last went from nothing unsaved to something.
   let unsavedSince: number | null = null;
-  // The first edit made while a save was out, which that save does not carry.
+  // The first edit since the last save was sent, which that save does not carry; it also
+  // covers edits after a failed send whose write is later read back as landed.
   let editedInFlightAt: number | null = null;
 
   function edited(): void {
     version += 1;
-    if (inFlightSince !== null) {
-      editedInFlightAt ??= Date.now();
-    }
+    editedInFlightAt ??= Date.now();
   }
 
   function livePublishedAt(): string | null {

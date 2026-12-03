@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionExpiredError } from '@tryghost/admin-x-framework/errors';
+import { ServerUnreachableError, SessionExpiredError } from '@tryghost/admin-x-framework/errors';
 import { DEFAULT_TITLE } from '@/editor/engine/save-engine';
 import {
   body,
@@ -261,6 +261,52 @@ describe('createEditorSession unsaved age', () => {
     await session.dispatchExplicit();
 
     expect(session.unsavedFor()).toBe(3_000);
+  });
+
+  it('counts from the first edit after a save whose lost answer is read back as landed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let seen: number | null | undefined;
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        failAfterCommitWith: (count) => (count === 1 ? new ServerUnreachableError() : undefined),
+        duringSave: () => {
+          seen = session.unsavedFor();
+        },
+      },
+    );
+    session.patchLexical(body('Sent, answer lost'));
+    await session.dispatchExplicit();
+    vi.advanceTimersByTime(60_000);
+    session.patchLexical(body('Sent, answer lost, then more'));
+    vi.advanceTimersByTime(30_000);
+
+    // The next save reads the first back as landed, before it sends its own.
+    await session.dispatchExplicit();
+
+    expect(seen).toBe(30_000);
+  });
+
+  it('starts each save afresh, so an edit during one does not age the next', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let saves = 0;
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          saves += 1;
+          vi.advanceTimersByTime(1_000);
+          session.patchLexical(body(`Typed during save ${saves}`));
+          vi.advanceTimersByTime(2_000);
+        },
+      },
+    );
+    session.patchLexical(body('First'));
+    await session.dispatchExplicit();
+    vi.advanceTimersByTime(600_000);
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(2_000);
   });
 
   it('saves a draft field save when asked for one to wait on', async () => {
