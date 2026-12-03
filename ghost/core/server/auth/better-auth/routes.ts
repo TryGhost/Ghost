@@ -21,6 +21,14 @@ export const ROUTES = {
   magicLinkVerify: '/magic-link/verify',
   // passkey plugin
   passkeyVerifyAuthentication: '/passkey/verify-authentication',
+  // twoFactor plugin (authenticator apps): sign-in's code steps, and ghostStaffTwoFactor's own
+  twoFactorVerifyTotp: '/two-factor/verify-totp',
+  twoFactorVerifyBackupCode: '/two-factor/verify-backup-code',
+  twoFactorStatus: '/two-factor/status',
+  twoFactorSetup: '/two-factor/setup',
+  twoFactorSetupVerify: '/two-factor/setup/verify',
+  twoFactorBackupCodes: '/two-factor/backup-codes',
+  twoFactorDisable: '/two-factor/disable',
   // ghostDeviceVerification plugin
   deviceVerificationSend: '/device-verification/send',
   deviceVerificationVerify: '/device-verification/verify',
@@ -31,3 +39,6 @@ export const DEVICE_VERIFICATION_PREFIX = '/device-verification/';
 
 /** `@better-auth/sso` callback paths, which carry a provider id */
 export const SSO_PREFIX = '/sso/';
+
+/** Authenticator-app paths, served only while the `staffAuthenticatorApp` flag is on */
+export const TWO_FACTOR_PREFIX = '/two-factor/';

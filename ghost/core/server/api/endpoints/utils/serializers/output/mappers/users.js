@@ -33,6 +33,11 @@ module.exports = (model, frame) => {
     }));
   }
 
+  // Only when asked for and the viewer may see it; absent means unknown, not off
+  if (frame.twoFactorUsers) {
+    jsonModel.two_factor_enabled = frame.twoFactorUsers.has(model.id);
+  }
+
   clean.author(jsonModel, frame);
 
   return jsonModel;

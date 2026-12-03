@@ -19,7 +19,13 @@ const messages = {
     'A 6-digit sign-in verification code has been sent to your email to keep your account safe.',
   noSessionUser: 'Could not fetch user from the session.',
   tooManyAttempts: 'Too many attempts.',
+  authenticatorAppRequired:
+    'Your account signs in with an authenticator app. Refresh Ghost Admin to sign in.',
+  authenticatorAppSetupRequired:
+    'This site requires two-step verification. Refresh Ghost Admin to set it up.',
 };
+
+type SignInResponse = { twoFactorRedirect?: boolean; twoFactorSetupRequired?: boolean } | null;
 
 const NEEDS_2FA: string[] = [
   DEVICE_VERIFICATION_ERROR_CODES.TOKEN_REQUIRED.code,
@@ -154,10 +160,11 @@ export function createSessionController(deps: SessionControllerDeps) {
       assertAdminOrigin(deps, req);
 
       let headers: Headers;
+      let response: unknown;
       try {
         // `headers` without `request`, so Better Auth returns headers rather than a Response
         // The device verification plugin reads an inline `token` before validation strips it
-        ({ headers } = await deps.getAuth().signInEmail({
+        ({ headers, response } = await deps.getAuth().signInEmail({
           body: { email, password, ...(token ? { token } : {}) },
           headers: fromNodeHeaders(req.headers),
           returnHeaders: true,
@@ -166,6 +173,16 @@ export function createSessionController(deps: SessionControllerDeps) {
         // An unverified session keeps its cookie, so the browser can verify it
         forwardErrorCookies(err, res);
         throw toGhostError(err);
+      }
+
+      // A user with an authenticator app has no session yet, and this route has no step for
+      // its code, so an Admin older than the Better Auth client must not report success
+      if ((response as SignInResponse)?.twoFactorRedirect) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppRequired });
+      }
+      // Likewise a session held back until its user adds an app
+      if ((response as SignInResponse)?.twoFactorSetupRequired) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppSetupRequired });
       }
 
       await deps.resetUserLogin(req);
@@ -216,11 +233,14 @@ export function createSessionController(deps: SessionControllerDeps) {
         return;
       }
 
-      const { headers } = await deps.getAuth().verifyDevice({
+      const { headers, response } = await deps.getAuth().verifyDevice({
         body: { code: token },
         headers: fromNodeHeaders(req.headers),
         returnHeaders: true,
       });
+      if ((response as SignInResponse)?.twoFactorSetupRequired) {
+        throw new errors.NoPermissionError({ message: messages.authenticatorAppSetupRequired });
+      }
       // The device-trust cookie
       forwardSessionCookie(headers, res);
       res.sendStatus(200);

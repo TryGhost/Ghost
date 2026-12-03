@@ -722,6 +722,10 @@
     "require_email_mfa": {
       "defaultValue": false,
       "type": "boolean"
+    },
+    "require_two_factor": {
+      "defaultValue": false,
+      "type": "boolean"
     }
   },
   "social_web": {

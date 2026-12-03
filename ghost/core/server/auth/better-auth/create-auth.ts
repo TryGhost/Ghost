@@ -16,6 +16,11 @@ import {
   type DeviceVerificationCode,
 } from './plugins/device-verification';
 import { ghostSessionGate } from './plugins/session-gate';
+import {
+  ghostStaffTwoFactor,
+  hasTwoFactorSignIn,
+  type StaffTwoFactorOptions,
+} from './plugins/staff-two-factor';
 import { ghostStaffLifecycle } from './plugins/staff-lifecycle';
 import { ROUTES } from './routes';
 import {
@@ -28,6 +33,8 @@ import {
 export const BASE_PATH = '/ghost/api/admin/auth';
 export const SESSION_COOKIE_NAME = 'ghost-admin-api-session';
 export const DEVICE_COOKIE_NAME = 'ghost-admin-device';
+export const TWO_FACTOR_COOKIE_NAME = 'ghost-admin-two-factor';
+export const TWO_FACTOR_TRUST_COOKIE_NAME = 'ghost-admin-two-factor-trust';
 
 type Logger = Record<'debug' | 'info' | 'warn' | 'error', (...args: unknown[]) => void>;
 
@@ -64,6 +71,8 @@ export type CreateAuthDeps = {
    * fixed at boot, so this is the `apps` flag then.
    */
   apps: boolean;
+  /** Authenticator apps; omitted where `user_two_factors` doesn't exist, which turns them off */
+  staffTwoFactor?: Omit<StaffTwoFactorOptions, 'trustDeviceMaxAgeSeconds'>;
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
@@ -216,6 +225,7 @@ export function createAuth(deps: CreateAuthDeps) {
             if (
               rotated?.verified ||
               !deps.isStaffDeviceVerificationEnabled() ||
+              (ctx && (await hasTwoFactorSignIn(ctx, session.userId, deps.staffTwoFactor))) ||
               (ctx && (await verifiesNewSession(session, ctx, deps)))
             ) {
               data.verified = true;
@@ -238,6 +248,15 @@ export function createAuth(deps: CreateAuthDeps) {
       ghostSessionGate(),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail }),
       ghostSso(),
+      // Ahead of ghostDeviceVerification: a user with an app gets its step, not an email code
+      ...(deps.staffTwoFactor
+        ? [
+            ghostStaffTwoFactor({
+              ...deps.staffTwoFactor,
+              trustDeviceMaxAgeSeconds: deps.sessionMaxAgeMs / 1000,
+            }),
+          ]
+        : []),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,
@@ -272,6 +291,23 @@ export function createAuth(deps: CreateAuthDeps) {
         // Signed and bound to the user; ghostDeviceVerification sets its lifetime
         [DEVICE_TRUST_COOKIE]: {
           name: DEVICE_COOKIE_NAME,
+          attributes: {
+            path: `${urlUtils.getSubdir()}/ghost`,
+            sameSite: ssl ? 'none' : 'lax',
+            httpOnly: true,
+          },
+        },
+        // twoFactor's pending sign-in and trusted device, kept off the frontend like the others
+        two_factor: {
+          name: TWO_FACTOR_COOKIE_NAME,
+          attributes: {
+            path: `${urlUtils.getSubdir()}/ghost`,
+            sameSite: ssl ? 'none' : 'lax',
+            httpOnly: true,
+          },
+        },
+        trust_device: {
+          name: TWO_FACTOR_TRUST_COOKIE_NAME,
           attributes: {
             path: `${urlUtils.getSubdir()}/ghost`,
             sameSite: ssl ? 'none' : 'lax',

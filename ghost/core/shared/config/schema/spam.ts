@@ -20,7 +20,7 @@ export const spamLimiter = z.object({
     .min(0)
     .meta({
       description:
-        'First wait in milliseconds. Later waits follow a Fibonacci run from it, up to maxWait.',
+        'First wait in milliseconds. Later waits follow a Fibonacci run from it (doubling for user_two_factor), up to maxWait.',
       examples: [600000, 3600000],
     }),
   maxWait: z
@@ -68,6 +68,9 @@ export const spam = knownKeys('spam', {
     'Staff email verification code attempts per challenge, across IPs.',
   ),
   send_verification_code: limiter('Staff email verification code resends per IP.'),
+  user_two_factor: limiter(
+    'Staff authenticator-app and backup code attempts per user, across IPs. Each wait doubles.',
+  ),
   global_reset: limiter('Staff password reset requests per IP, across all emails.'),
   global_block: limiter('Staff sign-in and session requests per IP, across all users.'),
   private_block: limiter('Password attempts on a private site, per IP.'),
