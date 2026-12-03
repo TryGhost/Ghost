@@ -2553,6 +2553,52 @@ describe('MemberRepository', function () {
       assert.equal(memberEdit.firstCall.args[0].status, 'free');
     });
 
+    // A gift's tier can be gone before the gift ends or is refunded. There is
+    // then no tier change to derive the status from, and the gift was the
+    // member's only access.
+    it('moves a gift member to "free" when their gift ends and their tier is already gone', async function () {
+      stripeAPIService.configured = true;
+      initialMember.get = sinon.stub().callsFake((key) => {
+        return { email: 'test@example.com', status: 'gift' }[key];
+      });
+
+      await buildRepo().update(
+        {
+          status: 'free',
+          products: [],
+        },
+        {
+          id: 'member_id_123',
+        },
+      );
+
+      sinon.assert.calledOnce(memberEdit);
+      assert.equal(memberEdit.firstCall.args[0].status, 'free');
+    });
+
+    it.each(['free', 'comped', 'paid'])(
+      'does not set a status from a "free" request without a tier change for a %s member',
+      async function (status) {
+        stripeAPIService.configured = true;
+        initialMember.get = sinon.stub().callsFake((key) => {
+          return { email: 'test@example.com', status }[key];
+        });
+
+        await buildRepo().update(
+          {
+            status: 'free',
+            products: [],
+          },
+          {
+            id: 'member_id_123',
+          },
+        );
+
+        sinon.assert.calledOnce(memberEdit);
+        assert.equal(memberEdit.firstCall.args[0].status, undefined);
+      },
+    );
+
     it('allows gift redemption on an archived tier (gift was valid at purchase time)', async function () {
       productRepository.get = sinon.stub().resolves({
         id: 'tier_1',

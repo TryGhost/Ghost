@@ -935,6 +935,14 @@ module.exports = class MemberRepository {
           // CASE: We are changing products & there were no active stripe subscriptions - the member gets non-Stripe access
           memberStatusData.status = data.status || 'comped';
         }
+      } else if (
+        incomingProductIds.length === 0 &&
+        data.status === 'free' &&
+        initialMember.get('status') === 'gift'
+      ) {
+        // CASE: A gift is ending or being refunded, but its tier has already been removed, so there is no
+        // tier change to derive the status from. The gift was the member's only access - the member is "free"
+        memberStatusData.status = 'free';
       }
     }
 

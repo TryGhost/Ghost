@@ -191,6 +191,30 @@ describe('Job: Clean expired comped', function () {
     assert.equal(statusEvents.length, 0, 'No status event is recorded for a non-comped member');
   });
 
+  // A gift member's tier expires when their gift ends. clean-gifts removes it
+  // and moves the member to free in one step, so this job leaves both alone.
+  it('leaves a gift member and their expired tier for clean-gifts', async function () {
+    const memberId = await createCompedMember('gift-ended@example.com', daysFromNow(-2));
+    await db.knex('members').where({ id: memberId }).update({ status: 'gift' });
+    // The job handles every member in one transaction, so once this comped
+    // member is free the gift member has been considered too
+    const compedMemberId = await createCompedMember('still-comped@example.com', daysFromNow(-2));
+
+    await getJobsService().dispatch(new CleanExpiredCompedJob());
+
+    const finished = await waitFor(async () => {
+      const comped = await models.Member.findOne({ id: compedMemberId });
+      return comped.get('status') === 'free';
+    });
+    assert.ok(finished, 'The dispatched job moves the expired comped member to free');
+
+    const relations = await db.knex('members_products').where({ member_id: memberId });
+    assert.equal(relations.length, 1, 'The expired tier of a gift member is kept');
+
+    const member = await models.Member.findOne({ id: memberId });
+    assert.equal(member.get('status'), 'gift', 'A gift member keeps their status');
+  });
+
   // The migration's core safety claim is that the delete, member update and
   // status-event insert commit or roll back together. This exercises a real
   // database transaction that fails on its last write and proves nothing
