@@ -71,6 +71,7 @@ export const APP_SCOPES = {
   'tag:edit': { resource: 'tag', wording: 'Edit tags.' },
   'tag:destroy': { resource: 'tag', wording: 'Delete tags.' },
   'product:browse': { resource: 'product', wording: 'List your tiers and their prices.' },
+  'product:read': { resource: 'product', wording: 'Read any tier and its prices.' },
   'newsletter:browse': { resource: 'newsletter', wording: 'List your newsletters.' },
   'slug:generate': { resource: 'slug', wording: 'Ask Ghost for an unused URL slug.' },
   'user:browse': { resource: 'user', wording: 'List staff users and their public profiles.' },
