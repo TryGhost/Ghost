@@ -406,7 +406,8 @@ reload never replaces an edit made after it began: the session's edit version
 is read as the read is sent, and a copy that lands on unsaved work once it has
 moved is refused as `superseded`. `onlyIf` is asked as
 the copy lands, and a caller whose reason for reading has passed withdraws it
-(`withdrawn`); a later version it found still shows the newer-version notice. `hasNewerVersion()` asks the
+(`withdrawn`); a later version it found still shows the newer-version notice
+once nothing is unsaved. `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
 its own that adopts nothing. It answers false when that read fails, and when
 the answer arrives while a save is out, since that save may be the later
