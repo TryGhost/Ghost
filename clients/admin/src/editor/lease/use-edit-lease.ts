@@ -34,7 +34,15 @@ export type EditLease =
   /** This tab took the lease over and is waiting for the previous holder's last save. */
   | { locked: true; reason: 'taking' }
   /** This tab's unsaved work is on a version someone has since saved over. */
-  | { locked: true; reason: 'outdated' };
+  | {
+      locked: true;
+      reason: 'outdated';
+      /** Found by the read after this tab's own hold lapsed, or by asking again after a read told nothing. */
+      foundBy?: OutdatedFinder;
+    };
+
+/** The checks a telemetry label tells apart from a claim's or an ordinary catch-up's. */
+export type OutdatedFinder = 'lapse' | 'recheck';
 
 export interface LeaseTrack {
   lease: LeaseStatus;
@@ -53,6 +61,8 @@ export interface LeaseTrack {
   lapsed: boolean;
   /** This tab's unsaved work is on a version the server has moved past. */
   outdated: boolean;
+  /** Which check found it outdated, when that was a lapse's read or asking again. */
+  outdatedBy: OutdatedFinder | null;
   /** A read meant to say whether this tab's copy is current failed or was given up on. */
   unchecked: boolean;
   /** Counts the answers to asking again, so an unanswered one is asked once more. */
@@ -79,6 +89,7 @@ export const INITIAL_TRACK: LeaseTrack = {
   syncing: false,
   lapsed: false,
   outdated: false,
+  outdatedBy: null,
   unchecked: false,
   rechecks: 0,
   misses: 0,
@@ -193,15 +204,21 @@ export interface EditLeaseOptions {
   isDirty: () => boolean;
   /** Saves a draft's unsaved work at once. */
   flush: () => void;
-  reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
+  reload: (options: DocumentReloadOptions) => Promise<ReloadOutcome>;
   /** Whether the server holds a later version than this tab's document; null when the read failed. */
   hasNewerVersion: () => Promise<boolean | null>;
   /** Puts back the copy the document was loaded at, with no request; false when it could not. */
   revert: () => boolean;
   /** This tab created the document, so nobody else can hold it before the server first answers. */
   createdHere?: boolean;
-  /** Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting. */
-  onDiscardingTyping?: (event: 'race_revert', dirtyMs: number) => void;
+  /**
+   * Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting;
+   * what it returns is told whether the revert ran.
+   */
+  onDiscardingTyping?: (
+    event: 'race_revert',
+    dirtyMs: number,
+  ) => ((reverted: boolean) => void) | void;
 }
 
 /**
@@ -243,7 +260,7 @@ export function useEditLease({
   let next = track.lease === lease ? track : advanceLease(track, lease);
   // A reload is the only way a locked tab loses its unsaved work, and it reads the latest copy.
   if (next.outdated && !dirty) {
-    next = { ...next, outdated: false };
+    next = { ...next, outdated: false, outdatedBy: null };
   }
   if (next !== track) {
     setTrack(next);
@@ -276,16 +293,23 @@ export function useEditLease({
   const { beaten } = track;
   useEffect(() => {
     const began = dirtySince.current;
-    if (beaten === 0 || began === null || Date.now() - began > RACE_WINDOW_MS) {
+    const dirtyMs = began === null ? null : Date.now() - began;
+    if (beaten === 0 || dirtyMs === null || dirtyMs > RACE_WINDOW_MS) {
       return;
     }
-    ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
-    if (!ports.current.revert()) {
+    const settled = ports.current.onDiscardingTyping?.('race_revert', dirtyMs);
+    const reverted = ports.current.revert();
+    settled?.(reverted);
+    if (!reverted) {
       // Once the tab is unlocked, what it holds is the writer's again.
       const stillLockedByRace = () =>
         latest.current.beaten === beaten &&
         (isOthers(latest.current.lease) || latest.current.lease === 'pending');
-      void ports.current.reload({ discardUnsaved: true, onlyIf: stillLockedByRace });
+      void ports.current.reload({
+        source: 'race_fallback',
+        discardUnsaved: true,
+        onlyIf: stillLockedByRace,
+      });
     }
     setTrack((current) => (current.beaten === beaten ? { ...current, raced: true } : current));
   }, [beaten]);
@@ -365,7 +389,9 @@ export function useEditLease({
               return checked(newer);
             }
           }
-          return reloaded(await port.reload({ onlyIf: () => !gaveUp }));
+          return reloaded(
+            await port.reload({ source: lapsed ? 'lapse' : 'catch_up', onlyIf: () => !gaveUp }),
+          );
         };
         const answer = reading().catch((): Check => 'unknown');
         let giveUp: ReturnType<typeof setTimeout> | undefined;
@@ -386,6 +412,11 @@ export function useEditLease({
                 stale: current.lease === null,
                 syncing: false,
                 outdated: check === 'outdated' || current.outdated,
+                outdatedBy: current.outdated
+                  ? current.outdatedBy
+                  : check === 'outdated' && lapsed
+                    ? 'lapse'
+                    : null,
                 unchecked: check === 'unknown',
                 misses: 0,
                 offered: false,
@@ -422,7 +453,7 @@ export function useEditLease({
       }
       // Offered with the newer-version notice, not given: a document replaced now is one the
       // writer may be about to type into. The offer is a read of its own, and can fail.
-      const outcome = await port.reload({ onlyIf: () => false });
+      const outcome = await port.reload({ source: 'recheck', onlyIf: () => false });
       if (outcome === 'gone') {
         return 'current';
       }
@@ -451,6 +482,11 @@ export function useEditLease({
             unchecked: answer === 'unknown' || answer === 'offered',
             offered: answer === 'offered',
             outdated: answer === 'outdated' || current.outdated,
+            outdatedBy: current.outdated
+              ? current.outdatedBy
+              : answer === 'outdated'
+                ? 'recheck'
+                : null,
           }));
         })();
       },
@@ -464,7 +500,9 @@ export function useEditLease({
 
   // Only a reload ends it, whoever holds the lease meanwhile.
   if (track.outdated) {
-    return { locked: true, reason: 'outdated' };
+    return track.outdatedBy
+      ? { locked: true, reason: 'outdated', foundBy: track.outdatedBy }
+      : { locked: true, reason: 'outdated' };
   }
   if (track.lease === 'pending') {
     // A new post's first save brings its lease into play mid-sentence; locking then would drop keys.

@@ -131,7 +131,7 @@ describe('useEditLease', () => {
       isDirty: vi.fn(() => dirty),
       flush: vi.fn(),
       reload: vi
-        .fn<(options?: DocumentReloadOptions) => Promise<ReloadOutcome>>()
+        .fn<(options: DocumentReloadOptions) => Promise<ReloadOutcome>>()
         .mockResolvedValue('reloaded'),
       hasNewerVersion: vi.fn<() => Promise<boolean | null>>().mockResolvedValue(false),
       revert: vi.fn(() => true),
@@ -239,13 +239,14 @@ describe('useEditLease', () => {
     hook.rerender({ lease: null, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
     const options = ports.reload.mock.calls[0][0];
-    expect(options?.discardUnsaved).toBeUndefined();
-    expect(options?.onlyIf?.()).toBe(true);
+    expect(options.source).toBe('catch_up');
+    expect(options.discardUnsaved).toBeUndefined();
+    expect(options.onlyIf?.()).toBe(true);
 
     await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
 
     expect(hook.result.current).toEqual({ locked: false });
-    expect(options?.onlyIf?.()).toBe(false);
+    expect(options.onlyIf?.()).toBe(false);
   });
 
   it('opens with unsaved work when the question about a later version takes too long', async () => {
@@ -317,6 +318,7 @@ describe('useEditLease', () => {
     expect(hook.result.current).toEqual({ locked: true, reason: 'pending', reading: true });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.reload).toHaveBeenCalledTimes(1);
+    expect(ports.reload.mock.calls[0][0].source).toBe('lapse');
     expect(hook.result.current).toEqual({ locked: false });
   });
 
@@ -398,7 +400,7 @@ describe('useEditLease', () => {
     hook.rerender({ lease: { ...mine, regained: 1 }, active: [] });
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(ports.reload).not.toHaveBeenCalled();
-    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'lapse' });
   });
 
   it('reads nothing again while a hold is kept', async () => {
@@ -658,6 +660,7 @@ describe('useEditLease', () => {
     it('reads the server’s copy when the loaded one cannot be put back', async () => {
       const { ports } = await beatenAfter(200, false);
       expect(ports.reload).toHaveBeenCalledExactlyOnceWith({
+        source: 'race_fallback',
         discardUnsaved: true,
         onlyIf: expect.any(Function) as () => boolean,
       });
@@ -665,7 +668,7 @@ describe('useEditLease', () => {
 
     it('withdraws that read once the race no longer locks the tab', async () => {
       const { hook, ports } = await beatenAfter(200, false);
-      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+      const onlyIf = ports.reload.mock.calls[0][0].onlyIf;
       hook.rerender({ lease: { ...theirs }, active: [] });
       expect(onlyIf?.()).toBe(true);
       // Waiting for an answer is still locked.
@@ -681,13 +684,29 @@ describe('useEditLease', () => {
 
     it('withdraws that read once a later race has begun', async () => {
       const { hook, ports } = await beatenAfter(200, false);
-      const onlyIf = ports.reload.mock.calls[0][0]?.onlyIf;
+      const onlyIf = ports.reload.mock.calls[0][0].onlyIf;
 
       hook.rerender({ lease: 'free', active: [] });
       hook.rerender({ lease: { ...theirs }, active: [] });
       await act(() => vi.advanceTimersByTimeAsync(0));
 
       expect(onlyIf?.()).toBe(false);
+    });
+
+    it.each([true, false])('tells the reporter whether the revert ran (%s)', async (ran) => {
+      const settled = vi.fn();
+      const { hook, ports } = setup('free');
+      ports.onDiscardingTyping.mockReturnValue(settled);
+      ports.revert.mockReturnValue(ran);
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: 'free', active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(settled).toHaveBeenCalledExactlyOnceWith(ran);
+      expect(settled.mock.invocationCallOrder[0]).toBeGreaterThan(
+        ports.revert.mock.invocationCallOrder[0],
+      );
     });
 
     it('keeps work that is older than a moment', async () => {
@@ -729,7 +748,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
       expect(ports.reload).toHaveBeenCalledTimes(1);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('offers a later version to a clean tab whose catch-up read was given up on, and locks once the writer edits', async () => {
@@ -745,6 +764,10 @@ describe('useEditLease', () => {
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
       expect(ports.reload).toHaveBeenCalledTimes(2);
       expect(ports.reload.mock.calls[1][0]?.onlyIf?.()).toBe(false);
+      expect(ports.reload.mock.calls.map(([options]) => options.source)).toEqual([
+        'catch_up',
+        'recheck',
+      ]);
       // Offered: nothing more is asked while the writer only reads.
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 3));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(1);
@@ -755,7 +778,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
       expect(ports.reload).toHaveBeenCalledTimes(2);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('stops asking a clean tab once it is told its copy is current', async () => {
@@ -786,7 +809,7 @@ describe('useEditLease', () => {
       });
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
       expect(ports.reload).toHaveBeenCalledTimes(1);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('keeps asking after a question that throws', async () => {
@@ -800,7 +823,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('opens and asks again after a catch-up read that throws', async () => {
@@ -856,7 +879,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(hook.result.current).toEqual({ locked: false });
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('asks again ten seconds after a read that told nothing', async () => {
@@ -894,7 +917,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(0));
       ports.hasNewerVersion.mockResolvedValue(true);
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('offers nothing once someone else holds the lease before the answer comes', async () => {
@@ -942,7 +965,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(0));
       expect(hook.result.current).toEqual({ locked: false });
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('keeps asking while the question fails, and stops once it is answered', async () => {
@@ -1022,7 +1045,7 @@ describe('useEditLease', () => {
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(4);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('asks again after an ask that never answers', async () => {
@@ -1037,7 +1060,7 @@ describe('useEditLease', () => {
       await act(() => vi.advanceTimersByTimeAsync(CATCH_UP_MS));
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS * 2));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(3);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('stops asking once a deleted post is found while offering', async () => {
@@ -1062,6 +1085,24 @@ describe('useEditLease', () => {
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
     });
 
+    it('forgets which check found it outdated once the writer reloads', async () => {
+      const { hook, ports } = setup(theirs, true);
+      ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
+
+      ports.isDirty.mockReturnValue(false);
+      hook.rerender({ lease: 'free', active: [] });
+      expect(hook.result.current).toEqual({ locked: false });
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: { ...mine }, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      // Found by the claim's own question this time.
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+    });
+
     it('asks again after a claim whose question failed', async () => {
       const { hook, ports } = setup('free', true);
       ports.hasNewerVersion.mockResolvedValueOnce(null).mockResolvedValue(true);
@@ -1070,7 +1111,7 @@ describe('useEditLease', () => {
       expect(hook.result.current).toEqual({ locked: false });
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
       expect(ports.hasNewerVersion).toHaveBeenCalledTimes(2);
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('checks typing that began while its catch-up reload was out', async () => {
@@ -1081,7 +1122,7 @@ describe('useEditLease', () => {
       ports.isDirty.mockReturnValue(true);
       ports.hasNewerVersion.mockResolvedValue(true);
       await act(() => vi.advanceTimersByTimeAsync(RECHECK_MS));
-      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated' });
+      expect(hook.result.current).toEqual({ locked: true, reason: 'outdated', foundBy: 'recheck' });
     });
 
     it('asks nothing again after a catch-up read that answered', async () => {

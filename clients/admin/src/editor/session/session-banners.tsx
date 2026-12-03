@@ -37,7 +37,7 @@ export interface SessionBannersProps {
   newerVersionAvailable?: boolean;
   hasUnsavedContent: () => boolean;
   contentText: () => string;
-  onReload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
+  onReload: (options: DocumentReloadOptions) => Promise<ReloadOutcome>;
 }
 
 // Once per banner the writer reads, not per render of it.
@@ -74,7 +74,7 @@ function ConflictBanner({
   const reload = async () => {
     setConfirming(false);
     setReloading(true);
-    const outcome = await onReload({ discardUnsaved: true });
+    const outcome = await onReload({ source: 'conflict_banner', discardUnsaved: true });
     setReloading(false);
     if (outcome === 'gone') {
       setReloadFoundDeleted(true);
@@ -162,7 +162,7 @@ function NewerVersionNotice({ onReload }: Pick<SessionBannersProps, 'onReload'>)
 
   const reload = async () => {
     setReloading(true);
-    const outcome = await onReload();
+    const outcome = await onReload({ source: 'newer_version' });
     setReloading(false);
     if (outcome === 'gone' || outcome === 'failed' || outcome === 'superseded') {
       toast.error(RELOAD_FAILED);
