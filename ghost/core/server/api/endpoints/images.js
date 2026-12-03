@@ -5,6 +5,7 @@ const imageTransform = require('@tryghost/image-transform');
 
 const adapterManager = require('../../services/adapter-manager').default;
 const config = require('../../../shared/config');
+const { saveAndLogContentHash } = require('./utils/save-and-log-content-hash');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -53,11 +54,16 @@ const controller = {
           });
         }
 
-        // Store the processed/optimized image
-        const processedImageUrl = await store.save({
-          ...frame.file,
-          path: out,
-        });
+        // Store the processed/optimized image, logging the hash of the image as uploaded
+        const processedImageUrl = await saveAndLogContentHash(
+          'images.upload.saved',
+          originalPath,
+          () =>
+            store.save({
+              ...frame.file,
+              path: out,
+            }),
+        );
 
         let processedImageName = path.basename(processedImageUrl);
         let processedImageDir = undefined;
@@ -86,7 +92,9 @@ const controller = {
         return processedImageUrl;
       }
 
-      return store.save(frame.file);
+      return saveAndLogContentHash('images.upload.saved', frame.file.path, () =>
+        store.save(frame.file),
+      );
     },
   },
 };

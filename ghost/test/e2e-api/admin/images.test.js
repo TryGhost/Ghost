@@ -4,6 +4,7 @@ const p = require('path');
 const fsExtra = require('fs-extra');
 const { promises: fs } = require('fs');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { Blob } = require('node:buffer');
 const config = require('../../../core/shared/config');
 const urlUtils = require('../../../core/shared/url-utils').default;
@@ -470,6 +471,30 @@ describe('Images API', function () {
       expectedFileName: 'a-1.png',
       expectedOriginalFileName: 'a-1_o.png',
     });
+  });
+
+  it('Logs a content hash for each saved upload', async function () {
+    const pngPath = p.join(__dirname, '/../../utils/fixtures/images/ghost-logo.png');
+    const jpgPath = p.join(__dirname, '/../../utils/fixtures/images/ghosticon.jpg');
+    const pngContents = await fs.readFile(pngPath);
+    const infoSpy = sinon.spy(logging, 'info');
+
+    // The same image under two names, then a different image
+    await uploadImageCheck({ path: pngPath, filename: 'hash-a.png', contentType: 'image/png' });
+    await uploadImageCheck({ path: pngPath, filename: 'hash-b.png', contentType: 'image/png' });
+    await uploadImageCheck({ path: jpgPath, filename: 'hash-c.jpg', contentType: 'image/jpeg' });
+
+    const events = infoSpy.args
+      .map(([fields]) => fields)
+      .filter((fields) => fields?.event?.name === 'images.upload.saved');
+
+    assert.equal(events.length, 3);
+    assert.equal(events[0].sha256, crypto.createHash('sha256').update(pngContents).digest('hex'));
+    assert.equal(events[0].bytes, pngContents.length);
+    assert.match(events[0].url, /\/content\/images\/\d+\/\d+\/hash-a\.png$/);
+    assert.equal(events[1].sha256, events[0].sha256);
+    assert.match(events[1].url, /\/hash-b\.png$/);
+    assert.notEqual(events[2].sha256, events[0].sha256);
   });
 
   it('Can upload image with number suffix', async function () {
