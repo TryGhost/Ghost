@@ -227,6 +227,11 @@ function recordIn(
   return postType === 'page' ? data?.pages?.[0] : data?.posts?.[0];
 }
 
+/** Whether `token` names a later version than `held`. */
+function isLaterToken(token: string | null | undefined, held: string | null): boolean {
+  return isCollisionToken(token) && isCollisionToken(held) && Date.parse(token) > Date.parse(held);
+}
+
 /** Whether `cached` is a later version of the same post as `record`. */
 function isLaterVersion(
   cached: EditorRecord | undefined,
@@ -500,7 +505,8 @@ export function useEditorSession({
         postStatus: session.getSaveSnapshot().status,
         unsaved: session.hasUnsavedContent(),
         unsavedMs: session.unsavedFor(),
-        newer: session.isBehind(fresh),
+        // By version alone, while a save is out too: the copy stays unread either way.
+        newer: isLaterToken(fresh.updated_at, session.getSaveSnapshot().updatedAt),
         charsBefore: contentToText(
           fields.title === DEFAULT_TITLE ? '' : fields.title,
           session.getLiveLexical(),
@@ -565,7 +571,7 @@ export function useEditorSession({
       const landing = landingReport(source, fresh, startedAt);
       if (onlyIf?.() === false) {
         // Not taken, but still news: a later version shows the newer-version notice once clean.
-        if (landing.newer) {
+        if (session.isBehind(fresh)) {
           session.recordRefetched(fresh);
         }
         reportReload({ ...landing, outcome: 'withdrawn' });

@@ -575,6 +575,22 @@ describe('useEditLease', () => {
       expect(onlyIf?.()).toBe(false);
     });
 
+    it.each([true, false])('tells the reporter whether the revert ran (%s)', async (ran) => {
+      const settled = vi.fn();
+      const { hook, ports } = setup('free');
+      ports.onDiscardingTyping.mockReturnValue(settled);
+      ports.revert.mockReturnValue(ran);
+      ports.isDirty.mockReturnValue(true);
+      hook.rerender({ lease: 'free', active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      hook.rerender({ lease: theirs, active: [] });
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(settled).toHaveBeenCalledExactlyOnceWith(ran);
+      expect(settled.mock.invocationCallOrder[0]).toBeGreaterThan(
+        ports.revert.mock.invocationCallOrder[0],
+      );
+    });
+
     it('keeps work that is older than a moment', async () => {
       const { hook, ports } = await beatenAfter(RACE_WINDOW_MS + 1);
       expect(ports.revert).not.toHaveBeenCalled();

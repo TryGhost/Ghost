@@ -13,6 +13,8 @@ import { body, record, sessionHarness } from '@/editor/session/__test-utils__/se
 import { preloadKoenig } from '@/settings/components/koenig-loader';
 import {
   behindBucket,
+  discardSizeBucket,
+  unsavedAgeBucket,
   koenigErrorReporters,
   reportEditorError,
   reportEditorNotice,
@@ -717,7 +719,6 @@ describe('reportReload', () => {
             counted: true,
             reload_source: 'race_fallback',
             reload_outcome: outcome,
-            confirmed: false,
             unsaved: true,
             dirty_age: '1-10min',
             post_type: 'post',
@@ -754,5 +755,35 @@ describe('reportReload', () => {
   ] as const)('says nothing of %s', (_label, overrides) => {
     reportReload(landed(overrides));
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('loss buckets', () => {
+  it.each([
+    [1_999, 'under-2s'],
+    [2_000, '2-10s'],
+    [9_999, '2-10s'],
+    [10_000, '10-60s'],
+    [59_999, '10-60s'],
+    [60_000, '1-10min'],
+    [599_999, '1-10min'],
+    [600_000, '10-60min'],
+    [3_599_999, '10-60min'],
+    [3_600_000, '1-24h'],
+    [86_399_999, '1-24h'],
+    [86_400_000, 'over-24h'],
+  ])('buckets %ims unsaved as %s', (ms, bucket) => {
+    expect(unsavedAgeBucket(ms)).toBe(bucket);
+  });
+
+  it.each([
+    [19, 'under-20'],
+    [20, '20-200'],
+    [200, '20-200'],
+    [201, '200-2000'],
+    [2_000, '200-2000'],
+    [2_001, 'over-2000'],
+  ])('buckets a change of %i characters as %s', (chars, bucket) => {
+    expect(discardSizeBucket(chars)).toBe(bucket);
   });
 });

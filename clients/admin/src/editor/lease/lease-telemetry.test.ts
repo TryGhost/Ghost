@@ -198,6 +198,9 @@ describe('LeaseTelemetry', () => {
       },
       contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
     });
+    expect(
+      (vi.mocked(Sentry.captureMessage).mock.calls[0][1] as { contexts: object }).contexts,
+    ).toEqual({ lease: expect.any(Object) as unknown });
     expect(subject.saveFailureTags()).toMatchObject({
       lease_state: 'other',
       lease_lost_before_save: true,
@@ -220,21 +223,63 @@ describe('LeaseTelemetry', () => {
     expect(messageNamed('Editor lease taken over')).toHaveLength(2);
   });
 
-  it('reports a loss whose flush settled before the loss was seen', () => {
+  it('leaves the age out of a loss with nothing unsaved', () => {
     const { subject } = telemetry();
-    subject.update(snapshot('mine', { dirty: true }));
-    subject.flushed({
-      kind: 'failed',
-      error: { kind: 'conflict', message: 'x' } as never,
-      executedAs: 'field',
-    });
-    subject.update(snapshot('other', { lost: true, dirty: true }));
-    expect(onlyMessage('Editor lease taken over')).toMatchObject({
-      tags: { lease_event: 'lost', flush_outcome: 'failed' },
+    subject.measureWith(noLengths, () => ({ unsavedMs: null, postStatus: 'draft' }));
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('other', { lost: true }));
+    subject.flushed({ kind: 'dropped', reason: 'clean' });
+    expect(onlyMessage('Editor lease taken over')).toEqual({
+      level: 'info',
+      tags: {
+        lease_event: 'lost',
+        own_tab: false,
+        dirty: false,
+        post_status: 'draft',
+        flush_outcome: 'clean',
+        counted: true,
+      },
+      contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
     });
   });
 
-  it.each(['dispose', 'pageHidden'] as const)(
+  it('gives a flush with no loss waiting to no later loss', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.flushed({ kind: 'dropped', reason: 'conflict' });
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    expect(messageNamed('Editor lease taken over')).toHaveLength(0);
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'not-draft' },
+    });
+  });
+
+  it('sends a loss still waiting on its flush when the next loss comes', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
+    });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    expect(messageNamed('Editor lease taken over')).toHaveLength(2);
+  });
+
+  it('ignores a flush that settles after the editor closed', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.dispose();
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' });
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { flush_outcome: 'unsettled' },
+    });
+  });
+
+  it.each(['dispose', 'pageHidden', 'pageBackgrounded'] as const)(
     'reports a loss whose flush has not settled when the editor goes (%s)',
     (end) => {
       const { subject } = telemetry();
@@ -363,7 +408,7 @@ describe('LeaseTelemetry', () => {
   it('reports typing a lost race discarded, by length and age only', () => {
     const { subject } = telemetry();
     subject.update(snapshot('free', { dirty: true }));
-    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 });
+    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 })(true);
     expect(onlyMessage('Editor lease discarded typing')).toEqual({
       level: 'warning',
       tags: {
@@ -386,16 +431,23 @@ describe('LeaseTelemetry', () => {
   ])('buckets typing %ims old from %i to %i characters', (dirtyMs, before, after, age, size) => {
     const { subject } = telemetry();
     subject.update(snapshot('free'));
-    subject.discardingTyping('race_revert', dirtyMs, { before, after });
+    subject.discardingTyping('race_revert', dirtyMs, { before, after })(true);
     expect(onlyMessage('Editor lease discarded typing')).toMatchObject({
       tags: { dirty_age: age, discard_size: size },
     });
   });
 
+  it('reports nothing for a revert that could not run, which falls back to a reload', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 })(false);
+    expect(messages()).toEqual([]);
+  });
+
   it('leaves the size out when it cannot tell what is put back', () => {
     const { subject } = telemetry();
     subject.update(snapshot('free'));
-    subject.discardingTyping('race_revert', 500, { before: 40, after: null });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: null })(true);
     const sent = onlyMessage('Editor lease discarded typing') as { tags: object };
     expect(sent.tags).not.toHaveProperty('discard_size');
   });
@@ -501,7 +553,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('off'));
     subject.failedOpen('stale');
     subject.failedOpen('unsupported');
-    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 })(true);
     subject.reloadDiscarded({ before: 40, after: 10 });
     subject.update(snapshot('outdated', { lost: true, dirty: true }));
     expect(messages()).toEqual([]);
@@ -515,7 +567,7 @@ describe('LeaseTelemetry', () => {
     subject.polled(200);
     subject.failedOpen('stale');
     subject.update(snapshot('other', { lost: true }));
-    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 })(true);
     subject.reloadDiscarded({ before: 40, after: 10 });
     expect(messages()).toEqual([]);
     expect(Sentry.setContext).not.toHaveBeenCalled();
@@ -608,6 +660,31 @@ describe('useLeaseTelemetry', () => {
       window.dispatchEvent(new Event('pagehide'));
     });
     expect(messageNamed('Editor refused typing while locked')).toHaveLength(1);
+  });
+
+  it('sends a loss still waiting on its flush when the page is hidden, and not when shown', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const hook = renderHook(
+      ({ state }) => {
+        const subject = useLeaseTelemetry(true);
+        useLeaseTelemetrySnapshot(subject, state, noLengths);
+      },
+      { initialProps: { state: snapshot('mine', { dirty: true }) } },
+    );
+    hook.rerender({ state: snapshot('other', { lost: true, dirty: true }) });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(messageNamed('Editor lease taken over')).toHaveLength(0);
+
+    visibility.mockReturnValue('hidden');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
+    });
+    visibility.mockRestore();
   });
 
   it('counts keys the editor refuses while locked, and none once it opens', () => {

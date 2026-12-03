@@ -201,4 +201,24 @@ describe('createEditorSession unsaved age', () => {
     await session.dispatchExplicit();
     expect(session.unsavedFor()).toBeNull();
   });
+
+  it('counts only what was typed while a save was out once that save lands', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { session } = reporting(
+      { record: record(), baseline: record().lexical },
+      {
+        duringSave: () => {
+          vi.advanceTimersByTime(5_000);
+          session.patchLexical(body('Typed while saving'));
+          vi.advanceTimersByTime(1_000);
+        },
+      },
+    );
+    session.patchLexical(body('Saved words'));
+    vi.advanceTimersByTime(20 * 60_000);
+
+    await session.dispatchExplicit();
+
+    expect(session.unsavedFor()).toBe(1_000);
+  });
 });

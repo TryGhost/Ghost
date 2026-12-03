@@ -1446,6 +1446,8 @@ describe('Post editor lease, as reported to Sentry', () => {
           lease_event: 'reload_discarded',
           discard_size: 'under-20',
           post_status: 'published',
+          // As the document was before the reload left nothing unsaved.
+          dirty_age: expect.stringMatching(/^(under-2s|2-10s)$/) as string,
         }),
       );
     // The same discard as the reload reporter sees it, in this arm as in the other.

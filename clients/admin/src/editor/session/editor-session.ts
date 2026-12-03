@@ -377,6 +377,15 @@ export function createEditorSession({
   let newerVersion: string | null = null;
   // When the document last went from nothing unsaved to something.
   let unsavedSince: number | null = null;
+  // The first edit made while a save was out, which that save does not carry.
+  let editedInFlightAt: number | null = null;
+
+  function edited(): void {
+    version += 1;
+    if (inFlightSince !== null) {
+      editedInFlightAt ??= Date.now();
+    }
+  }
 
   function livePublishedAt(): string | null {
     return stagedPublishedAt ?? publishedAt;
@@ -476,7 +485,7 @@ export function createEditorSession({
   function patchLive(patch: EditablePostPatch): void {
     const before = live;
     live = { ...live, ...patch };
-    version += 1;
+    edited();
     for (const key of ADOPTED_KEYS) {
       // Re-emitting a value the field already holds is not an edit, and a
       // relation re-emitted as a fresh array holds the same value.
@@ -801,6 +810,7 @@ export function createEditorSession({
   // response arriving after disposal is dropped by the engine instead.
   async function execute(prepared: PreparedSave): Promise<SaveOutcome<EditorSaveResult>> {
     inFlightSince = prepared.builtAtVersion;
+    editedInFlightAt = null;
     try {
       const saved = prepared.isCreate
         ? await transport.create(prepared.payload)
@@ -899,6 +909,8 @@ export function createEditorSession({
     // The tracker now holds the retained edits as well as the rebase, so its
     // compare can decide adoption after the request's window closes.
     inFlightSince = null;
+    // What is unsaved now is only what was typed while this save was out.
+    unsavedSince = editedInFlightAt;
     adoptFields(acknowledged, isAdoptable);
     machine.saveAcknowledged({ ...answered, ...submitted }, answered);
 
@@ -991,7 +1003,7 @@ export function createEditorSession({
     const edit = Symbol();
     pendingSlugEdits.add(edit);
     // An edit from here on, though the slug lands only with the generator's answer.
-    version += 1;
+    edited();
     // Register the request before notifying listeners that may save or leave.
     const submission = slug.editSlug(input);
     notifyChanged();
@@ -1069,7 +1081,7 @@ export function createEditorSession({
       // The saved seconds are kept when the chosen minute is the one already
       // saved. An undo still needs its value until an older save has settled.
       stagedPublishedAt = sameMinute(next, publishedAt) ? publishedAt : zeroMilliseconds(next);
-      version += 1;
+      edited();
       publishedAtEditedAt = version;
       releaseSavedPublishTime();
       notifyChanged();

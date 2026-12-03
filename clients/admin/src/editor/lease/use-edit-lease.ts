@@ -163,8 +163,14 @@ export interface EditLeaseOptions {
   revert: () => boolean;
   /** This tab created the document, so nobody else can hold it before the server first answers. */
   createdHere?: boolean;
-  /** Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting. */
-  onDiscardingTyping?: (event: 'race_revert', dirtyMs: number) => void;
+  /**
+   * Told just before a lost race puts back what the tab typed in the last `dirtyMs`, for reporting;
+   * what it returns is told whether the revert ran.
+   */
+  onDiscardingTyping?: (
+    event: 'race_revert',
+    dirtyMs: number,
+  ) => ((reverted: boolean) => void) | void;
 }
 
 /**
@@ -241,8 +247,10 @@ export function useEditLease({
     if (beaten === 0 || began === null || Date.now() - began > RACE_WINDOW_MS) {
       return;
     }
-    ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
-    if (!ports.current.revert()) {
+    const settled = ports.current.onDiscardingTyping?.('race_revert', Date.now() - began);
+    const reverted = ports.current.revert();
+    settled?.(reverted);
+    if (!reverted) {
       // Once the tab is unlocked, what it holds is the writer's again.
       const stillLockedByRace = () =>
         latest.current.beaten === beaten &&

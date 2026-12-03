@@ -461,6 +461,38 @@ describe('useEditorSession reload', () => {
     expect(outcome).toBe('failed');
     expect(result.current.bind.title).toBe('Typed before the read');
     expect(result.current.state.kind).toBe('conflict');
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'newer_version',
+      outcome: 'refused',
+      postType: 'post',
+      postStatus: record().status,
+      unsaved: true,
+      unsavedMs: expect.any(Number) as number,
+      newer: true,
+      charsBefore: charsOf('Typed before the read', record().lexical),
+      charsAfter: charsOf('Their title', newer.lexical),
+      readMs: expect.any(Number) as number,
+    });
+  });
+
+  it('reports a later version it could not take while a save was out', async () => {
+    const newer = record({ title: 'Their title', updated_at: '2026-01-02T00:00:00.000Z' });
+    stable.fetchApi.mockResolvedValueOnce({ posts: [newer] });
+    const saving = deferred<never>();
+    postApi.edit.mockReturnValueOnce(saving.promise);
+    const { result } = setup();
+    act(() => result.current.bind.onTitleChange('Being saved'));
+    act(() => {
+      void result.current.saveExplicit();
+    });
+    await waitFor(() => expect(postApi.edit).toHaveBeenCalledTimes(1));
+
+    let outcome = '';
+    await act(async () => {
+      outcome = await result.current.reload({ source: 'race_fallback', discardUnsaved: true });
+    });
+
+    expect(outcome).toBe('failed');
     expect(reportReload).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ outcome: 'refused', unsaved: true, newer: true }),
     );
@@ -478,6 +510,7 @@ describe('useEditorSession reload', () => {
     });
 
     expect(outcome).toBe('reloaded');
+    expect(vi.mocked(reportReload).mock.calls[0][0].readMs).toBeGreaterThanOrEqual(0);
     expect(reportReload).toHaveBeenCalledExactlyOnceWith({
       source: 'conflict_banner',
       outcome: 'reloaded',
@@ -539,15 +572,18 @@ describe('useEditorSession reload', () => {
     expect(result.current.loadedRecord?.updated_at).not.toBe(newer.updated_at);
     // The writer decides when to read it in.
     expect(result.current.newerVersionAvailable).toBe(true);
-    expect(reportReload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        source: 'catch_up',
-        outcome: 'withdrawn',
-        unsaved: false,
-        unsavedMs: null,
-        newer: true,
-      }),
-    );
+    expect(reportReload).toHaveBeenCalledExactlyOnceWith({
+      source: 'catch_up',
+      outcome: 'withdrawn',
+      postType: 'post',
+      postStatus: record().status,
+      unsaved: false,
+      unsavedMs: null,
+      newer: true,
+      charsBefore: charsOf(record().title, record().lexical),
+      charsAfter: charsOf('Their title', newer.lexical),
+      readMs: expect.any(Number) as number,
+    });
   });
 
   it('leaves the screen’s read alone when the writer left before the reload’s read came back', async () => {

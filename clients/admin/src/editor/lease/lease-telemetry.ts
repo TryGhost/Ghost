@@ -131,8 +131,6 @@ export class LeaseTelemetry implements LeaseObserver {
   private lengths: () => DiscardedLengths = () => ({ before: 0, after: null });
   private facts: () => DocumentFacts = () => ({ unsavedMs: null, postStatus: 'draft' });
   private pendingLoss: PendingLoss | null = null;
-  /** A flush result that settled before the loss it belongs to was seen. */
-  private earlyFlush: string | null = null;
   private snapshot: LeaseSnapshot | null = null;
   private stateSince = 0;
   private lockSince = 0;
@@ -171,17 +169,20 @@ export class LeaseTelemetry implements LeaseObserver {
     }
   }
 
-  /** The draft save a lost lease sends settled; the loss is reported with it. */
+  /**
+   * The draft save a lost lease sends settled; the loss is reported with it. It settles after the
+   * render that saw the loss, so a result with no loss waiting belongs to none.
+   */
   flushed(completion: SaveCompletion): void {
-    if (this.disposed) {
+    if (this.disposed || !this.pendingLoss) {
       return;
     }
-    const result = flushResult(completion);
-    if (!this.pendingLoss) {
-      this.earlyFlush = result;
-      return;
-    }
-    this.pendingLoss.flush = result;
+    this.pendingLoss.flush = flushResult(completion);
+    this.reportLoss();
+  }
+
+  /** A hidden page may never come back or fire `pagehide`, so a loss still waiting is sent. */
+  pageBackgrounded(): void {
     this.reportLoss();
   }
 
@@ -255,8 +256,23 @@ export class LeaseTelemetry implements LeaseObserver {
     });
   }
 
-  /** Called just before what the tab typed in the last `dirtyMs` is put back. */
-  discardingTyping(event: 'race_revert', dirtyMs: number, lengths: DiscardedLengths): void {
+  /**
+   * Measured just before what the tab typed in the last `dirtyMs` is put back, and reported once it
+   * was: a revert that could not run falls back to a reload, which reports for itself.
+   */
+  discardingTyping(
+    event: 'race_revert',
+    dirtyMs: number,
+    lengths: DiscardedLengths,
+  ): (reverted: boolean) => void {
+    return (reverted) => {
+      if (reverted) {
+        this.reportRaceRevert(event, dirtyMs, lengths);
+      }
+    };
+  }
+
+  private reportRaceRevert(event: 'race_revert', dirtyMs: number, lengths: DiscardedLengths): void {
     if (this.disposed) {
       return;
     }
@@ -321,6 +337,8 @@ export class LeaseTelemetry implements LeaseObserver {
     if (next.lost && !this.lossReported) {
       this.lossReported = true;
       this.counts.losses += 1;
+      // An earlier loss whose flush is still out is sent as it stands.
+      this.reportLoss();
       this.pendingLoss = {
         tags: {
           lease_event: 'lost',
@@ -328,12 +346,8 @@ export class LeaseTelemetry implements LeaseObserver {
           dirty: next.dirty,
           ...documentTags(this.facts()),
         },
-        flush: this.earlyFlush,
+        flush: null,
       };
-      this.earlyFlush = null;
-      if (this.pendingLoss.flush !== null) {
-        this.reportLoss();
-      }
     }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
@@ -496,9 +510,16 @@ export function useLeaseTelemetry(enabled: boolean): LeaseTelemetry {
   useEffect(() => {
     telemetry.attach();
     const pageHidden = () => telemetry.pageHidden();
+    const backgrounded = () => {
+      if (document.visibilityState === 'hidden') {
+        telemetry.pageBackgrounded();
+      }
+    };
     window.addEventListener('pagehide', pageHidden);
+    document.addEventListener('visibilitychange', backgrounded);
     return () => {
       window.removeEventListener('pagehide', pageHidden);
+      document.removeEventListener('visibilitychange', backgrounded);
       telemetry.dispose();
     };
   }, [telemetry]);

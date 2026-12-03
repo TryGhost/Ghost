@@ -130,13 +130,13 @@ export function behindBucket(details: unknown): string | undefined {
   return seconds < 86_400 ? '1-24h' : 'over-24h';
 }
 
-/** How long work has been unsaved, as a tag; the same labels as `behind`, from two seconds. */
+/** How long work has been unsaved, as a tag; from one minute on, the same labels as `behind`. */
 export function unsavedAgeBucket(ms: number): string {
   const seconds = ms / 1000;
   if (seconds < 2) {
     return 'under-2s';
   }
-  if (seconds <= 10) {
+  if (seconds < 10) {
     return '2-10s';
   }
   if (seconds < 60) {
@@ -214,7 +214,7 @@ export function reportReload(report: ReloadReport): void {
         [COUNTED_TAG]: true,
         reload_source: report.source,
         reload_outcome: report.outcome,
-        confirmed: CONFIRMING_SOURCES.has(report.source),
+        confirmed: replaced ? CONFIRMING_SOURCES.has(report.source) : undefined,
         unsaved: report.unsaved,
         dirty_age: report.unsavedMs === null ? undefined : unsavedAgeBucket(report.unsavedMs),
         discard_size: replaced

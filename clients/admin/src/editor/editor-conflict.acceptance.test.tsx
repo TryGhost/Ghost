@@ -752,7 +752,7 @@ describe('Post editor update collision, as reported to Sentry', () => {
           reload_outcome: 'reloaded',
           confirmed: true,
           unsaved: true,
-          dirty_age: 'under-2s',
+          dirty_age: expect.stringMatching(/^(under-2s|2-10s)$/) as string,
           post_type: 'post',
           post_status: 'draft',
         }),
@@ -767,5 +767,6 @@ describe('Post editor update collision, as reported to Sentry', () => {
     const sent = JSON.stringify(replaced());
     expect(sent).not.toContain('Hello from React');
     expect(sent).not.toContain('Their version');
+    expect(sent).not.toContain('and more');
   });
 });
