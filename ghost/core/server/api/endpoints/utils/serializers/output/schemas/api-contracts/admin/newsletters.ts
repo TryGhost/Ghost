@@ -42,6 +42,9 @@ export const record = contentNewsletters.record.extend({
   link_color: z.string().nullable(),
 });
 
+/** How many members a newsletter has, and how many of them are active. */
+export const memberCounts = z.strictObject({ members: count, active_members: count });
+
 /** The newsletter record returned for the given `include`, with a count for each count asked for. */
 export const recordFor = (include: readonly string[]) => {
   const counts = include.filter((name) => name.startsWith('count.'));
@@ -50,8 +53,10 @@ export const recordFor = (include: readonly string[]) => {
     ...(counts.length && {
       count: z.strictObject({
         ...(counts.includes('count.posts') && { posts: count }),
-        ...(counts.includes('count.members') && { members: count }),
-        ...(counts.includes('count.active_members') && { active_members: count }),
+        ...(counts.includes('count.members') && { members: memberCounts.shape.members }),
+        ...(counts.includes('count.active_members') && {
+          active_members: memberCounts.shape.active_members,
+        }),
       }),
     }),
   });
