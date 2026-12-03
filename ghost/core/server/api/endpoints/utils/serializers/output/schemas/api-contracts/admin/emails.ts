@@ -4,7 +4,7 @@ import { browseResponse, datetime, id, resourceResponse } from '../response';
 const count = z.number().int().nonnegative();
 
 /** How an email's sending went: its status, counts and timestamps. */
-export const delivery = z.strictObject({
+export const emailDelivery = z.strictObject({
   status: z.enum(['pending', 'submitting', 'submitted', 'failed']),
   email_count: count,
   csd_email_count: count.nullable(),
@@ -17,7 +17,7 @@ export const delivery = z.strictObject({
 });
 
 /** An email as the Admin API returns it, alone or under the post it was sent for. */
-export const record = delivery.extend({
+export const record = emailDelivery.extend({
   id,
   post_id: id,
   uuid: z.string(),

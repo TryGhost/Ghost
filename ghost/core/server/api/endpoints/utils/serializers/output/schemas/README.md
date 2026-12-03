@@ -37,7 +37,7 @@ the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
 without their Stripe price IDs, which the tiers endpoint never returns. Fields
 that describe one aspect of a resource can be their own record that the full
-record extends, such as an email's `delivery`: its status, counts and
+record extends, such as an email's `emailDelivery`: its status, counts and
 timestamps.
 
 A record is written from the serialisers, not from sample output: the model's
