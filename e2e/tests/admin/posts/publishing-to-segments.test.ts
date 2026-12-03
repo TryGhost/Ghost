@@ -254,5 +254,34 @@ test.describe('Ghost Admin - Publishing to segments', () => {
 
       await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
     });
+
+    test('names the scheduled post that follows a change to its segment', async ({ page }) => {
+      test.setTimeout(90000);
+      const title = `segment-follows-${Date.now()}`;
+      const { editor, postId } = await startDraft(page, title);
+      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+      await editor.publishFlow.schedule({ date: '2050-01-01' });
+      await editor.publishFlow.confirm();
+      await expect(page).toHaveURL('/ghost/#/posts');
+
+      const segmentPage = new SegmentPage(page, 'vips');
+      await segmentPage.goto();
+      await segmentPage.addFilter('Name', 'Vera');
+      await expect(segmentPage.memberNames).toHaveText(['Vera']);
+      await segmentPage.openUpdateDialog();
+
+      await expect(segmentPage.updateDialog).toContainText(
+        `It’s used in the scheduled post ${title}, which will follow the change.`,
+      );
+      await expect(segmentPage.updateDialog.getByRole('link', { name: title })).toHaveAttribute(
+        'href',
+        new RegExp(`/editor/post/${postId}$`),
+      );
+
+      await segmentPage.updateDialog.getByRole('button', { name: 'Update segment' }).click();
+      await expect(segmentPage.updateDialog).toBeHidden();
+      await page.reload();
+      await expect(segmentPage.getFilterItem('Name').getByRole('textbox')).toHaveValue('Vera');
+    });
   });
 });
