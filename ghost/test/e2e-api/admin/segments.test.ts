@@ -78,6 +78,7 @@ type AdminAgent = {
   loginAsOwner(): Promise<void>;
   loginAsAdmin(): Promise<void>;
   loginAsEditor(): Promise<void>;
+  loginAsAuthor(): Promise<void>;
   loginAsContributor(): Promise<void>;
   useZapierAdminAPIKey(): Promise<void>;
   useBackupAdminAPIKey(): Promise<void>;
@@ -1453,7 +1454,7 @@ describe('Segments Admin API', function () {
 
     it.each([
       ['an editor', (a: AdminAgent) => a.loginAsEditor()],
-      ['a contributor', (a: AdminAgent) => a.loginAsContributor()],
+      ['an author', (a: AdminAgent) => a.loginAsAuthor()],
       // Integration API keys can read settings but not change them, so the same holds for
       // segments.
       ['an Admin integration', (a: AdminAgent) => a.useZapierAdminAPIKey()],
@@ -1508,6 +1509,14 @@ describe('Segments Admin API', function () {
         .put(`segments/${id}/`)
         .body({ segments: [{ name: 'Gold' }] })
         .expectStatus(403);
+    });
+
+    it('keeps out a contributor', async function () {
+      const { id } = await add('VIP', 'label:vip');
+      await agent.loginAsContributor();
+
+      await agent.get('segments/').expectStatus(403);
+      await agent.get(`segments/${id}/`).expectStatus(403);
     });
 
     it('keeps out an integration that cannot read settings', async function () {

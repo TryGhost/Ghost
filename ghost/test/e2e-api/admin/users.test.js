@@ -895,7 +895,7 @@ describe('User API: permission includes', function () {
     Administrator: 152,
     Editor: 58,
     Author: 35,
-    Contributor: 26,
+    Contributor: 24,
     'Super Editor': 78,
   };
 
