@@ -30,6 +30,7 @@ import {
   editorLeaseReloadConfirm,
   settingsTagsList,
 } from '@tryghost/test-data/selectors/editor';
+import { deferred } from '@/utils/deferred';
 import { editorScreen } from './editor.screen';
 import { publishScreen } from './publish/publish.screen';
 
@@ -1080,6 +1081,58 @@ describe('Post editor lease', () => {
     land();
     await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
     await expect.element(editorScreen.settingsTagsInput()).not.toHaveAttribute('disabled');
+  });
+
+  it('keeps typing that collided while a read it stopped waiting for was still out', async () => {
+    fakeEditorChrome();
+    fakeAdminEndpoint('POST', '/presence/leave/', () => new Response(null, { status: 204 }));
+    alex();
+    const read = new RegExp(`^/posts/${POST_ID}/\\?`);
+    const draft = post({
+      id: POST_ID,
+      status: 'draft',
+      published_at: null,
+      title: 'Published example',
+      updated_at: LOADED_AT,
+    });
+    fakeAdminEndpoint('GET', read, () => ({ posts: [draft] }));
+    const saves = fakeAdminEndpoint(
+      'PUT',
+      read,
+      {
+        errors: [
+          {
+            type: 'UpdateCollisionError',
+            code: 'UPDATE_COLLISION',
+            message: 'Saving failed! Someone else is editing this post.',
+          },
+        ],
+      },
+      { status: 409 },
+    );
+    const { state } = fakeLease();
+    state.other = OTHER_USER;
+    await open({ ...LEASE_ON, autosaveDebounceMs: 60_000 });
+    await expect.element(avatar()).toBeVisible();
+
+    // Alex saved and left; the read of their copy is slower than the tab waits for.
+    const slow = deferred<{ posts: object[] }>();
+    const reads = fakeAdminEndpoint('GET', read, () => slow.promise);
+    state.other = null;
+    pollNow();
+    await expect.poll(() => reads.requests.length).toBe(1);
+    await expect.poll(canvasLocked, { timeout: 10_000 }).toBe(false);
+
+    await editorScreen.titleInput().fill('Typed after the tab opened');
+    await userEvent.keyboard('{Meta>}s{/Meta}');
+    await expect.poll(() => saves.requests.length).toBe(1);
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
+
+    slow.resolve({ posts: [{ ...draft, title: 'Saved by Alex', updated_at: SAVED_LATER_AT }] });
+    await settleRequests();
+
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed after the tab opened');
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
   });
 
   it('stays editable against a server that refuses the lease field', async () => {

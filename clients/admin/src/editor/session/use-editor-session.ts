@@ -27,7 +27,6 @@ import {
   DEFAULT_TITLE,
   isCollisionToken,
   type LeaveDecision,
-  type ReloadOptions,
   type SaveCompletion,
   type SaveEngineState,
 } from '@/editor/engine/save-engine';
@@ -59,9 +58,27 @@ import { syncSearchIndexes } from '@/shared/search-index';
 /**
  * What a reload found: the server's copy, a post that is no longer there, or a
  * read that failed. `abandoned` means the writer left the editor before the read
- * came back, so there was nothing left to replace.
+ * came back, so there was nothing left to replace. `superseded` means the writer
+ * edited the document while the read was out, so it was kept; `withdrawn` means
+ * the caller's `onlyIf` no longer wanted the copy when it came.
  */
-export type ReloadOutcome = 'reloaded' | 'gone' | 'failed' | 'abandoned';
+export type ReloadOutcome =
+  | 'reloaded'
+  | 'gone'
+  | 'failed'
+  | 'abandoned'
+  | 'superseded'
+  | 'withdrawn';
+
+export interface DocumentReloadOptions {
+  /**
+   * The server's copy may replace what was unsaved when the reload began: the writer confirmed it,
+   * or (the race fallback) the lease decided it. Edits made after the reload began are kept.
+   */
+  discardUnsaved?: boolean;
+  /** Asked as the read lands, before anything is replaced: false withdraws a reload whose reason has passed. */
+  onlyIf?: () => boolean;
+}
 
 interface EditorReadResponse {
   posts?: EditorRecord[];
@@ -97,8 +114,11 @@ export interface EditorSessionHandle {
   hasUnsavedContent: () => boolean;
   /** The unsaved title and body as plain text, for the writer to keep. */
   contentText: () => string;
-  /** Replaces the document with the server's copy, or says why it could not. Unsaved work is kept unless the writer chose to discard it. */
-  reload: (options?: ReloadOptions) => Promise<ReloadOutcome>;
+  /**
+   * Replaces the document with the server's copy, or says why it could not. Unsaved work is kept
+   * unless the writer chose to discard it, and an edit made while the read was out always is.
+   */
+  reload: (options?: DocumentReloadOptions) => Promise<ReloadOutcome>;
   /** Asks the server whether a later version than this document's was saved. False when the read fails. */
   hasNewerVersion: () => Promise<boolean>;
   /** Puts back the copy the document was last loaded at, dropping unsaved work, with no request. False when it could not. */
@@ -460,10 +480,12 @@ export function useEditorSession({
 
   // Its own request: a query refetch would land before the session could refuse the copy.
   const reload = useCallback(
-    async (options?: ReloadOptions): Promise<ReloadOutcome> => {
+    async ({ discardUnsaved, onlyIf }: DocumentReloadOptions = {}): Promise<ReloadOutcome> => {
       if (!persistedId) {
         return 'failed';
       }
+      // Whatever the writer does to the document from here on is not what they chose to discard.
+      const readAtVersion = session.getSaveSnapshot().version;
 
       // The writer may leave while the read is out. Whatever it finds no longer
       // concerns them, and the query belongs to whatever editor opens the post next:
@@ -501,8 +523,15 @@ export function useEditorSession({
         fresh = cached;
       }
 
-      if (!session.recordReloaded(fresh, options)) {
-        return 'failed';
+      if (onlyIf?.() === false) {
+        // Not taken, but still news: a later version shows the newer-version notice once clean.
+        if (session.isBehind(fresh)) {
+          session.recordRefetched(fresh);
+        }
+        return 'withdrawn';
+      }
+      if (!session.recordReloaded(fresh, { discardUnsaved, readAtVersion })) {
+        return session.getSaveSnapshot().version === readAtVersion ? 'failed' : 'superseded';
       }
       // The loader owns the same query. Seed it with the accepted document so a
       // quick close and reopen cannot resurrect the stale version it first read.
