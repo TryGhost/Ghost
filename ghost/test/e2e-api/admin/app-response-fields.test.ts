@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict';
+import { z } from 'zod';
+import {
+  browseResponse,
+  resourceResponse,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
 import {
   newsletters,
+  pages,
+  posts,
   site,
   slugs,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
+const { markdownToLexical } = require('../../utils/fixtures/data-generator');
 
 // Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
 const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
@@ -20,7 +29,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
   [method: string]: any;
 };
 
-// Records and envelopes are strict objects, so parsing fails on any field an app should not receive
+// Records and envelopes are strict objects, so parsing fails on any field or root key an app
+// should not receive
 describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner', function () {
   let agent: Agent;
   const knex = () => models.Base.knex;
@@ -53,6 +63,13 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
       .expectStatus(200);
     return body;
   }
+
+  it('lists staff as public author records', async function () {
+    const body = await getAs(['user:browse'], 'users/?include=count.posts,roles');
+
+    assert(body.users.length > 1);
+    browseResponse('users', authors.recordFor(authors.INCLUDES)).parse(body);
+  });
 
   it('returns tags as the Admin API tag record', async function () {
     const body = await getAs(['tag:browse'], 'tags/?include=count.posts');
@@ -101,5 +118,62 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
   it('returns the site as the site record', async function () {
     site.responses.read.parse(await getAs([], 'site/'));
+  });
+
+  it("returns a post's authors as public author records and its tags as Admin API tag records", async function () {
+    const body = await getAs(
+      ['post:browse', 'tag:browse'],
+      'posts/?include=authors,authors.roles,tags&limit=all',
+    );
+
+    assert(body.posts.length > 0);
+    for (const post of body.posts) {
+      z.array(authors.record).parse(post.authors);
+      authors.record.parse(post.primary_author);
+      z.array(tags.record).parse(post.tags);
+    }
+  });
+
+  for (const [resource, contract] of [
+    ['posts', posts],
+    ['pages', pages],
+  ] as const) {
+    it(`reads ${resource} as their record declares, with every user in them as a public author record`, async function () {
+      await agent.loginAsOwner();
+      const { body: added } = await agent
+        .post(`${resource}/`)
+        .body({ [resource]: [{ title: 'Revised', lexical: markdownToLexical('first') }] })
+        .expectStatus(201);
+      const [{ id, updated_at: updatedAt }] = added[resource];
+      await agent
+        .put(`${resource}/${id}/?save_revision=true`)
+        .body({ [resource]: [{ lexical: markdownToLexical('second'), updated_at: updatedAt }] })
+        .expectStatus(200);
+
+      const body = await getAs(
+        ['post:read'],
+        `${resource}/${id}/?formats=${contract.FORMATS}&include=${contract.INCLUDES}`,
+      );
+      const author = authors.record;
+
+      assert(body[resource][0].post_revisions.length > 0);
+      resourceResponse(
+        resource,
+        contract.recordFor(contract.INCLUDES).extend({
+          authors: z.array(author),
+          primary_author: author,
+          post_revisions: z.array(
+            posts.revisionRecord.extend({ author: author.omit({ url: true }) }),
+          ),
+        }),
+      ).parse(body);
+    });
+  }
+
+  it('returns staff the Admin API user record', async function () {
+    await agent.loginAsOwner();
+    const { body } = await agent.get('posts/?include=authors&limit=1').expectStatus(200);
+
+    assert.equal(typeof body.posts[0].authors[0].email, 'string');
   });
 });

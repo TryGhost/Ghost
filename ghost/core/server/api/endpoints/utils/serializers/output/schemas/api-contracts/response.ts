@@ -16,7 +16,8 @@ const pagination = z.strictObject({
   prev: z.number().int().positive().nullable(),
 });
 
-const meta = z.strictObject({ pagination });
+/** The `meta` of a browse response: which page of the results it holds. */
+export const meta = z.strictObject({ pagination });
 
 /** Schema for a browse response: `{[key]: Item[], meta}`. */
 export const browseResponse = <const Key extends string, Item extends z.ZodType>(

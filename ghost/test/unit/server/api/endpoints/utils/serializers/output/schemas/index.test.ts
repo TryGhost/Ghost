@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
 import { responseSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
 import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
@@ -11,6 +12,7 @@ const scopedIntegration: Reader = {
   kind: 'integration',
   scopes: new Set(['tag:browse', 'product:browse']),
 };
+const app: Reader = { api: 'admin', kind: 'app', scopes: new Set(['user:browse']) };
 
 const user = () => ({
   id: 'user-1',
@@ -28,6 +30,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
       for (const [reader, kept] of [
         [content, ['id', 'name']],
         [admin, ['id', 'name', 'email']],
+        [app, ['id', 'name']],
       ] as const) {
         const response = stripToSchema(
           {
@@ -112,5 +115,39 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.equal(stripped.posts[0].new_col, 'value');
     assert.equal(revision.new_rev_col, 'value');
     assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
+  });
+
+  it('returns an app only the root keys it declares', function () {
+    const stripped = stripToSchema(
+      { tags: [], api_keys: [{ secret: 'x' }], meta: { pagination: { page: 1 } } },
+      responseSchema(app),
+      (path) => assert.fail(path),
+    );
+
+    assert.deepEqual(stripped, { tags: [], meta: { pagination: { page: 1 } } });
+  });
+
+  // The strip follows only objects, arrays, optional and nullable. An object under any other kind
+  // is kept whole, so a record placed there would stop removing keys without any test failing.
+  it('places every object an app reads where the strip follows it', function () {
+    const keptWhole: string[] = [];
+
+    (function walk(schema: z.core.$ZodType, at: string) {
+      if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
+        walk(schema.unwrap(), at);
+      } else if (schema instanceof z.ZodArray) {
+        walk(schema.element, `${at}[]`);
+      } else if (schema instanceof z.ZodObject) {
+        for (const [key, field] of Object.entries(schema.shape)) {
+          walk(field, `${at}.${key}`);
+        }
+      } else if (
+        JSON.stringify(z.toJSONSchema(schema, { unrepresentable: 'any' })).includes('"object"')
+      ) {
+        keptWhole.push(at);
+      }
+    })(responseSchema(app), '');
+
+    assert.deepEqual(keptWhole, []);
   });
 });

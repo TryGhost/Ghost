@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meta } from './api-contracts';
 import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
@@ -11,13 +12,15 @@ import { userSchema } from './users';
 
 /**
  * Any API response as the reader receives it. Responses hold their resources under a root key
- * named for the resource; this declares the keys that hold resources with a record and keeps
+ * named for the resource. An app receives only the keys declared here; other readers also keep
  * every other key as the endpoint's serialiser left it.
  */
 export function responseSchema(reader: Reader) {
   const users = z.array(userSchema(reader)).optional();
+  // Keys an app can read that have no record yet, returned as their serialisers leave them
+  const unrecorded = z.unknown().optional();
 
-  return z.looseObject({
+  const shape = {
     users,
     authors: users,
     tags: z.array(tagSchema(reader)).optional(),
@@ -30,5 +33,10 @@ export function responseSchema(reader: Reader) {
     emails: z.array(emailSchema(reader)).optional(),
     slugs: z.array(slugSchema(reader)).optional(),
     site: siteSchema(reader).optional(),
-  });
+    stats: unrecorded,
+    // Each staff endpoint adds its own keys to meta, so only an app's meta has a record so far
+    meta: reader.kind === 'app' ? meta.optional() : unrecorded,
+  };
+
+  return reader.kind === 'app' ? z.strictObject(shape) : z.looseObject(shape);
 }

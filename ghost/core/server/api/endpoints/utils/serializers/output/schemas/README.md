@@ -87,18 +87,31 @@ from Ghost's own code carries no principal, so the output stage gives it an
 
 A schema function adds fields or relations for a reader with ordinary code.
 
+An app never receives a staff user's private details, so `userSchema` gives
+an app the Content API's author record wherever a user sits.
+
 ## How a response is stripped
 
 `responseSchema(reader)` declares the root keys that hold resources, such as
-`users`, `tags` and `posts`, and keeps every other key as the endpoint's
-serialiser left it.
+`users`, `tags` and `posts`. For an app the root is strict, so an app receives
+no root key missing from it. For every other reader it is loose and keeps
+every other key as the endpoint's serialiser left it. `stats`, the root key of
+the post stats routes apps can call, has no record yet, so it is declared as
+`unknown` and returned whole. It holds counts keyed by post, and no user.
+
+An app's `meta` is a browse response's `meta`, which holds only pagination.
+Staff endpoints each add their own keys to `meta`, such as a newsletter
+write's `sent_email_verification`, so staff and Content API `meta` has no
+record yet and is returned whole.
 
 `stripToSchema` returns the response without every key missing from that
 schema, at every depth. It reads only the schema's structure and never checks
 a value, so a value of an unexpected type is returned as it is, never as an
 error. It never changes the response it is given: it copies only the objects
 and arrays that lose a key, and keeps key order. It follows objects, arrays,
-optional and nullable; any other kind keeps its value whole.
+optional and nullable; any other kind keeps its value whole. A unit test walks
+an app's response schema and fails if an object sits under a kind the strip
+keeps whole, so a record can't stop removing keys unnoticed.
 
 The API pipeline caches what the output serializers return, under a key with
 no caller in it, so the strip runs after the cache, in `forReader` in
@@ -158,4 +171,4 @@ record.
 
 Users in the member activity feed (`events[].data.userAttribution`) and the
 database export sit under root keys missing from the response schema, so they
-are returned as their serialisers left them.
+are returned as their serialisers left them to every reader but an app.

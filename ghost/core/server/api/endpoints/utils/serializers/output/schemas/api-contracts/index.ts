@@ -1,1 +1,1 @@
-export { browseResponse, resourceResponse } from './response';
+export { browseResponse, meta, resourceResponse } from './response';
