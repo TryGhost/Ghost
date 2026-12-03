@@ -448,7 +448,10 @@ Admin page load. The two discard messages measure `discard_size` differently:
 against the copy that replaced it; the reload message is the one sent in both
 arms. An unconfirmed replacement other than the lost-race fallback is
 `message:"Editor reload replaced unsaved work" confirmed:false
-!reload_source:race_fallback`, and should not happen.
+!reload_source:race_fallback`, and should not happen; a lost race's discards
+are `race_revert` plus the replacements with `reload_source:race_fallback`. A
+catch-up read that fails, or that a tab with unsaved work gives up on, reports
+nothing.
 
 Every event also carries `admin_build`, the Admin build the tab loaded (see the
 [Sentry README](../sentry/README.md)). Core's metrics line up with these reports

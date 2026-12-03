@@ -695,6 +695,13 @@ describe('reportReload', () => {
     );
   });
 
+  it('sizes a discard by how much the length changed, whichever copy is longer', () => {
+    reportReload(landed({ charsBefore: 100, charsAfter: 400 }));
+    expect(vi.mocked(Sentry.captureMessage).mock.calls[0][1]).toMatchObject({
+      tags: { discard_size: '200-2000' },
+    });
+  });
+
   it.each([
     ['conflict_banner', true],
     ['outdated_notice', true],

@@ -210,7 +210,10 @@ describe('createEditorSession unsaved age', () => {
         duringSave: () => {
           vi.advanceTimersByTime(5_000);
           session.patchLexical(body('Typed while saving'));
-          vi.advanceTimersByTime(1_000);
+          vi.advanceTimersByTime(400);
+          // The age runs from the first of these, not the last.
+          session.patchLexical(body('Typed while saving, and more'));
+          vi.advanceTimersByTime(600);
         },
       },
     );
@@ -307,6 +310,18 @@ describe('createEditorSession unsaved age', () => {
     await session.dispatchExplicit();
 
     expect(session.unsavedFor()).toBe(2_000);
+  });
+
+  it('counts nothing once a reload or revert leaves nothing unsaved', () => {
+    const { session } = reporting({ record: record(), baseline: record().lexical });
+    session.patchLexical(body('Discarded'));
+    expect(session.unsavedFor()).not.toBeNull();
+
+    session.recordReloaded(record({ updated_at: '2026-01-02T00:00:00.000Z' }), {
+      discardUnsaved: true,
+    });
+
+    expect(session.unsavedFor()).toBeNull();
   });
 
   it('saves a draft field save when asked for one to wait on', async () => {
