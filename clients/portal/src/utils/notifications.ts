@@ -1,5 +1,14 @@
 import { getGiftRedemptionErrorMessage } from './gift-redemption-notification';
 
+type Notification = {
+  type: string;
+  status: 'success' | 'error' | 'warning';
+  duration: number;
+  autoHide: boolean;
+  closeable?: boolean;
+  message?: ReturnType<typeof getGiftRedemptionErrorMessage>;
+};
+
 const getHashData = () => {
   const hash = window.location.hash || '';
   const [hashPath = '', hashQueryString = ''] = hash.replace(/^#/, '').split('?');
@@ -10,11 +19,20 @@ const getHashData = () => {
   };
 };
 
-const getURLParam = ({ searchParams, hashParams }, name) => {
+const getURLParam = (
+  { searchParams, hashParams }: { searchParams: URLSearchParams; hashParams: URLSearchParams },
+  name: string,
+) => {
   return searchParams.get(name) ?? hashParams.get(name);
 };
 
-export const handleGiftRedemptionAction = ({ success, errorCode }) => {
+export const handleGiftRedemptionAction = ({
+  success,
+  errorCode,
+}: {
+  success: boolean;
+  errorCode?: string | null;
+}): Notification => {
   return {
     type: 'giftRedeem',
     status: success ? 'success' : 'error',
@@ -24,10 +42,16 @@ export const handleGiftRedemptionAction = ({ success, errorCode }) => {
   };
 };
 
-export const handleAuthActions = ({ action, status }) => {
+export const handleAuthActions = ({
+  action,
+  status,
+}: {
+  action: string;
+  status?: string | null;
+}): Notification | Record<string, never> => {
   if (status && ['true', 'false'].includes(status)) {
-    const successStatus = JSON.parse(status);
-    const notification = {
+    const successStatus = status === 'true';
+    const notification: Notification = {
       type: action,
       status: successStatus ? 'success' : 'error',
       duration: 3000,
@@ -39,7 +63,13 @@ export const handleAuthActions = ({ action, status }) => {
   return {};
 };
 
-export const handleStripeActions = ({ status, billingOnly }) => {
+export const handleStripeActions = ({
+  status,
+  billingOnly,
+}: {
+  status: string;
+  billingOnly?: boolean;
+}): Notification | undefined => {
   if (!billingOnly && ['success'].includes(status)) {
     const statusVal = ['success'].includes(status) ? 'success' : 'warning';
     return {
@@ -63,9 +93,10 @@ export const handleStripeActions = ({ status, billingOnly }) => {
       closeable: true,
     };
   }
+  return undefined;
 };
 
-export const clearURLParams = (paramsToClear = []) => {
+export const clearURLParams = (paramsToClear: readonly string[] = []) => {
   const qsParams = new URLSearchParams(window.location.search || '');
   const { hashPath, hashParams } = getHashData();
 
@@ -82,7 +113,9 @@ export const clearURLParams = (paramsToClear = []) => {
 };
 
 /** Handle actions in the App, returns updated state */
-export default function NotificationParser({ billingOnly = false } = {}) {
+export default function NotificationParser({
+  billingOnly = false,
+}: { billingOnly?: boolean } = {}) {
   const searchParams = new URLSearchParams(window.location.search || '');
   const { hashParams } = getHashData();
   const action = getURLParam({ searchParams, hashParams }, 'action');
