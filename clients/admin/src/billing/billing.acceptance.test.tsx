@@ -186,7 +186,9 @@ describe('Ghost(Pro) billing', () => {
   });
 
   it('hands the owner an identity token and force upgrade details', async () => {
-    fakeAdminEndpoint('GET', '/identities/', { identities: [{ token: 'identity-token' }] });
+    fakeAdminEndpoint('GET', '/identities/?audience=billing', {
+      identities: [{ token: 'identity-token' }],
+    });
     await fakeFrameOrigin(
       BILLING_ORIGIN,
       billingStandIn(`parent.postMessage({ request: 'token' }, '*');`),
@@ -788,6 +790,67 @@ describe('Ghost(Pro) billing', () => {
     await billingAppSettled(messages);
 
     expect(received(messages, 'query').filter(({ query }) => query === 'routeUpdate')).toEqual([]);
+  });
+
+  describe('in a background tab', () => {
+    /** Opens Admin as a tab opened in the background does, until `showTab`. */
+    function openInBackgroundTab() {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
+      onTestFinished(() => {
+        delete (document as { visibilityState?: unknown }).visibilityState;
+      });
+    }
+
+    function showTab() {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    it('loads the billing app only once the tab shows', async () => {
+      fakeTags([]);
+      await fakeFrameOrigin(
+        BILLING_ORIGIN,
+        billingStandIn(
+          `${READY} parent.postMessage({ subscription: { status: 'active', isActiveTrial: false, trial_end: null }, exceededLimits: ['members'] }, '*');`,
+        ),
+      );
+      const messages = standInMessages();
+      openInBackgroundTab();
+      await renderBilling('/tags');
+      await expect.element(tagsScreen.newTagLink()).toBeVisible();
+      await settleRequests();
+
+      expect(billingScreen.frame().element().getAttribute('src')).toBeNull();
+      expect(loads(messages)).toEqual([]);
+      await expect.element(alertsScreen.alert(/Your audience has grown/)).not.toBeInTheDocument();
+
+      showTab();
+
+      await expect.element(alertsScreen.alert(/Your audience has grown/)).toBeVisible();
+      expect(loads(messages).map((url) => url.pathname)).toEqual(['/']);
+    });
+
+    it('opens a deep-linked billing route once the tab shows, loading it once', async () => {
+      await fakeFrameOrigin(BILLING_ORIGIN, billingStandIn(READY));
+      const messages = standInMessages();
+      openInBackgroundTab();
+      await renderBilling('/pro/domain');
+      await expect.element(billingScreen.frame()).toBeVisible();
+      await settleRequests();
+      expect(loads(messages)).toEqual([]);
+
+      showTab();
+      await billingAppSettled(messages);
+
+      expect(loads(messages).map((url) => url.pathname)).toEqual(['/domain']);
+      expect(received(messages, 'query').filter(({ query }) => query === 'routeUpdate')).toEqual(
+        [],
+      );
+      await expect.poll(currentRoute).toBe('/pro/domain');
+    });
   });
 
   describe('when the billing app never becomes ready', () => {

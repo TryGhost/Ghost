@@ -387,7 +387,9 @@ function validatePath(
 }
 
 export function parseRouteSettings(raw: unknown, yamlSource: string): RouteSettings {
-  const obj = raw ?? {};
+  // js-yaml returns sliced strings that pin the whole source text and zod passes
+  // strings through by identity; clone to detach them so the source can be GC'd.
+  const obj = structuredClone(raw ?? {});
 
   const parsed = RouteSettingsSchema.safeParse(obj);
   if (!parsed.success) {

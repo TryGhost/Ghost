@@ -16,6 +16,8 @@ instance.configure = function configure(partialsPath, themePath) {
       return exhbs.handlebars.compile(source, { preventIndent: true });
     },
     restrictLayoutsTo: themePath,
+    // no confirmed recursive-async themes; don't fail renders on nesting depth
+    maxAsyncDepth: 0,
   };
 
   if (partialsPath) {

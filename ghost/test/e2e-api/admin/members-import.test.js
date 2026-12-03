@@ -10,6 +10,7 @@ const configUtils = require('../../utils/config-utils');
 const models = require('../../../core/server/models');
 const { assertExists } = require('../../utils/assertions');
 const { mockManager } = require('../../utils/e2e-framework');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 // The members CSV import behaviour, exercised at the API boundary: the responses it
 // returns and the outcomes it leaves behind (members, labels, subscriptions, the
@@ -27,7 +28,9 @@ describe('Members import', function () {
 
     // A subscribed new member is added to every subscribe-on-signup newsletter,
     // so the expected newsletter count for a subscribed import is this many.
-    const newsletters = (await models.Newsletter.findAll({ filter: 'status:active' })).models;
+    const newsletters = (
+      await models.Newsletter.findAll({ filter: parseCondition('status:active') })
+    ).models;
     subscribeOnSignupCount = newsletters.filter((n) => n.get('subscribe_on_signup')).length;
     assert.ok(
       subscribeOnSignupCount > 0,

@@ -12,7 +12,11 @@ export class WebhookClient {
   }
 
   async sendWebhook(event: StripeEvent): Promise<Response> {
-    const payload = JSON.stringify({ ...event, api_version: manifest.api_version });
+    const payload = JSON.stringify({
+      created: Math.floor(Date.now() / 1000),
+      ...event,
+      api_version: manifest.api_version,
+    });
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = crypto
       .createHmac('sha256', WEBHOOK_SECRET)

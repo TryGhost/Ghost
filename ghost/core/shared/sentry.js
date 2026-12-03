@@ -55,6 +55,10 @@ const beforeSend = function (event, hint) {
       event.tags.id = id;
       event.tags.status_code = statusCode;
 
+      if (event.tags.owner === 'ghost') {
+        return event;
+      }
+
       // Only handle 500 errors for now
       // This is because the only other 5XX error should be 503, which are deliberate maintenance/boot errors
       if (statusCode === 500) {
@@ -100,6 +104,28 @@ const beforeSendTransaction = function (event) {
   return null;
 };
 
+/**
+ * Reads V8 build flags from the running binary, so pointer-compressed ("caged")
+ * Node can be told apart from standard Node in Sentry.
+ */
+const getRuntimeScope = function () {
+  const variables = process.config?.variables ?? {};
+  const pointerCompression = variables.v8_enable_pointer_compression === 1;
+
+  return {
+    tags: {
+      'node.pointer_compression': pointerCompression,
+    },
+    contexts: {
+      v8: {
+        pointer_compression: pointerCompression,
+        sandbox: variables.v8_enable_sandbox === 1,
+        heap_size_limit: require('node:v8').getHeapStatistics().heap_size_limit,
+      },
+    },
+  };
+};
+
 if (sentryConfig && !sentryConfig.disabled) {
   const Sentry = require('@sentry/node');
   const version = require('@tryghost/version').full;
@@ -118,6 +144,7 @@ if (sentryConfig && !sentryConfig.disabled) {
     integrations: [Sentry.extraErrorDataIntegration()],
     beforeSend,
     beforeSendTransaction,
+    initialScope: getRuntimeScope(),
   };
 
   // Enable tracing if sentry.tracing.enabled is true

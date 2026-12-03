@@ -2348,39 +2348,59 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
-    it('refuses what the allowlist doesn’t allow without sending it', async () => {
+    // Ghost's server decides what an app may call, so the bridge sends the request and the app
+    // gets the server's answer.
+    it('sends a request for any Admin API path, and gives the app the server’s refusal', async () => {
+      await fakeAppPage(postsApp());
+      const refused = (code: string, message: string) => ({
+        errors: [{ type: 'NoPermissionError', code, message }],
+      });
+      const notAllowed = refused('APP_NOT_ALLOWED', 'Apps are not allowed to access this endpoint');
+      const scopeRequired = refused(
+        'APP_SCOPE_REQUIRED',
+        'This app was not approved for the product:browse scope',
+      );
+      const tokenApi = fakeAdminEndpoint('GET', /^\/users\/.*\/token\//i, notAllowed, {
+        status: 403,
+      });
+      const tiersApi = fakeAdminEndpoint('GET', '/tiers/', scopeRequired, { status: 403 });
+      const bulkDelete = fakeAdminEndpoint('DELETE', '/posts/?filter=tag:news', notAllowed, {
+        status: 403,
+      });
+      const bulkEdit = fakeAdminEndpoint('PUT', '/posts/bulk/?filter=tag:news', notAllowed, {
+        status: 403,
+      });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      for (const [request, body] of [
+        [{ path: '/users/6500000000000000000000c3/token/' }, notAllowed],
+        // Not among the scopes the installation was approved for.
+        [{ path: '/tiers/' }, scopeRequired],
+        [{ path: '/posts/?filter=tag:news', method: 'DELETE' }, notAllowed],
+        [{ path: '/posts/bulk/?filter=tag:news', method: 'PUT', body: '{}' }, notAllowed],
+      ] as const) {
+        const response = answer(await callAppFrame(APP_ORIGIN, 'fetch', request));
+        expect(response.status, request.path).toBe(403);
+        expect(JSON.parse(response.body), request.path).toEqual(body);
+      }
+      expect(tokenApi.requests).toHaveLength(1);
+      expect(tiersApi.requests).toHaveLength(1);
+      expect(bulkDelete.requests).toHaveLength(1);
+      expect(bulkEdit.requests).toHaveLength(1);
+      expect(tiersApi.requests[0].headers.authorization).toMatch(/^Bearer ghost_app_/);
+      // A refusal of the app doesn't end its session
+      await expect.element(appsScreen.frame()).toBeVisible();
+    });
+
+    it('refuses a request a server-gap check refuses, without sending it', async () => {
       await fakeAppPage(postsApp());
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const tokenApi = fakeAdminEndpoint('GET', /^\/users\/.*\/token\//i, { apiKey: {} });
       const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
         status: 201,
       });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
-
-      for (const path of [
-        '/users/6500000000000000000000c3/token/',
-        '/USERS/6500000000000000000000c3/Token',
-        '/apps/installations/',
-        '/members/',
-        // Not among the scopes the installation was approved for.
-        '/tiers/',
-        // Core's rewrite for its old versioned addresses would send both of these to /db/.
-        '/v4/db/?x=ghost/api/v4/admin/',
-        '/dbv4//?x=ghost/api/v4/admin/',
-      ]) {
-        expect(refusal(await callAppFrame(APP_ORIGIN, 'fetch', { path })), path).toMatch(
-          /^blocked: /,
-        );
-      }
-      expect(
-        refusal(
-          await callAppFrame(APP_ORIGIN, 'fetch', {
-            path: '/posts/?filter=tag:news',
-            method: 'DELETE',
-          }),
-        ),
-      ).toBe("blocked: Apps can't use DELETE /posts/");
 
       for (const [post, refused] of [
         [{ codeinjection_head: '<script></script>' }, 'codeinjection_head'],
@@ -2405,26 +2425,6 @@ describe('Managing apps', () => {
           }),
         ),
       ).toBe("blocked: Apps can't use the source parameter on POST /posts/");
-      // Ghost's query parser reads both of these as `newsletter`, and an app could publish with
-      // email through either.
-      for (const path of [
-        '/posts/6500000000000000000000a1/?[newsletter]=weekly',
-        '/posts/6500000000000000000000a1/?%5Bnewsletter%5D=weekly',
-      ]) {
-        expect(
-          refusal(
-            await callAppFrame(APP_ORIGIN, 'fetch', {
-              path,
-              method: 'PUT',
-              body: JSON.stringify({ posts: [{ status: 'published' }] }),
-            }),
-          ),
-          path,
-        ).toBe(
-          "blocked: Apps can't use the [newsletter] parameter on PUT /posts/6500000000000000000000a1/",
-        );
-      }
-      expect(tokenApi.requests).toHaveLength(0);
       expect(postsApi.requests).toHaveLength(0);
     });
 

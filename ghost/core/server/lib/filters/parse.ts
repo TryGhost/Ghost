@@ -14,8 +14,8 @@ export function isParsedFilter(value: unknown): value is ParsedFilter {
 }
 
 /**
- * The error a filter fails with when it can't be read or turned into a query: the same message the
- * filter plugin reports for every other model, keeping the cause's context and help.
+ * The error a filter fails with when it can't be read or turned into a query, keeping the cause's
+ * context and help.
  */
 export function unreadableFilter(cause: unknown): errors.BadRequestError {
   return new errors.BadRequestError({

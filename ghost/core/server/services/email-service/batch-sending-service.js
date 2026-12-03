@@ -2,9 +2,9 @@ const logging = require('@tryghost/logging');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { allOf } = require('@tryghost/nql-string');
 const SendEmailJob = require('./jobs/send-email-job').default;
-const { validateMaxConcurrency } = require('../../lib/promise-pool');
+const { validateMaxConcurrency } = require('#support/async');
+const { builder: f } = require('../../lib/filters');
 const {
   RECIPIENT_VERIFICATION_CODE,
   recipientVerificationError,
@@ -49,6 +49,7 @@ class BatchSendingService {
   #emailRenderer;
   #sendingService;
   #emailSegmenter;
+  #onAudiencePrepared;
   #domainWarmingService;
   #jobsService;
   #models;
@@ -97,6 +98,7 @@ class BatchSendingService {
     sendingService,
     jobsService,
     emailSegmenter,
+    onAudiencePrepared,
     domainWarmingService,
     models,
     db,
@@ -112,6 +114,7 @@ class BatchSendingService {
     this.#sendingService = sendingService;
     this.#jobsService = jobsService;
     this.#emailSegmenter = emailSegmenter;
+    this.#onAudiencePrepared = onAudiencePrepared;
     this.#domainWarmingService = domainWarmingService;
     this.#models = models;
     this.#db = db;
@@ -493,7 +496,7 @@ class BatchSendingService {
 
     // findAll returns a bookshelf collection, we want to return a plain array to align with the createBatches method
     const batches = await this.#models.EmailBatch.findAll({
-      filter: "email_id:'" + email.id + "'",
+      filter: f.eq('email_id', email.id),
     });
     return batches.models;
   }
@@ -588,7 +591,7 @@ class BatchSendingService {
         );
         // Members who join after the email was created don't receive it
         return this.#models.Member.resolveFilter({
-          filter: allOf(filter, `id:<'${email.id}'`),
+          filter: f.and(filter, f.lt('id', email.id)),
         });
       }),
     );
@@ -793,7 +796,16 @@ class BatchSendingService {
     // Finish freezing fully prepared recipients during shutdown. The retry policy
     // limits this final save to one attempt, avoiding a needless discard and rebuild.
     await this.retryDb(
-      () => email.save(preparation, { patch: true, require: false, autoRefresh: false }),
+      () =>
+        this.#models.Email.transaction(async (transacting) => {
+          await email.save(preparation, {
+            patch: true,
+            require: false,
+            autoRefresh: false,
+            transacting,
+          });
+          await this.#onAudiencePrepared(email.get('post_id'), transacting);
+        }),
       {
         ...this.#getBeforeRetryConfig(email),
         description: `save preparation boundary for email ${email.id}`,
@@ -1745,7 +1757,7 @@ class BatchSendingService {
    */
   async getBatchMembers(batchId, expectedCount) {
     const models = await this.#models.EmailRecipient.findAll({
-      filter: `batch_id:'${batchId}'`,
+      filter: f.eq('batch_id', batchId),
       withRelated: ['member', 'member.stripeSubscriptions', 'member.products'],
     });
 

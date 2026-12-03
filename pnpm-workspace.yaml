@@ -6,6 +6,7 @@ packages:
   - 'packages/**'
   - '!packages/_template'
   - 'contracts/*'
+  - 'framework/*'
   - 'tools/*'
   - 'tools/configs/*'
 
@@ -37,7 +38,7 @@ allowBuilds:
   '@sentry/cli': false
   'esbuild@0.25.12 || 0.28.2': true
   'fsevents@2.3.3': true
-  'nx@24.0.5': true
+  'nx@24.1.0': true
   'sharp@0.35.5': true
   # result of build step not used
   msw: false
@@ -105,8 +106,8 @@ catalog:
   '@tryghost/mg-clean-html': 0.12.7
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.0
-  '@tryghost/nql': 0.14.0
-  '@tryghost/nql-lang': 0.8.0
+  '@tryghost/nql': 0.14.1
+  '@tryghost/nql-lang': 0.8.1
   '@tryghost/pretty-cli': 3.4.4
   '@tryghost/promise': 2.4.0
   '@tryghost/request': 4.1.0
@@ -173,8 +174,9 @@ catalog:
   glob: 14.0.6
   globals: 17.14.0
   got: 16.0.0
-  html-minifier-next: 8.11.0
+  html-minifier-next: 9.1.2
   html-to-text: 10.0.1
+  i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
   jose: 6.2.17
@@ -315,7 +317,8 @@ overrides:
   # with. The override is global rather than scoped to mg-utils so the component
   # tarball override that pack.mts writes under the same key replaces it.
   '@tryghost/kg-default-cards': 'workspace:*'
-  '@tryghost/mg-utils>fast-xml-parser': '^5.12.0'
+  # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
+  '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'
   # consolidate 0.15 pulls in a bunch of legacy dependencies that ultimately
   # make their way into the Ghost docker image, forcing a 1.x upgrade trims
   # the final dependency list
@@ -330,8 +333,18 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
   # tooling that only call glob/globSync with options 14 keeps
   'glob@>=9.0.0 <=14.0.1': ^14.0.2
-  # nx 23.3.1 pins undici before the 7.30.1 security fixes
-  'nx>undici': 7.30.1
+  # GHSA-ghv9-86vm-4v8m; eslint still asks for ^7.0.6
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.2
+  # GHSA-6jpm-p5cq-9q44; vite's optional peer had resolved an older 5.x
+  'terser@>=5.0.0 <5.51.3': ^5.51.4
+  # GHSA-g3hv-75wg-m249/GHSA-c859-jr93-m5j4 have no 9.x/10.x fix; typescript-estree,
+  # nodemon, editorconfig and map-workspaces only use APIs that 11 keeps.
+  # GHSA-3924-r96c-gp9w is fixed in 11.0.10
+  'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
+  'ws@>=8.0.0 <8.23.0': ^8.23.1
+  # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
+  'i18next-parser>i18next': 'catalog:'
   # routing-related dependencies
   body-parser: 'catalog:'
   express: 'catalog:'
@@ -432,7 +445,7 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  - 'readdir-glob@4.0.0' # audit fix bump
+  - 'minimatch@11.0.10' # audit fix bump
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published

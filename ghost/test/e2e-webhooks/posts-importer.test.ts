@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 const DomainEvents = require('@tryghost/domain-events');
 const { agentProvider, mockManager, fixtureManager, dbUtils } = require('../utils/e2e-framework');
 const models = require('../../core/server/models');
+const { builder: f } = require('../../core/server/lib/filters');
 
 // The importer's key safety guarantee: a bulk import sends zero newsletter emails
 // and fires zero per-post webhooks. Every consumer of post events checks
@@ -117,8 +118,10 @@ describe('CSV content import side-effects', function () {
 
     // Guard against a vacuous pass: the import actually ran
     const { data: posts } = await models.Post.findPage({
-      filter: `title:~'Side effect check'`,
-      status: 'all',
+      filter: f.and(
+        f.in('comment_id', ['side-effect-one', 'side-effect-two']),
+        f.in('status', ['published', 'draft', 'scheduled', 'sent']),
+      ),
       limit: 'all',
     });
     assert.equal(posts.length, 2, 'both rows imported');

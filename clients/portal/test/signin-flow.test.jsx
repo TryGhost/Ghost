@@ -7,6 +7,7 @@ const OTC_LABEL_REGEX = /Code/i;
 
 const setup = async ({ site, member = null }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
 
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
@@ -72,6 +73,7 @@ const setup = async ({ site, member = null }) => {
 
 const multiTierSetup = async ({ site, member = null }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,

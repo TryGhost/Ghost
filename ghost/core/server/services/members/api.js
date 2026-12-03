@@ -28,6 +28,7 @@ const signingKeys = require('../signing-keys').default;
 const { t } = require('../../../shared/i18n');
 const sentry = require('../../../shared/sentry');
 const { tracer, meter } = require('../../lib/tracing');
+const { stripeRefusalOf } = require('../stripe/stripe-refusals');
 const { stripeTracking } = require('../stripe/tracking');
 const { membersTracking } = require('./tracking');
 
@@ -299,8 +300,9 @@ function createApiInstance(config) {
     // Read here for the same reason: the Stripe Checkout config is also initialised in
     // initCore, so its guarded service is ready when the members API is built.
     checkouts: stripeCheckoutConfig.service.checkouts,
+    pendingCheckouts: stripeService.pendingCheckouts,
     tracking: stripeTracking({ tracer, meter }),
-    membersTracking: membersTracking({ tracer }),
+    membersTracking: membersTracking({ tracer, stripeRefusalOf }),
   });
 
   return membersApiInstance;

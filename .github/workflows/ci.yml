@@ -15,7 +15,7 @@ on:
 env:
   FORCE_COLOR: 1
   HEAD_COMMIT: ${{ github.sha }}
-  NODE_VERSION: 22.23.5
+  NODE_VERSION: 26.14.0
   # Disable v8-compile-cache to prevent intermittent V8 deserializer crashes
   # when multiple parallel Nx workers race to read/write shared bytecode cache
   # files. The cache lives in /tmp and is discarded after each run anyway,
@@ -178,7 +178,6 @@ jobs:
               - '.github/workflows/ci.yml'
             package-standards:
               - 'packages/**'
-              - 'contracts/**'
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'tools/scripts/ci/check-internal-packages.ts'
@@ -204,6 +203,10 @@ jobs:
               - '!koenig/kg-unsplash-selector/**'
               - '!koenig/kg-simplemde/**'
               - '!koenig/*/test/**'
+              # Framework packages such as Support are runtime deps of ghost
+              # and ship in the release; their tests do not.
+              - 'framework/**'
+              - '!framework/*/test/**'
               # Documentation does not affect Ghost runtime behaviour, even
               # when it lives inside a project root. Keep this after every
               # positive pattern so micromatch cannot add docs files back.
@@ -259,13 +262,31 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
+            # Dependency and Node pin changes are what usually break the
+            # non-default Node lines, so they run the full matrix on PRs.
+            node-matrix:
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'ghost/package.json'
+              - '.nvmrc'
+              - '.node-version'
 
       - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance suites must keep passing on.
+        # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
+        # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
+        # the node-matrix filter or carry the node-matrix label; pushes and tags
+        # run every line, which gates releases on all of them.
         # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
         id: node_matrix
+        env:
+          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
-          echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\"]" >> $GITHUB_OUTPUT
+          if [ "$FULL_MATRIX" = "true" ]; then
+            echo "matrix=[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[\"${NODE_VERSION}\"]" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost'
@@ -1413,10 +1434,9 @@ jobs:
         scenario: [clean-install]
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
         include:
-          # Upgrading from the newest Ghost on npm only works on the Node
-          # version that release's `engines` declared, so this leg tracks the
-          # default rather than the full list. It can join the matrix above
-          # once a published release supports the newer line.
+          # Upgrade from the newest Ghost on npm. Runs on the default only;
+          # the step skips Ghost-CLI's engines check because the published
+          # release may predate the default Node line.
           - scenario: latest-release
             node: ${{ needs.job_setup.outputs.node_version }}
     steps:
@@ -1469,6 +1489,9 @@ jobs:
         # direction — the CLI logs "All up to date!", never installs the
         # archive, and the curl below silently smoke-tests the published Ghost
         # instead of this build. --force makes the update path run either way.
+        env:
+          # The published release may predate the default Node line in its engines.
+          GHOST_NODE_VERSION_CHECK: 'false'
         run: |
           DIR=$(mktemp -d)
           ghost install local -d "$DIR"

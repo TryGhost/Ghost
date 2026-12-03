@@ -1419,6 +1419,22 @@ const schema = {
     // The time the segment was added until it is first edited.
     updated_at: { type: 'dateTime', nullable: false },
   },
+  posts_segments: {
+    post_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: false,
+      references: 'posts.id',
+      cascadeDelete: true,
+    },
+    segment_slug: {
+      type: 'string',
+      maxlength: 191,
+      nullable: false,
+      references: 'segments.slug',
+    },
+    '@@PRIMARY_KEY@@': ['post_id', 'segment_slug'],
+  },
   members_metafields: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     // Who the field belongs to: `custom` for the fields a publisher defines, and whatever
@@ -2036,6 +2052,7 @@ const schema = {
       ['email_id', 'opened_at'],
       ['email_id', 'failed_at'],
       ['member_id', 'opened_at', 'email_id'],
+      ['member_id', 'email_id', 'opened_at'],
     ],
   },
   email_recipient_failures: {
@@ -3100,6 +3117,14 @@ const schema = {
     // grants. Defined by services/app-installations/schema.ts.
     changes: { type: 'text', maxlength: 65535, nullable: false },
     created_at: { type: 'dateTime', nullable: false },
+  },
+  // What a buyer gave when they started a Stripe Checkout, as JSON, which the Stripe webhook reads
+  // back by the id the Checkout session's metadata holds.
+  pending_checkouts: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    payload: { type: 'text', maxlength: 65535, nullable: false },
+    created_at: { type: 'dateTime', nullable: false },
+    expires_at: { type: 'dateTime', nullable: false, index: true },
   },
   jobs_outbox: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },

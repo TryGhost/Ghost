@@ -12,6 +12,7 @@ const { tokens } = require('@tryghost/security');
 const models = require('../../../../core/server/models');
 const { passwordHashOf } = require('../../../utils/password-hash');
 const settingsCache = require('../../../../core/shared/settings-cache');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 async function waitForEmailSent(emailMockReceiver, number = 1) {
   let sentEmailCount = 0;
@@ -691,7 +692,7 @@ describe('Authentication API', function () {
       // Audit entry recorded. The `context` column is stored as a JSON
       // string; the Action model doesn't auto-parse it on read.
       const auditRows = await models.Action.findAll({
-        filter: 'resource_type:security_action+event:edited',
+        filter: parseCondition('resource_type:security_action+event:edited'),
       });
       assert.ok(
         auditRows.some((row) => {

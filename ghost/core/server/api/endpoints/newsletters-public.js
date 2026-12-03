@@ -1,8 +1,9 @@
 const models = require('../../models');
 const {
-  rejectNewslettersContentApiRestrictedFieldsTransformer,
+  withoutNewslettersContentApiRestrictedFields,
   rejectNewslettersContentApiRestrictedOrderFields,
 } = require('./utils/api-filter-utils');
+const { refine } = require('../../lib/filters');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -18,7 +19,7 @@ const controller = {
       const options = {
         ...frame.options,
         order: rejectNewslettersContentApiRestrictedOrderFields(frame.options.order),
-        mongoTransformer: rejectNewslettersContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutNewslettersContentApiRestrictedFields),
       };
       return models.Newsletter.findPage(options);
     },

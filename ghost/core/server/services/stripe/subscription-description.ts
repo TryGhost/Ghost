@@ -3,7 +3,9 @@
  * a member, in Ghost's terms. It's read from Stripe once, as `StripeAPI.getSubscriptionToLink`,
  * while the shapes Stripe returns stay in `stripe-api-responses.ts`.
  */
-import { type Attribution, attributionOf } from './attribution-metadata';
+import { z } from 'zod';
+import type { Attribution } from '../../lib/db-types/attribution';
+import { StripeAttribution } from './attribution-metadata';
 import type {
   PriceInterval,
   StripeCoupon,
@@ -165,7 +167,7 @@ export function describeSubscription(
       : null,
     cancellationReason: cancellationReasonOf(subscription),
     migratedTo: metadata?.ghost_migrated_to || null,
-    attribution: attributionOf(metadata ?? {}),
+    attribution: z.decode(StripeAttribution, metadata ?? {}),
     cardLast4: card?.card?.last4 || null,
   };
 }

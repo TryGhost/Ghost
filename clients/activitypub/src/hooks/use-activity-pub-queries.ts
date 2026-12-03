@@ -13,6 +13,7 @@ import {
   type Notification,
   type Post,
   type Preferences,
+  type ReplyChainFormat,
   type ReplyChainResponse,
   type SearchResults,
   type SocialWebDomain,
@@ -56,7 +57,7 @@ async function getSiteUrl() {
 function createActivityPubAPI(handle: string, siteUrl: string) {
   return new ActivityPubAPI(
     new URL(siteUrl),
-    new URL('/ghost/api/admin/identities/', window.location.origin),
+    new URL('/ghost/api/admin/identities/?audience=activitypub', window.location.origin),
     handle,
   );
 }
@@ -97,11 +98,11 @@ const QUERY_KEYS = {
   searchResults: (query: string) => ['search_results', query],
   suggestedProfiles: (handle: string, limit: number) => ['suggested_profiles', handle, limit],
   exploreProfiles: (handle: string) => ['explore_profiles', handle],
-  replyChain: (id: string | null) => {
+  replyChain: (id: string | null, format?: ReplyChainFormat) => {
     if (id === null) {
       return ['reply_chain'];
     }
-    return ['reply_chain', id];
+    return format ? ['reply_chain', id, format] : ['reply_chain', id];
   },
   feed: ['feed'],
   inbox: ['inbox'],
@@ -2591,10 +2592,14 @@ export function useNotificationsForUser(handle: string) {
   });
 }
 
-export function useReplyChainForUser(handle: string, postApId: string | null) {
+export function useReplyChainForUser(
+  handle: string,
+  postApId: string | null,
+  format?: ReplyChainFormat,
+) {
   // Use React Query for the base data
   const baseQuery = useQuery({
-    queryKey: QUERY_KEYS.replyChain(postApId),
+    queryKey: QUERY_KEYS.replyChain(postApId, format),
     enabled: !!postApId,
     async queryFn() {
       if (!postApId) {
@@ -2603,14 +2608,14 @@ export function useReplyChainForUser(handle: string, postApId: string | null) {
       const siteUrl = await getSiteUrl();
       const api = createActivityPubAPI(handle, siteUrl);
       try {
-        return await api.getReplies(postApId);
+        return await api.getReplies(postApId, undefined, format);
       } catch (error: unknown) {
         // If it's a post from a remote profile and we don't have it in our database,
         // getReplies will return a 404. Calling the post API will populate the post
         // in our database from the network, then we can recall getReplies to load the post.
         if (isApiError(error) && error.statusCode === 404) {
           await api.getPost(postApId);
-          return await api.getReplies(postApId);
+          return await api.getReplies(postApId, undefined, format);
         }
         throw error;
       }

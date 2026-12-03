@@ -4,18 +4,12 @@
  * Admin and the SDK talk over a `MessagePort`. Admin hands the port to the frame once the SDK
  * in it has sent a hello from the right origin. This entry point holds what both sides agree
  * on: the two window messages that set up the channel, the calls each side exposes, the
- * validation Admin applies to every argument from the untrusted frame, and what the fetch
- * escape hatch may reach (`checkAdminApiRequest` and the allowlist).
+ * validation Admin applies to every argument from the untrusted frame, and the checks Admin
+ * makes on an app's Admin API request (`checkAdminApiRequest`).
  *
  * The root entry point also exports the zod-free rules in `rules.ts`, for the SDK.
  */
 
-export {
-  ADMIN_API_ALLOWLIST,
-  type AdminApiResource,
-  type AdminApiRouteGroup,
-  scopeForField,
-} from './allowlist.ts';
 export type { AppExports, HostExports } from './exports.ts';
 export {
   FETCH_BODY_MAX_BYTES,
@@ -73,4 +67,10 @@ export {
   type StartContext,
   type Theme,
 } from './rules.ts';
+export {
+  DEFAULT_INCLUDES,
+  POST_FIELD_SCOPES,
+  scopeForField,
+  type FieldScopes,
+} from './server-gaps.ts';
 export { TitleSchema } from './title.ts';

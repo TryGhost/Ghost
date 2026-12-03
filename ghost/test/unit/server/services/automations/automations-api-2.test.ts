@@ -40,6 +40,49 @@ describe('automations API', function () {
       ...overrides,
     });
 
+  // This could be inlined into the `retryStep`, but in a followup change (NY-1645), we'll call it with another method.
+  const testRescheduling = () => {
+    const method = 'retryStep' as const;
+
+    const step = { id: 'step-id', locked_by: 'lock-id', step_attempts: 3 };
+    const readyAt = new Date('2026-01-02T03:04:05Z');
+
+    it.each([true, false])('returns %s when the update returns the same', async function (updated) {
+      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+      const repository = createTestAutomationsRepository2({
+        isAutomationActiveForRunStep: (_, id) => id === step.id,
+        updateLockedRunStep,
+      });
+      const api = createApi({ repository });
+
+      await expect(api[method](step, readyAt)).resolves.toBe(updated);
+
+      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+        status: 'pending',
+        started_at: null,
+        finished_at: null,
+        ready_at: readyAt,
+        updated_at: expect.any(Date),
+      });
+    });
+
+    it('ends the step if the automation is inactive', async function () {
+      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
+      const repository = createTestAutomationsRepository2({
+        isAutomationActiveForRunStep: () => false,
+        updateLockedRunStep,
+      });
+      const api = createApi({ repository });
+
+      await expect(api[method](step, readyAt)).resolves.toBe(false);
+      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+        status: 'automation disabled',
+        finished_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      });
+    });
+  };
+
   describe('alphabetical key order', function () {
     it('keeps its keys in alphabetical order for consistency', function () {
       const api = createApi();
@@ -76,6 +119,55 @@ describe('automations API', function () {
 
       await expect(api.getNumberOfAutomations()).resolves.toBe(123);
     });
+  });
+
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    it('looks up the requested label', async function () {
+      const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
+      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const api = createApi({ repository });
+      expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
+      expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'label',
+      );
+    });
+  });
+
+  alphabeticalDescribe('markStepTerminal', function () {
+    const now = new Date('2026-01-02T03:04:05Z');
+    const step = { id: 'step-id', locked_by: 'lock-id' };
+
+    beforeEach(function () {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+    });
+
+    afterEach(function () {
+      vi.useRealTimers();
+    });
+
+    it.each([true, false])(
+      'finishes the locked step with its status and returns %s when the repository does',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({ updateLockedRunStep });
+
+        await expect(
+          createApi({ repository }).markStepTerminal(step, 'member unsubscribed'),
+        ).resolves.toBe(updated);
+
+        expect(updateLockedRunStep).toHaveBeenCalledOnce();
+        const [, lockedStep, changes] = updateLockedRunStep.mock.calls[0];
+        expect(lockedStep).toEqual(step);
+        // Completion only: no started_at or ready_at changes.
+        expect(changes).toStrictEqual({
+          status: 'member unsubscribed',
+          finished_at: now,
+          updated_at: now,
+        });
+      },
+    );
   });
 
   alphabeticalDescribe('notify', function () {
@@ -744,6 +836,8 @@ describe('automations API', function () {
       );
     });
   });
+
+  alphabeticalDescribe('retryStep', () => testRescheduling());
 
   alphabeticalDescribe('trackEmailClicked', function () {
     const click = {

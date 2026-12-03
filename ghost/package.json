@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.80.0-rc.0",
+  "version": "6.81.0-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -20,6 +20,7 @@
     "url": "git://github.com/TryGhost/Ghost.git"
   },
   "files": [
+    "bootstrap/",
     "core/",
     "!core/built/**/*.map",
     "content/*/README.md",
@@ -36,6 +37,10 @@
     "nodemon.json",
     "tsconfig.json"
   ],
+  "imports": {
+    "#support/*": "@tryghost/support/*",
+    "#foundation/*": "@tryghost/foundation/*"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -68,7 +73,7 @@
     "test:e2e:slow": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --reporter=verbose",
     "test:leg:slow": "vitest run -c vitest.config.db.ts --project legacy --reporter=verbose",
     "test:types": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
+    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' 'bootstrap/**/*.ts' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
     "lint:support": "eslint 'core/support/**/*.{js,ts}' --cache",
     "lint:shared": "eslint 'core/shared/**/*.{js,ts}' --cache",
     "lint:frontend": "eslint 'core/frontend/**/*.{js,ts}' --cache",
@@ -103,6 +108,7 @@
     "@tryghost/debug": "catalog:",
     "@tryghost/domain-events": "workspace:*",
     "@tryghost/errors": "catalog:",
+    "@tryghost/foundation": "workspace:*",
     "@tryghost/helpers": "catalog:",
     "@tryghost/html-to-plaintext": "1.0.17",
     "@tryghost/i18n": "workspace:*",
@@ -136,6 +142,7 @@
     "@tryghost/security": "catalog:",
     "@tryghost/social-urls": "0.1.68",
     "@tryghost/string": "catalog:",
+    "@tryghost/support": "workspace:*",
     "@tryghost/tpl": "catalog:",
     "@tryghost/url-utils": "catalog:",
     "@tryghost/validator": "catalog:",
@@ -169,7 +176,7 @@
     "downsize-cjs": "1.1.2",
     "entities": "4.5.0",
     "express": "catalog:",
-    "express-hbs": "4.1.0",
+    "express-hbs": "4.2.1",
     "express-jwt": "8.5.1",
     "express-lazy-router": "1.0.6",
     "express-session": "1.19.0",
@@ -229,7 +236,7 @@
     "stoppable": "1.1.0",
     "stripe": "8.222.0",
     "temporal-polyfill": "catalog:",
-    "terser": "5.48.0",
+    "terser": "5.51.4",
     "tldts": "catalog:",
     "type-fest": "catalog:",
     "ua-parser-js": "1.0.41",
@@ -299,7 +306,7 @@
   },
   "engines": {
     "cli": "^1.29.1",
-    "node": "^22.23.5 || ^24.22.3"
+    "node": "^22.23.5 || ^24.22.3 || ^26.13.1"
   },
   "nx": {
     "tags": [

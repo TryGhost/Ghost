@@ -60,10 +60,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  CUSTOM_FIELDS_FLAG,
-  CUSTOM_FIELDS_LIMIT,
-} from '@/shared/member-custom-fields/availability';
+import { CUSTOM_FIELDS_LIMIT } from '@/shared/member-custom-fields/availability';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useFeatureLimit } from '@/shared/gates/use-feature-limit';
 import { useLabelPicker } from '@/members/hooks/use-label-picker';
@@ -88,12 +85,10 @@ export function ImportMembersModal({
   const { mutateAsync: importMembers } = useImportMembers();
   const importMemberTier = useFeatureFlag('importMemberTier');
 
-  // Making a field from a column changes the site's custom fields, so it needs them released
-  // and not switched off by the host. The fields already defined need neither: while the host
-  // switches custom fields off the server reads them all as archived, and none is offered.
-  const customFieldsReleased = useFeatureFlag(CUSTOM_FIELDS_FLAG);
-  const customFieldsLimit = useFeatureLimit(CUSTOM_FIELDS_LIMIT);
-  const canCreateCustomFields = customFieldsReleased && customFieldsLimit === 'enabled';
+  // Making a field from a column changes the site's custom fields, so it needs them not
+  // switched off by the host. The fields already defined don't: while the host switches
+  // custom fields off the server reads them all as archived, and none is offered.
+  const canCreateCustomFields = useFeatureLimit(CUSTOM_FIELDS_LIMIT) === 'enabled';
   // Asked for only once the dialog is open. It stays mounted behind the members list with
   // `open` toggled, so an unconditional query is a request on every visit to a page that may
   // never open it. Nothing is lost by waiting: a file cannot be chosen before the dialog is

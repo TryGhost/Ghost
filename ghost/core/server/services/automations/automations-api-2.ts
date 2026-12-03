@@ -4,10 +4,12 @@ import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
   EmailRecipientToInsert,
+  LockedRunStep,
   RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
@@ -47,6 +49,27 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
 
+  // This could be inlined into `retryStep`, but in a followup change (NY-1645), we'll call it from another place.
+  const rescheduleStep = async (step: LockedRunStep, readyAt: Readonly<Date>): Promise<boolean> =>
+    await repository.withTransaction(async (trx) => {
+      const active = await repository.isAutomationActiveForRunStep(trx, step.id);
+      const now = new Date();
+      const updated = await repository.updateLockedRunStep(
+        trx,
+        step,
+        active
+          ? {
+              status: 'pending',
+              started_at: null,
+              finished_at: null,
+              ready_at: readyAt,
+              updated_at: now,
+            }
+          : { status: 'automation disabled', finished_at: now, updated_at: now },
+      );
+      return active && updated;
+    });
+
   return {
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
@@ -57,6 +80,25 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
+
+    hasActiveLabelAddedTrigger: (labelId: string): Promise<boolean> =>
+      repository.withConnection(async (connection) =>
+        repository.hasActiveLabelAddedTrigger(connection, labelId),
+      ),
+
+    markStepTerminal: async (
+      step: LockedRunStep,
+      status: AutomationStepTerminalStatus,
+    ): Promise<boolean> => {
+      const now = new Date();
+      return await repository.withConnection((connection) =>
+        repository.updateLockedRunStep(connection, step, {
+          status,
+          finished_at: now,
+          updated_at: now,
+        }),
+      );
+    },
 
     notify: async (
       event: ReadonlyDeep<
@@ -268,6 +310,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
     requestPoll,
 
+    retryStep: (step: LockedRunStep, retryAt: Readonly<Date>) => rescheduleStep(step, retryAt),
+
     trackEmailClicked: async (
       {
         automationActionRevisionId,
@@ -355,3 +399,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
   };
 };
+
+export type AutomationsApi2<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi2<RepositoryTransaction>
+>;

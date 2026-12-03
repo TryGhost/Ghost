@@ -20,6 +20,7 @@ export const createTestAutomationsRepository2 = (
     withConnection: (fn) => fn(fakeConnection),
     withTransaction: (fn) => fn(fakeConnection),
     ...errorIfCalled([
+      'clearLabelReferences',
       'deleteTriggerRules',
       'fetchAndLockMembers',
       'findAutomationMemberEnrollments',
@@ -27,6 +28,8 @@ export const createTestAutomationsRepository2 = (
       'findFirstActionRevisions',
       'getMemberEnrollments',
       'getNumberOfAutomations',
+      'hasActiveLabelAddedTrigger',
+      'hasActiveLabelAutomation',
       'incrementEmailClickedCount',
       'incrementEmailOpenedCount',
       'incrementEmailSentCount',
@@ -38,9 +41,11 @@ export const createTestAutomationsRepository2 = (
       'isAutomationActiveForRunStep',
       'loadEdgeRows',
       'lockActionRevisions',
+      'lockAutomationChanges',
       'lockNotYetOpenedEmailRecipients',
       'setEmailRecipientClickedAt',
       'setEmailRecipientDeliveredAndOpenedAt',
+      'updateLockedRunStep',
     ]),
     ...overrides,
   } satisfies AutomationsRepository2<TestAutomationsRepositoryConnection>;

@@ -46,9 +46,9 @@ module.exports = function (Bookshelf) {
           case 'edit':
             return [...baseOptions, ...extraOptions, 'id', 'require', 'autoRefresh'];
           case 'findOne':
-            return [...baseOptions, ...extraOptions, 'columns', 'require', 'mongoTransformer'];
+            return [...baseOptions, ...extraOptions, 'columns', 'require'];
           case 'findAll':
-            return [...baseOptions, ...extraOptions, 'filter', 'columns', 'mongoTransformer'];
+            return [...baseOptions, ...extraOptions, 'filter', 'columns'];
           case 'findPage':
             return [
               ...baseOptions,
@@ -59,7 +59,6 @@ module.exports = function (Bookshelf) {
               'page',
               'limit',
               'columns',
-              'mongoTransformer',
               'skipPagination',
             ];
           default:

@@ -159,15 +159,21 @@ _Avoid_: login, connection
 **App user token**:
 The app token Admin sends an app's Admin API calls with, issued by Better
 Auth's OAuth provider when a session starts. It acts for the staff user, is
-bound to their staff session and lasts an hour, or until the staff session
-ends if that's sooner. Every call checks the installation is active, the user is
-active and the staff session still exists and is verified. The approved
-scopes as they are now, whatever the token or its OAuth client say, cap the
-standard permission checks the call meets; a route whose check is its own or
-none refuses apps, unless it's safe for any app. Admin's bridge allowlist
-still filters what an app can send. Only Admin holds the token; the app's
-frame never sees it. App tokens and their other kinds are defined in
-[Authentication and Authorization](../../auth/CONTEXT.md).
+bound to their staff session and lasts an hour, or until the staff session ends
+if that's sooner. Every call checks the installation is active, the user is
+active and the staff session still exists and is verified. The approved scopes
+as they are now, whatever the token or its OAuth client say, cap the standard
+permission checks the call meets, and a call they don't cover is refused as
+`APP_SCOPE_REQUIRED`, or as `APP_NOT_ALLOWED` when no scope can grant what it
+needs. Ghost refuses an app's call to a route not listed for apps in the app
+contracts as `APP_NOT_ALLOWED`, before authenticating the token. A route whose
+check is its own or none refuses apps as `APP_NOT_ALLOWED`, unless it's safe
+for any app. Admin's bridge sends any Admin API path. A route the app's scopes
+allow can still refuse the call: the staff user's role decides, as for the
+user's own request, and the bridge refuses what the server doesn't check yet
+within a route, such as script in a write. Only Admin holds the token; the app's frame never
+sees it. App tokens and their other kinds are defined in [Authentication and
+Authorization](../../auth/CONTEXT.md).
 _Avoid_: user token, app backend token (an app backend's own), access token
 
 **Renewal**:

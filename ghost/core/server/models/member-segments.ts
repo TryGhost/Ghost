@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
-import type { FilterStep } from '../lib/filters';
-import { expandSegments, namesSegment } from '../services/segments/expansion';
+import type { Transform } from '../lib/filters';
+import { expandSegments } from '../services/segments/expansion';
+import { namesSegment } from '../services/segments/models';
 import type { SegmentsService } from '../services/segments/service';
 
 // A members filter names a saved segment by its slug with the `segment` key. The members model's
@@ -28,7 +29,7 @@ export function readSegmentsWith(source: FilterSegments): void {
  * segment is rejected. Otherwise the segments are read, in the query's transaction when it runs
  * in one; see `expandSegments` for the errors a filter that names them can fail with.
  */
-export const segmentStep: FilterStep = async (filter, { transacting }) => {
+export const segmentStep: Transform = async (filter, { transacting }) => {
   const source = segments;
   if (!source?.isEnabled()) {
     if (namesSegment(filter)) {

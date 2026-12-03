@@ -8,6 +8,7 @@ const config = require('../../../core/shared/config');
 
 const { mockManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 let request;
 
@@ -20,7 +21,7 @@ async function countMembers(agent) {
 }
 
 async function getNewsletters() {
-  return (await models.Newsletter.findAll({ filter: 'status:active' })).models;
+  return (await models.Newsletter.findAll({ filter: parseCondition('status:active') })).models;
 }
 
 describe('Members Importer API', function () {

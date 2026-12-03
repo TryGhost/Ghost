@@ -1,6 +1,7 @@
 const errors = require('@tryghost/errors');
 const DomainEvents = require('@tryghost/domain-events');
 const { MemberCreatedEvent } = require('../../shared/events');
+const { builder: f } = require('../lib/filters');
 
 const messages = {
   emailVerificationNeeded: `We're hard at work processing your import. To make sure you get great deliverability, we'll need to enable some extra features for your account. A member of our team will be in touch by email to review your account and make sure everything is configured correctly so you're ready to go.`,
@@ -92,12 +93,10 @@ class VerificationTrigger {
       createdAt.setDate(createdAt.getDate() - 30);
       const events = await this._eventRepository.getSignupEvents(
         {},
-        {
-          source,
-          created_at: {
-            $gt: createdAt.toISOString().replace('T', ' ').substring(0, 19),
-          },
-        },
+        f.and(
+          f.eq('source', source),
+          f.gt('created_at', createdAt.toISOString().replace('T', ' ').substring(0, 19)),
+        ),
       );
 
       // TODO: Fix off-by-one issue in event dispatch: https://linear.app/ghost/issue/BER-3507/off-by-one-errors-in-event-query-pagination
@@ -107,12 +106,7 @@ class VerificationTrigger {
       const currentImport = events.meta.pagination.total + (addOneForCurrentEvent ? 1 : 0);
 
       const membersTotal = (
-        await this._eventRepository.getSignupEvents(
-          {},
-          {
-            source: 'member',
-          },
-        )
+        await this._eventRepository.getSignupEvents({}, f.eq('source', 'member'))
       ).meta.pagination.total;
 
       const effectiveThreshold = Math.max(sourceThreshold, membersTotal);
@@ -166,14 +160,8 @@ class VerificationTrigger {
       return volumeThreshold;
     }
 
-    const membersTotal = (
-      await this._eventRepository.getSignupEvents(
-        {},
-        {
-          source: 'member',
-        },
-      )
-    ).meta.pagination.total;
+    const membersTotal = (await this._eventRepository.getSignupEvents({}, f.eq('source', 'member')))
+      .meta.pagination.total;
     return Math.max(membersTotal, volumeThreshold);
   }
 
@@ -183,6 +171,7 @@ class VerificationTrigger {
    *
    * @param {object} [options]
    * @param {boolean} [options.newsletterSend] Also run the checks that are only worth their cost before a newsletter send
+   * @returns {Promise<boolean>}
    */
   async checkVerificationRequired({ newsletterSend = false } = {}) {
     // Check if import threshold is reached (could happen that a long import is in progress and we didn't check the threshold yet)
@@ -248,24 +237,16 @@ class VerificationTrigger {
     createdAt.setDate(createdAt.getDate() - 30);
     const events = await this._eventRepository.getSignupEvents(
       {},
-      {
-        source: 'import',
-        created_at: {
-          $gt: createdAt.toISOString().replace('T', ' ').substring(0, 19),
-        },
-      },
+      f.and(
+        f.eq('source', 'import'),
+        f.gt('created_at', createdAt.toISOString().replace('T', ' ').substring(0, 19)),
+      ),
     );
 
     const currentImport = events.meta.pagination.total;
 
-    const membersTotal = (
-      await this._eventRepository.getSignupEvents(
-        {},
-        {
-          source: 'member',
-        },
-      )
-    ).meta.pagination.total;
+    const membersTotal = (await this._eventRepository.getSignupEvents({}, f.eq('source', 'member')))
+      .meta.pagination.total;
 
     // Import threshold is either the total number of members (discounting any created by imports in
     // the last 30 days) or the threshold defined in config, whichever is greater.

@@ -2,6 +2,7 @@ import errors from '@tryghost/errors';
 import { AddRecommendation, Recommendation, RecommendationPlain } from './recommendation';
 import { RecommendationService } from './recommendation-service';
 import { UnsafeData } from './unsafe-data';
+import { type Condition, isCondition } from '../../../lib/filters';
 import { OrderOption } from './bookshelf-repository';
 
 type Frame = {
@@ -9,6 +10,13 @@ type Frame = {
   options: unknown;
   user: unknown;
 };
+
+function filterOf(options: unknown): Condition | undefined {
+  if (typeof options !== 'object' || options === null || !('filter' in options)) {
+    return undefined;
+  }
+  return isCondition(options.filter) ? options.filter : undefined;
+}
 
 const RecommendationIncludesMap = {
   'count.clicks': 'clickCount' as const,
@@ -150,7 +158,7 @@ export class RecommendationController {
           )
         ];
       }) ?? [];
-    const filter = options.optionalKey('filter')?.string;
+    const filter = filterOf(frame.options);
 
     const orderOption = options.optionalKey('order')?.string;
     const order = this.#stringToOrder(orderOption);

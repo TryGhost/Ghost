@@ -562,6 +562,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
+    "to": "ghost/core/server/services/stripe/jobs/clean-pending-checkouts-job.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
     "to": "ghost/core/server/services/tinybird-sync/jobs/tinybird-sync-job.ts"
   },
   {
@@ -826,11 +831,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/offers-module.js",
     "to": "packages/domain-events/src/index.ts"
   },
@@ -963,11 +963,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/posts/posts-service.js",
     "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/posts/posts-service.js",
-    "to": "ghost/core/server/api/endpoints/utils/api-filter-utils.ts"
   },
   {
     "rule": "service-dependencies",

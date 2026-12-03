@@ -105,6 +105,19 @@ describe('refusesStaffUser', () => {
     expect(refusesStaffUser(apiError(409, 'APP_SESSION_ENDED'))).toBe(false);
   });
 
+  // Ghost refuses an app's call with these codes. They say nothing about the staff user or the
+  // session, so the app keeps running and gets the answer.
+  it.each(['APP_NOT_ALLOWED', 'APP_SCOPE_REQUIRED'])(
+    'treats %s as neither a refusal of the staff user nor the end of the session',
+    (code) => {
+      const refused = apiError(403, code, 'NoPermissionError');
+      expect(refusesStaffUser(refused)).toBe(false);
+      expect(endsAppSession(refused)).toBe(false);
+      expect(sessionFailureOf(refused)).toBeUndefined();
+      expect(siteBlocksApps(refused)).toBeUndefined();
+    },
+  );
+
   it('leaves an expired staff session to Admin’s sign-in handling', () => {
     const expired = new SessionExpiredError(new Response(null, { status: 403 }), {
       errors: [{ type: 'NoPermissionError', message: 'Authorization failed' }],

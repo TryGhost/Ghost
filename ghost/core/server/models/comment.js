@@ -2,8 +2,14 @@ const ghostBookshelf = require('./base');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const { ValidationError } = require('@tryghost/errors');
-const { callerTransformerStep } = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { alias, never } = require('../lib/filters');
+
+const reportCountAlias = alias({ 'count.reports': 'report_count' });
+const reportCountHidden = never(['report_count']);
+const reportCount = (filter, options) => {
+  const aliased = reportCountAlias(filter, options);
+  return options.browseAll ? aliased : reportCountHidden(aliased, options);
+};
 
 const messages = {
   emptyComment: 'The body of a comment cannot be empty',
@@ -77,6 +83,17 @@ const Comment = ghostBookshelf.Model.extend(
       };
     },
 
+    filterRelations() {
+      return {
+        report_count: {
+          type: 'aggregate',
+          tableName: 'comment_reports',
+          joinFrom: 'comment_id',
+          aggregate: { fn: 'count', column: 'comment_reports.id' },
+        },
+      };
+    },
+
     post() {
       return this.belongsTo('Post', 'post_id');
     },
@@ -125,11 +142,8 @@ const Comment = ghostBookshelf.Model.extend(
           );
         }
 
-        // Filter by report count (extracted from filter in controller)
-        if (options.reportCount !== undefined) {
-          const subquery =
-            '(SELECT COUNT(*) FROM comment_reports WHERE comment_reports.comment_id = comments.id)';
-          qb.whereRaw(`${subquery} ${options.reportCount.op} ?`, [options.reportCount.value]);
+        if (options.parentId !== undefined) {
+          qb.where('comments.parent_id', options.parentId);
         }
 
         if (options.pinnedFirst) {
@@ -196,18 +210,6 @@ const Comment = ghostBookshelf.Model.extend(
 
       return result;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      // Convenience option to merge all filters with parent_id:null filter
-      if (options.parentId !== undefined) {
-        if (options.parentId === null) {
-          return 'parent_id:null';
-        }
-        return "parent_id:'" + options.parentId + "'";
-      }
-
-      return null;
-    },
   },
   {
     destroy: function destroy(unfilteredOptions) {
@@ -229,18 +231,7 @@ const Comment = ghostBookshelf.Model.extend(
       return softDelete();
     },
 
-    /**
-     * A comments filter is parsed once and rewritten by the caller's own rewrite, such as the
-     * comments controller's post condition around the Members API's check for the fields it
-     * exposes, then has the conditions of enforcedFilters() in place of its own on the same keys.
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [callerTransformerStep(options.mongoTransformer)],
-        options,
-      );
-    },
+    filterTransforms: [reportCount],
 
     applyRepliesWithRelatedOption(withRelated, isAdmin, parentIds) {
       // we want to apply filters when fetching replies so we don't expose data that should be hidden
@@ -511,7 +502,6 @@ const Comment = ghostBookshelf.Model.extend(
       options.push('parentId');
       options.push('isAdmin');
       options.push('browseAll');
-      options.push('reportCount');
       options.push('pinnedFirst');
       if (methodName === 'findPage') {
         options.push('post_id');

@@ -137,20 +137,29 @@ describe('User API', function () {
     try {
       await agent
         .get(`users/?filter=password:'${encodeURIComponent(hashedPassword)}'`)
-        .expectStatus(200)
+        .expectStatus(400)
         .expect(({ body }) => {
-          assert.notEqual(body.users.length, 1, 'Should not be able to filter users by password');
-          if (body.users.length === 1) {
-            assert.notEqual(
-              body.users[0].id,
-              userId,
-              'Should not be able to filter users by password',
-            );
-          }
+          assert.equal(body.users, undefined);
+          assert.equal(
+            body.errors[0].context,
+            'Error parsing filter Filtering by password is not allowed.',
+          );
         });
     } finally {
       await db.knex('users').where('id', userId).del();
     }
+  });
+
+  it('Can filter users by role', async function () {
+    await agent
+      .get(`users/?filter=${encodeURIComponent("roles.name:'Owner'")}&include=roles`)
+      .expectStatus(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.users.map((user) => [user.id, user.roles.map((role) => role.name)]),
+          [[fixtureManager.get('users', 0).id, ['Owner']]],
+        );
+      });
   });
 
   it('Can not order users by password', async function () {
@@ -883,11 +892,11 @@ describe('User API: permission includes', function () {
   // Pinned separately from the role map so that a change to the map, or to
   // where the API reads permissions from, has to update this too.
   const PERMISSION_COUNTS = {
-    Administrator: 151,
-    Editor: 57,
-    Author: 34,
-    Contributor: 25,
-    'Super Editor': 77,
+    Administrator: 152,
+    Editor: 58,
+    Author: 35,
+    Contributor: 26,
+    'Super Editor': 78,
   };
 
   const PERMISSION_KEYS = ['action_type', 'object_id', 'object_type'];

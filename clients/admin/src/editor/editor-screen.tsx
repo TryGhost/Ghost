@@ -11,9 +11,8 @@ import {
   useState,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { AdminLink } from '@/shared/admin-link';
-import { seenOthersOn, usePresence } from '@/shared/presence/use-presence';
+import { seenOthersOn, usePresence, usePresenceEnabled } from '@/shared/presence/use-presence';
 import { PresenceAvatars } from '@/shared/presence/presence-avatars';
 import {
   LeaseAvatar,
@@ -21,7 +20,9 @@ import {
   LeaseSettingsNotice,
   LeaseTakeoverConfirm,
 } from './lease/lease-notice';
-import { useEditLease } from './lease/use-edit-lease';
+import { leaseState, useLeaseTelemetry, useLeaseTelemetrySnapshot } from './lease/lease-telemetry';
+import { releaseOutdated, useEditLease } from './lease/use-edit-lease';
+import { contentToText } from './session/content-text';
 import { getPostListReturnUrl } from '@/posts/api';
 import { reloadAdmin } from '@/auth/api';
 import { NotFound } from '@/shared/not-found';
@@ -90,11 +91,6 @@ import { useSettingsShortcut } from './use-editor-shortcuts';
 import { useSettingsOpen } from './use-settings-open';
 import { useWritingFocus } from './use-writing-focus';
 import type { EditorRecord } from './session/projection';
-
-/** Said once the latest version has replaced what a tab typed onto an older one. */
-function notifyReloadedOverTyping() {
-  toast.info('A newer version was saved elsewhere, so it was loaded here.');
-}
 
 function EditorLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -201,20 +197,49 @@ function EditorContent({
   showExcerpt,
   snippetDialog,
 }: EditorContentProps) {
+  // Read once per editor open, so a flag reaching an open tab never locks it mid-edit. Polling
+  // turned off releases the tab for the rest of the open; turned back on, it does not lock it again.
+  const leaseFlag = useFeatureFlag('editorLease');
+  const [leaseArm] = useState(leaseFlag);
+  const polling = usePresenceEnabled();
+  const [leaseEnabled, setLeaseEnabled] = useState(leaseArm && polling);
+  if (leaseEnabled && !polling) {
+    setLeaseEnabled(false);
+  }
+  const leaseTelemetry = useLeaseTelemetry(leaseArm);
   const session = useEditorSession({
     postType,
     record,
     siteUrl: cardConfig.siteUrl,
     currentUserId: currentUser?.id,
+    saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
+  // Measured against the copy the document was loaded at, whichever copy a discard reads.
+  const discardedLengths = () => ({
+    before: session.contentText().length,
+    after: session.loadedRecord
+      ? contentToText(session.loadedRecord.title, session.loadedRecord.lexical ?? null).length
+      : null,
+  });
+  const reloadOutdated = async (options?: { discardUnsaved?: boolean }) => {
+    const lengths = discardedLengths();
+    const outcome = await session.reload(options);
+    if (outcome === 'reloaded') {
+      leaseTelemetry.reloadDiscarded(lengths);
+    }
+    return outcome;
+  };
   const presenceResource = session.persistedId
     ? { id: session.persistedId, type: postType }
     : undefined;
-  const leaseEnabled = useFeatureFlag('editorLease');
+  // An outdated tab keeps nobody waiting, unless the writer took the lease over to get here.
+  const [releasing, setReleasing] = useState<boolean | null>(null);
   // Opening a post does not take it from anyone; the first unsaved edit does.
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
     lease: leaseEnabled,
     wantsLease: session.isDirty(),
+    releaseLease: releasing === true,
+    observer: leaseEnabled ? leaseTelemetry : undefined,
   });
   const showPresence = useFeatureFlag('editorPresence');
   const editLease = useEditLease({
@@ -226,8 +251,30 @@ function EditorContent({
     reload: session.reload,
     hasNewerVersion: session.hasNewerVersion,
     revert: session.revert,
-    onBehind: notifyReloadedOverTyping,
+    createdHere: record === undefined,
+    onDiscardingTyping: (event, dirtyMs) =>
+      leaseTelemetry.discardingTyping(event, dirtyMs, discardedLengths()),
   });
+  useLeaseTelemetrySnapshot(
+    leaseTelemetry,
+    {
+      state: leaseState(leaseArm, presence.lease, editLease),
+      polling,
+      heard: typeof presence.lease === 'object' && presence.lease?.heard === true,
+      lost: editLease.locked && editLease.reason === 'held' && editLease.lost,
+      dirty: session.isDirty(),
+      others: presence.active.length,
+    },
+    discardedLengths,
+  );
+  const release = releaseOutdated(
+    releasing,
+    editLease.locked && editLease.reason === 'outdated',
+    presence.lease,
+  );
+  if (release !== releasing) {
+    setReleasing(release);
+  }
   const heldUserId = editLease.locked && editLease.reason === 'held' ? editLease.userId : null;
   const [confirmationHolder, setConfirmationHolder] = useState<string | null>(null);
   const confirmingTakeover = confirmationHolder !== null && confirmationHolder === heldUserId;
@@ -262,7 +309,10 @@ function EditorContent({
   }
   const lockShown =
     editLease.locked &&
-    (editLease.reason !== 'pending' || othersOnEntry || presence.active.length > 0);
+    (editLease.reason !== 'pending' ||
+      editLease.reading === true ||
+      othersOnEntry ||
+      presence.active.length > 0);
   const currentViewer =
     currentUser && hasOtherPeople && !currentUserShownAsEditor
       ? { id: currentUser.id, name: currentUser.name, image: currentUser.profile_image ?? null }
@@ -546,7 +596,7 @@ function EditorContent({
             contentText={session.contentText}
             lease={editLease}
             resourceType={postType}
-            onReload={session.reload}
+            onReload={reloadOutdated}
           />
         )}
         <ReauthDialog

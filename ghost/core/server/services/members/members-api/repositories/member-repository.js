@@ -17,6 +17,7 @@ const validator = require('@tryghost/validator');
 const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { afterCommit } = require('../../../../lib/after-commit');
+const { builder: f } = require('../../../../lib/filters');
 const {
   LabelAddedToMembersEvent,
 } = require('../../../../../shared/events/label-added-to-members-event');
@@ -25,8 +26,7 @@ const {
 } = require('../../../automations/events/start-automations-poll-event');
 const { MEMBER_WELCOME_EMAIL_SLUGS } = require('../../../member-welcome-emails/constants');
 const db = require('../../../../data/db');
-const { truncateCharacters } = require('../../../../lib/truncate-characters');
-const schema = require('../../../../data/schema');
+const { AttributionColumns } = require('../../../../lib/db-types/attribution');
 const labs = require('../../../../../shared/labs');
 const {
   cancellationDates,
@@ -95,37 +95,6 @@ const MEMBER_STATUSES = ['free', 'paid', 'comped', 'gift'];
  * @typedef {object} ITokenService
  * @prop {(token: string) => Promise<import('jsonwebtoken').JwtPayload>} decodeToken
  */
-
-/**
- * The attribution columns shared by the member and subscription created records.
- *
- * The URLs, referrer and UTM tags come from the visitor's browser and have no length
- * limit, so each is cut to its column's length: a value too long to store would
- * otherwise fail the signup or Stripe webhook it is recorded with.
- *
- * @param {'members_created_events' | 'members_subscription_created_events'} table
- * @param {Partial<import('../../../member-attribution/attribution-builder').Attribution> | undefined} attribution
- */
-function attributionColumns(table, attribution) {
-  const columns = schema.tables[table];
-  /** @param {'attribution_url' | 'referrer_source' | 'referrer_medium' | 'referrer_url' | 'utm_source' | 'utm_medium' | 'utm_campaign' | 'utm_term' | 'utm_content'} column */
-  const fitted = (column, /** @type {string | null | undefined} */ value) =>
-    value ? truncateCharacters(value, columns[column].maxlength) : null;
-
-  return {
-    attribution_id: attribution?.id ?? null,
-    attribution_url: fitted('attribution_url', attribution?.url),
-    attribution_type: attribution?.type ?? null,
-    referrer_source: fitted('referrer_source', attribution?.referrerSource),
-    referrer_medium: fitted('referrer_medium', attribution?.referrerMedium),
-    referrer_url: fitted('referrer_url', attribution?.referrerUrl),
-    utm_source: fitted('utm_source', attribution?.utmSource),
-    utm_medium: fitted('utm_medium', attribution?.utmMedium),
-    utm_campaign: fitted('utm_campaign', attribution?.utmCampaign),
-    utm_term: fitted('utm_term', attribution?.utmTerm),
-    utm_content: fitted('utm_content', attribution?.utmContent),
-  };
-}
 
 /**
  * @param {MemberModel} member
@@ -777,7 +746,7 @@ module.exports = class MemberRepository {
         created_at: eventData.created_at,
         source,
         batch_id: options.batch_id ?? null,
-        ...attributionColumns('members_created_events', data.attribution),
+        ...AttributionColumns.parse(data.attribution ?? {}),
       },
       options,
     );
@@ -801,7 +770,11 @@ module.exports = class MemberRepository {
   async getSubscribeOnSignupNewsletters(browseOptions) {
     // By default subscribe to all active auto opt-in newsletters with members visibility
     //TODO: Will mostly need to be updated later for paid-only newsletters
-    browseOptions.filter = 'status:active+subscribe_on_signup:true+visibility:members';
+    browseOptions.filter = f.and(
+      f.eq('status', 'active'),
+      f.eq('subscribe_on_signup', true),
+      f.eq('visibility', 'members'),
+    );
     const newsletters = await this._newslettersService.getAll(browseOptions);
     return newsletters || [];
   }
@@ -1262,9 +1235,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
 
     const selected = await this._Member.resolveFilter(filterOptions);
@@ -1299,9 +1270,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
     const selected = await this._Member.resolveFilter(filterOptions);
     const memberRows = await selected.query().select('members.id').distinct();
@@ -1348,9 +1317,8 @@ module.exports = class MemberRepository {
     if (data.action === 'unsubscribe') {
       const hasNewsletterSelected = Object.hasOwn(data, 'newsletter') && data.newsletter !== null;
       if (hasNewsletterSelected) {
-        const membersArr = memberIds.map((i) => `'${i}'`).join(',');
         const subscriptions = await this._MemberNewsletter.resolveFilter({
-          filter: `newsletter_id:'${data.newsletter}'+member_id:[${membersArr}]`,
+          filter: f.and(f.eq('newsletter_id', data.newsletter), f.in('member_id', memberIds)),
           transacting,
         });
         const unsubscribeRows = await subscriptions.query();
@@ -1860,7 +1828,7 @@ module.exports = class MemberRepository {
           subscription_id: subscriptionToRecord.get('id'),
           created_at: subscriptionCreatedEvent.timestamp,
           batch_id: options.batch_id ?? null,
-          ...attributionColumns('members_subscription_created_events', attribution),
+          ...AttributionColumns.parse(attribution),
         },
         options,
       );
@@ -2326,7 +2294,7 @@ module.exports = class MemberRepository {
 
       const subscriptionItem = subscription.items.data[0];
 
-      if (data.subscription.price !== subscription.price) {
+      if (data.subscription.price !== subscriptionItem.price.id) {
         updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
           subscription.id,
           subscriptionItem.id,

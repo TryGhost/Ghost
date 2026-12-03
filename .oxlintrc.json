@@ -56,7 +56,7 @@
       "excludeFiles": ["clients/admin/src/**/*.test.*"]
     },
     {
-      "files": ["packages/app-sdk/**/*.ts", "contracts/app-contracts/**/*.ts"],
+      "files": ["packages/app-sdk/**/*.ts", "contracts/**/*.ts"],
       "plugins": ["unicorn"],
       "rules": {
         "unicorn/prefer-node-protocol": "error"
@@ -79,6 +79,7 @@
         "ghost/scripts/**/*.js",
         "ghost/*.js",
         "ghost/core/**/*.ts",
+        "ghost/bootstrap/**/*.ts",
         "ghost/*.ts",
         "packages/adapters/cache-base/src/**/*.ts",
         "packages/adapters/cache-base/test/**/*.ts",
@@ -110,6 +111,8 @@
         "packages/metafield-csv/test/**/*.ts",
         "contracts/metafield-types/src/**/*.ts",
         "contracts/metafield-types/test/**/*.ts",
+        "framework/foundation/src/**/*.ts",
+        "framework/support/src/**/*.ts",
         "packages/nql-string/src/**/*.ts",
         "packages/nql-string/test/**/*.ts",
         "packages/parse-email-address/src/**/*.ts",
@@ -146,7 +149,7 @@
       ]
     },
     {
-      "files": ["ghost/core/**/*.{js,ts}"],
+      "files": ["ghost/core/**/*.{js,ts}", "ghost/bootstrap/**/*.ts"],
       "rules": {
         "local-filenames/match-regex": ["error", "^[a-z0-9.-]+$", false]
       },
@@ -257,7 +260,7 @@
       }
     },
     {
-      "files": ["ghost/core/**/*.{js,ts}", "ghost/test/**/*.{js,ts}"],
+      "files": ["ghost/core/**/*.{js,ts}", "ghost/bootstrap/**/*.ts", "ghost/test/**/*.{js,ts}"],
       "rules": {
         "ghost/prefer-canonical-types": "error"
       }
@@ -337,6 +340,8 @@
     "packages/limit-service/build/**/*",
     "packages/metafield-csv/build/**/*",
     "contracts/metafield-types/build/**/*",
+    "framework/foundation/build/**/*",
+    "framework/support/build/**/*",
     "packages/nql-string/build/**/*",
     "packages/parse-email-address/build/**/*",
     "packages/testing/test-data/build/**/*",

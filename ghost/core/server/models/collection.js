@@ -70,27 +70,6 @@ const Collection = ghostBookshelf.Model.extend({
     posts: 'posts',
   },
 
-  filterExpansions() {
-    return [
-      {
-        key: 'posts',
-        replacement: 'posts.id',
-      },
-    ];
-  },
-
-  filterRelations() {
-    return {
-      posts: {
-        tableName: 'posts',
-        type: 'manyToMany',
-        joinTable: 'collections_posts',
-        joinFrom: 'collection_id',
-        joinTo: 'post_id',
-      },
-    };
-  },
-
   permittedAttributes() {
     const filteredKeys = ghostBookshelf.Model.prototype.permittedAttributes.apply(this, arguments);
 

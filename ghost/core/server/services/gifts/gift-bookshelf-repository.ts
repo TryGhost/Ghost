@@ -1,15 +1,15 @@
 import errors from '@tryghost/errors';
-import { chainTransformers, mapKeys, replaceFilters } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { Gift } from './gift';
 import { decodeGiftRow, encodeGift } from './gift-codec';
 import type { GiftCadence, GiftRow } from './gift-schema';
 import { toDatabaseDate } from '../../lib/db-types/date';
+import { type Condition, alias, builder as f, narrow, refine } from '../../lib/filters';
 
-type ParsedNqlFilter = unknown;
+const gifts = f.on('gifts');
 
 export interface GiftEventBrowseOptions {
-  filter?: string;
+  filter?: Condition;
   limit?: number | 'all';
   order?: string;
   page?: number;
@@ -74,11 +74,11 @@ export interface GiftRepository {
   ): Promise<Map<string, Gift>>;
   browsePurchaseEvents(
     options?: GiftEventBrowseOptions,
-    filter?: ParsedNqlFilter,
+    filter?: Condition,
   ): Promise<GiftEventPage>;
   browseRedemptionEvents(
     options?: GiftEventBrowseOptions,
-    filter?: ParsedNqlFilter,
+    filter?: Condition,
   ): Promise<GiftEventPage>;
   create(gift: Gift, options?: RepositoryTransactionOptions): Promise<string>;
   update(gift: Gift, options?: RepositoryTransactionOptions): Promise<void>;
@@ -94,14 +94,13 @@ type BookshelfSaveOptions = RepositoryTransactionOptions & {
 
 type GiftEventQueryOptions = GiftEventBrowseOptions & {
   withRelated: Array<'buyer' | 'redeemer' | 'tier'>;
-  filter: string;
+  filter?: Condition;
   useBasicCount: boolean;
-  mongoTransformer: (filter: ParsedNqlFilter) => ParsedNqlFilter;
 };
 
 type BookshelfFindOptions = RepositoryTransactionOptions & {
   columns?: string[];
-  filter?: string;
+  filter?: Condition;
   require?: boolean;
 };
 
@@ -218,9 +217,8 @@ export class GiftBookshelfRepository implements GiftRepository {
       return map;
     }
 
-    const idList = memberIds.map((id) => `'${id}'`).join(',');
     const collection = await this.model.findAll({
-      filter: `redeemer_member_id:[${idList}]+status:redeemed`,
+      filter: gifts.and(gifts.in('redeemer_member_id', memberIds), gifts.eq('status', 'redeemed')),
       ...options,
     });
 
@@ -236,7 +234,7 @@ export class GiftBookshelfRepository implements GiftRepository {
 
   browsePurchaseEvents(
     options: GiftEventBrowseOptions = {},
-    filter?: ParsedNqlFilter,
+    filter?: Condition,
   ): Promise<GiftEventPage> {
     return this.browseEvents({
       options,
@@ -250,7 +248,7 @@ export class GiftBookshelfRepository implements GiftRepository {
 
   browseRedemptionEvents(
     options: GiftEventBrowseOptions = {},
-    filter?: ParsedNqlFilter,
+    filter?: Condition,
   ): Promise<GiftEventPage> {
     return this.browseEvents({
       options,
@@ -266,7 +264,7 @@ export class GiftBookshelfRepository implements GiftRepository {
     const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:<'${now.toISOString()}'`,
+      filter: gifts.and(gifts.eq('status', 'redeemed'), gifts.lt('consumes_at', now)),
     });
 
     return collection.models.map((model) => this.toGift(model));
@@ -276,7 +274,7 @@ export class GiftBookshelfRepository implements GiftRepository {
     const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:purchased+expires_at:<'${now.toISOString()}'`,
+      filter: gifts.and(gifts.eq('status', 'purchased'), gifts.lt('expires_at', now)),
     });
 
     return collection.models.map((model) => this.toGift(model));
@@ -288,11 +286,16 @@ export class GiftBookshelfRepository implements GiftRepository {
     reminderFloorMs,
     transacting,
   }: FindPendingReminderOptions): Promise<Gift[]> {
-    const upper = new Date(now.getTime() + reminderLeadMs).toISOString();
-    const lower = new Date(now.getTime() + reminderFloorMs).toISOString();
+    const upper = new Date(now.getTime() + reminderLeadMs);
+    const lower = new Date(now.getTime() + reminderFloorMs);
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:<='${upper}'+consumes_at:>'${lower}'+consumes_soon_reminder_sent_at:null`,
+      filter: gifts.and(
+        gifts.eq('status', 'redeemed'),
+        gifts.lte('consumes_at', upper),
+        gifts.gt('consumes_at', lower),
+        gifts.isNull('consumes_soon_reminder_sent_at'),
+      ),
       transacting,
     });
 
@@ -300,10 +303,14 @@ export class GiftBookshelfRepository implements GiftRepository {
   }
 
   async findUnsentReminders(): Promise<Gift[]> {
-    const now = new Date().toISOString();
+    const now = new Date();
 
     const collection = await this.model.findAll({
-      filter: `status:redeemed+consumes_at:>'${now}'+consumes_soon_reminder_sent_at:null`,
+      filter: gifts.and(
+        gifts.eq('status', 'redeemed'),
+        gifts.gt('consumes_at', now),
+        gifts.isNull('consumes_soon_reminder_sent_at'),
+      ),
     });
 
     return collection.models.map((model) => this.toGift(model));
@@ -374,28 +381,21 @@ export class GiftBookshelfRepository implements GiftRepository {
     dateColumn,
   }: {
     options: GiftEventBrowseOptions;
-    filter?: ParsedNqlFilter;
+    filter?: Condition;
     type: 'gift_purchase_event' | 'gift_redemption_event';
     relation: 'buyer' | 'redeemer';
     memberIdColumn: 'buyer_member_id' | 'redeemer_member_id';
     dateColumn: 'purchased_at' | 'redeemed_at';
   }): Promise<GiftEventPage> {
-    const replaceCustomFilter = (existingFilter: ParsedNqlFilter): ParsedNqlFilter =>
-      replaceFilters(existingFilter, {
-        custom: filter,
-      });
     const queryOptions: GiftEventQueryOptions = {
       ...options,
       withRelated: [relation, 'tier'],
-      filter: `${memberIdColumn}:-null+${dateColumn}:-null+custom:true`,
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        replaceCustomFilter,
-        ...mapKeys({
-          'data.created_at': dateColumn,
-          'data.member_id': memberIdColumn,
-        }),
+      filter: refine(
+        filter,
+        alias({ 'data.created_at': dateColumn, 'data.member_id': memberIdColumn }),
+        narrow(gifts.and(gifts.ne(memberIdColumn, null), gifts.ne(dateColumn, null))),
       ),
+      useBasicCount: true,
     };
 
     if (typeof queryOptions.order === 'string') {

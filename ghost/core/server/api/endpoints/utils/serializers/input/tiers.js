@@ -1,29 +1,8 @@
-const { BadRequestError } = require('@tryghost/errors');
 const localUtils = require('../../index');
-const nql = require('@tryghost/nql-lang');
-const tpl = require('@tryghost/tpl');
-const labs = require('../../../../../../shared/labs');
-const { COLLECTION_FLAG } = require('../../../../../services/stripe-checkout-config/models');
-
-const messages = {
-  invalidNQLFilter: 'The NQL filter you passed was invalid.',
-};
+const { builder: f, narrow, refine } = require('../../../../../lib/filters');
 
 const forceActiveFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = {
-      $and: [
-        {
-          active: true,
-        },
-        frame.options.filter,
-      ],
-    };
-  } else {
-    frame.options.filter = {
-      active: true,
-    };
-  }
+  frame.options.filter = refine(frame.options.filter, narrow(f.eq('active', true)));
 };
 
 function convertTierInput(input) {
@@ -59,18 +38,6 @@ function convertTierInput(input) {
 
 module.exports = {
   all(_apiConfig, frame) {
-    if (frame.options.filter) {
-      try {
-        frame.options.filter = nql.parse(frame.options.filter);
-      } catch (err) {
-        throw new BadRequestError({
-          message: tpl(messages.invalidNQLFilter),
-        });
-      }
-    } else {
-      frame.options.filter = null;
-    }
-
     if (localUtils.isContentAPI(frame)) {
       // CASE: content api can only have active tiers
       forceActiveFilter(frame);
@@ -89,9 +56,8 @@ module.exports = {
     }
 
     // What a tier's members must give is listed only to callers that ask, so other readers of
-    // tiers don't read it, and only while checkouts ask for it, which is in Labs.
-    frame.options.withRequirements =
-      Boolean(frame.options.withRelated?.includes('requirements')) && labs.isSet(COLLECTION_FLAG);
+    // tiers don't read it.
+    frame.options.withRequirements = Boolean(frame.options.withRelated?.includes('requirements'));
 
     if (!frame.options.withRelated) {
       return;

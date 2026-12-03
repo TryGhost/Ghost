@@ -24,6 +24,22 @@
 const ALLOWED_TYPES = ['post'];
 
 /**
+ * A history comes from the visitor's browser, and Ghost saves these parts of it in text columns,
+ * so a part that's given but isn't text makes the history invalid.
+ */
+const TEXT_PARTS = [
+  'path',
+  'referrerSource',
+  'referrerMedium',
+  'referrerUrl',
+  'utmSource',
+  'utmMedium',
+  'utmCampaign',
+  'utmTerm',
+  'utmContent',
+];
+
+/**
  * Represents a validated history
  */
 class UrlHistory {
@@ -62,8 +78,12 @@ class UrlHistory {
       const isValidReferrerSource = typeof item?.referrerSource === 'string';
 
       const isValidEntry = isValidPathEntry || isValidIdEntry || isValidReferrerSource;
+      const hasTextParts = TEXT_PARTS.every(
+        (part) =>
+          item?.[part] === undefined || item[part] === null || typeof item[part] === 'string',
+      );
 
-      if (!isValidEntry || !Number.isSafeInteger(item?.time)) {
+      if (!isValidEntry || !hasTextParts || !Number.isSafeInteger(item?.time)) {
         return false;
       }
     }

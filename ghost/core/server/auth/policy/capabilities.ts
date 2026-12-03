@@ -1,6 +1,7 @@
 import { permissions as permissionData } from '../permissions/permissions-data';
 import * as rolePermissions from '../permissions/role-permissions';
 import type { Principal, RoleView, Scopes } from '../principal';
+import { finerScopesOf } from './scopes';
 
 /** An `object_type:action` key, such as `post:edit`. */
 export type Capability = `${string}:${string}`;
@@ -47,7 +48,7 @@ function staffGrants(roles: readonly string[]): ReadonlySet<Capability> {
   return roles.includes('Owner') ? ALL : roleGrants(roles);
 }
 
-/** Scopes as exact keys; `post:*` expands to every action of that type. */
+/** Scopes as exact keys; `post:*` expands to every action of that type and its finer scopes. */
 function toKeys(scopes: Scopes | null | undefined): ReadonlySet<Capability> {
   // Missing scopes allow nothing, whatever the type promises
   if (!Array.isArray(scopes)) {
@@ -64,7 +65,10 @@ function toKeys(scopes: Scopes | null | undefined): ReadonlySet<Capability> {
       const actions: readonly string[] = Object.hasOwn(permissionData, objectType)
         ? permissionData[objectType as keyof typeof permissionData]
         : [];
-      return actions.map((each) => capabilityKey(objectType, each));
+      return [
+        ...actions.map((each) => capabilityKey(objectType, each)),
+        ...finerScopesOf(objectType),
+      ];
     }),
   );
 }
