@@ -30,6 +30,16 @@ export default function SigninVerify() {
     setSubmitState('failed');
   };
 
+  // A new code replaces whatever was typed, so the old code and its error go with it.
+  const resetForNewCode = () => {
+    setCode('');
+    setCodeError('');
+    setFlowError('');
+    if (!verifying.current) {
+      setSubmitState('idle');
+    }
+  };
+
   const verify = async (value: string) => {
     if (verifying.current) {
       return;
@@ -123,7 +133,7 @@ export default function SigninVerify() {
                 }}
               />
               <InputGroupAddon align="inline-end">
-                <ResendCodeButton onError={setFlowError} />
+                <ResendCodeButton onError={setFlowError} onSent={resetForNewCode} />
               </InputGroupAddon>
             </InputGroup>
           </Field>
