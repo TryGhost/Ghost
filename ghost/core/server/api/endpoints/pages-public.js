@@ -3,12 +3,13 @@ const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
 const models = require('../../models');
 const { withoutPagesContentApiRestrictedFields } = require('./utils/api-filter-utils');
-const { refine } = require('../../lib/filters');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
 const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
+const pagesOnly = narrow(f.eq('type', 'page'));
 
 const messages = {
   pageNotFound: 'Page not found.',
@@ -34,6 +35,7 @@ const controller = {
       'order',
       'debug',
     ],
+    filterTransforms: pagesOnly,
     validation: {
       options: {
         include: {
@@ -77,6 +79,7 @@ const controller = {
     },
     options: ['include', 'fields', 'formats', 'debug', 'absolute_urls'],
     data: ALLOWED_READ_FIELDS,
+    filterTransforms: pagesOnly,
     validation: {
       options: {
         include: {

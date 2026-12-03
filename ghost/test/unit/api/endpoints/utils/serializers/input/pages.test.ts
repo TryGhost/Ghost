@@ -5,15 +5,9 @@ import serializers from '../../../../../../../core/server/api/endpoints/utils/se
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
 import { tables } from '../../../../../../../core/server/data/schema';
-import {
-  type Condition,
-  parseCondition,
-  parseFilter,
-} from '../../../../../../../core/server/lib/filters';
 const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: Condition;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -78,50 +72,6 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
         'count.paid_conversions',
       ]);
       assert.equal(frame.forcedUrlRelations, undefined);
-    });
-
-    it('default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
-    });
-
-    it('combine status+tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: parseCondition('status:published+tag:eins'),
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.deepEqual(
-        frame.options.filter?.node,
-        parseFilter('(status:published+tag:eins)+type:page'),
-      );
-    });
-
-    it('only tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: parseCondition('tag:eins'),
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('(tag:eins)+type:page'));
     });
 
     it('remove mobiledoc and lexical option from formats', function () {
@@ -207,84 +157,6 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
   });
 
   describe('read', function () {
-    it('content api default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {},
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
-    });
-
-    it('content api default (with context)', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('type:page'));
-    });
-
-    it('admin api default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.deepEqual(
-        frame.options.filter?.node,
-        parseFilter('(type:page)+status:[draft,published,scheduled]'),
-      );
-    });
-
-    it('custom status filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          filter: parseCondition('status:draft'),
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('(status:draft)+type:page'));
-    });
-
     it('remove mobiledoc option from formats', function () {
       const apiConfig = {};
       const frame = testFrame({

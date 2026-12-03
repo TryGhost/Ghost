@@ -5,15 +5,9 @@ import serializers from '../../../../../../../core/server/api/endpoints/utils/se
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
 import { tables } from '../../../../../../../core/server/data/schema';
-import {
-  type Condition,
-  parseCondition,
-  parseFilter,
-} from '../../../../../../../core/server/lib/filters';
 const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: Condition;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -39,86 +33,6 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('browse', function () {
-    it('default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('type:post'));
-    });
-
-    it('should not work for non public context', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            user: 1,
-          },
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.deepEqual(
-        frame.options.filter?.node,
-        parseFilter('(type:post)+status:[draft,published,scheduled,sent]'),
-      );
-    });
-
-    it('combine status+tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-          filter: parseCondition('status:published+tag:eins'),
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.deepEqual(
-        frame.options.filter?.node,
-        parseFilter('(status:published+tag:eins)+type:post'),
-      );
-    });
-
-    it('only tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-          filter: parseCondition('tag:eins'),
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('(tag:eins)+type:post'));
-    });
-
     it('remove mobiledoc and lexical options from formats', function () {
       const apiConfig = {};
       const frame = testFrame({
@@ -439,74 +353,6 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('read', function () {
-    it('with apiType of "content" it forces type filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {},
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('type:post'));
-    });
-
-    it('with apiType of "content" it forces type:post filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: parseCondition('type:page'),
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('(type:page)+type:post'));
-    });
-
-    it('with apiType of "admin" it forces type & status false filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.deepEqual(
-        frame.options.filter?.node,
-        parseFilter('(type:post)+status:[draft,published,scheduled,sent]'),
-      );
-    });
-
-    it('with apiType of "admin" it forces type:post filter & respects custom status filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-          filter: parseCondition('status:draft'),
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.deepEqual(frame.options.filter?.node, parseFilter('(status:draft)+type:post'));
-    });
-
     it('remove mobiledoc and lexical options from formats', function () {
       const apiConfig = {};
       const frame = testFrame({

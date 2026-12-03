@@ -11,6 +11,7 @@ export {
   alias,
   aliasWith,
   defaultTo,
+  defaultUnless,
   drop,
   enforce,
   listOf,

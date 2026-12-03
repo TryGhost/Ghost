@@ -2,8 +2,6 @@ const _ = require('lodash');
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:input:posts');
 const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { getUsedKeys } = require('@tryghost/mongo-utils');
-const { builder: f, narrow, refine } = require('../../../../../lib/filters');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
 const { forceGatingHtmlColumn } = require('./utils/gating');
@@ -135,32 +133,9 @@ function handlePostsMeta(frame) {
   frame.data.posts[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - posts endpoint only returns posts, not pages
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  frame.options.filter = refine(frame.options.filter, narrow(f.eq('type', 'post')));
-};
-
-const forceStatusFilter = (frame) => {
-  const statuses = f.in('status', ['draft', 'published', 'scheduled', 'sent']);
-  if (!frame.options.filter) {
-    frame.options.filter = statuses;
-  } else if (!getUsedKeys(frame.options.filter.node).some((key) => key.endsWith('status'))) {
-    frame.options.filter = f.and(frame.options.filter, statuses);
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -182,7 +157,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -190,8 +164,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -210,7 +182,6 @@ module.exports = {
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -280,9 +251,6 @@ module.exports = {
   edit(apiConfig, frame) {
     debug('edit');
     this.add(apiConfig, frame, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
   },
 
   destroy(apiConfig, frame) {
