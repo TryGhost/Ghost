@@ -77,15 +77,18 @@ until posts get a full schema.
 ## Report-only records
 
 A strip only ever removes keys, so the one way a record can be wrong is a
-field it forgot. For an app, removing that field is the intended fail-closed
-behaviour. For staff it would silently break Admin or an integration, and for
-the Content API it would break themes on every site. So a record added now is
-enforced for apps and report-only for every other reader until production
-shows it is complete. `enforcedForApps(reader, record)` in `reader.ts` picks
-between the two:
+field it forgot. For a reader with a scope list, such as an app, removing that
+field is the intended fail-closed behaviour: the reader receives only what its
+scopes were granted for. Staff sessions, staff tokens, integration keys and the
+Content API have unlimited scopes, and for them it would silently break Admin,
+an integration or themes on every site. So a record added now is enforced for
+any reader with a scope list and report-only for a reader with unlimited
+scopes until production shows it is complete. `enforcedForScoped(reader,
+record)` in `reader.ts` picks between the two, and `isScoped(reader)` says
+whether a reader has a scope list:
 
 ```ts
-return enforcedForApps(reader, record);
+return enforcedForScoped(reader, record);
 ```
 
 `reportOnly(record)` makes every object in the record report-only: the strip
@@ -105,8 +108,8 @@ If it does, add it with its type to the record. If it doesn't, stop the
 serialiser returning it. Either way, the warning stops.
 
 Once production logs show no warnings for a record, enforce it for every reader
-by returning the record without `enforcedForApps`. Users were enforced from the
-start; every other record is report-only for staff and the Content API.
+by returning the record without `enforcedForScoped`. Users were enforced from
+the start; every other record is report-only for readers with unlimited scopes.
 
 ## Adding a field
 

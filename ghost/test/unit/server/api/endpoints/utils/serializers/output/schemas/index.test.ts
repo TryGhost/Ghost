@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
+import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
 import { responseSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas';
 import { stripToSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/utils/strip-to-schema';
 
 const content = { api: 'content', kind: 'integration', scopes: 'unlimited' } as const;
 const admin = { api: 'admin', kind: 'user', scopes: 'unlimited' } as const;
+// A reader with a scope list that isn't an app, such as an integration given scopes
+const scopedIntegration: Reader = {
+  api: 'admin',
+  kind: 'integration',
+  scopes: new Set(['tag:browse']),
+};
 
 const user = () => ({
   id: 'user-1',
@@ -53,5 +60,19 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         assert.deepEqual(response.meta, { pagination: { page: 1 } });
       }
     });
+  });
+
+  it('removes a field a record is missing for a reader with a scope list, and reports it for one with unlimited scopes', function () {
+    const tags = () => ({ tags: [{ id: 'tag-1', name: 'News', a_new_column: 'value' }] });
+    const reported: string[] = [];
+
+    const forAdmin = stripToSchema(tags(), responseSchema(admin), (path) => reported.push(path));
+    const forScoped = stripToSchema(tags(), responseSchema(scopedIntegration), (path) =>
+      assert.fail(path),
+    );
+
+    assert.deepEqual(reported, ['tags[].a_new_column']);
+    assert.equal(forAdmin.tags[0].a_new_column, 'value');
+    assert.equal(Object.hasOwn(forScoped.tags[0], 'a_new_column'), false);
   });
 });

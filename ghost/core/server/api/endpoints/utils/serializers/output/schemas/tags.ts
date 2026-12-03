@@ -1,6 +1,6 @@
 import { tags as adminTags } from './api-contracts/admin';
 import { tags as contentTags } from './api-contracts/content';
-import { enforcedForApps, type Reader } from './reader';
+import { enforcedForScoped, type Reader } from './reader';
 
 // With every field an include can add, as a response may hold any of them
 const records = {
@@ -12,5 +12,5 @@ const records = {
 export function tagSchema(reader: Reader) {
   const record = records[reader.api];
 
-  return enforcedForApps(reader, record);
+  return enforcedForScoped(reader, record);
 }

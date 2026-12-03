@@ -14,7 +14,15 @@ export function readerOf(api: Reader['api'], principal: Principal): Reader {
   return { api, kind: principal.kind, scopes: capabilities(principal).scopes };
 }
 
-/** The record enforced for an app, and report-only for every other reader. */
-export function enforcedForApps<Record extends z.ZodType>(reader: Reader, record: Record): Record {
-  return reader.kind === 'app' ? record : reportOnly(record);
+/** Whether the reader holds a list of scopes, as an app does, rather than unlimited scopes. */
+export function isScoped(reader: Reader): boolean {
+  return reader.scopes !== 'unlimited';
+}
+
+/** The record enforced for a scoped reader, and report-only for a reader with unlimited scopes. */
+export function enforcedForScoped<Record extends z.ZodType>(
+  reader: Reader,
+  record: Record,
+): Record {
+  return isScoped(reader) ? record : reportOnly(record);
 }
