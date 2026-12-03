@@ -561,6 +561,22 @@ describe('usePresence lease', () => {
       hook.unmount();
     });
 
+    it('stops for idleness when a poll falls due first, and polls again on input', async () => {
+      const hook = withLease(true);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      sleep(31 * 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(hook.result.current.lease).toBe('pending');
+      await act(async () => {
+        document.dispatchEvent(new Event('keydown'));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(mocks.poll).toHaveBeenCalledTimes(2);
+      expect(mocks.poll).toHaveBeenLastCalledWith([resource], resource, 'hold');
+      expect(hook.result.current.lease).toEqual(mine);
+      hook.unmount();
+    });
+
     it('waits for a new answer instead when the idle stop comes first', async () => {
       const hook = withLease(true);
       await act(() => vi.advanceTimersByTimeAsync(0));

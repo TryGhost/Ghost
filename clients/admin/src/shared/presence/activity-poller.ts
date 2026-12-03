@@ -64,6 +64,11 @@ export function startActivityPoller({
   }
 
   async function run() {
+    // A timer that fires late, after a sleep, finds the tab idle past the stop it would have made.
+    if (active && idleFor() >= STOP_AFTER_MS) {
+      pause('idle');
+      return;
+    }
     if (!eligible() || inFlight) {
       return;
     }

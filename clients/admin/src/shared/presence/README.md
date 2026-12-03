@@ -10,7 +10,8 @@ ids and a server timestamp; names and avatars come from the staff users list.
 - Polls only while the tab is visible, unless the editor asks for the lease
   below: every 10 seconds after input, every 30
   seconds without, and stops after 30 minutes without input until the next
-  input. One request is in flight at a time.
+  input. A poll that falls due after a sleep longer than that stops it the
+  same way. One request is in flight at a time.
 - The editor sends `editing` with every poll; lists send up to 50 visible
   `resources` and never `editing`. Hiding the tab, leaving the route, going
   idle, or closing or reloading the page sends `/presence/leave/` for the
@@ -91,8 +92,8 @@ when there is no lease to obey.
   `regained` count that rises each time. The gap runs from when the last
   answered poll was sent to when this answer arrives, by the wall clock, which
   goes on through sleep. An answer that itself took longer than the window, a
-  poll sent just before the sleep, is not counted either way. The lease is then held, not taken over: any takeover
-  wait is dropped with it.
+  poll sent just before the sleep, is not counted either way. The lease is
+  then held, not taken over: any takeover wait is dropped with it.
 - The server tells a tab it lost the lease only at that tab's next poll. Tabs
   of one browser on the same site also tell each other, over a
   `BroadcastChannel`. A tab that has taken the lease over says `taken`; every
