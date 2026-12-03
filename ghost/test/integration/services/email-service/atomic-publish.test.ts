@@ -289,5 +289,43 @@ describe('Atomic newsletter publication', function () {
         assert.equal(sendingJobs().length, 1);
       });
     });
+
+    it('leaves the post a draft with no email when the bulk unschedule locks it first', async function () {
+      await scheduleForNow();
+      const locked = held();
+      const resumed = held();
+      const { lockForUpdate } = models.Post;
+      sinon.stub(models.Post, 'lockForUpdate').callsFake(async function (
+        this: unknown,
+        ...args: unknown[]
+      ) {
+        const rows = await lockForUpdate.apply(this, args);
+        locked.release();
+        await resumed.promise;
+        return rows;
+      });
+
+      const unscheduling = unscheduleInBulk();
+      await locked.promise;
+      const publication = publishScheduled();
+      try {
+        await untilAnotherTransactionWaitsForThePostLock();
+      } finally {
+        resumed.release();
+        await Promise.allSettled([unscheduling, publication]);
+      }
+      const [unscheduled, published] = await Promise.all([unscheduling, publication]);
+
+      assert.deepEqual(unscheduled, { successful: 1, unsuccessful: 0 });
+      assert.deepEqual(
+        published.map(({ status }) => status),
+        [],
+      );
+      const saved = await readPost();
+      assert.equal(saved.get('status'), 'draft');
+      assert.equal(saved.get('newsletter_id'), null);
+      assert.equal(await readEmail(), null);
+      assert.equal(sendingJobs().length, 0);
+    });
   });
 });
