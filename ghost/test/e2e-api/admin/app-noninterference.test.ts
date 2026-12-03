@@ -18,6 +18,8 @@ import {
   captureStatements,
   readsIn,
   discoverQueryKeys,
+  queryKey,
+  type SendQuery,
   type QueryKey,
   type TableName,
 } from '../../utils/app-reads';
@@ -299,15 +301,7 @@ describe.skipIf(!isBetterAuth)(
       if (QUERY_KEYS.has(route)) {
         return;
       }
-      const read = await readRequestFor(knex(), route, firstListed);
-      const token = await tokenFor([...APP_PERMISSION_KEYS]);
-      const send = async (query: string) => {
-        let response: any;
-        const statements = await captureStatements(knex(), async () => {
-          response = await agent.get(`${read?.path}?${query}`).header('Authorization', token);
-        });
-        return { status: response.statusCode, body: response.body, statements };
-      };
+      const { read, send } = await sendFor(route);
       const isList =
         read?.method === 'get' &&
         read.path.split('/').length === 2 &&
@@ -318,10 +312,27 @@ describe.skipIf(!isBetterAuth)(
       );
     }
 
-    /** A key discovery found, by the name an app would send. */
+    /** A route's request as an app holding every scope, with a query and the SQL it runs. */
+    async function sendFor(route: string) {
+      const read = await readRequestFor(knex(), route, firstListed);
+      const token = await tokenFor([...APP_PERMISSION_KEYS]);
+      const send: SendQuery = async (query) => {
+        let response: any;
+        const statements = await captureStatements(knex(), async () => {
+          response = await agent.get(`${read?.path}?${query}`).header('Authorization', token);
+        });
+        return { status: response.statusCode, body: response.body, statements };
+      };
+      return { read, send };
+    }
+
+    /** A key the route accepts, by the name an app would send, found by trying it alone. */
     async function keyFor(route: string, kind: 'filters' | 'orders', name: string) {
-      await discover(route);
-      const key = QUERY_KEYS.get(route)?.[kind].find((each) => each.key === name);
+      const key = await queryKey(
+        (await sendFor(route)).send,
+        kind === 'filters' ? 'filter' : 'order',
+        name,
+      );
       assert(key, `${route} accepts no ${kind.slice(0, -1)} ${name}`);
       return key;
     }
@@ -388,29 +399,41 @@ describe.skipIf(!isBetterAuth)(
     }
 
     async function property(request: Request, mutations: Mutation[]) {
-      const http = await build(request);
-      const before = await observe(http);
-      const again = await observe(http);
-      if (again.body !== before.body) {
-        assert.fail(
-          `${before.path} answers differently with nothing changed:\n${firstDifference(before.body, again.body)}`,
-        );
+      await unchangedBy([request], mutations);
+    }
+
+    /** Reads each request, applies the mutations, and checks every request reads the same. */
+    async function unchangedBy(reads: Request[], mutations: Mutation[]) {
+      const http = await Promise.all(reads.map(build));
+      const before = [];
+      for (const each of http) {
+        const first = await observe(each);
+        const again = await observe(each);
+        if (again.body !== first.body) {
+          assert.fail(
+            `${first.path} answers differently with nothing changed:\n${firstDifference(first.body, again.body)}`,
+          );
+        }
+        before.push(first);
       }
       const restores: (() => Promise<void>)[] = [];
       try {
         for (const mutation of mutations) {
           restores.push(await apply(knex(), mutation, fixtureManager.get('users', 0).id));
         }
-        const after = await observe(http);
-        assert.equal(
-          after.status,
-          before.status,
-          `${before.path} answered ${before.status}, then ${after.status}: ${after.body.slice(0, 300)}`,
-        );
-        if (after.body !== before.body) {
-          assert.fail(
-            `${before.path} changed with hidden data:\n${firstDifference(before.body, after.body)}`,
+        for (const [index, each] of http.entries()) {
+          const was = before[index] as Awaited<ReturnType<typeof observe>>;
+          const after = await observe(each);
+          assert.equal(
+            after.status,
+            was.status,
+            `${was.path} answered ${was.status}, then ${after.status}: ${after.body.slice(0, 300)}`,
           );
+          if (after.body !== was.body) {
+            assert.fail(
+              `${was.path} changed with hidden data:\n${firstDifference(was.body, after.body)}`,
+            );
+          }
         }
       } finally {
         for (const restore of restores.reverse()) {
@@ -435,22 +458,30 @@ describe.skipIf(!isBetterAuth)(
       await check(false);
     }, 600_000);
 
-    // Counts and relations are what rows a reader can't see would change, so each route is read
-    // with the scopes it needs before and after every row hidden from them is gone
-    for (const { scope, route } of READ_ROUTES) {
-      it(`returns ${route} the same with every row its scopes hide gone`, async function () {
+    // Counts and relations are what rows a reader can't see would change, so every read route is
+    // read with the scopes it needs before and after every row hidden from them is gone. Routes
+    // whose scopes hide the same tables share one deletion.
+    it('returns every route the same with every row its scopes hide gone', async function () {
+      const groups = new Map<string, Request[]>();
+      for (const { scope, route } of READ_ROUTES) {
         const scopes = scopesFor(scope, route);
-        const include = [...includesFor(route)];
-        const tables: TableName[] = [];
-        for (const table of hiddenLeafTables(scopes)) {
-          if (await knex()(table).first()) {
-            tables.push(table);
+        const tables = hiddenLeafTables(scopes).join(' ');
+        const request = { scope, route, scopes, include: [...includesFor(route)] };
+        groups.set(tables, [...(groups.get(tables) ?? []), request]);
+      }
+      for (const [tables, grouped] of groups) {
+        const filled: TableName[] = [];
+        for (const table of tables.split(' ') as TableName[]) {
+          if (table && (await knex()(table).first())) {
+            filled.push(table);
           }
         }
-        const mutations = tables.map((table): Mutation => ({ kind: 'delete rows', table }));
-        await property({ scope, route, scopes, include }, mutations);
-      });
-    }
+        await unchangedBy(
+          grouped,
+          filled.map((table): Mutation => ({ kind: 'delete rows', table })),
+        );
+      }
+    }, 120_000);
 
     // No check refuses a filter or an order on a field an app can't read yet, so this property
     // fails within a few dozen runs. It runs only when asked, until that check exists.
