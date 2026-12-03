@@ -94,6 +94,35 @@ Content API's author record, wherever a user sits. Staff sessions, staff tokens
 and integration keys have unlimited scopes, so they hold it; no app can, as it
 is not in the app scope registry.
 
+## Scope conditions
+
+A scope condition is a field or relation a schema function adds only for a
+reader holding a scope. It exists so that a response holds only what the
+reader's scopes cover, whether Ghost includes a relation by default or the
+caller asks for it with `include`. A field left out of a strict record is
+removed, so a condition is a spread in the schema function, never a marker in
+a contract record:
+
+```ts
+...(holds(reader, 'tag:browse') && { tags, primary_tag: primaryTag }),
+```
+
+Each condition asks `holds(reader, scope)`, never the reader's kind, since
+staff will hold scopes too. Staff and the Content API hold every scope today,
+so their responses are as before. The conditions so far:
+
+- A post's tags need `tag:browse`, its tiers `product:browse` and its
+  newsletter `newsletter:browse`.
+- Member-derived stats need `post:read_stats`: a post's email record, its
+  `count` and `sentiment`, and a newsletter's `count.members` and
+  `count.active_members`, wherever a newsletter appears.
+
+What no scope opens is chosen by the reader's kind:
+
+- An app reads an email as `emails.delivery`, how sending went, never who it
+  went to or what it said, and a post without `email_segment` or
+  `email_subject`.
+
 ## How a response is stripped
 
 `responseSchema(reader)` declares the root keys that hold resources, such as

@@ -5,6 +5,7 @@ import {
   resourceResponse,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
 import {
+  emails,
   newsletters,
   pages,
   posts,
@@ -109,7 +110,10 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
   });
 
   it('returns newsletters as the Admin API newsletter record', async function () {
-    const body = await getAs(['newsletter:browse'], `newsletters/?include=${newsletters.INCLUDES}`);
+    const body = await getAs(
+      ['newsletter:browse', 'post:read_stats'],
+      `newsletters/?include=${newsletters.INCLUDES}`,
+    );
 
     assert(body.newsletters.length > 1);
     newsletters.responsesFor({ include: newsletters.INCLUDES }).browse.parse(body);
@@ -141,7 +145,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     ['posts', posts],
     ['pages', pages],
   ] as const) {
-    it(`reads ${resource} as their record declares, with every user in them as a public author record`, async function () {
+    it(`reads ${resource} as their record declares, with every scope, and with every user in them as a public author record`, async function () {
       await agent.loginAsOwner();
       const { body: added } = await agent
         .post(`${resource}/`)
@@ -154,7 +158,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         .expectStatus(200);
 
       const body = await getAs(
-        ['post:read'],
+        ['post:read', 'tag:browse', 'product:browse', 'newsletter:browse', 'post:read_stats'],
         `${resource}/${id}/?formats=${contract.FORMATS}&include=${contract.INCLUDES}`,
       );
       const author = authors.record;
@@ -162,18 +166,24 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         monthly_price_id: true,
         yearly_price_id: true,
       });
+      const record: z.ZodObject = contract.recordFor(contract.INCLUDES).extend({
+        authors: z.array(author),
+        primary_author: author,
+        tiers: z.array(tier),
+        post_revisions: z.array(
+          posts.revisionRecord.extend({ author: author.omit({ url: true }) }),
+        ),
+      });
 
       assert(body[resource][0].post_revisions.length > 0);
       resourceResponse(
         resource,
-        contract.recordFor(contract.INCLUDES).extend({
-          authors: z.array(author),
-          primary_author: author,
-          tiers: z.array(tier),
-          post_revisions: z.array(
-            posts.revisionRecord.extend({ author: author.omit({ url: true }) }),
-          ),
-        }),
+        // An app reads how a post's email went, never who it went to or what it said
+        'email' in record.shape
+          ? record
+              .omit({ email_segment: true, email_subject: true })
+              .extend({ email: emails.delivery.nullable() })
+          : record,
       ).parse(body);
     });
   }
