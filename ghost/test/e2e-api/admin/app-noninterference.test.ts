@@ -16,6 +16,8 @@ import {
   appTokens,
   captureStatements,
   readsIn,
+  discoverQueryKeys,
+  type QueryKey,
   type TableName,
 } from '../../utils/app-reads';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
@@ -38,82 +40,67 @@ const SEED = process.env.APP_NONINTERFERENCE_SEED
 const READ_ROUTES = LISTED_ROUTES.filter(
   ({ route }) => route.startsWith('GET ') || route === 'POST /stats/posts-member-counts',
 );
-const BROWSE_ROUTES = READ_ROUTES.filter(({ route }) =>
-  ['GET /posts', 'GET /pages'].includes(route),
-);
-
 interface Request {
   scope: string | null;
   route: string;
   scopes: string[];
   include: string[];
   limit?: 'all' | 2;
-  filter?: Key;
-  order?: { key: Key; direction: 'asc' | 'desc' };
+  filter?: QueryKey;
+  order?: { key: QueryKey; direction: 'asc' | 'desc' };
 }
 
-/** A key a post filter or order names, and the column it reads. */
-interface Key {
-  key: string;
-  table: TableName;
-  column: string;
-}
-
-// The relations a post filter can join, as the posts model names them, and their tables
-const FILTER_RELATIONS: [prefix: string, table: TableName][] = [
-  ['', 'posts'],
-  ['', 'posts_meta'],
-  ['tags.', 'tags'],
-  ['authors.', 'users'],
-  ['post_revisions.', 'post_revisions'],
-];
-
-// Every column of a post and of each relation it can be filtered or ordered on, from the schema
-const KEYS: Key[] = FILTER_RELATIONS.flatMap(([prefix, table]) =>
-  Object.keys(schema[table])
-    .filter((column) => !column.startsWith('@@'))
-    .map((column) => ({ key: `${prefix}${column}`, table, column })),
-);
-// Orders that read another table without naming it
-const DERIVED_ORDERS: Key[] = [
-  { key: 'sentiment', table: 'members_feedback', column: 'score' },
-  { key: 'email.open_rate', table: 'emails', column: 'opened_count' },
-];
+/** The filter and order keys each browse route accepts, found before a property draws one. */
+const QUERY_KEYS = new Map<string, { filters: QueryKey[]; orders: QueryKey[] }>();
 
 function requests({ filters }: { filters: boolean }): fc.Arbitrary<Request> {
-  const routes = filters ? BROWSE_ROUTES : READ_ROUTES;
+  const listed = filters ? READ_ROUTES.filter(({ route }) => QUERY_KEYS.has(route)) : READ_ROUTES;
   return fc
     .record({
-      listed: fc.constantFrom(...routes),
+      listed: fc.constantFrom(...listed),
       extra: fc.subarray([...APP_PERMISSION_KEYS]),
       limit: fc.option(fc.constantFrom('all' as const, 2 as const), { nil: undefined }),
-      filter: filters
-        ? fc.option(fc.constantFrom(...KEYS), { nil: undefined })
-        : fc.constant(undefined),
-      order: filters
-        ? fc.option(
-            fc.record({
-              key: fc.constantFrom(
-                ...KEYS.filter(({ key }) => !key.includes('.')),
-                ...DERIVED_ORDERS,
-              ),
-              direction: fc.constantFrom('asc' as const, 'desc' as const),
-            }),
-            { nil: undefined },
-          )
-        : fc.constant(undefined),
     })
-    .chain(({ listed, extra, limit, filter, order }) =>
-      fc.subarray([...includesFor(listed.route)]).map((include) => ({
-        scope: listed.scope,
-        route: listed.route,
-        scopes: [...new Set([...scopesFor(listed.scope, listed.route), ...extra])].sort(),
-        include,
-        limit,
-        filter,
-        order,
-      })),
-    );
+    .chain(({ listed: { scope, route }, extra, limit }) => {
+      const keys = QUERY_KEYS.get(route);
+      const scopes = [...new Set([...scopesFor(scope, route), ...extra])].sort();
+      const { canRead } = readsFor(scopes);
+      // Most keys read only what the scopes open, so keys that read a hidden column are drawn
+      // more often
+      const maybe = (values: QueryKey[]) => {
+        if (!filters || !values.length) {
+          return fc.constant(undefined);
+        }
+        const hidden = values.filter(({ reads }) =>
+          reads.some(({ table, column }) => !canRead(table, column)),
+        );
+        const any = fc.constantFrom(...values);
+        return fc.option(
+          hidden.length
+            ? fc.oneof(
+                { weight: 3, arbitrary: fc.constantFrom(...hidden) },
+                { weight: 1, arbitrary: any },
+              )
+            : any,
+          { nil: undefined },
+        );
+      };
+      return fc.record({
+        scope: fc.constant(scope),
+        route: fc.constant(route),
+        scopes: fc.constant(scopes),
+        include: fc.subarray([...includesFor(route)]),
+        limit: fc.constant(limit),
+        filter: maybe(keys?.filters ?? []),
+        order: maybe(keys?.orders ?? []).chain((key) =>
+          key
+            ? fc
+                .constantFrom('asc' as const, 'desc' as const)
+                .map((direction) => ({ key, direction }))
+            : fc.constant(undefined),
+        ),
+      });
+    });
 }
 
 type Mutation =
@@ -177,8 +164,8 @@ function mutationsFor(request: Request): fc.Arbitrary<Mutation[]> {
   const leaves = hiddenLeafTables(request.scopes);
   // Data the route reads is where a leak can come from, but the schema's other columns stay in
   // the draw so a read nobody expected is still tried
-  const read = READ_BY_ROUTE.get(request.route) ?? new Set();
-  const near = hidden.filter(({ table }) => read.has(table));
+  const routeReads = READ_BY_ROUTE.get(request.route) ?? new Set();
+  const near = hidden.filter(({ table }) => routeReads.has(table));
   const any = fc.oneof(
     { weight: 3, arbitrary: fc.constantFrom(...(near.length ? near : hidden)).chain(mutationFor) },
     { weight: 1, arbitrary: fc.constantFrom(...hidden).chain(mutationFor) },
@@ -191,8 +178,9 @@ function mutationsFor(request: Request): fc.Arbitrary<Mutation[]> {
   );
   // A filter or order on a hidden column shows only when that column changes, which a uniform
   // draw over hundreds of columns rarely hits
-  const named = [request.filter, request.order?.key].flatMap((key) =>
-    key ? hidden.filter(({ table, column }) => table === key.table && column === key.column) : [],
+  const keyReads = [request.filter, request.order?.key].flatMap((key) => key?.reads ?? []);
+  const named = hidden.filter(({ table, column }) =>
+    keyReads.some((read) => read.table === table && read.column === column),
   );
   if (!named.length) {
     return fc.array(any, { minLength: 1, maxLength: 3 });
@@ -299,6 +287,41 @@ describe.skipIf(!isBetterAuth)(
       }
     });
 
+    /**
+     * Finds the filter and order keys of a browse route an app can call, once per route. Routes
+     * without pagination aren't lists and take neither.
+     */
+    async function discover(route: string) {
+      if (QUERY_KEYS.has(route)) {
+        return;
+      }
+      const read = await readRequestFor(knex(), route);
+      const token = await tokenFor([...APP_PERMISSION_KEYS]);
+      const send = async (query: string) => {
+        let response: any;
+        const statements = await captureStatements(knex(), async () => {
+          response = await agent.get(`${read?.path}?${query}`).header('Authorization', token);
+        });
+        return { status: response.statusCode, body: response.body, statements };
+      };
+      const isList =
+        read?.method === 'get' &&
+        read.path.split('/').length === 2 &&
+        (await send('limit=1')).body?.meta?.pagination;
+      QUERY_KEYS.set(
+        route,
+        isList ? await discoverQueryKeys(send, includesFor(route)) : { filters: [], orders: [] },
+      );
+    }
+
+    /** A key discovery found, by the name an app would send. */
+    async function keyFor(route: string, kind: 'filters' | 'orders', name: string) {
+      await discover(route);
+      const key = QUERY_KEYS.get(route)?.[kind].find((each) => each.key === name);
+      assert(key, `${route} accepts no ${kind.slice(0, -1)} ${name}`);
+      return key;
+    }
+
     afterAll(async function () {
       await removeAppTokens(knex());
     });
@@ -336,7 +359,8 @@ describe.skipIf(!isBetterAuth)(
     }
 
     /** A filter that matches the rows holding a value the key has now. */
-    async function filterFor({ key, table, column }: Key) {
+    async function filterFor({ key, reads: [read] }: QueryKey) {
+      const { table, column } = read as { table: TableName; column: string };
       const row = await knex()(table)
         .whereNotNull(column)
         .modify(
@@ -412,6 +436,9 @@ describe.skipIf(!isBetterAuth)(
     it.runIf(process.env.APP_NONINTERFERENCE_FILTERS)(
       'returns the same posts for a filter or an order whatever the hidden data',
       async function () {
+        for (const { route } of READ_ROUTES) {
+          await discover(route);
+        }
         await check(true);
       },
       600_000,
@@ -426,27 +453,33 @@ describe.skipIf(!isBetterAuth)(
       include: [],
     };
     it.fails('filters posts by a staff user’s email address', async function () {
+      await property({ ...posts, filter: await keyFor('GET /posts', 'filters', 'authors.email') }, [
+        { kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' },
+      ]);
+    });
+    it.fails('filters staff by their email address', async function () {
       await property(
-        { ...posts, filter: { key: 'authors.email', table: 'users', column: 'email' } },
+        {
+          scope: 'user:browse',
+          route: 'GET /users',
+          scopes: ['user:browse'],
+          include: [],
+          filter: await keyFor('GET /users', 'filters', 'email'),
+        },
         [{ kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' }],
       );
     });
     it.fails('filters posts by a tag’s fields without tag:browse', async function () {
-      await property(
-        { ...posts, filter: { key: 'tags.og_title', table: 'tags', column: 'og_title' } },
-        [{ kind: 'set', table: 'tags', column: 'og_title', to: 'text', value: 'a' }],
-      );
+      await property({ ...posts, filter: await keyFor('GET /posts', 'filters', 'tags.og_title') }, [
+        { kind: 'set', table: 'tags', column: 'og_title', to: 'text', value: 'a' },
+      ]);
     });
     it.fails('orders posts by who their email went to', async function () {
       await property(
         {
           ...posts,
           order: {
-            key: {
-              key: 'email_recipient_filter',
-              table: 'posts',
-              column: 'email_recipient_filter',
-            },
+            key: await keyFor('GET /posts', 'orders', 'email_recipient_filter'),
             direction: 'asc',
           },
         },
@@ -455,9 +488,11 @@ describe.skipIf(!isBetterAuth)(
     });
 
     it.fails('orders posts by their members’ feedback without post:read_stats', async function () {
-      await property({ ...posts, order: { key: DERIVED_ORDERS[0] as Key, direction: 'desc' } }, [
-        { kind: 'delete rows', table: 'members_feedback' },
-      ]);
+      const order = {
+        key: await keyFor('GET /posts', 'orders', 'sentiment'),
+        direction: 'desc' as const,
+      };
+      await property({ ...posts, order }, [{ kind: 'delete rows', table: 'members_feedback' }]);
     });
 
     // Fails today: the users list is sorted by when each staff user was last seen, which is
