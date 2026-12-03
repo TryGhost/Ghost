@@ -448,16 +448,12 @@ const prepareEmailSend = async (
 const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
-  scheduleAutomationEmailAnalyticsJob,
   emailSends,
 }: Readonly<
-  Pick<
-    PollOptions,
-    'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
-  > & {
+  Pick<PollOptions, 'automationsApi' | 'memberWelcomeEmailService'> & {
     emailSends: readonly EmailSend[];
   }
->): Promise<(Date | null)[]> => {
+>): Promise<{ nextReadyAts: (Date | null)[]; sentWithMailgun: boolean }> => {
   const retry = (step: SendEmailStep, err: unknown) =>
     runStep(step, () => handleStepExecutionFailure({ automationsApi, err, step }));
 
@@ -469,7 +465,8 @@ const sendEmails = async ({
     };
   } catch (err) {
     // Nothing can be sent, so every step retries.
-    return await Promise.all(emailSends.map(({ step }) => retry(step, err)));
+    const nextReadyAts = await Promise.all(emailSends.map(({ step }) => retry(step, err)));
+    return { nextReadyAts, sentWithMailgun: false };
   }
   const { trackClicks, trackOpens } = settings;
 
@@ -496,10 +493,11 @@ const sendEmails = async ({
         });
       } catch (err) {
         // One call sends the whole chunk, so every step in it failed, and no step outside it did.
-        return await Promise.all(chunk.map(({ step }) => retry(step, err)));
+        const nextReadyAts = await Promise.all(chunk.map(({ step }) => retry(step, err)));
+        return { nextReadyAts, sentWithMailgun: false };
       }
 
-      return await Promise.all(
+      const nextReadyAts = await Promise.all(
         chunk.map((emailSend) =>
           runStep(emailSend.step, async () => {
             const { step } = emailSend;
@@ -517,31 +515,21 @@ const sendEmails = async ({
               // Only Mailgun sends can produce open events for automation emails
               trackOpens: trackOpens && Boolean(mailgunMessageId),
             });
-            if (mailgunMessageId) {
-              try {
-                await scheduleAutomationEmailAnalyticsJob();
-              } catch (err) {
-                logging.error(
-                  {
-                    err,
-                    system: {
-                      event: 'automations.poll.analytics_scheduling_failed',
-                      member_id: emailSend.memberId,
-                      step_id: step.id,
-                    },
-                  },
-                  `[AUTOMATIONS] Failed to schedule email analytics job for step ${step.id}`,
-                );
-              }
-            }
             return await finishStep(automationsApi, step);
           }),
         ),
       );
+      const sentWithMailgun = [...sendResults.values()].some(({ mailgunMessageId }) =>
+        Boolean(mailgunMessageId),
+      );
+      return { nextReadyAts, sentWithMailgun };
     }),
   );
 
-  return chunkResults.flat();
+  return {
+    nextReadyAts: chunkResults.flatMap(({ nextReadyAts }) => nextReadyAts),
+    sentWithMailgun: chunkResults.some(({ sentWithMailgun }) => sentWithMailgun),
+  };
 };
 
 /**
@@ -570,13 +558,25 @@ const processEmailSteps = async ({
     return dateMin(...retryAts);
   }
 
-  const sentReadyAts = await sendEmails({
-    automationsApi,
-    memberWelcomeEmailService,
-    scheduleAutomationEmailAnalyticsJob,
-    emailSends,
-  });
-  return dateMin(...retryAts, ...sentReadyAts);
+  const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
+
+  if (sent.sentWithMailgun) {
+    try {
+      await scheduleAutomationEmailAnalyticsJob();
+    } catch (err) {
+      logging.error(
+        {
+          err,
+          system: {
+            event: 'automations.poll.analytics_scheduling_failed',
+          },
+        },
+        '[AUTOMATIONS] Failed to schedule email analytics job',
+      );
+    }
+  }
+
+  return dateMin(...retryAts, ...sent.nextReadyAts);
 };
 
 /** The earliest of the given dates, or `null` if there are none. */
