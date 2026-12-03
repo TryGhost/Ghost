@@ -38,7 +38,13 @@ import type { EditorErrorContext } from '@/editor/report-error';
 import { toSaveError } from './error-mapping';
 import { createSlugPort } from './slug-port';
 import { buildSaveSnapshot, type EditorSaveSnapshot } from './snapshot';
-import { latestRevisionOf, newPostProjection, projectionOf, type EditorRecord } from './projection';
+import {
+  hasCommentsEnabledSupport,
+  latestRevisionOf,
+  newPostProjection,
+  projectionOf,
+  type EditorRecord,
+} from './projection';
 import {
   SETTINGS_FIELD_KEYS,
   VALIDATED_SETTINGS_FIELD_KEYS,
@@ -153,6 +159,8 @@ export interface EditorSessionView {
   readonly title: string;
   readonly slug: string;
   readonly settings: EditorSettingsFields;
+  /** Whether the backend record supports `comments_enabled`. */
+  readonly supportsCommentsEnabled: boolean;
   readonly publishTime: { status: PostStatus; publishedAt: string | null };
   /** The feature image's alt text and caption, another writer's once adopted. */
   readonly featureImageAlt: string | null;
@@ -344,6 +352,7 @@ export function createEditorSession({
   let live: EditablePostProjection = record
     ? projectionOf(record)
     : newPostProjection(currentUserId);
+  let supportsCommentsEnabled = record ? hasCommentsEnabledSupport(record) : true;
   let latestRevision: RevisionProjection | null = latestRevisionOf(record);
   let version = 0;
   let disposed = false;
@@ -431,6 +440,7 @@ export function createEditorSession({
       view.title === live.title &&
       view.slug === currentSlug &&
       view.settings === settings &&
+      view.supportsCommentsEnabled === supportsCommentsEnabled &&
       view.publishTime === publishTime &&
       view.featureImageAlt === live.feature_image_alt &&
       view.featureImageCaption === live.feature_image_caption &&
@@ -445,6 +455,7 @@ export function createEditorSession({
       title: live.title,
       slug: currentSlug,
       settings,
+      supportsCommentsEnabled,
       publishTime,
       featureImageAlt: live.feature_image_alt,
       featureImageCaption: live.feature_image_caption,
@@ -868,6 +879,7 @@ export function createEditorSession({
       unsubmittedEdits.tiers = live.tiers;
     }
     const acknowledged = projectionOf(result.post);
+    supportsCommentsEnabled = hasCommentsEnabledSupport(result.post);
     const answered: AuthoredFields = { title: acknowledged.title, slug: acknowledged.slug };
     tracker.saveAcknowledged(result.id, prepared.projection, acknowledged);
     tracker.setLive(result.id, unsubmittedEdits);
@@ -1141,6 +1153,7 @@ export function createEditorSession({
       // Decide against the old saved copy before the refetch replaces it.
       const adoptable = new Set(ADOPTED_KEYS.filter(isAdoptable));
       const projection = projectionOf(next);
+      supportsCommentsEnabled = hasCommentsEnabledSupport(next);
       tracker.setSaved(next.id, projection);
       adoptFields(projection, (key) => adoptable.has(key));
       status = next.status ?? status;
@@ -1171,6 +1184,7 @@ export function createEditorSession({
           publishedAt = next.published_at ?? null;
           latestRevision = latestRevisionOf(next);
           live = projectionOf(next);
+          supportsCommentsEnabled = hasCommentsEnabledSupport(next);
           stagedPublishedAt = null;
           publishedAtEditedAt = 0;
           pendingSlugEdits.clear();
