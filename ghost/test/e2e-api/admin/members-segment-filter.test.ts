@@ -114,10 +114,6 @@ describe('Members filtered by segment', function () {
     };
   });
 
-  beforeEach(function () {
-    configUtils.set('labs', { memberSegments: true });
-  });
-
   afterEach(function () {
     mockManager.restore();
   });
@@ -387,7 +383,7 @@ describe('Members filtered by segment', function () {
     });
 
     it('rejects a segment while the memberSegments flag is off', async function () {
-      mockManager.mockLabsDisabled('memberSegments');
+      configUtils.set('labs', { memberSegments: false });
       const error = await listError(`segment:${segments.vip}`, 400);
       assert.equal(error.type, 'BadRequestError');
       assert.equal(error.property, 'filter');
