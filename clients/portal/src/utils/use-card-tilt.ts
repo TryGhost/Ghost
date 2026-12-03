@@ -1,4 +1,12 @@
 import { useCallback, useRef } from 'react';
+import type { MouseEvent } from 'react';
+
+type CardTiltOptions = {
+  maxTilt?: number;
+  shineSwing?: number;
+  trackTransition?: string;
+  restTransition?: string;
+};
 
 /**
  * Subtle 3D tilt effect that follows the cursor.
@@ -18,9 +26,9 @@ export default function useCardTilt({
   shineSwing = 10,
   trackTransition = 'transform 80ms linear, --shine-angle 80ms linear',
   restTransition = 'transform 400ms ease-out, --shine-angle 400ms ease-out',
-} = {}) {
-  const cardRef = useRef(null);
-  const rafIdRef = useRef(null);
+}: CardTiltOptions = {}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const rafIdRef = useRef<number | null>(null);
   const targetRef = useRef({ x: 0, y: 0 });
   const isHoveringRef = useRef(false);
 
@@ -49,7 +57,7 @@ export default function useCardTilt({
   }, [applyFrame]);
 
   const onMouseMove = useCallback(
-    (event) => {
+    (event: MouseEvent<HTMLElement>) => {
       const card = cardRef.current;
       if (!card) {
         return;
@@ -63,7 +71,7 @@ export default function useCardTilt({
       // Clamp to ±1: the mouse handlers are attached to the whole column,
       // so the cursor can be well outside the card bounds — without
       // clamping the rotation would exceed maxTilt near the column edges.
-      const clamp = (value) => Math.max(-1, Math.min(1, value));
+      const clamp = (value: number) => Math.max(-1, Math.min(1, value));
       targetRef.current = {
         x: clamp((event.clientX - rect.left - halfWidth) / halfWidth),
         y: clamp((event.clientY - rect.top - halfHeight) / halfHeight),

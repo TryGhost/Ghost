@@ -1,5 +1,8 @@
-export function transformPortalAnchorToRelative(anchor) {
+export function transformPortalAnchorToRelative(anchor: HTMLAnchorElement) {
   const href = anchor.getAttribute('href');
+  if (href === null) {
+    return;
+  }
   let url;
   try {
     url = new URL(href, window.location.origin);

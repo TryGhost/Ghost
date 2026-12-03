@@ -2,11 +2,8 @@ import DOMPurify from 'dompurify';
 
 /**
  * Sanitizes HTML content
- *
- * @param {string} html - The HTML string to sanitize
- * @returns {string} - The sanitized HTML string
  */
-export function sanitizeHtml(html) {
+export function sanitizeHtml(html: string | null | undefined) {
   if (!html) {
     return '';
   }
@@ -20,11 +17,8 @@ export function sanitizeHtml(html) {
 /**
  * Validates hex color
  * Returns the color if valid or an empty string
- *
- * @param {string} color - The color value to validate
- * @returns {string} - The validated hex color or empty string
  */
-export function validateHexColor(color) {
+export function validateHexColor(color: string) {
   if (!color || typeof color !== 'string') {
     return '';
   }

@@ -1,10 +1,7 @@
 /**
  * Whether a value is an absolute http or https URL
- *
- * @param {unknown} value
- * @returns {boolean}
  */
-export function isHttpUrl(value) {
+export function isHttpUrl(value: unknown) {
   if (typeof value !== 'string' || !value) {
     return false;
   }
