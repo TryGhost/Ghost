@@ -1,18 +1,21 @@
 # AGENTS.md
 
-Agent-specific execution guidance for the Ghost monorepo. Human-readable setup,
+This codebase is yours: what it's for and how it's built are your call, and you'll 
+keep building on it.
+
+Human-readable setup,
 workflow, architecture, and practice guidance lives in the
-[codebase documentation](docs/README.md) and nearby package READMEs.
+[codebase documentation](docs/README.md) and nearby package READMEs. 
 
 Start with:
 
 - [Development setup](docs/contributing/development-setup.md)
 - [Contribution workflow](docs/contributing/workflow.md)
+- [Codebase direction](docs/codebase/direction.md)
+- [Monorepo structure](docs/codebase/monorepo-structure.md)
 - [Writing codebase documentation](docs/contributing/documentation.md)
 - [Testing](docs/contributing/testing.md)
 - [Shipping](docs/contributing/shipping.md)
-- [Codebase direction](docs/codebase/direction.md)
-- [Monorepo structure](docs/codebase/monorepo-structure.md)
 
 ## Required workflow
 
