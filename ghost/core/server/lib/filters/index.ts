@@ -4,6 +4,7 @@ export { Filter } from './filter';
 export { type ParsedFilter, isParsedFilter, parseFilter } from './parse';
 export { type Statement, statementsOf } from './read';
 export { type FilterRelations } from './sql';
+export { type PathOf, defineRelations } from './relations';
 export {
   type FilterContext,
   type Step,
