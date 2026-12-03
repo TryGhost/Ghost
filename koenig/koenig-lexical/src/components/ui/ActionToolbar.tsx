@@ -1,10 +1,8 @@
 import {useKoenigSelectedCardContext} from '../../context/KoenigSelectedCardContext';
 import type React from 'react';
 
-interface ActionToolbarProps {
+interface ActionToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
     isVisible?: boolean;
-    children?: React.ReactNode;
-    [key: string]: unknown;
 }
 
 export function ActionToolbar({isVisible, children, ...props}: ActionToolbarProps) {
