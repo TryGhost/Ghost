@@ -119,7 +119,7 @@ so their responses are as before. The conditions so far:
 
 What no scope opens is chosen by the reader's kind:
 
-- An app reads an email as `emails.delivery`, how sending went, never who it
+- An app reads an email as `emails.emailDelivery`, how sending went, never who it
   went to or what it said, and a post without `email_segment` or
   `email_subject`.
 

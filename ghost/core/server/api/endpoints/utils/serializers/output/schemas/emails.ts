@@ -6,5 +6,5 @@ import { enforcedForScoped, type Reader } from './reader';
  * sending went, never who the email went to or what it said.
  */
 export function emailSchema(reader: Reader) {
-  return enforcedForScoped(reader, reader.kind === 'app' ? emails.delivery : emails.record);
+  return enforcedForScoped(reader, reader.kind === 'app' ? emails.emailDelivery : emails.record);
 }

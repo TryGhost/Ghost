@@ -182,7 +182,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
         'email' in record.shape
           ? record
               .omit({ email_segment: true, email_subject: true })
-              .extend({ email: emails.delivery.nullable() })
+              .extend({ email: emails.emailDelivery.nullable() })
           : record,
       ).parse(body);
     });
