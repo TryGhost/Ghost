@@ -256,8 +256,9 @@ it, and at once in a tab that loads Admin again. Turning `editorLeaseV2` off
 does not release a tab that is already open.
 
 The flag used to be called `editorLease`. Admin builds from before the rename
-read that key live and run an older lease that can discard typing, so nothing
-reads it now and it must never be turned on, registered or reused.
+read that key live and run an older lease that can discard typing, so Core
+never serves it, whether it is saved, set remotely or set in config, and it
+must never be registered or reused.
 
 `editorPresencePolling` is the switch that does. With it off the server
 answers 404 for presence, which leaves every open tab with no lease to obey at

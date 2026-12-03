@@ -60,13 +60,15 @@ const PRIVATE_FEATURES = [
   'apps',
   'editorPresencePolling',
   'editorPresence',
-  // Never register `editorLease` again: Admin builds from before the rename read it live
-  // and run an older lease that discards typing.
   'editorLeaseV2',
   'oauthBridge',
   'memberSegments',
   'settingsGroupedNav',
 ];
+
+// Never served, whatever sets them, and never to be registered again. Admin builds older
+// than `editorLeaseV2` read `editorLease` live and run an older lease that discards typing.
+const RETIRED_FEATURES = ['editorLease'];
 
 module.exports.GA_KEYS = [...GA_FEATURES];
 module.exports.WRITABLE_KEYS_ALLOWLIST = [...PUBLIC_BETA_FEATURES, ...PRIVATE_FEATURES];
@@ -89,6 +91,10 @@ module.exports.getAll = () => {
   const labsConfig = config.get('labs') || {};
   Object.keys(labsConfig).forEach((key) => {
     labs[key] = labsConfig[key];
+  });
+
+  RETIRED_FEATURES.forEach((key) => {
+    delete labs[key];
   });
 
   labs.members = settingsCache.get('members_signup_access') !== 'none';

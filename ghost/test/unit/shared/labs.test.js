@@ -264,9 +264,27 @@ describe('Labs Service - Flag Integrity', function () {
 });
 
 describe('Labs Service - Retired flags', function () {
+  afterEach(async function () {
+    sinon.restore();
+    flagOverrides.clear();
+    await configUtils.restore();
+  });
+
   it('keeps the retired editorLease key unregistered, so settings cannot turn it on', function () {
     assert.equal(labs.WRITABLE_KEYS_ALLOWLIST.includes('editorLeaseV2'), true);
     assert.equal(labs.WRITABLE_KEYS_ALLOWLIST.includes('editorLease'), false);
     assert.equal(labs.getAllFlags().includes('editorLease'), false);
+  });
+
+  it('never serves editorLease, whether saved, overridden remotely or pinned in config', function () {
+    sinon.stub(settingsCache, 'get').withArgs('labs').returns({ editorLease: true });
+    assert.equal('editorLease' in labs.getAll(), false);
+
+    flagOverrides.replace({ editorLease: true });
+    assert.equal('editorLease' in labs.getAll(), false);
+
+    configUtils.set('labs', { editorLease: true });
+    assert.equal('editorLease' in labs.getAll(), false);
+    assert.equal(labs.isSet('editorLease'), false);
   });
 });
