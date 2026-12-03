@@ -66,8 +66,8 @@ const PRIVATE_FEATURES = [
   'settingsGroupedNav',
 ];
 
-// Never served, whatever sets them, and never to be registered again. Admin builds older
-// than `editorLeaseV2` read `editorLease` live and run an older lease that discards typing.
+// Never served, whatever sets them, and never registered again. Admin builds older than
+// `editorLeaseV2` read `editorLease`; the oldest read it live and run a lease that discards typing.
 const RETIRED_FEATURES = ['editorLease'];
 
 module.exports.GA_KEYS = [...GA_FEATURES];

@@ -255,17 +255,17 @@ reaches an open editor: it takes effect in editors opened after Admin has read
 it, and at once in a tab that loads Admin again. Turning `editorLeaseV2` off
 does not release a tab that is already open.
 
-The flag used to be called `editorLease`. Admin builds from before the rename
-read that key live and run an older lease that can discard typing, so Core
-never serves it, whether it is saved, set remotely or set in config, and it
-must never be registered or reused.
-
 `editorPresencePolling` is the switch that does. With it off the server
 answers 404 for presence, which leaves every open tab with no lease to obey at
 its next poll. A tab whose Admin has read the change stays with no lease until
 the post is opened again, even if polling is turned back on. One that has not
 asks again every five minutes, and takes the lease up again once presence
 answers. An editor that opens with polling off has no lease either.
+
+Admin builds older than `editorLeaseV2` read an `editorLease` key instead, and
+the oldest of them read it live and run a lease that can discard typing. Core
+never serves `editorLease`, whether it is saved, set remotely or set in config,
+and the key must never be registered or reused.
 
 - A tab opens for editing when nobody holds the document. It only watches,
   and asks for the lease at once when its first edit leaves it with unsaved
