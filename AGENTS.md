@@ -10,6 +10,7 @@ workflow, architecture, and practice guidance lives in the
 Start with:
 
 - [Development setup](docs/contributing/development-setup.md)
+- [Code style guide](docs/practices/code-style-guide.md)
 - [Contribution workflow](docs/contributing/workflow.md)
 - [Codebase direction](docs/codebase/direction.md)
 - [Monorepo structure](docs/codebase/monorepo-structure.md)
@@ -68,6 +69,9 @@ service.
   [internationalization guide](docs/practices/internationalization.md). Run the
   extraction command after changing `t()` calls and never split one sentence
   across translation calls.
+- **Public site and themes:** never pass services or server state through
+  `app.set()` or `app.locals`; Express exposes both to theme templates. See
+  [Public site and themes](docs/codebase/runtime-architecture.md#public-site-and-themes).
 - **Public apps:** read the app's README and the
   [shipping guide](docs/contributing/shipping.md). Their release and CSS lanes
   differ from Admin.

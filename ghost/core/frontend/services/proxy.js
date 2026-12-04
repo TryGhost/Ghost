@@ -113,6 +113,16 @@ module.exports = {
     return require('../../server/services/members');
   },
 
+  // Paid markdown for the entry controller. Lazy and delegating at call time,
+  // like `members`, so loading the proxy does not pull the service in ahead of
+  // boot and tests that stub the service are still seen through here.
+  machinePayments: {
+    isPurchasable: (entry) =>
+      require('../../server/services/machine-payments').isPurchasable(entry),
+    challengeOrFulfill: (request, options) =>
+      require('../../server/services/machine-payments').challengeOrFulfill(request, options),
+  },
+
   // TODO: Expose less of the API to make this safe
   api: require('../../server/api').endpoints,
 

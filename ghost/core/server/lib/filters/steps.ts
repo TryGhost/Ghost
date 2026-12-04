@@ -1,9 +1,10 @@
 import errors from '@tryghost/errors';
-import { expandFilters, getUsedKeys, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
+import { expandFilters, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
 import { type ParsedFilter, isParsedFilter, parseFilter, unreadableFilter } from './parse';
+import { statementsIn } from './read';
 
 export interface FilterContext {
   readonly transacting?: Knex.Transaction;
@@ -27,18 +28,18 @@ export function refine(
 ): Condition | undefined {
   const start: ParsedFilter = condition ? structuredClone(condition.node) : {};
   const refined = steps.reduce((filter, step) => step(filter, {}), start);
-  return getUsedKeys(refined).length > 0 ? new Condition(refined) : undefined;
+  return statementsIn(refined).length > 0 ? new Condition(refined) : undefined;
 }
 
 export function narrow(condition: Condition): Step {
   return (filter) =>
-    getUsedKeys(filter).length > 0 ? { $and: [filter, condition.node] } : condition.node;
+    statementsIn(filter).length > 0 ? { $and: [filter, condition.node] } : condition.node;
 }
 
 export function defaultUnless(names: (key: string) => boolean, condition: Condition): Step {
   const fallback = narrow(condition);
   return (filter, context) =>
-    getUsedKeys(filter).some(names) ? filter : fallback(filter, context);
+    statementsIn(filter).some(({ key }) => names(key)) ? filter : fallback(filter, context);
 }
 
 export function drop(rejects: (key: string) => boolean): Step {
@@ -54,7 +55,7 @@ export function alias(renames: Readonly<Record<string, string>>): Step {
 }
 
 function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): ParsedFilter {
-  const rejected = getUsedKeys(filter).find(rejects);
+  const rejected = statementsIn(filter).find(({ key }) => rejects(key))?.key;
   if (rejected !== undefined) {
     throw unreadableFilter(
       new errors.BadRequestError({ context: `Filtering by ${rejected} is not allowed.` }),

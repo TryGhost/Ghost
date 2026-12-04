@@ -72,7 +72,12 @@ function start(service: string, init: () => Promise<void>) {
     { [`./server/services/${service}`]: anything({ default: anything({ init }) }) },
     { fallback: () => anything() },
   );
-  return run({ config: anything(), bootLogger: anything(), jobsService: anything() });
+  return run({
+    config: anything(),
+    bootLogger: anything(),
+    jobsService: anything(),
+    adapterManager: anything(),
+  });
 }
 
 describe('Boot waits for every standard service', function () {

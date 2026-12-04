@@ -522,6 +522,100 @@ describe('sendMagicLink', function () {
     });
   });
 
+  describe('Addresses that differ from a member address only in accents', function () {
+    // MySQL's default collation compares `bôss@` and `boß@` as equal to `boss@`, but they are
+    // other mailboxes.
+    const stored = 'accent-boss@test.com';
+
+    // Creating a member notifies staff by email after the request; wait for that and start the
+    // mail count afresh, so the counts below are only the links sent to members.
+    const settleAndResetMail = async () => {
+      await DomainEvents.allSettled();
+      mockManager.restore();
+      mockManager.mockMail();
+    };
+
+    const createMember = async (email) => {
+      const member = await membersService.api.members.create({ email });
+      await settleAndResetMail();
+      return member;
+    };
+
+    beforeAll(async function () {
+      await membersService.api.members.create({ email: stored, name: 'Accent Member' });
+    });
+
+    beforeEach(settleAndResetMail);
+
+    it('sends no sign-in link for a spelling with an accent', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-bôss@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('sends no sign-in link for a spelling with a sharp s', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-boß@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('sends a signup link, not a sign-in link, for a signup with an accented spelling', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-bôss@test.com', emailType: 'signup' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({
+        to: 'accent-bôss@test.com',
+        subject: /Complete your sign up/,
+      });
+    });
+
+    it('still sends a sign-in link for the stored address in another case', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'Accent-Boss@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({
+        to: 'Accent-Boss@test.com',
+        subject: /Secure sign in link/,
+      });
+    });
+
+    it('sends no email change link for another member address with an accent', async function () {
+      const member = await createMember('accent-changer@test.com');
+      const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'accent-boß@test.com', identity })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('still sends an email change link for a new address and for a case change', async function () {
+      const member = await createMember('accent-case-changer@test.com');
+      const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'Accent-Case-Changer@test.com', identity })
+        .expectStatus(201);
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'accent-case-changer-new@test.com', identity })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(2);
+    });
+  });
+
   describe('Homograph attack prevention', function () {
     it('should prevent homograph attacks by normalizing unicode domains', async function () {
       const asciiEmail = 'user@example.com';

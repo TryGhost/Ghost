@@ -274,6 +274,27 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
     });
   });
 
+  describe('edit', function () {
+    it('keeps a __proto__ key in the body as a plain own property', function () {
+      // JSON.parse creates `__proto__` as an own data property, as the
+      // request body parser does
+      const frame = testFrame({
+        options: {},
+        data: JSON.parse(
+          '{"pages":[{"title":"Page","__proto__":{"id":"other-id","status":"published"}}]}',
+        ),
+      });
+
+      serializers.input.pages.edit({}, frame);
+
+      const pageData = frame.data.pages[0];
+      assert.equal(Object.getPrototypeOf(pageData), Object.prototype);
+      assert.equal('id' in pageData, false);
+      assert.equal('status' in pageData, false);
+      assert.equal(pageData.title, 'Page');
+    });
+  });
+
   describe('copy', function () {
     it('adds default formats if no formats are specified', function () {
       const frame = testFrame({

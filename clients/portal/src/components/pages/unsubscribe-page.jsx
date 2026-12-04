@@ -44,7 +44,6 @@ function UnsubscribeErrorPage({ message }) {
       </div>
       <ActionButton
         style={{ width: '100%' }}
-        retry={false}
         onClick={() => doAction('closePopup')}
         disabled={false}
         brandColor="#000000"

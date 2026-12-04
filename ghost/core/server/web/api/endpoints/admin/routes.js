@@ -444,7 +444,7 @@ function declarations() {
     route('POST /presence/leave', {
       handler: api.presence.leave,
       permission: 'presence:leave',
-      middleware: [shared.middleware.rateLimiting.presenceLimiter],
+      middleware: [shared.middleware.rateLimiting.presenceLeaveLimiter],
     });
 
     // ## Tinybird

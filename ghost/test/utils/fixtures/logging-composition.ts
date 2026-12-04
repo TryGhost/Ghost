@@ -14,6 +14,9 @@ const ghostRequire = createRequire(path.join(ghostRoot, 'index.js'));
 async function main() {
   const loggingFactory = ghostRequire('@tryghost/logging/factory');
   const early = process.argv.includes('early') ? ghostRequire('@tryghost/logging') : undefined;
+  // ghost/index.js imports bootstrap before it boots, so importing it must not
+  // load @tryghost/logging either.
+  ghostRequire('./bootstrap');
   const builtBeforeBoot = loggingFactory.getInstance() !== undefined;
 
   // Step 0 of core/boot.js, with the composition bootstrap passes it

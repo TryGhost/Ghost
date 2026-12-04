@@ -6,7 +6,7 @@ import type { PostStatus, SaveCompletion } from '@/editor/engine/save-engine';
 import { discardSizeBucket, unsavedAgeBucket } from '@/editor/report-error';
 import type { FailOpenReason, LeaseObserver, LeaseStatus } from '@/shared/presence/use-presence';
 import { isRefusedTyping } from './refused-typing';
-import type { EditLease } from './use-edit-lease';
+import { type EditLease, RACE_WINDOW_MS } from './use-edit-lease';
 
 /**
  * What the lease means for this tab, as reported: `off` without the flag, `none`
@@ -36,6 +36,9 @@ const LOCKED: ReadonlySet<LeaseState> = new Set([
   'taking',
   'outdated',
 ]);
+
+/** Locked behind a holder, or taking the lease from one. */
+const HELD: ReadonlySet<LeaseState> = new Set(['own_tab', 'other', 'taking']);
 
 export function leaseState(enabled: boolean, lease: LeaseStatus, edit: EditLease): LeaseState {
   if (!enabled) {
@@ -76,6 +79,27 @@ function flushResult(completion: SaveCompletion): string {
 
 function othersBucket(others: number): string {
   return others < 2 ? String(others) : '2+';
+}
+
+/** The last poll's answer, as a tag: `none` before any, `0` when nothing answered. */
+function pollStatusTag(status: number | null): string {
+  if (status === null) {
+    return 'none';
+  }
+  if (status >= 500) {
+    return '5xx';
+  }
+  if (status >= 200 && status < 300) {
+    return '2xx';
+  }
+  return [0, 403, 404, 422, 429].includes(status) ? String(status) : 'other';
+}
+
+function failuresBucket(failures: number): string {
+  if (failures < 2) {
+    return String(failures);
+  }
+  return failures < 5 ? '2-4' : '5+';
 }
 
 export interface LeaseSnapshot {
@@ -157,6 +181,7 @@ export class LeaseTelemetry implements LeaseObserver {
     reload_discards: 0,
     outdated: 0,
     fail_opens: 0,
+    unsaved_locks: 0,
   };
 
   constructor(
@@ -249,6 +274,10 @@ export class LeaseTelemetry implements LeaseObserver {
       lease_fail_open: reason,
       was_holding: state === 'mine',
       was_locked: state !== undefined && LOCKED.has(state),
+      last_poll_status: pollStatusTag(this.lastPollStatus),
+      consecutive_failures: failuresBucket(this.consecutiveFailures),
+      // A hidden editor does not poll, so its first answer can only time out.
+      page_hidden: document.visibilityState === 'hidden',
       sample_rate: rate,
     });
   }
@@ -362,6 +391,9 @@ export class LeaseTelemetry implements LeaseObserver {
         flush: null,
       };
     }
+    if (!next.lost && next.dirty && (next.state === 'own_tab' || next.state === 'other')) {
+      this.lockedUnsaved(previous.state, next.state);
+    }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
       this.counts.outdated += 1;
@@ -442,6 +474,24 @@ export class LeaseTelemetry implements LeaseObserver {
       others_present: undefined,
     });
     Sentry.setContext('lease', null);
+  }
+
+  /** Unsaved work kept behind a holder's lock; a race lost inside its window reports its discard instead. */
+  private lockedUnsaved(from: LeaseState, to: LeaseState): void {
+    if (HELD.has(from) || from === 'outdated') {
+      return;
+    }
+    const facts = this.facts();
+    if (from === 'free' && facts.unsavedMs !== null && facts.unsavedMs <= RACE_WINDOW_MS) {
+      return;
+    }
+    this.counts.unsaved_locks += 1;
+    this.message('Editor lease locked unsaved work', 'warning', {
+      lease_event: 'locked_unsaved',
+      lease_state: from,
+      own_tab: to === 'own_tab',
+      ...documentTags(facts),
+    });
   }
 
   private tookOver(waitMs: number, heard: boolean, result: 'mine' | 'outdated'): void {
@@ -553,10 +603,10 @@ export function useLeaseTelemetrySnapshot(
   useEffect(() => {
     telemetry.measureWith(lengths, facts);
   });
-  const { state, polling, heard, lost, dirty, others } = snapshot;
+  const { state, polling, heard, lost, dirty, others, outdatedBy } = snapshot;
   useEffect(() => {
-    telemetry.update({ state, polling, heard, lost, dirty, others });
-  }, [telemetry, state, polling, heard, lost, dirty, others]);
+    telemetry.update({ state, polling, heard, lost, dirty, others, outdatedBy });
+  }, [telemetry, state, polling, heard, lost, dirty, others, outdatedBy]);
 
   const locked = LOCKED.has(state);
   useEffect(() => {

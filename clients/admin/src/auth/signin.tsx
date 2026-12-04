@@ -83,10 +83,11 @@ export default function Signin() {
     try {
       const { error } = await authClient.requestPasswordReset({ email });
       if (error) {
-        setInvalid({ email: error.code === 'USER_NOT_FOUND' });
         setFlowError(error.message ?? '');
       } else {
-        setFlowNotice('An email with password reset instructions has been sent.');
+        setFlowNotice(
+          "If that email address belongs to a staff user, we've sent password reset instructions.",
+        );
       }
     } catch (error) {
       toast.error(

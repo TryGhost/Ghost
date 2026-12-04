@@ -35,6 +35,7 @@ inventory is a reporting tool, although contributors can run it locally.
 | [check-agent-guidance.ts](./ci/check-agent-guidance.ts)                 | Check tracked AGENTS.md line limits                                     | pnpm lint:agent-guidance                                  |
 | [check-agent-skill-links.ts](./ci/check-agent-skill-links.ts)           | Validate repository skill discovery and Claude symlinks                 | pnpm lint:agent-skills                                    |
 | [check-app-version-bump.ts](./ci/check-app-version-bump.ts)             | Check CDN app version lines against Core defaults                       | PR CI                                                     |
+| [check-contracts.ts](./ci/check-contracts.ts)                           | Check contract packages against the package rules for their state       | pnpm lint:contracts / CI and commit hook                  |
 | [check-internal-packages.ts](./ci/check-internal-packages.ts)           | Validate internal package layout, exports and template conventions      | pnpm lint:packages                                        |
 | [check-legacy-services.ts](./ci/check-legacy-services.ts)               | Reject new legacy services and new dependency-check deferrals           | pnpm lint:legacy-services / PR CI                         |
 | [check-migration-integrity.ts](./ci/check-migration-integrity.ts)       | Reject invalid changes to released or incorrectly versioned migrations  | PR CI                                                     |

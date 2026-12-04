@@ -54,6 +54,26 @@ const messages = {
   notTheBlogOwner: 'You are not the site owner.',
 };
 
+/**
+ * Sends a password reset email. Does nothing for an unknown or suspended
+ * email address
+ */
+async function sendPasswordResetEmail(email: string) {
+  let token: Awaited<ReturnType<typeof auth.passwordreset.generateToken>>;
+
+  try {
+    token = await auth.passwordreset.generateToken(email, api.settings);
+  } catch (err) {
+    if (err instanceof errors.NotFoundError || err instanceof errors.NoPermissionError) {
+      return;
+    }
+
+    throw err;
+  }
+
+  await auth.passwordreset.sendResetNotification(token, api.mail);
+}
+
 const controller = {
   docName: 'authentication',
 
@@ -141,11 +161,12 @@ const controller = {
     options: ['email'],
     async query(frame: GenerateResetTokenFrame) {
       await auth.setup.assertSetupCompleted(true)();
-      const token = await auth.passwordreset.generateToken(
-        frame.data.password_reset[0].email,
-        api.settings,
-      );
-      return auth.passwordreset.sendResetNotification(token, api.mail);
+
+      // Sent in the background, so the endpoint responds the same way, and as
+      // quickly, whether or not a staff user has that email address
+      sendPasswordResetEmail(frame.data.password_reset[0].email).catch((err: unknown) => {
+        logging.error(err);
+      });
     },
   },
 

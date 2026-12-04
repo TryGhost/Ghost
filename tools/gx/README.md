@@ -17,6 +17,10 @@ Package generation uses `packages/_template` and the shared helpers in
 Run `pnpm install` after generating a package; custom destinations must be covered
 by the workspace globs.
 
+`pnpm gx generate contract <name>` creates a private contract at
+`contracts/<name>` from `contracts/_template`, using the same template helpers.
+See [creating a contract](../../contracts/README.md#create-a-contract).
+
 ## Development stacks
 
 Run `pnpm gx dev up`, `pnpm gx dev down`, `pnpm gx dev status` and

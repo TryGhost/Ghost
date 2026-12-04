@@ -210,7 +210,7 @@ services:
         owned separately and does not itself require replacing the manager.
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
-        - core/server/services/adapter-manager/index.ts
+        - bootstrap/adapters/index.ts
         - ../framework/foundation/src/adapter-manager/adapter-manager.ts
         - core/server/lib/image/index.js
         - core/server/services/post-scheduling/index.ts
@@ -228,53 +228,56 @@ services:
             readiness before adopting a guarded service getter.
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
-          - core/server/services/adapter-manager/index.ts
+          - bootstrap/adapters/index.ts
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - core/server/services/adapter-manager/adapter-paths.ts
-          - core/server/services/adapter-manager/base-classes.ts
+          - bootstrap/adapters/adapter-paths.ts
+          - bootstrap/adapters/base-classes.ts
           - ../framework/foundation/src/adapter-manager/loader.ts
           - ../framework/foundation/src/adapter-manager/options.ts
-          - core/server/services/adapter-manager/config.ts
+          - bootstrap/adapters/config.ts
           - bin/validate-adapters.ts
           - core/server/lib/image/index.js
           - core/server/services/post-scheduling/index.ts
     entryPoints:
       - adapter-manager/index.ts
     notes: >-
-      Split in progress. The reusable loading, validation and instance-management machinery
-      now lives in Foundation (framework/foundation, imported as #foundation/adapter-manager)
-      and takes its configuration through an explicit getConfig callback, so it imports
-      nothing from the application. This
-      directory holds only Ghost's composition: the base-class registry, search paths, the
+      Split. The reusable loading, validation and instance-management machinery lives in
+      Foundation (framework/foundation, imported as #foundation/adapter-manager) and takes
+      its configuration through an explicit getConfig callback, so it imports nothing from
+      the application. Ghost's composition, the base-class registry, search paths, the
       legacy scheduling/storage normalization, import-storage isolation and content-path
-      defaults, and the configured instance, with live resolution on each lookup. The
-      remaining relocation is of that composition into boot. The dependency audit still
-      counts the registry and path files as implementation because the service rule treats
-      every non-root file as one; a composition-only directory has no implementation to
-      isolate, which a boot home would resolve. Reassess initialization after that move
-      rather than migrating this root in place. Preserve boot validation, lazy adapter
-      construction, lookup precedence, live configuration resolution and cached identity.
-      Consumers retain adapters outside the manager; disposal and replacement must account
-      for those references and adapter-specific resource owners.
+      defaults, lives in bootstrap/adapters, whose provideAdapterManager builds the one
+      configured instance, with live resolution on each lookup. Bootstrap hands it to
+      core/boot.js, which validates it in initCore and starts scheduling with it. This
+      directory only re-exports that instance for the Core consumers that still look
+      adapters up here; it is the one Core file the core-not-bootstrap rule allows to
+      import bootstrap, and it goes once those consumers receive adapters by injection.
+      Reassess initialization rather than migrating this root in place. Preserve boot
+      validation, lazy adapter construction, lookup precedence, live configuration
+      resolution and cached identity. Consumers retain adapters outside the manager;
+      disposal and replacement must account for those references and adapter-specific
+      resource owners.
     contracts:
       exports:
         summary: >-
-          TypeScript default-exports an eager AdapterManager instance; CommonJS callers read
-          .default. init and clearCache return void; getAdapter synchronously returns the
+          The root default-exports the AdapterManager instance bootstrap/adapters provides,
+          eagerly on import; CommonJS callers read .default. Boot receives the same instance
+          from bootstrap's provideAdapterManager. init and clearCache return void; getAdapter synchronously returns the
           configured adapter. Methods depend on their receiver. The implementation class,
           paths, registry and resolver utilities are deep-imported by tests and the validation
           CLI. There is no manager shutdown or disposal API.
         sources:
           - core/server/services/adapter-manager/index.ts
+          - bootstrap/adapters/index.ts
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
           - ../framework/foundation/src/adapter-manager/types.ts
           - bin/validate-adapters.ts
         tests:
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
       construction:
         summary: >-
-          The root is the only production manager constructor found. It captures shared config,
-          require, import-time lookup paths and seven registered base classes. getAdapter
+          bootstrap/adapters is the only production manager constructor found, building one
+          instance on first call. It captures shared config, its own require, lookup paths and seven registered base classes. getAdapter
           resolves and loads the class before checking its name/class cache, then constructs
           an uncached adapter and validates inheritance and required methods before caching it.
           Manager and CLI accept a matching superclass name when instanceof fails, preserving
@@ -283,17 +286,17 @@ services:
           The validation CLI shares loading helpers and instantiates bases, not this manager
           or configured adapters.
         sources:
-          - core/server/services/adapter-manager/index.ts
+          - bootstrap/adapters/index.ts
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - core/server/services/adapter-manager/adapter-paths.ts
-          - core/server/services/adapter-manager/base-classes.ts
+          - bootstrap/adapters/adapter-paths.ts
+          - bootstrap/adapters/base-classes.ts
           - ../framework/foundation/src/adapter-manager/loader.ts
-          - core/server/services/adapter-manager/config.ts
+          - bootstrap/adapters/config.ts
           - bin/validate-adapters.ts
         tests:
           - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/server/services/adapter-manager/base-classes.test.ts
-          - test/unit/server/services/adapter-manager/adapter-paths.test.ts
+          - test/unit/bootstrap/adapters/base-classes.test.ts
+          - test/unit/bootstrap/adapters/adapter-paths.test.ts
       consumers:
         summary: >-
           Boot validates adapters and starts scheduling. Services retain image/settings/public
@@ -337,7 +340,7 @@ services:
           - core/server/adapters/cache/index.js
           - bin/validate-adapters.ts
         tests:
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
           - test/integration/adapters/route-settings/adapter-manager-wiring.test.ts
       startup:
         summary: >-
@@ -356,7 +359,7 @@ services:
           - core/server/lib/image/index.js
         tests:
           - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
       lifetime:
         summary: >-
           Module and instance caches retain manager/adapters across same-process boots. init
@@ -379,8 +382,8 @@ services:
       configuration:
         summary: >-
           Selection/options are resolved on each call, but same-key cached instances keep
-          construction-time state. Lookup paths are captured at module import in node_modules,
-          internal, installed and content order, with duplicates removed. Normalization
+          construction-time state. Lookup paths are captured when the manager is built, in
+          node_modules, internal, installed and content order, with duplicates removed. Normalization
           preserves legacy storage/scheduling config, local imports defaults and route/redirect
           paths. Feature objects merge over shared options; a string feature without its
           class config falls back to active. Config-resolution tests use stubs or test-only
@@ -388,15 +391,15 @@ services:
           reaching an already retained adapter.
         sources:
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - core/server/services/adapter-manager/adapter-paths.ts
+          - bootstrap/adapters/adapter-paths.ts
           - ../framework/foundation/src/adapter-manager/options.ts
-          - core/server/services/adapter-manager/config.ts
+          - bootstrap/adapters/config.ts
           - core/shared/config/defaults.json
         tests:
           - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
           - ../framework/foundation/test/adapter-manager/options.test.ts
-          - test/unit/server/services/adapter-manager/config.test.ts
-          - test/unit/server/services/adapter-manager/adapter-paths.test.ts
+          - test/unit/bootstrap/adapters/config.test.ts
+          - test/unit/bootstrap/adapters/adapter-paths.test.ts
           - test/integration/adapters/storage/imports-storage-config.test.ts
       resources:
         summary: >-
@@ -438,12 +441,12 @@ services:
         sources:
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
           - ../framework/foundation/src/adapter-manager/loader.ts
-          - core/server/services/adapter-manager/config.ts
+          - bootstrap/adapters/config.ts
           - ../framework/foundation/src/adapter-manager/types.ts
         tests:
           - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/server/services/adapter-manager/adapter-paths.test.ts
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/adapter-paths.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
     unverified: []
     blockers:
       - >-
@@ -3712,8 +3715,9 @@ services:
           - test/integration/services/machine-payments/orchestration.test.js
       consumers:
         summary: >-
-          Boot initializes the root; each site app retains it in machinePaymentsService. The
-          entry markdown controller obtains that root from the app, checks isPurchasable and
+          Boot initializes the root. The entry markdown controller reaches it through the
+          frontend proxy's narrow machinePayments surface (isPurchasable, challengeOrFulfill),
+          which requires the wrapper lazily at call time; it checks isPurchasable and
           supplies render callbacks to challengeOrFulfill only on explicit .md paid/tier requests.
           It copies Fetch status/headers/body to Express; already-authorized members never receive
           their full body as an unpaid preview. HTML ghost_head uses shared eligibility directly,
@@ -3723,7 +3727,7 @@ services:
           controller units cover the authorized-member refusal with a fake root.
         sources:
           - core/boot.js
-          - core/frontend/web/site.js
+          - core/frontend/services/proxy.js
           - core/frontend/services/routing/controllers/entry/markdown.ts
           - core/frontend/services/routing/controllers/entry.ts
           - core/frontend/helpers/ghost_head.js
@@ -6347,11 +6351,11 @@ services:
           - core/server/services/route-settings/index.js
           - core/server/services/route-settings/dynamic-routing-service.js
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - core/server/services/adapter-manager/base-classes.ts
+          - bootstrap/adapters/base-classes.ts
           - core/server/adapters/route-settings/FileStore.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
         tests:
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
           - test/unit/server/services/route-settings/dynamic-routing-service.test.ts
           - test/integration/services/route-settings/dynamic-routing-service.test.ts
       consumers:
@@ -6453,7 +6457,7 @@ services:
         sources:
           - core/server/services/route-settings/index.js
           - core/server/services/route-settings/route-settings-parser.ts
-          - core/server/services/adapter-manager/config.ts
+          - bootstrap/adapters/config.ts
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
           - core/server/adapters/route-settings/FileStore.ts
           - core/server/adapters/route-settings/S3RouteSettingsStore.ts
@@ -6463,8 +6467,8 @@ services:
           - core/shared/url-utils.ts
           - core/frontend/services/routing/parent-router.js
         tests:
-          - test/unit/server/services/adapter-manager/route-settings-wiring.test.ts
-          - test/unit/server/services/adapter-manager/config.test.ts
+          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
+          - test/unit/bootstrap/adapters/config.test.ts
           - test/unit/server/adapters/route-settings/s3-route-settings-store.test.ts
           - test/unit/server/services/route-settings/route-settings-parser.test.ts
           - test/unit/server/services/route-settings/validate-route-settings.test.ts
