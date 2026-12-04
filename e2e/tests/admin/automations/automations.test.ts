@@ -3,6 +3,7 @@ import {
   AutomationsPage,
   MemberDetailsPage,
   MembersListPage,
+  SegmentPage,
 } from '@/admin-pages';
 import { HomePage, PublicPage } from '@/public-pages';
 import { MailPit } from '@/helpers/services/email/mail-pit';
@@ -14,6 +15,7 @@ import {
   test,
   withIsolatedPage,
 } from '@/helpers/playwright';
+import { createSegmentFactory } from '@/data-factory';
 import { extractMagicLink } from '@/helpers/services/email/utils';
 import { signupViaPortal } from '@/helpers/playwright/flows/signup';
 
@@ -204,6 +206,47 @@ test.describe('Ghost Admin - Automations', () => {
 
         await expectAutomationEmail(emailAddress, subject, body);
       });
+    });
+  });
+
+  // Members enter at the daily segment check, which a browser test can't wait for. The
+  // segment-entered-automations API test runs that check.
+  test.describe('member entered segment', () => {
+    test.use({ labs: { automations: true, memberSegments: true, automationsSegments: true } });
+
+    test('publishes an automation for a segment, which then cannot be deleted', async ({
+      page,
+    }) => {
+      await createSegmentFactory(page.request).create({ name: 'VIPs', filter: 'label:[vip]' });
+
+      await new AutomationsPage(page).goto();
+      await page.getByRole('button', { name: 'New automation', exact: true }).click();
+      await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+      const picker = page.getByRole('combobox', {
+        name: 'Triggered when a member enters this segment:',
+      });
+      await expect(page.getByText('Segment membership is checked every 24 hours.')).toBeVisible();
+      await picker.click();
+      await page.getByRole('option', { name: 'VIPs', exact: true }).click();
+
+      const editor = new AutomationEditorPage(page);
+      await editor.nameInput.fill('VIP welcome');
+      await editor.addEmail('Welcome, VIP', 'Thanks for being a VIP.');
+      await editor.publish();
+      await expect(editor.publishedButton).toBeVisible();
+      await expect(picker).toBeDisabled();
+
+      const segmentPage = new SegmentPage(page, 'vips');
+      await segmentPage.goto();
+      await segmentPage.openDeleteDialog();
+      await expect(segmentPage.deleteDialog).toContainText(
+        'It can’t be deleted while it’s the trigger for the active automation VIP welcome.',
+      );
+      await expect(
+        segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }),
+      ).toBeHidden();
+      await segmentPage.deleteDialog.getByRole('link', { name: 'VIP welcome' }).click();
+      await expect(editor.publishedButton).toBeVisible();
     });
   });
 });
