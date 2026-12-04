@@ -149,6 +149,8 @@ export default function TKPlugin() {
         };
     }, [editor, removeEditor]);
 
+    // Lexical also calls the listener when it registers, with every TK node
+    // already in the editor as created, which counts a loaded document's TKs
     useEffect(() => {
         return editor.registerMutationListener(TKNode, (mutatedNodes) => {
             editor.getEditorState().read(() => {

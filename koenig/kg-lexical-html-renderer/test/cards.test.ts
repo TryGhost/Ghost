@@ -91,6 +91,30 @@ describe('Cards', function () {
         expect(output).toBe(expected);
     });
 
+    // a node renderer can return a fragment, which Lexical's exportDOM type allows
+    async function renderPaywallAsFragment(type: 'inner' | 'outer') {
+        lexicalState.root.children.push({type: 'paywall'});
+        options.nodeRenderers = {
+            paywall(_node: unknown, {createDocument}: {createDocument: () => Document}) {
+                const document = createDocument();
+                const fragment = document.createDocumentFragment();
+                fragment.append(document.createElement('hr'), document.createTextNode('after'));
+                return {element: fragment, type};
+            }
+        };
+
+        const renderer = new Renderer({nodes});
+        return renderer.render(JSON.stringify(lexicalState), options);
+    }
+
+    it('renders the contents of a card rendered as a document fragment', async function () {
+        expect(await renderPaywallAsFragment('inner')).toBe('<hr>after');
+    });
+
+    it('renders a card rendered as a document fragment as its contents', async function () {
+        expect(await renderPaywallAsFragment('outer')).toBe('<hr>after');
+    });
+
     it('renders HTML card with unclosed tags', async function () {
         lexicalState.root.children.push({
             type: 'html',

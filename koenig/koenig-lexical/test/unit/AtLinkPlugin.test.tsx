@@ -26,22 +26,28 @@ describe('KoenigAtLinkPlugin', () => {
         vi.restoreAllMocks();
     });
 
-    // When Lexical reads the browser's caret in an emptied search it can put
-    // the caret on the at-link node, after the search node, instead of in the
-    // search node's text.
-    function deleteWithCaretAfterSearchNode(searchText: string, isBackward: boolean) {
+    type CaretPosition = 'at-link' | 'zwnj' | 'search';
+
+    // Deletes with the caret at `offset` in the at-link node, its ZWNJ or its
+    // search node, and returns whether the plugin handled it and the paragraph's
+    // text afterwards
+    function deleteInAtLink(searchText: string, caret: CaretPosition, offset: number, isBackward: boolean) {
         let handled;
         let text;
         act(() => {
             editor.update(() => {
                 const atLinkNode = $createAtLinkNode();
-                atLinkNode.append($createZWNJNode(), $createAtLinkSearchNode(searchText));
+                const zwnjNode = $createZWNJNode();
+                const searchNode = $createAtLinkSearchNode(searchText);
+                atLinkNode.append(zwnjNode, searchNode);
                 const paragraph = $createParagraphNode().append(atLinkNode);
                 $getRoot().append(paragraph);
 
+                const caretNode = {'at-link': atLinkNode, zwnj: zwnjNode, search: searchNode}[caret];
+                const type = caret === 'at-link' ? 'element' : 'text';
                 const selection = $createRangeSelection();
-                selection.anchor.set(atLinkNode.getKey(), 2, 'element');
-                selection.focus.set(atLinkNode.getKey(), 2, 'element');
+                selection.anchor.set(caretNode.getKey(), offset, type);
+                selection.focus.set(caretNode.getKey(), offset, type);
                 $setSelection(selection);
 
                 handled = editor.dispatchCommand(DELETE_CHARACTER_COMMAND, isBackward);
@@ -52,11 +58,29 @@ describe('KoenigAtLinkPlugin', () => {
         return {handled, text};
     }
 
-    it.each([true, false])('reverts an at-link with an empty search to "@" (backward: %s)', (isBackward) => {
-        expect(deleteWithCaretAfterSearchNode('', isBackward)).toEqual({handled: true, text: '@'});
+    // When Lexical reads the browser's caret in an emptied search it can put
+    // the caret on the at-link node, after the search node
+    it.each([true, false])('reverts an at-link with an empty search to "@" from the at-link node (backward: %s)', (isBackward) => {
+        expect(deleteInAtLink('', 'at-link', 2, isBackward)).toEqual({handled: true, text: '@'});
     });
 
-    it('leaves Backspace after search text to Lexical', () => {
-        expect(deleteWithCaretAfterSearchNode('AB', true).handled).toBe(false);
+    it.each([0, 1])('reverts an at-link to "@" and its search text on Backspace after the ZWNJ (offset %i)', (offset) => {
+        expect(deleteInAtLink('AB', 'zwnj', offset, true)).toEqual({handled: true, text: '@AB'});
+    });
+
+    it('reverts an at-link on Backspace at the start of its search text', () => {
+        expect(deleteInAtLink('AB', 'search', 0, true)).toEqual({handled: true, text: '@AB'});
+    });
+
+    it('reverts an at-link on Delete at the end of its search text', () => {
+        expect(deleteInAtLink('AB', 'search', 2, false)).toEqual({handled: true, text: '@AB'});
+    });
+
+    it.each([
+        ['Backspace inside the search text', 'search', 1, true],
+        ['Backspace at the end of the search text', 'search', 2, true],
+        ['Delete at the start of the search text', 'zwnj', 1, false]
+    ] as const)('leaves %s to Lexical', (_name, caret, offset, isBackward) => {
+        expect(deleteInAtLink('AB', caret, offset, isBackward).handled).toBe(false);
     });
 });

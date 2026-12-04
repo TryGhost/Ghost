@@ -115,6 +115,29 @@ test.describe('TK Plugin', async function () {
             await expect(page.getByTestId('tk-indicator')).toHaveCount(3);
         });
 
+        test('creates indicators for TK nodes in a loaded document', async function () {
+            const text = (value: string) => ({type: 'extended-text', text: value, detail: 0, format: 0, mode: 'normal', style: '', version: 1});
+            const tk = {...text('TK'), type: 'tk'};
+            const paragraph = (...children: object[]) => ({type: 'paragraph', children, direction: 'ltr', format: '', indent: 0, textFormat: 0, textStyle: '', version: 1});
+            const content = {
+                root: {
+                    type: 'root',
+                    children: [
+                        paragraph(text('First '), tk),
+                        paragraph(text('No placeholder here')),
+                        paragraph(tk, text(' and '), tk)
+                    ],
+                    direction: 'ltr',
+                    format: '',
+                    indent: 0,
+                    version: 1
+                }
+            };
+            await initialize({page, uri: `/#/?content=${encodeURIComponent(JSON.stringify(content))}`});
+
+            await expect(page.getByTestId('tk-indicator')).toHaveCount(2);
+        });
+
         test('clicking the indicator selects the first TK node in the parent', async function () {
             await focusEditor(page);
             await page.keyboard.type('TK and TK and TK');

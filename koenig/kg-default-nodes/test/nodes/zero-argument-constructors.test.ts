@@ -53,8 +53,8 @@ describe('Custom node constructors', function () {
         expect(inUpdate(() => new TKNode().getTextContent())).toBe('');
     });
 
-    it('ZWNJNode defaults to empty text', function () {
-        expect(inUpdate(() => new ZWNJNode().getTextContent())).toBe('');
+    it('ZWNJNode defaults to a zero-width non-joiner', function () {
+        expect(inUpdate(() => new ZWNJNode().getTextContent())).toBe('\u200c');
     });
 
     it('ExtendedHeadingNode defaults to h1', function () {

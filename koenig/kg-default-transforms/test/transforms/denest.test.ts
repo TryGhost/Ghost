@@ -952,16 +952,21 @@ describe('Denest transform', function () {
   });
 
   it('handles lists inside headings', function () {
+    // registered in one update, as registerDefaultTransforms does, because
+    // registered one at a time an earlier transform removes a node that a
+    // later registration then marks dirty
     const registerTransforms = (editor: LexicalEditor) => {
-      registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode());
-      registerDenestTransform(editor, HeadingNode, (node) => $createHeadingNode(node.getTag()));
-      registerDenestTransform(editor, ExtendedHeadingNode, (node: ExtendedHeadingNode) =>
-        $createHeadingNode(node.getTag()),
-      );
-      registerDenestTransform(editor, ListNode, (node) =>
-        $createListNode(node.getListType(), node.getStart()),
-      );
-      registerDenestTransform(editor, ListItemNode, () => $createListItemNode());
+      editor.update(() => {
+        registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode());
+        registerDenestTransform(editor, HeadingNode, (node) => $createHeadingNode(node.getTag()));
+        registerDenestTransform(editor, ExtendedHeadingNode, (node: ExtendedHeadingNode) =>
+          $createHeadingNode(node.getTag()),
+        );
+        registerDenestTransform(editor, ListNode, (node) =>
+          $createListNode(node.getListType(), node.getStart()),
+        );
+        registerDenestTransform(editor, ListItemNode, () => $createListItemNode());
+      });
     };
 
     const before = {
