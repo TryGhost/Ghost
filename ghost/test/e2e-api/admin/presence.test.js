@@ -231,19 +231,24 @@ describe('Presence API', function () {
       });
   });
 
-  // Small budgets keep each test's requests well inside one 10 second window.
+  // Small budgets and long waits keep each throttling check independent of runner speed.
   const withBudgets = async (budgets, test) => {
     const spam = configUtils.config.get('spam');
-    const saved = Object.keys(budgets).map((block) => [block, spam[block].freeRetries]);
+    const saved = Object.keys(budgets).map((block) => [block, { ...spam[block] }]);
     for (const [block, freeRetries] of Object.entries(budgets)) {
-      configUtils.set(`spam:${block}:freeRetries`, freeRetries);
+      configUtils.set(`spam:${block}`, {
+        ...spam[block],
+        freeRetries,
+        minWait: 10000,
+        maxWait: 10000,
+      });
     }
     await resetRateLimits();
     try {
       await test();
     } finally {
-      for (const [block, freeRetries] of saved) {
-        configUtils.set(`spam:${block}:freeRetries`, freeRetries);
+      for (const [block, settings] of saved) {
+        configUtils.set(`spam:${block}`, settings);
       }
       await resetRateLimits();
     }
