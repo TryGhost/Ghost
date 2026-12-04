@@ -130,10 +130,9 @@ export default {
         evidence: 'Koenig uses Lexical\'s own MarkdownShortcutPlugin and HistoryPlugin. With a 1.2 s pause before the space, Koenig\'s undo leaves the typed "#" as the playground does, so Koenig puts the shortcut in the same undo step as the typing before it. Cause not found yet. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Markdown › can convert "* " shortcut': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 2 of 3.',
-        flaky: true
+        difference: 'Undo straight after a markdown shortcut also removes the characters typed before it, instead of leaving them as plain text.',
+        initialCheck: 'likely-koenig-bug',
+        evidence: 'Same difference as the "- " shortcut, whose verdict is intentional. Lexical\'s own 0.17.1 playground now passes this test, so it is no longer a Lexical failure. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Markdown › can convert "    * " shortcut': {
         difference: 'Undo straight after a markdown shortcut also removes the characters typed before it, instead of leaving them as plain text.',
@@ -154,10 +153,9 @@ export default {
         evidence: 'Koenig uses Lexical\'s own MarkdownShortcutPlugin and HistoryPlugin. With a 1.2 s pause before the space, Koenig\'s undo leaves the typed "#" as the playground does, so Koenig puts the shortcut in the same undo step as the typing before it. Cause not found yet. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Markdown › can convert "--- " shortcut': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 2 of 3.',
-        flaky: true
+        difference: 'The shortcut makes Koenig\'s divider card, whose markup differs from the playground\'s <hr>.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig renders horizontal rules as its horizontalrule card (kg-default-nodes), as for the "*** " shortcut. Lexical\'s own 0.17.1 playground now passes this test, so it is no longer a Lexical failure. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Markdown › can convert "*** " shortcut': {
         difference: 'The shortcut makes Koenig\'s divider card, whose markup differs from the playground\'s <hr>.',

@@ -2,9 +2,9 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'Nested List › Can create a list and partially copy some content out of it': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty.',
+        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Nested List › Should outdent if indented when the backspace key is pressed': {

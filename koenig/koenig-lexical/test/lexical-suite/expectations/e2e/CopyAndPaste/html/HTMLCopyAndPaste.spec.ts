@@ -14,9 +14,9 @@ export default {
         evidence: 'Koenig renders horizontal rules as its horizontalrule card (kg-default-nodes). Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'HTML CopyAndPaste › Paste top level element in the middle of paragraph': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     }
 } satisfies Expectations;

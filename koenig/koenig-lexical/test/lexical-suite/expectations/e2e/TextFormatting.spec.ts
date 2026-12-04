@@ -2,15 +2,15 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'TextFormatting › Can select text and boldify it with the shortcut': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3. Run alone 10 times, the playground passes 8 and Koenig passes 3 of 4.',
         flaky: true
     },
     'TextFormatting › Can select text and italicify it with the shortcut': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     },
     'TextFormatting › Can select text and underline+strikethrough': {
@@ -46,22 +46,21 @@ export default {
         initialCheck: 'not-applicable'
     },
     'TextFormatting › Can select multiple text parts and format them with shortcuts': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     },
     'TextFormatting › Regression #2439: can format backwards when at first text node boundary': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'TextFormatting › The active state of the button in the toolbar should to be displayed correctly': {
-        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 1 of 3.',
-        flaky: true
+        difference: 'The test reads the playground toolbar\'s own class names, which Koenig\'s toolbar doesn\'t use.',
+        initialCheck: 'harness',
+        evidence: 'The test checks for .floating-text-format-popup .popup-item.active and .toolbar .toolbar-item.active inside page.evaluate, which the adapter can\'t map. Lexical\'s own 0.17.1 playground now passes it. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'TextFormatting › Regression #2523: can toggle format when selecting a TextNode edge followed by a non TextNode; ': {
         difference: 'Uses the playground action "insertSampleImage", which the adapter can\'t reproduce: Koenig has no equivalent.',
