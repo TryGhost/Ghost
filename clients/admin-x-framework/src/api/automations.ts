@@ -104,7 +104,7 @@ export type AutomationTriggerRule =
     }
   | {
       trigger_type: 'segment_entered';
-      segment_id: string;
+      segment_id: string | null;
       scope: null;
       product_id: null;
       direction: null;

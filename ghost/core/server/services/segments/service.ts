@@ -89,6 +89,11 @@ interface SegmentsServiceDeps {
   /** Called with each change a command makes, inside the command's transaction. */
   onSegmentUpdated: OnSegmentUpdated;
   resolveMembersFilter: ResolveMembersFilter;
+  /**
+   * Called first when a segment is deleted, inside the command's transaction, so that what refers
+   * to the segment can let go of it or reject the deletion.
+   */
+  beforeSegmentDeleted: (trx: Knex.Transaction, id: string) => Promise<void>;
 }
 
 const TABLE = 'segments';
@@ -229,13 +234,21 @@ export class SegmentsService {
   private readonly tracking: Pick<SegmentsTracking, 'change'>;
   private readonly onSegmentUpdated: OnSegmentUpdated;
   private readonly resolveMembersFilter: ResolveMembersFilter;
+  private readonly beforeSegmentDeleted: SegmentsServiceDeps['beforeSegmentDeleted'];
   private readonly rows = sortable(TABLE);
 
-  constructor({ knex, tracking, onSegmentUpdated, resolveMembersFilter }: SegmentsServiceDeps) {
+  constructor({
+    knex,
+    tracking,
+    onSegmentUpdated,
+    resolveMembersFilter,
+    beforeSegmentDeleted,
+  }: SegmentsServiceDeps) {
     this.knex = knex;
     this.tracking = tracking;
     this.onSegmentUpdated = onSegmentUpdated;
     this.resolveMembersFilter = resolveMembersFilter;
+    this.beforeSegmentDeleted = beforeSegmentDeleted;
   }
 
   /** The segments `criteria` selects, in order: every segment without any criteria. */
@@ -423,11 +436,13 @@ export class SegmentsService {
 
   /**
    * Deletes the segment with `id`, and returns it. Fails with a NotFoundError when there's no
-   * such segment, and with a ValidationError when a post's pending send names it.
+   * such segment, and with a ValidationError when a post's pending send names it or an active
+   * automation is triggered by it.
    */
   destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<SegmentData> {
     return this.tracking.change('delete', () =>
       ensureTransaction(executor, async (trx) => {
+        await this.beforeSegmentDeleted(trx, id);
         const segment = (await this.lock(id, trx)) ?? notFound();
         try {
           await trx(TABLE).where('id', segment.id).del();

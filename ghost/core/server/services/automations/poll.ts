@@ -339,9 +339,12 @@ const checkStep = async (
   }
 
   if (segmentRule) {
-    let isInSegment: boolean;
+    const { segment_id: segmentId } = segmentRule;
+    let isInSegment = false;
     try {
-      isInSegment = await isMemberInSegment(step.member_id, segmentRule.segment_id);
+      if (segmentId) {
+        isInSegment = await isMemberInSegment(step.member_id, segmentId);
+      }
     } catch (err) {
       return {
         member: null,
