@@ -77,13 +77,8 @@ export default class LexicalHTMLRenderer {
         // register transforms that clean up state for rendering
         registerRemoveAtLinkNodesTransform(editor);
 
-        // render
-        let html = '';
-        editor.update(async () => {
-            html = $convertToHtmlString(editor, options);
-        });
-
-        return html;
+        // render, after the transforms' pending update has been committed
+        return editor.read(() => $convertToHtmlString(editor, options));
     }
 
     private async _getDefaultDom(dom?: ExportDOMDom): Promise<ExportDOMDom> {

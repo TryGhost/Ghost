@@ -1,4 +1,5 @@
 import KoenigComposerContext from '../context/KoenigComposerContext';
+import NestedEditorSelectionPlugin from '../plugins/NestedEditorSelectionPlugin';
 import React from 'react';
 import SelectionWordCountPlugin from '../plugins/SelectionWordCountPlugin';
 import WordCountPlugin from '../plugins/WordCountPlugin';
@@ -25,6 +26,7 @@ const KoenigNestedComposer = ({initialEditor, initialEditorState, initialNodes, 
                     shouldBootstrap={true}
                 />
             ) : null }
+            <NestedEditorSelectionPlugin />
             {onWordCountChangeRef?.current ? (
                 <WordCountPlugin onChange={onWordCountChangeRef.current} />
             ) : null}

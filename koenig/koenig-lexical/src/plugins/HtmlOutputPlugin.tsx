@@ -1,6 +1,6 @@
 import React from 'react';
 import {$generateHtmlFromNodes, $generateNodesFromDOM} from '@lexical/html';
-import {$getRoot, $insertNodes} from 'lexical';
+import {$getRoot, $insertNodes, type EditorState} from 'lexical';
 import {OnChangePlugin} from '@lexical/react/LexicalOnChangePlugin';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
@@ -41,8 +41,8 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onChange = React.useCallback(() => {
-        editor.update(() => {
+    const onChange = React.useCallback((editorState: EditorState) => {
+        editorState.read(() => {
             const htmlString = $generateHtmlFromNodes(editor, null);
             // htmlString will be an empty paragraph with line break if a caption is set and removed
             const captionText = new DOMParser().parseFromString(htmlString, 'text/html').documentElement.textContent;
@@ -51,7 +51,7 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
             } else {
                 setHtml('');
             }
-        });
+        }, {editor});
     }, [editor, setHtml]);
 
     return (

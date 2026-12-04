@@ -1,7 +1,7 @@
 import {QuoteNode} from '@lexical/rich-text';
 import type {SerializedQuoteNode} from '@lexical/rich-text';
-import {$createLineBreakNode, $isParagraphNode} from 'lexical';
-import type {LexicalNode} from 'lexical';
+import {$createLineBreakNode, $isElementNode, $isParagraphNode} from 'lexical';
+import type {ElementNode, LexicalNode} from 'lexical';
 
 // Since the QuoteNode is foundational to Lexical rich-text, only using a
 // custom QuoteNode is undesirable as it means every package would need to
@@ -71,7 +71,7 @@ function convertBlockquoteElement() {
                                 newChildNodes.push($createLineBreakNode());
                             }
 
-                            newChildNodes.push(...child.getChildren());
+                            newChildNodes.push(...$getInlineChildren(child));
                         } else {
                             newChildNodes.push(child);
                         }
@@ -83,4 +83,18 @@ function convertBlockquoteElement() {
         },
         priority: 1 as const
     };
+}
+
+// Lexical's HTML import wraps the text of a paragraph nested inside another
+// block in a temporary block node, which it removes once the import finishes
+// and replaces with a line break wherever two of them end up side by side.
+// Moving those wrappers into the quote would add line breaks of their own, so
+// take their contents instead.
+function $getInlineChildren(element: ElementNode): LexicalNode[] {
+    return element.getChildren().flatMap((child) => {
+        if ($isElementNode(child) && !child.isInline()) {
+            return $getInlineChildren(child);
+        }
+        return [child];
+    });
 }

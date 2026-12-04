@@ -25,6 +25,7 @@ export function registerDefaultTransforms(editor: LexicalEditor) {
     registerRemoveAlignmentTransform(editor, HeadingNode),
     registerRemoveAlignmentTransform(editor, ExtendedHeadingNode),
     registerRemoveAlignmentTransform(editor, QuoteNode),
+    registerRemoveAlignmentTransform(editor, ListItemNode),
 
     // fix invalid nesting of nodes
     registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode()),

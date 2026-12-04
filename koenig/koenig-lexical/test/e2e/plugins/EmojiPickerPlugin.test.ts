@@ -189,7 +189,6 @@ test.describe('Emoji Picker Plugin', async function () {
                 <div data-kg="editor">
                   <div
                     contenteditable="false"
-                    role="textbox"
                     spellcheck="true"
                     data-lexical-editor="true"
                     aria-autocomplete="none"

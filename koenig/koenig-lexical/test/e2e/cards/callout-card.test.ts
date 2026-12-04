@@ -48,7 +48,6 @@ test.describe('Callout Card', async () => {
                             <div data-kg="editor">
                                 <div
                                     contenteditable="false"
-                                    role="textbox"
                                     spellcheck="true"
                                     data-lexical-editor="true"
                                     aria-autocomplete="none"
@@ -216,7 +215,6 @@ test.describe('Callout Card', async () => {
                                 <div data-kg="editor">
                                     <div
                                         contenteditable="false"
-                                        role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
@@ -252,7 +250,6 @@ test.describe('Callout Card', async () => {
                                 <div data-kg="editor">
                                     <div
                                         contenteditable="false"
-                                        role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
@@ -356,7 +353,6 @@ test.describe('Callout Card', async () => {
                             <div data-kg="editor">
                                 <div
                                     contenteditable="false"
-                                    role="textbox"
                                     spellcheck="true"
                                     data-lexical-editor="true"
                                     aria-autocomplete="none"

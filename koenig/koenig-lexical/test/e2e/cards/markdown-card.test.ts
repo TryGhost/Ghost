@@ -334,7 +334,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -361,7 +362,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -391,7 +393,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -418,7 +421,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -448,7 +452,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -475,7 +480,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -505,7 +511,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -532,7 +539,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -559,7 +567,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -586,7 +595,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -613,7 +623,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -640,7 +651,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -667,7 +679,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -696,7 +709,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -723,7 +737,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -749,7 +764,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });
@@ -779,7 +795,8 @@ test.describe('Markdown card', async () => {
                 indent: 0,
                 type: 'paragraph',
                 version: 1,
-                textFormat: 0
+                textFormat: 0,
+                textStyle: ''
             }
         ]));
     });

@@ -38,16 +38,16 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@lexical/clipboard": "0.14.5",
-    "@lexical/headless": "0.14.5",
-    "@lexical/html": "0.14.5",
-    "@lexical/link": "0.14.5",
-    "@lexical/list": "0.14.5",
-    "@lexical/rich-text": "0.14.5",
+    "@lexical/clipboard": "catalog:",
+    "@lexical/headless": "catalog:",
+    "@lexical/html": "catalog:",
+    "@lexical/link": "catalog:",
+    "@lexical/list": "catalog:",
+    "@lexical/rich-text": "catalog:",
     "@tryghost/kg-default-nodes": "workspace:~",
     "@tryghost/kg-default-transforms": "workspace:~",
     "jsdom": "catalog:",
-    "lexical": "0.14.5"
+    "lexical": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

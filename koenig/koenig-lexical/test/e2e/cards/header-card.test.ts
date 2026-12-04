@@ -72,7 +72,6 @@ test.describe('Header card V1', async () => {
                         <div data-kg="editor">
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
@@ -85,7 +84,6 @@ test.describe('Header card V1', async () => {
                         <div data-kg="editor">
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
@@ -743,7 +741,6 @@ test.describe('Header card V2', () => {
         await assertHTML(page, html`
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
@@ -757,7 +754,6 @@ test.describe('Header card V2', () => {
         await assertHTML(page, html`
                         <div
                             contenteditable="false"
-                            role="textbox"
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"

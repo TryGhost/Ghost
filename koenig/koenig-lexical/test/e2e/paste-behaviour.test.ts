@@ -228,11 +228,11 @@ test.describe('Paste behaviour', async () => {
             `);
         });
 
-        test('multiple paragraphs pasted at start of quote split it', async function () {
+        test('multiple paragraphs pasted at start of quote split it, keeping the first in the quote', async function () {
             await typeWithCaretAtStart(page, '> ', 'Quote');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">One</span></p>
+                <blockquote dir="ltr"><span data-lexical-text="true">One</span></blockquote>
                 <p dir="ltr"><span data-lexical-text="true">TwoQuote</span></p>
             `);
         });
@@ -434,7 +434,6 @@ test.describe('Paste behaviour', async () => {
                     <div data-kg="editor">
                       <div
                         contenteditable="false"
-                        role="textbox"
                         spellcheck="true"
                         data-lexical-editor="true"
                         aria-autocomplete="none"
@@ -638,6 +637,9 @@ test.describe('Paste behaviour', async () => {
             await focusEditor(page);
             await pasteHtml(page, copiedHtml);
 
+            // The fixture is indented, so each list item holds whitespace around its
+            // paragraph. Lexical imports that whitespace as line breaks and empty text,
+            // as its own playground does. Google Docs copies HTML without the whitespace.
             await assertHTML(page, html`
                 <p dir="ltr">
                 <span data-lexical-text="true">
@@ -658,13 +660,19 @@ test.describe('Paste behaviour', async () => {
                 <ul>
                 <li value="1" dir="ltr">
                     <br />
+                    <span data-lexical-text="true"></span>
+                    <br />
                     <span data-lexical-text="true">List item 1</span>
+                    <br />
                     <br />
                     <span data-lexical-text="true"></span>
                 </li>
                 <li value="2" dir="ltr">
                     <br />
+                    <span data-lexical-text="true"></span>
+                    <br />
                     <span data-lexical-text="true">List item 2</span>
+                    <br />
                     <br />
                     <span data-lexical-text="true"></span>
                 </li>
