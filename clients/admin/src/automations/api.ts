@@ -14,4 +14,3 @@ export { LabelAutomationNames, LabelAutomationRows } from './components/label-au
 export { LARGE_LABEL_AUTOMATION_BATCH_SIZE } from './constants';
 export { useLabelNameAutomations } from './hooks/use-label-name-automations';
 export { useMemberLabelAutomations } from './hooks/use-member-label-automations';
-export { useSegmentAutomations } from './hooks/use-segment-automations';

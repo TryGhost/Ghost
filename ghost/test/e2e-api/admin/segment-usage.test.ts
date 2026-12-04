@@ -19,7 +19,7 @@ interface Segment {
   id: string;
   slug: string;
   name: string;
-  usage?: { posts: UsagePost[] };
+  usage?: { posts: UsagePost[]; automations: { id: string; name: string }[] };
 }
 
 interface Post {
@@ -135,9 +135,9 @@ describe('The usage of a segment', function () {
         body.segments.map((segment: Segment) => [segment.name, segment.usage]),
       );
       assert.deepEqual(usage, {
-        VIP: { posts: [listed(first), listed(third)] },
-        Lapsed: { posts: [listed(first)] },
-        Unused: { posts: [listed(third)] },
+        VIP: { posts: [listed(first), listed(third)], automations: [] },
+        Lapsed: { posts: [listed(first)], automations: [] },
+        Unused: { posts: [listed(third)], automations: [] },
       });
       assert.deepEqual(await usageOf(vip.id), [listed(first), listed(third)]);
     });
