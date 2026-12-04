@@ -15,7 +15,12 @@ async function fixture() {
   roots.push(root);
   await mkdir(join(root, 'tools/gx'), { recursive: true });
   await mkdir(join(root, 'tools/scripts/lib'), { recursive: true });
-  for (const file of ['cli.ts', 'run-ghost-command.ts', 'create-package.ts']) {
+  for (const file of [
+    'cli.ts',
+    'run-ghost-command.ts',
+    'create-package.ts',
+    'create-contract.ts',
+  ]) {
     await cp(new URL(`../${file}`, import.meta.url), join(root, 'tools/gx', file));
   }
   for (const file of ['constants.ts', 'package-template.ts']) {
@@ -34,6 +39,11 @@ async function fixture() {
   await cp(
     new URL('../../../packages/_template', import.meta.url),
     join(root, 'packages/_template'),
+    { recursive: true },
+  );
+  await cp(
+    new URL('../../../contracts/_template', import.meta.url),
+    join(root, 'contracts/_template'),
     { recursive: true },
   );
   await writeFile(
@@ -73,7 +83,7 @@ test('shows root and generator help, and rejects unknown commands', async () => 
 });
 
 const menus = {
-  generate: ['package', 'service', 'golden-email', 'migration'],
+  generate: ['package', 'contract', 'service', 'golden-email', 'migration'],
   dev: ['up', 'down', 'status', 'gc'],
   services: ['list', 'report', 'dependencies', 'audit'],
   db: ['rebuild-development-tables'],
@@ -162,4 +172,52 @@ test('preserves the original invalid-name, outside-directory and existing-destin
   assert.match(result.stderr, /already exists/);
   assert.equal(await readFile(join(root, 'packages/existing/keep.txt'), 'utf8'), 'keep');
   assert.equal(await readFile(join(root, 'pnpm-workspace.yaml'), 'utf8'), before);
+});
+
+test('generates a private contract from the contract template', async () => {
+  const root = await fixture();
+  const result = run(root, [
+    'generate',
+    'contract',
+    'example-contracts',
+    '--description',
+    'Example.',
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const directory = join(root, 'contracts/example-contracts');
+  const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+  assert.equal(manifest.name, '@tryghost/example-contracts');
+  assert.equal(manifest.description, 'Example.');
+  assert.equal(manifest.repository.directory, 'contracts/example-contracts');
+  assert.equal(manifest.private, true);
+  assert.equal(manifest.version, 'private');
+  // Contracts are not on the packages/ golden path.
+  assert.equal(manifest.ghostPackage, undefined);
+  assert.match(
+    await readFile(join(directory, 'test/index.test.ts'), 'utf8'),
+    /describe\('@tryghost\/example-contracts'/,
+  );
+  assert.match(
+    await readFile(join(directory, 'README.md'), 'utf8'),
+    /^# @tryghost\/example-contracts\n\nExample\.\n/,
+  );
+});
+
+test('refuses an invalid contract name or an existing contract', async () => {
+  const root = await fixture();
+  for (const [args, message] of [
+    [['generate', 'contract'], /Missing contract name/],
+    [['generate', 'contract', 'Bad_Name'], /Invalid contract name/],
+    [['generate', 'contract', 'valid', '--dir', 'packages/valid'], /Unknown option/],
+  ] as const) {
+    const result = run(root, [...args]);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.match(result.stderr, message);
+  }
+  await mkdir(join(root, 'contracts/existing'));
+  await writeFile(join(root, 'contracts/existing/keep.txt'), 'keep');
+  const result = run(root, ['generate', 'contract', 'existing']);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /contracts\/existing already exists/);
+  assert.equal(await readFile(join(root, 'contracts/existing/keep.txt'), 'utf8'), 'keep');
 });
