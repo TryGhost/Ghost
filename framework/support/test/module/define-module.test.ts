@@ -168,6 +168,21 @@ describe('defineModule', function () {
     });
   }
 
+  it('rejects with a proxied start failure whose defineProperty trap throws', async function () {
+    const startError = new Proxy(new Error('start failed'), {
+      defineProperty() {
+        throw new Error('trap failed');
+      },
+    });
+    const module = defineModule('Example', {
+      create: () => new Api('a'),
+      start: () => Promise.reject(startError),
+      stop: () => Promise.reject(new Error('stop failed')),
+    });
+
+    await assert.rejects(module.start(), (error) => error === startError);
+  });
+
   it('rejects with a non-object start failure unchanged when cleanup also fails', async function () {
     const module = defineModule('Example', {
       create: () => new Api('a'),
