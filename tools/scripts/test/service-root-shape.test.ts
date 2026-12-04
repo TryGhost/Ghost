@@ -127,6 +127,10 @@ const valid = [
       `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
   ],
   [
+    'a create that declares types with an arguments key',
+    `export default defineService('Example', () => { type Shape = { arguments: string[] }; interface Other { arguments(): void } const shape: Shape = { arguments: [] }; return { shape } as { shape: Shape; other?: Other }; });`,
+  ],
+  [
     'a create that passes arguments of its own nested function',
     `export default defineService('Example', () => { function log() { return arguments.length; } return { log }; });`,
   ],

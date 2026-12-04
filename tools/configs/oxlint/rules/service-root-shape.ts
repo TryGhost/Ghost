@@ -245,7 +245,9 @@ export const serviceRootShape: CreateRule = {
             !parent.computed) ||
           ((parent.type === 'Property' ||
             parent.type === 'MethodDefinition' ||
-            parent.type === 'PropertyDefinition') &&
+            parent.type === 'PropertyDefinition' ||
+            parent.type === 'TSPropertySignature' ||
+            parent.type === 'TSMethodSignature') &&
             parent.key === identifier &&
             !parent.computed &&
             !(parent.type === 'Property' && parent.shorthand))
