@@ -96,6 +96,11 @@ const valid = [
     prefix + `export const limits = defineModule('Limits', { create }) as Module<Deps, Api>;`,
   ],
   [
+    'calls on globals named like Object.prototype members',
+    prefix +
+      `const tag = (value) => toString.call(value) + constructor.name + hasOwnProperty.call(value, 'x'); ${module}`,
+  ],
+  [
     'local helpers that are not exported',
     prefix +
       `const loadHostLimits = (service, deps) => service.load(deps);

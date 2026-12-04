@@ -2,10 +2,10 @@ import type { CreateRule, ESTree, Scope } from '@oxlint/plugins';
 
 const helperImport = '#support/module';
 // Calls that write properties onto their first argument.
-const exportWriters: Record<string, string[]> = {
-  Object: ['assign', 'defineProperty', 'defineProperties'],
-  Reflect: ['set', 'defineProperty'],
-};
+const exportWriters = new Map([
+  ['Object', ['assign', 'defineProperty', 'defineProperties']],
+  ['Reflect', ['set', 'defineProperty']],
+]);
 
 /**
  * Enforces the public source shape of every shared module entry point
@@ -158,7 +158,7 @@ export const sharedModuleShape: CreateRule = {
           callee.type === 'MemberExpression' &&
           callee.object.type === 'Identifier' &&
           isUndeclared(callee.object) &&
-          (exportWriters[callee.object.name] ?? []).some((name) => isProperty(callee, name)) &&
+          (exportWriters.get(callee.object.name) ?? []).some((name) => isProperty(callee, name)) &&
           node.arguments[0] &&
           isCommonJsExport(node.arguments[0])
         ) {
