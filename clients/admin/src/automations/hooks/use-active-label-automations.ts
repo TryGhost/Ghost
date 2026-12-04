@@ -1,6 +1,11 @@
+import {
+  AutomationReferencesResponseSchema,
+  AutomationTriggerReferencesResponseSchema,
+} from '@tryghost/admin-x-framework/api/automations';
+import { APIError } from '@tryghost/admin-x-framework/errors';
+import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { useFeatureFlag, useFetchApi } from '@tryghost/admin-x-framework/hooks';
 import { useQuery } from '@tanstack/react-query';
-import { fetchActiveAutomationTriggers } from './fetch-active-automation-triggers';
 
 export interface ActiveLabelAutomation {
   id: string;
@@ -13,6 +18,21 @@ export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
   const automationsEnabled = useFeatureFlag('automations');
   const leadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
   const fetchApi = useFetchApi();
+  async function readAutomationTriggers({ id, signal }: { id: string; signal: AbortSignal }) {
+    try {
+      const detail = await fetchApi<unknown>(apiUrl(`/automations/${id}/`), {
+        signal,
+        retry: false,
+      });
+      return AutomationTriggerReferencesResponseSchema.parse(detail);
+    } catch (error) {
+      // The automation may have been deleted after browsing.
+      if (error instanceof APIError && error.response?.status === 404) {
+        return { automations: [] };
+      }
+      throw error;
+    }
+  }
 
   const shouldCheck = enabled && automationsEnabled && leadMagnetsEnabled;
   const query = useQuery({
@@ -22,14 +42,24 @@ export function useActiveLabelAutomations({ enabled }: { enabled: boolean }) {
     staleTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
-      const automations = await fetchActiveAutomationTriggers({ fetchApi, signal });
-      return automations.map(({ id, name, trigger_rules: triggerRules }) => ({
-        id,
-        name,
-        labelIds: triggerRules.flatMap((rule) =>
-          rule.trigger_type === 'label_added' && rule.label_id ? [rule.label_id] : [],
-        ),
-      }));
+      const data = await fetchApi<unknown>(apiUrl('/automations/'), { signal, retry: false });
+      const response = AutomationReferencesResponseSchema.parse(data);
+      // Browse returns summaries; trigger rules are only available on the read endpoint.
+      const details = await Promise.all(
+        response.automations
+          .filter(({ status }) => status === 'active')
+          .map(({ id }) => readAutomationTriggers({ id, signal })),
+      );
+      return details
+        .flatMap(({ automations }) => automations)
+        .filter((automation) => automation.status === 'active')
+        .map(({ id, name, trigger_rules: triggerRules }) => ({
+          id,
+          name,
+          labelIds: triggerRules.flatMap((rule) =>
+            rule.trigger_type === 'label_added' && rule.label_id ? [rule.label_id] : [],
+          ),
+        }));
     },
   });
 

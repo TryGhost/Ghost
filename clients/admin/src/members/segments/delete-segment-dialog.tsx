@@ -17,7 +17,6 @@ import {
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { Fragment, useState } from 'react';
-import { useSegmentAutomations } from '@/automations/api';
 import { type SegmentWriteFailure, segmentWriteFailure } from './segment-write-failure';
 import { type UsedByPost, UsedIn } from './used-in';
 
@@ -170,31 +169,25 @@ export function DeleteSegmentDialog({
   const [deleting, setDeleting] = useState(false);
   const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
   const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
-  const segmentAutomations = useSegmentAutomations({ segmentId: props.segment.id, enabled: true });
+  const automations = usage.data?.segments[0]?.usage?.automations ?? [];
 
   return (
     <AlertDialog open onOpenChange={(next) => !deleting && onOpenChange(next)}>
       <AlertDialogContent data-testid="delete-segment-dialog">
         {usedBy.length > 0 && <SegmentInUse posts={usedBy} segment={props.segment} />}
-        {usedBy.length === 0 && segmentAutomations.automations.length > 0 && (
-          <SegmentInActiveAutomations
-            automations={segmentAutomations.automations}
-            segment={props.segment}
-          />
+        {usedBy.length === 0 && automations.length > 0 && (
+          <SegmentInActiveAutomations automations={automations} segment={props.segment} />
         )}
-        {usedBy.length === 0 && segmentAutomations.automations.length === 0 && (
+        {usedBy.length === 0 && automations.length === 0 && (
           <ConfirmSegmentDelete
             {...props}
-            usageLoading={usage.isFetching || segmentAutomations.isFetching}
+            usageLoading={usage.isFetching}
             onDeleting={(next) => {
               setDeleting(next);
               onDeleting(next);
             }}
             onOpenChange={onOpenChange}
-            onRefused={() => {
-              void usage.refetch();
-              void segmentAutomations.refetch();
-            }}
+            onRefused={() => void usage.refetch()}
           />
         )}
       </AlertDialogContent>
