@@ -101,6 +101,21 @@ function $deselectCard(editor, nodeKey) {
     }
 }
 
+// The block that the node is at the very start of, looking through inline
+// elements such as links, or null when something comes before the node
+function $getBlockStartingWith(node) {
+    let child = node;
+    let parent = node.getParent();
+    while (parent !== null && child.getPreviousSibling() === null) {
+        if (!parent.isInline()) {
+            return parent;
+        }
+        child = parent;
+        parent = parent.getParent();
+    }
+    return null;
+}
+
 function $removeOrReplaceNodeWithParagraph(editor, node) {
     if ($getRoot().getLastChild().is(node)) {
         const paragraph = $createParagraphNode();
@@ -1160,9 +1175,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                 return true;
                             }
 
+                            const blockAtStart = atStartOfElement ? $getBlockStartingWith(anchorNode) : null;
+
                             // convert populated top level list items to paragraphs when cursor is at beginning
-                            if (atStartOfElement && $isListItemNode(anchorNode.getParent())) {
-                                const listItemNode = anchorNode.getParent();
+                            if ($isListItemNode(blockAtStart)) {
+                                const listItemNode = blockAtStart;
                                 if (listItemNode.getIndent() === 0) {
                                     event.preventDefault();
                                     const paragraphNode = $createParagraphNode();
@@ -1172,18 +1189,13 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                 }
                             }
 
-                            const anchorNodeParent = anchorNode.getParent();
-
                             // convert to paragraph if backspace is at start of the quote/aside block
-                            if (
-                                atStartOfElement &&
-                                ($isQuoteNode(anchorNodeParent) || $isAsideNode(anchorNodeParent))
-                            ) {
+                            if ($isQuoteNode(blockAtStart) || $isAsideNode(blockAtStart)) {
                                 const paragraph = $createParagraphNode();
-                                anchorNodeParent.getChildren().forEach((child) => {
+                                blockAtStart.getChildren().forEach((child) => {
                                     paragraph.append(child);
                                 });
-                                anchorNodeParent.replace(paragraph);
+                                blockAtStart.replace(paragraph);
                                 paragraph.selectStart();
                                 event.preventDefault();
                                 return true;
@@ -1191,10 +1203,9 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
 
                             // delete any previous card keeping caret in place
                             if (
-                                atStartOfElement &&
                                 $isDecoratorNode(previousSibling) &&
-                                anchorNodeParent === topLevelElement && // handles lists, where the parent node is not the paragraph
-                                anchorNodeParent.getFirstChild().is(anchorNode) // handles child nodes in paragraphs, e.g. LinkNode and HorizontalRule
+                                blockAtStart !== null &&
+                                blockAtStart.is(topLevelElement) // handles lists, where the block is a list item
                             ) {
                                 event.preventDefault();
                                 previousSibling.remove();
