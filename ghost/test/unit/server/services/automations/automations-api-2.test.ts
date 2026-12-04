@@ -1,5 +1,6 @@
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
+import logging from '@tryghost/logging';
 import { noop } from 'lodash';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
