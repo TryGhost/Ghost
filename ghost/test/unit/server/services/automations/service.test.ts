@@ -12,7 +12,10 @@ import { StartAutomationsPollEvent } from '../../../../../core/server/services/a
 import * as automationsApi from '../../../../../core/server/services/automations/automations-api';
 import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/label-added-to-members-event';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
-import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
+import {
+  MAX_CACHED_SCHEDULER_POLL_TIMES,
+  SEGMENT_ENTERED_CHECK_INTERVAL_MS,
+} from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
 import { getMemberIdsInSegment } from '../../../../../core/server/services/automations/segment-membership';
 
@@ -59,7 +62,6 @@ describe('automations service', function () {
       schedulerAdapter,
       siteUuid: randomUUID(),
       internalKeys,
-      segmentEnteredCheckIntervalMs: 60 * 60 * 1000,
     };
   });
 
@@ -153,13 +155,13 @@ describe('automations service', function () {
         .mockResolvedValue(undefined);
       automations.init(initOptions);
 
-      await vi.advanceTimersByTimeAsync(60 * 60 * 1000 - 1);
+      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS - 1);
       expect(enter).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(1);
       expect(enter).toHaveBeenCalledExactlyOnceWith(getMemberIdsInSegment);
 
-      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
       expect(enter).toHaveBeenCalledTimes(2);
     });
 
@@ -170,7 +172,7 @@ describe('automations service', function () {
       automations.init(initOptions);
       automations.init(initOptions);
 
-      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
       expect(enter).toHaveBeenCalledOnce();
     });
 
@@ -180,7 +182,7 @@ describe('automations service', function () {
         .mockRejectedValue(new Error('Database is down'));
       automations.init(initOptions);
 
-      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      await vi.advanceTimersByTimeAsync(2 * SEGMENT_ENTERED_CHECK_INTERVAL_MS);
       expect(enter).toHaveBeenCalledTimes(2);
     });
   });

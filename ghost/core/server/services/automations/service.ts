@@ -20,14 +20,13 @@ import emailAnalyticsJobs from '../email-analytics/jobs';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { welcomeEmailAutomationPoll } from './welcome-email-automation-poll';
 import memberWelcomeEmails from '../member-welcome-emails';
-import { MAX_CACHED_SCHEDULER_POLL_TIMES } from './constants';
+import { MAX_CACHED_SCHEDULER_POLL_TIMES, SEGMENT_ENTERED_CHECK_INTERVAL_MS } from './constants';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
   domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
-  segmentEnteredCheckIntervalMs: number;
   siteUuid: unknown;
 };
 
@@ -65,7 +64,6 @@ export class AutomationsService {
     apiUrl,
     schedulerAdapter,
     internalKeys,
-    segmentEnteredCheckIntervalMs,
     siteUuid,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
@@ -192,7 +190,7 @@ export class AutomationsService {
         );
       }
     });
-    setInterval(enterMembersIntoSegmentAutomations, segmentEnteredCheckIntervalMs).unref();
+    setInterval(enterMembersIntoSegmentAutomations, SEGMENT_ENTERED_CHECK_INTERVAL_MS).unref();
 
     schedulerAdapter.register(this);
 
