@@ -110,7 +110,11 @@ module.exports = async function recommendations(options) {
 
     return templates.execute('recommendations', response, { data });
   } catch (error) {
-    logging.error(error);
+    logging.error(error, {
+      helper: 'recommendations',
+      resource: 'recommendations',
+      filter: apiOptions.filter,
+    });
     return null;
   }
 };

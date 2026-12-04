@@ -5,6 +5,7 @@ const testUtils = require('../../utils');
 const models = require('../../../core/server/models');
 const get = require('../../../core/frontend/helpers/get');
 const concat = require('../../../core/frontend/helpers/concat');
+const logging = require('@tryghost/logging');
 
 type Resource = 'posts' | 'pages' | 'tags' | 'authors' | 'tiers' | 'newsletters';
 
@@ -98,4 +99,22 @@ describe('e2e {{#get}} filters from templates', function () {
       }
     });
   }
+
+  it('logs the cause, the resource and the filter of a filter it fails on', async function () {
+    const error = sinon.stub(logging, 'error');
+
+    await get.call({}, 'posts', {
+      hash: { filter: 'slug:' },
+      data: {},
+      locals: { root: { _locals: {} } },
+      fn: sinon.spy(),
+      inverse: sinon.spy(),
+    });
+
+    sinon.assert.calledOnceWithMatch(error, sinon.match({ code: 'FILTER_SYNTAX' }), {
+      helper: 'get',
+      resource: 'posts',
+      filter: 'slug:',
+    });
+  });
 });

@@ -491,7 +491,7 @@ module.exports = async function get(resource, options) {
     if (!cachedResponse && queryCache && cacheKey) {
       queryCache.delete(cacheKey);
     }
-    logging.error(error);
+    logging.error(error, { helper: 'get', resource, filter: apiOptions.filter });
     data.error = error.message;
     return options.inverse(self, { data: data });
   } finally {
