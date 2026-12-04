@@ -15,6 +15,8 @@ type ColumnsOf<Table extends TableName> = {
   [Name in keyof Schema[Table] as Name extends `@@${string}` ? never : Name]: Schema[Table][Name];
 };
 
+export type ColumnName<Table extends TableName> = Extract<keyof ColumnsOf<Table>, string>;
+
 /**
  * What a column holds when it isn't null, as either database engine returns it. SQLite returns a
  * boolean as 0 or 1 and a date as a string or a number, so those are read through `DbBoolean`
