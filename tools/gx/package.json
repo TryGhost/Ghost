@@ -51,6 +51,9 @@
       "packageTemplate": [
         "{workspaceRoot}/packages/_template/**/*"
       ],
+      "contractTemplate": [
+        "{workspaceRoot}/contracts/_template/**/*"
+      ],
       "goldenEmailCommand": [
         "{workspaceRoot}/ghost/test/utils/fixtures/email-service/golden-post.json"
       ],
@@ -105,6 +108,7 @@
           "default",
           "^default",
           "packageTemplate",
+          "contractTemplate",
           "developmentTablesCommand",
           "goldenEmailCommand",
           "dataCommands",

@@ -105,6 +105,8 @@ Ghost's own composition, which chooses and configures those mechanisms, lives in
 Read [`packages/README.md`](../../packages/README.md) before adding or
 modernizing an internal package. New internal packages start from
 `packages/_template/`; the template itself is excluded from the workspace.
+New contracts start from `contracts/_template/` in the same way; see
+[`contracts/README.md`](../../contracts/README.md#create-a-contract).
 
 `tools/configs/` contains shared configuration packages. Workspaces depend on them by
 package name instead of copying configuration into each project.
