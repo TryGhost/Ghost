@@ -3,6 +3,7 @@ import {
   getTriggerLabelId,
   getTriggerSegmentId,
   getTriggerTierIds,
+  isTriggerSegmentDeleted,
   subscriptionChangedSelectionFromRules,
 } from './utils/trigger-rules';
 import { APIError, HostLimitError } from '@tryghost/admin-x-framework/errors';
@@ -197,11 +198,7 @@ const AutomationEditorContent: React.FC<{
   const segmentName = segmentsQuery.data?.segments.find(
     (segment) => segment.id === selectedSegmentId,
   )?.name;
-  const segmentDeleted = Boolean(
-    draft?.trigger_rules.some(
-      (rule) => rule.trigger_type === 'segment_entered' && rule.segment_id === null,
-    ),
-  );
+  const segmentDeleted = Boolean(draft && isTriggerSegmentDeleted(draft.trigger_rules));
   // A label can disappear while the draft is open, before the next save attempt.
   const canvasErrors = React.useMemo(() => {
     if (labelDeleted) {
