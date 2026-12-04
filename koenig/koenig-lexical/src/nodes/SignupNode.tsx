@@ -9,7 +9,7 @@ import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
-export const {INSERT_SIGNUP_COMMAND} = createCommand();
+export const INSERT_SIGNUP_COMMAND = createCommand();
 
 export class SignupNode extends BaseSignupNode {
     __disclaimerTextEditor;
