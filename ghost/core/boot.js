@@ -559,6 +559,7 @@ async function initServices({
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segments: segments.service,
     siteUuid: settingsCache.get('site_uuid'),
   });
 

@@ -7,6 +7,7 @@ import {
 } from './utils/trigger-rules';
 import { APIError, HostLimitError } from '@tryghost/admin-x-framework/errors';
 import { useReadLabel } from '@tryghost/admin-x-framework/api/labels';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { useBrowseConfig, upgradeRoute } from '@tryghost/admin-x-framework/api/config';
 import { LimitModalContent } from '@/settings/api';
 import NewAutomation from './new-automation';
@@ -188,6 +189,14 @@ const AutomationEditorContent: React.FC<{
     }
     return undefined;
   }, [selectedLabelId, labelName, labelDeleted, refreshLabel]);
+  const selectedSegmentId = draft && getTriggerSegmentId(draft.trigger_rules);
+  const segmentsQuery = useBrowseSegments({
+    enabled: Boolean(selectedSegmentId),
+    defaultErrorHandler: false,
+  });
+  const segmentName = segmentsQuery.data?.segments.find(
+    (segment) => segment.id === selectedSegmentId,
+  )?.name;
   const segmentDeleted = Boolean(
     draft?.trigger_rules.some(
       (rule) => rule.trigger_type === 'segment_entered' && rule.segment_id === null,
@@ -606,6 +615,7 @@ const AutomationEditorContent: React.FC<{
         savedTriggerTierIds={savedTriggerTierIds}
         selectedRunId={selectedRunId}
         selectedTriggerLabel={selectedTriggerLabel}
+        triggerSegmentName={segmentName}
         triggerType={triggerType}
         validationAttempt={validationAttempt}
         onChange={onDraftChange}
