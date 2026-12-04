@@ -3,7 +3,7 @@ import type { ContentWidth, LineSpacing } from './newsletter-spacing';
 import type { DividerStyle } from './newsletter-divider';
 import type { Newsletter } from '@tryghost/admin-x-framework/api/newsletters';
 
-/** The newsletter design options fields. Core versions before 6.81 don't return them. */
+/** The newsletter design options fields. Core versions before 6.82 don't return them. */
 export const DESIGN_OPTION_FIELDS = [
   'layout',
   'card_color',
