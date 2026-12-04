@@ -9,7 +9,6 @@ import {
   editAutomationDataSchema,
   editAutomationStatusOnlySchema,
 } from '../../../../../services/automations/automations-schemas';
-import type { AutomationTriggerRuleDefinition } from '../../../../../services/automations/trigger-rules';
 import { buildInvalidAutomationPayloadMessage } from '../../../../../services/automations/util/build-invalid-automation-payload-message';
 
 const messages = {
@@ -62,25 +61,24 @@ function parseEditAutomation(data: unknown): EditAutomationData {
   return result.data;
 }
 
-const triggerFlags: Partial<
-  Record<AutomationTriggerRuleDefinition['trigger_type'], { flag: string; message: string }>
-> = {
-  label_added: {
-    flag: 'automationsLeadMagnets',
-    message: 'Label added triggers require automationsLeadMagnets to be enabled.',
-  },
-  segment_entered: {
-    flag: 'automationsSegments',
-    message: 'Segment entered triggers require automationsSegments to be enabled.',
-  },
-};
-
 function validateTriggerFlags(data: Pick<EditAutomationData, 'trigger_rules'>) {
-  for (const rule of data.trigger_rules ?? []) {
-    const gate = triggerFlags[rule.trigger_type];
-    if (gate && !labs.isSet(gate.flag)) {
-      throw new errors.ValidationError({ message: gate.message, property: 'trigger_rules' });
-    }
+  if (
+    !labs.isSet('automationsLeadMagnets') &&
+    data.trigger_rules?.some((rule) => rule.trigger_type === 'label_added')
+  ) {
+    throw new errors.ValidationError({
+      message: 'Label added triggers require automationsLeadMagnets to be enabled.',
+      property: 'trigger_rules',
+    });
+  }
+  if (
+    !labs.isSet('automationsSegments') &&
+    data.trigger_rules?.some((rule) => rule.trigger_type === 'segment_entered')
+  ) {
+    throw new errors.ValidationError({
+      message: 'Segment entered triggers require automationsSegments to be enabled.',
+      property: 'trigger_rules',
+    });
   }
 }
 
