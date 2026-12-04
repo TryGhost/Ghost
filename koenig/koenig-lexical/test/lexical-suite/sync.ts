@@ -27,7 +27,7 @@ interface SuiteConfig {
 
 function checkoutLexical(tag: string): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lexical-suite-'));
-    execFileSync('git', ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag, '--filter=blob:none', '--sparse', 'https://github.com/facebook/lexical.git', dir], {stdio: 'inherit'});
+    execFileSync('git', ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1', '--branch', tag, '--filter=blob:none', '--sparse', 'https://github.com/meta/lexical.git', dir], {stdio: 'inherit'});
     execFileSync('git', ['-C', dir, 'sparse-checkout', 'set', TESTS_PATH], {stdio: 'inherit'});
     return dir;
 }

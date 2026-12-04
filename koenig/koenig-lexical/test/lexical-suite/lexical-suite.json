@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.13.1",
+    "lexicalTag": "v0.17.1",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -37,6 +37,7 @@
         "regression/3136-insert-nodes-adjacent-to-inline.spec.mjs",
         "regression/3433-merge-markdown-lists.spec.mjs",
         "regression/399-open-line.spec.mjs",
-        "regression/5251-paste-into-inline-element.spec.mjs"
+        "regression/5251-paste-into-inline-element.spec.mjs",
+        "regression/5583-select-list-followed-by-element-node.spec.mjs"
     ]
 }

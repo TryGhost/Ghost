@@ -114,23 +114,34 @@ export function prettifyHTML(string: string, {ignoreInlineStyles = false}: Prett
     });
 }
 
+// Like upstream, retries for up to five seconds while the editor catches up.
 export async function assertHTML(
     page: Page,
     expectedHtml: string,
     _expectedHtmlFrameRight?: string,
-    options: PrettifyOptions = {}
+    options: PrettifyOptions = {},
+    actualHtmlModificationsCallback = (actualHtml: string) => actualHtml
 ) {
-    const actualHtml = await page.innerHTML(EDITOR_SELECTOR);
-    expect(prettifyHTML(actualHtml, options)).toEqual(prettifyHTML(expectedHtml, options));
+    const expected = prettifyHTML(expectedHtml, options);
+    await expect(async () => {
+        const actualHtml = await page.locator(EDITOR_SELECTOR).first().innerHTML();
+        expect(actualHtmlModificationsCallback(prettifyHTML(actualHtml, options))).toEqual(expected);
+    }).toPass({intervals: [100, 250, 500], timeout: 5000});
 }
 
 export const assertSelection = koenigAssertSelection;
+
+// The playground runs collaboration tests in a frame. Koenig's demo has no
+// collaboration mode, so tests always use the page.
+export function getPageOrFrame(page: Page) {
+    return page;
+}
 
 export async function getHTML(page: Page, selector = EDITOR_SELECTOR) {
     return page.locator(toKoenigSelector(selector)).first().innerHTML();
 }
 
-export async function getEditorElement(page: Page) {
+export function getEditorElement(page: Page) {
     return page.locator(EDITOR_SELECTOR).first();
 }
 
@@ -211,7 +222,13 @@ export async function copyToClipboard(page: Page) {
     }, EDITOR_SELECTOR);
 }
 
-export async function pasteFromClipboard(page: Page, clipboardData: Record<string, unknown>) {
+// Without clipboard data, the helper pastes the system clipboard with the
+// keyboard shortcut.
+export async function pasteFromClipboard(page: Page, clipboardData?: Record<string, unknown>) {
+    if (clipboardData === undefined) {
+        await pressWithCtrlOrMeta(page, 'v');
+        return;
+    }
     const canUseBeforeInput = await supportsBeforeInput(page);
     await page.evaluate(async ({selector, data, beforeInput}) => {
         const files: File[] = [];
@@ -263,7 +280,8 @@ export async function dragMouse(
     toBoundingBox: BoundingBox,
     positionStart = 'middle',
     positionEnd = 'middle',
-    mouseUp = true
+    mouseUp = true,
+    slow = false
 ) {
     const point = (box: BoundingBox, position: string) => {
         if (position === 'middle') {
@@ -274,9 +292,15 @@ export async function dragMouse(
         }
         return [box.x, box.y];
     };
-    await page.mouse.move(...point(fromBoundingBox, positionStart) as [number, number]);
+    const [fromX, fromY] = point(fromBoundingBox, positionStart);
+    const [toX, toY] = point(toBoundingBox, positionEnd);
+    await page.mouse.move(fromX, fromY);
     await page.mouse.down();
-    await page.mouse.move(...point(toBoundingBox, positionEnd) as [number, number]);
+    if (slow) {
+        // A second move event, as a person dragging slowly would make.
+        await page.mouse.move((fromX + toX) / 2, (fromY + toY) / 2);
+    }
+    await page.mouse.move(toX, toY);
     if (mouseUp) {
         await page.mouse.up();
     }
@@ -292,7 +316,7 @@ const EDITOR_SELECTORS: Record<string, string> = {
 // Playground UI with a Koenig counterpart. Lexical renders an editor's
 // placeholder straight after the element that holds the content-editable.
 const UI_SELECTORS: Record<string, string> = {
-    '.Placeholder__root': '.koenig-lexical > [data-kg="editor"] + div',
+    '.ContentEditable__placeholder': '.koenig-lexical > [data-kg="editor"] + div',
     '.link-input': '[data-testid="link-input"]'
 };
 
@@ -320,7 +344,7 @@ export async function waitForSelector(page: Page, selector: string, options?: Pa
     await page.waitForSelector(toKoenigSelector(selector), options);
 }
 
-export async function locate(page: Page, selector: string): Promise<Locator> {
+export function locate(page: Page, selector: string): Locator {
     return page.locator(toKoenigSelector(selector));
 }
 
@@ -550,6 +574,12 @@ export async function doubleClick(page: Page, selector: string, options?: Parame
     await page.dblclick(toKoenigSelector(selector), options);
 }
 
+// The playground toolbar's link button does what its block-format menu's
+// link item does.
+export async function pressInsertLinkButton(page: Page) {
+    await toggleLink(page);
+}
+
 export async function selectFromFormatDropdown(page: Page, selector: string) {
     await setBlockType(page, `format dropdown ${selector}`, selector.replace(/^\./, ''));
 }
@@ -587,11 +617,20 @@ export async function insertHorizontalRule(page: Page) {
     await page.keyboard.type('---');
 }
 
+// Lexical's own insertHorizontalRule picks the divider from the insert menu.
+// Koenig has no insert menu for any of the playground's other items.
+export async function selectFromInsertDropdown(page: Page, selector: string) {
+    if (selector === '.horizontal-rule') {
+        await insertHorizontalRule(page);
+        return;
+    }
+    throw new UnsupportedPlaygroundAction(`selectFromInsertDropdown ${selector}`);
+}
+
 export const selectFromAdditionalStylesDropdown = unsupported('selectFromAdditionalStylesDropdown');
 export const selectFromAlignDropdown = unsupported('selectFromAlignDropdown');
 export const selectFromBackgroundColorPicker = unsupported('selectFromBackgroundColorPicker');
 export const selectFromColorPicker = unsupported('selectFromColorPicker');
-export const selectFromInsertDropdown = unsupported('selectFromInsertDropdown');
 export const selectFromTableDropdown = unsupported('selectFromTableDropdown');
 export const setBackgroundColor = unsupported('setBackgroundColor');
 export const insertSampleImage = unsupported('insertSampleImage');
