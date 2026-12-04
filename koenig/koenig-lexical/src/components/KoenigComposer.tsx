@@ -5,6 +5,7 @@ import defaultTheme from '../themes/default';
 import {CollaborationPlugin} from '@lexical/react/LexicalCollaborationPlugin';
 import {DEFAULT_CONFIG} from '@tryghost/kg-default-nodes';
 import {Doc} from 'yjs';
+import {KOENIG_EDITOR_NAMESPACE} from '../utils/constants';
 import {KoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {LexicalComposer} from '@lexical/react/LexicalComposer';
 import {TKContext} from '../context/TKContext';
@@ -18,7 +19,7 @@ function defaultOnError(error) {
 }
 
 const defaultConfig = {
-    namespace: 'KoenigEditor',
+    namespace: KOENIG_EDITOR_NAMESPACE,
     theme: defaultTheme,
     html: DEFAULT_CONFIG.html
 };
