@@ -24,8 +24,21 @@ except where this section says otherwise. In summary, a framework package:
   `src/**/*.ts` and tests in `test/**/*.ts`;
 - compiles to `build/` with `tsc` and ships only `build/` (`"files": ["build"]`);
 - uses the shared `@internal/cfg-eslint`, `@internal/cfg-typescript` and
-  `@internal/cfg-vitest` configuration, and the template's scripts, Nx build
-  output and `tsconfig` layout;
+  `@internal/cfg-vitest` configuration, the template's Nx build output and
+  `tsconfig` layout, and these scripts:
+
+  ```json
+  {
+    "build": "tsc",
+    "test:unit": "NODE_ENV=testing vitest run --coverage",
+    "test:types": "tsc --noEmit -p test/tsconfig.json",
+    "test": "pnpm run '/^test:/'",
+    "lint:code": "eslint src/ --cache",
+    "lint:test": "eslint test/ --cache",
+    "lint": "pnpm run '/^lint:/'"
+  }
+  ```
+
 - declares every dependency it imports, using `catalog:` for external ones and
   `workspace:*` for workspace ones;
 - has no top-level `await` anywhere in its module graph, so CommonJS callers
@@ -94,7 +107,7 @@ none of these can be suppressed.
 `pnpm lint:framework` checks each package under `framework/` against the
 package rules above: its name, `private` version, ESM type, `files`, one export
 per category with `source`, `types` and `default` in that order, no root or
-wildcard export, the standard scripts and build output, `workspace:*` or
+wildcard export, the scripts listed above and the build output, `workspace:*` or
 `catalog:` dependencies, the `frameworkConfig()` ESLint config and the matching
 `#<name>/*` entry in `ghost/package.json`, with no other alias reaching the
 package. It also checks the Nx targets: a cached target whose own inputs

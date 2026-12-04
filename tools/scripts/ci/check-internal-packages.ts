@@ -48,7 +48,7 @@ const GOLDEN_PATH_STATUSES = new Set<unknown>(['compliant', 'migration', 'exempt
 // These expectations intentionally remain independent of packages/_template.
 // Deriving them from the template would allow accidental template drift to
 // redefine the contract and approve itself.
-export const REQUIRED_SCRIPTS = {
+const REQUIRED_SCRIPTS = {
   build: 'tsc',
   'test:unit': 'NODE_ENV=testing vitest run --coverage',
   'test:types': 'tsc --noEmit -p test/tsconfig.json',

@@ -3,12 +3,24 @@ import path from 'node:path';
 import ts from 'typescript';
 
 import { PRIVATE_PACKAGE_VERSION, ROOT_DIR } from '../lib/constants.ts';
-import { REQUIRED_SCRIPTS } from './check-internal-packages.ts';
 
 // Checks the package rules in framework/README.md for each package under
 // framework/, and that every Nx target that reads Ghost code importing a
 // framework package builds that package first. framework/README.md lists what
 // is checked here and what is left to review.
+
+// The scripts framework/README.md requires. Framework owns this list: it starts
+// from the same commands as packages/, but changes to the packages/ rules do
+// not change it.
+const requiredScripts = {
+  build: 'tsc',
+  'test:unit': 'NODE_ENV=testing vitest run --coverage',
+  'test:types': 'tsc --noEmit -p test/tsconfig.json',
+  test: "pnpm run '/^test:/'",
+  'lint:code': 'eslint src/ --cache',
+  'lint:test': 'eslint test/ --cache',
+  lint: "pnpm run '/^lint:/'",
+};
 
 interface FrameworkPackage {
   directory: string;
@@ -88,7 +100,7 @@ export function checkFrameworkPackages(root: string): string[] {
     }
 
     const scripts = isObject(manifest.scripts) ? manifest.scripts : {};
-    for (const [script, command] of Object.entries(REQUIRED_SCRIPTS)) {
+    for (const [script, command] of Object.entries(requiredScripts)) {
       expect(`scripts.${script}`, scripts[script], command);
     }
     const nx = isObject(manifest.nx) && isObject(manifest.nx.targets) ? manifest.nx.targets : {};
