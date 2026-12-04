@@ -549,6 +549,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     updateCheck,
     signingKeys: signingKeys.service,
     authCleanup: require('./server/auth/better-auth/cleanup'),
+    automations: automationsService,
   });
   await jobsService.start();
   debug('End: Register job handlers');
@@ -643,6 +644,7 @@ async function initBackgroundServices({ config }) {
     () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
     () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
     () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),
+    () => require('./server/services/automations/jobs').scheduleSegmentEnteredCheckJob(jobsService),
   ];
   for (const scheduleJob of jobsBeforeActivityPub) {
     await runIsolated(scheduleJob);

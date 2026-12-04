@@ -27,6 +27,7 @@ import SendEmailJob from '../email-service/jobs/send-email-job';
 import CheckSigningKeysJob from '../signing-keys/check-signing-keys-job';
 import type { SigningKeyService } from '../signing-keys/signing-key-service';
 import ClearExpiredAuthRowsJob from '../../auth/better-auth/clear-expired-auth-rows-job';
+import SegmentEnteredCheckJob from '../automations/jobs/segment-entered-check-job';
 
 // Webmention processing fetches external pages and is triggered by
 // unauthenticated requests, so webmention jobs run in their own lane where a
@@ -73,6 +74,9 @@ interface RegisterJobHandlersDependencies {
   authCleanup: {
     clearExpired(): Promise<void>;
   };
+  automations: {
+    enterMembersIntoSegmentAutomations(): Promise<void>;
+  };
 }
 
 export default function registerJobHandlers({
@@ -94,6 +98,7 @@ export default function registerJobHandlers({
   updateCheck,
   signingKeys,
   authCleanup,
+  automations,
 }: RegisterJobHandlersDependencies): void {
   // Each email analytics pipeline fetches on its own five-minute tick and the
   // wrapper skips a tick while its previous fetch is still running. The second
@@ -178,6 +183,16 @@ export default function registerJobHandlers({
     SendEmailJob,
     async (job) => emailService.handleSendEmailJob(job),
     EMAIL_QUEUE,
+  );
+
+  // A check reads every member of every segment with an active automation, so checks run one
+  // at a time, away from the shared workers.
+  jobsService.handle(
+    SegmentEnteredCheckJob,
+    async () => {
+      await automations.enterMembersIntoSegmentAutomations();
+    },
+    { queue: SegmentEnteredCheckJob.type, concurrency: 1 },
   );
 
   jobsService.handle(

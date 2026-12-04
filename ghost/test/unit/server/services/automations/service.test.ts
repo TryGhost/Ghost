@@ -13,10 +13,7 @@ import { StartAutomationsPollEvent } from '../../../../../core/server/services/a
 import * as automationsApi from '../../../../../core/server/services/automations/automations-api';
 import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/label-added-to-members-event';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
-import {
-  MAX_CACHED_SCHEDULER_POLL_TIMES,
-  SEGMENT_ENTERED_CHECK_INTERVAL_MS,
-} from '../../../../../core/server/services/automations/constants';
+import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
 import { poll } from '../../../../../core/server/services/automations/poll';
 
@@ -174,30 +171,10 @@ describe('automations service', function () {
     });
   });
 
-  describe('segment entered checks', function () {
-    beforeEach(function () {
-      vi.useFakeTimers();
-    });
-
-    afterEach(function () {
-      vi.clearAllTimers();
-      vi.useRealTimers();
-    });
-
-    it('enters members into segment automations every interval, starting after one interval', async function () {
-      const enter = vi
-        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
-        .mockResolvedValue(undefined);
-      automations.init(initOptions);
-
-      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS - 1);
-      expect(enter).not.toHaveBeenCalled();
-
-      await vi.advanceTimersByTimeAsync(1);
-      expect(enter).toHaveBeenCalledOnce();
-
-      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
-      expect(enter).toHaveBeenCalledTimes(2);
+  describe('enterMembersIntoSegmentAutomations', function () {
+    it('fails before init', async function () {
+      await expect(automations.enterMembersIntoSegmentAutomations()).rejects.toThrow();
+      expect(automationsApi.enterMembersIntoSegmentAutomations).not.toHaveBeenCalled();
     });
 
     it('reads the members of each segment through the segments service', async function () {
@@ -205,33 +182,37 @@ describe('automations service', function () {
         .mocked(automationsApi.enterMembersIntoSegmentAutomations)
         .mockResolvedValue(undefined);
       automations.init(initOptions);
-      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
 
+      await automations.enterMembersIntoSegmentAutomations();
+
+      expect(enter).toHaveBeenCalledOnce();
       const getMemberIdsInSegment = enter.mock.calls[0]?.[0];
       assert.ok(getMemberIdsInSegment);
       await expect(getMemberIdsInSegment('segment-id')).resolves.toEqual(['member-1', 'member-2']);
       expect(segments.members).toHaveBeenCalledExactlyOnceWith('segment-id');
     });
 
-    it('starts only one interval when init is called multiple times', async function () {
-      const enter = vi
-        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
-        .mockResolvedValue(undefined);
-      automations.init(initOptions);
-      automations.init(initOptions);
-
-      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
-      expect(enter).toHaveBeenCalledOnce();
+    it('does not check segments on its own', async function () {
+      vi.useFakeTimers();
+      try {
+        automations.init(initOptions);
+        await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+        expect(automationsApi.enterMembersIntoSegmentAutomations).not.toHaveBeenCalled();
+      } finally {
+        vi.clearAllTimers();
+        vi.useRealTimers();
+      }
     });
 
-    it('keeps checking after a check fails', async function () {
-      const enter = vi
-        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
-        .mockRejectedValue(new Error('Database is down'));
+    it('rejects when the check fails, so the job reports it', async function () {
+      vi.mocked(automationsApi.enterMembersIntoSegmentAutomations).mockRejectedValue(
+        new Error('Database is down'),
+      );
       automations.init(initOptions);
 
-      await vi.advanceTimersByTimeAsync(2 * SEGMENT_ENTERED_CHECK_INTERVAL_MS);
-      expect(enter).toHaveBeenCalledTimes(2);
+      await expect(automations.enterMembersIntoSegmentAutomations()).rejects.toThrow(
+        'Database is down',
+      );
     });
   });
 

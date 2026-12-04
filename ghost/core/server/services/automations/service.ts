@@ -20,7 +20,7 @@ import emailAnalyticsJobs from '../email-analytics/jobs';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { welcomeEmailAutomationPoll } from './welcome-email-automation-poll';
 import memberWelcomeEmails from '../member-welcome-emails';
-import { MAX_CACHED_SCHEDULER_POLL_TIMES, SEGMENT_ENTERED_CHECK_INTERVAL_MS } from './constants';
+import { MAX_CACHED_SCHEDULER_POLL_TIMES } from './constants';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
@@ -59,6 +59,7 @@ const recordSuccessfulPoll = (cache: Set<number>, time: number): void => {
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
   #pollsScheduledAtCache = new Set<number>();
+  #segments: undefined | AutomationsServiceOptions['segments'];
 
   init({
     domainEvents,
@@ -180,27 +181,21 @@ export class AutomationsService {
       }
     });
 
-    // TODO: Make this job durable. An in-memory interval restarts whenever Ghost does, so a
-    // server that restarts more often than the interval never checks segments.
-    const enterMembersIntoSegmentAutomations = oneAtATime(async () => {
-      try {
-        await automationsApi.enterMembersIntoSegmentAutomations(
-          async (segmentId) => (await segments.members(segmentId)).memberIds,
-        );
-      } catch (err) {
-        logging.error(
-          { event: { name: 'automations.segment-entered-check.error' }, err },
-          'Failed to enter members into segment automations',
-        );
-      }
-    });
-    setInterval(enterMembersIntoSegmentAutomations, SEGMENT_ENTERED_CHECK_INTERVAL_MS).unref();
-
     schedulerAdapter.register(this);
 
     enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
+    this.#segments = segments;
+  }
+
+  /** Enters the members of each segment with an active automation into it. Run by a job. */
+  async enterMembersIntoSegmentAutomations(): Promise<void> {
+    const segments = this.#segments;
+    assert(segments, 'Automations service must be initialized before checking segments');
+    await automationsApi.enterMembersIntoSegmentAutomations(
+      async (segmentId) => (await segments.members(segmentId)).memberIds,
+    );
   }
 
   /**
