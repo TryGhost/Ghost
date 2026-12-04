@@ -64,9 +64,10 @@ const limitService = await limits.start({ config, db, logging });
   `stop()`, and ignore their own dependencies. A failed start keeps no result,
   so the next call tries again: it runs `create` again if `create` failed, and
   otherwise `start` again on the same instance.
-- `stop()` stops a started module, waiting for a start in progress first. It does
-  nothing if the module is not started. A later `start()` runs `start` again on
-  the same instance.
+- `stop()` stops a started module after any start or stop called before it, so
+  overlapping `stop()` calls all wait for the `stop` hook. It does nothing if
+  the module is not started. A later `start()` waits for that stop to finish,
+  then runs `start` again on the same instance.
 
 The result has no `.service` or `.instance` getter. Code that needs the module
 receives the API from whoever started it, not by importing the module.

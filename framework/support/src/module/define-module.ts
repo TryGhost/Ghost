@@ -24,7 +24,10 @@ export interface ModuleLifecycle<Dependencies, Api> {
 export interface Module<Dependencies, Api> {
   /** Starts the module once and resolves with its public interface. */
   readonly start: (dependencies: Dependencies) => Promise<Api>;
-  /** Stops a started module. Does nothing if it is not started. */
+  /**
+   * Stops a started module, after any start or stop in progress. Does nothing
+   * if it is not started.
+   */
   readonly stop: () => Promise<void>;
 }
 
@@ -43,7 +46,9 @@ type SynchronousCreate<Api> =
  * calls share one result until stop(), and their dependencies after the first
  * are ignored. A failed start keeps no result, so the next start() tries
  * again: it reruns `create` if `create` failed, and otherwise `start` on the
- * same instance. start() after stop() runs `start` again on the same instance.
+ * same instance. start() after stop() runs `start` again on the same instance,
+ * once that stop has finished. A stop() waits for the starts and stops called
+ * before it, so overlapping stop() calls all wait for the `stop` hook.
  *
  * Each call keeps its own state. When a source and a compiled copy of a module
  * load in one thread, they are two modules, so the caller must start only one.
@@ -57,9 +62,14 @@ export function defineModule<Dependencies, Api>(
 ): Module<Dependencies, Api> {
   let created: { readonly api: Api } | undefined;
   let started = false;
+  // The current start, shared until stop(). A stop() clears it at once, so a
+  // later start() begins a new one, which waits for that stop to finish.
   let starting: Promise<Api> | undefined;
+  // The latest stop. Each stop() waits for the stops and the start before it.
+  let stopping: Promise<void> | undefined;
 
   async function startModule(dependencies: Dependencies): Promise<Api> {
+    await stopping?.catch(() => {});
     created ??= { api: build(dependencies) };
     const { api } = created;
     try {
@@ -72,36 +82,62 @@ export function defineModule<Dependencies, Api>(
     return api;
   }
 
+  async function stopModule(
+    previous: Promise<void> | undefined,
+    pending: Promise<Api> | undefined,
+  ): Promise<void> {
+    await previous?.catch(() => {});
+    // A stop() during a start stops the module once it has started.
+    await pending?.catch(() => {});
+    if (!started || created === undefined) {
+      return;
+    }
+    started = false;
+    await lifecycle.stop?.(created.api);
+  }
+
   function build(dependencies: Dependencies): Api {
-    const api = lifecycle.create(dependencies);
+    const api: unknown = lifecycle.create(dependencies);
     // JavaScript callers bypass the type that rejects an asynchronous create.
-    if (api instanceof Promise) {
-      // Nothing can await it any more, so do not let it reject unhandled.
-      api.catch(() => {});
+    // Reading `then` does not call it.
+    if (
+      (typeof api === 'object' || typeof api === 'function') &&
+      api !== null &&
+      typeof (api as { then?: unknown }).then === 'function'
+    ) {
+      if (api instanceof Promise) {
+        // Nothing can await it any more, so do not let it reject unhandled.
+        api.catch(() => {});
+      }
       throw new errors.IncorrectUsageError({
         message: `${name} create() returned a promise. create must be synchronous; await in start instead.`,
       });
     }
-    return api;
+    return api as Api;
   }
 
   return {
     start(dependencies: Dependencies): Promise<Api> {
-      starting ??= startModule(dependencies).catch((error: unknown) => {
-        starting = undefined;
-        throw error;
-      });
+      if (!starting) {
+        const attempt: Promise<Api> = startModule(dependencies).catch((error: unknown) => {
+          if (starting === attempt) {
+            starting = undefined;
+          }
+          throw error;
+        });
+        starting = attempt;
+      }
       return starting;
     },
-    async stop(): Promise<void> {
-      // A stop() during a start stops the module once it has started.
-      await starting?.catch(() => {});
-      if (!started || created === undefined) {
-        return;
-      }
-      started = false;
+    stop(): Promise<void> {
+      const current: Promise<void> = stopModule(stopping, starting).finally(() => {
+        if (stopping === current) {
+          stopping = undefined;
+        }
+      });
       starting = undefined;
-      await lifecycle.stop?.(created.api);
+      stopping = current;
+      return current;
     },
   };
 }

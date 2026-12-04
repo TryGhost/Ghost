@@ -44,9 +44,9 @@ export const sharedModuleShape: CreateRule = {
         return (
           (object.name === 'exports' ||
             (object.name === 'module' &&
-              !node.computed &&
-              node.property.type === 'Identifier' &&
-              node.property.name === 'exports')) &&
+              (node.computed
+                ? node.property.type === 'Literal' && node.property.value === 'exports'
+                : node.property.type === 'Identifier' && node.property.name === 'exports'))) &&
           isUndeclared(object)
         );
       }

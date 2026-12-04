@@ -94,7 +94,8 @@ const valid = [
   ],
   [
     'shadowed CommonJS names',
-    prefix + `function run(module, exports) { module.exports = {}; exports.other = 1; } ${module}`,
+    prefix +
+      `function run(module, exports) { module.exports = {}; module['exports'].other = 1; exports.other = 1; } ${module}`,
   ],
 ] as const;
 for (const [name, code] of valid) {
@@ -159,6 +160,11 @@ const rejected: [string, string, (keyof typeof messages)[]][] = [
   ],
   ['a CommonJS named export', prefix + `${module} exports.helper = helper;`, ['runtimeExport']],
   ['a CommonJS replacement', prefix + `${module} module.exports = { limits };`, ['runtimeExport']],
+  [
+    'a computed CommonJS export',
+    prefix + `${module} module['exports'].helper = helper;`,
+    ['runtimeExport'],
+  ],
   [
     'a CommonJS nested export',
     prefix + `${module} module.exports.helper = helper;`,
