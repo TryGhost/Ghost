@@ -14,7 +14,7 @@ function createCoreHarness() {
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
-  const logging = { name: 'boot logger' };
+  const site = { logging: { name: 'boot logger' }, adapterManager: { init() {} } };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
@@ -39,8 +39,7 @@ function createCoreHarness() {
     init: (): Promise<void> =>
       initCore({
         config: { get: (key: string) => (key === 'uploads' ? uploads : {}) },
-        logging,
-        adapterManager: { init() {} },
+        site,
       }),
     applyImageUploadConfig,
     uploads,
@@ -51,7 +50,7 @@ function createCoreHarness() {
     integrations,
     stripeCheckoutConfig,
     exportRequests,
-    logging,
+    site,
   };
 }
 
@@ -194,9 +193,9 @@ it('applies the uploads config to image handling before anything initializes', a
   sinon.assert.callOrder(boot.applyImageUploadConfig, boot.settings.init);
 });
 
-it('hands the export requests service the logger boot provided', async function () {
+it('hands the export requests service the site dependencies boot built', async function () {
   const boot = createCoreHarness();
   await boot.init();
 
-  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, { logging: boot.logging });
+  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, sinon.match.same(boot.site));
 });

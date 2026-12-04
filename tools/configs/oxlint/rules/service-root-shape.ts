@@ -18,7 +18,9 @@ let legacyServices: ReturnType<typeof readLegacyServices> | undefined;
 
 /**
  * Enforces the public source shape of every service root, unless the service
- * is listed in the legacy service inventory.
+ * is listed in the legacy service inventory. That includes what its `create`
+ * takes: nothing, or one destructured `Pick` of the `SiteDependencies` boot
+ * hands every root, so the type check rejects a name that type does not hold.
  */
 export const serviceRootShape: CreateRule = {
   meta: {
@@ -29,8 +31,11 @@ export const serviceRootShape: CreateRule = {
     schema: [
       {
         type: 'object',
-        properties: { helperImport: { type: 'string' } },
-        required: ['helperImport'],
+        properties: {
+          helperImport: { type: 'string' },
+          siteDependenciesImport: { type: 'string' },
+        },
+        required: ['helperImport', 'siteDependenciesImport'],
         additionalProperties: false,
       },
     ],
@@ -47,6 +52,8 @@ export const serviceRootShape: CreateRule = {
         'Do not add, override or remove initializer properties, extras or CommonJS exports.',
       escape:
         'Do not pass the initializer or extras to another function; declare helpers through extras.',
+      dependencies:
+        "create takes nothing, or one destructured Pick of SiteDependencies, such as ({ logging }: Pick<SiteDependencies, 'logging'>). Name what the root uses and pass its components single values.",
     },
   },
   create(context) {
@@ -61,10 +68,11 @@ export const serviceRootShape: CreateRule = {
     }
     const sourceCode = context.sourceCode;
     const option = context.options[0];
-    const helperImport =
-      option && typeof option === 'object' && !Array.isArray(option)
-        ? option.helperImport
-        : undefined;
+    const options = option && typeof option === 'object' && !Array.isArray(option) ? option : {};
+    const helperImport = options.helperImport;
+    const siteDependenciesImport = options.siteDependenciesImport;
+    // Local names of the SiteDependencies type imported from siteDependenciesImport.
+    const siteDependencies = new Set<string>();
     const factories = new Set<Variable | undefined>();
     const constants = new Map<Variable | undefined, ESTree.Node>();
     const aliases: [Variable | undefined, ESTree.Node][] = [];
@@ -161,6 +169,85 @@ export const serviceRootShape: CreateRule = {
         (node.type === 'MemberExpression' && referencesManaged(node.object))
       );
     }
+    // The function a definition's `create` is, when the root writes or declares it
+    // locally. Anything else, such as an import, is left to the type check.
+    function localFunction(
+      node: ESTree.Node | undefined,
+      seen = new Set<Variable | undefined>(),
+    ): ESTree.Function | ESTree.ArrowFunctionExpression | undefined {
+      if (!node) {
+        return undefined;
+      }
+      node = unwrap(node);
+      if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
+        return node;
+      }
+      if (node.type !== 'Identifier') {
+        return undefined;
+      }
+      const binding = variable(node);
+      if (!binding || seen.has(binding)) {
+        return undefined;
+      }
+      seen.add(binding);
+      const declaration = binding.defs[0]?.node;
+      if (declaration?.type === 'FunctionDeclaration') {
+        return declaration;
+      }
+      return localFunction(constants.get(binding), seen);
+    }
+    function createOf(definition: ESTree.Node) {
+      let node = unwrap(definition);
+      if (node.type === 'Identifier') {
+        const value = constants.get(variable(node));
+        if (value && unwrap(value).type === 'ObjectExpression') {
+          node = unwrap(value);
+        }
+      }
+      if (node.type !== 'ObjectExpression') {
+        return localFunction(node);
+      }
+      for (const property of node.properties) {
+        if (
+          property.type === 'Property' &&
+          !property.computed &&
+          ((property.key.type === 'Identifier' && property.key.name === 'create') ||
+            (property.key.type === 'Literal' && property.key.value === 'create'))
+        ) {
+          return localFunction(property.value);
+        }
+      }
+      return undefined;
+    }
+    function isSitePick(parameter: ESTree.Node) {
+      if (parameter.type !== 'ObjectPattern') {
+        return false;
+      }
+      const type = parameter.typeAnnotation?.typeAnnotation;
+      if (
+        type?.type !== 'TSTypeReference' ||
+        type.typeName.type !== 'Identifier' ||
+        type.typeName.name !== 'Pick'
+      ) {
+        return false;
+      }
+      const [picked, keys] = type.typeArguments?.params ?? [];
+      return (
+        picked?.type === 'TSTypeReference' &&
+        picked.typeName.type === 'Identifier' &&
+        siteDependencies.has(picked.typeName.name) &&
+        keys !== undefined
+      );
+    }
+    function inspectCreate(definition: ESTree.Node) {
+      const create = createOf(definition);
+      if (!create || create.params.length === 0) {
+        return;
+      }
+      if (create.params.length > 1 || !isSitePick(create.params[0]!)) {
+        report(create.params[0]!, 'dependencies');
+      }
+    }
     function inspectExtras(object: ESTree.Node) {
       if (object.type !== 'ObjectExpression') {
         report(object, 'explicitExtras');
@@ -192,6 +279,17 @@ export const serviceRootShape: CreateRule = {
 
     return {
       ImportDeclaration(node) {
+        if (node.source.value === siteDependenciesImport) {
+          for (const specifier of node.specifiers) {
+            if (
+              specifier.type === 'ImportSpecifier' &&
+              specifier.imported.type === 'Identifier' &&
+              specifier.imported.name === 'SiteDependencies'
+            ) {
+              siteDependencies.add(specifier.local.name);
+            }
+          }
+        }
         if (node.source.value === helperImport && node.importKind !== 'type') {
           for (const specifier of node.specifiers) {
             if (
@@ -274,6 +372,7 @@ export const serviceRootShape: CreateRule = {
           report(initializer, 'arguments');
           return;
         }
+        inspectCreate(initializer.arguments[1]!);
         if (initializer.arguments[2]) {
           const extras = resolve(initializer.arguments[2], managed);
           if (extras) {

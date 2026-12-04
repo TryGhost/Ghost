@@ -96,9 +96,9 @@ relative path, a package name and an alias are all covered. The rules are in
   included. A file whose own public contract names a Foundation type is listed
   in `foundationTypeContracts`, and `foundation-type-contracts-types-only`
   lets it import only that type. Today that is
-  `ghost/core/support/define-service.ts`, which hands services the `Logger`
-  type. Ghost's tests are not scanned, so they may construct Foundation
-  mechanisms to test composition.
+  `ghost/core/site-dependencies.ts`, which declares the logger and adapter
+  manager types bootstrap hands Core. Ghost's tests are not scanned, so they
+  may construct Foundation mechanisms to test composition.
 
 The service known-violations file cannot list framework findings, and a legacy
 service with `dependencyChecks: deferred` defers only the service rules, so

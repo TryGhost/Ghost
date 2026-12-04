@@ -15,6 +15,7 @@ const config = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'
 const ruleName = 'ghost/service-root-shape';
 const helperImport = '../../../support/define-service';
 const prefix = `import { defineService } from '${helperImport}';\n`;
+const site = `import type { SiteDependencies } from '../../../site-dependencies'; `;
 const factory = `defineService('Example', () => ({}))`;
 
 interface Diagnostic {
@@ -108,6 +109,21 @@ const valid = [
   [
     'instance operations',
     `const root = ${factory}; function read() { root.service.check(); } export default root;`,
+  ],
+  [
+    'a create that picks what it uses from the site dependencies',
+    site +
+      `export default defineService('Example', ({ logging, adapterManager }: Pick<SiteDependencies, 'logging' | 'adapterManager'>) => new Service(logging, adapterManager));`,
+  ],
+  [
+    'a lifecycle create that picks from the site dependencies',
+    site +
+      `export default defineService('Example', { create({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); }, start: (service) => service.listen() });`,
+  ],
+  [
+    'a local create function that picks from the site dependencies',
+    site +
+      `function create({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', create);`,
   ],
   [
     'helper definitions and values',
@@ -219,6 +235,29 @@ const rejected = [
     'escape',
   ],
   [
+    'a create that asks for a dependency outside the site dependencies',
+    site + `export default defineService('Example', ({ config }: { config: object }) => config);`,
+    'dependencies',
+  ],
+  [
+    'a create that adds a type beside its pick',
+    site +
+      `export default defineService('Example', ({ logging, request }: Pick<SiteDependencies, 'logging'> & { request: unknown }) => [logging, request]);`,
+    'dependencies',
+  ],
+  [
+    'a create that takes the whole site object',
+    site +
+      `export default defineService('Example', (site: Pick<SiteDependencies, 'logging'>) => new Service(site));`,
+    'dependencies',
+  ],
+  [
+    'a lifecycle create that picks from another type',
+    site +
+      `const create = ({ logging }: Pick<Other, 'logging'>) => logging; export default defineService('Example', { create });`,
+    'dependencies',
+  ],
+  [
     'nested extras extension',
     `const root = defineService('Example', create, { helper }); Object.assign(root.extras, { other }); export default root;`,
     'escape',
@@ -234,6 +273,7 @@ const messages: Record<string, RegExp> = {
   value: /helper references/,
   escape: /declare helpers through extras/,
   mutation: /Do not add, override or remove/,
+  dependencies: /one destructured Pick of SiteDependencies/,
 };
 for (const [name, code, messageId] of rejected) {
   test(`rejects ${name}`, () => {

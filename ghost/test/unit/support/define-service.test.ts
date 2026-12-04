@@ -5,7 +5,6 @@ import sinon from 'sinon';
 import { expectTypeOf } from 'vitest';
 import type { Logger } from '#foundation/logging';
 import { defineService } from '../../../core/support/define-service';
-import type { FoundationDependencies } from '../../../core/support/define-service';
 
 describe('defineService', function () {
   it('constructs only at init and reuses the ready instance', async function () {
@@ -30,28 +29,37 @@ describe('defineService', function () {
     sinon.assert.calledOnce(create);
   });
 
-  it('builds from the Foundation dependencies boot passes to the first init', async function () {
+  it('builds from the dependencies boot passes to the first init', async function () {
     const logging: Logger = require('@tryghost/logging');
-    const root = defineService('Example', ({ logging: logger }: FoundationDependencies) => ({
+    type Dependencies = { readonly logging: Logger };
+    const root = defineService('Example', ({ logging: logger }: Dependencies) => ({
       logger,
     }));
 
-    expectTypeOf(root.init).parameters.toEqualTypeOf<[dependencies?: FoundationDependencies]>();
+    expectTypeOf(root.init).parameters.toEqualTypeOf<[dependencies: Dependencies]>();
     await root.init({ logging });
     await root.init({ logging: Object.create(logging) });
 
     assert.equal(root.service.logger, logging);
   });
 
-  it('accepts no dependencies beyond what Foundation provides', function () {
-    const create = () => {
-      // @ts-expect-error A root cannot declare its own dependencies, such as config.
-      defineService('Example', ({ config }: { config: object }) => config);
-      const withRequest = ({ request }: FoundationDependencies & { request: unknown }) => request;
-      // @ts-expect-error Nor ask for more alongside the Foundation dependencies, such as request.
-      defineService('Example', withRequest);
+  it('makes init() take exactly the argument create declares', function () {
+    const create = (logging: Logger) => {
+      const takes = defineService('Example', ({ logging: logger }: { logging: Logger }) => logger);
+      // @ts-expect-error A root whose create takes dependencies cannot be initialized without them.
+      void takes.init();
+      // @ts-expect-error Nor with dependencies of another shape.
+      void takes.init({ config: {} });
+      const lifecycle = defineService('Example', {
+        create: ({ logging: logger }: { logging: Logger }) => logger,
+        start() {},
+      });
       // @ts-expect-error A lifecycle's create follows the same rule.
-      defineService('Example', { create: ({ config }: { config: object }) => config });
+      void lifecycle.init();
+      void lifecycle.init({ logging });
+      const none = defineService('Example', () => ({}));
+      // @ts-expect-error A root whose create takes nothing is initialized with nothing.
+      void none.init({ logging });
     };
     // Only the types are under test; nothing here runs.
     assert.equal(typeof create, 'function');

@@ -29,6 +29,27 @@ mailer. An object the service shares with another part of Ghost is an instance
 too, even when its class needs nothing stateful: the redirect manager holds the
 site's redirects and is mounted by the web layer, so only the root builds it.
 
+## What boot hands Core
+
+Bootstrap builds Ghost's runtime instances, such as the logger and the adapter
+manager. Core reaches them one of two ways:
+
+- **Code that can take arguments receives them.** Boot builds one object,
+  `site`, typed `SiteDependencies` in
+  [`ghost/core/site-dependencies.ts`](../../ghost/core/site-dependencies.ts),
+  and passes it to every edge: a `defineService` root whose `create` takes an
+  argument, and later other entry points boot calls. The edge names what it
+  uses as a `Pick` of that type and passes its components single values. See
+  [what boot hands a root](../../ghost/core/server/services/README.md#what-boot-hands-a-root).
+- **Code that cannot take arguments yet reads through one bridge.** Models, API
+  validators and middleware import an accessor from `ghost/core/composition/`,
+  such as `getAdapterManager()`, and call it when they use the instance. The
+  files allowed to do so are recorded in the known-violations file, and the
+  list can only shrink. See
+  [the composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge).
+
+Core never imports `ghost/bootstrap/`. Bootstrap imports the types Core declares.
+
 ## Site facts and process facts
 
 Ghost is moving towards one process serving many sites, so a fact about the
@@ -154,6 +175,10 @@ A package that publishes type declarations and no JavaScript, such as
 `type-fest`, cannot be resolved by the scan, and an unresolved import loses its
 type-only label. `typesOnlyPackages` in the config names these packages so the
 service rules skip them.
+
+The `composition-accessors` rule covers all of Ghost Core: no file other than
+`core/boot.js` imports `ghost/core/composition/`, except the file and accessor
+pairs recorded in `.dependency-cruiser-known-violations.json`.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
 Apart from specialist dependencies, code outside services is not checked yet.
