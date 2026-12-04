@@ -49,6 +49,18 @@ describe('automationTriggerRuleDefinitionSchema', () => {
     expect(automationTriggerRuleInputSchema.safeParse(rule).success).toBe(false);
   });
 
+  it('reads a deleted segment reference but requires a segment when writing', () => {
+    const rule = {
+      trigger_type: 'segment_entered',
+      segment_id: null,
+      scope: null,
+      product_id: null,
+      direction: null,
+    };
+    expect(automationTriggerRuleDefinitionSchema.safeParse(rule).success).toBe(true);
+    expect(automationTriggerRuleInputSchema.safeParse(rule).success).toBe(false);
+  });
+
   it.each([undefined, 'from', 'to'])('requires null direction, rejecting %j', (direction) => {
     expect(
       automationTriggerRuleDefinitionSchema.safeParse({
@@ -86,7 +98,7 @@ describe('automationTriggerRuleDefinitionSchema', () => {
     ).toBe(false);
   });
 
-  it.each([undefined, null, '', 'invalid'])('rejects invalid segment ID %j', (segment_id) => {
+  it.each([undefined, '', 'invalid'])('rejects invalid segment ID %j', (segment_id) => {
     expect(
       automationTriggerRuleDefinitionSchema.safeParse({
         trigger_type: 'segment_entered',

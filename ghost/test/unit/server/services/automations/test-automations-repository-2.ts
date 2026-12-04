@@ -21,6 +21,7 @@ export const createTestAutomationsRepository2 = (
     withTransaction: (fn) => fn(fakeConnection),
     ...errorIfCalled([
       'clearLabelReferences',
+      'clearSegmentReferences',
       'deleteTriggerRules',
       'fetchAndLockMembers',
       'findActiveTriggerSegmentIds',
@@ -32,6 +33,7 @@ export const createTestAutomationsRepository2 = (
       'getNumberOfAutomations',
       'hasActiveLabelAddedTrigger',
       'hasActiveLabelAutomation',
+      'hasActiveSegmentAutomation',
       'incrementEmailClickedCount',
       'incrementEmailOpenedCount',
       'incrementEmailSentCount',
