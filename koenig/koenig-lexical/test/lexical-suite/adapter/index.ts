@@ -129,7 +129,21 @@ export async function assertHTML(
     }).toPass({intervals: [100, 250, 500], timeout: 5000});
 }
 
-export const assertSelection = koenigAssertSelection;
+async function waitForSelectionRead(page: Page) {
+    await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve));
+    }));
+}
+
+// Lexical reads a caret move on the browser's selectionchange event, which
+// Chrome dispatches a few milliseconds after the move. Upstream's assertions
+// take far longer than that, and a person's next key comes later still, so
+// Lexical's tests assume the move has been read once they have checked the
+// selection. Koenig's checks are quicker, so this one waits for the event.
+export async function assertSelection(page: Page, expected: Parameters<typeof koenigAssertSelection>[1]) {
+    await waitForSelectionRead(page);
+    await koenigAssertSelection(page, expected);
+}
 
 // The playground runs collaboration tests in a frame. Koenig's demo has no
 // collaboration mode, so tests always use the page.
@@ -401,9 +415,7 @@ async function anchorBlockTag(page: Page) {
 // moveToParagraphEnd on macOS presses Alt but releases Meta, leaving Alt held,
 // so the adapter releases modifiers too.
 async function pressShortcut(page: Page, shortcut: string) {
-    await page.evaluate(() => new Promise((resolve) => {
-        requestAnimationFrame(() => setTimeout(resolve));
-    }));
+    await waitForSelectionRead(page);
     for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
         await page.keyboard.up(modifier);
     }
