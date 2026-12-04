@@ -53,6 +53,7 @@ const sendWithMessageIds: SendAutomationEmailBatch = async ({ recipients }) =>
 type PollOptionsStubs = PollOptions & {
   automationsApi: AutomationsApiStubs;
   enqueueAnotherPollAt: StubbedFunction<PollOptions['enqueueAnotherPollAt']>;
+  isMemberInSegment: StubbedFunction<PollOptions['isMemberInSegment']>;
   memberWelcomeEmailService: MemberWelcomeEmailServiceStubs;
 };
 
@@ -180,6 +181,9 @@ describe('automations poll', function () {
     options = {
       automationsApi,
       enqueueAnotherPollAt: fake<PollOptions['enqueueAnotherPollAt']>(),
+      isMemberInSegment: fake<PollOptions['isMemberInSegment']>().rejects(
+        new Error('isMemberInSegment should not be called'),
+      ),
       scheduleAutomationEmailAnalyticsJob,
       memberWelcomeEmailService,
     };
@@ -681,6 +685,84 @@ describe('automations poll', function () {
         'member label removed',
       );
       sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+  });
+
+  describe('segment entered trigger', function () {
+    const segmentId = '64b6f7b7c8f1a2b3c4d5e6f9';
+    const segmentTrigger: Pick<StepBase, 'automation_trigger_rules'> = {
+      automation_trigger_rules: [
+        {
+          id: 'segment-rule',
+          automation_id: 'automation-id',
+          created_at: new Date(),
+          trigger_type: 'segment_entered',
+          segment_id: segmentId,
+          scope: null,
+          product_id: null,
+          direction: null,
+        },
+      ],
+    };
+
+    it('executes for a member in the segment', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.resolves(true);
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.calledOnceWithExactly(options.isMemberInSegment, 'member-id', segmentId);
+      sinon.assert.notCalled(automationsApi.markStepTerminal);
+      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+
+    it('stops the step when the member left the segment', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.resolves(false);
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.calledOnceWithExactly(
+        automationsApi.markStepTerminal,
+        step,
+        'member left segment',
+      );
+      sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+
+    it('stops the step when the segment was deleted', async function () {
+      const step = buildEmailStep({
+        automation_trigger_rules: [
+          { ...segmentTrigger.automation_trigger_rules[0], segment_id: null },
+        ] as StepBase['automation_trigger_rules'],
+      });
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.notCalled(options.isMemberInSegment);
+      sinon.assert.calledOnceWithExactly(
+        automationsApi.markStepTerminal,
+        step,
+        'member left segment',
+      );
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+
+    it('retries the step when segment membership cannot be checked', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.rejects(new Error('Segment filter is invalid'));
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.calledOnce(automationsApi.retryStep);
+      sinon.assert.notCalled(automationsApi.markStepTerminal);
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });

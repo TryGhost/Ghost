@@ -34,6 +34,7 @@ describe('register-job-handlers', function () {
   let updateCheck: sinon.SinonStub;
   let signingKeys: { check: sinon.SinonStub };
   let authCleanup: { clearExpired: sinon.SinonStub };
+  let automations: { enterMembersIntoSegmentAutomations: sinon.SinonStub };
 
   // Handlers are looked up by their job type rather than registration order,
   // so adding a handler does not silently shift which one a test exercises.
@@ -68,6 +69,7 @@ describe('register-job-handlers', function () {
     updateCheck = sinon.stub().resolves();
     signingKeys = { check: sinon.stub().resolves() };
     authCleanup = { clearExpired: sinon.stub().resolves() };
+    automations = { enterMembersIntoSegmentAutomations: sinon.stub().resolves() };
 
     registerJobHandlers({
       gifts: { startFetch: sinon.stub().resolves() },
@@ -88,6 +90,7 @@ describe('register-job-handlers', function () {
       updateCheck,
       signingKeys,
       authCleanup,
+      automations,
     });
   });
 
@@ -129,6 +132,16 @@ describe('register-job-handlers', function () {
     const error = new Error('email failed');
     siteImporter.executeImport.rejects(error);
     await assert.rejects(handlerFor(ContentImportJob.type)({}), (thrown) => thrown === error);
+  });
+
+  it('runs segment-entered-check with the injected automations service, one at a time', async function () {
+    await handlerFor('segment-entered-check')({});
+
+    assert.ok(automations.enterMembersIntoSegmentAutomations.calledOnce);
+    assert.deepEqual(registrationFor('segment-entered-check').args[2], {
+      queue: 'segment-entered-check',
+      concurrency: 1,
+    });
   });
 
   it('runs clean-gifts with the injected gift service', async function () {

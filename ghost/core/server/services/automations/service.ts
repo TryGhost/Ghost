@@ -2,6 +2,7 @@ import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
 import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
+import type { SegmentsService } from '../segments/service';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 import { oneAtATime } from '../../../shared/one-at-a-time';
@@ -26,6 +27,7 @@ type AutomationsServiceOptions = {
   domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
+  segments: Pick<SegmentsService, 'members' | 'hasMember'>;
   siteUuid: unknown;
 };
 
@@ -57,12 +59,14 @@ const recordSuccessfulPoll = (cache: Set<number>, time: number): void => {
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
   #pollsScheduledAtCache = new Set<number>();
+  #segments: undefined | AutomationsServiceOptions['segments'];
 
   init({
     domainEvents,
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segments,
     siteUuid,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
@@ -140,6 +144,7 @@ export class AutomationsService {
       oneAtATime(() =>
         poll({
           automationsApi,
+          isMemberInSegment: (memberId, segmentId) => segments.hasMember(segmentId, memberId),
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
@@ -181,6 +186,16 @@ export class AutomationsService {
     enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
+    this.#segments = segments;
+  }
+
+  /** Enters the members of each segment with an active automation into it. Run by a job. */
+  async enterMembersIntoSegmentAutomations(): Promise<void> {
+    const segments = this.#segments;
+    assert(segments, 'Automations service must be initialized before checking segments');
+    await automationsApi.enterMembersIntoSegmentAutomations(
+      async (segmentId) => (await segments.members(segmentId)).memberIds,
+    );
   }
 
   /**

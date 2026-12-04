@@ -48,6 +48,7 @@ type PollOptions = {
   automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
     Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent' | 'retryStep'>;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
+  isMemberInSegment: (memberId: string, segmentId: string) => Promise<boolean>;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
 };
@@ -64,6 +65,7 @@ const getExpectedMemberStatus = (
     case 'paid_subscription_changed':
       return rule.scope === 'free' ? 'free' : 'paid';
     case 'label_added':
+    case 'segment_entered':
       return 'any';
     default: {
       const _exhaustive: never = triggerType;
@@ -189,13 +191,17 @@ const handleStepExecutionFailure = async ({
 
 const processStep = async ({
   automationsApi,
+  isMemberInSegment,
   memberWelcomeEmailService,
   scheduleAutomationEmailAnalyticsJob,
   step,
 }: Readonly<
   Pick<
     PollOptions,
-    'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
+    | 'automationsApi'
+    | 'isMemberInSegment'
+    | 'memberWelcomeEmailService'
+    | 'scheduleAutomationEmailAnalyticsJob'
   > & {
     step: AutomationStepToRun;
   }
@@ -219,6 +225,7 @@ const processStep = async ({
   // Other trigger types have no 'from' rules, so this filter leaves them unchanged.
   const rulesToCheck = step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
   const labelRule = rulesToCheck.find((rule) => rule.trigger_type === 'label_added');
+  const segmentRule = rulesToCheck.find((rule) => rule.trigger_type === 'segment_entered');
 
   const memberRelationsToLoad: string[] = [];
   if (step.type === 'send_email') {
@@ -259,6 +266,22 @@ const processStep = async ({
   ) {
     await automationsApi.markStepTerminal(step, 'member label removed');
     return null;
+  }
+
+  if (segmentRule) {
+    const { segment_id: segmentId } = segmentRule;
+    let isInSegment = false;
+    if (segmentId) {
+      try {
+        isInSegment = await isMemberInSegment(step.member_id, segmentId);
+      } catch (err) {
+        return await handleStepExecutionFailure({ automationsApi, err, step });
+      }
+    }
+    if (!isInSegment) {
+      await automationsApi.markStepTerminal(step, 'member left segment');
+      return null;
+    }
   }
 
   let matchingRule: (typeof rulesToCheck)[number] | undefined;
@@ -407,6 +430,7 @@ const dateMin = (a: Date | null, b: Date | null): Date | null => {
 export const poll = async ({
   automationsApi,
   enqueueAnotherPollAt,
+  isMemberInSegment,
   scheduleAutomationEmailAnalyticsJob,
   memberWelcomeEmailService,
 }: Readonly<PollOptions>): Promise<void> => {
@@ -439,6 +463,7 @@ export const poll = async ({
       try {
         const stepNextPollAt = await processStep({
           automationsApi,
+          isMemberInSegment,
           memberWelcomeEmailService,
           scheduleAutomationEmailAnalyticsJob,
           step,

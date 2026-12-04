@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DbDate } from '../../lib/db-types/date';
 import { ObjectIdSchema } from '../../lib/db-types/object-id';
 
-const nonLabelTriggerRules = [
+const unreferencedTriggerRules = [
   z.object({
     trigger_type: z.literal('free_signup'),
     scope: z.null(),
@@ -53,16 +53,26 @@ const labelTriggerRuleInputSchema = z.object({
   direction: z.null(),
 });
 
-/** Label-trigger input requires a label ID. */
+const segmentTriggerRuleInputSchema = z.object({
+  trigger_type: z.literal('segment_entered'),
+  segment_id: ObjectIdSchema,
+  scope: z.null(),
+  product_id: z.null(),
+  direction: z.null(),
+});
+
+/** Label- and segment-trigger input requires a label or segment ID. */
 export const automationTriggerRuleInputSchema = z.discriminatedUnion('trigger_type', [
-  ...nonLabelTriggerRules,
+  ...unreferencedTriggerRules,
   labelTriggerRuleInputSchema,
+  segmentTriggerRuleInputSchema,
 ]);
 
-/** Stored label triggers retain a null reference after their label was deleted. */
+/** Stored label and segment triggers retain a null reference after their label or segment was deleted. */
 export const automationTriggerRuleDefinitionSchema = z.discriminatedUnion('trigger_type', [
-  ...nonLabelTriggerRules,
+  ...unreferencedTriggerRules,
   labelTriggerRuleInputSchema.extend({ label_id: ObjectIdSchema.nullable() }),
+  segmentTriggerRuleInputSchema.extend({ segment_id: ObjectIdSchema.nullable() }),
 ]);
 
 export type AutomationTriggerRuleDefinition = z.infer<typeof automationTriggerRuleDefinitionSchema>;

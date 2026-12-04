@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import type { Mock } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 
@@ -14,11 +15,18 @@ import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/labe
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
+import { poll } from '../../../../../core/server/services/automations/poll';
+
+vi.mock('../../../../../core/server/services/automations/poll', () => ({ poll: vi.fn() }));
+vi.mock('../../../../../core/server/services/member-welcome-emails', () => ({
+  default: { service: {} },
+}));
 
 vi.mock(
   '../../../../../core/server/services/automations/automations-api',
   async (importOriginal) => ({
     ...(await importOriginal<typeof automationsApi>()),
+    enterMembersIntoSegmentAutomations: vi.fn(),
     hasActiveLabelAddedTrigger: vi.fn(),
     notify: vi.fn(),
   }),
@@ -35,6 +43,10 @@ describe('automations service', function () {
   let domainEvents: DomainEventsStub;
   let schedulerAdapter: SchedulerAdapterStub;
   let initOptions: InitOptions;
+  let segments: {
+    members: Mock<InitOptions['segments']['members']>;
+    hasMember: Mock<InitOptions['segments']['hasMember']>;
+  };
 
   beforeEach(function () {
     const internalKeys = new AutoFillingMap<InternalIntegrationSlug, Promise<InternalApiKey>>(
@@ -51,10 +63,18 @@ describe('automations service', function () {
       schedule: sinon.stub(),
       register: sinon.stub(),
     };
+    segments = {
+      members: vi.fn<InitOptions['segments']['members']>().mockResolvedValue({
+        segment: {} as Awaited<ReturnType<InitOptions['segments']['members']>>['segment'],
+        memberIds: ['member-1', 'member-2'],
+      }),
+      hasMember: vi.fn<InitOptions['segments']['hasMember']>().mockResolvedValue(true),
+    };
     initOptions = {
       domainEvents,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
+      segments,
       siteUuid: randomUUID(),
       internalKeys,
     };
@@ -99,6 +119,23 @@ describe('automations service', function () {
     });
   });
 
+  describe('polling', function () {
+    it('checks segment membership through the segments service', async function () {
+      automations.init(initOptions);
+      const subscription = domainEvents.subscribe
+        .getCalls()
+        .find((call: sinon.SinonSpyCall) => call.args[0] === StartAutomationsPollEvent);
+      assert.ok(subscription);
+
+      await subscription.args[1](StartAutomationsPollEvent.create());
+
+      const pollOptions = vi.mocked(poll).mock.calls[0]?.[0];
+      assert.ok(pollOptions);
+      await expect(pollOptions.isMemberInSegment('member-1', 'segment-id')).resolves.toBe(true);
+      expect(segments.hasMember).toHaveBeenCalledExactlyOnceWith('segment-id', 'member-1');
+    });
+  });
+
   describe('label additions', function () {
     beforeEach(function () {
       automations.init(initOptions);
@@ -131,6 +168,51 @@ describe('automations service', function () {
       clock.tick(1);
       await addLabel('label', 'c');
       expect(automationsApi.notify).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('enterMembersIntoSegmentAutomations', function () {
+    it('fails before init', async function () {
+      await expect(automations.enterMembersIntoSegmentAutomations()).rejects.toThrow();
+      expect(automationsApi.enterMembersIntoSegmentAutomations).not.toHaveBeenCalled();
+    });
+
+    it('reads the members of each segment through the segments service', async function () {
+      const enter = vi
+        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
+        .mockResolvedValue(undefined);
+      automations.init(initOptions);
+
+      await automations.enterMembersIntoSegmentAutomations();
+
+      expect(enter).toHaveBeenCalledOnce();
+      const getMemberIdsInSegment = enter.mock.calls[0]?.[0];
+      assert.ok(getMemberIdsInSegment);
+      await expect(getMemberIdsInSegment('segment-id')).resolves.toEqual(['member-1', 'member-2']);
+      expect(segments.members).toHaveBeenCalledExactlyOnceWith('segment-id');
+    });
+
+    it('does not check segments on its own', async function () {
+      vi.useFakeTimers();
+      try {
+        automations.init(initOptions);
+        await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000);
+        expect(automationsApi.enterMembersIntoSegmentAutomations).not.toHaveBeenCalled();
+      } finally {
+        vi.clearAllTimers();
+        vi.useRealTimers();
+      }
+    });
+
+    it('rejects when the check fails, so the job reports it', async function () {
+      vi.mocked(automationsApi.enterMembersIntoSegmentAutomations).mockRejectedValue(
+        new Error('Database is down'),
+      );
+      automations.init(initOptions);
+
+      await expect(automations.enterMembersIntoSegmentAutomations()).rejects.toThrow(
+        'Database is down',
+      );
     });
   });
 

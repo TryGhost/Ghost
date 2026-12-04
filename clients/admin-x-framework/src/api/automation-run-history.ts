@@ -51,6 +51,7 @@ export const AutomationRunHistorySchema = z.object({
           'member changed status',
           'member changed tier',
           'member label removed',
+          'member left segment',
           'member unsubscribed',
         ]),
         action: HistoryActionSchema,

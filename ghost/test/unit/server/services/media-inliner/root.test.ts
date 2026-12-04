@@ -193,6 +193,7 @@ describe('Media inliner service root', function () {
       updateCheck: sinon.stub().resolves(),
       signingKeys: { check: sinon.stub().resolves() },
       authCleanup: { clearExpired: sinon.stub().resolves() },
+      automations: { enterMembersIntoSegmentAutomations: sinon.stub().resolves() },
     });
     const registration = jobsService.handle
       .getCalls()
