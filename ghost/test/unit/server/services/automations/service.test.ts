@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import type { Mock } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 
@@ -17,7 +18,12 @@ import {
   SEGMENT_ENTERED_CHECK_INTERVAL_MS,
 } from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
-import { getMemberIdsInSegment } from '../../../../../core/server/services/automations/segment-membership';
+import { poll } from '../../../../../core/server/services/automations/poll';
+
+vi.mock('../../../../../core/server/services/automations/poll', () => ({ poll: vi.fn() }));
+vi.mock('../../../../../core/server/services/member-welcome-emails', () => ({
+  default: { service: {} },
+}));
 
 vi.mock(
   '../../../../../core/server/services/automations/automations-api',
@@ -40,6 +46,10 @@ describe('automations service', function () {
   let domainEvents: DomainEventsStub;
   let schedulerAdapter: SchedulerAdapterStub;
   let initOptions: InitOptions;
+  let segments: {
+    members: Mock<InitOptions['segments']['members']>;
+    hasMember: Mock<InitOptions['segments']['hasMember']>;
+  };
 
   beforeEach(function () {
     const internalKeys = new AutoFillingMap<InternalIntegrationSlug, Promise<InternalApiKey>>(
@@ -56,10 +66,18 @@ describe('automations service', function () {
       schedule: sinon.stub(),
       register: sinon.stub(),
     };
+    segments = {
+      members: vi.fn<InitOptions['segments']['members']>().mockResolvedValue({
+        segment: {} as Awaited<ReturnType<InitOptions['segments']['members']>>['segment'],
+        memberIds: ['member-1', 'member-2'],
+      }),
+      hasMember: vi.fn<InitOptions['segments']['hasMember']>().mockResolvedValue(true),
+    };
     initOptions = {
       domainEvents,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
+      segments,
       siteUuid: randomUUID(),
       internalKeys,
     };
@@ -101,6 +119,23 @@ describe('automations service', function () {
       automations.init(initOptions);
       automations.init(initOptions);
       sinon.assert.calledThrice(domainEvents.subscribe);
+    });
+  });
+
+  describe('polling', function () {
+    it('checks segment membership through the segments service', async function () {
+      automations.init(initOptions);
+      const subscription = domainEvents.subscribe
+        .getCalls()
+        .find((call: sinon.SinonSpyCall) => call.args[0] === StartAutomationsPollEvent);
+      assert.ok(subscription);
+
+      await subscription.args[1](StartAutomationsPollEvent.create());
+
+      const pollOptions = vi.mocked(poll).mock.calls[0]?.[0];
+      assert.ok(pollOptions);
+      await expect(pollOptions.isMemberInSegment('member-1', 'segment-id')).resolves.toBe(true);
+      expect(segments.hasMember).toHaveBeenCalledExactlyOnceWith('segment-id', 'member-1');
     });
   });
 
@@ -159,10 +194,23 @@ describe('automations service', function () {
       expect(enter).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(1);
-      expect(enter).toHaveBeenCalledExactlyOnceWith(getMemberIdsInSegment);
+      expect(enter).toHaveBeenCalledOnce();
 
       await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
       expect(enter).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads the members of each segment through the segments service', async function () {
+      const enter = vi
+        .mocked(automationsApi.enterMembersIntoSegmentAutomations)
+        .mockResolvedValue(undefined);
+      automations.init(initOptions);
+      await vi.advanceTimersByTimeAsync(SEGMENT_ENTERED_CHECK_INTERVAL_MS);
+
+      const getMemberIdsInSegment = enter.mock.calls[0]?.[0];
+      assert.ok(getMemberIdsInSegment);
+      await expect(getMemberIdsInSegment('segment-id')).resolves.toEqual(['member-1', 'member-2']);
+      expect(segments.members).toHaveBeenCalledExactlyOnceWith('segment-id');
     });
 
     it('starts only one interval when init is called multiple times', async function () {

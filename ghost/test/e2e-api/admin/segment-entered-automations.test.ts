@@ -13,10 +13,7 @@ const automationsApi: typeof import('../../../core/server/services/automations/a
 const {
   poll,
 }: typeof import('../../../core/server/services/automations/poll') = require('../../../core/server/services/automations/poll');
-const {
-  getMemberIdsInSegment,
-  isMemberInSegment,
-}: typeof import('../../../core/server/services/automations/segment-membership') = require('../../../core/server/services/automations/segment-membership');
+const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 
 type Member = { id: string; email: string };
 type AutomationFixture = {
@@ -119,7 +116,9 @@ describe('Segment-entered automation enrollment', function () {
   }
 
   async function enterMembersIntoSegmentAutomations() {
-    await automationsApi.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+    await automationsApi.enterMembersIntoSegmentAutomations(
+      async (segmentId) => (await segments.default.service.members(segmentId)).memberIds,
+    );
     await DomainEvents.allSettled();
   }
 
@@ -187,7 +186,8 @@ describe('Segment-entered automation enrollment', function () {
     await poll({
       automationsApi,
       enqueueAnotherPollAt: () => {},
-      isMemberInSegment,
+      isMemberInSegment: (memberId, triggerSegmentId) =>
+        segments.default.service.hasMember(triggerSegmentId, memberId),
       memberWelcomeEmailService: {
         sendAutomationEmailBatch: () => {
           throw new Error('sendAutomationEmailBatch should not be called');

@@ -45,6 +45,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
+  const segments = { init: async () => {}, service: { members() {}, hasMember() {} } };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
@@ -89,6 +90,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
+      './server/services/segments': { default: segments },
       './server/services/posts/segment-bindings': { PostSegmentBindingsService: class {} },
       './server/models': {
         Member: { readSegmentsWith: sinon.stub() },
@@ -107,6 +109,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         site: { adapterManager: { getAdapter: () => scheduler } },
       }),
     stripe,
+    segments,
     emailAddress,
     gifts,
     oembed,
@@ -164,6 +167,14 @@ it('initializes dependencies and starts jobs before calling automations init', a
   }
   sinon.assert.callOrder(boot.register, boot.start, boot.automations, boot.reschedule);
   sinon.assert.calledOnce(boot.automations);
+});
+
+it('passes the segments service to automations init', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  sinon.assert.calledOnce(boot.automations);
+  assert.equal(boot.automations.firstCall.args[0].segments, boot.segments.service);
 });
 
 it('passes the eager email suppression list to email analytics before calling its init', async function () {
