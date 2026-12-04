@@ -177,6 +177,18 @@ describe('Deleting automation trigger segments', function () {
     assert.deepEqual(await state(), before);
   });
 
+  it('lists the active automations it triggers in its usage', async function () {
+    const triggered = await configure({ id: automationIds[0], status: 'active', segmentId });
+    await configure({ id: automationIds[1], status: 'inactive', segmentId });
+
+    const { body } = await agent.get(`segments/${segmentId}/?include=usage`).expectStatus(200);
+
+    assert.deepEqual(body.segments[0].usage, {
+      posts: [],
+      automations: [{ id: triggered.id, name: triggered.name }],
+    });
+  });
+
   it('requires a replacement segment before publishing', async function () {
     const original = await configure({ id: automationIds[0], status: 'inactive', segmentId });
     const unrelated = await configure({
