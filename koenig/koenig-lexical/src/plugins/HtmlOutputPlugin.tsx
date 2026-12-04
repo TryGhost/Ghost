@@ -41,17 +41,15 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onChange = React.useCallback(() => {
-        editor.update(() => {
-            const htmlString = $generateHtmlFromNodes(editor, null);
-            // htmlString will be an empty paragraph with line break if a caption is set and removed
-            const captionText = new DOMParser().parseFromString(htmlString, 'text/html').documentElement.textContent;
-            if (captionText) {
-                setHtml?.(htmlString);
-            } else {
-                setHtml('');
-            }
-        });
+    const onChange = React.useCallback((editorState) => {
+        const htmlString = editorState.read(() => $generateHtmlFromNodes(editor, null));
+        // htmlString will be an empty paragraph with line break if a caption is set and removed
+        const captionText = new DOMParser().parseFromString(htmlString, 'text/html').documentElement.textContent;
+        if (captionText) {
+            setHtml?.(htmlString);
+        } else {
+            setHtml('');
+        }
     }, [editor, setHtml]);
 
     return (
