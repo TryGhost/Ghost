@@ -251,8 +251,8 @@ describe('Presence API', function () {
 
   it('accepts a leave from a user whose polls are throttled', async function () {
     await resetRateLimits();
-    const editing = { id: post.id, type: 'post' };
-    const poll = { presence: [{ editing, tab: 'tab-throttled-01' }] };
+    const editing = { id: fixtureManager.get('posts', 4).id, type: 'post' };
+    const poll = { presence: [{ editing, tab: 'tab-throttled-01', lease: 'hold' }] };
     const allowed = configUtils.config.get('spam').presence_block.freeRetries + 1;
     for (let i = 0; i < allowed; i++) {
       await contributorAgent.post('presence/').body(poll).expectStatus(200);
@@ -266,10 +266,32 @@ describe('Presence API', function () {
 
     const { body } = await ownerAgent
       .post('presence/')
-      .body({ presence: [{ resources: [editing] }] })
+      .body({ presence: [{ editing, tab: 'tab-owner-0004', lease: 'watch' }] })
       .expectStatus(200);
     assert.deepEqual(body.presence[0].active, []);
+    assert.equal(body.presence[0].lease, null);
     await resetRateLimits();
+  });
+
+  it('limits leaves on their own budget, apart from polls', async function () {
+    const leaveRetries = configUtils.config.get('spam').presence_leave_block.freeRetries;
+    configUtils.set('spam:presence_leave_block:freeRetries', 2);
+    await resetRateLimits();
+    try {
+      const leave = { presence: [{ resource: { id: post.id, type: 'post' } }] };
+      for (let i = 0; i < 3; i++) {
+        await contributorAgent.post('presence/leave/').body(leave).expectStatus(204);
+      }
+      await contributorAgent.post('presence/leave/').body(leave).expectStatus(429);
+
+      await contributorAgent
+        .post('presence/')
+        .body({ presence: [{ resources: [{ id: post.id, type: 'post' }] }] })
+        .expectStatus(200);
+    } finally {
+      configUtils.set('spam:presence_leave_block:freeRetries', leaveRetries);
+      await resetRateLimits();
+    }
   });
 
   it('is not found while polling is disabled', async function () {

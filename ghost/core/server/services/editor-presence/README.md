@@ -147,7 +147,8 @@ the lease window.
 Each route has its own budget in Ghost's shared rate limiter, per staff user
 and counted in process memory: polls under `spam.presence_block` (30 per 10
 seconds) and leaves under `spam.presence_leave_block` (60 per 10 seconds).
-Past it, a request gets a 429 with `Retry-After`, about 3 seconds. Leave has
+Past it, one request gets through every 3 seconds until the 10 seconds are up,
+and the others get a 429 with a `Retry-After` of at most 3 seconds. Leave has
 its own budget so a user throttled by polls from many open tabs can still
 release a closing tab's member and lease; a refused leave keeps the lease held
 until the lease window ends. On a site served by several processes the
