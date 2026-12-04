@@ -65,8 +65,8 @@ const limitService = await limits.start({ config, db, logging });
 - `stop(api)` releases what `start` acquired. It also runs when `start` fails, so
   it must be safe after a partial start. If that cleanup also fails, `start()`
   still rejects with the `start` failure, and the cleanup failure is kept on it
-  as `suppressed`, the name `SuppressedError` uses (unless the error is frozen
-  or not an object).
+  as `suppressed`, the name `SuppressedError` uses, when the error can take a
+  new property: not when it is frozen, sealed, non-extensible or not an object.
 - `start(dependencies)` on the result resolves with what `create` returned once
   `start` has finished. Overlapping and repeated calls share one result until
   `stop()`, and ignore their own dependencies. A failed start keeps no result,

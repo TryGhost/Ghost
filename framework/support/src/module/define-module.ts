@@ -86,9 +86,14 @@ export function defineModule<Dependencies, Api>(
         await lifecycle.stop?.(api);
       } catch (cleanupError) {
         // The start failure stays the cause; keep the cleanup failure with it,
-        // as SuppressedError does.
-        if (typeof error === 'object' && error !== null && !Object.isFrozen(error)) {
-          Object.assign(error, { suppressed: cleanupError });
+        // as SuppressedError does. Best effort: Reflect.defineProperty returns
+        // false, instead of throwing, on a frozen or non-extensible error.
+        if (typeof error === 'object' && error !== null) {
+          Reflect.defineProperty(error, 'suppressed', {
+            value: cleanupError,
+            configurable: true,
+            writable: true,
+          });
         }
       }
       throw error;

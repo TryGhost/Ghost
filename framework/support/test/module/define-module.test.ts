@@ -149,15 +149,33 @@ describe('defineModule', function () {
     assert.equal((error as { suppressed?: unknown }).suppressed, cleanupError);
   });
 
-  it('rejects with a frozen start failure unchanged when cleanup also fails', async function () {
-    const startError = Object.freeze(new Error('start failed'));
+  const locks: [string, (error: Error) => Error][] = [
+    ['frozen', Object.freeze],
+    ['non-extensible', Object.preventExtensions],
+    ['sealed', Object.seal],
+  ];
+  for (const [kind, lock] of locks) {
+    it(`rejects with a ${kind} start failure unchanged when cleanup also fails`, async function () {
+      const startError = lock(new Error('start failed'));
+      const module = defineModule('Example', {
+        create: () => new Api('a'),
+        start: () => Promise.reject(startError),
+        stop: () => Promise.reject(new Error('stop failed')),
+      });
+
+      await assert.rejects(module.start(), (error) => error === startError);
+      assert.equal('suppressed' in startError, false);
+    });
+  }
+
+  it('rejects with a non-object start failure unchanged when cleanup also fails', async function () {
     const module = defineModule('Example', {
       create: () => new Api('a'),
-      start: () => Promise.reject(startError),
+      start: () => Promise.reject('start failed'),
       stop: () => Promise.reject(new Error('stop failed')),
     });
 
-    await assert.rejects(module.start(), (error) => error === startError);
+    await assert.rejects(module.start(), (error) => error === 'start failed');
   });
 
   it('reruns create after create fails', async function () {
