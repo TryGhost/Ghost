@@ -560,6 +560,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segments: segments.service,
     siteUuid: settingsCache.get('site_uuid'),
     isEmailVerificationRequired: () =>
       // Verification holds, not plan limits, pause automation emails.
