@@ -753,6 +753,16 @@ describe('LeaseTelemetry', () => {
     expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(2);
   });
 
+  it('leaves unsaved work a loss reported to the loss, though a catch-up read locks it again', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true, lost: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toEqual([]);
+  });
+
   it.each(['pending', 'none'] as const)(
     'says unsaved work typed under the lease was locked after a %s spell lost it',
     (spell) => {

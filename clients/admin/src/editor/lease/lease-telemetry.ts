@@ -390,6 +390,8 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     if (next.lost && !this.lossReported) {
       this.lossReported = true;
+      // The loss reports this unsaved work; a later lock of it is the same episode.
+      this.unsavedLockReported ||= next.dirty;
       this.counts.losses += 1;
       // An earlier loss whose flush is still out is sent as it stands.
       this.reportLoss();

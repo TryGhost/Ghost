@@ -48,7 +48,7 @@ type Active = { userId: string; resourceId: string; resourceType: 'post'; ts: nu
  * The server's side of the lease. Nobody holds the post until a tab asks to;
  * `other` is someone else holding it, which a test sets and clears.
  */
-function fakeLease(active: () => Active[] = () => []) {
+function fakeLease(active: () => Active[] = () => [], beforeAnswer?: (asked: Asked) => void) {
   const me = currentUserResponse().users[0].id as string;
   const state: { other: string | null; mine: boolean; missing: boolean } = {
     other: null,
@@ -64,6 +64,7 @@ function fakeLease(active: () => Active[] = () => []) {
       });
     }
     const asked = (body as LeaseRequest).presence[0].lease;
+    beforeAnswer?.(asked);
     if (asked === 'take' || (asked === 'hold' && state.other === null)) {
       state.other = null;
       state.mine = true;
@@ -1332,7 +1333,40 @@ describe('Post editor lease, as reported to Sentry', () => {
       'Typed a moment too late'.length - 'Published example'.length,
     );
     expect(ingest.requests.some(({ body }) => String(body).includes('Typed a moment'))).toBe(false);
+    await Sentry.flush();
     expect(sentMessage(ingest, 'Editor lease locked unsaved work')).toBeUndefined();
+  });
+
+  it('reports typing a race lost too late to put back, which stays behind the lock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    fakePublishedPost();
+    alex();
+    const ingest = fakeSentryIngest();
+    // Alex's claim lands first, and the answer reaches this tab long after its typing began.
+    const { state } = fakeLease(undefined, (ask) => {
+      if (ask === 'hold' && state.other === null) {
+        state.other = OTHER_USER;
+        vi.setSystemTime(Date.now() + 20_000);
+      }
+    });
+    await open({ ...LEASE_ON, boot: sentryBoot() });
+    await expect.poll(canvasLocked).toBe(false);
+
+    await editorScreen.titleInput().fill('Typed while Alex claimed');
+    await expect.poll(canvasLocked).toBe(true);
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed while Alex claimed');
+
+    await expect
+      .poll(() => sentMessage(ingest, 'Editor lease locked unsaved work'))
+      .toMatchObject({
+        level: 'warning',
+        tags: { lease_event: 'locked_unsaved', lease_state: 'free', held_lease: false },
+      });
+    await Sentry.flush();
+    expect(sentMessage(ingest, 'Editor lease discarded typing')).toBeUndefined();
   });
 
   it.each([
