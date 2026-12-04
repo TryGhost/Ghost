@@ -43,14 +43,9 @@ export default {
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Auto Links › Can create link for email when pasting text with urls': {
-        difference: 'Pasted email addresses become links with an empty href instead of mailto: links.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'Koenig\'s MarkdownPastePlugin renders pasted plain text with kg-markdown-html-renderer, which links email addresses with mailto: URLs, and then sanitizeHtml, whose ALLOWED_URI_REGEXP allows only http(s):, / and blob: URLs, so DOMPurify drops the href. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
-    },
-    'Auto Links › Handles multiple autolinks in a row': {
-        difference: 'A pasted email address becomes a link with an empty href instead of a mailto: link.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'Lexical 0.17.1 added an email address to this test, which passed at 0.13.1. Koenig\'s MarkdownPastePlugin renders pasted plain text with kg-markdown-html-renderer, which links email addresses with mailto: URLs, and then sanitizeHtml, whose ALLOWED_URI_REGEXP allows only http(s):, / and blob: URLs, so DOMPurify drops the href. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
+        difference: 'A pasted www. address without a scheme stays plain text.',
+        initialCheck: 'likely-intentional',
+        evidence: 'The email addresses become mailto: links since sanitizeHtml allows mailto: URLs. Koenig renders pasted plain text as markdown (MarkdownPastePlugin), and kg-markdown-html-renderer turns off markdown-it\'s fuzzyLink, so only URLs with a scheme are linked, as for "Can create link when pasting text with urls". Koenig passes 0 of 5 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Auto Links › Handles autolink following an invalid autolink to email': {
         difference: 'Email addresses typed into the editor stay plain text.',

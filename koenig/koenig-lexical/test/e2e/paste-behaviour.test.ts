@@ -84,6 +84,20 @@ test.describe('Paste behaviour', async () => {
             `);
         });
 
+        test('links email addresses with mailto: URLs', async function () {
+            await focusEditor(page);
+            await pasteText(page, 'Write to hello@example.com today');
+            await assertHTML(page, html`
+                <p dir="ltr">
+                    <span data-lexical-text="true">Write to</span>
+                    <a href="mailto:hello@example.com" dir="ltr">
+                        <span data-lexical-text="true">hello@example.com</span>
+                    </a>
+                    <span data-lexical-text="true">today</span>
+                </p>
+            `);
+        });
+
         test('pasted at start of heading inserts into heading', async function () {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteText(page, 'Pasted');
