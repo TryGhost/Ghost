@@ -19,7 +19,9 @@ import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } f
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
-type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
+type Labs = {
+  isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
+};
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
