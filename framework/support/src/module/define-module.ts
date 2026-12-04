@@ -12,18 +12,23 @@ export interface ModuleLifecycle<Dependencies, Api> {
    * first start() and on each start() after a stop(), with that call's
    * dependencies. It may be asynchronous.
    */
-  readonly start?: (api: Api, dependencies: Dependencies) => unknown;
+  readonly start?: (api: NoInfer<Api>, dependencies: NoInfer<Dependencies>) => unknown;
   /**
    * Releases what `start` acquired. Also runs when `start` fails, so it must be
    * safe after a partial start.
    */
-  readonly stop?: (api: Api) => unknown;
+  readonly stop?: (api: NoInfer<Api>) => unknown;
 }
+
+// start() takes no argument when `create` declares none.
+type StartArguments<Dependencies> = unknown extends Dependencies
+  ? [dependencies?: Dependencies]
+  : [dependencies: Dependencies];
 
 /** What {@link defineModule} returns. It has no getter: whoever calls start() passes the API on. */
 export interface Module<Dependencies, Api> {
   /** Starts the module once and resolves with its public interface. */
-  readonly start: (dependencies: Dependencies) => Promise<Api>;
+  readonly start: (...dependencies: StartArguments<Dependencies>) => Promise<Api>;
   /**
    * Stops a started module, after any start or stop in progress. Does nothing
    * if it is not started.
@@ -31,12 +36,14 @@ export interface Module<Dependencies, Api> {
   readonly stop: () => Promise<void>;
 }
 
-// Rejects an asynchronous `create` at compile time: a create that returns a
-// promise makes `create` itself the wrong type.
-type SynchronousCreate<Api> =
-  Api extends PromiseLike<unknown>
-    ? { readonly create: 'create must be synchronous; await in start instead' }
-    : unknown;
+// Rejects an asynchronous `create` at compile time: a create that can return
+// a promise makes `create` itself the wrong type. The tuples stop the check
+// distributing over a union such as `Api | Promise<Api>`, and `Api` is
+// inferred from `create` alone, so a wide hook parameter cannot hide a
+// promise. A create that returns `any` is rejected too: `any` may be a promise.
+type SynchronousCreate<Api> = [Extract<Api, PromiseLike<unknown>>] extends [never]
+  ? unknown
+  : { readonly create: 'create must be synchronous; await in start instead' };
 
 /**
  * Defines a shared module: a synchronous `create`, plus optional `start` and
@@ -117,14 +124,16 @@ export function defineModule<Dependencies, Api>(
   }
 
   return {
-    start(dependencies: Dependencies): Promise<Api> {
+    start(...[dependencies]: StartArguments<Dependencies>): Promise<Api> {
       if (!starting) {
-        const attempt: Promise<Api> = startModule(dependencies).catch((error: unknown) => {
-          if (starting === attempt) {
-            starting = undefined;
-          }
-          throw error;
-        });
+        const attempt: Promise<Api> = startModule(dependencies as Dependencies).catch(
+          (error: unknown) => {
+            if (starting === attempt) {
+              starting = undefined;
+            }
+            throw error;
+          },
+        );
         starting = attempt;
       }
       return starting;

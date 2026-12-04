@@ -52,11 +52,16 @@ const limitService = await limits.start({ config, db, logging });
 ```
 
 - `create(dependencies)` builds the module's public interface from its explicit,
-  typed dependencies. It runs once and must be synchronous: an `async` `create`, or
-  one that returns a promise, fails to compile and throws an `IncorrectUsageError`
-  at runtime for JavaScript callers. Put asynchronous work in `start`.
+  typed dependencies. It runs once and must be synchronous. A `create` that can
+  return a promise fails to compile. That includes an `async` `create`, one that
+  returns a union such as `Api | Promise<Api>`, and one that returns `any`:
+  annotate the return type of a `create` built on an untyped library. The API
+  may hold a promise, such as a readiness promise that `start` awaits. A
+  JavaScript `create` that returns a promise-like value throws an
+  `IncorrectUsageError` at runtime. Put asynchronous work in `start`.
 - `start(api, dependencies)` does the startup work, such as loading state,
-  subscribing and scheduling. It may be asynchronous.
+  subscribing and scheduling. It may be asynchronous. Its parameters take their
+  types from `create`; a wider annotation is allowed but does not change them.
 - `stop(api)` releases what `start` acquired. It also runs when `start` fails, so
   it must be safe after a partial start.
 - `start(dependencies)` on the result resolves with what `create` returned once
@@ -68,6 +73,12 @@ const limitService = await limits.start({ config, db, logging });
   overlapping `stop()` calls all wait for the `stop` hook. It does nothing if
   the module is not started. A later `start()` waits for that stop to finish,
   then runs `start` again on the same instance.
+- Because starts and stops run in call order, a `start` or `stop` hook that
+  never settles blocks every later `start()` and `stop()`. A hook must not await
+  its own module's `start()` or `stop()`: that waits for itself and never
+  settles.
+- `start()` takes the dependencies `create` declares, and no argument when
+  `create` declares none.
 
 The result has no `.service` or `.instance` getter. Code that needs the module
 receives the API from whoever started it, not by importing the module.
@@ -75,13 +86,27 @@ receives the API from whoever started it, not by importing the module.
 Each `defineModule` call keeps its own state, and Support keeps none of its own.
 A source copy and a compiled copy of one module, loaded in the same thread, are
 therefore two modules with two instances. **The caller guarantees one instance
-per thread**: start each module from one place in composition, and if that
-code can itself load twice, keep its started API in a `globalThis` slot under
-a `Symbol.for` key, as `ghost/bootstrap/legacy-logging-bridge.ts` does.
+per thread**: start each module from one place in composition. If that code
+can itself load twice, keep the first module it loads in a `globalThis` slot
+under a `Symbol.for` key, as `ghost/bootstrap/legacy-logging-bridge.ts` does,
+and start and stop that one:
+
+```ts
+const key = Symbol.for('ghost/bootstrap/limits:module');
+const slot = globalThis as { [key]?: typeof limits };
+// Both copies use the first copy's module, so an in-flight start, a retry
+// after a failed start, and stop() all act on one instance.
+const owner = (slot[key] ??= limits);
+const limitService = await owner.start({ config, db, logging });
+```
+
+Keep the module, not the API it resolves with: two copies that each saw no
+API yet would both start, and a later stop() would have no module to call.
 
 The Oxlint rule `ghost/shared-module-shape` requires every
-`ghost/shared/<name>/index.ts` to export one `export const <name> = defineModule(...)`
-and no other runtime value; type exports are allowed. See the
+`ghost/shared/<name>/index.ts` to export one `export const <name> = defineModule(...)`,
+optionally followed by a type-only `satisfies` or `as`, and no other runtime
+value; type exports are allowed. See the
 [ESLint configuration README](../../tools/configs/eslint/README.md).
 
 ## Develop

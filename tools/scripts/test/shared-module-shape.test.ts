@@ -87,6 +87,15 @@ const valid = [
       ${module}`,
   ],
   [
+    'a satisfies check',
+    prefix +
+      `import type { Module } from '#support/module'; export const limits = defineModule('Limits', { create }) satisfies Module<Deps, Api>;`,
+  ],
+  [
+    'type assertions',
+    prefix + `export const limits = defineModule('Limits', { create }) as Module<Deps, Api>;`,
+  ],
+  [
     'local helpers that are not exported',
     prefix +
       `const loadHostLimits = (service, deps) => service.load(deps);
@@ -95,7 +104,7 @@ const valid = [
   [
     'shadowed CommonJS names',
     prefix +
-      `function run(module, exports) { module.exports = {}; module['exports'].other = 1; exports.other = 1; } ${module}`,
+      `function run(module, exports, Object) { module.exports = {}; module['exports'].other = 1; exports.other = 1; Object.assign(exports, {}); } ${module}`,
   ],
 ] as const;
 for (const [name, code] of valid) {
@@ -163,6 +172,26 @@ const rejected: [string, string, (keyof typeof messages)[]][] = [
   [
     'a computed CommonJS export',
     prefix + `${module} module['exports'].helper = helper;`,
+    ['runtimeExport'],
+  ],
+  [
+    'a wrapper that runs',
+    prefix + `export const limits = Object.freeze(defineModule('Limits', { create }));`,
+    ['missing', 'runtimeExport'],
+  ],
+  [
+    'Object.defineProperty on exports',
+    prefix + `${module} Object.defineProperty(exports, 'helper', { value: helper });`,
+    ['runtimeExport'],
+  ],
+  [
+    'Object.assign on module.exports',
+    prefix + `${module} Object.assign(module.exports, { helper });`,
+    ['runtimeExport'],
+  ],
+  [
+    'Object.defineProperties on computed module exports',
+    prefix + `${module} Object.defineProperties(module['exports'], { helper: { value: helper } });`,
     ['runtimeExport'],
   ],
   [

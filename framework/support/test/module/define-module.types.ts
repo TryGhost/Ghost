@@ -35,6 +35,48 @@ export function rejectsAsynchronousCreate() {
   });
 }
 
+export function rejectsCreateThatCanReturnAPromise(flag: boolean) {
+  defineModule('Example', {
+    // @ts-expect-error A union that includes a promise is still asynchronous.
+    create: (_dependencies: Dependencies) => (flag ? new Api() : Promise.resolve(new Api())),
+  });
+  defineModule('Example', {
+    // @ts-expect-error A wide hook parameter does not widen create's API to hide the promise.
+    create: async (_dependencies: Dependencies) => new Api(),
+    start: (_api: object) => {},
+  });
+  defineModule('Example', {
+    // @ts-expect-error `any` may be a promise; annotate create's return type instead.
+    create: (_dependencies: Dependencies): any => new Api(), // eslint-disable-line @typescript-eslint/no-explicit-any -- the case under test
+  });
+}
+
+export function acceptsSynchronousApis(flag: boolean) {
+  // A synchronous union is fine.
+  const union: Module<Dependencies, Api | null> = defineModule('Example', {
+    create: (_dependencies: Dependencies) => (flag ? new Api() : null),
+  });
+  // An API may hold a promise, as long as it is not one; start can await it.
+  const holdsPromise = defineModule('Example', {
+    create: (_dependencies: Dependencies) => ({ ready: Promise.resolve() }),
+    start: async (api) => {
+      await api.ready;
+    },
+  });
+  // A hook may declare a wider parameter than create's API.
+  const wideHook = defineModule('Example', {
+    create: (_dependencies: Dependencies) => new Api(),
+    start: (_api: object, dependencies) => dependencies.config.get('key'),
+  });
+  return [union, holdsPromise, wideHook];
+}
+
+export async function startTakesNothingWhenCreateTakesNothing() {
+  const module = defineModule('Example', { create: () => new Api() });
+  const api: Api = await module.start();
+  return api;
+}
+
 export async function startRequiresTheDependencies() {
   const module = defineModule('Example', { create: (_dependencies: Dependencies) => new Api() });
 

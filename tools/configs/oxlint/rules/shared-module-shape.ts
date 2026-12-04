@@ -34,21 +34,40 @@ export const sharedModuleShape: CreateRule = {
       }
       return true;
     }
-    // `exports.x = ...` or `module.exports = ...` in a file compiled to CommonJS.
+    // Type-only wrappers such as `satisfies` and `as` have no runtime effect.
+    function unwrap(node: ESTree.Node): ESTree.Node {
+      while (
+        node.type === 'TSSatisfiesExpression' ||
+        node.type === 'TSAsExpression' ||
+        node.type === 'TSTypeAssertion' ||
+        node.type === 'TSNonNullExpression'
+      ) {
+        node = node.expression;
+      }
+      return node;
+    }
+    function isProperty(node: ESTree.MemberExpression, name: string) {
+      return node.computed
+        ? node.property.type === 'Literal' && node.property.value === name
+        : node.property.type === 'Identifier' && node.property.name === name;
+    }
+    // `exports` or `module.exports` in a file compiled to CommonJS, or a member of either.
     function isCommonJsExport(node: ESTree.Node): boolean {
+      node = unwrap(node);
+      if (node.type === 'Identifier') {
+        return node.name === 'exports' && isUndeclared(node);
+      }
       if (node.type !== 'MemberExpression') {
         return false;
       }
-      const object = node.object;
-      if (object.type === 'Identifier') {
-        return (
-          (object.name === 'exports' ||
-            (object.name === 'module' &&
-              (node.computed
-                ? node.property.type === 'Literal' && node.property.value === 'exports'
-                : node.property.type === 'Identifier' && node.property.name === 'exports'))) &&
-          isUndeclared(object)
-        );
+      const object = unwrap(node.object);
+      if (
+        object.type === 'Identifier' &&
+        object.name === 'module' &&
+        isProperty(node, 'exports') &&
+        isUndeclared(object)
+      ) {
+        return true;
       }
       return isCommonJsExport(object);
     }
@@ -105,16 +124,42 @@ export const sharedModuleShape: CreateRule = {
           exports.push(node);
         }
       },
+      // Object.assign(exports, ...), Object.defineProperty(module.exports, ...) and the like.
+      CallExpression(node) {
+        const callee = node.callee;
+        if (
+          callee.type === 'MemberExpression' &&
+          callee.object.type === 'Identifier' &&
+          callee.object.name === 'Object' &&
+          isUndeclared(callee.object) &&
+          ['assign', 'defineProperty', 'defineProperties'].some((name) =>
+            isProperty(callee, name),
+          ) &&
+          node.arguments[0] &&
+          isCommonJsExport(node.arguments[0])
+        ) {
+          exports.push(node);
+        }
+      },
       'Program:exit'(program) {
-        const isModule = (node: ESTree.Node) =>
-          node.type === 'ExportNamedDeclaration' &&
-          node.declaration?.type === 'VariableDeclaration' &&
-          node.declaration.kind === 'const' &&
-          node.declaration.declarations.length === 1 &&
-          node.declaration.declarations[0]!.id.type === 'Identifier' &&
-          node.declaration.declarations[0]!.init?.type === 'CallExpression' &&
-          node.declaration.declarations[0]!.init.callee.type === 'Identifier' &&
-          helpers.has(node.declaration.declarations[0]!.init.callee.name);
+        const isModule = (node: ESTree.Node) => {
+          if (
+            node.type !== 'ExportNamedDeclaration' ||
+            node.declaration?.type !== 'VariableDeclaration' ||
+            node.declaration.kind !== 'const' ||
+            node.declaration.declarations.length !== 1
+          ) {
+            return false;
+          }
+          const [declarator] = node.declaration.declarations;
+          const init = declarator!.init && unwrap(declarator!.init);
+          return (
+            declarator!.id.type === 'Identifier' &&
+            init?.type === 'CallExpression' &&
+            init.callee.type === 'Identifier' &&
+            helpers.has(init.callee.name)
+          );
+        };
         const module = exports.find(isModule);
         if (!module) {
           context.report({ node: program, messageId: 'missing' });
