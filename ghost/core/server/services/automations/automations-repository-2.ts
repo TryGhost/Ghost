@@ -121,6 +121,9 @@ export type AutomationsRepository2<Connection> = {
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
+  /** Clear deleted segment references without losing the trigger type. */
+  clearSegmentReferences: (connection: Connection, segmentId: string) => Promisable<void>;
+
   /** Delete all trigger rules for an automation. */
   deleteTriggerRules: (connection: Connection, automationId: string) => Promisable<void>;
 
@@ -183,6 +186,9 @@ export type AutomationsRepository2<Connection> = {
 
   /** Check for a current active automation referencing a label. */
   hasActiveLabelAutomation: (connection: Connection, labelId: string) => Promisable<boolean>;
+
+  /** Check for a current active automation referencing a segment. */
+  hasActiveSegmentAutomation: (connection: Connection, segmentId: string) => Promisable<boolean>;
 
   /** Increment the number of recipients that clicked this revision. */
   incrementEmailClickedCount: (connection: Connection, revisionId: string) => Promisable<void>;

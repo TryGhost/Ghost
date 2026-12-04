@@ -808,6 +808,7 @@ describe('Commands and transactions', function () {
           throw new Error('Reporting the change failed');
         },
         resolveMembersFilter: () => Promise.reject(new Error('This test reads no members')),
+        beforeSegmentDeleted: async () => {},
       });
 
       await assert.rejects(failing.add(context, newSegment()), /Reporting the change failed/);

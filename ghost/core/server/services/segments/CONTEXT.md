@@ -98,6 +98,8 @@ A site import changes no post's recipients or newsletter. A published post in th
 
 A read of a segment, or of the list, with `include=usage` returns each segment's usage as `usage.posts`: the id, title, status and `published_at` of every post bound to it, soonest first. A post is listed for as long as it is bound, so a scheduled post is, and so is a published or sent one whose email's audience isn't prepared yet, as when the email failed before then. The segments service doesn't own this: it is a view of the bindings posts own, read only when asked for, in the same query as the segments, from `posts_segments` joined to `posts` and matched to the segment by its slug. The list takes no other include.
 
+An automation's "member entered segment" trigger also names a segment, by id. Deleting a segment an active automation is triggered by is rejected with a 422 with the code `SEGMENT_IN_ACTIVE_AUTOMATION`. An inactive or archived automation lets go of it: the deletion clears the trigger's segment in the same transaction, and the automation keeps its trigger type and steps but can't be turned on again until it is given another segment. The service root does this through a hook the service calls first, which takes the automations' shared lock before the segment's row is locked, the same order as an automation edit, so a deletion and an activation can't both go ahead.
+
 ## Not this
 
 `email_batches.member_segment`, `email_segment` and the `data-gh-segment` attribute are an older, unrelated use of the word: they choose which members see parts of an email.
