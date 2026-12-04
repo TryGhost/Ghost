@@ -271,12 +271,12 @@ const processStep = async ({
   if (segmentRule) {
     const { segment_id: segmentId } = segmentRule;
     let isInSegment = false;
-    try {
-      if (segmentId) {
+    if (segmentId) {
+      try {
         isInSegment = await isMemberInSegment(step.member_id, segmentId);
+      } catch (err) {
+        return await handleStepExecutionFailure({ automationsApi, err, step });
       }
-    } catch (err) {
-      return await handleStepExecutionFailure({ automationsApi, err, step });
     }
     if (!isInSegment) {
       await automationsApi.markStepTerminal(step, 'member left segment');
