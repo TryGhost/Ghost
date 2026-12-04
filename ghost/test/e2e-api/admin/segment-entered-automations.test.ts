@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import ObjectId from 'bson-objectid';
-import DomainEvents from '@tryghost/domain-events';
-import { knex } from '../../../core/server/data/db';
-// @ts-expect-error Module has no type declarations.
-import labs from '../../../core/shared/labs';
-import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
-import * as automationsApi from '../../../core/server/services/automations/automations-api';
-import { poll } from '../../../core/server/services/automations/poll';
-import segments from '../../../core/server/services/segments';
-import {
+
+// Required rather than imported, so the test shares the module instances Ghost boots with.
+const DomainEvents: typeof import('@tryghost/domain-events').default = require('@tryghost/domain-events');
+const {
+  knex,
+}: typeof import('../../../core/server/data/db') = require('../../../core/server/data/db');
+const labs = require('../../../core/shared/labs');
+const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
+const automationsApi: typeof import('../../../core/server/services/automations/automations-api') = require('../../../core/server/services/automations/automations-api');
+const {
+  poll,
+}: typeof import('../../../core/server/services/automations/poll') = require('../../../core/server/services/automations/poll');
+const {
   getMemberIdsInSegment,
   isMemberInSegment,
-} from '../../../core/server/services/automations/segment-membership';
+}: typeof import('../../../core/server/services/automations/segment-membership') = require('../../../core/server/services/automations/segment-membership');
 
 type Member = { id: string; email: string };
 type AutomationFixture = {
@@ -30,7 +34,6 @@ describe('Segment-entered automation enrollment', function () {
     agent = await agentProvider.getAdminAPIAgent();
     await fixtureManager.init('newsletters', 'members:newsletters');
     await agent.loginAsOwner();
-    await segments.init();
   });
 
   beforeEach(function () {
@@ -186,8 +189,8 @@ describe('Segment-entered automation enrollment', function () {
       enqueueAnotherPollAt: () => {},
       isMemberInSegment,
       memberWelcomeEmailService: {
-        sendAutomationEmail: () => {
-          throw new Error('sendAutomationEmail should not be called');
+        sendAutomationEmailBatch: () => {
+          throw new Error('sendAutomationEmailBatch should not be called');
         },
       },
       scheduleAutomationEmailAnalyticsJob: async () => {},
