@@ -198,6 +198,10 @@ function resolvePaths(globals, data, value) {
 function parseOptions(globals, data, options) {
   if (typeof options.filter === 'string') {
     options.filter = resolvePaths(globals, data, options.filter);
+  } else if (options.filter instanceof SafeString) {
+    // A filter built by a helper, e.g. `filter=(concat "tag:" slug)`, is a SafeString,
+    // and the API only accepts filter text. Helper output is final, so it skips resolvePaths.
+    options.filter = options.filter.toString();
   }
 
   // Adjust limit to Ghost's max allowed value (default: 100 and no limit=all)
