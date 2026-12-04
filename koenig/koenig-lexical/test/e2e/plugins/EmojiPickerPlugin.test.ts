@@ -228,6 +228,28 @@ test.describe('Emoji Picker Plugin', async function () {
         `);
     });
 
+    // Lexical keeps the closed menu's anchor element in the page, so this
+    // checks that card editors don't take it for an open menu
+    test('Enter leaves a caption after the emoji menu was used in it', async function () {
+        await focusEditor(page);
+
+        await page.keyboard.type('```js ', {delay: 10});
+        await page.keyboard.type('sample code', {delay: 10});
+        await page.keyboard.press(`${ctrlOrCmd(page)}+Enter`);
+        await page.keyboard.type('enjoy :tac', {delay: 10});
+        await expect(page.getByTestId('emoji-menu')).toBeVisible();
+        await page.waitForTimeout(50);
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('emoji-menu')).toBeHidden();
+        await page.keyboard.type('s', {delay: 10});
+
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('After the card');
+
+        await expect(page.locator('[data-kg-card="codeblock"] figcaption')).toHaveText('enjoy 🌮s');
+        await expect(page.locator('.koenig-lexical div[contenteditable="true"] > p').last()).toHaveText('After the card');
+    });
+
     // not sure why this test is flaky on CI...
     test.skip('can use emojis in captions', async function () {
         await focusEditor(page);

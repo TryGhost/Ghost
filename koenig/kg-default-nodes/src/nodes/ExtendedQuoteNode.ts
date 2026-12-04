@@ -33,11 +33,7 @@ export class ExtendedQuoteNode extends QuoteNode {
     }
 
     static importJSON(serializedNode: SerializedQuoteNode): ExtendedQuoteNode {
-        const node = new ExtendedQuoteNode();
-        node.setFormat(serializedNode.format);
-        node.setIndent(serializedNode.indent);
-        node.setDirection(serializedNode.direction);
-        return node;
+        return new ExtendedQuoteNode().updateFromJSON(serializedNode);
     }
 
     exportJSON() {

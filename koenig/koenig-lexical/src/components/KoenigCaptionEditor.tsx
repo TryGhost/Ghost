@@ -71,12 +71,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ENTER_COMMAND,
                     (event) => {
-                        // TODO: find a more elegant way to handle this
-                        // intercept enter commands when interacting with the typeahead menu (same command priority)
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
-
                         // Lexical dispatches Enter without an event when an IME composition ends in a newline
                         if (!event) {
                             return false;
@@ -101,10 +95,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ARROW_DOWN_COMMAND,
                     (event) => {
-                        // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
                         // handle moving focus at the parent editor level (select next card)
                         event._fromCaptionEditor = true;
                         editor._parentEditor.dispatchCommand(KEY_ARROW_DOWN_COMMAND, event);
@@ -115,10 +105,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ARROW_UP_COMMAND,
                     (event) => {
-                        // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
                         // handle moving focus at the parent editor level (select next card)
                         event._fromCaptionEditor = true;
                         editor._parentEditor.dispatchCommand(KEY_ARROW_UP_COMMAND, event);

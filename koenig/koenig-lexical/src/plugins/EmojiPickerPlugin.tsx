@@ -3,7 +3,7 @@ import React from 'react';
 import emojiData from '@emoji-mart/data';
 import trackEvent from '../utils/analytics';
 import useTypeaheadTriggerMatch from '../hooks/useTypeaheadTriggerMatch';
-import {$createTextNode, $getSelection, $isRangeSelection, $isTextNode, COMMAND_PRIORITY_HIGH, KEY_DOWN_COMMAND} from 'lexical';
+import {$createTextNode, $getSelection, $isRangeSelection, $isTextNode, COMMAND_PRIORITY_CRITICAL, COMMAND_PRIORITY_HIGH, KEY_DOWN_COMMAND} from 'lexical';
 import {LexicalTypeaheadMenuPlugin} from '@lexical/react/LexicalTypeaheadMenuPlugin';
 import {SearchIndex, init} from 'emoji-mart';
 import {mergeRegister} from '@lexical/utils';
@@ -175,6 +175,8 @@ export function EmojiPickerPlugin() {
 
     return (
         <LexicalTypeaheadMenuPlugin
+            // an open menu handles Enter, Tab, Escape and the arrow keys before the editors' own handlers
+            commandPriority={COMMAND_PRIORITY_CRITICAL}
             menuRenderFn={(
                 anchorElementRef,
                 {selectedIndex, selectOptionAndCleanUp, setHighlightedIndex}

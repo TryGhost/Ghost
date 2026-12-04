@@ -69,11 +69,6 @@ function KoenigNestedEditorPlugin({
             editor.registerCommand(
                 KEY_ENTER_COMMAND,
                 (event) => {
-                    // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                    if (document.querySelector(`#typeahead-menu`)) {
-                        return false;
-                    }
-
                     // Lexical dispatches Enter without an event when an IME composition ends in a newline
                     if (!event) {
                         return false;

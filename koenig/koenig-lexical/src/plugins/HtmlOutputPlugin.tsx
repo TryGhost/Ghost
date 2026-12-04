@@ -19,9 +19,6 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
             return;
         }
 
-        // Committed straight away: other plugins register node transforms after this
-        // effect, and Lexical 0.22 marks a new transform's nodes dirty from the last
-        // committed editor state, which still holds the nodes this update removes
         editor.update(() => {
             const parser = new DOMParser();
             const dom = parser.parseFromString(html, 'text/html');
@@ -39,7 +36,7 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
 
             // Insert them at a selection.
             $insertNodes(filteredNodes);
-        }, {discrete: true});
+        });
         // We only do this for init
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

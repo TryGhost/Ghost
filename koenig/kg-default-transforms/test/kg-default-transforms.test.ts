@@ -181,6 +181,7 @@ describe('Default transforms', function () {
             direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
             textStyle: '',
             type: 'paragraph',
             version: 1,

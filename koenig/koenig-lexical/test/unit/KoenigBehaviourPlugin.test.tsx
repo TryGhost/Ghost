@@ -28,7 +28,7 @@ describe('KoenigBehaviourPlugin missing selections', () => {
         rootElement.tabIndex = 0;
         document.body.append(rootElement);
         rootElement.focus();
-        vi.spyOn(editor, 'getRootElement').mockReturnValue(rootElement);
+        editor.setRootElement(rootElement);
         render(<KoenigBehaviourPlugin containerElem={{current: rootElement}} cursorDidExitAtTop={vi.fn()} isNested={false} />);
     });
 
@@ -42,10 +42,12 @@ describe('KoenigBehaviourPlugin missing selections', () => {
         let handled;
         act(() => {
             editor.update(() => {
-                $getRoot().append($createParagraphNode().append($createTextNode('Text')));
+                $getRoot().clear().append($createParagraphNode().append($createTextNode('Text')));
                 $setSelection(selection());
                 handled = editor.dispatchCommand(command, payload);
-            }, {discrete: true});
+            // jsdom can't measure text, so Lexical mustn't put the native
+            // selection in it and scroll it into view
+            }, {discrete: true, tag: 'skip-dom-selection'});
         });
         expect(onError).not.toHaveBeenCalled();
         expect(handled).toBe(false);
@@ -89,7 +91,7 @@ describe('KoenigBehaviourPlugin missing selections', () => {
             editor.update(() => {
                 const paragraph = $createParagraphNode().append($createTextNode('Keep me'));
                 const card = $createCodeBlockNode();
-                $getRoot().append(card, paragraph);
+                $getRoot().clear().append(card, paragraph);
                 card.remove();
                 editor.dispatchCommand(DESELECT_CARD_COMMAND, {cardKey: card.getKey()});
                 expect($getRoot().getChildren()).toEqual([paragraph]);
@@ -119,7 +121,7 @@ describe('KoenigBehaviourPlugin missing selections', () => {
         act(() => {
             editor.update(() => {
                 const card = $createCodeBlockNode();
-                $getRoot().append($createParagraphNode(), card);
+                $getRoot().clear().append($createParagraphNode(), card);
                 $getRoot().getFirstChild().select(0, 0);
                 handled = editor.dispatchCommand(KEY_ARROW_DOWN_COMMAND, new KeyboardEvent('keydown'));
                 expect($getSelection().getNodes()).toEqual([card]);

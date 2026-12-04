@@ -11,18 +11,22 @@ vi.mock('@lexical/react/LexicalComposerContext', () => ({useLexicalComposerConte
 describe('KoenigAtLinkPlugin', () => {
     let editor: LexicalEditor;
     let onError: ReturnType<typeof vi.fn>;
+    let rootElement: HTMLElement;
 
     beforeEach(() => {
         onError = vi.fn();
-        editor = createEditor({onError, nodes: [AtLinkNode, AtLinkSearchNode, ZWNJNode]});
+        editor = createEditor({onError, nodes: [AtLinkNode, AtLinkSearchNode, ZWNJNode], theme: {atLinkSearch: 'at-link-search'}});
         context.editor = editor;
         // the plugin listens for a typed '@' on the root element
-        vi.spyOn(editor, 'getRootElement').mockReturnValue(document.createElement('div'));
+        rootElement = document.createElement('div');
+        document.body.append(rootElement);
+        editor.setRootElement(rootElement);
         render(<KoenigAtLinkPlugin searchLinks={async () => []} siteUrl="https://example.com" />);
     });
 
     afterEach(() => {
         cleanup();
+        rootElement.remove();
         vi.restoreAllMocks();
     });
 
@@ -41,7 +45,7 @@ describe('KoenigAtLinkPlugin', () => {
                 const searchNode = $createAtLinkSearchNode(searchText);
                 atLinkNode.append(zwnjNode, searchNode);
                 const paragraph = $createParagraphNode().append(atLinkNode);
-                $getRoot().append(paragraph);
+                $getRoot().clear().append(paragraph);
 
                 const caretNode = {'at-link': atLinkNode, zwnj: zwnjNode, search: searchNode}[caret];
                 const type = caret === 'at-link' ? 'element' : 'text';
@@ -52,7 +56,9 @@ describe('KoenigAtLinkPlugin', () => {
 
                 handled = editor.dispatchCommand(DELETE_CHARACTER_COMMAND, isBackward);
                 text = paragraph.getTextContent();
-            }, {discrete: true});
+            // jsdom can't measure text, so Lexical mustn't put the native
+            // selection in it and scroll it into view
+            }, {discrete: true, tag: 'skip-dom-selection'});
         });
         expect(onError).not.toHaveBeenCalled();
         return {handled, text};

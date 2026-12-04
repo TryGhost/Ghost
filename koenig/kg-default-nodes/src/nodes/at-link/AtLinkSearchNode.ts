@@ -1,5 +1,7 @@
 import {$applyNodeReplacement, TextNode} from 'lexical';
-import type {EditorConfig} from 'lexical';
+import type {EditorConfig, LexicalUpdateJSON, SerializedTextNode, Spread} from 'lexical';
+
+export type SerializedAtLinkSearchNode = Spread<{placeholder: string | null}, SerializedTextNode>;
 
 // Represents the search query string inside an AtLinkNode. Used in place of a
 // regular TextNode to allow for :after styling to be applied to work as a placeholder
@@ -28,11 +30,17 @@ export class AtLinkSearchNode extends TextNode {
     // This is a temporary node, it should never be serialized but we need
     // to implement just in case and to match expected types. The AtLinkPlugin
     // should take care of replacing this node when needed.
-    static importJSON(serializedNode: ReturnType<AtLinkSearchNode['exportJSON']>) {
-        return $createAtLinkSearchNode(serializedNode.text, serializedNode.placeholder);
+    static importJSON(serializedNode: SerializedAtLinkSearchNode) {
+        return $createAtLinkSearchNode().updateFromJSON(serializedNode);
     }
 
-    exportJSON() {
+    updateFromJSON(serializedNode: LexicalUpdateJSON<SerializedAtLinkSearchNode>): this {
+        const node = super.updateFromJSON(serializedNode);
+        node.setPlaceholder(serializedNode.placeholder);
+        return node;
+    }
+
+    exportJSON(): SerializedAtLinkSearchNode {
         return {
             ...super.exportJSON(),
             type: 'at-link-search',

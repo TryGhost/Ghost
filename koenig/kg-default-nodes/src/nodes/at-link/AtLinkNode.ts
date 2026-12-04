@@ -1,5 +1,8 @@
 import {$applyNodeReplacement, ElementNode} from 'lexical';
-import type {EditorConfig} from 'lexical';
+import type {EditorConfig, LexicalUpdateJSON, SerializedElementNode, Spread} from 'lexical';
+
+export type SerializedAtLinkNode = Spread<{linkFormat: number | null}, SerializedElementNode>;
+
 const linkSVG = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"> <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M13.54 10.46c2.2 2.2 2.2 5.61 0 7.81l-3.08 3.08c-2.2 2.2-5.61 2.2-7.81 0-2.2-2.2-2.2-5.61 0-7.81L5.4 10.9"/> <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M10.46 13.54c-2.2-2.2-2.2-5.61 0-7.81l3.08-3.08c2.2-2.2 5.61-2.2 7.81 0 2.2 2.2 2.2 5.61 0 7.81L18.6 13.1"/> </svg>';
 // Container element for a link search query. Temporary node used only inside
 // the editor that will be replaced with a LinkNode when the search is complete.
@@ -24,11 +27,17 @@ export class AtLinkNode extends ElementNode {
     // This is a temporary node, it should never be serialized but we need
     // to implement just in case and to match expected types. The AtLinkPlugin
     // should take care of replacing this node with it's children when needed.
-    static importJSON(serializedNode: ReturnType<AtLinkNode['exportJSON']>) {
-        return $createAtLinkNode(serializedNode.linkFormat);
+    static importJSON(serializedNode: SerializedAtLinkNode) {
+        return $createAtLinkNode().updateFromJSON(serializedNode);
     }
 
-    exportJSON() {
+    updateFromJSON(serializedNode: LexicalUpdateJSON<SerializedAtLinkNode>): this {
+        const node = super.updateFromJSON(serializedNode);
+        node.setLinkFormat(serializedNode.linkFormat);
+        return node;
+    }
+
+    exportJSON(): SerializedAtLinkNode {
         return {
             ...super.exportJSON(),
             type: 'at-link',
