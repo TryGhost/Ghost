@@ -38,6 +38,6 @@ export function querySQL(qb: Knex.QueryBuilder, filter: ParsedFilter, tables: Fi
   try {
     knexify(qb, filter, { relations: tables.relations });
   } catch (err) {
-    throw unreadableFilter(err);
+    throw unreadableFilter('FILTER_UNSUPPORTED', err);
   }
 }

@@ -8,7 +8,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const PostEmailHandler = require('./post-email-handler');
 const { afterCommit } = require('../../lib/after-commit');
 const logging = require('@tryghost/logging');
-const { builder: f, narrow, refine } = require('../../lib/filters');
+const { builder: f, filterError, narrow, refine } = require('../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid visibility filter.',
@@ -799,7 +799,8 @@ class PostsService {
       return tiers;
     } catch (err) {
       return Promise.reject(
-        new BadRequestError({
+        filterError(BadRequestError, {
+          code: 'FILTER_VISIBILITY_INVALID',
           message: tpl(messages.invalidVisibilityFilter),
           context: err.message,
         }),
