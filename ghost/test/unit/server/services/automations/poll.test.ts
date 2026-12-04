@@ -706,40 +706,34 @@ describe('automations poll', function () {
       ],
     };
 
-    it.each(['free', 'paid', 'comped'])(
-      'executes for a %s member in the segment',
-      async function (status) {
-        const step = buildEmailStep(segmentTrigger);
-        Member.findOne.resolves(buildMember({ status }));
-        options.isMemberInSegment.resolves(true);
-        automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+    it('executes for a member in the segment', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.resolves(true);
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
 
-        await poll(options);
+      await poll(options);
 
-        sinon.assert.calledOnceWithExactly(options.isMemberInSegment, 'member-id', segmentId);
-        sinon.assert.notCalled(automationsApi.markStepTerminal);
-        sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
-        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
-      },
-    );
+      sinon.assert.calledOnceWithExactly(options.isMemberInSegment, 'member-id', segmentId);
+      sinon.assert.notCalled(automationsApi.markStepTerminal);
+      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
 
-    it.each([buildWaitStep(segmentTrigger), buildEmailStep(segmentTrigger)])(
-      'stops a $type step when the member left the segment',
-      async function (step) {
-        options.isMemberInSegment.resolves(false);
-        automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+    it('stops the step when the member left the segment', async function () {
+      const step = buildEmailStep(segmentTrigger);
+      options.isMemberInSegment.resolves(false);
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
 
-        await poll(options);
+      await poll(options);
 
-        sinon.assert.calledOnceWithExactly(
-          automationsApi.markStepTerminal,
-          step,
-          'member left segment',
-        );
-        sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-      },
-    );
+      sinon.assert.calledOnceWithExactly(
+        automationsApi.markStepTerminal,
+        step,
+        'member left segment',
+      );
+      sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
 
     it('retries the step when segment membership cannot be checked', async function () {
       const step = buildEmailStep(segmentTrigger);

@@ -212,13 +212,24 @@ function getStopConditionDescription({
   tiers: readonly Tier[];
 }): string {
   const effectiveTriggerType = triggerType ?? triggerRules[0]?.trigger_type;
-  if (effectiveTriggerType === 'label_added') {
-    const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
-    return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
-  }
-  if (effectiveTriggerType === 'segment_entered') {
-    const segmentDescription = triggerSegmentName ? `${triggerSegmentName} segment` : 'segment';
-    return `Members stop early if they unsubscribe or leave the ${segmentDescription}.`;
+  switch (effectiveTriggerType) {
+    case 'label_added': {
+      const labelDescription = triggerLabelName ? `${triggerLabelName} label` : 'label';
+      return `Members stop early if they unsubscribe or the ${labelDescription} is removed.`;
+    }
+    case 'segment_entered': {
+      const segmentDescription = triggerSegmentName ? `${triggerSegmentName} segment` : 'segment';
+      return `Members stop early if they unsubscribe or leave the ${segmentDescription}.`;
+    }
+    case 'free_signup':
+    case 'paid_subscription_started':
+    case 'paid_subscription_changed':
+    case undefined:
+      break;
+    default: {
+      const _exhaustive: never = effectiveTriggerType;
+      throw new Error(`Unknown automation trigger type: ${String(_exhaustive)}`);
+    }
   }
   // paid_subscription_changed runs stay eligible while the member matches a destination tier.
   const eligibilityRules =
