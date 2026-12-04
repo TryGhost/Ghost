@@ -79,9 +79,10 @@ await example.init(site);
 
 The type check rejects a `Pick` of a name `SiteDependencies` does not hold, and
 the `ghost/service-root-shape` lint rule rejects a `create` argument of any
-other shape, and a `create` that is not written in the root or bound to a
-local function there. The [services guide](../server/services/README.md#what-boot-hands-a-root)
-describes what `SiteDependencies` holds.
+other shape, and any `create` it cannot prove is the one that runs, such as an
+imported factory or a lifecycle object with a spread. The
+[services guide](../server/services/README.md#what-boot-hands-a-root) lists the
+shapes a root may use and describes what `SiteDependencies` holds.
 
 ### Readiness and retries
 

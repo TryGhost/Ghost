@@ -127,8 +127,8 @@ const valid = [
       `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
   ],
   [
-    'a lifecycle object reached through a chain of local aliases',
-    `const hooks = { create: () => ({}) }; const definition = hooks; export default defineService('Example', definition);`,
+    'a create that passes arguments of its own nested function',
+    `export default defineService('Example', () => { function log() { return arguments.length; } return { log }; });`,
   ],
   [
     'a lifecycle create written as a method',
@@ -289,7 +289,73 @@ const rejected = [
   [
     'a lifecycle getter that returns an imported create',
     `import { createProbe } from './probe'; export default defineService('Example', { get create() { return createProbe; } });`,
+    'lifecycle',
+  ],
+  [
+    'an optional override spread after a local create',
+    `import { overrides } from './probe'; export default defineService('Example', { create: () => ({}), ...overrides });`,
+    'lifecycle',
+  ],
+  [
+    'a spread before a local create',
+    `import { hooks } from './probe'; export default defineService('Example', { ...hooks, create: () => ({}) });`,
+    'lifecycle',
+  ],
+  [
+    'a computed key that may hold create',
+    `import { createProbe } from './probe'; const key: string = 'create'; export default defineService('Example', { create: () => ({}), [key]: createProbe });`,
+    'lifecycle',
+  ],
+  [
+    'a computed create key',
+    `export default defineService('Example', { ['create']: () => ({}) });`,
+    'lifecycle',
+  ],
+  [
+    'a repeated create key',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: () => ({}), 'create': createProbe });`,
+    'lifecycle',
+  ],
+  [
+    'a local lifecycle binding extended with Object.assign',
+    `import { createProbe } from './probe'; const lifecycle = { create: () => ({}) }; Object.assign(lifecycle, { create: createProbe }); export default defineService('Example', lifecycle);`,
     'unresolvedCreate',
+  ],
+  [
+    'a local lifecycle binding written through a member',
+    `import { createProbe } from './probe'; const lifecycle: { create: Function } = { create: () => ({}) }; lifecycle.create = createProbe; export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a local lifecycle binding, even one nothing writes',
+    `const hooks = { create: () => ({}) }; export default defineService('Example', hooks);`,
+    'unresolvedCreate',
+  ],
+  [
+    'an alias of a local create function',
+    `const build = () => ({}); const alias = build; export default defineService('Example', alias);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a create bound with let',
+    `let build = () => ({}); export default defineService('Example', build);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a zero-parameter create that passes arguments to an imported factory',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: function () { return createProbe(arguments[0]); } });`,
+    'argumentsObject',
+  ],
+  [
+    'a create method that spreads its arguments',
+    site +
+      `import { createProbe } from './probe'; export default defineService('Example', { create({ logging }: Pick<SiteDependencies, 'logging'>) { return createProbe(...arguments, logging); } });`,
+    'argumentsObject',
+  ],
+  [
+    'an arrow inside create that reads the arguments of create',
+    `import { createProbe } from './probe'; function build() { const run = () => createProbe(arguments[0]); return run(); } export default defineService('Example', build);`,
+    'argumentsObject',
   ],
   [
     'an alias chain that ends in an imported lifecycle object',
@@ -318,7 +384,9 @@ const messages: Record<string, RegExp> = {
   escape: /declare helpers through extras/,
   mutation: /Do not add, override or remove/,
   dependencies: /one destructured Pick of SiteDependencies/,
-  unresolvedCreate: /Write create in the root, or bind it to a local function/,
+  unresolvedCreate: /Pass create as a function written in the call/,
+  lifecycle: /no spreads, computed keys or accessors/,
+  argumentsObject: /may not read arguments/,
 };
 for (const [name, code, messageId] of rejected) {
   test(`rejects ${name}`, () => {

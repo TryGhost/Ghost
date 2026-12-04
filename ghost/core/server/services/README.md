@@ -266,11 +266,24 @@ export default defineService('Export Requests', ({ logging }: Pick<SiteDependenc
 Using something else boot already builds changes only the root's `Pick`, not
 boot. `pnpm nx run ghost:test:types` rejects a `Pick` of a name `SiteDependencies`
 does not hold, and `ghost/service-root-shape` rejects a `create` argument of any
-other shape. Write `create` in the root or bind it to a local function: the rule
-rejects a `create` it cannot find there, such as an imported factory, because
-`defineService` takes its argument type from `create` and `boot.js` is not
-type-checked. To delegate to an imported factory, wrap it in a local `create`
-with a checked `Pick`. A root never imports an accessor in `ghost/core/composition/`;
+other shape. `defineService` takes its argument type from `create` and `boot.js`
+is not type-checked, so the rule accepts only a `create` it can prove is the one
+that runs, and reports any other:
+
+- `create` is a function written in the `defineService` call, a function
+  declaration in the root, or a `const` in the root bound to a function
+  expression. An alias of one, a `let`, a call's result or an import is
+  reported.
+- A lifecycle object is written in the call, not bound to a name first, and
+  holds one `create` under a plain key. A spread, a computed key, a getter or
+  setter, or a second `create` is reported, since each could replace the
+  `create` the rule checked.
+- `create` does not read `arguments`, which would pass boot's object on
+  unchecked.
+
+To delegate to an imported factory, wrap it in a local `create` with a checked
+`Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>
+createExample({ logging })`. A root never imports an accessor in `ghost/core/composition/`;
 those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
 
 Require models, the database and other services inside the `create` callback
