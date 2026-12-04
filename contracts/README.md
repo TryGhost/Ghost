@@ -69,7 +69,8 @@ weekly release tag, by
 `contracts/` has its own package rules, separate from the
 [internal package golden path](../packages/README.md) for `packages/`.
 `pnpm lint:contracts` checks every contract, and the template, against the
-rules for its state. It runs in CI and in the commit hook for `contracts/**`.
+rules for its state, except where a rule below names another check. It runs
+in CI and in the commit hook.
 
 Every contract:
 
@@ -85,10 +86,13 @@ Every contract:
   `@internal/cfg-typescript` (`esm.json`, compiling `src/` to `build/`) and
   `@internal/cfg-vitest` (`createVitestConfig`) configuration, the template's
   `tsconfig` layout, scripts and Nx build output;
-- declares every dependency it imports, using `workspace:*` for workspace
-  ones and `catalog:` for external ones;
+- uses `workspace:*` for workspace dependencies and a catalog (`catalog:` or a
+  named one such as `catalog:react17`) for external ones, in every dependency
+  section;
+- declares every dependency it imports. `pnpm lint:dependencies` checks this;
 - has no top-level `await` anywhere in its module graph, so CommonJS callers
   can load it with `require(esm)`. It has no CommonJS build or forwarding shim.
+  The contract's own `pnpm lint` checks this, through `nodeLibConfig`.
 
 Two exceptions to the export rules are allowed, and the check names them.
 Anything else that departs from the export rules fails.
@@ -150,11 +154,14 @@ the README. The pull request that promotes it then makes these changes:
    records it.
 5. Run `pnpm lint:contracts`, `pnpm lint:versioning` and `pnpm change check`.
 
-These steps need a person with access to the `@tryghost` npm organisation,
-after the pull request merges and before the next weekly release tag:
+These steps need a person with access to the `@tryghost` npm organisation.
+They follow npm's
+[trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/).
 
-1. **Create the npm package.** npm trusted publishing cannot create a package,
-   so publish the first version by hand from the merged commit:
+1. **Create the npm package.** A trusted publisher is configured on an
+   existing package, so after the pull request merges, and before the next
+   weekly release tag, publish the first version by hand from the merged
+   commit:
 
    ```bash
    pnpm --filter @tryghost/<name> build
@@ -162,13 +169,26 @@ after the pull request merges and before the next weekly release tag:
    ```
 
    `pnpm publish` applies `publishConfig.exports` and rewrites `workspace:`
-   ranges.
+   ranges. The release tag then finds that version on npm and skips it.
 
-2. **Set up trusted publishing.** In the package's settings on npm, add a
-   trusted publisher for GitHub Actions: repository `TryGhost/Ghost`, workflow
-   `publish-packages.yml`, environment `npm-release`. From then on the release
-   tag publishes each new version, and a publish that is not trusted fails and
-   alerts on-call.
+2. **Set up trusted publishing, close to the first release that uses it.**
+   The release tag publishes the contract only when a changeset has given it
+   a version that npm does not have yet. A new trusted publisher configuration
+   expires unless its first publish succeeds within two days, so create it, or
+   delete the expired one and create it again, no more than two days before
+   the release that first publishes such a version. In the package's settings
+   on npm, add a trusted publisher for GitHub Actions: organization
+   `TryGhost`, repository `Ghost`, workflow `publish-packages.yml`,
+   environment `npm-release`. Allow `npm publish` as well as the default
+   `npm stage publish`: new configurations allow only staged publishing, and
+   `publish-packages.yml` publishes directly.
+
+3. **Check that publish.** After that release, confirm that the
+   `publish-packages.yml` run published the new version and that npm lists it.
+   That publish is what validates the configuration; a dry run does not reach
+   npm's trust check. If it failed, or the configuration expired first, the
+   run fails and alerts on-call: create the configuration again, then publish
+   the version with the workflow's manual dispatch within two days.
 
 ## Verify
 
