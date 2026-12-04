@@ -239,6 +239,72 @@ describe('Resend Email Provider', function () {
       assert.equal(a.scheduled_at, deliveryTime.toISOString());
     });
 
+    it('sends the same scheduled body when a retry comes after the delivery time', async function () {
+      const clock = sinon.useFakeTimers({
+        now: new Date('2026-12-04T12:00:00Z'),
+        toFake: ['Date'],
+      });
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      fetchStub.onFirstCall().rejects(new Error('socket hang up'));
+      const deliveryTime = new Date('2026-12-04T12:01:00Z');
+      const options = { deliveryTime, batchId: 'batch-1' };
+
+      await assert.rejects(provider.send(emailData(), options), /socket hang up/);
+      clock.tick(5 * 60 * 1000);
+      await provider.send(emailData(), options);
+
+      const [first, second] = fetchStub.getCalls().map((call) => call.args[1]);
+      assert.equal(second.headers['Idempotency-Key'], first.headers['Idempotency-Key']);
+      assert.equal(second.body, first.body);
+      assert.equal(JSON.parse(second.body)[0].scheduled_at, '2026-12-04T12:01:00.000Z');
+    });
+
+    for (const [status, name, message] of [
+      [422, 'validation_error', 'The `scheduled_at` field must be a future date'],
+      [409, 'invalid_idempotent_request', 'the request body was modified'],
+    ] as const) {
+      it(`sends at once when Resend refuses the scheduled body with ${status}`, async function () {
+        fetchStub.onFirstCall().resolves({
+          ok: false,
+          status,
+          json: async () => ({ statusCode: status, name, message }),
+        });
+        const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+        const deliveryTime = new Date(Date.now() - 60 * 1000);
+
+        await provider.send(emailData(), { deliveryTime, batchId: 'batch-1' });
+
+        const [first, second] = fetchStub.getCalls().map((call) => call.args[1]);
+        assert.equal(fetchStub.callCount, 2);
+        assert.equal(second.headers['Idempotency-Key'], first.headers['Idempotency-Key']);
+        const scheduled = JSON.parse(first.body);
+        assert.equal(scheduled[0].scheduled_at, deliveryTime.toISOString());
+        assert.deepEqual(
+          JSON.parse(second.body),
+          scheduled.map(({ scheduled_at: _scheduledAt, ...rest }: any) => rest),
+        );
+      });
+    }
+
+    it('does not resend an unscheduled batch or other refusals', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      const refuse = (status: number, name: string, message: string) =>
+        fetchStub.resolves({
+          ok: false,
+          status,
+          json: async () => ({ statusCode: status, name, message }),
+        });
+
+      refuse(409, 'invalid_idempotent_request', 'the request body was modified');
+      await assert.rejects(provider.send(emailData(), { batchId: 'batch-1' }), /Resend Error 409/);
+      assert.equal(fetchStub.callCount, 1);
+
+      refuse(422, 'validation_error', 'Invalid `to`');
+      const deliveryTime = new Date(Date.now() + 60 * 1000);
+      await assert.rejects(provider.send(emailData(), { deliveryTime }), /Resend Error 422/);
+      assert.equal(fetchStub.callCount, 2);
+    });
+
     it('uses a configured base url', async function () {
       const provider = new ResendEmailProvider({
         config: createConfig({ resend: { apiKey: 're_test', baseUrl: 'http://localhost:9999/' } }),

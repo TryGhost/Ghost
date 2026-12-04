@@ -194,18 +194,21 @@ export class ResendEmailProvider implements BulkEmailProvider {
         headers['Idempotency-Key'] = idempotencyKey;
       }
 
-      const response = await this.#fetch(`${baseUrl.replace(/\/+$/, '')}/emails/batch`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(messages),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      const url = `${baseUrl.replace(/\/+$/, '')}/emails/batch`;
+      let { response, body } = await this.#postBatch(url, headers, messages);
 
-      let body: unknown = null;
-      try {
-        body = await response.json();
-      } catch {
-        // Some gateway errors have no JSON body; the status code is enough below
+      // The body never depends on the clock, so a retry repeats it byte for byte: Resend
+      // replays the first answer for the key, even after the delivery time has passed.
+      // When Resend refuses the scheduled body because that time has passed (422, which
+      // does not use up the key) or because the key holds another body (409), the one
+      // other body this batch can have is tried: the same messages without `scheduled_at`,
+      // sent at once. Resend accepts one body per key, so this never delivers twice.
+      if (
+        !response.ok &&
+        messages.some((message) => message.scheduled_at) &&
+        isScheduleRefusal(response.status, body)
+      ) {
+        ({ response, body } = await this.#postBatch(url, headers, withoutSchedule(messages)));
       }
 
       if (!response.ok) {
@@ -274,10 +277,10 @@ export class ResendEmailProvider implements BulkEmailProvider {
       tags.push({ name: RESEND_CONFIG_TAG, value: tagFromConfig });
     }
 
+    // Not compared with the clock: a retry must send the same body under the same key.
+    // `BatchSendingService` passes only delivery times that were ahead when the run started.
     const scheduledAt =
-      options.deliveryTime instanceof Date && options.deliveryTime.getTime() > Date.now()
-        ? options.deliveryTime.toISOString()
-        : undefined;
+      options.deliveryTime instanceof Date ? options.deliveryTime.toISOString() : undefined;
 
     return recipients.map((recipient) => {
       const replacements = idempotencyKey
@@ -364,6 +367,23 @@ export class ResendEmailProvider implements BulkEmailProvider {
     return match ? match[1].toLowerCase() : null;
   }
 
+  async #postBatch(url: string, headers: Record<string, string>, messages: ResendMessage[]) {
+    const response = await this.#fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      // Some gateway errors have no JSON body; the status code is enough
+    }
+    return { response, body };
+  }
+
   /** @param body Resend's error body, `{statusCode, name, message}`, when there is one */
   #createResendError(status: number, body: unknown) {
     const parsed = ResendErrorResponse.safeParse(body);
@@ -388,6 +408,26 @@ export class ResendEmailProvider implements BulkEmailProvider {
   getTargetDeliveryWindow(): number {
     return this.#getBulkEmailConfig().targetDeliveryWindow ?? 0;
   }
+}
+
+/**
+ * Resend's answer to a scheduled batch it will not take as it is: `scheduled_at` is in the
+ * past (422 validation_error), or the idempotency key was used with another body (409).
+ */
+function isScheduleRefusal(status: number, body: unknown): boolean {
+  const parsed = ResendErrorResponse.safeParse(body);
+  if (!parsed.success) {
+    return false;
+  }
+  const { name, message } = parsed.data;
+  if (status === 409) {
+    return name === 'invalid_idempotent_request';
+  }
+  return status === 422 && name === 'validation_error' && /scheduled_at/.test(message ?? '');
+}
+
+function withoutSchedule(messages: ResendMessage[]): ResendMessage[] {
+  return messages.map(({ scheduled_at: _scheduledAt, ...message }) => message);
 }
 
 /**
