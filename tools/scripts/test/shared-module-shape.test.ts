@@ -104,7 +104,7 @@ const valid = [
   [
     'shadowed CommonJS names',
     prefix +
-      `function run(module, exports, Object) { module.exports = {}; module['exports'].other = 1; exports.other = 1; Object.assign(exports, {}); } ${module}`,
+      `function run(module, exports, Object) { module.exports = {}; module['exports'].other = 1; exports.other = 1; Object.assign(exports, {}); } function other(Reflect, exports) { Reflect.set(exports, 'x', 1); ({ a: exports.a } = {}); } const local = {}; ({ a: local.a } = source); ${module}`,
   ],
 ] as const;
 for (const [name, code] of valid) {
@@ -193,6 +193,32 @@ const rejected: [string, string, (keyof typeof messages)[]][] = [
     'Object.defineProperties on computed module exports',
     prefix + `${module} Object.defineProperties(module['exports'], { helper: { value: helper } });`,
     ['runtimeExport'],
+  ],
+  [
+    'Reflect.set on exports',
+    prefix + `${module} Reflect.set(exports, 'helper', helper);`,
+    ['runtimeExport'],
+  ],
+  [
+    'Reflect.defineProperty on module.exports',
+    prefix + `${module} Reflect.defineProperty(module.exports, 'helper', { value: helper });`,
+    ['runtimeExport'],
+  ],
+  [
+    'an object destructuring write',
+    prefix + `${module} ({ a: exports.a } = source);`,
+    ['runtimeExport'],
+  ],
+  ['an array destructuring write', prefix + `${module} [exports.b] = source;`, ['runtimeExport']],
+  [
+    'a nested destructuring write with a default',
+    prefix + `${module} ({ a: [{ b: module.exports.b = 1 }] } = source);`,
+    ['runtimeExport'],
+  ],
+  [
+    'a rest destructuring write',
+    prefix + `${module} ({ ...exports.rest } = source); [...module['exports'].list] = source;`,
+    ['runtimeExport', 'runtimeExport'],
   ],
   [
     'a CommonJS nested export',

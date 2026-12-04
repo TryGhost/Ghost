@@ -63,7 +63,10 @@ const limitService = await limits.start({ config, db, logging });
   subscribing and scheduling. It may be asynchronous. Its parameters take their
   types from `create`; a wider annotation is allowed but does not change them.
 - `stop(api)` releases what `start` acquired. It also runs when `start` fails, so
-  it must be safe after a partial start.
+  it must be safe after a partial start. If that cleanup also fails, `start()`
+  still rejects with the `start` failure, and the cleanup failure is kept on it
+  as `suppressed`, the name `SuppressedError` uses (unless the error is frozen
+  or not an object).
 - `start(dependencies)` on the result resolves with what `create` returned once
   `start` has finished. Overlapping and repeated calls share one result until
   `stop()`, and ignore their own dependencies. A failed start keeps no result,

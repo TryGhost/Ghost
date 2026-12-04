@@ -128,6 +128,38 @@ describe('defineModule', function () {
     assert.deepEqual(calls, ['create:a', 'start:a', 'stop', 'stopped']);
   });
 
+  it('rejects with the start failure when cleanup also fails, keeping the cleanup failure', async function () {
+    const startError = new Error('start failed');
+    const cleanupError = new Error('stop failed');
+    const module = defineModule('Example', {
+      create: () => new Api('a'),
+      start: () => {
+        throw startError;
+      },
+      stop: () => {
+        throw cleanupError;
+      },
+    });
+
+    const error = await module.start().then(
+      () => assert.fail('start() resolved'),
+      (rejection: unknown) => rejection,
+    );
+    assert.equal(error, startError);
+    assert.equal((error as { suppressed?: unknown }).suppressed, cleanupError);
+  });
+
+  it('rejects with a frozen start failure unchanged when cleanup also fails', async function () {
+    const startError = Object.freeze(new Error('start failed'));
+    const module = defineModule('Example', {
+      create: () => new Api('a'),
+      start: () => Promise.reject(startError),
+      stop: () => Promise.reject(new Error('stop failed')),
+    });
+
+    await assert.rejects(module.start(), (error) => error === startError);
+  });
+
   it('reruns create after create fails', async function () {
     let fail = true;
     const create = vi.fn((dependencies: Dependencies) => {

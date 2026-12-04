@@ -108,7 +108,8 @@ The Oxlint-only `ghost/shared-module-shape` rule checks every shared module entr
 point, `ghost/shared/<name>/index.ts`. It must export exactly one
 `export const <name> = defineModule(...)`, with `defineModule` imported from
 `#support/module`, and no other runtime value, including CommonJS `exports`
-assignments and `Object.assign` or `Object.defineProperty` calls on them. A
+assignments, including destructuring targets, and `Object.assign`,
+`Object.defineProperty` or `Reflect.set` calls on them. A
 type-only `satisfies` or `as` after the call is allowed, and so are type
 exports. Its implementation is `../oxlint/rules/shared-module-shape.ts`; see
 [`defineModule`](../../../framework/support/README.md#module).

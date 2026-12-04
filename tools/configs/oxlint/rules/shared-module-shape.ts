@@ -1,6 +1,11 @@
 import type { CreateRule, ESTree, Scope } from '@oxlint/plugins';
 
 const helperImport = '#support/module';
+// Calls that write properties onto their first argument.
+const exportWriters: Record<string, string[]> = {
+  Object: ['assign', 'defineProperty', 'defineProperties'],
+  Reflect: ['set', 'defineProperty'],
+};
 
 /**
  * Enforces the public source shape of every shared module entry point
@@ -72,6 +77,28 @@ export const sharedModuleShape: CreateRule = {
       return isCommonJsExport(object);
     }
 
+    // An assignment target, including every target inside a destructuring pattern.
+    function writesCommonJsExport(target: ESTree.Node): boolean {
+      switch (target.type) {
+        case 'ObjectPattern':
+          return target.properties.some((property) =>
+            writesCommonJsExport(
+              property.type === 'RestElement' ? property.argument : property.value,
+            ),
+          );
+        case 'ArrayPattern':
+          return target.elements.some(
+            (element) => element !== null && writesCommonJsExport(element),
+          );
+        case 'AssignmentPattern':
+          return writesCommonJsExport(target.left);
+        case 'RestElement':
+          return writesCommonJsExport(target.argument);
+        default:
+          return isCommonJsExport(target);
+      }
+    }
+
     return {
       ImportDeclaration(node) {
         if (node.source.value !== helperImport || node.importKind === 'type') {
@@ -120,21 +147,18 @@ export const sharedModuleShape: CreateRule = {
         exports.push(node);
       },
       AssignmentExpression(node) {
-        if (isCommonJsExport(node.left)) {
+        if (writesCommonJsExport(node.left)) {
           exports.push(node);
         }
       },
-      // Object.assign(exports, ...), Object.defineProperty(module.exports, ...) and the like.
+      // Object.assign(exports, ...), Reflect.set(module.exports, ...) and the like.
       CallExpression(node) {
         const callee = node.callee;
         if (
           callee.type === 'MemberExpression' &&
           callee.object.type === 'Identifier' &&
-          callee.object.name === 'Object' &&
           isUndeclared(callee.object) &&
-          ['assign', 'defineProperty', 'defineProperties'].some((name) =>
-            isProperty(callee, name),
-          ) &&
+          (exportWriters[callee.object.name] ?? []).some((name) => isProperty(callee, name)) &&
           node.arguments[0] &&
           isCommonJsExport(node.arguments[0])
         ) {

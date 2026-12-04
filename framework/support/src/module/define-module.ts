@@ -82,7 +82,15 @@ export function defineModule<Dependencies, Api>(
     try {
       await lifecycle.start?.(api, dependencies);
     } catch (error) {
-      await lifecycle.stop?.(api);
+      try {
+        await lifecycle.stop?.(api);
+      } catch (cleanupError) {
+        // The start failure stays the cause; keep the cleanup failure with it,
+        // as SuppressedError does.
+        if (typeof error === 'object' && error !== null && !Object.isFrozen(error)) {
+          Object.assign(error, { suppressed: cleanupError });
+        }
+      }
       throw error;
     }
     started = true;
