@@ -34,6 +34,9 @@ type Config = {
   get: (key: string) => unknown;
 };
 
+/** `uniqueid`, renamed to `uniqueid_<n>` by the renderer when the token has a fallback */
+const UNIQUE_ID_REPLACEMENT = /^uniqueid(_\d+)?$/;
+
 const BulkEmailConfig = z.object({
   batchSize: z.number().int().positive().optional().catch(undefined),
   targetDeliveryWindow: z.coerce.number().int().positive().optional().catch(undefined),
@@ -102,7 +105,8 @@ type ResendMessage = {
  *
  * One Ghost batch is one Resend request (the maximum recipients is capped at 100), sent with
  * an idempotency key derived from the batch, so Ghost's retries of a batch never deliver
- * twice.
+ * twice. Resend refuses a key that comes back with a different payload, so the one value
+ * Ghost generates anew on every build, `uniqueid`, is derived from that key instead.
  */
 export class ResendEmailProvider implements BulkEmailProvider {
   #config: Config;
@@ -252,7 +256,7 @@ export class ResendEmailProvider implements BulkEmailProvider {
    */
   buildMessages(
     data: EmailData,
-    options: Pick<EmailSendingOptions, 'deliveryTime'> = {},
+    options: Pick<EmailSendingOptions, 'deliveryTime' | 'batchId'> = {},
   ): ResendMessage[] {
     const { subject, html, plaintext, from, replyTo, emailId, recipients, replacementDefinitions } =
       data;
@@ -264,7 +268,8 @@ export class ResendEmailProvider implements BulkEmailProvider {
     if (emailId) {
       tags.push({ name: RESEND_EMAIL_ID_TAG, value: emailId });
     }
-    const tagFromConfig = this.#getResendConfig().tag;
+    const { apiKey = '', tag: tagFromConfig } = this.#getResendConfig();
+    const idempotencyKey = this.#getIdempotencyKey(data, options);
     if (tagFromConfig) {
       tags.push({ name: RESEND_CONFIG_TAG, value: tagFromConfig });
     }
@@ -275,7 +280,17 @@ export class ResendEmailProvider implements BulkEmailProvider {
         : undefined;
 
     return recipients.map((recipient) => {
-      const variables = createRecipientVariables(recipient.replacements, htmlEscapedIds);
+      const replacements = idempotencyKey
+        ? recipient.replacements.map((replacement) =>
+            UNIQUE_ID_REPLACEMENT.test(replacement.id)
+              ? {
+                  ...replacement,
+                  value: deriveUniqueId(apiKey, `${idempotencyKey}\n${recipient.email}`),
+                }
+              : replacement,
+          )
+        : recipient.replacements;
+      const variables = createRecipientVariables(replacements, htmlEscapedIds);
 
       const headers: Record<string, string> = {
         'Auto-Submitted': 'auto-generated',
@@ -326,7 +341,10 @@ export class ResendEmailProvider implements BulkEmailProvider {
    * Stable per batch so that a retry of the same batch is deduplicated by Resend.
    * Test emails have no email id and are not deduplicated.
    */
-  #getIdempotencyKey(data: EmailData, options: EmailSendingOptions): string | undefined {
+  #getIdempotencyKey(
+    data: EmailData,
+    options: Pick<EmailSendingOptions, 'batchId'>,
+  ): string | undefined {
     if (!data.emailId) {
       return undefined;
     }
@@ -370,6 +388,15 @@ export class ResendEmailProvider implements BulkEmailProvider {
   getTargetDeliveryWindow(): number {
     return this.#getBulkEmailConfig().targetDeliveryWindow ?? 0;
   }
+}
+
+/**
+ * A UUID-shaped id that is the same for the same seed. Keyed with a secret because it ends
+ * up in third-party image URLs and the seed contains the recipient's address.
+ */
+function deriveUniqueId(secret: string, seed: string): string {
+  const hex = crypto.createHmac('sha256', secret).update(seed).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 /**

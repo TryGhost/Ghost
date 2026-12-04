@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
 import { ResendEmailProvider } from '../../../../../core/server/services/email-service/resend-email-provider';
+const SendingService = require('../../../../../core/server/services/email-service/sending-service');
 
 function createConfig(values: Record<string, unknown> = {}) {
   const bulkEmail: Record<string, unknown> = { resend: { apiKey: 're_test' }, ...values };
@@ -152,6 +154,65 @@ describe('Resend Email Provider', function () {
       const first = fetchStub.firstCall.args[1].headers['Idempotency-Key'];
       assert.match(first, /^ghost-email\/6650a0c1e4b0a1a2b3c4d5e6\/recipients\/[0-9a-f]{64}$/);
       assert.equal(fetchStub.secondCall.args[1].headers['Idempotency-Key'], first);
+    });
+
+    it('sends the same payload when a batch is rebuilt for a retry', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      fetchStub.onFirstCall().rejects(new Error('socket hang up'));
+      // What SendingService does without recipient accounting: new random values per attempt
+      const sendingService = new SendingService({
+        emailProvider: provider,
+        emailRenderer: {
+          renderBody: async () => ({
+            html: '<img src="https://ads.example.com/%%{uniqueid}%%">',
+            plaintext: '%%{uniqueid_2}%%',
+            replacements: ['uniqueid', 'uniqueid_2'].map((id) => ({
+              id,
+              token: new RegExp(`%%\\{${id}\\}%%`, 'g'),
+              trusted: true,
+              getValue: () => crypto.randomUUID(),
+            })),
+          }),
+          getSubject: () => 'Weekly',
+          getFromAddress: () => 'news@example.com',
+          getReplyToAddress: () => null,
+        },
+        emailAddressService: {},
+      });
+      const data = {
+        post: {},
+        newsletter: {},
+        segment: null,
+        emailId: '6650a0c1e4b0a1a2b3c4d5e6',
+        members: [{ email: 'a@example.com' }, { email: 'b@example.com' }],
+      };
+
+      await assert.rejects(sendingService.send(data, {}), /socket hang up/);
+      await sendingService.send(data, {});
+
+      const [first, second] = fetchStub.getCalls().map((call) => call.args[1]);
+      assert.equal(second.headers['Idempotency-Key'], first.headers['Idempotency-Key']);
+      assert.equal(second.body, first.body);
+      const [a, b] = JSON.parse(first.body);
+      assert.match(a.text, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.notEqual(a.text, b.text);
+    });
+
+    it('gives each batch its own unique ids and leaves test emails alone', function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      const token = /%%\{uniqueid\}%%/g;
+      const data = emailData({
+        plaintext: '%%{uniqueid}%%',
+        recipients: [
+          { email: 'a@example.com', replacements: [{ id: 'uniqueid', token, value: 'random' }] },
+        ],
+        replacementDefinitions: [{ id: 'uniqueid', token, trusted: true }],
+      });
+      const text = (emailId: string | null, batchId: string) =>
+        provider.buildMessages({ ...data, emailId }, { batchId })[0].text;
+
+      assert.notEqual(text(data.emailId, 'batch-1'), text(data.emailId, 'batch-2'));
+      assert.equal(text(null, 'batch-1'), 'random');
     });
 
     it('sends test emails without an email id tag or idempotency key', async function () {
