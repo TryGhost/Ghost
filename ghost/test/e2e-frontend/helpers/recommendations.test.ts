@@ -11,6 +11,7 @@ const { settingsCache } = require('../../../core/frontend/services/proxy');
 const recommendations = require('../../../core/frontend/helpers/recommendations');
 const concat = require('../../../core/frontend/helpers/concat');
 const readableUrl = require('../../../core/frontend/helpers/readable_url');
+const logging = require('@tryghost/logging');
 
 describe('e2e {{recommendations}} helper', function () {
   restoreHandlebarsAfterSuite();
@@ -54,5 +55,17 @@ describe('e2e {{recommendations}} helper', function () {
 
     assert.match(html, /Wanted recommendation/);
     assert.doesNotMatch(html, /Other recommendation/);
+  });
+
+  it('logs the cause, the resource and the filter of a filter it fails on', async function () {
+    const error = sinon.stub(logging, 'error');
+
+    await recommendations({ hash: { filter: 'title:' }, data: {} });
+
+    sinon.assert.calledOnceWithMatch(error, sinon.match({ code: 'FILTER_SYNTAX' }), {
+      helper: 'recommendations',
+      resource: 'recommendations',
+      filter: 'title:',
+    });
   });
 });
