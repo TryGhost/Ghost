@@ -19,6 +19,10 @@ import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
 type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
 
 describe('automations API', function () {
+  afterEach(function () {
+    vi.restoreAllMocks();
+  });
+
   const createTestDomainEvents = () => ({
     dispatch: () => {
       throw new Error('domainEvents.dispatch should not be called');
@@ -140,6 +144,35 @@ describe('automations API', function () {
         { eventName: 'segment_entered', segmentId: 'segment-1' },
         { eventName: 'segment_entered', segmentId: 'segment-1' },
         { eventName: 'segment_entered', segmentId: 'segment-2' },
+      ]);
+    });
+
+    it('logs when a check starts and finishes', async function () {
+      const info = vi.spyOn(logging, 'info').mockImplementation(noop);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers: () => [],
+          findActiveTriggerSegmentIds: () => ['segment-1', 'segment-2'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions: () => [],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+      const members: Record<string, string[]> = {
+        'segment-1': ['member-1', 'member-2'],
+        'segment-2': ['member-3'],
+      };
+
+      await api.enterMembersIntoSegmentAutomations(async (segmentId) => members[segmentId] ?? []);
+
+      expect(info.mock.calls).toEqual([
+        ['[AUTOMATIONS] Checking 2 segments for members to enter into automations'],
+        [
+          expect.stringMatching(
+            /^\[AUTOMATIONS\] Checked 2 segments with 3 members for automations in \d+ms$/,
+          ),
+        ],
       ]);
     });
 
