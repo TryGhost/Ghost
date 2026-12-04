@@ -2,6 +2,7 @@ const jsonSchema = require('../utils/json-schema');
 const models = require('../../../../../models');
 const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const { parseCondition } = require('../../../../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid filter in visibility_filter property',
@@ -23,7 +24,10 @@ const validateVisibility = async function (frame) {
     if (!['public', 'members', 'paid', 'tiers'].includes(visibility)) {
       // check filter is valid
       try {
-        await models.Member.findPage({ filter: visibilityFilter, limit: 1 });
+        await models.Member.findPage({
+          filter: visibilityFilter ? parseCondition(visibilityFilter) : undefined,
+          limit: 1,
+        });
         return Promise.resolve();
       } catch (err) {
         return Promise.reject(

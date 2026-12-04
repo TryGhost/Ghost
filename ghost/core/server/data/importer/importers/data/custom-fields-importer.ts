@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import schema from '../../../schema/schema';
+import { builder as f } from '../../../../lib/filters';
 import * as metafields from '../../../../services/members-metafields';
 import type { Definition } from '../../../../services/members-metafields';
 import {
@@ -104,7 +105,7 @@ export class CustomFieldsImporter {
     const { definitions } = metafields.booted();
     const maxNameLength = schema.members_metafields.name.maxlength;
     const stored = await definitions.browse(
-      { namespace: CUSTOM_NAMESPACE, filter: `status:[${Object.values(FIELD_STATUS).join(',')}]` },
+      { namespace: CUSTOM_NAMESPACE, filter: f.in('status', Object.values(FIELD_STATUS)) },
       { kind: 'internal' },
       transacting,
     );

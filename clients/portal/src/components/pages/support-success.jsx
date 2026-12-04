@@ -60,7 +60,6 @@ const SupportSuccess = () => {
 
       <ActionButton
         style={{ width: '100%' }}
-        retry={false}
         onClick={() => doAction('switchPage', { page: 'signup' })}
         disabled={false}
         brandColor={brandColor}

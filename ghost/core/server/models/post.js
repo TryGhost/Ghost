@@ -9,6 +9,7 @@ const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const ghostBookshelf = require('./base');
 const config = require('../../shared/config');
 const settingsCache = require('../../shared/settings-cache');
+const labs = require('../../shared/labs');
 const { limitService } = require('../services/limits');
 const { mobiledoc: mobiledocLib } = require('../lib/mobiledoc');
 const lexicalLib = require('../lib/lexical');
@@ -20,15 +21,11 @@ const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/models');
+const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
-const {
-  alias,
-  aliasWith,
-  builder: f,
-  callerTransform,
-  defaultTo,
-  enforce,
-} = require('../lib/filters');
+const { alias, aliasWith, builder: f, defaultTo, enforce } = require('../lib/filters');
+
+let segmentBindings;
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
@@ -406,8 +403,10 @@ Post = ghostBookshelf.Model.extend(
      * bookshelf-relations listens on `created` + `updated`.
      * We ensure that we are catching the event after bookshelf relations.
      */
-    onSaved: function onSaved(model, options) {
+    onSaved: async function onSaved(model, options) {
       ghostBookshelf.Model.prototype.onSaved.apply(this, arguments);
+
+      await model.bindPendingSendSegments(options);
 
       if (options.method !== 'insert') {
         return;
@@ -420,6 +419,39 @@ Post = ghostBookshelf.Model.extend(
       if (['published', 'scheduled'].indexOf(status) !== -1) {
         model.emitChange(status, options);
       }
+    },
+
+    async hasPendingSend(options) {
+      if (!this.get('newsletter_id')) {
+        return false;
+      }
+      const email = await this.getLazyRelation('email', { transacting: options.transacting });
+      if (email?.id) {
+        return !email.get('prepared_at');
+      }
+      if (this.get('status') === 'scheduled') {
+        return true;
+      }
+      if (this.get('status') === 'draft' || options.method === 'insert') {
+        return false;
+      }
+      return ['draft', 'scheduled'].includes(this.previous('status'));
+    },
+
+    async bindPendingSendSegments(options) {
+      const inserted = options.method === 'insert';
+      const changed = ['status', 'newsletter_id', 'email_recipient_filter'].some(
+        (attribute) => this.get(attribute) !== this.previous(attribute),
+      );
+      if (!inserted && !changed) {
+        return;
+      }
+      const pending = await this.hasPendingSend(options);
+      if (inserted && !pending) {
+        return;
+      }
+      const slugs = pending ? segmentSlugsIn(this.get('email_recipient_filter')) : [];
+      await segmentBindings.edit(this.id, slugs, options.transacting);
     },
 
     onUpdated: function onUpdated(model, options) {
@@ -606,8 +638,7 @@ Post = ghostBookshelf.Model.extend(
 
       // A members filter that names a segment only works where the segments are read when the
       // query runs. Post access is checked in memory against one member, without reading
-      // segments, and an email's recipient filter is stored and run when the email is sent, with
-      // segments that may have changed since, so both reject a filter that names a segment.
+      // segments, so visibility rejects a filter that names a segment.
       if (this.hasChanged('visibility') && filterNamesSegment(this.get('visibility'))) {
         return Promise.reject(
           new errors.ValidationError({
@@ -615,9 +646,6 @@ Post = ghostBookshelf.Model.extend(
             property: 'visibility',
           }),
         );
-      }
-      if (options.email_segment) {
-        Post.rejectSegmentRecipients(options.email_segment);
       }
 
       if (options.method === 'insert') {
@@ -1229,14 +1257,7 @@ Post = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [
-      callerTransform,
-      primaryTag,
-      primaryAuthor,
-      relationKeys,
-      publishedForPublic,
-      postsByDefault,
-    ],
+    filterTransforms: [primaryTag, primaryAuthor, relationKeys, publishedForPublic, postsByDefault],
 
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 
@@ -1261,17 +1282,24 @@ Post = ghostBookshelf.Model.extend(
     },
 
     /**
-     * Throws a BadRequestError for an email recipient filter that names a segment. The filter is
-     * stored and run when the email is sent, and an email doesn't store a copy of its segments
-     * yet, so the send would read segments that may have changed since. Saving a post and the
-     * check before an email is sent both call this.
+     * Throws a BadRequestError for an email recipient filter that names a segment while the
+     * memberSegments flag is off. The posts service calls this before it saves a post that is
+     * given recipients other than the ones it has.
      *
      * @param {string} emailRecipientFilter
      */
     rejectSegmentRecipients(emailRecipientFilter) {
-      if (filterNamesSegment(emailRecipientFilter)) {
+      if (!labs.isSet('memberSegments') && filterNamesSegment(emailRecipientFilter)) {
         throw new BadRequestError({ message: tpl(messages.emailToSegment) });
       }
+    },
+
+    bindSegmentsWith(service) {
+      segmentBindings = service;
+    },
+
+    releaseSegments(postId, transacting) {
+      return segmentBindings.destroy(postId, transacting);
     },
 
     /**
@@ -1353,7 +1381,10 @@ Post = ghostBookshelf.Model.extend(
      */
     filterData: function filterData(data) {
       const filteredData = ghostBookshelf.Model.filterData.apply(this, arguments);
-      const extraData = _.pick(data, this.prototype.relationships);
+      const extraData = _.pick(
+        data,
+        this.prototype.relationships.filter((key) => Object.hasOwn(data ?? {}, key)),
+      );
 
       _.merge(filteredData, extraData);
       return filteredData;

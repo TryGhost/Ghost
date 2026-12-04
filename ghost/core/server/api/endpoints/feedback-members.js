@@ -18,7 +18,8 @@ const controller = {
         },
       },
     },
-    // One post's feedback. An app also needs post:read_stats.
+    // One post's feedback. A scoped principal also needs post:read_stats. Apps can't call it:
+    // they read a post's feedback as totals, in its counts.
     permissions: {
       docName: 'posts',
       method: 'read',

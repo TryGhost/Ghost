@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const sinon = require('sinon');
+const metrics = require('@tryghost/metrics');
 const {
   agentProvider,
   configUtils,
@@ -165,6 +167,31 @@ describe('Presence API', function () {
       userId: claimed.body.presence[0].lease.userId,
       mine: false,
     });
+  });
+
+  it('records the lease arm from editorLeaseV2, not the retired editorLease', async function () {
+    const editing = { id: fixtureManager.get('posts', 3).id, type: 'post' };
+    await resetRateLimits();
+    const recorded = sinon.stub(metrics, 'metric');
+    const leaseFlag = async () => {
+      recorded.resetHistory();
+      await ownerAgent
+        .post('presence/')
+        .body({ presence: [{ editing, tab: 'tab-owner-0003', lease: 'watch' }] })
+        .expectStatus(200);
+      const poll = recorded.getCalls().find(({ args }) => args[0] === 'presence-poll');
+      return poll?.args[1].leaseFlag;
+    };
+    try {
+      mockManager.mockLabsEnabled('editorLeaseV2');
+      assert.equal(await leaseFlag(), true);
+
+      mockManager.mockLabsDisabled('editorLeaseV2');
+      mockManager.mockLabsEnabled('editorLease');
+      assert.equal(await leaseFlag(), false);
+    } finally {
+      recorded.restore();
+    }
   });
 
   it('accepts a contributor', async function () {

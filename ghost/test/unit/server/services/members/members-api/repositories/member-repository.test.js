@@ -8,6 +8,7 @@ const {
 const logging = require('@tryghost/logging');
 const labs = require('../../../../../../../core/shared/labs');
 const MemberRepository = require('../../../../../../../core/server/services/members/members-api/repositories/member-repository');
+const { parseCondition } = require('../../../../../../../core/server/lib/filters');
 const { SubscriptionCreatedEvent } = require('../../../../../../../core/shared/events');
 
 const {
@@ -339,6 +340,72 @@ describe('MemberRepository', function () {
     });
   });
 
+  describe('getByToken', function () {
+    const storedMember = {
+      id: 'member_1',
+      get: (key) => (key === 'email' ? 'jamie@example.com' : undefined),
+    };
+
+    it('returns the member stored under the token address', async function () {
+      tokenService.decodeToken = sinon.stub().resolves({ sub: 'jamie@example.com' });
+      const repo = buildRepo({ Member: { findOne: sinon.stub().resolves(storedMember) } });
+
+      assert.equal(await repo.getByToken('identity-token'), storedMember);
+    });
+
+    it('returns null when only the collation matches the token address to a member', async function () {
+      // The token was issued for jámie@example.com, whose member has since changed address
+      tokenService.decodeToken = sinon.stub().resolves({ sub: 'jámie@example.com' });
+      const repo = buildRepo({ Member: { findOne: sinon.stub().resolves(storedMember) } });
+
+      assert.equal(await repo.getByToken('identity-token'), null);
+    });
+  });
+
+  describe('getByEmail', function () {
+    // The database lookup ignores case and accents, so a stub returns the stored member for
+    // any of those spellings, as MySQL does.
+    const storedMember = {
+      id: 'member_1',
+      get: (key) => (key === 'email' ? 'jamie@example.com' : undefined),
+    };
+
+    it('returns the member stored under the address, ignoring case', async function () {
+      const repo = buildRepo({ Member: { findOne: sinon.stub().resolves(storedMember) } });
+
+      assert.equal(await repo.getByEmail('jamie@example.com'), storedMember);
+      assert.equal(await repo.getByEmail('Jamie@Example.COM'), storedMember);
+    });
+
+    it('returns null for an address that differs from the stored one in accents', async function () {
+      const findOne = sinon.stub().resolves(storedMember);
+      const repo = buildRepo({ Member: { findOne } });
+
+      assert.equal(await repo.getByEmail('jámie@example.com'), null);
+      assert.equal(await repo.getByEmail('jamie@exämple.com'), null);
+      sinon.assert.calledWithExactly(findOne.firstCall, { email: 'jámie@example.com' }, undefined);
+    });
+
+    it('returns null when no member is found', async function () {
+      const repo = buildRepo({ Member: { findOne: sinon.stub().resolves(null) } });
+
+      assert.equal(await repo.getByEmail('jamie@example.com'), null);
+    });
+
+    it('passes options through to the lookup', async function () {
+      const findOne = sinon.stub().resolves(storedMember);
+      const repo = buildRepo({ Member: { findOne } });
+
+      await repo.getByEmail('jamie@example.com', { withRelated: ['products'] });
+
+      sinon.assert.calledOnceWithExactly(
+        findOne,
+        { email: 'jamie@example.com' },
+        { withRelated: ['products'] },
+      );
+    });
+  });
+
   describe('setComplimentarySubscription', function () {
     beforeEach(function () {
       Member = {
@@ -574,7 +641,7 @@ describe('MemberRepository', function () {
       }));
       const result = await buildRepo().bulkEdit(
         { action: 'addLabel', meta: { label: { id: 'label-id' } } },
-        { filter: 'status:free' },
+        { filter: parseCondition('status:free') },
       );
       assert.equal(result.successful, 1000);
       assert.equal(result.unsuccessful, 1);
@@ -2551,6 +2618,52 @@ describe('MemberRepository', function () {
       sinon.assert.calledOnce(memberEdit);
       assert.equal(memberEdit.firstCall.args[0].status, 'free');
     });
+
+    // A gift's tier can be gone before the gift ends or is refunded. There is
+    // then no tier change to derive the status from, and the gift was the
+    // member's only access.
+    it('moves a gift member to "free" when their gift ends and their tier is already gone', async function () {
+      stripeAPIService.configured = true;
+      initialMember.get = sinon.stub().callsFake((key) => {
+        return { email: 'test@example.com', status: 'gift' }[key];
+      });
+
+      await buildRepo().update(
+        {
+          status: 'free',
+          products: [],
+        },
+        {
+          id: 'member_id_123',
+        },
+      );
+
+      sinon.assert.calledOnce(memberEdit);
+      assert.equal(memberEdit.firstCall.args[0].status, 'free');
+    });
+
+    it.each(['free', 'comped', 'paid'])(
+      'does not set a status from a "free" request without a tier change for a %s member',
+      async function (status) {
+        stripeAPIService.configured = true;
+        initialMember.get = sinon.stub().callsFake((key) => {
+          return { email: 'test@example.com', status }[key];
+        });
+
+        await buildRepo().update(
+          {
+            status: 'free',
+            products: [],
+          },
+          {
+            id: 'member_id_123',
+          },
+        );
+
+        sinon.assert.calledOnce(memberEdit);
+        assert.equal(memberEdit.firstCall.args[0].status, undefined);
+      },
+    );
 
     it('allows gift redemption on an archived tier (gift was valid at purchase time)', async function () {
       productRepository.get = sinon.stub().resolves({

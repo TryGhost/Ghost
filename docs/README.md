@@ -95,6 +95,7 @@ Codebase guides explain how the main systems fit together:
 
 Practice and contributor guides explain how to make and verify changes:
 
+- [Code style guide](practices/code-style-guide.md)
 - [API design](practices/api-design.md)
 - [Database migrations](practices/database-migrations.md)
 - [Dependencies](practices/dependencies.md)

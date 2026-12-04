@@ -41,6 +41,37 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(atStop + 1);
   });
 
+  it('stops for idleness when a poll falls due late, after a sleep, and polls again on input', async () => {
+    const poll = vi.fn().mockResolvedValue(true);
+    const onPause = vi.fn<(reason: PauseReason) => void>();
+    ({ stop } = startActivityPoller({ poll, onPause }));
+    await vi.advanceTimersByTimeAsync(0);
+    // Asleep: the clock moves on and no timer fires until it wakes.
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onPause).toHaveBeenCalledExactlyOnceWith('idle');
+    expect(poll).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event('keydown'));
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops for idleness when a poll out across a sleep answers after it, and polls again on input', async () => {
+    const poll = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(true), 1_000);
+        }),
+    );
+    const onPause = vi.fn<(reason: PauseReason) => void>();
+    ({ stop } = startActivityPoller({ poll, onPause }));
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onPause).toHaveBeenCalledExactlyOnceWith('idle');
+    poll.mockResolvedValue(true);
+    document.dispatchEvent(new Event('keydown'));
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
   it('returns to the 10 s cadence once the pending idle interval has run', async () => {
     const poll = vi.fn().mockResolvedValue(true);
     ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
@@ -217,6 +248,138 @@ describe('activity poller', () => {
     expect(poll).toHaveBeenCalledTimes(4);
     await vi.advanceTimersByTimeAsync(1);
     expect(poll).toHaveBeenCalledTimes(5);
+  });
+
+  it('sends nothing before the wait a rate limit asks for, however it is asked to poll', async () => {
+    const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 15_000 }).mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn() });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poll).toHaveBeenCalledTimes(1);
+    poller.pollNow();
+    setHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('keydown'));
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(poll).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(2);
+    // Back on the ordinary interval afterwards, and asked polls go at once again.
+    poller.pollNow();
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('holds a poll asked for during a request that is then refused for its rate', async () => {
+    let finish: (served: { retryAfterMs: number }) => void = () => undefined;
+    const poll = vi.fn().mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn() });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    poll.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    poller.pollNow();
+    finish({ retryAfterMs: 5_000 });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('polls again as soon as a short wait has passed', async () => {
+    const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 2_000 }).mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(poll).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(2);
+  });
+
+  it('backs off when refusals follow one another', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(poll).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts a refusal streak afresh after a pause', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 2_000 })
+      .mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(poll).toHaveBeenCalledTimes(2);
+    setHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps its ordinary cadence for a skipped poll after refusals', async () => {
+    const poll = vi
+      .fn()
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce({ retryAfterMs: 1_000 })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue(true);
+    ({ stop } = startActivityPoller({ poll, onPause: vi.fn() }));
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(poll).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('says when a poll waits out a refusal without asking', async () => {
+    const onHeld = vi.fn();
+    const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 5_000 }).mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn(), onHeld });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onHeld).not.toHaveBeenCalled();
+    poller.pollNow();
+    expect(onHeld).toHaveBeenCalledOnce();
+    expect(poll).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait out a clock set back during a wait', async () => {
+    vi.setSystemTime(2 * 60 * 60_000);
+    const poll = vi.fn().mockResolvedValueOnce({ retryAfterMs: 10_000 }).mockResolvedValue(true);
+    const poller = startActivityPoller({ poll, onPause: vi.fn() });
+    ({ stop } = poller);
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(60 * 60_000);
+    poller.pollNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(poll).toHaveBeenCalledTimes(2);
   });
 
   it('removes listeners and timers on dispose and reports it once', async () => {

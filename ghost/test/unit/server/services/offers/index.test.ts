@@ -173,7 +173,6 @@ describe('Offers service root', function () {
     const [options] = OfferModel.findAll.firstCall.args;
     assert.equal(options.filter, undefined);
     assert.deepEqual(options.withRelated, ['product']);
-    assert.equal(typeof options.mongoTransformer, 'function');
 
     const app = siteFor(offers.middleware);
     await request(app)

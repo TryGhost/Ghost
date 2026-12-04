@@ -1,10 +1,14 @@
 const { createModel, createModelClass, createDb, sleep } = require('./utils');
 const BatchSendingService = require('../../../../../core/server/services/email-service/batch-sending-service');
+const { emailTracking } = require('../../../../../core/server/services/email-service/tracking');
+const { tracer } = require('../../../../../core/server/lib/tracing');
+const { segmentSlugsIn } = require('../../../../../core/server/services/segments/expansion');
 const SendingService = require('../../../../../core/server/services/email-service/sending-service');
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
 const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
+const { builder: f } = require('../../../../../core/server/lib/filters');
 
 // A queued email that may still be sent: pending, with a published post.
 function sendableEmail() {
@@ -448,12 +452,15 @@ describe('Batch Sending Service', function () {
       const service = new BatchSendingService({
         db,
         models: {
+          Email: { transaction: async (callback) => callback({}) },
           EmailBatch: createModelClass({ findAll: [] }),
           Member: { resolveFilter },
         },
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments },
-        emailSegmenter: { getMemberFilterForSegment: () => '' },
+        emailSegmenter: { getMemberFilterForSegment: () => f.eq('status', 'free') },
+        onAudiencePrepared: async () => {},
+        tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
         sendingService: {
           getMaximumRecipients: () => 5,
           getTargetDeliveryWindow: () => 0,
@@ -626,6 +633,7 @@ describe('Batch Sending Service', function () {
       const service = new BatchSendingService({
         db,
         models: {
+          Email: { transaction: async (callback) => callback({}) },
           EmailBatch,
           Member: {
             resolveFilter: async () => ({
@@ -639,7 +647,9 @@ describe('Batch Sending Service', function () {
         },
         domainWarmingService: { isEnabled: () => false },
         emailRenderer: { getSegments: async () => [null] },
-        emailSegmenter: { getMemberFilterForSegment: () => '' },
+        emailSegmenter: { getMemberFilterForSegment: () => f.eq('status', 'free') },
+        onAudiencePrepared: async () => {},
+        tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
         sendingService: { getMaximumRecipients: () => 5 },
       });
       const email = createModel({
