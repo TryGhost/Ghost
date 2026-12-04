@@ -123,7 +123,7 @@ export default tseslint.config(
   // TypeScript files
   // ============================================================
   {
-    files: ['bootstrap/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     extends: [...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -163,7 +163,7 @@ export default tseslint.config(
   // TypeScript override block: must come AFTER tseslint extends to win.
   // ============================================================
   {
-    files: ['bootstrap/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       ...tsLegacyRelaxations,

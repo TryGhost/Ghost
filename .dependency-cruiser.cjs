@@ -598,6 +598,62 @@ module.exports = {
       },
     },
     // ============================================================
+    // ghost/shared/ — shared modules, which bootstrap starts
+    // ============================================================
+    // A shared module receives Ghost's runtime instances from bootstrap. It may
+    // import Support, Foundation, libraries and another shared module's
+    // index.ts, but nothing that builds or composes Ghost: Core, which also
+    // holds the domains, and bootstrap.
+    {
+      name: 'shared-modules-receive-dependencies',
+      comment:
+        "A shared module receives config, the database, the logger and the like from bootstrap, which starts it. It must not import ghost/core/ (including its services and domains) or ghost/bootstrap/, and reaches another shared module only through that module's index.ts.",
+      severity: 'error',
+      from: { path: '^ghost/shared/([^/]+)/' },
+      to: {
+        path: '^ghost/',
+        pathNot: ['^ghost/shared/$1/', '^ghost/shared/[^/]+/index\\.ts$'],
+      },
+    },
+    // Only bootstrap, and other shared modules, import a shared module at
+    // runtime. Everything else receives its public interface from boot, and
+    // may import its types.
+    {
+      name: 'shared-modules-started-by-bootstrap',
+      comment:
+        "Only ghost/bootstrap/ and other shared modules import a shared module at runtime. Receive the module's public interface from boot instead, or import its types with `import type`.",
+      severity: 'error',
+      from: { path: '^ghost/', pathNot: '^ghost/(bootstrap|shared)/' },
+      to: {
+        path: '^ghost/shared/',
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // A shared module's index.ts is its public interface; the rest of the
+    // folder is private, to runtime and type imports alike.
+    {
+      name: 'shared-modules-through-index',
+      comment:
+        "Code outside a shared module reaches it only through its index.ts, its public interface. The module's other files are private; export what you need from index.ts instead.",
+      severity: 'error',
+      from: { pathNot: '^ghost/shared/' },
+      to: {
+        path: '^ghost/shared/[^/]+/',
+        pathNot: '^ghost/shared/[^/]+/index\\.ts$',
+      },
+    },
+    {
+      name: 'define-module-in-shared-roots',
+      comment:
+        "Only a shared module's root, ghost/shared/<name>/index.ts, calls defineModule. Ghost's services use defineService. Importing its types is allowed: mark the import type-only.",
+      severity: 'error',
+      from: { path: '^ghost/', pathNot: '^ghost/shared/[^/]+/index\\.ts$' },
+      to: {
+        path: '^#support/module$|^@tryghost/support/module$|^framework/support/(src|build)/module/',
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // ============================================================
     // framework/ — independent of the application it serves
     // ============================================================
     // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.

@@ -10,6 +10,7 @@ import type { RouteSettingsStoreBase } from '@tryghost/adapter-base-route-settin
 import type { JobsBackendBase } from '@tryghost/adapter-base-jobs';
 import type { UpgradeBase } from '@tryghost/adapter-base-upgrade';
 import type { StorageBase } from 'ghost-storage-base';
+import type { LimitService } from '../shared/limits';
 
 /** The base class each adapter type must extend. Bootstrap's `baseClasses` satisfies it. */
 export type GhostAdapterBaseClasses = {
@@ -41,7 +42,12 @@ export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 export type SiteDependencies = {
   readonly logging: Logger;
   readonly adapterManager: GhostAdapterManager;
+  /** Ghost's limit service, the limits shared module's public interface. Added in the shared phase. */
+  readonly limits: LimitService;
 };
+
+/** What bootstrap's shared phase returns: each shared module's public interface. */
+export type SharedDependencies = Pick<SiteDependencies, 'limits'>;
 
 /**
  * The one object bootstrap passes `core/boot.js`. Each member builds or returns
@@ -55,4 +61,9 @@ export interface BootComposition {
   provideLogger(): Logger;
   /** Returns Ghost's adapter manager. Boot calls it right after the logger and validates it later. */
   provideAdapterManager(): GhostAdapterManager;
+  /**
+   * Starts the shared modules and returns their public interfaces. Boot calls
+   * it in initCore, before settings, and on each later boot in the process.
+   */
+  startShared(): Promise<SharedDependencies>;
 }

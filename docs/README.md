@@ -41,6 +41,7 @@ Ghost/
 │   └── shade/          # Admin design system
 ├── ghost/             # Ghost server and frontend rendering
 │   ├── bootstrap/      # Puts Ghost together and starts it
+│   ├── shared/         # Shared application modules bootstrap starts, such as limits
 │   ├── core/server/    # APIs, models, and services
 │   ├── core/frontend/  # Theme rendering and helpers
 │   ├── content/        # Default themes, adapters, and local content

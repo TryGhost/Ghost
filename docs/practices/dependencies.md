@@ -164,7 +164,8 @@ type is not a runtime dependency:
 - `public-apps-not-field-rules`;
 - `support-no-instances` and `foundation-composition-only`, the framework
   rules described in
-  [`framework/README.md`](../../framework/README.md#checks).
+  [`framework/README.md`](../../framework/README.md#checks);
+- `shared-modules-started-by-bootstrap` and `define-module-in-shared-roots`.
 
 Every other rule covers types as well. That includes the rules about which
 layer may depend on which, such as `framework-not-application`,
@@ -186,12 +187,29 @@ The `composition-accessors` rule covers all of Ghost Core: no file other than
 `core/boot.js` imports `ghost/core/composition/`, except the file and accessor
 pairs recorded in `.dependency-cruiser-known-violations.json`. Outside Core,
 the test setup, `ghost/MigratorConfig.mts` and `gx repl` also register,
-because they load models without booting Ghost. The rule checks imports only,
-so it does not see code that reads the bridge's `globalThis` slot directly.
+because they load models without booting Ghost. `MigratorConfig.mts` registers
+only the adapter manager, because nothing `knex-migrator` runs checks a limit.
+The rule checks imports only, so it does not see code that reads the bridge's
+`globalThis` slot directly.
+
+Shared modules under `ghost/shared/` have their own rules.
+`shared-modules-receive-dependencies` lets a module import nothing under
+`ghost/` except its own files and another module's `index.ts`. Support and
+libraries are allowed, and so are Foundation types: `foundation-composition-only`
+still rejects a runtime Foundation import, so bootstrap passes in what
+Foundation builds. `shared-modules-started-by-bootstrap` lets only
+`ghost/bootstrap/` and other shared modules import a shared module at runtime.
+`shared-modules-through-index` lets code outside a module reach it only through
+its `index.ts`, for runtime and type imports alike; the module's other files
+are private.
+`define-module-in-shared-roots` lets only a module's root,
+`ghost/shared/<name>/index.ts`, import `#support/module` at runtime; other code
+may import its types.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, code outside services is not checked yet.
-Apply the same rules when you change it.
+Apart from specialist dependencies, composition accessors and shared modules,
+code outside services is not checked by these rules yet. Apply the same rules
+when you change it.
 
 Framework code in `framework/` has its own rules: it depends on no Ghost code,
 Support does not depend on Foundation, and only Ghost's bootstrap imports

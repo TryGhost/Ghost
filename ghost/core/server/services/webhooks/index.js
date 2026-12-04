@@ -5,7 +5,7 @@
 module.exports = {
   listen() {
     const models = require('../../models');
-    const { limitService } = require('../../services/limits');
+    const limitService = require('../../../composition/limits').getLimitService();
     const events = require('../../lib/common/events');
     const urlService = require('../url');
     const membersService = require('../members');

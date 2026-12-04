@@ -284,6 +284,9 @@ test('generated output passes real lint, boundary and inventory checks with no r
     'tools/scripts/ci/service-dependency-resolver.mjs',
     'ghost/core/support/define-service.ts',
     'ghost/core/site-dependencies.ts',
+    // SiteDependencies names the limits module's type.
+    'ghost/shared/limits/index.ts',
+    'ghost/shared/limits/load-host-limits.ts',
     'ghost/eslint.config.mjs',
     'ghost/package.json',
     'ghost/tsconfig.json',

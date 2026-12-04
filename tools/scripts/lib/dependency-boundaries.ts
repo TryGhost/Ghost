@@ -118,16 +118,28 @@ export function compareKnownViolations(
   };
 }
 
-// The scan treats a JavaScript file beside a TypeScript file of the same name as
-// build output: it skips the JavaScript and reads the TypeScript. Node loads the
-// JavaScript, so a committed one would run without being checked. Build output
-// is never committed, so every tracked pair is an error. Outside a Git
-// repository nothing is committed and there is nothing to report. Any other
-// Git failure stops the check, so it cannot pass without having looked.
+// In the roots Ghost compiles in place, the scan skips a JavaScript file beside
+// a TypeScript file of the same name as build output (sourceExclusions()), so a
+// committed one would run without being checked. In framework the scan reads
+// such a JavaScript file, but an import of the .js resolves to the TypeScript,
+// so the graph links the importer to a file Node does not load. Build output is
+// never committed, so every tracked pair in these roots is an error.
+// Outside a Git repository nothing is committed and there is nothing to
+// report. Any other Git failure stops the check, so it cannot pass without
+// having looked.
 export function committedBuildOutput(repository: string) {
   const result = spawnSync(
     'git',
-    ['ls-files', '-z', '--', 'ghost/core', 'ghost/bootstrap', 'framework'],
+    [
+      'ls-files',
+      '-z',
+      '--',
+      'ghost/core',
+      'ghost/bootstrap',
+      'ghost/shared',
+      'ghost/bin',
+      'framework',
+    ],
     {
       cwd: repository,
       encoding: 'utf8',
@@ -211,7 +223,7 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
       // A checkout without one of the optional roots, such as a test fixture,
       // has none to scan. Scanning a root directly also covers files nothing
       // in Core or the apps imports yet, such as framework tests and the
-      // ghost/bin tools. ghost/shared is listed so the scan covers it once it lands.
+      // ghost/bin tools.
       ...(files.length
         ? files
         : [

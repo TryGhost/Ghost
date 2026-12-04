@@ -27,7 +27,7 @@ const originalMailServiceSendMail = mailService.GhostMailer.prototype.sendMail;
 const labs = require('../../core/shared/labs');
 const events = require('../../core/server/lib/common/events');
 const settingsCache = require('../../core/shared/settings-cache');
-const { limitService } = require('../../core/server/services/limits');
+const { getLimitService } = require('../../core/composition/limits');
 const dns = require('dns');
 const dnsPromises = dns.promises;
 const StripeMocker = require('./stripe-mocker');
@@ -485,6 +485,7 @@ const mockLabsDisabled = (flag, alpha = true) => {
 };
 
 const mockLimitService = (limit, options) => {
+  const limitService = getLimitService();
   if (!mocks.limitService) {
     mocks.limitService = {
       isLimited: sinon.stub(limitService, 'isLimited'),
@@ -530,6 +531,11 @@ const mockLimitService = (limit, options) => {
 };
 
 const restoreLimitService = () => {
+  // Nothing is stubbed before the first mock, which may come before setup registers limits.
+  if (!mocks.limitService) {
+    return;
+  }
+  const limitService = getLimitService();
   if (mocks.limitService) {
     if (mocks.limitService.isLimited && mocks.limitService.isLimited.restore) {
       mocks.limitService.isLimited.restore();
