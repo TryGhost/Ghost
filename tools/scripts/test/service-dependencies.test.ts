@@ -277,6 +277,20 @@ it('reports but does not gate legacy services that defer dependency checks', (t)
   assert.match(added.stdout, /0 known violations, 1 in services with deferred enforcement/);
   assert.deepEqual(violations(f.graph()), [['service-dependencies', from, config]]);
 
+  // Deferral covers the service rules only: other rules still gate the service.
+  f.write(
+    `${services}/busy/composed.ts`,
+    "import '../../../../../framework/foundation/src/index.ts';",
+  );
+  f.write('framework/foundation/src/index.ts', 'export {};');
+  const foundation = f.lint();
+  assert.equal(foundation.status, 1, foundation.stderr);
+  assert.match(
+    foundation.stderr,
+    /error foundation-composition-only: .*busy\/composed\.ts → framework\/foundation\/src\/index\.ts/,
+  );
+  rmSync(path.join(f.root, services, 'busy/composed.ts'));
+
   // A sibling that is not listed is still gated from its first file.
   f.write(`${services}/busy-extra/implementation.js`, "require('../../../shared/config');");
   const sibling = f.lint();

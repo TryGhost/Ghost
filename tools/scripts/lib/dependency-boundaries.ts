@@ -12,13 +12,16 @@ import {
 
 export const knownViolationsFile = '.dependency-cruiser-known-violations.json';
 const servicePrefix = `${servicesRoot}/`;
+// The rules a legacy service may defer or list as known violations. Every
+// other rule, such as the framework rules, gates every file.
+const serviceRules = z.enum([
+  'service-dependencies',
+  'service-own-root',
+  'service-unresolved',
+  'specialist-dependencies',
+]);
 const knownViolationSchema = z.strictObject({
-  rule: z.enum([
-    'service-dependencies',
-    'service-own-root',
-    'service-unresolved',
-    'specialist-dependencies',
-  ]),
+  rule: serviceRules,
   from: z.string().startsWith(servicePrefix),
   to: z.string().min(1),
 });
@@ -88,10 +91,12 @@ export function compareKnownViolations(
 ) {
   const current = new Set(graph.summary.violations.map((item) => key(dependencyIdentity(item))));
   const accepted = new Set(known.map(key));
-  const deferred = graph.summary.violations.filter((item) => isDeferred(item.from, legacy));
+  const deferred = graph.summary.violations.filter(
+    (item) => serviceRules.safeParse(item.rule.name).success && isDeferred(item.from, legacy),
+  );
   return {
     newViolations: graph.summary.violations.filter(
-      (item) => !isDeferred(item.from, legacy) && !accepted.has(key(dependencyIdentity(item))),
+      (item) => !deferred.includes(item) && !accepted.has(key(dependencyIdentity(item))),
     ),
     stale: known.filter((item) => !current.has(key(item))),
     deferred,

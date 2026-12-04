@@ -83,7 +83,10 @@ it('rejects each departure from the framework package rules', (t) => {
   manifest.scripts.build = 'tsc -b';
   manifest.dependencies = { '@tryghost/errors': '^1.0.0', '@tryghost/foundation': 'workspace:^' };
   const root = workspace(t, {
-    'ghost/package.json': { name: 'ghost', imports: { '#support/*': './framework/support/*' } },
+    'ghost/package.json': {
+      name: 'ghost',
+      imports: { '#support/*': './framework/support/*', '#other/*': '@tryghost/support/*' },
+    },
     'framework/support/package.json': manifest,
     'framework/support/eslint.config.mjs':
       "import { nodeLibConfig } from '@internal/cfg-eslint';\n\nexport default nodeLibConfig();\n",
@@ -106,6 +109,7 @@ it('rejects each departure from the framework package rules', (t) => {
       `${at}: dependencies.@tryghost/foundation must use workspace:* for a workspace package or catalog: for an external one`,
       'framework/support/eslint.config.mjs: must be `export default frameworkConfig();` from @internal/cfg-eslint',
       'ghost/package.json: imports must map "#support/*" to "@tryghost/support/*", the only way Ghost imports framework/support',
+      'ghost/package.json: imports["#other/*"] reaches framework/support. Ghost imports it only through "#support/*".',
     ].sort(),
   );
 });
@@ -189,6 +193,7 @@ function nxWorkspace(t: TestContext, generatorTest: object) {
       scripts: { build: 'tsc' },
     },
     'framework/foundation/src/logging/index.ts': 'export type Logger = {};',
+    'framework/foundation/src/logging/logger.ts': 'export const create = () => ({});',
     'ghost/package.json': {
       name: 'ghost',
       dependencies: { '@tryghost/foundation': 'workspace:*' },
@@ -251,6 +256,18 @@ it('requires a cached target that reads an import of a framework package to buil
     ],
   });
   assert.deepEqual(checkBuilds(passing, lint), []);
+  // Hashing part of the source is not enough: a change to another file would reuse a stale build.
+  const partial = nxWorkspace(t, {
+    dependsOn: [{ projects: ['@tryghost/foundation'], target: 'build' }],
+    inputs: [
+      'default',
+      '{workspaceRoot}/ghost/support/define-service.js',
+      '{workspaceRoot}/framework/foundation/src/logging/index.ts',
+    ],
+  });
+  assert.deepEqual(checkBuilds(partial, lint), [
+    `${task} ${reads}, but does not hash its source. Add "{workspaceRoot}/framework/foundation/src/**/*" to its inputs.`,
+  ]);
   // A reviewed entry that no longer applies must be removed.
   assert.deepEqual(checkBuilds(passing, { ...lint, 'ghost:dev': 'Uncached.' }), [
     'ghost:dev is listed in sourceOnlyTargets but reads no file that imports a framework package. Remove it.',

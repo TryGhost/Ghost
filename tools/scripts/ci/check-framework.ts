@@ -124,6 +124,18 @@ export function checkFrameworkPackages(root: string): string[] {
         `ghost/package.json: imports must map "#${name}/*" to "@tryghost/${name}/*", the only way Ghost imports ${directory}`,
       );
     }
+    // The boundary scan accepts any alias import of a framework file, so the
+    // canonical alias must be the only one that reaches the package.
+    for (const [alias, target] of Object.entries(ghostImports)) {
+      if (
+        alias !== `#${name}/*` &&
+        new RegExp(`@tryghost/${name}(/|$)|(^|/)${directory}(/|$)`).test(JSON.stringify(target))
+      ) {
+        errors.push(
+          `ghost/package.json: imports["${alias}"] reaches ${directory}. Ghost imports it only through "#${name}/*".`,
+        );
+      }
+    }
   }
   return errors;
 }
@@ -140,6 +152,19 @@ export const sourceOnlyTargets: Record<string, string> = {
 };
 
 const code = /\.(?:[cm]?[jt]sx?)$/;
+
+// Every file in a package's src/, relative to the repository root.
+function sourceFiles(root: string, directory: string): string[] {
+  const absolute = path.join(root, directory);
+  if (!existsSync(absolute)) {
+    return [];
+  }
+  return readdirSync(absolute, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
+    );
+}
 
 // A file that imports `#<name>/*` or `@tryghost/<name>` depends on the build:
 // the alias resolves to the package's build output without the `source` condition.
@@ -246,7 +271,8 @@ export async function checkFrameworkBuilds(
             `${task} reads ${file}, which imports ${dependency}, but does not build it first. Add { "projects": ["${dependency}"], "target": "build" } to its dependsOn.`,
           );
         }
-        if (!plan[task]?.files.some((input) => input.startsWith(`${directory}/src/`))) {
+        const hashed = new Set(plan[task]?.files);
+        if (sourceFiles(root, `${directory}/src`).some((source) => !hashed.has(source))) {
           errors.push(
             `${task} reads ${file}, which imports ${dependency}, but does not hash its source. Add "{workspaceRoot}/${directory}/src/**/*" to its inputs.`,
           );

@@ -87,17 +87,19 @@ relative path, a package name and an alias are all covered. The rules are in
   type. Ghost's tests are not scanned, so they may construct Foundation
   mechanisms to test composition.
 
-The service known-violations file cannot list framework findings, so none of
-these can be suppressed.
+The service known-violations file cannot list framework findings, and a legacy
+service with `dependencyChecks: deferred` defers only the service rules, so
+none of these can be suppressed.
 
 `pnpm lint:framework` checks each package under `framework/` against the
 package rules above: its name, `private` version, ESM type, `files`, one export
 per category with `source`, `types` and `default` in that order, no root or
 wildcard export, the standard scripts and build output, `workspace:*` or
 `catalog:` dependencies, the `frameworkConfig()` ESLint config and the matching
-`#<name>/*` entry in `ghost/package.json`. It also checks the Nx targets: a
-cached target whose own inputs include a file that imports `#<name>/*` or
-`@tryghost/<name>` must depend on that package's `build` and hash its `src/`,
+`#<name>/*` entry in `ghost/package.json`, with no other alias reaching the
+package. It also checks the Nx targets: a cached target whose own inputs
+include a file that imports `#<name>/*` or `@tryghost/<name>` must depend on
+that package's `build` and hash every file in its `src/`,
 because outside the `source` condition the import resolves to the build. A
 target that only resolves source, such as Ghost's ESLint and Vitest targets, is
 listed with its reason in `sourceOnlyTargets`; a stale entry fails the check.
