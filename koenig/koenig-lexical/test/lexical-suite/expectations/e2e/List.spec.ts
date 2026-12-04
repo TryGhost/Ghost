@@ -2,9 +2,9 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'Nested List › Can create a list and partially copy some content out of it': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3. At 0.22.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3. At 0.22.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3. At 0.25.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Nested List › Should outdent if indented when the backspace key is pressed': {
@@ -82,7 +82,17 @@ export default {
     'Nested List › Can create a list containing inline blocks and then toggle it back to original state.': {
         difference: 'In some full suite runs the floating toolbar never appears for the text selected with Shift+ArrowLeft, so the link can\'t be made.',
         initialCheck: 'likely-koenig-bug',
-        evidence: 'The toolbar shows once Lexical has read a range selection, so Lexical never read this one, the same stale-selection symptom as the lexical-bug tests. Koenig passes 3 of 3 runs with --repeat-each and 5 of 5 alone, but failed 2 of 5 full runs at 0.22.0 (1 in 7 and then 2 of 3 at 0.17.1); Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.',
+        evidence: 'The toolbar shows once Lexical has read a range selection, so Lexical never read this one, the same stale-selection symptom as the lexical-bug tests. Koenig passes 3 of 3 runs with --repeat-each and 5 of 5 alone, but failed 2 of 5 full runs at 0.22.0 (1 in 7 and then 2 of 3 at 0.17.1); Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10.',
         flaky: true
+    },
+    'Nested List › new list item should preserve format from previous list item even after new list item is indented': {
+        difference: 'The new list item isn\'t indented, though it keeps the bold format the test checks.',
+        initialCheck: 'harness',
+        evidence: 'The test indents with the playground\'s Cmd+] shortcut from keyboardShortcuts/index.mjs, which sync.ts copies unchanged; Koenig indents list items with Tab. New in Lexical 0.25.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 0 of 10.'
+    },
+    'Nested List › collapseAtStart for bullet list with text inside autolink': {
+        difference: 'The typed URL stays plain text instead of becoming a link.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. Backspace at the start of a list item that starts with a link turns it into a paragraph in Koenig too (backspace-behaviour acceptance test). New in Lexical 0.25.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 0 of 10.'
     }
 } satisfies Expectations;

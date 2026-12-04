@@ -17,8 +17,9 @@ export default {
         difference: 'Uses the playground action "selectFromInsertDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
     },
-    'HorizontalRule › Can delete remove paragraph after a horizontal rule without deleting a horizontal rule': {
-        difference: 'Uses the playground action "selectFromInsertDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
+    'HorizontalRule › Can delete empty paragraph after a horizontal rule without deleting the horizontal rule': {
+        difference: 'Typing "---" in the empty first paragraph replaces it with a divider card, so there is no empty paragraph before the divider, and the divider is a card wrapped in a decorator element.',
+        initialCheck: 'likely-intentional',
+        evidence: 'The adapter maps the insert menu\'s divider to Koenig\'s "---" shortcut, and Koenig\'s divider is a card (HorizontalRuleNode). The test was renamed from "Can delete remove paragraph after a horizontal rule without deleting a horizontal rule" in 0.25.0; the old test was listed as not-applicable. Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 0 of 10.'
     }
 } satisfies Expectations;

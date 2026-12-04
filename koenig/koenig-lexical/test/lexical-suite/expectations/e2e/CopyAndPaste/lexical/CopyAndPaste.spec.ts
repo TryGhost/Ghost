@@ -2,15 +2,15 @@ import type {Expectations} from '../../../../adapter/expectations.ts';
 
 export default {
     'CopyAndPaste › Basic copy + paste': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'CopyAndPaste › Copy and paste heading': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'CopyAndPaste › Copy and paste between sections': {
@@ -19,9 +19,9 @@ export default {
         evidence: 'The playground\'s HashtagPlugin makes the nodes; Koenig has no hashtags. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'CopyAndPaste › Copy and paste an inline element into a leaf node': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3.',
+        evidence: 'Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3. Alone: Koenig passes 0 of 10.',
         flaky: true
     },
     'CopyAndPaste › Copy + paste multi-line plain text into rich text produces separate paragraphs': {

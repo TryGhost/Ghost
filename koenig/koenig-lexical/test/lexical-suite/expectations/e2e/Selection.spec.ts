@@ -13,18 +13,10 @@ export default {
         difference: 'Uses the playground action "insertSampleImage", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
     },
-    'Selection › Can delete forward a Collapsible': {
-        difference: 'Uses the playground action "insertCollapsible", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
-    },
-    'Selection › Can delete forward a Table': {
-        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
-    },
     'Selection › Can delete sibling elements forward': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Selection › Select all from Node selection #4658': {
@@ -91,15 +83,15 @@ export default {
         evidence: 'The adapter has no Koenig equivalent for the playground\'s colour picker. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Selection › toggle format at the start of paragraph to a different format persists the format': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3.',
+        difference: 'Line2 is bold without italic, and Line3 is typed italic at the end of Line2 instead of plain in the empty paragraph above.',
+        initialCheck: 'likely-koenig-bug',
+        evidence: 'Lexical\'s own playground passes it from 0.25.0, and Koenig fails it nearly every time at 0.22.0 and 0.25.0, so it is no longer a Lexical failure. At 0.25.0: Koenig passes 0 of 3 runs and 0 of 10 alone, but passed once in a full acceptance run; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3.',
         flaky: true
     },
     'Selection › formatting is persisted after deleting all nodes from the paragraph node': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     },
     'Selection › can delete line by collapse': {
@@ -117,5 +109,27 @@ export default {
     'Selection › shift+arrowup into a table does not select element before': {
         difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
+    },
+    'Selection › Can\'t delete forward a Collapsible': {
+        difference: 'Uses the playground action "insertCollapsible", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › Can\'t delete backward a Collapsible': {
+        difference: 'Uses the playground action "insertCollapsible", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › Can\'t delete forward a Table': {
+        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › Can\'t delete backward a Table': {
+        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › Can delete block elements': {
+        difference: 'Backspace sometimes merges the paragraph into the heading instead of deleting the heading\'s text.',
+        initialCheck: 'harness',
+        evidence: 'The test presses ArrowLeft twice and Backspace within about 2 ms, before Chrome reports the second caret move, so Lexical still has the caret at the start of the paragraph. From 0.25 Lexical\'s deleteCharacter merges blocks from that point without asking the browser (facebook/lexical#7155); 0.22.0 extended the browser\'s own selection, which had moved, and Koenig passed 10 of 10 alone. The playground has a stale caret too, but at the end of the paragraph, where Lexical still asks the browser. A person\'s next key comes after Chrome reports the move. Koenig passes 1 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 4 of 10.',
+        flaky: true
     }
 } satisfies Expectations;

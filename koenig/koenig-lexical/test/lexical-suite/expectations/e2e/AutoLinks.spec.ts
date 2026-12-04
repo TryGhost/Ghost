@@ -8,9 +8,9 @@ export default {
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Auto Links › Can destruct links if add non-spacing text in front or right after it': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 2 of 3.',
         flaky: true
     },
     'Auto Links › Can create link when pasting text with urls': {
@@ -32,9 +32,9 @@ export default {
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Auto Links › Can convert url-like text with formatting into links': {
-        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Auto Links › Can convert url-like text into links for email': {
