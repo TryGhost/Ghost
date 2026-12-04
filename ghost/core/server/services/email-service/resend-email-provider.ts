@@ -1,0 +1,393 @@
+import crypto from 'node:crypto';
+import errors, { utils as errorUtils } from '@tryghost/errors';
+import createDebug from '@tryghost/debug';
+import { z } from 'zod';
+import {
+  createRecipientVariables,
+  getHtmlEscapedIds,
+} from '../../lib/mailgun/mailgun-recipient-variables';
+import { buildRecipientMessageId } from '../../lib/mailgun/mailgun-recipient-message-id';
+import { RESEND_EMAIL_ID_TAG, RESEND_CONFIG_TAG } from '../../lib/resend/resend-email-tags';
+import {
+  ResendBatchResponse,
+  ResendConfig,
+  ResendErrorResponse,
+} from '../../lib/resend/resend-schemas';
+import {
+  RECIPIENT_VERIFICATION_CODE,
+  recipientVerificationError,
+  countsDiffer,
+} from './recipient-accounting';
+
+const debug = createDebug('email-service:resend-provider-service');
+
+const DEFAULT_BASE_URL = 'https://api.resend.com';
+const REQUEST_TIMEOUT_MS = 60 * 1000;
+
+/**
+ * Resend accepts at most 100 emails in one batch request.
+ * REF: https://resend.com/docs/api-reference/emails/send-batch-emails
+ */
+export const MAX_BATCH_SIZE = 100;
+
+type Config = {
+  get: (key: string) => unknown;
+};
+
+const BulkEmailConfig = z.object({
+  batchSize: z.number().int().positive().optional().catch(undefined),
+  targetDeliveryWindow: z.coerce.number().int().positive().optional().catch(undefined),
+});
+type BulkEmailConfig = z.infer<typeof BulkEmailConfig>;
+
+type ReplacementDefinition = {
+  id: string;
+  token: RegExp;
+  trusted?: boolean;
+};
+
+type Recipient = {
+  email: string;
+  replacements: { id: string; token: RegExp; value: unknown }[];
+};
+
+/** The parts of `EmailData` (see sending-service.js) a bulk email provider reads */
+export type EmailData = {
+  html?: string;
+  plaintext?: string;
+  subject: string;
+  from: string;
+  replyTo?: string;
+  emailId: string | null;
+  recipients: Recipient[];
+  replacementDefinitions: ReplacementDefinition[];
+};
+
+/** `EmailSendingOptions` in sending-service.js; tracking is a Resend domain setting */
+export type EmailSendingOptions = {
+  clickTrackingEnabled?: boolean;
+  openTrackingEnabled?: boolean;
+  useFallbackAddress?: boolean;
+  deliveryTime?: Date;
+  batchId?: string;
+  expectedRecipientCount?: number;
+};
+
+/** `IEmailProviderService` in sending-service.js */
+export interface BulkEmailProvider {
+  send(data: EmailData, options: EmailSendingOptions): Promise<{ id: string | null }>;
+  getMaximumRecipients(): number;
+  getTargetDeliveryWindow(): number;
+}
+
+type ResendMessage = {
+  from: string;
+  to: string[];
+  subject: string;
+  headers: Record<string, string>;
+  html?: string;
+  text?: string;
+  reply_to?: string;
+  tags?: { name: string; value: string }[];
+  scheduled_at?: string;
+};
+
+/**
+ * Sends newsletters through Resend's batch API.
+ *
+ * Mailgun renders per-recipient values itself from recipient variables. Resend has no such
+ * feature, so each recipient gets its own message in the batch with the replacements already
+ * applied: the same values Mailgun would substitute, HTML-escaped in the html body for
+ * values a member controls.
+ *
+ * One Ghost batch is one Resend request (the maximum recipients is capped at 100), sent with
+ * an idempotency key derived from the batch, so Ghost's retries of a batch never deliver
+ * twice.
+ */
+export class ResendEmailProvider implements BulkEmailProvider {
+  #config: Config;
+  #fetch: typeof fetch;
+
+  constructor({ config, fetch: fetchImpl }: { config: Config; fetch?: typeof fetch }) {
+    this.#config = config;
+    this.#fetch = fetchImpl ?? globalThis.fetch;
+  }
+
+  /** `bulkEmail.resend` from config; an invalid value counts as not configured */
+  #getResendConfig(): ResendConfig {
+    const parsed = ResendConfig.safeParse(this.#config.get('bulkEmail:resend') ?? {});
+    return parsed.success ? parsed.data : {};
+  }
+
+  /** The shared `bulkEmail` settings in config; values that are not usable are ignored */
+  #getBulkEmailConfig(): BulkEmailConfig {
+    const parsed = BulkEmailConfig.safeParse(this.#config.get('bulkEmail') ?? {});
+    return parsed.success ? parsed.data : {};
+  }
+
+  /** Whether an API key is configured */
+  isConfigured(): boolean {
+    return !!this.#getResendConfig().apiKey;
+  }
+
+  async send(data: EmailData, options: EmailSendingOptions): Promise<{ id: string | null }> {
+    const { recipients, emailId } = data;
+
+    const startTime = Date.now();
+    debug(`sending message to ${recipients.length} recipients`);
+
+    try {
+      const resendConfig = ResendConfig.safeParse(this.#config.get('bulkEmail:resend') ?? {});
+      if (!resendConfig.success) {
+        throw new errors.EmailError({
+          message: 'Resend is not configured',
+          context: `bulkEmail.resend is invalid: ${z.prettifyError(resendConfig.error)}`,
+          code: 'BULK_EMAIL_SEND_FAILED',
+        });
+      }
+      const { apiKey, baseUrl = DEFAULT_BASE_URL } = resendConfig.data;
+      if (!apiKey) {
+        throw new errors.EmailError({
+          message: 'Resend is not configured',
+          context: 'bulkEmail.resend.apiKey is missing',
+          code: 'BULK_EMAIL_SEND_FAILED',
+        });
+      }
+
+      if (recipients.length > MAX_BATCH_SIZE) {
+        throw new errors.IncorrectUsageError({
+          message: `Resend only supports sending to ${MAX_BATCH_SIZE} recipients at a time`,
+        });
+      }
+
+      const uniqueRecipients = new Set(recipients.map((recipient) => recipient.email)).size;
+      if (
+        options.expectedRecipientCount !== undefined &&
+        uniqueRecipients !== options.expectedRecipientCount
+      ) {
+        throw recipientVerificationError(
+          emailId,
+          'provider_payload_count',
+          {
+            batch_id: options.batchId,
+            expected: options.expectedRecipientCount,
+            actual: uniqueRecipients,
+          },
+          {
+            countMismatch: countsDiffer(options.expectedRecipientCount, uniqueRecipients),
+          },
+        );
+      }
+
+      const messages = this.buildMessages(data, options);
+
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      };
+      const idempotencyKey = this.#getIdempotencyKey(data, options);
+      if (idempotencyKey) {
+        headers['Idempotency-Key'] = idempotencyKey;
+      }
+
+      const response = await this.#fetch(`${baseUrl.replace(/\/+$/, '')}/emails/batch`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(messages),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+
+      let body: unknown = null;
+      try {
+        body = await response.json();
+      } catch {
+        // Some gateway errors have no JSON body; the status code is enough below
+      }
+
+      if (!response.ok) {
+        throw this.#createResendError(response.status, body);
+      }
+
+      const accepted = ResendBatchResponse.safeParse(body);
+      const sentCount = accepted.success ? accepted.data.data.length : 0;
+      if (sentCount !== messages.length) {
+        throw new errors.EmailError({
+          statusCode: response.status,
+          message: `Resend accepted ${sentCount} of ${messages.length} messages`,
+          errorDetails: JSON.stringify(
+            accepted.success ? (accepted.data.errors ?? null) : null,
+          ).slice(0, 2000),
+          context: 'Resend Error: partial batch',
+          code: 'BULK_EMAIL_SEND_FAILED',
+        });
+      }
+
+      debug(`sent message (${Date.now() - startTime}ms)`);
+
+      // Every recipient has its own Resend id, so the batch has no single provider id.
+      // Webhook events are joined on the email id tag instead.
+      return { id: null };
+    } catch (e) {
+      debug(`failed to send message (${Date.now() - startTime}ms)`);
+
+      if (
+        (e as { code?: unknown })?.code === RECIPIENT_VERIFICATION_CODE ||
+        errorUtils.isGhostError(e as Error)
+      ) {
+        throw e;
+      }
+
+      throw new errors.EmailError({
+        statusCode: undefined,
+        message: `Resend Error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 2000),
+        errorDetails: undefined,
+        context: 'Resend Error',
+        code: 'BULK_EMAIL_SEND_FAILED',
+      });
+    }
+  }
+
+  /**
+   * Builds one Resend message per recipient, with all replacements applied
+   */
+  buildMessages(
+    data: EmailData,
+    options: Pick<EmailSendingOptions, 'deliveryTime'> = {},
+  ): ResendMessage[] {
+    const { subject, html, plaintext, from, replyTo, emailId, recipients, replacementDefinitions } =
+      data;
+
+    const htmlEscapedIds = getHtmlEscapedIds(replacementDefinitions);
+    const domain = this.#getDomain(from);
+
+    const tags: { name: string; value: string }[] = [];
+    if (emailId) {
+      tags.push({ name: RESEND_EMAIL_ID_TAG, value: emailId });
+    }
+    const tagFromConfig = this.#getResendConfig().tag;
+    if (tagFromConfig) {
+      tags.push({ name: RESEND_CONFIG_TAG, value: tagFromConfig });
+    }
+
+    const scheduledAt =
+      options.deliveryTime instanceof Date && options.deliveryTime.getTime() > Date.now()
+        ? options.deliveryTime.toISOString()
+        : undefined;
+
+    return recipients.map((recipient) => {
+      const variables = createRecipientVariables(recipient.replacements, htmlEscapedIds);
+
+      const headers: Record<string, string> = {
+        'Auto-Submitted': 'auto-generated',
+        'X-Auto-Response-Suppress': 'OOF, AutoReply',
+      };
+      if (emailId) {
+        headers['X-Ghost-Email-Id'] = emailId;
+      }
+      if (typeof variables.list_unsubscribe === 'string' && variables.list_unsubscribe) {
+        headers['List-Unsubscribe'] = `<${variables.list_unsubscribe}>`;
+        headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
+      }
+      if (domain) {
+        // Same per-recipient Message-Id as the Mailgun path, so replies don't thread together
+        headers['Message-ID'] = `<${buildRecipientMessageId({
+          emailId,
+          recipientEmail: recipient.email,
+          domain,
+        })}>`;
+      }
+
+      const message: ResendMessage = {
+        from,
+        to: [recipient.email],
+        subject,
+        headers,
+      };
+      if (html) {
+        message.html = replaceTokens(html, replacementDefinitions, variables, true);
+      }
+      if (plaintext) {
+        message.text = replaceTokens(plaintext, replacementDefinitions, variables, false);
+      }
+      if (replyTo) {
+        message.reply_to = replyTo;
+      }
+      if (tags.length) {
+        message.tags = tags;
+      }
+      if (scheduledAt) {
+        message.scheduled_at = scheduledAt;
+      }
+      return message;
+    });
+  }
+
+  /**
+   * Stable per batch so that a retry of the same batch is deduplicated by Resend.
+   * Test emails have no email id and are not deduplicated.
+   */
+  #getIdempotencyKey(data: EmailData, options: EmailSendingOptions): string | undefined {
+    if (!data.emailId) {
+      return undefined;
+    }
+    if (options.batchId) {
+      return `ghost-email/${data.emailId}/batch/${options.batchId}`;
+    }
+    const digest = crypto.createHash('sha256');
+    for (const email of data.recipients.map((recipient) => recipient.email).sort()) {
+      digest.update(email).update('\n');
+    }
+    return `ghost-email/${data.emailId}/recipients/${digest.digest('hex')}`;
+  }
+
+  /** @param from e.g. `"Site" <newsletter@example.com>` */
+  #getDomain(from: string): string | null {
+    const match = /@([^\s>]+)>?\s*$/.exec(from || '');
+    return match ? match[1].toLowerCase() : null;
+  }
+
+  /** @param body Resend's error body, `{statusCode, name, message}`, when there is one */
+  #createResendError(status: number, body: unknown) {
+    const parsed = ResendErrorResponse.safeParse(body);
+    const name = (parsed.success && parsed.data.name) || 'unknown_error';
+    const message = (parsed.success && parsed.data.message) || `HTTP ${status}`;
+    return new errors.EmailError({
+      statusCode: status,
+      message: `Resend Error ${status}: ${message}`.slice(0, 2000),
+      errorDetails: JSON.stringify({ status, name, message }).slice(0, 2000),
+      context: `Resend Error ${status}: ${name}`,
+      help: 'https://docs.ghost.org/newsletters/#bulk-email-configuration',
+      code: 'BULK_EMAIL_SEND_FAILED',
+    });
+  }
+
+  getMaximumRecipients(): number {
+    const { batchSize } = this.#getBulkEmailConfig();
+    return batchSize !== undefined && batchSize < MAX_BATCH_SIZE ? batchSize : MAX_BATCH_SIZE;
+  }
+
+  /** Returns the configured delay between batches in milliseconds */
+  getTargetDeliveryWindow(): number {
+    return this.#getBulkEmailConfig().targetDeliveryWindow ?? 0;
+  }
+}
+
+/**
+ * Replaces each token with the recipient's value. Like the Mailgun path, values a member
+ * controls go into the html body HTML-escaped (the `<id>_html` variable).
+ */
+function replaceTokens(
+  content: string,
+  replacementDefinitions: ReplacementDefinition[],
+  variables: Record<string, unknown>,
+  isHtml: boolean,
+): string {
+  for (const def of replacementDefinitions) {
+    const key = isHtml && !def.trusted ? `${def.id}_html` : def.id;
+    const value = variables[key];
+    const replacement = value === undefined || value === null ? '' : String(value);
+    // A function replacer, so `$&` and friends in a value are inserted literally
+    content = content.replace(def.token, () => replacement);
+  }
+  return content;
+}

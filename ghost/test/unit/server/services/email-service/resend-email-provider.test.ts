@@ -1,0 +1,307 @@
+import assert from 'node:assert/strict';
+import sinon from 'sinon';
+import logging from '@tryghost/logging';
+import { ResendEmailProvider } from '../../../../../core/server/services/email-service/resend-email-provider';
+
+function createConfig(values: Record<string, unknown> = {}) {
+  const bulkEmail: Record<string, unknown> = { resend: { apiKey: 're_test' }, ...values };
+  return {
+    get: sinon.stub().callsFake((key: string) => {
+      if (key === 'bulkEmail') {
+        return bulkEmail;
+      }
+      if (key === 'bulkEmail:resend') {
+        return bulkEmail.resend;
+      }
+      return undefined;
+    }),
+  };
+}
+
+function okResponse(count: number) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({ data: Array.from({ length: count }, (_, i) => ({ id: `re-${i}` })) }),
+  };
+}
+
+const replacementDefinitions = [
+  { id: 'name', token: /%%\{name\}%%/g, getValue: () => '' },
+  { id: 'uuid', token: /%%\{uuid\}%%/g, trusted: true, getValue: () => '' },
+  { id: 'list_unsubscribe', token: /%%\{list_unsubscribe\}%%/g, trusted: true, getValue: () => '' },
+];
+
+function recipient(email: string, name: string, uuid: string) {
+  return {
+    email,
+    replacements: [
+      { id: 'name', token: /%%\{name\}%%/g, value: name },
+      { id: 'uuid', token: /%%\{uuid\}%%/g, value: uuid },
+      {
+        id: 'list_unsubscribe',
+        token: /%%\{list_unsubscribe\}%%/g,
+        value: `https://example.com/unsubscribe/?uuid=${uuid}&key=k`,
+      },
+    ],
+  };
+}
+
+function emailData(overrides: Record<string, unknown> = {}) {
+  return {
+    subject: 'Weekly',
+    html: '<p>Hi %%{name}%%</p><a href="https://example.com/u/%%{uuid}%%">%%{uuid}%%</a>',
+    plaintext: 'Hi %%{name}% %%{name}%% %%{uuid}%%',
+    from: '"Example" <news@example.com>',
+    replyTo: 'reply@example.com',
+    emailId: '6650a0c1e4b0a1a2b3c4d5e6',
+    recipients: [
+      recipient('a@example.com', 'Ann <b>', 'uuid-a'),
+      recipient('b@example.com', 'Bob $& $1', 'uuid-b'),
+    ],
+    replacementDefinitions,
+    ...overrides,
+  };
+}
+
+describe('Resend Email Provider', function () {
+  let fetchStub: sinon.SinonStub;
+
+  beforeEach(function () {
+    sinon.stub(logging, 'info');
+    fetchStub = sinon
+      .stub()
+      .callsFake(async (url, init) => okResponse(JSON.parse(init.body).length));
+  });
+
+  afterEach(function () {
+    sinon.restore();
+  });
+
+  describe('send', function () {
+    it('sends one batch request with a message per recipient', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      const response = await provider.send(emailData(), {
+        openTrackingEnabled: true,
+        clickTrackingEnabled: true,
+        batchId: 'batch-1',
+      });
+
+      assert.deepEqual(response, { id: null });
+      sinon.assert.calledOnce(fetchStub);
+      const [url, init] = fetchStub.firstCall.args;
+      assert.equal(url, 'https://api.resend.com/emails/batch');
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers.Authorization, 'Bearer re_test');
+      assert.equal(
+        init.headers['Idempotency-Key'],
+        'ghost-email/6650a0c1e4b0a1a2b3c4d5e6/batch/batch-1',
+      );
+
+      const messages = JSON.parse(init.body);
+      assert.equal(messages.length, 2);
+      assert.deepEqual(messages[0].to, ['a@example.com']);
+      assert.equal(messages[0].from, '"Example" <news@example.com>');
+      assert.equal(messages[0].reply_to, 'reply@example.com');
+      assert.equal(messages[0].subject, 'Weekly');
+      assert.deepEqual(messages[0].tags, [
+        { name: 'ghost-email-id', value: '6650a0c1e4b0a1a2b3c4d5e6' },
+      ]);
+    });
+
+    it('applies the replacements, HTML-escaping member values only in the html body', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      await provider.send(emailData(), {});
+
+      const [a, b] = JSON.parse(fetchStub.firstCall.args[1].body);
+      assert.equal(
+        a.html,
+        '<p>Hi Ann &lt;b&gt;</p><a href="https://example.com/u/uuid-a">uuid-a</a>',
+      );
+      assert.equal(a.text, 'Hi %%{name}% Ann <b> uuid-a');
+      // Replacement patterns in values are inserted literally
+      assert.equal(b.text, 'Hi %%{name}% Bob $& $1 uuid-b');
+    });
+
+    it('sets the List-Unsubscribe, Message-ID and auto-reply headers per recipient', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      await provider.send(emailData(), {});
+
+      const [a, b] = JSON.parse(fetchStub.firstCall.args[1].body);
+      assert.equal(
+        a.headers['List-Unsubscribe'],
+        '<https://example.com/unsubscribe/?uuid=uuid-a&key=k>',
+      );
+      assert.equal(a.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+      assert.equal(a.headers['Auto-Submitted'], 'auto-generated');
+      assert.equal(a.headers['X-Auto-Response-Suppress'], 'OOF, AutoReply');
+      assert.equal(a.headers['X-Ghost-Email-Id'], '6650a0c1e4b0a1a2b3c4d5e6');
+      assert.match(
+        a.headers['Message-ID'],
+        /^<6650a0c1e4b0a1a2b3c4d5e6\.[0-9a-f]{32}@example\.com>$/,
+      );
+      assert.notEqual(a.headers['Message-ID'], b.headers['Message-ID']);
+    });
+
+    it('derives a stable idempotency key from the recipients without a batch id', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      await provider.send(emailData(), {});
+      await provider.send(emailData({ recipients: [...emailData().recipients].reverse() }), {});
+
+      const first = fetchStub.firstCall.args[1].headers['Idempotency-Key'];
+      assert.match(first, /^ghost-email\/6650a0c1e4b0a1a2b3c4d5e6\/recipients\/[0-9a-f]{64}$/);
+      assert.equal(fetchStub.secondCall.args[1].headers['Idempotency-Key'], first);
+    });
+
+    it('sends test emails without an email id tag or idempotency key', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      await provider.send(emailData({ emailId: null }), {});
+
+      const init = fetchStub.firstCall.args[1];
+      assert.equal(init.headers['Idempotency-Key'], undefined);
+      const [a] = JSON.parse(init.body);
+      assert.equal(a.tags, undefined);
+      assert.equal(a.headers['X-Ghost-Email-Id'], undefined);
+    });
+
+    it('adds the configured tag and schedules future delivery times', async function () {
+      const provider = new ResendEmailProvider({
+        config: createConfig({ resend: { apiKey: 're_test', tag: 'blog' } }),
+        fetch: fetchStub,
+      });
+      const deliveryTime = new Date(Date.now() + 60 * 1000);
+      await provider.send(emailData(), { deliveryTime });
+
+      const [a] = JSON.parse(fetchStub.firstCall.args[1].body);
+      assert.deepEqual(a.tags[1], { name: 'ghost-tag', value: 'blog' });
+      assert.equal(a.scheduled_at, deliveryTime.toISOString());
+    });
+
+    it('uses a configured base url', async function () {
+      const provider = new ResendEmailProvider({
+        config: createConfig({ resend: { apiKey: 're_test', baseUrl: 'http://localhost:9999/' } }),
+        fetch: fetchStub,
+      });
+      await provider.send(emailData(), {});
+      assert.equal(fetchStub.firstCall.args[0], 'http://localhost:9999/emails/batch');
+    });
+
+    it('throws an EmailError with the Resend status and message', async function () {
+      fetchStub.resolves({
+        ok: false,
+        status: 422,
+        json: async () => ({ statusCode: 422, name: 'validation_error', message: 'Invalid `to`' }),
+      });
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      await assert.rejects(provider.send(emailData(), {}), (err: any) => {
+        assert.equal(err.name, 'EmailError');
+        assert.equal(err.statusCode, 422);
+        assert.equal(err.code, 'BULK_EMAIL_SEND_FAILED');
+        assert.equal(err.message, 'Resend Error 422: Invalid `to`');
+        assert.equal(err.context, 'Resend Error 422: validation_error');
+        return true;
+      });
+    });
+
+    it('throws when Resend accepts fewer messages than were sent', async function () {
+      fetchStub.resolves(okResponse(1));
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      await assert.rejects(provider.send(emailData(), {}), /Resend accepted 1 of 2 messages/);
+    });
+
+    it('wraps network errors', async function () {
+      fetchStub.rejects(new Error('socket hang up'));
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      await assert.rejects(provider.send(emailData(), {}), (err: any) => {
+        assert.equal(err.name, 'EmailError');
+        assert.equal(err.message, 'Resend Error: socket hang up');
+        return true;
+      });
+    });
+
+    it('fails without an API key and without calling Resend', async function () {
+      const provider = new ResendEmailProvider({
+        config: createConfig({ resend: {} }),
+        fetch: fetchStub,
+      });
+
+      await assert.rejects(provider.send(emailData(), {}), /Resend is not configured/);
+      sinon.assert.notCalled(fetchStub);
+    });
+
+    it('fails with an invalid Resend config and without calling Resend', async function () {
+      const provider = new ResendEmailProvider({
+        config: createConfig({ resend: { apiKey: 're_test', baseUrl: 'not a url' } }),
+        fetch: fetchStub,
+      });
+
+      await assert.rejects(provider.send(emailData(), {}), (err: any) => {
+        assert.equal(err.message, 'Resend is not configured');
+        assert.match(err.context, /bulkEmail\.resend is invalid: .*baseUrl/s);
+        return true;
+      });
+      assert.equal(provider.isConfigured(), false);
+      sinon.assert.notCalled(fetchStub);
+    });
+
+    it('treats a success body without accepted messages as a failure', async function () {
+      fetchStub.resolves({ ok: true, status: 200, json: async () => ({ data: 'unexpected' }) });
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      await assert.rejects(provider.send(emailData(), {}), /Resend accepted 0 of 2 messages/);
+    });
+
+    it('refuses more than 100 recipients', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      const recipients = Array.from({ length: 101 }, (_, i) =>
+        recipient(`r${i}@example.com`, 'R', `u${i}`),
+      );
+
+      await assert.rejects(provider.send(emailData({ recipients }), {}), /100 recipients/);
+      sinon.assert.notCalled(fetchStub);
+    });
+
+    it('checks the accounted recipient count before calling Resend', async function () {
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+      await assert.rejects(
+        provider.send(emailData(), { expectedRecipientCount: 3, batchId: 'batch-1' }),
+        (err: any) => err.code === 'BULK_EMAIL_RECIPIENT_VERIFICATION_FAILED',
+      );
+      sinon.assert.notCalled(fetchStub);
+    });
+  });
+
+  describe('limits', function () {
+    it('caps the maximum recipients at 100 and honours a smaller batch size', function () {
+      assert.equal(new ResendEmailProvider({ config: createConfig() }).getMaximumRecipients(), 100);
+      assert.equal(
+        new ResendEmailProvider({
+          config: createConfig({ batchSize: 1000 }),
+        }).getMaximumRecipients(),
+        100,
+      );
+      assert.equal(
+        new ResendEmailProvider({ config: createConfig({ batchSize: 50 }) }).getMaximumRecipients(),
+        50,
+      );
+    });
+
+    it('returns the configured target delivery window', function () {
+      assert.equal(
+        new ResendEmailProvider({ config: createConfig() }).getTargetDeliveryWindow(),
+        0,
+      );
+      assert.equal(
+        new ResendEmailProvider({
+          config: createConfig({ targetDeliveryWindow: '300000' }),
+        }).getTargetDeliveryWindow(),
+        300000,
+      );
+    });
+  });
+});
