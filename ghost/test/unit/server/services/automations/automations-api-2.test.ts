@@ -682,6 +682,25 @@ describe('automations API', function () {
       },
     );
 
+    it('enrolls segment members with low priority', async function () {
+      firstActions = [createFirstAction()];
+      const api = createApi({
+        repository: {
+          ...repository,
+          fetchAndLockMembers: () => [{ id: 'member-1', email: 'first@example.com' }],
+        },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: ['member-1'],
+      });
+
+      expect(steps.map(({ priority }) => priority)).toEqual([20]);
+    });
+
     it('does nothing for an empty label event', async function () {
       const withTransaction = vi.fn(() => {
         throw new Error('withTransaction should not be called');
