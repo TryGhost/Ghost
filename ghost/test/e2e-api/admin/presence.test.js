@@ -273,7 +273,9 @@ describe('Presence API', function () {
     await withBudgets({ presence_block: 2 }, async () => {
       const editing = { id: fixtureManager.get('posts', 4).id, type: 'post' };
       const poll = { presence: [{ editing, tab: 'tab-throttled-01', lease: 'hold' }] };
-      for (let i = 0; i < 3; i++) {
+      const held = await contributorAgent.post('presence/').body(poll).expectStatus(200);
+      assert.equal(held.body.presence[0].lease.mine, true);
+      for (let i = 0; i < 2; i++) {
         await contributorAgent.post('presence/').body(poll).expectStatus(200);
       }
       await contributorAgent.post('presence/').body(poll).expectStatus(429);
