@@ -15,7 +15,7 @@ the things it depends on.
 | -------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Framework      | Primitives and runtime mechanisms with no knowledge of Ghost's product    | [`framework/`](../../framework/README.md)             |
 | Bootstrap      | The code that puts Ghost together and starts it                           | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md) |
-| Shared modules | Ghost capabilities that several product areas need and none of them owns  | `ghost/shared/`                                       |
+| Shared modules | Ghost capabilities that several product areas need and none of them owns  | `ghost/shared/`, which does not exist yet             |
 | Domains        | Product areas, such as members, newsletters or payments: services for now | `ghost/core/server/services/` for now                 |
 
 Framework code is separate from the application. Bootstrap, shared modules and
@@ -65,7 +65,8 @@ A generic library and Ghost's configured use of it are different things.
 `@tryghost/limit-service` is a library that checks limits. Which limits apply
 to a site, when its subscription period starts and which billing link to show
 are Ghost's policy, and that policy is the shared module. Limits is the first
-shared module being established.
+shared module being established; until it moves, that policy lives in
+`ghost/core/server/services/limits.ts`.
 
 ### Domains
 
@@ -138,8 +139,8 @@ directly and what must be passed in.
 
 ## Boot phases
 
-Boot composes Ghost in three phases that match the layers. Each phase depends
-only on the phases before it:
+Boot is moving to three phases that match the layers. Each phase depends only
+on the phases before it:
 
 1. **Framework.** Build the runtime dependencies Foundation provides, such as
    the logger and the adapter manager.
@@ -152,7 +153,8 @@ only on the phases before it:
 Order can matter inside a phase too: `provideLogger()` runs after config has
 loaded and throws if anything loaded `@tryghost/logging` first. The
 [bootstrap guide](../../ghost/bootstrap/README.md) gives each provider's
-requirements. `core/boot.js` still owns the boot order today.
+requirements. `core/boot.js` owns the boot order today and does not separate
+these phases yet.
 
 ## Open questions
 
