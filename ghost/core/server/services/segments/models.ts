@@ -210,7 +210,14 @@ export const SegmentUsagePost = z.object({
 });
 export type SegmentUsagePost = z.infer<typeof SegmentUsagePost>;
 
-export const SegmentUsage = z.object({ posts: z.array(SegmentUsagePost) });
+/** An active automation that starts when members enter the segment. */
+export const SegmentUsageAutomation = z.object({ id: z.string(), name: z.string() });
+export type SegmentUsageAutomation = z.infer<typeof SegmentUsageAutomation>;
+
+export const SegmentUsage = z.object({
+  posts: z.array(SegmentUsagePost),
+  automations: z.array(SegmentUsageAutomation),
+});
 export type SegmentUsage = z.infer<typeof SegmentUsage>;
 
 /** A named filter over members. */

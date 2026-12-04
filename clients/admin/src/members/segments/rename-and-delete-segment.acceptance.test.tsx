@@ -4,7 +4,6 @@ import {
   automation,
   currentRoute,
   fakeAdminEndpoint,
-  fakeAutomations,
   fakeMembers,
   fakeSegmentWrites,
   member,
@@ -24,11 +23,11 @@ const segmentNameInput = () => page.getByRole('textbox', { name: 'Segment name' 
 
 const vipsId = '000000000000000000000001';
 
-async function openSegment(labs: Record<string, boolean> = {}) {
+async function openSegment() {
   fakeMembers([member({ name: 'Vip One' })]);
   await renderAdminApp('/members/segments/vips', {
     ...withSavedViews(vips, gold),
-    labs: { memberSegments: true, ...labs },
+    labs: { memberSegments: true },
   });
   await expect.element(membersScreen.memberRow('Vip One')).toBeVisible();
 }
@@ -76,43 +75,24 @@ describe('Renaming a segment', () => {
   });
 });
 
-function fakeSegmentUsage() {
+function fakeSegmentUsage(automations: { id: string; name: string }[] = []) {
   fakeAdminEndpoint('GET', /^\/segments\/[^/]+\/\?include=usage$/, {
     segments: [
       segmentFixture({
         id: vipsId,
         name: vips.name,
         filter: vips.filter.filter,
-        usage: { posts: [] },
+        usage: { posts: [], automations },
       }),
     ],
   });
 }
 
-function fakeSegmentAutomations(
-  references: { id: string; name: string; status: 'active' | 'inactive' }[],
-) {
-  fakeAutomations(references.map(({ id, name, status }) => automation({ id, name, status })));
-  for (const { id, name, status } of references) {
-    fakeAdminEndpoint('GET', `/automations/${id}/`, {
-      automations: [
-        {
-          ...automation({ id, name, status }),
-          trigger_rules: [{ trigger_type: 'segment_entered', segment_id: vipsId }],
-        },
-      ],
-    });
-  }
-}
-
-const automationLabs = { automations: true, automationsSegments: true };
-
 describe('Deleting a segment', () => {
   it('explains that an active automation uses the segment before deleting it', async () => {
-    fakeSegmentAutomations([{ id: 'welcome', name: 'Welcome VIPs', status: 'active' }]);
-    fakeSegmentUsage();
+    fakeSegmentUsage([{ id: 'welcome', name: 'Welcome VIPs' }]);
     const remove = fakeAdminEndpoint('DELETE', /^\/segments\/[^/]+\/$/, {});
-    await openSegment(automationLabs);
+    await openSegment();
 
     await editSegmentButton().click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -127,18 +107,20 @@ describe('Deleting a segment', () => {
     await expect
       .element(page.getByRole('button', { name: 'Delete segment', exact: true }))
       .not.toBeInTheDocument();
+    fakeAdminEndpoint('GET', '/automations/welcome/', {
+      automations: [automation({ id: 'welcome', name: 'Welcome VIPs', status: 'active' })],
+    });
     await page.getByRole('link', { name: 'Welcome VIPs', exact: true }).click();
     await expect.poll(currentRoute).toBe('/automations/welcome');
     expect(remove.requests).toHaveLength(0);
   });
 
   it('lists every active automation that uses the segment', async () => {
-    fakeSegmentAutomations([
-      { id: 'welcome', name: 'Welcome VIPs', status: 'active' },
-      { id: 'upsell', name: 'Upsell VIPs', status: 'active' },
+    fakeSegmentUsage([
+      { id: 'upsell', name: 'Upsell VIPs' },
+      { id: 'welcome', name: 'Welcome VIPs' },
     ]);
-    fakeSegmentUsage();
-    await openSegment(automationLabs);
+    await openSegment();
 
     await editSegmentButton().click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -146,27 +128,13 @@ describe('Deleting a segment', () => {
     await expect
       .element(page.getByTestId('delete-segment-dialog'))
       .toHaveTextContent(
-        'It can’t be deleted while it’s the trigger for these active automations: Welcome VIPs, Upsell VIPs. Turn them off first.',
+        'It can’t be deleted while it’s the trigger for these active automations: Upsell VIPs, Welcome VIPs. Turn them off first.',
       );
   });
 
-  it('deletes a segment that only inactive automations use', async () => {
-    fakeSegmentAutomations([{ id: 'draft', name: 'Draft automation', status: 'inactive' }]);
-    fakeSegmentUsage();
-    const remove = fakeAdminEndpoint('DELETE', /^\/segments\/[^/]+\/$/, {});
-    await openSegment(automationLabs);
-
-    await editSegmentButton().click();
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await page.getByRole('button', { name: 'Delete segment', exact: true }).click();
-
-    await expect.poll(() => remove.requests.length).toBe(1);
-  });
-
   it('says why when an automation is turned on while the deletion is being confirmed', async () => {
-    fakeSegmentAutomations([]);
-    await openSegment(automationLabs);
     fakeSegmentUsage();
+    await openSegment();
     const remove = fakeAdminEndpoint(
       'DELETE',
       /^\/segments\/[^/]+\/$/,
@@ -184,11 +152,14 @@ describe('Deleting a segment', () => {
 
     await editSegmentButton().click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    fakeSegmentUsage([{ id: 'welcome', name: 'Welcome VIPs' }]);
     await page.getByRole('button', { name: 'Delete segment', exact: true }).click();
 
     await expect
-      .element(page.getByRole('alert'))
-      .toHaveTextContent('An active automation uses this segment. Turn it off first');
+      .element(page.getByTestId('delete-segment-dialog'))
+      .toHaveTextContent(
+        'It can’t be deleted while it’s the trigger for the active automation Welcome VIPs. Turn off the automation first.',
+      );
     expect(remove.requests).toHaveLength(1);
     expect(currentRoute()).toBe('/members/segments/vips');
   });

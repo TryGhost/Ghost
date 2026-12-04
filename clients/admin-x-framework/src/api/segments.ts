@@ -25,6 +25,9 @@ const SegmentUsageSchema = z.object({
       published_at: z.string().nullable(),
     }),
   ),
+  // The active automations the segment triggers. A server from before segment triggers doesn't
+  // return it.
+  automations: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
 });
 
 /** A saved member view: a named member filter. `filter` is NQL; `id` is opaque. */
