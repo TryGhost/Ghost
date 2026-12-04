@@ -298,6 +298,9 @@ function getTriggerPresentation(trigger: TriggerData, errorMessage?: string) {
         Icon: LucideIcon.ChartPie,
         content: (
           <SegmentTriggerPicker
+            deleted={trigger.rules.some(
+              (rule) => rule.trigger_type === 'segment_entered' && rule.segment_id === null,
+            )}
             disabled={trigger.isActive}
             errorMessage={errorMessage}
             segmentId={getTriggerSegmentId(trigger.rules)}

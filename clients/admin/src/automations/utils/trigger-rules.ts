@@ -109,7 +109,7 @@ export const getTriggerSegmentId = (rules: readonly AutomationTriggerRule[]): st
   rules.find(
     (rule): rule is Extract<AutomationTriggerRule, { trigger_type: 'segment_entered' }> =>
       rule.trigger_type === 'segment_entered',
-  )?.segment_id;
+  )?.segment_id ?? undefined;
 
 function subscriptionChangedRulesFromSelection(selection: TierSelection): AutomationTriggerRule[] {
   const from: AutomationTriggerRule[] =

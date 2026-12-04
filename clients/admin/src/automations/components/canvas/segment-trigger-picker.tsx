@@ -18,6 +18,7 @@ import { Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 
 type SegmentTriggerPickerProps = {
+  deleted: boolean;
   disabled: boolean;
   errorMessage?: string;
   segmentId?: string;
@@ -25,6 +26,7 @@ type SegmentTriggerPickerProps = {
 };
 
 export function SegmentTriggerPicker({
+  deleted,
   disabled,
   errorMessage,
   segmentId,
@@ -43,7 +45,9 @@ export function SegmentTriggerPicker({
 
   const selectedName = allSegments.find((segment) => segment.id === segmentId)?.name;
   let displayName = 'Select a segment...';
-  if (segmentId) {
+  if (deleted) {
+    displayName = '(segment deleted)';
+  } else if (segmentId) {
     displayName =
       selectedName ?? (segments.isLoading ? 'Loading segment...' : 'Segment unavailable');
   }

@@ -735,6 +735,25 @@ describe('automations poll', function () {
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
+    it('stops the step when the segment was deleted', async function () {
+      const step = buildEmailStep({
+        automation_trigger_rules: [
+          { ...segmentTrigger.automation_trigger_rules[0], segment_id: null },
+        ] as StepBase['automation_trigger_rules'],
+      });
+      automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
+
+      await poll(options);
+
+      sinon.assert.notCalled(options.isMemberInSegment);
+      sinon.assert.calledOnceWithExactly(
+        automationsApi.markStepTerminal,
+        step,
+        'member left segment',
+      );
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    });
+
     it('retries the step when segment membership cannot be checked', async function () {
       const step = buildEmailStep(segmentTrigger);
       options.isMemberInSegment.rejects(new Error('Segment filter is invalid'));

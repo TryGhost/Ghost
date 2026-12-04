@@ -207,6 +207,12 @@ export const createDatabaseAutomationsRepository2 = ({
         .update({ label_id: null });
     },
 
+    async clearSegmentReferences(connection, segmentId) {
+      await connection('automation_trigger_rules')
+        .where('segment_id', segmentId)
+        .update({ segment_id: null });
+    },
+
     async deleteTriggerRules(connection, automationId) {
       await connection('automation_trigger_rules').where('automation_id', automationId).delete();
     },
@@ -354,6 +360,18 @@ export const createDatabaseAutomationsRepository2 = ({
       return Boolean(active);
     },
 
+    async hasActiveSegmentAutomation(connection, segmentId) {
+      const active = await connection('automations')
+        .join('automation_trigger_rules as rules', 'rules.automation_id', 'automations.id')
+        .where('rules.segment_id', segmentId)
+        .where('automations.status', 'active')
+        .select('automations.id')
+        .orderBy('automations.id')
+        .forUpdate()
+        .first();
+      return Boolean(active);
+    },
+
     async incrementEmailClickedCount(connection, revisionId) {
       await connection('automation_action_revisions')
         .where({ id: revisionId })
@@ -459,8 +477,9 @@ export const createDatabaseAutomationsRepository2 = ({
     },
 
     async lockAutomationChanges(connection) {
-      // The existing site_uuid row gives automation edits and label deletion one
-      // shared lock, preventing publication while a trigger label is being deleted.
+      // The existing site_uuid row gives automation edits and label and segment deletion
+      // one shared lock, preventing publication while a trigger label or segment is being
+      // deleted.
       // Enrollment and email execution do not take this lock.
       const site = await connection('settings')
         .select('id')

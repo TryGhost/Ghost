@@ -43,13 +43,6 @@ const membershipTriggerRules = [
       direction: z.enum(['from', 'to']),
     }),
   ]),
-  z.object({
-    trigger_type: z.literal('segment_entered'),
-    segment_id: ObjectIdSchema,
-    scope: z.null(),
-    product_id: z.null(),
-    direction: z.null(),
-  }),
 ] as const;
 
 const labelTriggerRuleInputSchema = z.object({
@@ -60,16 +53,26 @@ const labelTriggerRuleInputSchema = z.object({
   direction: z.null(),
 });
 
-/** Label-trigger input requires a label ID. */
+const segmentTriggerRuleInputSchema = z.object({
+  trigger_type: z.literal('segment_entered'),
+  segment_id: ObjectIdSchema,
+  scope: z.null(),
+  product_id: z.null(),
+  direction: z.null(),
+});
+
+/** Label- and segment-trigger input requires a label or segment ID. */
 export const automationTriggerRuleInputSchema = z.discriminatedUnion('trigger_type', [
   ...membershipTriggerRules,
   labelTriggerRuleInputSchema,
+  segmentTriggerRuleInputSchema,
 ]);
 
-/** Stored label triggers retain a null reference after their label was deleted. */
+/** Stored label and segment triggers retain a null reference after their label or segment was deleted. */
 export const automationTriggerRuleDefinitionSchema = z.discriminatedUnion('trigger_type', [
   ...membershipTriggerRules,
   labelTriggerRuleInputSchema.extend({ label_id: ObjectIdSchema.nullable() }),
+  segmentTriggerRuleInputSchema.extend({ segment_id: ObjectIdSchema.nullable() }),
 ]);
 
 export type AutomationTriggerRuleDefinition = z.infer<typeof automationTriggerRuleDefinitionSchema>;

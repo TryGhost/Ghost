@@ -8,6 +8,7 @@ import {
   member,
   renderAdminApp,
   replaceSavedViewsElsewhere,
+  segmentFixture,
   withSavedViews,
   type StoredView,
 } from '@test-utils/acceptance';
@@ -68,5 +69,45 @@ describe('Renaming a segment', () => {
     respond();
     await expect.element(segmentNameInput()).not.toBeInTheDocument();
     await expect.element(page.getByTestId('segment-title')).toHaveTextContent('Very important');
+  });
+});
+
+describe('Deleting a segment', () => {
+  it('says why when an active automation uses the segment', async () => {
+    await openSegment();
+    fakeAdminEndpoint('GET', /^\/segments\/[^/]+\/\?include=usage$/, {
+      segments: [
+        segmentFixture({
+          id: '000000000000000000000001',
+          name: vips.name,
+          filter: vips.filter.filter,
+          usage: { posts: [] },
+        }),
+      ],
+    });
+    const remove = fakeAdminEndpoint(
+      'DELETE',
+      /^\/segments\/[^/]+\/$/,
+      {
+        errors: [
+          {
+            type: 'ValidationError',
+            code: 'SEGMENT_IN_ACTIVE_AUTOMATION',
+            message: 'Cannot delete a segment used by an active automation.',
+          },
+        ],
+      },
+      { status: 422 },
+    );
+
+    await editSegmentButton().click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete segment', exact: true }).click();
+
+    await expect
+      .element(page.getByRole('alert'))
+      .toHaveTextContent('An active automation uses this segment. Turn it off first');
+    expect(remove.requests).toHaveLength(1);
+    expect(currentRoute()).toBe('/members/segments/vips');
   });
 });
