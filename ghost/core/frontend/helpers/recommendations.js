@@ -7,7 +7,7 @@
  * Available options: limit, order, filter, page
  */
 const { config, api, prepareContextResource, settingsCache } = require('../services/proxy');
-const { templates, hbs } = require('../services/handlebars');
+const { templates, hbs, SafeString } = require('../services/handlebars');
 
 const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
@@ -65,7 +65,8 @@ async function fetchRecommendations(apiOptions) {
 function parseOptions(options) {
   const limit = options.limit ?? 5;
   const order = options.order ?? 'created_at desc';
-  const filter = options.filter ?? '';
+  const filter =
+    options.filter instanceof SafeString ? options.filter.toString() : (options.filter ?? '');
   const page = options.page ?? 1;
 
   return {
