@@ -127,6 +127,14 @@ const valid = [
       `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
   ],
   [
+    'a lifecycle object reached through a chain of local aliases',
+    `const hooks = { create: () => ({}) }; const definition = hooks; export default defineService('Example', definition);`,
+  ],
+  [
+    'a lifecycle create written as a method',
+    `export default defineService('Example', { create() { return {}; }, start() {} });`,
+  ],
+  [
     'a local wrapper that delegates to an imported factory',
     site +
       `import { createProbe } from './probe'; export default defineService('Example', ({ logging }: Pick<SiteDependencies, 'logging'>) => createProbe({ logging }));`,
@@ -276,6 +284,16 @@ const rejected = [
   [
     'an imported lifecycle object',
     `import { lifecycle } from './probe'; export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a lifecycle getter that returns an imported create',
+    `import { createProbe } from './probe'; export default defineService('Example', { get create() { return createProbe; } });`,
+    'unresolvedCreate',
+  ],
+  [
+    'an alias chain that ends in an imported lifecycle object',
+    `import { lifecycle } from './probe'; const hooks = lifecycle; const definition = hooks; export default defineService('Example', definition);`,
     'unresolvedCreate',
   ],
   [

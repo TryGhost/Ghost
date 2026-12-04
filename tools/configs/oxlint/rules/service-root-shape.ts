@@ -202,11 +202,16 @@ export const serviceRootShape: CreateRule = {
     }
     function createOf(definition: ESTree.Node) {
       let node = unwrap(definition);
-      if (node.type === 'Identifier') {
-        const value = constants.get(variable(node));
-        if (value && unwrap(value).type === 'ObjectExpression') {
-          node = unwrap(value);
+      // Follow local const aliases to a lifecycle object, stopping at a cycle.
+      const seen = new Set<Variable | undefined>();
+      while (node.type === 'Identifier') {
+        const binding = variable(node);
+        const value = constants.get(binding);
+        if (!value || seen.has(binding) || localFunction(node)) {
+          break;
         }
+        seen.add(binding);
+        node = unwrap(value);
       }
       if (node.type !== 'ObjectExpression') {
         return localFunction(node);
@@ -218,7 +223,9 @@ export const serviceRootShape: CreateRule = {
           ((property.key.type === 'Identifier' && property.key.name === 'create') ||
             (property.key.type === 'Literal' && property.key.value === 'create'))
         ) {
-          return localFunction(property.value);
+          // A getter's function is not create: reading create runs it and
+          // returns whatever it returns, which may be imported.
+          return property.kind === 'init' ? localFunction(property.value) : undefined;
         }
       }
       return undefined;
