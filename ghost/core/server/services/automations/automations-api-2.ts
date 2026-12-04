@@ -252,6 +252,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           if (!labs.isSet('automationsSegments')) {
             return;
           }
+          priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, segmentId: event.segmentId };
           break;
