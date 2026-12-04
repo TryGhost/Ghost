@@ -192,7 +192,8 @@ test.describe('Image card', async () => {
             format: '',
             indent: 0,
             type: 'paragraph',
-            version: 1
+            version: 1,
+            textFormat: 0
         }]));
     });
 

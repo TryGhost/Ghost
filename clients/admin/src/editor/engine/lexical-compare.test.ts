@@ -5,7 +5,7 @@ import {
   normalizeLexicalForCompare,
   normalizeSiteUrls,
   parseLexical,
-  stripDirection,
+  stripInferredFields,
 } from '@/editor/engine/lexical-compare';
 
 const textNode = (text: string) => ({
@@ -31,14 +31,18 @@ const doc = (children: unknown[], direction: string | null = null) => ({
   root: { children, direction, format: '', indent: 0, type: 'root', version: 1 },
 });
 
-describe('stripDirection', () => {
+describe('stripInferredFields', () => {
+  it('removes textFormat from paragraphs', () => {
+    expect(stripInferredFields({ textFormat: 1, children: [] })).toEqual({ children: [] });
+  });
+
   it('removes direction from element nodes at every nesting level', () => {
     const input = {
       direction: 'ltr',
       children: [{ direction: 'ltr', children: [{ direction: null, text: 'x' }] }],
     };
 
-    expect(stripDirection(input)).toEqual({
+    expect(stripInferredFields(input)).toEqual({
       children: [{ children: [{ direction: null, text: 'x' }] }],
     });
   });
@@ -46,12 +50,12 @@ describe('stripDirection', () => {
   it('does not reach into card payloads', () => {
     const card = { type: 'html', html: '<p>x</p>', visibility: { direction: 'keep' } };
 
-    expect(stripDirection({ children: [card] })).toEqual({ children: [card] });
+    expect(stripInferredFields({ children: [card] })).toEqual({ children: [card] });
   });
 
   it('leaves primitives and arrays of primitives untouched', () => {
-    expect(stripDirection('a')).toBe('a');
-    expect(stripDirection([1, null, 'b'])).toEqual([1, null, 'b']);
+    expect(stripInferredFields('a')).toBe('a');
+    expect(stripInferredFields([1, null, 'b'])).toEqual([1, null, 'b']);
   });
 });
 
@@ -160,6 +164,12 @@ describe('lexicalEquals', () => {
     );
 
     expect(lexicalEquals(nullDirections, ltrDirections)).toBe(true);
+  });
+
+  it('ignores paragraph textFormat differences', () => {
+    expect(
+      lexicalEquals(doc([paragraph('Hello')]), doc([{ ...paragraph('Hello'), textFormat: 0 }])),
+    ).toBe(true);
   });
 
   it('detects text edits', () => {

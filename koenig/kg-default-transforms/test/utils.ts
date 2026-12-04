@@ -51,7 +51,8 @@ export const assertTransform = function (
   // because the transforms get batched and run "async"
   editor.update(() => {}, { discrete: true });
 
-  const afterState = editor.getEditorState().toJSON();
+  // compare the JSON that gets stored, which drops keys whose value is undefined
+  const afterState = JSON.parse(JSON.stringify(editor.getEditorState()));
 
-  assert.deepEqual(afterState, after);
+  assert.deepEqual(afterState, JSON.parse(JSON.stringify(after)));
 };

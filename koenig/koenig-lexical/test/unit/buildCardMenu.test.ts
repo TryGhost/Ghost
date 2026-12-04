@@ -1,3 +1,4 @@
+import {INSERT_SNIPPET_COMMAND} from '../../src/plugins/KoenigSnippetPlugin';
 import {buildCardMenu} from '../../src/utils/buildCardMenu';
 import {describe, expect, it} from 'vitest';
 
@@ -378,7 +379,7 @@ describe('buildCardMenu', function () {
                 ['Snippets', [
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'One snippet'
                         },
@@ -390,7 +391,7 @@ describe('buildCardMenu', function () {
                     },
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'Two snippet'
                         },
@@ -411,7 +412,7 @@ describe('buildCardMenu', function () {
                 ['Snippets', [
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'One snippet'
                         },
@@ -422,7 +423,7 @@ describe('buildCardMenu', function () {
                     },
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'Two snippet'
                         },
@@ -449,7 +450,7 @@ describe('buildCardMenu', function () {
                 ['Snippets', [
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'Test1'
                         },
@@ -461,7 +462,7 @@ describe('buildCardMenu', function () {
                     },
                     {
                         Icon: expect.any(Function),
-                        insertCommand: {},
+                        insertCommand: INSERT_SNIPPET_COMMAND,
                         insertParams: {
                             name: 'Test2'
                         },
