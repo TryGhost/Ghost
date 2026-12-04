@@ -220,11 +220,19 @@ export async function checkFrameworkBuilds(
         // Imports, exports, require() and import() calls and types, and in
         // JavaScript the import() types of JSDoc comments, which tsc resolves too.
         // Strings that only look like imports, such as test fixtures, are not imports.
-        const jsdoc = /\.[cm]?jsx?$/.test(file)
-          ? [...source.matchAll(/\/\*[\s\S]*?\*\//g)].flatMap(([comment]) =>
-              [...comment.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)/g)].map(([, name]) => name!),
-            )
-          : [];
+        const jsdoc: string[] = [];
+        if (/\.[cm]?jsx?$/.test(file)) {
+          const visit = (node: ts.Node): void => {
+            if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+              jsdoc.push((node.argument.literal as ts.StringLiteral).text);
+            }
+            for (const doc of (node as { jsDoc?: ts.JSDoc[] }).jsDoc ?? []) {
+              visit(doc);
+            }
+            ts.forEachChild(node, visit);
+          };
+          visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS));
+        }
         for (const found of [
           ...ts.preProcessFile(source, true, true).importedFiles.map(({ fileName }) => fileName),
           ...jsdoc,

@@ -245,8 +245,12 @@ function nxWorkspace(t: TestContext, generatorTest: object) {
     'ghost/support/define-service.js':
       "/** @param {import('#foundation/logging').Logger} logger */\nexports.define = (logger) => logger;\n",
     // Reaches Ghost's files only through its dependency on ghost (^default),
-    // and its own test holds a string that looks like an import but is not one.
-    'tools/consumer/test/fixture.test.js': 'exports.source = "import \'#foundation/logging\';";\n',
+    // and its own test holds strings that look like imports but are not: one
+    // looks like a JSDoc type, and one sits in an ordinary block comment.
+    'tools/consumer/test/fixture.test.js':
+      'exports.source = "import \'#foundation/logging\';";\n' +
+      'exports.jsdoc = "/** @type {import(\'#foundation/logging\').Logger} */";\n' +
+      "/* import('#support/async') */\n",
     'tools/consumer/package.json': {
       name: '@internal/consumer',
       dependencies: { ghost: 'workspace:*' },
