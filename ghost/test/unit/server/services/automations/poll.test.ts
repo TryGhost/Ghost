@@ -719,7 +719,7 @@ describe('automations poll', function () {
         sinon.assert.calledOnceWithExactly(options.isMemberInSegment, 'member-id', segmentId);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
         sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
-        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       },
     );
 
@@ -737,7 +737,7 @@ describe('automations poll', function () {
           'member left segment',
         );
         sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       },
     );
 
@@ -750,7 +750,7 @@ describe('automations poll', function () {
 
       sinon.assert.calledOnce(automationsApi.retryStep);
       sinon.assert.notCalled(automationsApi.markStepTerminal);
-      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmail);
+      sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });
 
