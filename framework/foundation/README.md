@@ -54,10 +54,11 @@ it with its base-class registry, search paths, module loader and a `getConfig`
 callback returning the [adapter configuration](src/adapter-manager/types.ts)
 keyed by type. The `getAdapter` return type is inferred from the base-class
 registry. Ghost's registry, search paths and configuration normalization live in
-[`ghost/core/server/services/adapter-manager`](../../ghost/core/server/services/adapter-manager/index.ts),
-which exports the configured instance and passes its own `require` as the
-loader; `ghost/bin/validate-adapters.ts` shares the same loader and registry so
-a build-time check resolves adapters exactly as the server does.
+[`ghost/bootstrap/adapters`](../../ghost/bootstrap/adapters/index.ts), whose
+`provideAdapterManager()` builds the configured instance and passes its own
+`require` as the loader; `ghost/bin/validate-adapters.ts` shares the same
+loader, search paths and registry so a build-time check resolves adapters
+exactly as the server does.
 
 - **Construction** registers base classes only. It reads no configuration and
   loads nothing.

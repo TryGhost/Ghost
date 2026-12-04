@@ -30,6 +30,37 @@ the logger as the one that import returns, throws if a direct import built the
 thread's logger first, and returns the registered logger on repeat calls.
 Delete it when no code in `ghost/` loads `@tryghost/logging` directly.
 
+## Adapters
+
+[`adapters/`](adapters/index.ts) composes Ghost's adapter manager.
+`provideAdapterManager()` builds Foundation's `AdapterManager` the first time
+it is called and returns the same manager, with its cached adapters, on every
+later call. It configures the manager from:
+
+- [`base-classes.ts`](adapters/base-classes.ts): the base class each adapter
+  type must extend.
+- [`adapter-paths.ts`](adapters/adapter-paths.ts): where adapters are looked
+  up, in order: Ghost's `node_modules`, internal, installed, then content
+  adapters.
+- [`config.ts`](adapters/config.ts): Ghost's configuration in the shape the
+  manager resolves lookups from, read on every lookup, including the legacy
+  `storage` and `scheduling` blocks, import-storage isolation and the
+  redirects and route-settings path defaults.
+
+The manager loads adapters with the `require` of `adapters/index.ts`, so a
+bare adapter name resolves through the `ghost` package's own dependencies.
+`boot()` hands `provideAdapterManager` to `core/boot.js`, which validates the
+configured adapters with `init()` in its core phase and starts scheduling with
+the same manager. [`bin/validate-adapters.ts`](../bin/validate-adapters.ts)
+imports the same search paths and base classes to check adapters at build time
+without starting Ghost.
+
+Most Core code still looks adapters up through
+[`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
+which re-exports this manager. It is the one Core file allowed to import
+bootstrap, and goes once those callers receive their adapters from bootstrap.
+Do not add imports of it.
+
 ## What belongs here
 
 - **Ghost's composition.** Code that selects mechanisms, configures them for
@@ -38,7 +69,7 @@ Delete it when no code in `ghost/` loads `@tryghost/logging` directly.
   a kind of dependency, such as a logger, from the options it is given;
   bootstrap decides which ones Ghost uses and how they are configured.
 - **One module per concern**, named after what it composes, such as
-  `logging.ts` or `adapters.ts`. A module exports named functions that build or
+  `logging.ts` or `adapters/`. A module exports named functions that build or
   start its concern when called. Importing a bootstrap module constructs,
   connects and starts nothing.
 - **TypeScript.** Bootstrap compiles with the rest of the `ghost` package:
@@ -57,7 +88,8 @@ boot and service roots remain the supported path.
   receive what bootstrap composes rather than importing it. Bootstrap composes
   Core and never the reverse: the `core-not-bootstrap` rule in
   `pnpm lint:boundaries` rejects any import of `ghost/bootstrap/` from
-  `ghost/core/`, type-only imports included.
+  `ghost/core/`, type-only imports included. Its one exception is the
+  adapter-manager re-export described under [Adapters](#adapters).
 - Bootstrap is not a second service lifecycle. It adds no container, provider
   registry, generic application API or site context.
 

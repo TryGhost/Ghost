@@ -1,5 +1,5 @@
 import type { AdapterConfig, AdapterTypeConfig } from '#foundation/adapter-manager';
-import type { ConfigInstance } from '../../../shared/config/loader';
+import type { ConfigInstance } from '../../core/shared/config/loader';
 
 function getSchedulingConfig(config: ConfigInstance): AdapterTypeConfig | undefined {
   const adapterConfig = config.get('adapters:scheduling');
@@ -45,7 +45,7 @@ function normalizeAdapterPaths(
 }
 
 /**
- * Ghost's adapter configuration, in the shape Support's adapter manager
+ * Ghost's adapter configuration, in the shape Foundation's adapter manager
  * resolves lookups from. Read on every lookup so runtime config changes are
  * reflected.
  *

@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AdapterManager } from '#foundation/adapter-manager';
-import { buildAdapterPaths } from '../../../../../core/server/services/adapter-manager/adapter-paths';
-import { normalizeAdapterConfig } from '../../../../../core/server/services/adapter-manager/config';
-import { createConfig } from '../../../../../core/shared/config/validated';
-import { configSources } from '../../../../utils/config-sources';
-import type { ConfigInstance } from '../../../../../core/shared/config/loader';
+import { buildAdapterPaths } from '../../../../bootstrap/adapters/adapter-paths';
+import { normalizeAdapterConfig } from '../../../../bootstrap/adapters/config';
+import { createConfig } from '../../../../core/shared/config/validated';
+import { configSources } from '../../../utils/config-sources';
+import type { ConfigInstance } from '../../../../core/shared/config/loader';
 import type { Adapter } from '#foundation/adapter-manager';
 
 class BaseStorageAdapter implements Adapter {

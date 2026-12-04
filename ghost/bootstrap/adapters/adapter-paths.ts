@@ -1,5 +1,4 @@
-import config from '../../../shared/config';
-import type { ConfigInstance } from '../../../shared/config/loader';
+import type { ConfigInstance } from '../../core/shared/config/loader';
 
 /**
  * Where adapters are looked up, in order. Also read by bin/validate-adapters.ts,
@@ -24,5 +23,3 @@ export function buildAdapterPaths(configInstance: ConfigInstance): string[] {
     ]),
   );
 }
-
-export const adapterPaths: string[] = buildAdapterPaths(config);
