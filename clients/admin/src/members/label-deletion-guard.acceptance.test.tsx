@@ -16,7 +16,7 @@ import { detail } from '@/automations/run-history.test-utils';
 import { membersScreen } from './members.screen';
 import { importMembersScreen as imports } from './import-members.screen';
 
-const labs = { automations: true, automationsLeadMagnets: true };
+const labs = { automations: true };
 const warning = () => page.getByRole('alertdialog', { name: "Can't delete label" });
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 
@@ -276,19 +276,16 @@ describe('Label deletion automation guard', () => {
     expect(remove.requests).toHaveLength(0);
   });
 
-  it.each(['automations', 'automationsLeadMagnets'] as const)(
-    'preserves normal label deletion without automation requests when %s is off',
-    async (disabledFlag) => {
-      const { m, browse, remove } = setup();
-      await renderAdminApp(`/members/${m.id}`, { labs: { ...labs, [disabledFlag]: false } });
-      await page.getByTestId('member-labels-field').getByRole('combobox').click();
-      await editLabel('VIP');
-      await requestDelete();
-      await expect.element(page.getByText('Delete label?', { exact: true })).toBeVisible();
-      await button('Delete').click();
-      await expect.poll(() => remove.requests.length).toBe(1);
-      expect(browse.requests).toHaveLength(0);
-      await expect.element(warning()).not.toBeInTheDocument();
-    },
-  );
+  it('preserves normal label deletion without automation requests when automations are off', async () => {
+    const { m, browse, remove } = setup();
+    await renderAdminApp(`/members/${m.id}`, { labs: { automations: false } });
+    await page.getByTestId('member-labels-field').getByRole('combobox').click();
+    await editLabel('VIP');
+    await requestDelete();
+    await expect.element(page.getByText('Delete label?', { exact: true })).toBeVisible();
+    await button('Delete').click();
+    await expect.poll(() => remove.requests.length).toBe(1);
+    expect(browse.requests).toHaveLength(0);
+    await expect.element(warning()).not.toBeInTheDocument();
+  });
 });
