@@ -1,0 +1,155 @@
+{
+  "root": {
+    "children": [
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Cards shown to some audiences only.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "email",
+        "version": 1,
+        "html": "<p><span style=\"white-space: pre-wrap;\">Hey </span><code spellcheck=\"false\" style=\"white-space: pre-wrap;\"><span>{first_name, \"there\"}</span></code><span style=\"white-space: pre-wrap;\">,</span></p><p><span style=\"white-space: pre-wrap;\">Only in emails.</span></p>"
+      },
+      {
+        "type": "email-cta",
+        "version": 1,
+        "alignment": "left",
+        "buttonText": "Upgrade",
+        "buttonUrl": "https://example.com/#/portal/upgrade",
+        "html": "<p><span style=\"white-space: pre-wrap;\">Hello free members</span></p>",
+        "segment": "status:free",
+        "showButton": true,
+        "showDividers": true
+      },
+      {
+        "type": "html",
+        "version": 1,
+        "html": "<p>Web only, old format</p>",
+        "visibility": {
+          "showOnEmail": false,
+          "showOnWeb": true,
+          "segment": "",
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": ""
+          }
+        }
+      },
+      {
+        "type": "html",
+        "version": 1,
+        "html": "<p>Email only, old format</p>",
+        "visibility": {
+          "emailOnly": true,
+          "segment": "status:-free",
+          "web": {
+            "nonMember": false,
+            "memberSegment": ""
+          },
+          "email": {
+            "memberSegment": "status:-free"
+          }
+        }
+      },
+      {
+        "type": "html",
+        "version": 1,
+        "html": "<p>Paid members on the web, nobody by email</p>",
+        "visibility": {
+          "web": {
+            "nonMember": false,
+            "memberSegment": "status:-free"
+          },
+          "email": {
+            "memberSegment": ""
+          }
+        }
+      },
+      {
+        "type": "callout",
+        "version": 1,
+        "calloutText": "<p><span style=\"white-space: pre-wrap;\">Free members only</span></p>",
+        "calloutEmoji": "",
+        "backgroundColor": "grey",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free"
+          },
+          "email": {
+            "memberSegment": "status:free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "immersive",
+        "alignment": "center",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Paid members only</span></p>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Read more",
+        "buttonUrl": "https://example.com/",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": false,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED</span></p>",
+        "backgroundColor": "grey",
+        "linkColor": "accent",
+        "imageUrl": "",
+        "imageWidth": null,
+        "imageHeight": null,
+        "visibility": {
+          "web": {
+            "nonMember": false,
+            "memberSegment": "status:-free"
+          },
+          "email": {
+            "memberSegment": "status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "The end.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      }
+    ],
+    "direction": "ltr",
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}
