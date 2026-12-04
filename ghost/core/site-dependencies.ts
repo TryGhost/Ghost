@@ -33,11 +33,15 @@ export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
  *
  * It holds only what bootstrap built: one key per framework instance or shared
  * module's public interface. No services and no domain APIs.
+ *
+ * A type alias, not an interface: another file could add a key to an interface
+ * through `declare module` augmentation, and a root could then pick a dependency
+ * boot never builds. A key is added here, nowhere else.
  */
-export interface SiteDependencies {
+export type SiteDependencies = {
   readonly logging: Logger;
   readonly adapterManager: GhostAdapterManager;
-}
+};
 
 /**
  * The one object bootstrap passes `core/boot.js`. Each member builds or returns

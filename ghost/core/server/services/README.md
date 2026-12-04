@@ -272,14 +272,22 @@ that runs, and reports any other:
 
 - `create` is a function written in the `defineService` call, a function
   declaration in the root, or a `const` in the root bound to a function
-  expression. An alias of one, a `let`, a call's result or an import is
-  reported.
+  expression. An alias of one, a `let`, a call's result, an import or an
+  overloaded function declaration is reported.
 - A lifecycle object is written in the call, not bound to a name first, and
   holds one `create` under a plain key. A spread, a computed key, a getter or
   setter, or a second `create` is reported, since each could replace the
   `create` the rule checked.
 - `create` does not read `arguments`, which would pass boot's object on
-  unchecked.
+  unchecked. Ghost's ESLint rejects `eval`, which could read them unseen.
+- Its parameter is a destructured `Pick` with no rest element, where `Pick` is
+  TypeScript's own and `SiteDependencies` is the type imported from
+  `site-dependencies`. A `Pick` or `SiteDependencies` the root declares or
+  imports from elsewhere, including a type parameter of that name, is
+  reported, since it could add keys.
+
+`SiteDependencies` is a type alias, not an interface, so no file can add a key
+to it with `declare module`; the type check rejects such an augmentation.
 
 To delegate to an imported factory, wrap it in a local `create` with a checked
 `Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>

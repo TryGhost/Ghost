@@ -81,8 +81,8 @@ export const serviceRootShape: CreateRule = {
     const options = option && typeof option === 'object' && !Array.isArray(option) ? option : {};
     const helperImport = options.helperImport;
     const siteDependenciesImport = options.siteDependenciesImport;
-    // Local names of the SiteDependencies type imported from siteDependenciesImport.
-    const siteDependencies = new Set<string>();
+    // Bindings of the SiteDependencies type imported from siteDependenciesImport.
+    const siteDependencies = new Set<Variable | undefined>();
     const factories = new Set<Variable | undefined>();
     const constants = new Map<Variable | undefined, ESTree.Node>();
     const aliases: [Variable | undefined, ESTree.Node][] = [];
@@ -274,15 +274,20 @@ export const serviceRootShape: CreateRule = {
       if (
         type?.type !== 'TSTypeReference' ||
         type.typeName.type !== 'Identifier' ||
-        type.typeName.name !== 'Pick'
+        type.typeName.name !== 'Pick' ||
+        // Only TypeScript's own Pick: a Pick the file declares or imports could add keys.
+        variable(type.typeName) !== undefined ||
+        parameter.properties.some((property) => property.type === 'RestElement')
       ) {
         return false;
       }
       const [picked, keys] = type.typeArguments?.params ?? [];
+      // Resolved by binding, so a SiteDependencies declared in the file, even
+      // one shadowing the import in an inner scope, is not the site's.
       return (
         picked?.type === 'TSTypeReference' &&
         picked.typeName.type === 'Identifier' &&
-        siteDependencies.has(picked.typeName.name) &&
+        siteDependencies.has(variable(picked.typeName)) &&
         keys !== undefined
       );
     }
@@ -348,7 +353,7 @@ export const serviceRootShape: CreateRule = {
               specifier.imported.type === 'Identifier' &&
               specifier.imported.name === 'SiteDependencies'
             ) {
-              siteDependencies.add(specifier.local.name);
+              siteDependencies.add(variable(specifier.local));
             }
           }
         }

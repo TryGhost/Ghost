@@ -276,6 +276,41 @@ const rejected = [
     'dependencies',
   ],
   [
+    'a Pick the root declares, which can add keys',
+    site +
+      `type Pick<T, K extends keyof T> = { [P in K]: T[P] } & { config: object }; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'logging'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'an imported Pick',
+    site +
+      `import type { Pick } from './pick'; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'logging'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a SiteDependencies the root declares',
+    `type SiteDependencies = { config: object }; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'config'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a type parameter named SiteDependencies that shadows the import',
+    site +
+      `export default defineService('Example', <SiteDependencies extends { config: object }>({ config }: Pick<SiteDependencies, 'config'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a rest element in the Pick pattern',
+    site +
+      `export default defineService('Example', ({ logging, ...rest }: Pick<SiteDependencies, 'logging'>) => [logging, rest]);`,
+    'dependencies',
+  ],
+  [
+    'an overloaded create declaration',
+    site +
+      `function build(): object; function build({ logging }: Pick<SiteDependencies, 'logging'>): object; function build(dependencies?: Pick<SiteDependencies, 'logging'>) { return { dependencies }; } export default defineService('Example', build);`,
+    'unresolvedCreate',
+  ],
+  [
     'an imported create, which the type check cannot hold to SiteDependencies',
     `import { createProbe } from './probe'; export default defineService('Example', createProbe);`,
     'unresolvedCreate',
