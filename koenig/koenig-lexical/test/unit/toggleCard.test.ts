@@ -1,5 +1,5 @@
 import {$createToggleNode, ToggleNode} from '../../src/nodes/ToggleNode';
-const {createHeadlessEditor} = require('@lexical/headless');
+import {createHeadlessEditor} from '@lexical/headless';
 
 const editorNodes = [ToggleNode];
 

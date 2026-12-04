@@ -356,12 +356,10 @@ packageExtensions:
   '@doist/react-interpolate@^2.2.1':
     dependencies:
       '@babel/runtime': ^7.26.10
-  '@lexical/yjs@0.13.1':
+  '@lexical/yjs@0.14.5':
     dependencies:
-      '@lexical/selection': 0.13.1
-  '@lexical/react@0.13.1':
-    dependencies:
-      '@lexical/html': 0.13.1
+      '@lexical/selection': 0.14.5
+  '@lexical/react@0.14.5':
     peerDependencies:
       '@types/react': '*'
       yjs: '*'

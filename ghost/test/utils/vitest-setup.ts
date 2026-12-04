@@ -75,6 +75,19 @@ const realConsoleWarn = console.warn;
 let recordedConsoleError: unknown[][] = [];
 let recordedConsoleWarn: unknown[][] = [];
 
+// Vitest resolves packages with the `development` condition, so tests load
+// Lexical's development build. When an editor is created, that build warns
+// about every registered node class that inherits getType, clone, importJSON,
+// exportJSON or decorate instead of declaring its own. Koenig's card nodes
+// inherit them from generateDecoratorNode by design, so Ghost under
+// NODE_ENV=development logs the same warnings. They don't change behaviour.
+const LEXICAL_NODE_CONTRACT_WARNING =
+  /^\w+ (must|should) implement (static )?"(getType|clone|importJSON|exportJSON|decorate)"/;
+
+function isLexicalNodeContractWarning(args: unknown[]): boolean {
+  return typeof args[0] === 'string' && LEXICAL_NODE_CONTRACT_WARNING.test(args[0]);
+}
+
 // Bridge @tryghost/express-test's mochaHooks contract onto vitest's
 // globals. The hooks are plain async functions so they translate
 // directly.
@@ -106,6 +119,9 @@ beforeEach(
       recordedConsoleError.push(args);
     };
     console.warn = (...args: unknown[]) => {
+      if (isLexicalNodeContractWarning(args)) {
+        return;
+      }
       recordedConsoleWarn.push(args);
     };
     /* eslint-enable no-console */
