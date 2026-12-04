@@ -200,7 +200,6 @@ describe('Automations API', function () {
   });
 
   beforeEach(async function () {
-    mockManager.mockLabsEnabled('automationsLeadMagnets');
     await setupAutomationsFixture();
   });
 
@@ -655,32 +654,6 @@ describe('Automations API', function () {
       assert.equal(rejectedEdit.errors[0].property, 'trigger_rules');
       const { body: read } = await agent.get(`automations/${created.id}`).expectStatus(200);
       assert.deepEqual(read.automations[0], created);
-    });
-
-    it('rejects "label added" triggers when automationsLeadMagnets is disabled', async function () {
-      const request = { ...payload, trigger_rules: labelRules(labelIds[0]) };
-      const { body } = await agent
-        .post('automations')
-        .body({ automations: [request] })
-        .expectStatus(201);
-
-      mockManager.mockLabsDisabled('automationsLeadMagnets');
-      for (const response of [
-        await agent
-          .post('automations')
-          .body({ automations: [request] })
-          .expectStatus(422),
-        await agent
-          .put(`automations/${body.automations[0].id}`)
-          .body({ automations: [request] })
-          .expectStatus(422),
-      ]) {
-        assert.equal(response.body.errors[0].property, 'trigger_rules');
-        assert.equal(
-          response.body.errors[0].context,
-          'Label added triggers require automationsLeadMagnets to be enabled.',
-        );
-      }
     });
 
     it('returns 404 when automations is disabled', async function () {
