@@ -7,6 +7,7 @@ const models = require('../../../core/server/models/index');
 const DEFAULT_POST_FIXTURE_COUNT = 7;
 
 const get = require('../../../core/frontend/helpers/get');
+const concat = require('../../../core/frontend/helpers/concat');
 
 async function createPost(data) {
   const post = testUtils.DataGenerator.forKnex.createPost(data);
@@ -344,6 +345,26 @@ describe('e2e {{#get}} helper', function () {
         (post) => post.id === firstPostUsually.id,
       );
       assert.equal(foundFilteredPost, undefined);
+    });
+  });
+
+  describe('Filters built by helpers', function () {
+    it('returns the posts matching a concat filter', async function () {
+      await get.call({}, 'posts', {
+        hash: {
+          filter: concat('slug:', publicPost.slug, { hash: {} }),
+        },
+        data: {},
+        locals,
+        fn,
+        inverse,
+      });
+
+      sinon.assert.notCalled(inverse);
+      assert.deepEqual(
+        fn.firstCall.args[0].posts.map((post) => post.slug),
+        [publicPost.slug],
+      );
     });
   });
 

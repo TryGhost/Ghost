@@ -67,7 +67,16 @@ function expandPattern(pattern) {
   return candidates;
 }
 
-const WORKSPACES = new Set(loadWorkspacePatterns().flatMap(expandPattern));
+const WORKSPACE_PATTERNS = loadWorkspacePatterns();
+// `!` patterns exclude a directory, such as a template, from the workspace.
+const EXCLUDED = new Set(
+  WORKSPACE_PATTERNS.filter((p) => p.startsWith('!')).map((p) => p.slice(1)),
+);
+const WORKSPACES = new Set(
+  WORKSPACE_PATTERNS.filter((p) => !p.startsWith('!'))
+    .flatMap(expandPattern)
+    .filter((workspace) => !EXCLUDED.has(workspace)),
+);
 
 function findWorkspace(file) {
   let dir = path.dirname(path.resolve(file));
@@ -159,4 +168,7 @@ module.exports = {
     'pnpm lint:agent-skills',
   '{package.json,pnpm-workspace.yaml,packages/**/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
     () => 'pnpm lint:packages',
+  // The same paths as the contract-standards filter in CI.
+  '{contracts/**,package.json,pnpm-workspace.yaml,tools/scripts/lib/**,tools/scripts/ci/check-contracts.ts,tools/scripts/ci/check-versioning-ignore.ts,tools/scripts/test/check-contracts.test.ts}':
+    () => 'pnpm lint:contracts',
 };

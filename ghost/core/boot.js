@@ -94,14 +94,14 @@ async function initDatabase({ config }) {
  * @param {object} options.ghostServer
  * @param {object} options.config
  * @param {import('@tryghost/logging')} options.logging
+ * @param {import('#foundation/adapter-manager').AdapterManager} options.adapterManager
  */
-async function initCore({ ghostServer, config, logging }) {
+async function initCore({ ghostServer, config, logging, adapterManager }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
   // rather than on first lazy use (e.g. first image upload or scheduled job)
   debug('Begin: adapters');
-  const adapterManager = require('./server/services/adapter-manager').default;
   adapterManager.init();
   debug('End: adapters');
 
@@ -359,7 +359,13 @@ async function initAppService() {
  * These services should all be part of core, frontend services should be loaded with the frontend
  * We are working towards this being a service loader, with the ability to make certain services optional
  */
-async function initServices({ ghostServer, config, prometheusClient, jobsService }) {
+async function initServices({
+  ghostServer,
+  config,
+  prometheusClient,
+  jobsService,
+  adapterManager,
+}) {
   debug('Begin: initServices');
 
   debug('Begin: Services');
@@ -406,7 +412,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const domainEvents = require('@tryghost/domain-events');
   const { automationsService } = require('./server/services/automations');
   const automationsApi = require('./server/services/automations/automations-api');
-  const adapterManager = require('./server/services/adapter-manager').default;
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
 
   const assert = require('node:assert/strict');
@@ -678,9 +683,18 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.server]
  * @param {() => import('@tryghost/logging')} [options.provideLogger] Returns this thread's logger.
  *   Bootstrap passes its logging composition; boot calls it once config has loaded.
+ * @param {() => import('#foundation/adapter-manager').AdapterManager} [options.provideAdapterManager]
+ *   Returns Ghost's configured adapter manager. Bootstrap passes its adapter composition;
+ *   boot validates the configured adapters with it in initCore and hands it to initServices.
  * @returns {Promise<object>} ghostServer
  */
-async function bootGhost({ backend = true, frontend = true, server = true, provideLogger } = {}) {
+async function bootGhost({
+  backend = true,
+  frontend = true,
+  server = true,
+  provideLogger,
+  provideAdapterManager,
+} = {}) {
   // Metrics
   const startTime = Date.now();
   debug('Begin Boot');
@@ -723,6 +737,14 @@ async function bootGhost({ backend = true, frontend = true, server = true, provi
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
     debug('End: Load logging');
+
+    if (typeof provideAdapterManager !== 'function') {
+      const errors = require('@tryghost/errors');
+      throw new errors.IncorrectUsageError({
+        message:
+          'core/boot.js needs a provideAdapterManager option. Start Ghost through boot() in ghost/bootstrap.',
+      });
+    }
 
     // At this point logging is required, so we can handle errors better
 
@@ -782,7 +804,8 @@ async function bootGhost({ backend = true, frontend = true, server = true, provi
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config, logging });
+    const adapterManager = provideAdapterManager();
+    await initCore({ ghostServer, config, logging, adapterManager });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners
@@ -806,7 +829,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, provi
     const knex = require('./server/data/db').knex;
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
-    await initServices({ ghostServer, config, prometheusClient, jobsService });
+    await initServices({ ghostServer, config, prometheusClient, jobsService, adapterManager });
 
     debug('End: Load Ghost Services & Apps');
 

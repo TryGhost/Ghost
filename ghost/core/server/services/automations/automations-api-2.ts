@@ -19,7 +19,9 @@ import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } f
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
-type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
+type Labs = {
+  isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
+};
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
@@ -215,6 +217,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
         const runsToInsert: RunToInsert[] = [];
         const stepsToInsert: RunStepToInsert[] = [];
+        let skippedCount = 0;
 
         for (const member of members) {
           for (const firstAction of firstActions) {
@@ -227,9 +230,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
                 hashEnrollment({ automation_id: automationId, member_id: memberId }),
               )
             ) {
-              logging.info(
-                `Skipping automation ${automationId} for member ${memberId} because they have already run it`,
-              );
+              skippedCount += 1;
               continue;
             }
 
@@ -262,6 +263,12 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
         await repository.insertRuns(trx, runsToInsert);
         await repository.insertRunSteps(trx, stepsToInsert);
+
+        if (skippedCount > 0) {
+          logging.info(
+            `Skipping ${skippedCount} automation enrollments because the members have already run those automations`,
+          );
+        }
 
         return runsToInsert.length > 0;
       });

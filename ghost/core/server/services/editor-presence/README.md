@@ -144,11 +144,18 @@ removes the caller's member for that tab immediately, together with its hold
 on the document; closing a tab without it is covered by the active window and
 the lease window.
 
-Both routes carry Ghost's shared rate limiter under `spam.presence_block`: 12
-requests per staff user per 10 seconds, counted in process memory, then a 429
-with `Retry-After`. On a site served by several processes the effective limit
-is that many times 12. Ids must be 24-character hex and `type` must be `post` or `page`,
-and a body without the `presence` envelope is a 422 rather than a silent no-op.
+Each route has its own budget in Ghost's shared rate limiter, per staff user
+and counted in process memory: polls under `spam.presence_block` (30 per 10
+seconds) and leaves under `spam.presence_leave_block` (60 per 10 seconds).
+Past it, one request gets through every 3 seconds until the window resets and
+the last wait ends, and the others get a 429 with a `Retry-After` of at most 3
+seconds. Leave has
+its own budget so a user throttled by polls from many open tabs can still
+release a closing tab's member and lease; a refused leave keeps the lease held
+until the lease window ends. On a site served by several processes the
+effective limits are that many times higher. Ids must be 24-character hex and
+`type` must be `post` or `page`, and a body without the `presence` envelope is
+a 422 rather than a silent no-op.
 
 Presence is advisory and visible site-wide: any staff user, Contributors
 included, can ask about any id and learn which user ids have it open, and can

@@ -175,6 +175,15 @@ jobs:
               - 'tools/scripts/lib/constants.ts'
               - 'tools/scripts/test/check-internal-packages.test.ts'
               - '.github/workflows/ci.yml'
+            contract-standards:
+              - 'contracts/**'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - 'tools/scripts/ci/check-contracts.ts'
+              - 'tools/scripts/ci/check-versioning-ignore.ts'
+              - 'tools/scripts/lib/**'
+              - 'tools/scripts/test/check-contracts.test.ts'
+              - '.github/workflows/ci.yml'
             core:
               - *shared
               - '!.github/CODEOWNERS'
@@ -407,6 +416,7 @@ jobs:
       changed_any_code: ${{ steps.changed.outputs.any-code }}
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
+      changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build + browser-E2E lane. True for tags, or when a
       # changed file could affect a running Ghost instance (see the `e2e` path
@@ -655,6 +665,28 @@ jobs:
 
       - name: Test internal package checker
         run: node --test tools/scripts/test/check-internal-packages.test.ts
+
+  job_lint_contracts:
+    name: Lint contracts
+    runs-on: ubuntu-slim
+    needs: [job_setup]
+    if: needs.job_setup.outputs.changed_contract_standards == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+          # The checker reuses the versioning check, which needs semver.
+          install-args: --filter @internal/scripts --prod --ignore-scripts
+          store-cache: 'false'
+
+      - name: Check contract package rules
+        run: pnpm lint:contracts
+
+      - name: Test contract checker
+        run: node --test tools/scripts/test/check-contracts.test.ts
 
   job_i18n:
     runs-on: ubuntu-latest
@@ -2704,6 +2736,7 @@ jobs:
         job_service_inventory,
         job_legacy_services,
         job_lint_packages,
+        job_lint_contracts,
         job_stripe_fixtures,
         job_i18n,
         job_build_admin,

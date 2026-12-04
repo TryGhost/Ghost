@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { normalizeAdapterConfig } from '../../../../../core/server/services/adapter-manager/config';
-import { createConfig } from '../../../../../core/shared/config/validated';
-import { configSources } from '../../../../utils/config-sources';
-import type { ConfigInstance } from '../../../../../core/shared/config/loader';
+import { normalizeAdapterConfig } from '../../../../bootstrap/adapters/config';
+import { createConfig } from '../../../../core/shared/config/validated';
+import { configSources } from '../../../utils/config-sources';
+import type { ConfigInstance } from '../../../../core/shared/config/loader';
 import type { AdapterConfig } from '#foundation/adapter-manager';
 
 // The options a named store would be constructed with, read back from the
