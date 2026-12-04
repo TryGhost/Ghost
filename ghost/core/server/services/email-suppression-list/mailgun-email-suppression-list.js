@@ -114,9 +114,14 @@ class MailgunEmailSuppressionList {
       return [];
     }
 
+    const known = emails.filter((email) => typeof email === 'string' && email !== '');
+    if (known.length === 0) {
+      return emails.map(() => new EmailSuppressionData(false));
+    }
+
     try {
       const collection = await this.Suppression.findAll({
-        filter: f.in('email', emails),
+        filter: f.in('email', known),
       });
 
       return emails.map((email) => {
