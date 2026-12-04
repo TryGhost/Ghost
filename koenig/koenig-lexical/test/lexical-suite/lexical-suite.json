@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.22.0",
+    "lexicalTag": "v0.25.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -16,10 +16,10 @@
         "e2e/Headings",
         "e2e/History.spec.mjs",
         "e2e/HorizontalRule.spec.mjs",
+        "e2e/Indentation.spec.mjs",
         "e2e/Keyboard.spec.mjs",
         "e2e/Links.spec.mjs",
         "e2e/List.spec.mjs",
-        "e2e/ListMaxIndentLevel.spec.mjs",
         "e2e/Markdown.spec.mjs",
         "e2e/Mutations.spec.mjs",
         "e2e/Navigation.spec.mjs",
@@ -38,6 +38,7 @@
         "regression/3433-merge-markdown-lists.spec.mjs",
         "regression/399-open-line.spec.mjs",
         "regression/5251-paste-into-inline-element.spec.mjs",
-        "regression/5583-select-list-followed-by-element-node.spec.mjs"
+        "regression/5583-select-list-followed-by-element-node.spec.mjs",
+        "regression/7163-graphemes.spec.mjs"
     ]
 }
