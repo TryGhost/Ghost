@@ -666,3 +666,251 @@ earlier changes: two `likely-koenig-bug` entries removed and one moved to
   are listed as flaky.
 - **Admin's browser acceptance tests** (`vitest.acceptance.config.ts`) were
   not part of this stage's checks.
+
+## 0.22.0 → 0.25.0
+
+Lexical 0.23 to 0.25 add `updateFromJSON()`, write `textFormat` and
+`textStyle` on any element, fix the transform registration bug that 0.22
+introduced, make `editor.focus()` and list commands synchronous inside
+updates, call `collapseAtStart` on ancestors, and rewrite
+`deleteCharacter` to walk the node tree (facebook/lexical#7155, #7180).
+0.24 also normalises the selection after Firefox moves the caret
+(facebook/lexical#7050).
+
+### Dependencies
+
+- The `lexical` catalog group is at 0.25.0, and `pnpm why lexical` shows a
+  single copy.
+- `@lexical/react` 0.25.0 still imports `yjs` in its collaboration plugin and
+  React's types in its declarations without declaring either, so its package
+  extension stays, keyed to 0.25.0.
+
+### Code changes
+
+- **`updateFromJSON`.** `ExtendedTextNode`, `ExtendedHeadingNode`,
+  `ExtendedQuoteNode`, `TKNode` and `AsideNode` import JSON with
+  `new X().updateFromJSON(json)` (or `$createTKNode`), so they read every
+  field Lexical's base classes know about instead of the hand-copied subset.
+  `ExtendedHeadingNode` and `ExtendedQuoteNode` used to drop `textFormat` and
+  `textStyle`. `AtLinkNode` and `AtLinkSearchNode` gained `updateFromJSON`
+  for their own `linkFormat` and `placeholder` fields. Koenig's card nodes
+  keep their own `importJSON`: their constructor fills in defaults for
+  missing fields and migrates old visibility settings, and subclasses already
+  inherit it through `new this(data)`.
+- **Transform registration.** 0.23 fixed the bug that made
+  `registerDefaultTransforms` and `HtmlOutputPlugin` work around 0.22
+  (facebook/lexical#7016): marking a new transform's nodes dirty now skips
+  nodes a pending update removed, and tags its update `history-merge`.
+  Both are back to their 0.17 form: `registerDefaultTransforms` is a plain
+  `mergeRegister`, and `HtmlOutputPlugin` no longer forces a discrete update.
+  The registrations still run in a single transform pass, because Lexical
+  batches the updates they queue. The "registers all transforms", "handles
+  lists inside headings" and HTML output plugin tests pass.
+- **Undo after deleting a card with a card editor (Lexical change).** From
+  0.23.1 `setRootElement(null)` commits the editor's state, tagged
+  `history-merge` (facebook/lexical#7023). Card editors share the main
+  editor's undo history. When Backspace deleted a callout, header, product,
+  toggle, email or bookmark card, its card editor's content-editable unmounted
+  during the main editor's commit, and that commit, still holding the card
+  editor's old selection, replaced the history's latest entry before the main
+  editor recorded the deletion. Undo then restored the card editor instead of
+  the card. The 0.17 `NestedEditorSelectionPlugin` cleared the selection in a
+  root listener, which runs after that commit. It now queues the update in a
+  layout effect cleanup, which React runs before the content-editable after
+  it unmounts, so Lexical's commit includes it, holds no selection, and the
+  history skips it. A discrete update there broke the signup and email cards,
+  whose card editors move between content-editables: typing went to the
+  start of the text. Eleven
+  "can undo/redo without losing …" acceptance tests failed in a full run at
+  0.25.0 without this; the callout one failed 2 of 5 alone and passes 10 of
+  10 at 0.22.0. With the change all eleven pass 5 of 5 alone.
+- **Typeahead menu anchor (Lexical change).** From 0.25 Lexical's typeahead
+  menu re-appends its anchor element, `#typeahead-menu`, to the page on every
+  render, so it stays after the menu closes. Koenig's card editors and
+  caption editors skipped their Enter and arrow-key handling whenever that
+  element existed, a workaround from before Lexical let a menu set its command
+  priority. After the emoji menu had been used once, Cmd+Enter no longer left
+  a card's edit mode and Enter and the arrow keys no longer left a caption.
+  `EmojiPickerPlugin` now gives its menu `COMMAND_PRIORITY_CRITICAL`, so an
+  open menu handles those keys first, and the DOM checks are gone. Covered by
+  "can use emojis in nested editors", captions "do not steal focus when not
+  selected", and a new emoji test that presses Enter in a caption after using
+  the menu.
+- **Firefox Backspace after a link.** `KoenigBehaviourPlugin` no longer has
+  its workaround for Lexical issue 5226. Firefox puts the caret at the start
+  of the text after a link when you arrow past it, and Backspace there
+  deleted most of the link. 0.24's selection normalisation
+  (facebook/lexical#7050) fixed it in Lexical. Checked in Firefox 161 through
+  Playwright's `moz-firefox` channel, with the workaround removed: at 0.22.0
+  Backspace left only the link's last character, at 0.25.0 it deletes one
+  character, whether the caret got there with the arrow keys or was placed
+  there directly. Chromium never needed the workaround. Koenig's acceptance
+  suite doesn't run Firefox, so no permanent test covers it; Lexical's own
+  "Can backspace across a link" test, which runs in the Lexical suite, is
+  the one Lexical added for it.
+- **Empty root.** The root transform from 0.22 stays: Lexical's 0.25.0
+  playground still leaves an empty root after deleting a document that starts
+  and ends with a decorator, and the selection acceptance test fails without
+  the transform.
+- **Unit tests.** From 0.25 an update reads `editor._window` whenever the
+  editor has a root element. The `KoenigBehaviourPlugin` and `AtLinkPlugin`
+  unit tests mocked `getRootElement()` without setting a root element, which
+  now throws "window object not found"; they set a real root element instead
+  and tag their updates `skip-dom-selection`, because jsdom can't measure
+  text to scroll the selection into view.
+- **Paragraph `textFormat`.** `ParagraphNode.updateFromJSON` sets
+  `textFormat` to 0 when a stored paragraph lacks it, so kg-default-transforms'
+  expected JSON gained `textFormat: 0`.
+
+### Backspace at the start of a block that starts with a link
+
+Checking Backspace beside links, as the survey asked, found a Koenig bug that
+predates the upgrade (it behaves the same on 0.13.1): Backspace at the start
+of a quote, aside or list item whose first child is a link merged the block
+into the one before, where the same block starting with plain text turns into
+a paragraph. `KoenigBehaviourPlugin` looked for the block in the caret's
+parent, which is the link. It now looks through inline elements for the block
+the caret is at the very start of. The new `backspace-behaviour` acceptance
+tests cover quotes, asides and list items after a paragraph and after a card,
+and a paragraph after a card. Lexical's new "collapseAtStart for bullet list
+with text inside autolink" test checks the same behaviour in the playground.
+
+0.25 changed the card case on its own: with a link first in the paragraph
+after a card, Backspace did nothing on 0.13.1 and deletes the card on 0.25.0,
+as it does for plain text.
+
+### Stored documents
+
+`kg-lexical-html-renderer/test/fixtures/stored-documents/` holds seven
+documents as Koenig on Lexical 0.13.1 saved them, covering every card, every
+built-in node, text formats, links with attributes, nested and numbered
+lists, empty and indented blocks, TK nodes, old visibility formats and the
+`text`, `heading` and `quote` types from before Koenig replaced them. Next to
+each is the HTML and email HTML that kg-lexical-html-renderer rendered on
+0.13.1. All of it was generated from `main` in a separate worktree and must
+never be regenerated.
+
+- `stored-documents.test.ts` renders each document and checks the HTML, then
+  loads and saves it with a headless editor, renders that and checks it
+  again, and checks the saved JSON matches what 0.13.1 saved, apart from
+  default `textFormat` and `textStyle` keys.
+- koenig-lexical's `stored-documents` acceptance test opens each document in
+  the editor and checks the editor saves what Koenig on 0.13.1 saved
+  (`test/e2e/fixtures/stored-documents/*.saved.json`), ignoring `textFormat`
+  and `textStyle`. That JSON includes the card HTML that card editors rewrite
+  when a document opens, which is where 0.46's
+  `data-lexical-managed-linebreak` would show up.
+- Both pass at 0.22.0 and 0.25.0.
+- Once, by hand: the documents the 0.25.0 editor and headless editor saved
+  render the same HTML in the 0.13.1 renderer as in the 0.25.0 renderer, so
+  an Admin on 0.25 and a Ghost Core on 0.13.1 can be mixed.
+- 0.25 writes `textFormat` and `textStyle` on headings, quotes, list items and
+  links whose first text is formatted. 0.13.1 ignores unknown keys, and
+  Admin's change detector already ignores both.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.25.0's tests. Lexical moved the
+  `ListMaxIndentLevel` tests into a new `Indentation.spec.mjs`, so the suite
+  swaps one for the other. `regression/7163-graphemes` is new and added;
+  regression 6974 is about inline decorators, which Koenig doesn't have, and
+  stays out.
+- The playground's test helpers (`utils/index.mjs` and
+  `keyboardShortcuts/index.mjs`) are unchanged between 0.22.0 and 0.25.0, so
+  the adapter needed nothing new.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig,
+and Lexical's own 0.25.0 playground with the same specs three times each in
+Chrome 158. Listed tests that passed 3 of 3, and new failures, were run 10
+more times alone, and suspected regressions 10 times at 0.22.0.
+
+- Removed the three `ListMaxIndentLevel` entries with the spec, and the
+  entries for three tests Lexical renamed (the horizontal rule test and the
+  collapsible and table forward-delete tests).
+- Added 15 entries:
+  - `not-applicable`: the five `Indentation` tests and the four new
+    collapsible and table delete tests, which use playground actions the
+    adapter throws `UnsupportedPlaygroundAction` for.
+  - `likely-intentional`: the renamed horizontal rule test, which now runs
+    because the adapter maps the divider to `---` and fails on Koenig's
+    divider card, and "collapseAtStart for bullet list with text inside
+    autolink" (Koenig has no autolinking; the Backspace behaviour it checks
+    is covered by `backspace-behaviour`).
+  - `harness`: "new list item should preserve format … indented" (it indents
+    with the playground's Cmd+], which `keyboardShortcuts/index.mjs` sends
+    unchanged; Koenig keeps the format), and "Selection › Can delete block
+    elements", flaky (see below).
+  - `lexical-bug`, flaky: "Can backspace across a link …", which Lexical tags
+    `@flaky` and the playground fails 3 of 3, and "TextEntry › First
+    paragraph backspace handling", which Koenig and the playground both
+    passed at 0.22.0 and both fail at 0.25.0 with the same output.
+- Reclassified "Selection › toggle format at the start of paragraph to a
+  different format persists the format" from `lexical-bug` to
+  `likely-koenig-bug`, flaky: the playground passes it 3 of 3 at 0.25.0, and
+  Koenig failed it at 0.22.0 and fails 10 of 10 alone at 0.25.0, though it
+  passed once in a full run. It isn't a regression; the cause isn't found.
+- Kept four flaky entries that passed 3 of 3 in the comparison run: "Copy and
+  paste an inline element into a leaf node" (0 of 10 alone), bold and italic
+  with the shortcut (5 and 7 of 10 alone) and "Nested List › Can create a
+  list containing inline blocks …" (10 of 10 alone, but it failed full runs at
+  0.22.0).
+- Updated every `lexical-bug` entry to 0.25.0 and this run's counts, keeping
+  hand-written notes.
+
+Counts by initial check, before → after: likely-intentional 26 → 28,
+likely-koenig-bug 6 → 7, lexical-bug 54 → 55, harness 12 → 14,
+not-applicable 90 → 93; 188 → 197 entries.
+
+#### Stale caret and Backspace
+
+"Can delete block elements" passed 10 of 10 alone at 0.22.0 and fails 6 of 10
+at 0.25.0. Traces show that at both versions Lexical still has the caret
+where the first of two quick ArrowLeft presses put it when Backspace arrives,
+about 2 ms later, because Chrome hasn't reported the second move yet. 0.22's
+`deleteCharacter` extended the browser's own selection, which had moved, so
+the stale caret didn't matter. 0.25's merges blocks from Lexical's point
+without asking the browser (facebook/lexical#7155), so Backspace merges the
+paragraph into the heading. The playground passes because its stale caret
+is one step further back, in the middle of text, where Lexical still asks the
+browser. A person's next key comes after Chrome reports the move, so the
+entry is `harness`. The same race now matters more for any test that presses
+Backspace straight after moving the caret; the new `backspace-behaviour`
+acceptance tests wait 50 ms first.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 24 tests |
+| kg-lexical-html-renderer unit and types | pass, 116 tests (36 new stored-document tests) |
+| kg-html-to-lexical unit and types | pass, 43 tests |
+| koenig-lexical unit (with typecheck) | pass, 207 tests |
+| Lint, five packages | pass (existing warnings only) |
+| koenig-lexical acceptance (all projects) | last two runs: 1112 passed and 1 known flake (email card "is removed when left empty"), then 1113 passed; 194 skipped |
+| Lexical suite | 183 passed, 167 skipped, in each of two runs |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+
+Earlier full runs during the stage failed tests that the fixes above cover,
+plus the known flakes: floating toolbar "create link (with search)" and
+bookmark "handles URL-like inputs".
+
+### Outstanding
+
+- **Firefox.** The Firefox workaround was removed on the strength of a manual
+  check in Firefox 161. Koenig's acceptance suite has no Firefox project, so
+  nothing guards it. Playwright's `moz-firefox` channel can drive an
+  installed Firefox if a Firefox project is wanted.
+- **Stale caret.** 0.25's tree-walking `deleteCharacter` makes Lexical's
+  known stale-caret bug (fixed in 0.50) change what Backspace deletes when
+  Backspace beats Chrome's `selectionchange`. People don't type that fast,
+  but automated input might.
+- **Typeahead menus.** Only `EmojiPickerPlugin` uses Lexical's typeahead
+  menu. Any new typeahead menu in a card editor needs a command priority
+  above the card editor's key handlers, as the emoji menu has.
+- **"toggle format at the start of paragraph …"** fails in Koenig and passes
+  in the playground; the cause isn't found.
+- **Empty root.** The root transform from 0.22 is still needed.
