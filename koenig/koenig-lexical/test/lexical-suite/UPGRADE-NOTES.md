@@ -403,3 +403,266 @@ not-applicable 62 → 72; 178 → 202 entries.
 - **"Copy list items and paste back into list"** may be a real regression in
   how quickly Lexical 0.17.1 reads caret moves under load. It is listed as
   flaky so the suite stays green; it needs a look before the next stage.
+
+## 0.17.1 → 0.22.0
+
+Lexical 0.18 to 0.22 declare the dependencies their packages were missing,
+deprecate `$nodesOfType`, report existing nodes to new mutation listeners,
+add case text formats and the experimental `getDOMSlot`, validate the points
+Lexical reads from the browser in development builds, and stop
+`registerNodeTransform` from marking every node dirty. That last change has a
+bug that 0.23 fixes, and Koenig works around it here.
+
+### Merge verification
+
+HEAD had just merged the stage 0 preparation into the 0.17.1 stage. Every
+suite passed on the merge. The full acceptance run failed three tests: the
+known email card and floating toolbar "create link (with search)" flakes, and
+one more:
+
+- **Backspace in an emptied @-link search.** "removes at-linking when
+  backspacing" failed 4 of 10 runs alongside the other @-link tests, at the
+  0.17.1 commit before the merge as well, so the merge didn't cause it.
+  Lexical reads the caret in the empty search as a point on the at-link node
+  itself, after the search node, and the @-link plugin's Backspace handler
+  only recognised a caret in the search or on the ZWNJ. The handler now
+  reverts the at-link for that point too (unit test `AtLinkPlugin.test.tsx`).
+
+The stale Nx cache described in the preparation notes struck again: a cached
+`kg-default-nodes` build without the newer exports broke the
+`kg-lexical-html-renderer` build. `--skip-nx-cache` avoids it.
+
+### "Copy list items and paste back into list"
+
+Not Koenig. Lexical only reads a keyboard caret move when Chrome dispatches
+`selectionchange`, and its Backspace handler extends the selection it last
+read. Event traces of the failing test showed no `selectionchange` between
+the last caret move and Backspace, so Backspace extended a stale caret and
+left "r" of "four". Traces of Koenig and of Lexical's 0.17.1 playground show
+the same delay between a caret move and `selectionchange`: 3 to 4 ms in
+Koenig and 3 to 7 ms in the playground, so Koenig's plugins don't hold the
+event back. The difference is the harness. Upstream's `assertHTML` and
+`assertSelection` take about 250 ms between the last caret move and the copy;
+the adapter's took about 4 ms, so Backspace could arrive before Chrome had
+reported the move. A person's next key always comes after the event.
+
+The adapter's `assertSelection` now waits for an animation frame and a task
+before checking, as its block-type shortcuts already did. The test passed 4 of
+4 full suite runs at 0.17.1 afterwards, as did "Nested List › Can create a list
+containing inline blocks and then toggle it back to original state", which
+had failed 2 of 3. The test's expectation entry is removed.
+
+### Pasted email addresses
+
+`sanitizeHtml` now allows `mailto:` URLs. `MarkdownPastePlugin` renders pasted
+plain text as markdown, which links email addresses with `mailto:`, and
+`sanitizeHtml` dropped every URL that wasn't `http(s):`, `/` or `blob:`,
+leaving `<a href="">`. A `mailto:` URL can't run script, and the pattern is
+anchored at the start, so `javascript:…mailto:` stays blocked. The unit test
+that listed `mailto:` as disallowed, added with the March 2026 URI hardening,
+now checks it is allowed. A paste-behaviour acceptance test covers the
+paste.
+
+- "Auto Links › Handles multiple autolinks in a row" passes, so its
+  expectation is removed.
+- "Auto Links › Can create link for email when pasting text with urls" now
+  fails only on a `www.` address without a scheme, which Koenig's markdown
+  renderer doesn't link (`fuzzyLink: false`). It is reclassified from
+  `likely-koenig-bug` to `likely-intentional`, as for "Can create link when
+  pasting text with urls".
+
+### Dependencies
+
+- The `lexical` catalog group is at 0.22.0, and `pnpm why lexical` shows a
+  single copy.
+- `@lexical/yjs` 0.22 declares `@lexical/selection` (facebook/lexical#6574),
+  so its package extension is gone. `@lexical/react` 0.22 still imports `yjs`
+  in its collaboration plugin and React's types in its declarations without
+  declaring either, so its extension stays, keyed to 0.22.0.
+- koenig-lexical gained `proper-lockfile` and its types as devDependencies,
+  through the catalog, for the suite's clipboard lock.
+
+### Code changes
+
+- **Registering transforms (Lexical bug).** From 0.22 `registerNodeTransform`
+  marks only the nodes of the transform's type dirty, and finds them in the
+  last committed editor state (facebook/lexical#6894). If an update is pending
+  and has removed one of those nodes, marking it dirty throws "Lexical node
+  does not exist in active editor state". 0.23 fixes it
+  (facebook/lexical#7016). Two Koenig paths hit it:
+  - `registerDefaultTransforms` registered its ten transforms one after
+    another, so on a document with invalid nesting, such as a list inside a
+    heading, an earlier transform removed a node that a later registration
+    then marked dirty. It now registers them all in one update, so every node
+    is marked before any transform runs, and the transforms run in one pass.
+    The `kg-default-transforms` "registers all transforms" and "handles lists
+    inside headings" tests failed without it.
+  - `HtmlOutputPlugin` replaced a nested editor's content in a layout effect,
+    and the plugins that register transforms after it then found the removed
+    nodes. Nested editors with HTML stayed empty. The update is now discrete.
+    The HTML output plugin acceptance tests failed without it.
+- **ZWNJ node.** The @-link node keeps a zero-width non-joiner before its
+  search node as a caret stop. `ZWNJNode` rendered the character only in its
+  DOM, with empty text in the editor state, so a caret after it had an
+  offset past the end of the node. 0.22's development build validates every
+  point Lexical reads from the browser (`$validatePoint`), which threw as
+  soon as text was typed into a new @-link, and the search was lost. The
+  node's text is now the character itself. The @-link plugin puts the caret
+  after it, instead of an element point on the search text node, and treats
+  the caret on the ZWNJ, at the start of the search or on the at-link node as
+  the start of the search for Backspace, Escape, paste and formatting. Unit
+  tests in `AtLinkPlugin.test.tsx` cover each caret position.
+- **Case formats.** `TextFormatType` gained `capitalize`, `lowercase` and
+  `uppercase`. The HTML renderer renders them as plain text, since Koenig
+  can't apply them; a renderer test covers it.
+- **Exported fragments.** `DOMExportOutput.element` may now be a
+  `DocumentFragment`. The HTML renderer renders a fragment returned by a card
+  or a custom node renderer as its contents.
+- **`AtLinkSearchNode.updateDOM`** takes `prevNode: this`, as 0.22's
+  `TextNode` declares it.
+- **TK mutation listener.** From 0.21 `registerMutationListener` reports the
+  nodes already in the editor when it registers (facebook/lexical#6857).
+  `TKPlugin` relies on it: a loaded document's TK nodes are reported as
+  created, and the TK context keys nodes by key, so nothing is counted twice.
+  A new acceptance test loads a document with TKs and checks the indicators;
+  it passes on 0.17.1 too, where the text entity's registration happened to
+  report them as updated.
+
+- **Deleting a whole document between two cards.** With a card first and
+  last, select-all followed by Backspace removed every node in 0.22 and left
+  the cursor on an empty root. 0.17.1 left an empty paragraph. Lexical's own
+  0.22.0 playground does the same as Koenig did, so the change is Lexical's.
+  `KoenigBehaviourPlugin` registers a root transform that adds and selects a
+  paragraph when the cursor is on an empty root. A root loaded empty has no
+  cursor, so opening an empty post doesn't change it. A new selection
+  acceptance test covers it; it fails without the transform on 0.22.0 and
+  passes on 0.17.1.
+
+### Not changed, and why
+
+- **`getDOMSlot`.** The at-link node renders its icon before its children,
+  outside Lexical's knowledge. 0.22's experimental `getDOMSlot` could declare
+  it, but the API is experimental until later versions and the caret
+  problems above didn't come from the icon. Revisit when it is stable.
+- **`$onUpdate` (#6894) and link creation from non-text points (#6883)**
+  needed no change: nothing in Koenig uses `$onUpdate`, and the linking and
+  floating toolbar acceptance tests pass.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.22.0's tests. The suite's 38 spec paths all
+  still exist. Four specs are new upstream and stay out: `KeyboardShortcuts`
+  tests the playground's own shortcut bindings (Cmd+Alt+1 for a heading,
+  where Koenig uses Ctrl+Alt+1), `SpecialTexts` and `SelectionAlwaysOnDisplay`
+  test playground plugins Koenig doesn't use, and regression 6870 is about
+  tables.
+- The adapter gained 0.22's new exports: `IS_TABLE_HORIZONTAL_SCROLL`,
+  `wrapTableHtml` and `createHumanReadableSelection` as upstream has them,
+  `clickTableCellActiveButton` as an unsupported action, and the new
+  `hasLinkAttributes`, `selectionAlwaysOnDisplay` and
+  `shouldAllowHighlightingWithBrackets` fixtures, which Koenig ignores.
+- `withExclusiveClipboardAccess` holds a `proper-lockfile` lock in the system
+  temp folder while a test copies and pastes, because the system clipboard is
+  shared by every worker and every test run on the machine. Upstream's
+  version releases its lock before an async callback finishes; the adapter's
+  waits for it.
+- `dragMouse` with `slow` moves the mouse in ten steps, which is what
+  upstream's new code intends. Upstream passes the step count where
+  Playwright expects an options object, so its slow drag is a single move.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig,
+and Lexical's own 0.22.0 playground with the same specs three times each in
+Chrome 158. Every test that passed 3 of 3 in Koenig while listed was run 10
+more times.
+
+- Removed 31 entries for tests that now pass 10 of 10 in Koenig:
+  - 22 markdown shortcut tests whose undo also removed the characters typed
+    before the shortcut (`likely-koenig-bug`, verdict `intentional`). Koenig
+    now puts the shortcut in its own undo step, as the playground does. The
+    change comes with Lexical 0.18 to 0.22; the 0.22 run without Koenig's
+    transform registration change gave the same result. The exact Lexical
+    commit isn't identified.
+  - Eight `lexical-bug` entries (`execCommand("insertText")` with all text
+    selected both ways, four TextEntry tests and two list copy and paste
+    tests). Some still fail in the playground; the
+    adapter's wait for `selectionchange` makes Koenig pass them.
+  - The `harness` entry for "Can convert multi-formatted text into a link
+    (backward)", which passes now that the adapter's reads of the selection
+    wait for Lexical.
+- Reclassified:
+  - "HTML Links CopyAndPaste › Copy + paste an anchor element" from
+    `lexical-bug` to `harness`. The playground passes it 3 of 3 at 0.22.0. It
+    fails in Koenig because the adapter's `.link` links the selection straight
+    away, so the link input the test types into has already closed.
+  - "Lists CopyAndPaste › Copy and paste two paragraphs into list on an
+    existing item" from `likely-koenig-bug` to `lexical-bug`: the playground
+    passes it 2 of 3 at 0.22.0, and Koenig 8 of 10.
+- Added "Nested List › Can create a list containing inline blocks and then
+  toggle it back to original state" as `likely-koenig-bug`, flaky. In 2 of
+  5 full runs at 0.22.0 Koenig's floating toolbar never appeared for a
+  Shift+ArrowLeft selection, so Lexical hadn't read it. It passes alone and
+  in the playground, and it flaked at 0.17.1 too.
+- Kept "TextFormatting › Can select text and italicify it with the
+  shortcut", which passed 10 of 10 on its own but then failed 1 of 3 full
+  suite runs, as the playground fails 2 of 3.
+- Updated every remaining `lexical-bug` entry to Lexical 0.22.0 and this run's
+  counts, keeping hand-written notes.
+- Added 18 `not-applicable` entries for tests that are new or changed in
+  0.22.0: nine for the new lowercase, uppercase and capitalize formats, one
+  for the playground's link attributes option, and eight that use playground
+  features the adapter throws `UnsupportedPlaygroundAction` for (tables, a
+  collapsible, a YouTube embed, colour, alignment and the markdown toggle).
+- "Selection › can delete text by line with CMD+delete" changed upstream:
+  from 0.22 Cmd+Backspace deletes a line's text and leaves its empty
+  paragraph (facebook/lexical#6719). Koenig passes the new version.
+
+Counts by initial check, before → after: likely-intentional 26 → 26,
+likely-koenig-bug 28 → 6, lexical-bug 62 → 54, harness 12 → 12,
+not-applicable 72 → 90; 200 → 188 entries. The 200 includes this stage's
+earlier changes: two `likely-koenig-bug` entries removed and one moved to
+`likely-intentional`.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 24 tests |
+| kg-lexical-html-renderer unit and types | pass, 80 tests |
+| kg-html-to-lexical unit and types | pass, 43 tests |
+| koenig-lexical unit (with typecheck) | pass, 207 tests |
+| koenig-lexical acceptance (all projects) | 1077 passed, 188 skipped, 1 known flaky failure in each of the last two runs (see below) |
+| Lexical suite | 165 passed, 159 skipped in each of three runs on its own; passed in both full acceptance runs |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+
+### Outstanding
+
+- **Markdown shortcut undo.** The team had set the verdict `intentional` on
+  22 entries where Koenig's undo removed the characters typed before a
+  markdown shortcut. On 0.22.0 Koenig behaves like the playground, so the
+  entries are gone. If the old grouping was wanted, it needs Koenig code now.
+- **ZWNJ text.** An @-link's text content now includes the zero-width
+  non-joiner. At-link nodes are editor-only and the renderer removes them,
+  but anything that reads a paragraph's text while a search is open sees it.
+- **Empty root.** The root transform is Koenig's answer to a Lexical 0.22
+  change. Check at later stages whether Lexical restores the paragraph
+  itself, and drop the transform if so.
+- **Transform registration.** `registerDefaultTransforms` keeps registering
+  in one update after 0.23 fixes the Lexical bug, because it is also one
+  transform pass instead of ten. `HtmlOutputPlugin`'s discrete update can
+  stay too.
+- **`mailto:` links.** Allowing `mailto:` also shows such links in HTML and
+  markdown cards in the editor. Ghost renders them on the site already.
+- **Flaky tests.** Email card "is removed when left empty" failed in each
+  of the last two full runs, as at earlier stages. Bookmark card (with
+  searchLinks) "handles URL-like inputs" failed 2 of 20 alone on 0.22.0 and
+  3 of 40 on 0.17.1; it checks the result list without retrying while the
+  search is debounced. In the Lexical suite, "Nested List › Can create a
+  list containing inline blocks and then toggle it back to original state"
+  and "TextFormatting › Can select text and italicify it with the shortcut"
+  are listed as flaky.
+- **Admin's browser acceptance tests** (`vitest.acceptance.config.ts`) were
+  not part of this stage's checks.
