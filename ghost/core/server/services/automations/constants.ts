@@ -3,6 +3,7 @@ export const MAX_AUTOMATIONS = 50;
 export const MAX_ATTEMPTS = 10;
 export const MAX_CACHED_SCHEDULER_POLL_TIMES = 100;
 export const MAX_STEPS_PER_BATCH = 100;
+export const SEGMENT_ENTERED_BATCH_SIZE = 1000;
 export const RETRY_DELAY_MS = 10 * 60 * 1000;
 export const AUTOMATION_RUN_STEP_PRIORITY_HIGH = 10;
 export const AUTOMATION_RUN_STEP_PRIORITY_LOW = 20;
