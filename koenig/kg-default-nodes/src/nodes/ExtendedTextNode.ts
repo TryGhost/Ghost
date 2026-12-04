@@ -8,8 +8,6 @@ import type {DOMConversion, DOMConversionOutput, LexicalNode, SerializedTextNode
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
 
-export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text)};
-
 export class ExtendedTextNode extends TextNode {
     constructor(text = '', key?: string) {
         super(text, key);
@@ -60,6 +58,8 @@ export class ExtendedTextNode extends TextNode {
         return true;
     }
 }
+
+export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};
 
 type DOMConverterFn = ((node: HTMLElement) => DOMConversion | null) | undefined;
 

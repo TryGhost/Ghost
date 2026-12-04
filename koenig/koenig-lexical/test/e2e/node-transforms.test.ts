@@ -1,4 +1,4 @@
-import {assertHTML, html, initialize} from '../utils/e2e';
+import {assertHTML, focusEditor, html, initialize, pasteHtml} from '../utils/e2e';
 // import {calloutColorPicker} from '../../../src/components/ui/cards/CalloutCardx';
 import {test} from '@playwright/test';
 
@@ -141,6 +141,19 @@ test.describe('Node transforms', async () => {
                 </div>
             </div>
             <p></p>
+        `, {ignoreCardContents: true});
+    });
+
+    test('cards pasted inside a quote are pulled out of it', async function () {
+        await focusEditor(page);
+        await pasteHtml(page, '<blockquote>Before<hr>After</blockquote>');
+        await assertHTML(page, html`
+            <blockquote dir="ltr"><span data-lexical-text="true">Before</span></blockquote>
+            <div data-lexical-decorator="true" contenteditable="false">
+                <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
+                </div>
+            </div>
+            <blockquote dir="ltr"><span data-lexical-text="true">After</span></blockquote>
         `, {ignoreCardContents: true});
     });
 });
