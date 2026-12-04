@@ -45,7 +45,7 @@ export const NewsletterSchema = z.object({
   button_style: z.string().nullable(),
   image_corners: z.string().nullable(),
   link_style: z.string().nullable(),
-  // Design options added in Core 6.81. Older Core versions omit them.
+  // Design options added in Core 6.82. Older Core versions omit them.
   layout: z.string().nullish(),
   card_color: z.string().nullish(),
   card_corners: z.string().nullish(),

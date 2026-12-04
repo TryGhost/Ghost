@@ -129,7 +129,7 @@ describe('Newsletter settings', () => {
 
   describe('design options', () => {
     const DESIGN_OPTIONS_ON = { labs: { newsletterDesignOptions: true } };
-    // Core 6.81+ returns these; the newsletter() builder leaves them out, like older servers.
+    // Core 6.82+ returns these; the newsletter() builder leaves them out, like older servers.
     const designNewsletter = {
       ...activeNewsletter,
       layout: 'flat',
