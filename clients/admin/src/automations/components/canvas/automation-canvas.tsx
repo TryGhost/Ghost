@@ -404,6 +404,7 @@ type AutomationCanvasProps = {
   automation?: AutomationDetail;
   savedTriggerTierIds?: readonly string[];
   selectedTriggerLabel?: TriggerData['selectedTriggerLabel'];
+  triggerSegmentName?: string;
   triggerType?: TriggerData['triggerType'];
   isLoading: boolean;
   isError: boolean;
@@ -430,6 +431,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
   validationAttempt = 0,
   savedTriggerTierIds = [],
   selectedTriggerLabel,
+  triggerSegmentName,
   triggerType,
   onWaitValidityChange,
   automation,
@@ -872,6 +874,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
         tiers={tierData?.tiers ?? []}
         triggerLabelName={selectedTriggerLabel?.name}
         triggerRules={automation.trigger_rules}
+        triggerSegmentName={triggerSegmentName}
         triggerType={triggerType}
         onDescriptionChange={(description) => onChange({ ...automation, description })}
         onOpenChange={setAutomationSidebarOpen}

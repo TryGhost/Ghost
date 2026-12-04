@@ -1,7 +1,6 @@
-import { getTriggerSegmentId, getTriggerTierIds } from '@/automations/utils/trigger-rules';
+import { getTriggerTierIds } from '@/automations/utils/trigger-rules';
 import type { PerformanceDateRange } from '@/automations/utils/performance-date-range';
 import { useAutomationPerformanceStats } from '@/automations/hooks/use-automation-performance-stats';
-import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import type { Tier } from '@tryghost/admin-x-framework/api/tiers';
 import React, { useId, useState } from 'react';
 import type {
@@ -278,6 +277,7 @@ export const AutomationSidebar: React.FC<{
   triggerRules: readonly AutomationTriggerRule[];
   triggerType?: AutomationTriggerRule['trigger_type'];
   triggerLabelName?: string;
+  triggerSegmentName?: string;
   tiers: readonly Tier[];
   performanceEnabled: boolean;
   metadata: AutomationMetadata;
@@ -296,6 +296,7 @@ export const AutomationSidebar: React.FC<{
   triggerRules,
   triggerType,
   triggerLabelName,
+  triggerSegmentName,
   tiers,
   performanceEnabled,
   metadata,
@@ -343,12 +344,6 @@ export const AutomationSidebar: React.FC<{
   if (isOpen && performanceEnabled && activeTab === 'performance' && !hasOpened) {
     setHasOpened(true);
   }
-
-  const triggerSegmentId = getTriggerSegmentId(triggerRules);
-  const segmentsQuery = useBrowseSegments({ enabled: Boolean(triggerSegmentId) });
-  const triggerSegmentName = segmentsQuery.data?.segments.find(
-    (segment) => segment.id === triggerSegmentId,
-  )?.name;
 
   const stopConditionDescription = getStopConditionDescription({
     triggerRules,

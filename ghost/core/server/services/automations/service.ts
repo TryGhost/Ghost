@@ -2,6 +2,7 @@ import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
 import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
+import type { SegmentsService } from '../segments/service';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 import { oneAtATime, SoonestTimer } from '#support/async';
@@ -10,7 +11,6 @@ import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-schedu
 import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
-import { getMemberIdsInSegment, isMemberInSegment } from './segment-membership';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
 import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
@@ -26,6 +26,7 @@ type AutomationsServiceOptions = {
   domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
+  segments: Pick<SegmentsService, 'members' | 'hasMember'>;
   siteUuid: unknown;
   isEmailVerificationRequired: () => Promise<boolean>;
 };
@@ -64,6 +65,7 @@ export class AutomationsService {
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segments,
     siteUuid,
     isEmailVerificationRequired,
   }: AutomationsServiceOptions): void {
@@ -142,7 +144,7 @@ export class AutomationsService {
       oneAtATime(() =>
         poll({
           automationsApi,
-          isMemberInSegment,
+          isMemberInSegment: (memberId, segmentId) => segments.hasMember(segmentId, memberId),
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
@@ -184,7 +186,9 @@ export class AutomationsService {
     // server that restarts more often than the interval never checks segments.
     const enterMembersIntoSegmentAutomations = oneAtATime(async () => {
       try {
-        await automationsApi.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+        await automationsApi.enterMembersIntoSegmentAutomations(
+          async (segmentId) => (await segments.members(segmentId)).memberIds,
+        );
       } catch (err) {
         logging.error(
           { event: { name: 'automations.segment-entered-check.error' }, err },
