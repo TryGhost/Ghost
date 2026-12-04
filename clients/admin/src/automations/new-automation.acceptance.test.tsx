@@ -630,16 +630,15 @@ describe('New automation', () => {
 
   it('names the selected segment in the stop conditions', async () => {
     fakeAutomations([]);
-    const locals = {
+    const locals = segmentFixture({
       id: '64b6f7b7c8f1a2b3c4d5e6f9',
       name: 'Hollywood locals',
-      slug: 'hollywood-locals',
       filter: 'geolocation:~Hollywood',
-    };
+    });
     fakeAdminEndpoint('GET', '/segments/', { segments: [locals] });
 
     await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
-    await page.getByRole('button').getByText('Segment entered', { exact: true }).click();
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
     await button('Show automation sidebar').click();
     await expect
       .element(
