@@ -75,10 +75,13 @@ export function SegmentTriggerPicker({
       </Label>
       <Combobox open={!disabled && open} modal onOpenChange={changeOpen}>
         <ComboboxTrigger
-          aria-describedby={
-            [disabled && `${id}-locked`, errorMessage && `${id}-error`].filter(Boolean).join(' ') ||
-            undefined
-          }
+          aria-describedby={[
+            `${id}-schedule`,
+            disabled && `${id}-locked`,
+            errorMessage && `${id}-error`,
+          ]
+            .filter(Boolean)
+            .join(' ')}
           aria-invalid={Boolean(errorMessage) || undefined}
           aria-labelledby={`${id}-label`}
           className={disabled ? '[&>svg:last-child]:hidden' : undefined}
@@ -131,6 +134,9 @@ export function SegmentTriggerPicker({
           </Command>
         </ComboboxContent>
       </Combobox>
+      <Text as="p" id={`${id}-schedule`} size="sm" tone="secondary">
+        Segment membership is checked every 24 hours.
+      </Text>
       {disabled && (
         <Text as="p" id={`${id}-locked`} size="sm" tone="secondary">
           Turn off automation to edit trigger
