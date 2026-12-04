@@ -40,6 +40,7 @@ import {
     KEY_ESCAPE_COMMAND,
     KEY_TAB_COMMAND,
     PASTE_COMMAND,
+    RootNode,
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
     createCommand
 } from 'lexical';
@@ -1652,6 +1653,22 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
     // merge list nodes of same type
     React.useEffect(() => {
         return registerDefaultTransforms(editor);
+    }, [editor]);
+
+    // Deleting a selection that runs from a card at the start of the document to
+    // a card at the end leaves Lexical's root empty from 0.22, with the cursor on
+    // the root and no paragraph to type into. Give the cursor a paragraph. A root
+    // loaded empty has no cursor and is left alone.
+    React.useEffect(() => {
+        return editor.registerNodeTransform(RootNode, (root) => {
+            const selection = $getSelection();
+            if (!root.isEmpty() || !$isRangeSelection(selection) || !$isRootNode(selection.anchor.getNode())) {
+                return;
+            }
+            const paragraph = $createParagraphNode();
+            root.append(paragraph);
+            paragraph.select();
+        });
     }, [editor]);
 
     return null;

@@ -101,6 +101,33 @@ test.describe('Selection behaviour', async () => {
             });
         });
 
+        test('deletes the whole document when it starts and ends with cards', async function () {
+            const divider = {type: 'horizontalrule', version: 1};
+            const paragraph = {
+                type: 'paragraph',
+                children: [{type: 'extended-text', text: 'Middle', detail: 0, format: 0, mode: 'normal', style: '', version: 1}],
+                direction: 'ltr',
+                format: '',
+                indent: 0,
+                textFormat: 0,
+                textStyle: '',
+                version: 1
+            };
+            const content = {root: {type: 'root', children: [divider, paragraph, divider], direction: 'ltr', format: '', indent: 0, version: 1}};
+            await initialize({page, uri: `/#/?content=${encodeURIComponent(JSON.stringify(content))}`});
+            await focusEditor(page);
+
+            const modifier = ctrlOrCmd(page);
+            await page.keyboard.down(modifier);
+            await page.keyboard.press('a');
+            await page.keyboard.up(modifier);
+            await page.keyboard.press('Backspace');
+
+            await assertHTML(page, html`
+                <p><br /></p>
+            `);
+        });
+
         // // not sure why this is returning 0 for the focus offset.. this test DOES work, but offset should be 3
         // // TODO: may be related to why we don't see text selection while first and last nodes are cards/decorators?
         // //  if we spy on window.selection() we can see that the selection is correct (offset = 3), just not in the test
