@@ -3,6 +3,7 @@ import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import type { BatchEventProcessor } from './batch-event-processor';
 import type { Queries } from './lib/queries';
+import type { EmailAnalyticsEvent as PushedEvent } from '../../lib/resend/resend-event-mapper';
 
 /**
  * Data stored for the progress of a fetch operation.
@@ -163,7 +164,7 @@ export class EmailAnalyticsService {
    * after a send causes one aggregation rather than one per event.
    */
   processPushedEvents(
-    events: any[],
+    events: PushedEvent[],
     { aggregationDelayMs = 10 * 1000 }: { aggregationDelayMs?: number } = {},
   ): Promise<EventProcessingResult> {
     const run = async (): Promise<EventProcessingResult> => {
@@ -197,7 +198,10 @@ export class EmailAnalyticsService {
     this.#pushedEventsAggregation.unref?.();
   }
 
-  /** Aggregates the stats of pushed events processed since the last aggregation */
+  /**
+   * Aggregates the stats of pushed events processed since the last aggregation. When it
+   * fails, their email and member ids are kept for the next aggregation.
+   */
   async aggregatePushedEvents(): Promise<void> {
     if (this.#pushedEventsAggregation) {
       clearTimeout(this.#pushedEventsAggregation);
@@ -209,11 +213,16 @@ export class EmailAnalyticsService {
       if (!this.#pushedEventProcessor?.aggregate) {
         return;
       }
-      await this.#pushedEventProcessor.aggregate({
-        includeOpenedEvents: true,
-        processingResult,
-        isFinal: true,
-      });
+      try {
+        await this.#pushedEventProcessor.aggregate({
+          includeOpenedEvents: true,
+          processingResult,
+          isFinal: true,
+        });
+      } catch (err) {
+        this.#pushedEventsResult.merge(processingResult);
+        throw err;
+      }
     };
     const aggregated = this.#pushedEventsQueue.then(aggregate, aggregate);
     this.#pushedEventsQueue = aggregated.catch(() => {});
