@@ -60,9 +60,9 @@ async function loadThroughKoenig(before: LexicalDocument): Promise<LexicalDocume
   return editorInstance.getEditorState().toJSON();
 }
 
-// `direction` and `textFormat` are inferred by the reconciler and differ between
-// jsdom, a real browser, and a headless parse; the comparator strips them, so
-// this does too.
+// `direction`, `textFormat` and `textStyle` are inferred by the reconciler and
+// differ between jsdom, a real browser, and a headless parse; the comparator
+// strips them, so this does too.
 describe('old-schema corpus freshness', () => {
   afterEach(cleanup);
 

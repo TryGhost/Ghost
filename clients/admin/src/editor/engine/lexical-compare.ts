@@ -34,9 +34,9 @@ export function parseLexical(input: LexicalInput): LexicalDocument | null {
 }
 
 // Lexical's reconciler infers an element's `direction` and a paragraph's
-// `textFormat` from its rendered text at mount time, so both differ between a
-// mounted editor, a headless parse, and saved JSON.
-const RECONCILER_INFERRED_KEYS = new Set(['direction', 'textFormat']);
+// `textFormat` and `textStyle` from its rendered text at mount time, so they
+// differ between a mounted editor, a headless parse, and saved JSON.
+const RECONCILER_INFERRED_KEYS = new Set(['direction', 'textFormat', 'textStyle']);
 
 export function stripInferredFields(value: unknown): unknown {
   if (Array.isArray(value)) {

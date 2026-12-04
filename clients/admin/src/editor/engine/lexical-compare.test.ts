@@ -32,8 +32,10 @@ const doc = (children: unknown[], direction: string | null = null) => ({
 });
 
 describe('stripInferredFields', () => {
-  it('removes textFormat from paragraphs', () => {
-    expect(stripInferredFields({ textFormat: 1, children: [] })).toEqual({ children: [] });
+  it('removes textFormat and textStyle from paragraphs', () => {
+    expect(stripInferredFields({ textFormat: 1, textStyle: 'color: red', children: [] })).toEqual({
+      children: [],
+    });
   });
 
   it('removes direction from element nodes at every nesting level', () => {
@@ -166,9 +168,12 @@ describe('lexicalEquals', () => {
     expect(lexicalEquals(nullDirections, ltrDirections)).toBe(true);
   });
 
-  it('ignores paragraph textFormat differences', () => {
+  it('ignores paragraph textFormat and textStyle differences', () => {
     expect(
-      lexicalEquals(doc([paragraph('Hello')]), doc([{ ...paragraph('Hello'), textFormat: 0 }])),
+      lexicalEquals(
+        doc([paragraph('Hello')]),
+        doc([{ ...paragraph('Hello'), textFormat: 0, textStyle: '' }]),
+      ),
     ).toBe(true);
   });
 
