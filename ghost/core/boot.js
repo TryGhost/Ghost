@@ -559,8 +559,6 @@ async function initServices({
     apiUrl,
     schedulerAdapter,
     internalKeys,
-    segmentEnteredCheckIntervalMs:
-      config.get('automations:segmentEnteredCheckIntervalHours') * 60 * 60 * 1000,
     siteUuid: settingsCache.get('site_uuid'),
   });
 
