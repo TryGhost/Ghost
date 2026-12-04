@@ -8,6 +8,9 @@
 // Meta Platforms). Helpers that drive a playground feature Koenig doesn't have
 // throw UnsupportedPlaygroundAction, and the expectations list those tests as
 // `harness` or `not-applicable`.
+import * as lockfile from 'proper-lockfile';
+import os from 'node:os';
+import path from 'node:path';
 import {E2E_PORT} from '../../test-server.ts';
 import {applyExpectedDifference} from './expectations.ts';
 import {test as base, expect} from '@playwright/test';
@@ -26,6 +29,9 @@ export const IS_LINUX = !IS_MAC && !IS_WINDOWS;
 // modern-events path.
 export const IS_COLLAB = false;
 export const LEGACY_EVENTS = false;
+// Koenig has no tables; the playground wraps them in a scrolling element by
+// default.
+export const IS_TABLE_HORIZONTAL_SCROLL = true;
 // Image and embed tests are out of scope; these keep the names defined.
 export const SAMPLE_IMAGE_URL = '/src/images/yellow-flower.jpg';
 export const SAMPLE_LANDSCAPE_IMAGE_URL = '/src/images/landscape.jpg';
@@ -55,6 +61,10 @@ export const test = base.extend<{
     isCharLimitUtf8: boolean;
     isMaxLength: boolean;
     legacyEvents: boolean;
+    hasLinkAttributes: boolean;
+    selectionAlwaysOnDisplay: boolean;
+    shouldAllowHighlightingWithBrackets: boolean;
+    shouldUseLexicalContextMenu: boolean;
     expectedDifference: void;
 }>({
     isCollab: false,
@@ -64,6 +74,10 @@ export const test = base.extend<{
     isCharLimitUtf8: false,
     isMaxLength: false,
     legacyEvents: false,
+    hasLinkAttributes: false,
+    selectionAlwaysOnDisplay: false,
+    shouldAllowHighlightingWithBrackets: false,
+    shouldUseLexicalContextMenu: false,
     // Lexical runs its tests with a Playwright fork that adds
     // keyboard.imeSetComposition for typing through an input method. It sends
     // Chrome's own IME command, which a DevTools session can send too.
@@ -98,6 +112,52 @@ export async function focusEditor(page: Page) {
 }
 
 export const html = koenigHtml;
+
+// Upstream wraps tables in the playground's scrolling element. Koenig has no
+// tables, so this only keeps the expected HTML of table tests well-formed.
+export function wrapTableHtml(expected: string, {ignoreClasses = false} = {}) {
+    return html`
+        ${expected
+        .replace(/<table/g, `<div${ignoreClasses ? '' : ' class="PlaygroundEditorTheme__tableScrollableWrapper"'}><table`)
+        .replace(/<\/table>/g, '</table></div>')}
+    `;
+}
+
+type DescribedValue<T> = {desc: string; value: T};
+
+// Lexical's tests describe each part of an expected selection in words.
+export function createHumanReadableSelection(_overview: string, dto: {
+    anchorOffset: DescribedValue<number>;
+    anchorPath: DescribedValue<number>[];
+    focusOffset: DescribedValue<number>;
+    focusPath: DescribedValue<number>[];
+}) {
+    return {
+        anchorOffset: dto.anchorOffset.value,
+        anchorPath: dto.anchorPath.map(point => point.value),
+        focusOffset: dto.focusOffset.value,
+        focusPath: dto.focusPath.map(point => point.value)
+    };
+}
+
+// Tests that copy or paste through the system clipboard hold this lock, so
+// that parallel workers, and other test runs on the machine, don't overwrite
+// each other's clipboard. The lock lives in the system temp folder because
+// the clipboard is shared by the whole machine. Upstream releases its lock
+// before an async callback finishes; this one waits for it.
+const CLIPBOARD_LOCK = path.join(os.tmpdir(), 'koenig-lexical-suite-clipboard.lock');
+
+export async function withExclusiveClipboardAccess<T>(f: () => T | Promise<T>): Promise<T> {
+    const release = await lockfile.lock(os.tmpdir(), {
+        lockfilePath: CLIPBOARD_LOCK,
+        retries: {retries: 100, minTimeout: 50, maxTimeout: 500}
+    });
+    try {
+        return await f();
+    } finally {
+        await release();
+    }
+}
 
 type PrettifyOptions = {ignoreClasses?: boolean; ignoreInlineStyles?: boolean};
 
@@ -310,11 +370,8 @@ export async function dragMouse(
     const [toX, toY] = point(toBoundingBox, positionEnd);
     await page.mouse.move(fromX, fromY);
     await page.mouse.down();
-    if (slow) {
-        // A second move event, as a person dragging slowly would make.
-        await page.mouse.move((fromX + toX) / 2, (fromY + toY) / 2);
-    }
-    await page.mouse.move(toX, toY);
+    // Several move events, as a person dragging slowly would make.
+    await page.mouse.move(toX, toY, {steps: slow ? 10 : 1});
     if (mouseUp) {
         await page.mouse.up();
     }
@@ -666,3 +723,4 @@ export const deleteTableRows = unsupported('deleteTableRows');
 export const deleteTableColumns = unsupported('deleteTableColumns');
 export const deleteTable = unsupported('deleteTable');
 export const dragDraggableMenuTo = unsupported('dragDraggableMenuTo');
+export const clickTableCellActiveButton = unsupported('clickTableCellActiveButton');

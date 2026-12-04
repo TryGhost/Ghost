@@ -126,6 +126,7 @@ catalog:
   '@types/jsonwebtoken': 9.0.10
   '@types/node': 22.20.5
   '@types/picomatch': 4.0.3
+  '@types/proper-lockfile': 4.1.4
   '@types/react': 18.3.31
   '@types/react-dom': 18.3.7
   '@types/sanitize-html': 2.16.2
@@ -220,6 +221,7 @@ catalog:
   postcss: 8.5.32
   preact: ^10.29.2
   prettier: 3.9.10
+  proper-lockfile: 4.1.2
   qs: 6.16.1
   react: 18.3.1
   react-day-picker: 9.14.0
