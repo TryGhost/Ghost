@@ -567,6 +567,9 @@ describe('New automation', () => {
         name: 'Triggered when a member enters this segment:',
       });
       await expect.element(picker).toMatchTextContent('Select a segment...');
+      await expect
+        .element(picker)
+        .toHaveAccessibleDescription('Segment membership is checked every 24 hours.');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
