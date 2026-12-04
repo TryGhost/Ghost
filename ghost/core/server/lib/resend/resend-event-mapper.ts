@@ -37,6 +37,8 @@ export type EmailAnalyticsEvent = {
   recipientEmail: string;
   emailId: string;
   providerId: undefined;
+  /** Tells these apart from polled Mailgun events, which have their own suppression policy */
+  provider: 'resend';
   timestamp: Date;
   error: EmailAnalyticsEventError | null;
 };
@@ -94,6 +96,7 @@ export function mapResendEvent(body: unknown, eventId: string): EmailAnalyticsEv
     recipientEmail: recipientEmail.trim(),
     emailId,
     providerId: undefined,
+    provider: 'resend' as const,
     timestamp,
     error: null,
   };

@@ -148,7 +148,7 @@ class NewsletterEmailAnalyticsBatchProcessor {
   }
 
   /**
-   * @param {{id: string, type: any; severity: any; recipientEmail: any; emailId?: string; providerId: string; timestamp: Date; error: {code: number; message: string; enhandedCode: string|number} | null}} event
+   * @param {{id: string, type: any; severity: any; recipientEmail: any; emailId?: string; providerId: string; timestamp: Date; error: {code: number; message: string; enhandedCode: string|number} | null; provider?: 'resend'}} event
    * @param {Map<string, any>} [recipientCache] Optional cache for batched processing
    * @returns {Promise<EventProcessingResult>}
    */
@@ -195,7 +195,12 @@ class NewsletterEmailAnalyticsBatchProcessor {
       if (event.severity === 'permanent') {
         const recipient = await this.#emailEventProcessor.handlePermanentFailed(
           { emailId: event.emailId, providerId: event.providerId, email: event.recipientEmail },
-          { id: event.id, timestamp: event.timestamp, error: event.error },
+          {
+            id: event.id,
+            timestamp: event.timestamp,
+            error: event.error,
+            provider: event.provider,
+          },
           recipientCache,
         );
 

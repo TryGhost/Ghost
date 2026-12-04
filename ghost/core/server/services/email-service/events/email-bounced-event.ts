@@ -10,6 +10,8 @@ export type EmailFailureData = {
   } | null;
   emailRecipientId: string;
   timestamp?: Date;
+  /** Set when the provider that reported the failure pushed it; polled Mailgun events leave it unset */
+  provider?: 'resend';
 };
 
 export class EmailBouncedEvent {
@@ -20,6 +22,7 @@ export class EmailBouncedEvent {
   readonly error: EmailFailureData['error'];
   readonly emailRecipientId: string;
   readonly timestamp: Date;
+  readonly provider?: EmailFailureData['provider'];
 
   private constructor({
     id,
@@ -29,6 +32,7 @@ export class EmailBouncedEvent {
     error,
     emailRecipientId,
     timestamp,
+    provider,
   }: EmailFailureData & { timestamp: Date }) {
     this.id = id;
     this.memberId = memberId;
@@ -37,6 +41,7 @@ export class EmailBouncedEvent {
     this.error = error;
     this.emailRecipientId = emailRecipientId;
     this.timestamp = timestamp;
+    this.provider = provider;
   }
 
   static create(data: EmailFailureData): EmailBouncedEvent {

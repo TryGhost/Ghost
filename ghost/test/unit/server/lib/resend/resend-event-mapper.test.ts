@@ -27,6 +27,7 @@ const base = {
   recipientEmail: 'member@example.com',
   emailId: EMAIL_ID,
   providerId: undefined,
+  provider: 'resend',
   timestamp: new Date('2026-01-01T12:00:05.000Z'),
   error: null,
 };

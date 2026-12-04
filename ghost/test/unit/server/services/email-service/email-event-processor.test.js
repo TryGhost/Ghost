@@ -174,6 +174,14 @@ describe('Email Event Processor', function () {
       assert.equal(event.constructor.name, 'EmailBouncedEvent');
     });
 
+    it('handlePermanentFailed keeps the provider that reported the failure', async function () {
+      await eventProcessor.handlePermanentFailed(
+        { emailId: 'email-id', email: 'example@example.com' },
+        { timestamp: new Date(), error: null, provider: 'resend' },
+      );
+      assert.equal(eventStorage.handlePermanentFailed.firstCall.args[0].provider, 'resend');
+    });
+
     it('handleUnsubscribed', async function () {
       const recipient = await eventProcessor.handleUnsubscribed(
         { emailId: 'email-id', email: 'example@example.com' },

@@ -262,6 +262,24 @@ describe('NewsletterEmailAnalyticsBatchProcessor', function () {
             });
           });
 
+          it('passes the reporting provider on with a permanent failure', async function () {
+            const processor = new NewsletterEmailAnalyticsBatchProcessor({
+              config: createMockConfig(),
+              emailEventProcessor,
+            });
+
+            await processor.processBatch(
+              [{ type: 'failed', severity: 'permanent', emailId: 1, provider: 'resend' }],
+              new EventProcessingResult(),
+              {},
+            );
+
+            assert.equal(
+              emailEventProcessor.handlePermanentFailed.firstCall.args[1].provider,
+              'resend',
+            );
+          });
+
           it('handles failed (temporary)', async function () {
             const processor = new NewsletterEmailAnalyticsBatchProcessor({
               config: createMockConfig(),

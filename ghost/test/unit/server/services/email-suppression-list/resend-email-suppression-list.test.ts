@@ -68,8 +68,12 @@ describe('ResendEmailSuppressionList', function () {
       return subscribe.getCalls().find((call) => call.args[0] === Event)!.args[1];
     }
 
-    function bounce(error: unknown) {
+    function bounce(
+      error: unknown,
+      provider: EmailBouncedEventType['provider'] | 'polled' = 'resend',
+    ) {
       return EmailBouncedEvent.create({
+        provider: provider === 'polled' ? undefined : provider,
         email: 'a@example.com',
         memberId: 'member-id',
         emailId: 'email-id',
@@ -85,6 +89,19 @@ describe('ResendEmailSuppressionList', function () {
       sharedSuppression = Object.assign(function SharedSuppression() {}, createSuppressionModel());
       sandbox.replace(models, 'Suppression', sharedSuppression);
       await list.init();
+    });
+
+    it('keeps the Mailgun policy for failures Mailgun reported', async function () {
+      const handle = handlerFor(EmailBouncedEvent);
+      // Delayed failure of a newsletter sent through Mailgun: no provider on the event
+      const mailgunBounce = (code: number) =>
+        bounce({ code, enhancedCode: '5.7.1', message: 'rejected' }, 'polled');
+
+      await handle(mailgunBounce(550));
+      sinon.assert.notCalled(sharedSuppression.add);
+
+      await handle(mailgunBounce(605));
+      sinon.assert.calledOnce(sharedSuppression.add);
     });
 
     it('suppresses an address after one permanent bounce', async function () {
