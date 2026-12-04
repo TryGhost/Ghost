@@ -13,7 +13,7 @@ import type {DOMConversion} from 'lexical';
 export const extendedHeadingNodeReplacement = {replace: HeadingNode, with: (node: HeadingNode) => new ExtendedHeadingNode(node.__tag)};
 
 export class ExtendedHeadingNode extends HeadingNode {
-    constructor(tag: HeadingTagType, key?: string) {
+    constructor(tag: HeadingTagType = 'h1', key?: string) {
         super(tag, key);
     }
 

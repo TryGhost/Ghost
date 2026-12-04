@@ -12,7 +12,7 @@ export class AtLinkNode extends ElementNode {
         return 'at-link';
     }
 
-    constructor(linkFormat: number | null, key?: string) {
+    constructor(linkFormat: number | null = null, key?: string) {
         super(key);
         this.__linkFormat = linkFormat;
     }

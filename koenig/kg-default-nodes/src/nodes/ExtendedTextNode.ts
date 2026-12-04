@@ -11,7 +11,7 @@ import type {DOMConversion, DOMConversionOutput, LexicalNode, SerializedTextNode
 export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text)};
 
 export class ExtendedTextNode extends TextNode {
-    constructor(text: string, key?: string) {
+    constructor(text = '', key?: string) {
         super(text, key);
     }
 

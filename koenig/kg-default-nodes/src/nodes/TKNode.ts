@@ -10,7 +10,7 @@ export class TKNode extends TextNode {
         return new TKNode(node.__text, node.__key);
     }
 
-    constructor(text: string, key?: string) {
+    constructor(text = '', key?: string) {
         super(text, key);
     }
 

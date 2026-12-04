@@ -12,7 +12,7 @@ export class AtLinkSearchNode extends TextNode {
         return 'at-link-search';
     }
 
-    constructor(text: string, placeholder: string | null, key?: string) {
+    constructor(text = '', placeholder: string | null = null, key?: string) {
         super(text, key);
         this.__placeholder = placeholder;
     }
