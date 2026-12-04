@@ -74,7 +74,7 @@ function privateManifest(slug: string): Manifest {
       'lint:test': 'eslint test/ --cache',
       lint: "pnpm run '/^lint:/'",
     },
-    dependencies: { '@tryghost/valid-public': 'workspace:*' },
+    dependencies: { '@tryghost/valid-public': 'workspace:*', zod: 'catalog:' },
     devDependencies: {
       '@internal/cfg-eslint': 'workspace:*',
       '@internal/cfg-typescript': 'workspace:*',
@@ -94,7 +94,8 @@ function privateManifest(slug: string): Manifest {
 function publicManifest(slug: string): Manifest {
   const manifest = privateManifest(slug);
   delete manifest.private;
-  delete manifest.dependencies;
+  // A named catalog is as good as the default one.
+  manifest.dependencies = { 'libphonenumber-js': 'catalog:phone' };
   manifest.version = '0.1.0';
   manifest.publishConfig = {
     exports: { '.': entry('index'), './structure': entry('structure') },
@@ -155,12 +156,21 @@ async function createRepository(
       'packages:',
       "  - 'contracts/*'",
       "  - '!contracts/_template'",
+      "  - 'tools/configs/*'",
       ...(ignore.length > 0
         ? ['versioning:', '  ignore:', ...ignore.map((name) => `    - '${name}'`)]
         : []),
       '',
     ].join('\n'),
   );
+
+  // The shared configuration contracts depend on through workspace:*.
+  for (const config of ['eslint', 'typescript', 'vitest']) {
+    await write(
+      path.join(root, 'tools/configs', config, 'package.json'),
+      json({ name: `@internal/cfg-${config}`, version: 'private', private: true }),
+    );
+  }
 
   const templateManifest = privateManifest('template');
   templateManifest.name = '@tryghost/{{NAME}}';
@@ -260,6 +270,10 @@ const FAILING_CASES: Record<
     manifest: modified(privateManifest, (m) => (m.exports['./*'] = entry('structure'))),
     errors: ['exports../* must name one entry point, not a pattern'],
   },
+  'export-key-without-dot': {
+    manifest: modified(privateManifest, (m) => (m.exports.extra = entry('structure'))),
+    errors: ['exports.extra must be "." or a subpath starting with "./"'],
+  },
   'no-root-export': {
     manifest: modified(privateManifest, (m) => delete m.exports['.']),
     errors: ['exports must define the "." entry point'],
@@ -305,7 +319,14 @@ const FAILING_CASES: Record<
   'test-tsconfig-null': {
     manifest: privateManifest,
     files: { 'test/tsconfig.json': 'null\n' },
-    errors: ['invalid test/tsconfig.json (not an object)'],
+    errors: [
+      "invalid test/tsconfig.json (The root value of a 'tsconfig.json' file must be an object.)",
+    ],
+  },
+  'tsconfig-malformed': {
+    manifest: privateManifest,
+    files: { 'tsconfig.json': '{ "extends": }\n' },
+    errors: ['invalid tsconfig.json (Expression expected.)'],
   },
   'test-tsconfig-emits': {
     manifest: privateManifest,
@@ -344,6 +365,14 @@ const FAILING_CASES: Record<
       (m) => (m.nx.targets.build.outputs = ['{projectRoot}/dist']),
     ),
     errors: ['nx.targets.build.outputs must be ["{projectRoot}/build"]'],
+  },
+  'external-range': {
+    manifest: modified(privateManifest, (m) => (m.dependencies.zod = '^3.0.0')),
+    errors: ['dependencies.zod must use catalog: (an external dependency)'],
+  },
+  'external-peer-range': {
+    manifest: modified(privateManifest, (m) => (m.peerDependencies = { zod: '>=3' })),
+    errors: ['peerDependencies.zod must use catalog: (an external dependency)'],
   },
   'workspace-range': {
     manifest: modified(
@@ -468,7 +497,25 @@ describe('pnpm lint:contracts', () => {
 
   before(async () => {
     const contracts: Record<string, Contract> = {
-      'valid-private': { manifest: privateManifest('valid-private') },
+      'valid-private': {
+        manifest: privateManifest('valid-private'),
+        // TypeScript accepts comments and trailing commas in its configs.
+        files: {
+          'tsconfig.json': `{
+  // The shared ESM configuration.
+  "extends": "@internal/cfg-typescript/esm.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "build", },
+  "include": ["src/**/*"],
+}
+`,
+          'test/tsconfig.json': `{
+  "extends": "../tsconfig.json", // the build config
+  "compilerOptions": { "rootDir": "..", "noEmit": true },
+  "include": ["../src/**/*", "**/*"],
+}
+`,
+        },
+      },
       'valid-public': { manifest: publicManifest('valid-public') },
     };
     for (const [slug, failing] of Object.entries(FAILING_CASES)) {

@@ -168,5 +168,7 @@ module.exports = {
     'pnpm lint:agent-skills',
   '{package.json,pnpm-workspace.yaml,packages/**/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
     () => 'pnpm lint:packages',
-  '{contracts/**,tools/scripts/ci/check-contracts.ts}': () => 'pnpm lint:contracts',
+  // The same paths as the contract-standards filter in CI.
+  '{contracts/**,package.json,pnpm-workspace.yaml,tools/scripts/lib/**,tools/scripts/ci/check-contracts.ts,tools/scripts/ci/check-versioning-ignore.ts,tools/scripts/test/check-contracts.test.ts}':
+    () => 'pnpm lint:contracts',
 };

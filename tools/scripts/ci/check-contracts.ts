@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import semver from 'semver';
+import ts from 'typescript';
 
 import { ROOT_DIR, PRIVATE_PACKAGE_VERSION } from '../lib/constants.ts';
 import { applyPackageTemplateTokens, isValidPackageName } from '../lib/package-template.ts';
@@ -164,8 +165,13 @@ class ContractCheck {
     for (const section of DEPENDENCY_SECTIONS) {
       const dependencies = isObject(manifest[section]) ? manifest[section] : {};
       for (const [dependency, version] of Object.entries(dependencies)) {
-        if (workspaceNames.has(dependency) && version !== 'workspace:*') {
-          this.error(`${section}.${dependency} must use workspace:*`);
+        if (workspaceNames.has(dependency)) {
+          if (version !== 'workspace:*') {
+            this.error(`${section}.${dependency} must use workspace:*`);
+          }
+        } else if (typeof version !== 'string' || !version.startsWith('catalog:')) {
+          // The default catalog or a named one, such as catalog:react17.
+          this.error(`${section}.${dependency} must use catalog: (an external dependency)`);
         }
       }
     }
@@ -190,6 +196,11 @@ class ContractCheck {
 
     for (const [entryPoint, entry] of Object.entries(exports)) {
       const field = `exports.${entryPoint}`;
+      // Node refuses to load a package whose exports mix "." keys with others.
+      if (entryPoint !== '.' && !entryPoint.startsWith('./')) {
+        this.error(`${field} must be "." or a subpath starting with "./"`);
+        continue;
+      }
       if (entryPoint.includes('*')) {
         this.error(`${field} must name one entry point, not a pattern`);
         continue;
@@ -280,11 +291,13 @@ class ContractCheck {
       if (text === undefined) {
         return undefined;
       }
-      let config: unknown;
-      try {
-        config = JSON.parse(text);
-      } catch (error) {
-        this.error(`invalid ${file} (${(error as Error).message})`);
+      // As TypeScript reads it, so comments and trailing commas are allowed.
+      const { config, error } = ts.parseConfigFileTextToJson(file, text) as {
+        config?: unknown;
+        error?: ts.Diagnostic;
+      };
+      if (error) {
+        this.error(`invalid ${file} (${ts.flattenDiagnosticMessageText(error.messageText, ' ')})`);
         return undefined;
       }
       if (!isObject(config)) {
