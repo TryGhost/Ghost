@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it, type TestContext } from 'node:test';
 import type { ICruiseResult } from 'dependency-cruiser';
+import picomatch from 'picomatch';
 import ts from 'typescript';
 import {
   committedBuildOutput,
@@ -2064,6 +2065,7 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'ghost/core/**/*',
     'ghost/bootstrap/**/*',
     'ghost/bin/**/*',
+    'ghost/shared/**/*',
     'ghost/package.json',
     'packages/**/*',
     'contracts/**/*',
@@ -2075,6 +2077,35 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'tools/scripts/ci/check-boundaries.ts',
   ]) {
     assert.ok(root.nx.targets['lint:boundaries'].inputs.includes(`{workspaceRoot}/${input}`));
+  }
+  // The commit hook routes a staged file in each scanned Ghost root to the
+  // boundary check. lint-staged loads its config from the repository root.
+  const files = [
+    'ghost/bootstrap/x.ts',
+    'ghost/bin/x.ts',
+    'ghost/shared/x/x.ts',
+    'framework/x/test/x.ts',
+  ];
+  const hook = JSON.parse(
+    spawnSync(
+      process.execPath,
+      [
+        '-e',
+        `const hook = require('./.lintstagedrc.cjs');
+        console.log(JSON.stringify(Object.entries(hook).map(([glob, command]) =>
+          [glob, String(command(${JSON.stringify(files)}.map((file) => require('path').resolve(file))))])));`,
+      ],
+      { cwd: repository, encoding: 'utf8' },
+    ).stdout,
+  ) as [string, string][];
+  for (const file of files) {
+    assert.ok(
+      hook.some(
+        ([glob, command]) =>
+          picomatch.isMatch(file, glob, { dot: true }) && command.includes('pnpm lint:boundaries'),
+      ),
+      `${file} is not routed to the boundary check`,
+    );
   }
   assert.equal(root.scripts['lint:boundaries'], 'node tools/scripts/ci/check-boundaries.ts');
   assert.equal(root.nx.targets['lint:boundaries'].options.command, root.scripts['lint:boundaries']);

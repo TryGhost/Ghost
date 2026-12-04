@@ -3,6 +3,7 @@ import path from 'node:path';
 import ts from 'typescript';
 
 import { PRIVATE_PACKAGE_VERSION, ROOT_DIR } from '../lib/constants.ts';
+import { getWorkspacePackages } from '../lib/pnpm.ts';
 
 // Checks the package rules in framework/README.md for each package under
 // framework/, and that every Nx target that reads Ghost code importing a
@@ -49,8 +50,9 @@ export function readFrameworkPackages(root: string): FrameworkPackage[] {
     }));
 }
 
-export function checkFrameworkPackages(root: string): string[] {
+export async function checkFrameworkPackages(root: string): Promise<string[]> {
   const errors: string[] = [];
+  const workspaceNames = new Set((await getWorkspacePackages(root)).map(({ name }) => name));
   const ghostImports = (() => {
     const manifest = JSON.parse(readFileSync(path.join(root, 'ghost/package.json'), 'utf8'));
     return isObject(manifest.imports) ? manifest.imports : {};
@@ -108,13 +110,20 @@ export function checkFrameworkPackages(root: string): string[] {
       '{projectRoot}/build',
     ]);
 
-    for (const section of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
+    for (const section of [
+      'dependencies',
+      'devDependencies',
+      'peerDependencies',
+      'optionalDependencies',
+    ] as const) {
       const dependencies = isObject(manifest[section]) ? manifest[section] : {};
       for (const [dependency, version] of Object.entries(dependencies)) {
-        if (typeof version !== 'string' || !/^(catalog:.*|workspace:\*)$/.test(version)) {
-          errors.push(
-            `${at}: ${section}.${dependency} must use workspace:* for a workspace package or catalog: for an external one`,
-          );
+        if (workspaceNames.has(dependency)) {
+          if (version !== 'workspace:*') {
+            errors.push(`${at}: ${section}.${dependency} is a workspace package; use workspace:*`);
+          }
+        } else if (typeof version !== 'string' || !version.startsWith('catalog:')) {
+          errors.push(`${at}: ${section}.${dependency} is an external package; use catalog:`);
         }
       }
     }
@@ -301,7 +310,10 @@ export async function checkFrameworkBuilds(
 }
 
 if (import.meta.main) {
-  const errors = [...checkFrameworkPackages(ROOT_DIR), ...(await checkFrameworkBuilds(ROOT_DIR))];
+  const errors = [
+    ...(await checkFrameworkPackages(ROOT_DIR)),
+    ...(await checkFrameworkBuilds(ROOT_DIR)),
+  ];
   if (errors.length) {
     console.error(`Framework check failed:\n\n${errors.join('\n')}`);
     process.exitCode = 1;

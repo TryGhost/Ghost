@@ -51,24 +51,37 @@ const supportManifest = () => ({
 const frameworkEslintConfig =
   "import { frameworkConfig } from '@internal/cfg-eslint';\n\nexport default frameworkConfig();\n";
 
-it('accepts a framework package that follows framework/README.md', (t) => {
+// A pnpm workspace with one local package, so the check can tell a workspace
+// dependency from an external one.
+const workspaceFiles = {
+  'pnpm-workspace.yaml': "packages:\n  - 'framework/*'\n  - 'tools/configs/*'\n",
+  'tools/configs/eslint/package.json': { name: '@internal/cfg-eslint', private: true },
+};
+
+it('accepts a framework package that follows framework/README.md', async (t) => {
   const root = workspace(t, {
+    ...workspaceFiles,
     'ghost/package.json': { name: 'ghost', imports: { '#support/*': '@tryghost/support/*' } },
     'framework/support/package.json': supportManifest(),
     'framework/support/eslint.config.mjs': frameworkEslintConfig,
     'framework/support/src/async/index.ts': 'export const pool = 1;',
     'framework/README.md': '# Framework',
   });
-  assert.deepEqual(checkFrameworkPackages(root), []);
+  assert.deepEqual(await checkFrameworkPackages(root), []);
 });
 
-it('rejects each departure from the framework package rules', (t) => {
+it('rejects each departure from the framework package rules', async (t) => {
   const manifest: Record<string, unknown> & ReturnType<typeof supportManifest> = {
     ...supportManifest(),
     name: '@tryghost/framework-support',
+    version: '1.0.0',
+    private: false,
     files: ['build', 'src'],
     type: 'commonjs',
     main: './build/index.js',
+    types: './build/index.d.ts',
+    ghostPackage: './build/index.js',
+    nx: { targets: { build: { outputs: [] } } },
   };
   manifest.exports = {
     '.': category('index'),
@@ -80,9 +93,23 @@ it('rejects each departure from the framework package rules', (t) => {
     },
     './missing': category('missing'),
   };
-  manifest.scripts.build = 'tsc -b';
-  manifest.dependencies = { '@tryghost/errors': '^1.0.0', '@tryghost/foundation': 'workspace:^' };
+  // Every required script departs, and lint is missing.
+  manifest.scripts = {
+    build: 'tsc -b',
+    'test:unit': 'vitest run',
+    test: 'vitest',
+    'test:types': 'tsc --noEmit',
+    'lint:code': 'eslint src/',
+    'lint:test': 'eslint test/',
+  };
+  // A range or catalog: for a workspace package, and a range or workspace:*
+  // for an external one, in each dependency section.
+  manifest.dependencies = { '@tryghost/errors': '^1.0.0', '@internal/cfg-eslint': 'workspace:^' };
+  manifest.devDependencies = { '@internal/cfg-eslint': 'catalog:' };
+  manifest.peerDependencies = { '@tryghost/errors': 'workspace:*' };
+  manifest.optionalDependencies = { '@internal/cfg-eslint': '^1.0.0' };
   const root = workspace(t, {
+    ...workspaceFiles,
     'ghost/package.json': {
       name: 'ghost',
       imports: { '#support/*': './framework/support/*', '#other/*': '@tryghost/support/*' },
@@ -94,19 +121,33 @@ it('rejects each departure from the framework package rules', (t) => {
   });
   const at = 'framework/support/package.json';
   assert.deepEqual(
-    checkFrameworkPackages(root).sort(),
+    (await checkFrameworkPackages(root)).sort(),
     [
       `${at}: name must be "@tryghost/support"`,
+      `${at}: version must be "private"`,
+      `${at}: private must be true`,
       `${at}: files must be ["build"]`,
       `${at}: type must be "module"`,
       `${at}: remove main; framework packages have no root export`,
+      `${at}: remove types; framework packages have no root export`,
+      `${at}: remove ghostPackage; framework packages have no root export`,
       `${at}: exports["."] is not a category. Export each category as "./<category>", with no root (".") or wildcard export.`,
       `${at}: exports["./*"] is not a category. Export each category as "./<category>", with no root (".") or wildcard export.`,
       `${at}: exports["./async"] must be ${JSON.stringify(category('async'))}`,
       `${at}: exports["./missing"] has no src/missing/index.ts`,
       `${at}: scripts.build must be "tsc"`,
-      `${at}: dependencies.@tryghost/errors must use workspace:* for a workspace package or catalog: for an external one`,
-      `${at}: dependencies.@tryghost/foundation must use workspace:* for a workspace package or catalog: for an external one`,
+      `${at}: scripts.test:unit must be "NODE_ENV=testing vitest run --coverage"`,
+      `${at}: scripts.test:types must be "tsc --noEmit -p test/tsconfig.json"`,
+      `${at}: scripts.test must be "pnpm run '/^test:/'"`,
+      `${at}: scripts.lint:code must be "eslint src/ --cache"`,
+      `${at}: scripts.lint:test must be "eslint test/ --cache"`,
+      `${at}: scripts.lint must be "pnpm run '/^lint:/'"`,
+      `${at}: nx.targets.build.outputs must be ["{projectRoot}/build"]`,
+      `${at}: dependencies.@tryghost/errors is an external package; use catalog:`,
+      `${at}: dependencies.@internal/cfg-eslint is a workspace package; use workspace:*`,
+      `${at}: devDependencies.@internal/cfg-eslint is a workspace package; use workspace:*`,
+      `${at}: peerDependencies.@tryghost/errors is an external package; use catalog:`,
+      `${at}: optionalDependencies.@internal/cfg-eslint is a workspace package; use workspace:*`,
       'framework/support/eslint.config.mjs: must be `export default frameworkConfig();` from @internal/cfg-eslint',
       'ghost/package.json: imports must map "#support/*" to "@tryghost/support/*", the only way Ghost imports framework/support',
       'ghost/package.json: imports["#other/*"] reaches framework/support. Ghost imports it only through "#support/*".',
@@ -114,8 +155,8 @@ it('rejects each departure from the framework package rules', (t) => {
   );
 });
 
-it('passes the real Support and Foundation packages', () => {
-  assert.deepEqual(checkFrameworkPackages(ROOT_DIR), []);
+it('passes the real Support and Foundation packages', async () => {
+  assert.deepEqual(await checkFrameworkPackages(ROOT_DIR), []);
 });
 
 // Lints with each real package's own eslint.config.mjs, so the test covers the

@@ -156,6 +156,7 @@ module.exports = {
   'ghost/core/{server,support,shared,frontend}/**/*.{js,ts}': (files) =>
     buildBoundaryCommand(files),
   'ghost/{bootstrap,bin}/**/*.ts': (files) => buildBoundaryCommand(files),
+  'ghost/shared/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'contracts/*/src/**/*.ts': (files) => buildBoundaryCommand(files),
   'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':

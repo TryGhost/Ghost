@@ -34,7 +34,7 @@
     "@types/semver": "catalog:",
     "dependency-cruiser": "catalog:",
     "eslint": "catalog:",
-    "nx": "24.1.0",
+    "nx": "catalog:",
     "picomatch": "4.0.7"
   },
   "nx": {

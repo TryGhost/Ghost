@@ -107,8 +107,9 @@ none of these can be suppressed.
 `pnpm lint:framework` checks each package under `framework/` against the
 package rules above: its name, `private` version, ESM type, `files`, one export
 per category with `source`, `types` and `default` in that order, no root or
-wildcard export, the scripts listed above and the build output, `workspace:*` or
-`catalog:` dependencies, the `frameworkConfig()` ESLint config and the matching
+wildcard export, the scripts listed above and the build output, `workspace:*`
+for each workspace package and `catalog:` for each external one in every
+dependency section, the `frameworkConfig()` ESLint config and the matching
 `#<name>/*` entry in `ghost/package.json`, with no other alias reaching the
 package. It also checks the Nx targets: a cached target whose own inputs
 include a file that imports `#<name>/*` or `@tryghost/<name>` must depend on
