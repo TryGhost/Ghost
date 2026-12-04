@@ -14,6 +14,10 @@ const {
   poll,
 }: typeof import('../../../core/server/services/automations/poll') = require('../../../core/server/services/automations/poll');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
+const logging = require('@tryghost/logging');
+const { getInstance: getJobsService } = require('../../../core/server/services/jobs-service');
+const SegmentEnteredCheckJob: typeof import('../../../core/server/services/automations/jobs/segment-entered-check-job').default =
+  require('../../../core/server/services/automations/jobs/segment-entered-check-job').default;
 
 type Member = { id: string; email: string };
 type AutomationFixture = {
@@ -144,6 +148,31 @@ describe('Segment-entered automation enrollment', function () {
     await enterMembersIntoSegmentAutomations();
 
     assert.deepEqual(await getEnrolledMembers(automation), sortById([first, second]));
+  });
+
+  it('enrolls the members of a segment when the segment-entered-check job runs', async function () {
+    const info = sinon.spy(logging, 'info');
+    const segmentId = await createSegment('Job segment', 'label:[segment-job]');
+    const automation = await createAutomation(segmentId);
+    const member = await addMember('segment-job@example.com', [{ name: 'segment-job' }]);
+
+    await getJobsService().dispatch(new SegmentEnteredCheckJob());
+    await vi.waitFor(
+      () => {
+        assert.ok(
+          info
+            .getCalls()
+            .some(
+              (call) =>
+                call.args[0]?.system?.event === 'job.completed' &&
+                call.args[0]?.system?.job_type === 'segment-entered-check',
+            ),
+        );
+      },
+      { timeout: 10_000 },
+    );
+
+    assert.deepEqual(await getEnrolledMembers(automation), [member]);
   });
 
   it('does not enroll members in inactive automations', async function () {
