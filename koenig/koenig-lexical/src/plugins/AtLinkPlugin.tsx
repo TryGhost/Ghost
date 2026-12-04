@@ -318,6 +318,12 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                     const selection = $getSelection();
                     if ($isRangeSelection(selection)) {
                         const anchorNode = selection.anchor.getNode();
+                        // with an empty search, Lexical can put the caret on the at-link node
+                        // itself, where it is at both the start and the end of the search
+                        if ($isAtLinkNode(anchorNode) && anchorNode.getChildAtIndex(1)?.getTextContent() === '') {
+                            $removeAtLink(anchorNode, {focus: true});
+                            return true;
+                        }
                         if ($isAtLinkSearchNode(anchorNode) || ($isZWNJNode(anchorNode) && $isAtLinkNode(anchorNode.getParent()))) {
                             const anchorOffset = selection.anchor.offset;
                             if (isBackward && anchorOffset === 0) {
