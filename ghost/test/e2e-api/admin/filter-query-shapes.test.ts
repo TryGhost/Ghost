@@ -67,19 +67,27 @@ describe('Admin API filter query shapes', function () {
         );
       });
 
-      it('refuses a repeated filter with an empty part', async function () {
-        const { body } = await agent
-          .get(`${resource}/?${filter(`slug:${slugs[0]}`, '')}`)
-          .expectStatus(400);
-        assert.equal(body.errors[0].context, 'Error parsing filter');
-      });
+      const refused: Array<[string, () => string, string]> = [
+        ['text that does not parse', () => filter('slug:'), 'FILTER_SYNTAX'],
+        [
+          'a repeated filter with an empty part',
+          () => filter(`slug:${slugs[0]}`, ''),
+          'FILTER_NOT_TEXT',
+        ],
+        [
+          'a filter given as an object',
+          () => `filter[slug]=${encodeURIComponent(slugs[0])}`,
+          'FILTER_NOT_TEXT',
+        ],
+      ];
 
-      it('refuses a filter given as an object', async function () {
-        const { body } = await agent
-          .get(`${resource}/?filter[slug]=${encodeURIComponent(slugs[0])}`)
-          .expectStatus(400);
-        assert.equal(body.errors[0].context, 'Error parsing filter');
-      });
+      for (const [shape, query, code] of refused) {
+        it(`refuses ${shape} with ${code}`, async function () {
+          const { body } = await agent.get(`${resource}/?${query()}`).expectStatus(400);
+          assert.match(body.errors[0].context, /^Error parsing filter/);
+          assert.equal(body.errors[0].code, code);
+        });
+      }
     });
   }
 });

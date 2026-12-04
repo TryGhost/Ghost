@@ -11,6 +11,7 @@ const { namesSegment } = require('../../services/segments/models');
 const tpl = require('@tryghost/tpl');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
 const { neverWithheld, restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
+const { filterError } = require('../../lib/filters');
 
 // Shape the import service's outcome into the API response envelope: an inline import
 // reports its stats and label, a deferred one only how much it accepted.
@@ -55,7 +56,8 @@ const allowedIncludes = ['email_recipients', 'products', 'tiers', 'metafields'];
 
 const segmentsWhileEnabled = (filter) => {
   if (!labs.isSet('memberSegments') && namesSegment(filter)) {
-    throw new errors.BadRequestError({
+    throw filterError(errors.BadRequestError, {
+      code: 'FILTER_SEGMENTS_DISABLED',
       message: tpl(messages.segmentsDisabled),
       property: 'filter',
     });

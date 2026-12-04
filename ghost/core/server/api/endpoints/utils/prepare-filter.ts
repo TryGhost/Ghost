@@ -4,6 +4,7 @@ import {
   type Condition,
   type Step,
   builder,
+  filterError,
   isCondition,
   listOf,
   parseCondition,
@@ -30,7 +31,10 @@ function conditionOf(value: unknown): Condition | undefined {
       return builder.or(first, ...rest);
     }
   }
-  throw new errors.BadRequestError({ message: 'Error parsing filter' });
+  throw filterError(errors.BadRequestError, {
+    code: 'FILTER_NOT_TEXT',
+    message: 'Error parsing filter',
+  });
 }
 
 export function prepareFilter(transforms: Step | readonly Step[], frame: Frame): void {
