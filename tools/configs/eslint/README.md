@@ -2,8 +2,9 @@
 
 Ghost's shared ESLint rules live in two internal packages:
 
-- `@internal/cfg-eslint` provides shared rule atoms and `nodeLibConfig()` for
-  Node.js libraries.
+- `@internal/cfg-eslint` provides shared rule atoms, `nodeLibConfig()` for
+  Node.js libraries and `frameworkConfig()` for the packages in `framework/`,
+  which also bans default exports in their source.
 - `@internal/cfg-eslint-react` provides `reactAppConfig()` for React apps under
   `clients/`.
 

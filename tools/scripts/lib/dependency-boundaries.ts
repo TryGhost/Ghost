@@ -188,16 +188,18 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      // A checkout without framework/, ghost/bootstrap/ or contracts/, such as
-      // a test fixture, has none to scan. Scanning contracts/ directly also
-      // covers files nothing in Core or the apps imports yet.
+      // A checkout without one of the optional roots, such as a test fixture,
+      // has none to scan. Scanning a root directly also covers files nothing
+      // in Core or the apps imports yet, such as framework tests and the
+      // ghost/bin tools. ghost/shared is listed so the scan covers it once it lands.
       ...(files.length
         ? files
         : [
             'ghost/core',
-            ...(existsSync(path.join(repository, 'ghost/bootstrap')) ? ['ghost/bootstrap'] : []),
             'clients',
-            ...['framework', 'contracts'].filter((root) => existsSync(path.join(repository, root))),
+            ...['ghost/bootstrap', 'ghost/shared', 'ghost/bin', 'framework', 'contracts'].filter(
+              (root) => existsSync(path.join(repository, root)),
+            ),
           ]),
       '--config',
       '.dependency-cruiser.cjs',

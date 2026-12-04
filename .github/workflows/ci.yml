@@ -551,6 +551,9 @@ jobs:
       - name: Lint boundaries
         run: pnpm nx run ghost-monorepo:lint:boundaries
 
+      - name: Lint framework
+        run: pnpm lint:framework
+
       - name: Lint dependencies
         run: pnpm lint:dependencies
 

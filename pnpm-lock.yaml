@@ -4843,6 +4843,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
+      nx:
+        specifier: 24.1.0
+        version: 24.1.0(@typescript/typescript6@6.0.2)
       picomatch:
         specifier: 4.0.7
         version: 4.0.7
