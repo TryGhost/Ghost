@@ -85,13 +85,19 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         return;
       }
 
+      const startedAt = Date.now();
       const segmentIds = await repository.withConnection(
         async (connection) => await repository.findActiveTriggerSegmentIds(connection),
       );
+      logging.info(
+        `[AUTOMATIONS] Checking ${segmentIds.length} segments for members to enter into automations`,
+      );
 
+      let memberCount = 0;
       for (const segmentId of segmentIds) {
         try {
           const memberIds = await getMemberIdsInSegment(segmentId);
+          memberCount += memberIds.length;
           // TODO: `chunk` holds every batch in memory at once. For large segments, we'll want to
           // enter members in batches without materializing them all.
           for (const batch of chunk(memberIds, SEGMENT_ENTERED_BATCH_SIZE)) {
@@ -110,6 +116,10 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           );
         }
       }
+
+      logging.info(
+        `[AUTOMATIONS] Checked ${segmentIds.length} segments with ${memberCount} members for automations in ${Date.now() - startedAt}ms`,
+      );
     },
 
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
