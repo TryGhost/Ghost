@@ -38,7 +38,6 @@ import {
     KEY_DOWN_COMMAND,
     KEY_ENTER_COMMAND,
     KEY_ESCAPE_COMMAND,
-    KEY_MODIFIER_COMMAND,
     KEY_TAB_COMMAND,
     PASTE_COMMAND,
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
@@ -989,8 +988,9 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 },
                 COMMAND_PRIORITY_LOW
             ),
+            // keyboard shortcuts; every branch checks its own modifier keys
             editor.registerCommand(
-                KEY_MODIFIER_COMMAND,
+                KEY_DOWN_COMMAND,
                 (event) => {
                     const {altKey, ctrlKey, metaKey, shiftKey, code, key} = event;
                     const isArrowUp = key === 'ArrowUp' || event.keyCode === 38;
