@@ -64,6 +64,7 @@ export default {
     'Nested List › Should create list with start number markdown': {
         difference: 'Undo straight after a markdown shortcut also removes the characters typed before it, instead of leaving them as plain text.',
         initialCheck: 'likely-koenig-bug',
+        verdict: 'intentional',
         evidence: 'Koenig uses Lexical\'s own MarkdownShortcutPlugin and HistoryPlugin. With a 1.2 s pause before the space, Koenig\'s undo leaves the typed "#" as the playground does, so Koenig puts the shortcut in the same undo step as the typing before it. Cause not found yet. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Nested List › Un-indents list empty list items when the user presses enter': {

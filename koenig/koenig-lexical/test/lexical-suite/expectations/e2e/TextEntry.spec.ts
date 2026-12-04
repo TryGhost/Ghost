@@ -31,9 +31,9 @@ export default {
         flaky: true
     },
     'TextEntry › Empty paragraph and new line node selection': {
-        difference: 'Fails in some runs in Koenig. The edit sometimes lands where the caret was before the last keyboard move.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'Possibly the stale-selection bug Lexical fixed in 0.50.0, hit more often because Koenig does more work per update. Not investigated yet. Koenig passes 2 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.',
+        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        initialCheck: 'lexical-bug',
+        evidence: 'Passes 20 of 20 runs in Lexical\'s own 0.13.1 playground and 9 of 20 in Koenig, but the cause is Lexical\'s: in the failing runs Lexical ignores the ArrowRight, so it still thinks the caret is at the start of the document. Koenig\'s ArrowLeft handler (KoenigBehaviourPlugin) then calls cursorDidExitAtTop and focus moves to the post title. In the playground the same stale selection does no visible harm.',
         flaky: true
     }
 } satisfies Expectations;

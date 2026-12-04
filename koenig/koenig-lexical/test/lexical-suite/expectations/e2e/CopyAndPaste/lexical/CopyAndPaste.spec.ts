@@ -27,6 +27,7 @@ export default {
     'CopyAndPaste › Copy + paste multi-line plain text into rich text produces separate paragraphs': {
         difference: 'Pasting two lines of plain text into a heading keeps both lines in the heading, joined by a line break, instead of starting a paragraph for the second line.',
         initialCheck: 'likely-intentional',
+        verdict: 'intentional',
         evidence: 'Koenig renders pasted plain text as markdown (MarkdownPastePlugin), where a single line break doesn\'t end a paragraph. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;
