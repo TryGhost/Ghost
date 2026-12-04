@@ -61,6 +61,13 @@ export default defineConfig({
             name: 'chrome',
             use: {...devices['Desktop Chrome'], channel: 'chrome'},
             testMatch: /.*chrome.test.ts/
+        },
+        {
+            // Lexical's own editing tests, run against Koenig. See test/lexical-suite/README.md.
+            name: 'lexical-suite',
+            use: {...devices['Desktop Chrome']},
+            testDir: './test/lexical-suite/upstream',
+            testMatch: /.*\.spec\.mjs/
         }
     ],
 
