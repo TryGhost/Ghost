@@ -369,9 +369,6 @@
     }
   },
   "linkClickTrackingCacheMemberUuid": false,
-  "automations": {
-    "segmentEnteredCheckIntervalHours": 24
-  },
   "backgroundJobs": {
     "emailAnalytics": true,
     "clickTrackingLastSeenAtUpdater": true
