@@ -104,6 +104,14 @@ configuration and fails lint until boot awaits it. Its implementation is
 `../oxlint/rules/boot-awaits-service-init.ts`; see
 [initialization](../../../ghost/core/server/services/README.md#initialization).
 
+The Oxlint-only `ghost/shared-module-shape` rule checks every shared module entry
+point, `ghost/shared/<name>/index.ts`. It must export exactly one
+`export const <name> = defineModule(...)`, with `defineModule` imported from
+`#support/module`, and no other runtime value, including CommonJS `exports`
+assignments. Type exports are allowed. Its implementation is
+`../oxlint/rules/shared-module-shape.ts`; see
+[`defineModule`](../../../framework/support/README.md#module).
+
 The Oxlint-only `ghost/no-injected-service-libraries` rule checks all TypeScript
 service roots for allowlisted libraries passed into local constructors. It
 reuses the service dependency policy in `.dependency-cruiser.cjs`; see the
@@ -127,6 +135,9 @@ Run the rule and scope regression tests with
 
 Run service-root compatibility and scope tests with
 `pnpm --filter @internal/scripts exec node --test test/service-root-shape.test.ts`.
+
+Run the shared module rule's fixture tests with
+`pnpm --filter @internal/scripts exec node --test test/shared-module-shape.test.ts`.
 
 Run the boot rule's tests with
 `pnpm --filter @internal/scripts exec node --test test/boot-awaits-service-init.test.ts`.

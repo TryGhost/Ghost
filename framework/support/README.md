@@ -23,15 +23,65 @@ import `@tryghost/support` by name. `ghost/package.json` maps the alias to this
 package, so Node resolves it at runtime and TypeScript resolves it through the
 same package exports.
 
-| Category | Exports                                     |
-| -------- | ------------------------------------------- |
-| `async`  | `promisePool()`, `validateMaxConcurrency()` |
+| Category | Exports                                                |
+| -------- | ------------------------------------------------------ |
+| `async`  | `promisePool()`, `validateMaxConcurrency()`            |
+| `module` | `defineModule()`; types `Module` and `ModuleLifecycle` |
 
 `promisePool(tasks, maxConcurrency)` runs promise-returning tasks with at most
 `maxConcurrency` running at once and resolves with nothing once all have
 finished. It rejects with the first task error without waiting for the other
 workers, which keep running the remaining tasks. `validateMaxConcurrency(value, name)`
 throws an `IncorrectUsageError` unless `value` is a positive safe integer.
+
+### Module
+
+`defineModule(name, { create, start?, stop? })` gives a shared module
+(`ghost/shared/<name>/`) its one shape. It returns `{ start(dependencies), stop() }`:
+
+```ts
+import { defineModule } from '#support/module';
+
+export const limits = defineModule('Limits', {
+  create: (dependencies: LimitsDependencies) => new LimitService(),
+  start: (limitService, dependencies) => loadHostLimits(limitService, dependencies),
+});
+
+// Whoever starts the module holds the API and passes it on.
+const limitService = await limits.start({ config, db, logging });
+```
+
+- `create(dependencies)` builds the module's public interface from its explicit,
+  typed dependencies. It runs once and must be synchronous: an `async` `create`, or
+  one that returns a promise, fails to compile and throws an `IncorrectUsageError`
+  at runtime for JavaScript callers. Put asynchronous work in `start`.
+- `start(api, dependencies)` does the startup work, such as loading state,
+  subscribing and scheduling. It may be asynchronous.
+- `stop(api)` releases what `start` acquired. It also runs when `start` fails, so
+  it must be safe after a partial start.
+- `start(dependencies)` on the result resolves with what `create` returned once
+  `start` has finished. Overlapping and repeated calls share one result until
+  `stop()`, and ignore their own dependencies. A failed start keeps no result,
+  so the next call tries again: it runs `create` again if `create` failed, and
+  otherwise `start` again on the same instance.
+- `stop()` stops a started module, waiting for a start in progress first. It does
+  nothing if the module is not started. A later `start()` runs `start` again on
+  the same instance.
+
+The result has no `.service` or `.instance` getter. Code that needs the module
+receives the API from whoever started it, not by importing the module.
+
+Each `defineModule` call keeps its own state, and Support keeps none of its own.
+A source copy and a compiled copy of one module, loaded in the same thread, are
+therefore two modules with two instances. **The caller guarantees one instance
+per thread**: start each module from one place in composition, and if that
+code can itself load twice, keep its started API in a `globalThis` slot under
+a `Symbol.for` key, as `ghost/bootstrap/legacy-logging-bridge.ts` does.
+
+The Oxlint rule `ghost/shared-module-shape` requires every
+`ghost/shared/<name>/index.ts` to export one `export const <name> = defineModule(...)`
+and no other runtime value; type exports are allowed. See the
+[ESLint configuration README](../../tools/configs/eslint/README.md).
 
 ## Develop
 

@@ -247,6 +247,12 @@
       }
     },
     {
+      "files": ["ghost/shared/*/index.ts"],
+      "rules": {
+        "ghost/shared-module-shape": "error"
+      }
+    },
+    {
       "files": ["ghost/core/boot.js"],
       "rules": {
         "ghost/boot-awaits-service-init": "error"
