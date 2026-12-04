@@ -576,12 +576,15 @@ describe('LeaseTelemetry', () => {
   it('says a fail-open came while the page was hidden', () => {
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     const { subject } = telemetry();
-    subject.update(snapshot('pending'));
-    subject.failedOpen('first_answer');
-    expect(onlyMessage('Editor lease failed open')).toMatchObject({
-      tags: { page_hidden: true, last_poll_status: 'none' },
-    });
-    visibility.mockRestore();
+    try {
+      subject.update(snapshot('pending'));
+      subject.failedOpen('first_answer');
+      expect(onlyMessage('Editor lease failed open')).toMatchObject({
+        tags: { page_hidden: true, last_poll_status: 'none' },
+      });
+    } finally {
+      visibility.mockRestore();
+    }
   });
 
   it('only counts a missing endpoint in an editor open outside its sample', () => {
@@ -707,7 +710,7 @@ describe('LeaseTelemetry', () => {
     });
   });
 
-  it.each(['none', 'pending', 'mine'] as const)(
+  it.each(['none', 'pending', 'free'] as const)(
     'reports unsaved work locked behind a holder from %s, once per lock',
     (from) => {
       const { subject } = telemetry();
@@ -721,11 +724,45 @@ describe('LeaseTelemetry', () => {
           lease_event: 'locked_unsaved',
           lease_state: from,
           own_tab: false,
+          held_lease: false,
           post_status: 'published',
           dirty_age: '1-10min',
           counted: true,
         },
         contexts: { lease: expect.objectContaining({ unsaved_locks: 1 }) as unknown },
+      });
+    },
+  );
+
+  it('reports unsaved work once until the tab has nothing unsaved, however often it is locked', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('none', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    // Idle, then a catch-up read, then a stale fail-open: each locks the same work again.
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('none', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(1);
+
+    subject.update(snapshot('free'));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(2);
+  });
+
+  it.each(['pending', 'none'] as const)(
+    'says unsaved work typed under the lease was locked after a %s spell lost it',
+    (spell) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine'));
+      subject.update(snapshot('mine', { dirty: true }));
+      subject.update(snapshot(spell, { dirty: true }));
+      subject.update(snapshot('other', { dirty: true }));
+      expect(onlyMessage('Editor lease locked unsaved work')).toMatchObject({
+        tags: { lease_state: spell, held_lease: true },
       });
     },
   );

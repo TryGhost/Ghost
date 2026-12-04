@@ -176,6 +176,10 @@ export class LeaseTelemetry implements LeaseObserver {
   private refusedReason: LeaseState | null = null;
   /** A lost race is discarding typing; its revert effect runs before the snapshot of the same commit. */
   private raceDiscarding = false;
+  /** The unsaved work was typed, at least in part, while this tab held the lease. */
+  private heldWhileUnsaved = false;
+  /** Unsaved work already reported locked; one report until the tab has nothing unsaved. */
+  private unsavedLockReported = false;
   private readonly counts = {
     takeovers: 0,
     losses: 0,
@@ -278,7 +282,7 @@ export class LeaseTelemetry implements LeaseObserver {
       was_locked: state !== undefined && LOCKED.has(state),
       last_poll_status: pollStatusTag(this.lastPollStatus),
       consecutive_failures: failuresBucket(this.consecutiveFailures),
-      // A hidden editor does not poll, so its first answer can only time out.
+      // An editor opened in a hidden page does not poll until shown, so its first answer can only time out.
       page_hidden: document.visibilityState === 'hidden',
       sample_rate: rate,
     });
@@ -345,6 +349,12 @@ export class LeaseTelemetry implements LeaseObserver {
     this.snapshot = next;
     const raceDiscarding = this.raceDiscarding;
     this.raceDiscarding = false;
+    if (!next.dirty) {
+      this.heldWhileUnsaved = false;
+      this.unsavedLockReported = false;
+    } else if (next.state === 'mine') {
+      this.heldWhileUnsaved = true;
+    }
     const now = this.now();
     if (!previous) {
       this.stateSince = now;
@@ -481,17 +491,19 @@ export class LeaseTelemetry implements LeaseObserver {
     Sentry.setContext('lease', null);
   }
 
-  /** Unsaved work kept behind a holder's lock; a lost race that discards it reports that instead. */
+  /** Unsaved work kept behind a holder's lock without a loss; a lost race that discards it reports that instead. */
   private lockedUnsaved(from: LeaseState, to: LeaseState, raceDiscarding: boolean): void {
-    if (raceDiscarding || HELD.has(from) || from === 'outdated') {
+    if (raceDiscarding || this.unsavedLockReported || HELD.has(from) || from === 'outdated') {
       return;
     }
+    this.unsavedLockReported = true;
     const facts = this.facts();
     this.counts.unsaved_locks += 1;
     this.message('Editor lease locked unsaved work', 'warning', {
       lease_event: 'locked_unsaved',
       lease_state: from,
       own_tab: to === 'own_tab',
+      held_lease: this.heldWhileUnsaved,
       ...documentTags(facts),
     });
   }
