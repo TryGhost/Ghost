@@ -741,8 +741,12 @@ describe('LeaseTelemetry', () => {
 
   it('leaves a lost race, a loss, an outdated copy and a clean tab to their own reports', () => {
     const { subject } = telemetry();
-    subject.measureWith(noLengths, () => ({ unsavedMs: 3_000, postStatus: 'draft' }));
     subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(false);
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(true);
     subject.update(snapshot('other', { dirty: true }));
     subject.update(snapshot('mine', { dirty: true }));
     subject.update(snapshot('other', { dirty: true, lost: true }));
@@ -751,6 +755,27 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('free'));
     subject.update(snapshot('other'));
     expect(messageNamed('Editor lease locked unsaved work')).toEqual([]);
+  });
+
+  it('reports a lost race that discarded nothing, whatever the age of what is unsaved', () => {
+    const { subject } = telemetry();
+    // A save that landed while the writer kept typing leaves only seconds unsaved.
+    subject.measureWith(noLengths, () => ({ unsavedMs: 3_000, postStatus: 'draft' }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(onlyMessage('Editor lease locked unsaved work')).toMatchObject({
+      tags: { lease_state: 'free', dirty_age: '2-10s' },
+    });
+  });
+
+  it('reports the next lock after a lost race discarded its typing', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(true);
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(1);
   });
 
   it('reports a new outdated lock once the last one ended', () => {

@@ -6,7 +6,7 @@ import type { PostStatus, SaveCompletion } from '@/editor/engine/save-engine';
 import { discardSizeBucket, unsavedAgeBucket } from '@/editor/report-error';
 import type { FailOpenReason, LeaseObserver, LeaseStatus } from '@/shared/presence/use-presence';
 import { isRefusedTyping } from './refused-typing';
-import { type EditLease, RACE_WINDOW_MS } from './use-edit-lease';
+import type { EditLease } from './use-edit-lease';
 
 /**
  * What the lease means for this tab, as reported: `off` without the flag, `none`
@@ -174,6 +174,8 @@ export class LeaseTelemetry implements LeaseObserver {
   private consecutiveFailures = 0;
   private refusedKeys = 0;
   private refusedReason: LeaseState | null = null;
+  /** A lost race is discarding typing; its revert effect runs before the snapshot of the same commit. */
+  private raceDiscarding = false;
   private readonly counts = {
     takeovers: 0,
     losses: 0,
@@ -304,6 +306,7 @@ export class LeaseTelemetry implements LeaseObserver {
     dirtyMs: number,
     lengths: DiscardedLengths,
   ): (reverted: boolean) => void {
+    this.raceDiscarding = true;
     return (reverted) => {
       if (reverted) {
         this.reportRaceRevert(event, dirtyMs, lengths);
@@ -340,6 +343,8 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     const previous = this.snapshot;
     this.snapshot = next;
+    const raceDiscarding = this.raceDiscarding;
+    this.raceDiscarding = false;
     const now = this.now();
     if (!previous) {
       this.stateSince = now;
@@ -392,7 +397,7 @@ export class LeaseTelemetry implements LeaseObserver {
       };
     }
     if (!next.lost && next.dirty && (next.state === 'own_tab' || next.state === 'other')) {
-      this.lockedUnsaved(previous.state, next.state);
+      this.lockedUnsaved(previous.state, next.state, raceDiscarding);
     }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
@@ -476,15 +481,12 @@ export class LeaseTelemetry implements LeaseObserver {
     Sentry.setContext('lease', null);
   }
 
-  /** Unsaved work kept behind a holder's lock; a race lost inside its window reports its discard instead. */
-  private lockedUnsaved(from: LeaseState, to: LeaseState): void {
-    if (HELD.has(from) || from === 'outdated') {
+  /** Unsaved work kept behind a holder's lock; a lost race that discards it reports that instead. */
+  private lockedUnsaved(from: LeaseState, to: LeaseState, raceDiscarding: boolean): void {
+    if (raceDiscarding || HELD.has(from) || from === 'outdated') {
       return;
     }
     const facts = this.facts();
-    if (from === 'free' && facts.unsavedMs !== null && facts.unsavedMs <= RACE_WINDOW_MS) {
-      return;
-    }
     this.counts.unsaved_locks += 1;
     this.message('Editor lease locked unsaved work', 'warning', {
       lease_event: 'locked_unsaved',

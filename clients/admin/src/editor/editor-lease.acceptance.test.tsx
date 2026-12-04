@@ -1332,6 +1332,7 @@ describe('Post editor lease, as reported to Sentry', () => {
       'Typed a moment too late'.length - 'Published example'.length,
     );
     expect(ingest.requests.some(({ body }) => String(body).includes('Typed a moment'))).toBe(false);
+    expect(sentMessage(ingest, 'Editor lease locked unsaved work')).toBeUndefined();
   });
 
   it.each([
