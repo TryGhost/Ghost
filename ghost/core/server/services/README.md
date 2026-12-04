@@ -266,7 +266,11 @@ export default defineService('Export Requests', ({ logging }: Pick<SiteDependenc
 Using something else boot already builds changes only the root's `Pick`, not
 boot. `pnpm nx run ghost:test:types` rejects a `Pick` of a name `SiteDependencies`
 does not hold, and `ghost/service-root-shape` rejects a `create` argument of any
-other shape. A root never imports an accessor in `ghost/core/composition/`;
+other shape. Write `create` in the root or bind it to a local function: the rule
+rejects a `create` it cannot find there, such as an imported factory, because
+`defineService` takes its argument type from `create` and `boot.js` is not
+type-checked. To delegate to an imported factory, wrap it in a local `create`
+with a checked `Pick`. A root never imports an accessor in `ghost/core/composition/`;
 those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
 
 Require models, the database and other services inside the `create` callback
@@ -546,8 +550,8 @@ Catalogue every member under the service's `extras` in the inventory's
 
 The Oxlint rule `ghost/service-root-shape` enforces default initializers,
 explicit extras, a `create` that takes nothing or one destructured
-`Pick<SiteDependencies, ...>` (when the root writes or declares `create`
-itself), and the absence of other runtime exports or container mutations.
+`Pick<SiteDependencies, ...>` written or declared in the root itself, and the
+absence of other runtime exports or container mutations.
 It applies to every `services/*/index.ts` and reads the legacy service inventory
 for the roots to skip, so a new root needs no registration. Deleting a legacy
 entry applies the rule to that root. The separate inventory test requires

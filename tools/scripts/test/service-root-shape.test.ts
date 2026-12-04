@@ -14,7 +14,8 @@ const binary = path.join(path.dirname(requireRoot.resolve('oxlint/package.json')
 const config = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'));
 const ruleName = 'ghost/service-root-shape';
 const helperImport = '../../../support/define-service';
-const prefix = `import { defineService } from '${helperImport}';\n`;
+// Every fixture's create is a local function unless a case says otherwise, as the rule requires.
+const prefix = `import { defineService } from '${helperImport}'; const create = () => ({});\n`;
 const site = `import type { SiteDependencies } from '../../../site-dependencies'; `;
 const factory = `defineService('Example', () => ({}))`;
 
@@ -123,7 +124,12 @@ const valid = [
   [
     'a local create function that picks from the site dependencies',
     site +
-      `function create({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', create);`,
+      `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
+  ],
+  [
+    'a local wrapper that delegates to an imported factory',
+    site +
+      `import { createProbe } from './probe'; export default defineService('Example', ({ logging }: Pick<SiteDependencies, 'logging'>) => createProbe({ logging }));`,
   ],
   [
     'helper definitions and values',
@@ -140,7 +146,7 @@ for (const [name, code] of valid) {
 
 test('accepts an aliased support import', () => {
   const result = lint(
-    `import { defineService as managed } from '${helperImport}'; export default managed('Example', create);`,
+    `import { defineService as managed } from '${helperImport}'; const create = () => ({}); export default managed('Example', create);`,
   );
   assert.equal(result.status, 0, JSON.stringify(result.diagnostics));
 });
@@ -254,8 +260,28 @@ const rejected = [
   [
     'a lifecycle create that picks from another type',
     site +
-      `const create = ({ logging }: Pick<Other, 'logging'>) => logging; export default defineService('Example', { create });`,
+      `const build = ({ logging }: Pick<Other, 'logging'>) => logging; export default defineService('Example', { create: build });`,
     'dependencies',
+  ],
+  [
+    'an imported create, which the type check cannot hold to SiteDependencies',
+    `import { createProbe } from './probe'; export default defineService('Example', createProbe);`,
+    'unresolvedCreate',
+  ],
+  [
+    'an imported create inside a lifecycle',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: createProbe, start() {} });`,
+    'unresolvedCreate',
+  ],
+  [
+    'an imported lifecycle object',
+    `import { lifecycle } from './probe'; export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a create returned by a call',
+    `export default defineService('Example', makeCreate());`,
+    'unresolvedCreate',
   ],
   [
     'nested extras extension',
@@ -274,6 +300,7 @@ const messages: Record<string, RegExp> = {
   escape: /declare helpers through extras/,
   mutation: /Do not add, override or remove/,
   dependencies: /one destructured Pick of SiteDependencies/,
+  unresolvedCreate: /Write create in the root, or bind it to a local function/,
 };
 for (const [name, code, messageId] of rejected) {
   test(`rejects ${name}`, () => {

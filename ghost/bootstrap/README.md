@@ -41,10 +41,19 @@ and middleware, reads what boot registered through
 registered instances, and there is one accessor file per instance, such as
 `composition/adapter-manager.ts` exporting `getAdapterManager()`.
 
-- Only `core/boot.js` and test setup register, with one function per instance,
-  such as `registerAdapterManager()`. Registering the same instance again does
-  nothing, because tests boot Ghost more than once per process; registering a
-  different one throws.
+- Registration uses one function per instance, such as
+  `registerAdapterManager()`, and only these call it:
+  - `core/boot.js`, at the phase where the instance becomes valid;
+  - the unit and DB test setup, `ghost/test/utils/vitest-setup.ts` and
+    `vitest-setup-db.ts`, so tests that load Core files directly get it;
+  - `ghost/MigratorConfig.mts` and `gx repl` (`tools/gx/repl.ts`), which load
+    models without booting Ghost: `knex-migrator init` loads them through its
+    fixtures, and some models capture adapters when they load.
+
+  Registering the same instance again does nothing, because tests boot Ghost
+  more than once per process and a boot can follow a migration in one process;
+  registering a different one throws.
+
 - An accessor throws until boot has registered its instance, and builds or
   starts nothing.
 - The instances live on `globalThis` under a `Symbol.for` key, as the logging
@@ -56,7 +65,9 @@ registered instances, and there is one accessor file per instance, such as
   accessor pairs recorded in `.dependency-cruiser-known-violations.json`. That
   list can only shrink: a file that reads one instance and starts reading
   another is a new pair, and fails. Remove a pair when its file receives the
-  instance as an argument.
+  instance as an argument. It is an import rule: code that read the
+  `Symbol.for` slot on `globalThis` directly would not be caught, so review
+  must reject that.
 
 Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because

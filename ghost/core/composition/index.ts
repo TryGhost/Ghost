@@ -4,7 +4,10 @@
  * here, at the phase where it becomes valid; that code reads it through the
  * instance's accessor file beside this one.
  *
- * Only `core/boot.js`, the accessor files and test setup import this module.
+ * Only these import this module: `core/boot.js`, the accessor files, the test
+ * setup in `ghost/test/utils/`, and `ghost/MigratorConfig.mts` and
+ * `tools/gx/repl.ts`, which load models without booting Ghost and so register
+ * the instances those models capture when they load.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor can only shrink
  * (`composition-accessors` in `.dependency-cruiser.cjs`).

@@ -178,7 +178,10 @@ service rules skip them.
 
 The `composition-accessors` rule covers all of Ghost Core: no file other than
 `core/boot.js` imports `ghost/core/composition/`, except the file and accessor
-pairs recorded in `.dependency-cruiser-known-violations.json`.
+pairs recorded in `.dependency-cruiser-known-violations.json`. Outside Core,
+the test setup, `ghost/MigratorConfig.mts` and `gx repl` also register,
+because they load models without booting Ghost. The rule checks imports only,
+so it does not see code that reads the bridge's `globalThis` slot directly.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
 Apart from specialist dependencies, code outside services is not checked yet.

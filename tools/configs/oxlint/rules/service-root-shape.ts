@@ -21,6 +21,8 @@ let legacyServices: ReturnType<typeof readLegacyServices> | undefined;
  * is listed in the legacy service inventory. That includes what its `create`
  * takes: nothing, or one destructured `Pick` of the `SiteDependencies` boot
  * hands every root, so the type check rejects a name that type does not hold.
+ * `create` must be written in the root or bound to a local function there: an
+ * imported one could take anything, since nothing type-checks boot's call.
  */
 export const serviceRootShape: CreateRule = {
   meta: {
@@ -52,6 +54,8 @@ export const serviceRootShape: CreateRule = {
         'Do not add, override or remove initializer properties, extras or CommonJS exports.',
       escape:
         'Do not pass the initializer or extras to another function; declare helpers through extras.',
+      unresolvedCreate:
+        "Write create in the root, or bind it to a local function, so its dependencies can be checked against SiteDependencies. To delegate to an imported factory, wrap it: ({ logging }: Pick<SiteDependencies, 'logging'>) => createExample({ logging }).",
       dependencies:
         "create takes nothing, or one destructured Pick of SiteDependencies, such as ({ logging }: Pick<SiteDependencies, 'logging'>). Name what the root uses and pass its components single values.",
     },
@@ -170,7 +174,7 @@ export const serviceRootShape: CreateRule = {
       );
     }
     // The function a definition's `create` is, when the root writes or declares it
-    // locally. Anything else, such as an import, is left to the type check.
+    // locally. Anything else, such as an import, is reported by inspectCreate.
     function localFunction(
       node: ESTree.Node | undefined,
       seen = new Set<Variable | undefined>(),
@@ -241,7 +245,13 @@ export const serviceRootShape: CreateRule = {
     }
     function inspectCreate(definition: ESTree.Node) {
       const create = createOf(definition);
-      if (!create || create.params.length === 0) {
+      // defineService infers its dependencies from create, and boot.js is not
+      // type-checked, so a create this rule cannot see could take anything.
+      if (!create) {
+        report(definition, 'unresolvedCreate');
+        return;
+      }
+      if (create.params.length === 0) {
         return;
       }
       if (create.params.length > 1 || !isSitePick(create.params[0]!)) {

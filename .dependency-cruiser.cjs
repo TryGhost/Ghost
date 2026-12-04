@@ -556,7 +556,7 @@ module.exports = {
     {
       name: 'composition-accessors',
       comment:
-        'Receive this instance as an argument from boot instead. Only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
       severity: 'error',
       from: {
         path: '^ghost/core/',
