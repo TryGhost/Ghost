@@ -86,9 +86,10 @@ export const test = base.extend<{
 // Lexical's tests pass playground options such as character limits here.
 // Tests that depend on them are out of scope, so the options are ignored.
 // The playground focuses its editor on load, and some tests type straight
-// away, so the editor is focused here too.
+// away, so the editor is focused here too. Koenig's link input searches the
+// site by default; the playground's is a plain URL input, so search is off.
 export async function initialize({page}: {page: Page}) {
-    await koenigInitialize({page});
+    await koenigInitialize({page, uri: '/#/?content=false&searchLinks=false'});
     await focusEditor(page);
 }
 
@@ -288,12 +289,22 @@ const EDITOR_SELECTORS: Record<string, string> = {
     '.editor-shell': '.koenig-lexical'
 };
 
+// Playground UI with a Koenig counterpart. Lexical renders an editor's
+// placeholder straight after the element that holds the content-editable.
+const UI_SELECTORS: Record<string, string> = {
+    '.Placeholder__root': '.koenig-lexical > [data-kg="editor"] + div',
+    '.link-input': '[data-testid="link-input"]'
+};
+
 function toKoenigSelector(selector: string) {
     if (selector.startsWith('.koenig-lexical')) {
         return selector;
     }
     if (EDITOR_SELECTORS[selector]) {
         return EDITOR_SELECTORS[selector];
+    }
+    if (UI_SELECTORS[selector]) {
+        return UI_SELECTORS[selector];
     }
     if (selector.startsWith('div[contenteditable="true"] ')) {
         return selector.replace('div[contenteditable="true"]', EDITOR_SELECTOR);
@@ -338,41 +349,66 @@ export async function selectOption(_page: Page, selector: string) {
     throw new UnsupportedPlaygroundAction(selector, 'playground UI');
 }
 
-// Lexical's tests change block types through the playground's toolbar. Koenig
-// has no block-type toolbar, so each block type maps to the markdown shortcut
-// that makes the same change. Shortcuts only work with the caret in an empty
-// block, which is where Lexical's tests mostly use them.
-const BLOCK_SHORTCUTS: Record<string, string> = {
-    h1: '# ',
-    h2: '## ',
-    h3: '### ',
-    'bullet-list': '- ',
-    'numbered-list': '1. ',
-    quote: '> '
-};
+// Lexical's tests change block types through the playground's block-type
+// menu. Koenig has no such menu, but its keyboard shortcuts run the same
+// Lexical commands on the selected blocks: Ctrl+Alt+1 to 6 set a heading,
+// Ctrl+L and Ctrl+Alt+L insert a bulleted or numbered list, and Ctrl+Q turns a
+// paragraph into a quote. In a list, both list shortcuts turn the list back
+// into paragraphs, so a Koenig user switches a list's type with two presses.
+const HEADING = /^h([1-6])$/;
+const LIST_TAGS: Record<string, string> = {'bullet-list': 'ul', 'numbered-list': 'ol'};
+const LIST_SHORTCUTS: Record<string, string> = {'bullet-list': 'Control+KeyL', 'numbered-list': 'Control+Alt+KeyL'};
 
-async function caretBlockIsEmpty(page: Page) {
+// The tag of the top-level block that holds the selection's anchor, which is
+// the block Koenig's shortcuts look at.
+async function anchorBlockTag(page: Page) {
     return page.evaluate(() => {
         const selection = window.getSelection();
-        if (!selection?.isCollapsed) {
-            return false;
-        }
-        const node = selection.anchorNode;
+        const node = selection?.anchorNode;
         const element = node instanceof Element ? node : node?.parentElement;
-        const block = element?.matches('[data-lexical-editor]') ? element.children[selection.anchorOffset] : element?.closest('[data-lexical-editor] > *');
-        return !!block && !block.textContent;
+        const block = element?.matches('[data-lexical-editor]') ? element.children[selection!.anchorOffset] : element?.closest('[data-lexical-editor] > *');
+        return block?.tagName.toLowerCase() ?? null;
     });
 }
 
+// Stands in for a click on a playground menu. Lexical reads a caret move on
+// the browser's selectionchange event, which a click comes well after, so the
+// adapter lets that event run first. A click also ignores held keys, and
+// moveToParagraphEnd on macOS presses Alt but releases Meta, leaving Alt held,
+// so the adapter releases modifiers too.
+async function pressShortcut(page: Page, shortcut: string) {
+    await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve));
+    }));
+    for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+        await page.keyboard.up(modifier);
+    }
+    await page.keyboard.press(shortcut);
+}
+
 async function setBlockType(page: Page, action: string, blockType: string) {
-    const shortcut = BLOCK_SHORTCUTS[blockType];
-    if (!shortcut) {
-        throw new UnsupportedPlaygroundAction(action, `Koenig has no shortcut for a ${blockType} block`);
+    const current = await anchorBlockTag(page);
+    const inList = current === 'ul' || current === 'ol';
+    const heading = blockType.match(HEADING);
+    if (heading) {
+        await pressShortcut(page, `Control+Alt+Digit${heading[1]}`);
+    } else if (LIST_TAGS[blockType]) {
+        if (inList) {
+            await pressShortcut(page, 'Control+KeyL');
+        }
+        // The playground's menu removes a list when it already has the chosen type.
+        if (current !== LIST_TAGS[blockType]) {
+            await pressShortcut(page, LIST_SHORTCUTS[blockType]);
+        }
+    } else if (blockType === 'paragraph' && inList) {
+        await pressShortcut(page, 'Control+KeyL');
+    } else if (blockType === 'paragraph' && current === 'p') {
+        return;
+    } else if (blockType === 'quote' && current === 'p') {
+        await pressShortcut(page, 'Control+KeyQ');
+    } else {
+        throw new UnsupportedPlaygroundAction(action, `Koenig has no shortcut that turns a ${current} block into a ${blockType} block`);
     }
-    if (!await caretBlockIsEmpty(page)) {
-        throw new UnsupportedPlaygroundAction(action, 'markdown shortcuts only change an empty block');
-    }
-    await page.keyboard.type(shortcut);
 }
 
 // Records the selection as character offsets into the editor's text, which
@@ -394,8 +430,10 @@ async function getTextSelection(page: Page) {
     }, EDITOR_SELECTOR);
 }
 
+// Waits for Lexical to read the new selection, which it does on the browser's
+// selectionchange event, before the test's next step.
 async function setTextSelection(page: Page, textSelection: {anchor: number; focus: number}) {
-    await page.evaluate(({selector, anchor, focus}) => {
+    await page.evaluate(async ({selector, anchor, focus}) => {
         const root = document.querySelector(selector)!;
         const pointAt = (target: number): [Node, number] => {
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -411,8 +449,13 @@ async function setTextSelection(page: Page, textSelection: {anchor: number; focu
             }
             return [root, root.childNodes.length];
         };
+        const selectionRead = new Promise((resolve) => {
+            document.addEventListener('selectionchange', () => requestAnimationFrame(resolve), {once: true});
+            setTimeout(resolve, 100);
+        });
         (root as HTMLElement).focus();
         window.getSelection()!.setBaseAndExtent(...pointAt(anchor), ...pointAt(focus));
+        await selectionRead;
     }, {selector: EDITOR_SELECTOR, ...textSelection});
 }
 
@@ -436,6 +479,37 @@ async function toggleLink(page: Page) {
     await setTextSelection(page, textSelection);
 }
 
+// The playground's edit button opens its link input holding the selected
+// link's URL; the test then types into the input and presses Enter. A Koenig
+// user opens the link input for selected text with Ctrl or Cmd+K, or, with
+// only a caret in the link, with the Edit button that shows when hovering the
+// link. The adapter fills the input with the link's URL, as the playground
+// does, so the test's typing adds to it.
+async function editLink(page: Page) {
+    const link = await page.evaluate((selector) => {
+        const selection = window.getSelection()!;
+        const range = selection.getRangeAt(0);
+        const a = [...document.querySelectorAll(`${selector} a`)].find(element => range.intersectsNode(element));
+        if (!a) {
+            return null;
+        }
+        const {x, y, width, height} = a.getBoundingClientRect();
+        return {collapsed: selection.isCollapsed, href: a.getAttribute('href') ?? '', x: x + width / 2, y: y + height / 2};
+    }, EDITOR_SELECTOR);
+    if (!link) {
+        throw new UnsupportedPlaygroundAction('.link-edit', 'the selection is not in a link');
+    }
+    if (link.collapsed) {
+        // Koenig's hover toolbar reacts to the pointer moving over the link.
+        await page.mouse.move(link.x - 10, link.y - 20);
+        await page.mouse.move(link.x, link.y, {steps: 5});
+        await page.getByTestId('edit-url').click();
+    } else {
+        await pressShortcut(page, 'ControlOrMeta+KeyK');
+        await page.getByTestId('link-input').fill(link.href);
+    }
+}
+
 export async function click(page: Page, selector: string, options?: Parameters<Page['click']>[1]) {
     if (selector === '.block-controls') {
         // Opens the block-type menu; the next click picks the block type.
@@ -448,6 +522,10 @@ export async function click(page: Page, selector: string, options?: Parameters<P
     }
     if (selector === '.link') {
         await toggleLink(page);
+        return;
+    }
+    if (selector === '.link-edit') {
+        await editLink(page);
         return;
     }
     if (selector === '.link-confirm') {
@@ -476,9 +554,35 @@ export async function selectFromFormatDropdown(page: Page, selector: string) {
     await setBlockType(page, `format dropdown ${selector}`, selector.replace(/^\./, ''));
 }
 
+// The playground's insert menu puts a divider after the caret's block. Koenig
+// makes a divider when "---" is typed into an empty paragraph, so with the
+// caret at the end of a block the adapter presses Enter first, as a Koenig
+// user would.
 export async function insertHorizontalRule(page: Page) {
-    if (!await caretBlockIsEmpty(page)) {
-        throw new UnsupportedPlaygroundAction('insertHorizontalRule', 'Koenig\'s "---" shortcut only works in an empty block');
+    const caret = await page.evaluate(() => {
+        const selection = window.getSelection();
+        if (!selection?.isCollapsed || !selection.anchorNode) {
+            return 'other';
+        }
+        const node = selection.anchorNode;
+        const element = node instanceof Element ? node : node.parentElement;
+        const block = element?.matches('[data-lexical-editor]') ? element.children[selection.anchorOffset] : element?.closest('[data-lexical-editor] > p');
+        if (!block) {
+            return 'other';
+        }
+        if (!block.textContent) {
+            return 'empty';
+        }
+        const rest = document.createRange();
+        rest.setStart(node, selection.anchorOffset);
+        rest.setEnd(block, block.childNodes.length);
+        return rest.toString() ? 'other' : 'end';
+    });
+    if (caret === 'other') {
+        throw new UnsupportedPlaygroundAction('insertHorizontalRule', 'Koenig\'s "---" shortcut needs the caret in an empty paragraph or at the end of one');
+    }
+    if (caret === 'end') {
+        await page.keyboard.press('Enter');
     }
     await page.keyboard.type('---');
 }

@@ -2,16 +2,20 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'Links › Can convert a text node into a link': {
-        difference: 'Uses the playground action ".link-edit", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'harness'
+        difference: 'After the link\'s URL is changed, Koenig puts the caret at the end of the link instead of keeping the link\'s text selected.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig\'s LinkActionToolbar collapses the selection after updating a link, with the comment "remove selection to avoid format menu popup". Koenig passes 0 of 5 runs.'
     },
     'Links › Can convert multi-formatted text into a link (backward)': {
-        difference: 'Uses the playground action ".link-edit", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'harness'
+        difference: 'Changing the link\'s URL leaves the link unchanged.',
+        initialCheck: 'harness',
+        evidence: 'Koenig\'s link input leaves the caret at the end of the link, so after linking the adapter re-creates the backward selection from text offsets. Lexical reads the selection\'s start, at the end of the text before the link, as a point on the link element, where the playground\'s own selection stays in that text. Setting the URL with that selection leaves the link unchanged. A backward selection made with Shift+Left in Koenig changes the URL correctly.'
     },
-    'Links › Can convert multi-formatted text into a link (forward)': {
-        difference: 'Uses the playground action ".link-edit", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'harness'
+    'Links › Can create a link in a list and insert a paragraph at the start': {
+        difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
+        initialCheck: 'lexical-bug',
+        evidence: 'Enter replaces the selected link text, so Lexical has not read the caret move just before it. Koenig fails 5 of 5 runs that follow another passing test in the same worker, and passes when the test runs first in a worker. Lexical\'s own 0.13.1 playground in Chrome 158 passes 2 of 3.',
+        flaky: true
     },
     'Links › Can create a link with some text after, insert paragraph, then backspace, it should merge correctly': {
         difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
@@ -49,10 +53,6 @@ export default {
         evidence: 'Koenig passes 2 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     },
-    'Links › Can edit link with collapsed selection': {
-        difference: 'Uses the playground action ".link-edit", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'harness'
-    },
     'Links › Can delete text up to a link and then add text after': {
         difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',
         initialCheck: 'lexical-bug',
@@ -65,12 +65,9 @@ export default {
         evidence: 'Koenig\'s link input leaves the caret at the end of the link, so the adapter restores the selection as text offsets, which land in text nodes. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Links › Can convert part of a text node into a link with backwards selection': {
-        difference: 'Uses the playground action ".link-edit", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'harness'
-    },
-    'Links › Can convert part of a text node into a link and change block type': {
-        difference: 'Uses the playground action ".dropdown .icon.h1", which the adapter can\'t reproduce: markdown shortcuts only change an empty block.',
-        initialCheck: 'harness'
+        difference: 'Changing the link\'s URL leaves the link unchanged.',
+        initialCheck: 'harness',
+        evidence: 'Koenig\'s link input leaves the caret at the end of the link, so after linking the adapter re-creates the backward selection from text offsets. Lexical reads the selection\'s start, at the end of the text before the link, as a point on the link element, where the playground\'s own selection stays in that text. Setting the URL with that selection leaves the link unchanged. A backward selection made with Shift+Left in Koenig changes the URL correctly.'
     },
     'Links › Can handle pressing Enter inside a Link': {
         difference: 'Fails in Lexical 0.13.1 itself in current Chrome.',

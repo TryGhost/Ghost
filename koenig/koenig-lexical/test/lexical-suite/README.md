@@ -16,8 +16,10 @@ general editing behaviour.
   import `upstream/utils/index.mjs`, which re-exports the adapter, so they
   drive Koenig's demo editor instead of the playground. The adapter:
   - compares HTML without class names, because Koenig uses its own theme;
-  - turns the playground's block-type menu into markdown shortcuts, and its
-    link button into Koenig's link toolbar;
+  - turns the playground's block-type menu into Koenig's keyboard shortcuts
+    for headings, lists and quotes, and its link buttons into Koenig's link
+    input, with Koenig's link search turned off to match the playground's
+    plain URL input;
   - adds `keyboard.imeSetComposition`, which Lexical's tests get from a
     Playwright fork, by sending Chrome's own IME command;
   - throws `UnsupportedPlaygroundAction` for any playground action with no

@@ -27,10 +27,6 @@ export default {
         evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
-    'Selection › Can adjust tripple click selection': {
-        difference: 'Uses the playground action ".dropdown .item:has(.icon.h1)", which the adapter can\'t reproduce: markdown shortcuts only change an empty block.',
-        initialCheck: 'harness'
-    },
     'Selection › Select all from Node selection #4658': {
         difference: 'Uses the playground action "insertYouTubeEmbed", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
@@ -40,7 +36,8 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Selection › Can use block controls on selections including decorator nodes #5371': {
-        difference: 'Uses the playground action "insertHorizontalRule", which the adapter can\'t reproduce: Koenig\'s "---" shortcut only works in an empty block.',
-        initialCheck: 'harness'
+        difference: 'Koenig\'s divider is a card, so an element wraps the hr.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig\'s "---" shortcut inserts a HorizontalRuleNode, a card whose DOM wraps the hr. The rest of the result, both paragraphs turned into headings across the card, matches. Koenig passes 0 of 5 runs.'
     }
 } satisfies Expectations;
