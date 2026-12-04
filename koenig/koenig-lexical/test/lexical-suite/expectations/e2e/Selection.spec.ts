@@ -22,9 +22,9 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Selection › Can delete sibling elements forward': {
-        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Selection › Select all from Node selection #4658': {
@@ -91,15 +91,31 @@ export default {
         evidence: 'The adapter has no Koenig equivalent for the playground\'s colour picker. Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3.'
     },
     'Selection › toggle format at the start of paragraph to a different format persists the format': {
-        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3.',
         flaky: true
     },
     'Selection › formatting is persisted after deleting all nodes from the paragraph node': {
-        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 1 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3.',
         flaky: true
+    },
+    'Selection › can delete line by collapse': {
+        difference: 'Uses the playground action "insertCollapsible", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › Selecting table cell then dragging to outside of table should select entire table': {
+        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › shift+arrowdown into a table does not select element after': {
+        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Selection › shift+arrowup into a table does not select element before': {
+        difference: 'Uses the playground action "insertTable", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
     }
 } satisfies Expectations;

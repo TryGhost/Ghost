@@ -2,9 +2,9 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'Nested List › Can create a list and partially copy some content out of it': {
-        difference: 'Fails in Lexical 0.17.1 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.22.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3. At 0.22.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'Nested List › Should outdent if indented when the backspace key is pressed': {
@@ -51,12 +51,6 @@ export default {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
     },
-    'Nested List › Should create list with start number markdown': {
-        difference: 'Undo straight after a markdown shortcut also removes the characters typed before it, instead of leaving them as plain text.',
-        initialCheck: 'likely-koenig-bug',
-        verdict: 'intentional',
-        evidence: 'Koenig uses Lexical\'s own MarkdownShortcutPlugin and HistoryPlugin. With a 1.2 s pause before the space, Koenig\'s undo leaves the typed "#" as the playground does, so Koenig puts the shortcut in the same undo step as the typing before it. Cause not found yet. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
-    },
     'Nested List › Un-indents list empty list items when the user presses enter': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
@@ -76,5 +70,19 @@ export default {
     'Nested List › remove list breaks when selection in empty nested list item 2': {
         difference: 'Uses the playground action ".toolbar-item.alignment", which the adapter can\'t reproduce: playground UI.',
         initialCheck: 'not-applicable'
+    },
+    'Nested List › Should retain selection style when exiting list': {
+        difference: 'Uses the playground action "selectFromColorPicker", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Nested List › Can toggle format for multi-line list of each type without losing indentation state.': {
+        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Nested List › Can create a list containing inline blocks and then toggle it back to original state.': {
+        difference: 'In some full suite runs the floating toolbar never appears for the text selected with Shift+ArrowLeft, so the link can\'t be made.',
+        initialCheck: 'likely-koenig-bug',
+        evidence: 'The toolbar shows once Lexical has read a range selection, so Lexical never read this one, the same stale-selection symptom as the lexical-bug tests. Koenig passes 3 of 3 runs with --repeat-each and 5 of 5 alone, but failed 2 of 5 full runs at 0.22.0 (1 in 7 and then 2 of 3 at 0.17.1); Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.',
+        flaky: true
     }
 } satisfies Expectations;
