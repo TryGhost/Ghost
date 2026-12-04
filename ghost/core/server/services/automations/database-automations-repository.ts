@@ -379,7 +379,7 @@ export function createDatabaseAutomationsRepository({
           }
         }
 
-        await validateTriggerLabels(trx, data.trigger_rules);
+        await validateTriggerReferences(trx, data.trigger_rules);
 
         const now = new Date();
         const automation: AutomationRow = {
@@ -461,7 +461,7 @@ export function createDatabaseAutomationsRepository({
           data.status === 'active' && data.trigger_rules === undefined
             ? await loadTriggerRules(trx, id)
             : triggerRules;
-        await validateTriggerLabels(trx, rulesToValidate);
+        await validateTriggerReferences(trx, rulesToValidate);
 
         const updatedAutomation = await updateAutomation(trx, {
           ...automation,
@@ -1735,7 +1735,7 @@ function buildPagination(total: number) {
   };
 }
 
-async function validateTriggerLabels(
+async function validateTriggerReferences(
   trx: Knex.Transaction,
   rules: readonly AutomationTriggerRuleDefinition[],
 ): Promise<void> {
