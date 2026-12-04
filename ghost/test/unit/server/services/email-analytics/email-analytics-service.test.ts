@@ -1415,4 +1415,80 @@ describe('EmailAnalyticsService', function () {
       });
     });
   });
+  describe('processPushedEvents', function () {
+    it('processes pushed events with one processor and aggregates once they go quiet', async function () {
+      const processor = createStubEventProcessor();
+      processor.processBatch.callsFake(async (events, result) => {
+        result.merge({ delivered: events.length, emailIds: ['email-1'], memberIds: ['member-1'] });
+      });
+      const createEventProcessor = sinon.stub().returns(processor);
+      const service = createService({ createEventProcessor });
+
+      const first = await service.processPushedEvents([{ type: 'delivered' }], {
+        aggregationDelayMs: 1000,
+      });
+      await clock.tickAsync(500);
+      await service.processPushedEvents([{ type: 'opened' }], { aggregationDelayMs: 1000 });
+
+      assert.equal(first.delivered, 1);
+      sinon.assert.calledOnce(createEventProcessor);
+      sinon.assert.calledTwice(processor.processBatch);
+      sinon.assert.notCalled(processor.aggregate);
+
+      await clock.tickAsync(1000);
+
+      sinon.assert.calledOnce(processor.aggregate);
+      const [options] = processor.aggregate.firstCall.args;
+      assert.equal(options.includeOpenedEvents, true);
+      assert.equal(options.isFinal, true);
+      assert.equal(options.processingResult.delivered, 2);
+      assert.deepEqual(options.processingResult.emailIds, ['email-1']);
+    });
+
+    it('runs one call at a time', async function () {
+      const processor = createStubEventProcessor();
+      const order: string[] = [];
+      processor.processBatch.onFirstCall().callsFake(async () => {
+        order.push('first:start');
+        await clock.tickAsync(10);
+        order.push('first:end');
+      });
+      processor.processBatch.onSecondCall().callsFake(async () => {
+        order.push('second');
+      });
+      const service = createService({ createEventProcessor: () => processor });
+
+      await Promise.all([
+        service.processPushedEvents([{ type: 'delivered' }]),
+        service.processPushedEvents([{ type: 'delivered' }]),
+      ]);
+
+      assert.deepEqual(order, ['first:start', 'first:end', 'second']);
+    });
+
+    it('still aggregates events stored before a failure and rejects', async function () {
+      const processor = createStubEventProcessor();
+      processor.processBatch.callsFake(async (_events, result) => {
+        result.merge({ delivered: 1, emailIds: ['email-1'], memberIds: ['member-1'] });
+        throw new Error('database is locked');
+      });
+      const service = createService({ createEventProcessor: () => processor });
+
+      await assert.rejects(
+        service.processPushedEvents([{ type: 'delivered' }], { aggregationDelayMs: 10 }),
+        /database is locked/,
+      );
+      await clock.tickAsync(10);
+
+      sinon.assert.calledOnce(processor.aggregate);
+      assert.deepEqual(processor.aggregate.firstCall.args[0].processingResult.emailIds, [
+        'email-1',
+      ]);
+
+      // A failed call does not block the next one
+      processor.processBatch.resetBehavior();
+      processor.processBatch.resolves();
+      await service.processPushedEvents([{ type: 'delivered' }]);
+    });
+  });
 });
