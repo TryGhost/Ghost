@@ -181,13 +181,14 @@ test('generates a private contract from the contract template', async () => {
     'contract',
     'example-contracts',
     '--description',
-    'Example.',
+    'The "example" shapes.',
   ]);
   assert.equal(result.status, 0, result.stderr);
   const directory = join(root, 'contracts/example-contracts');
   const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
   assert.equal(manifest.name, '@tryghost/example-contracts');
-  assert.equal(manifest.description, 'Example.');
+  // A quote in the description must not break the manifest.
+  assert.equal(manifest.description, 'The "example" shapes.');
   assert.equal(manifest.repository.directory, 'contracts/example-contracts');
   assert.equal(manifest.private, true);
   assert.equal(manifest.version, 'private');
@@ -199,7 +200,7 @@ test('generates a private contract from the contract template', async () => {
   );
   assert.match(
     await readFile(join(directory, 'README.md'), 'utf8'),
-    /^# @tryghost\/example-contracts\n\nExample\.\n/,
+    /^# @tryghost\/example-contracts\n\nThe "example" shapes\.\n/,
   );
 });
 

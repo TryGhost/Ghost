@@ -65,10 +65,14 @@ for (const entry of await readdir(targetDir, { recursive: true, withFileTypes: t
     continue;
   }
   const file = join(entry.parentPath, entry.name);
-  await writeFile(
-    file,
-    applyPackageTemplateTokens(await readFile(file, 'utf8'), { name, directory, description }),
-  );
+  // package.json takes the description inside a JSON string, so escape it there.
+  const tokens = {
+    name,
+    directory,
+    description:
+      entry.name === 'package.json' ? JSON.stringify(description).slice(1, -1) : description,
+  };
+  await writeFile(file, applyPackageTemplateTokens(await readFile(file, 'utf8'), tokens));
 }
 
 process.stdout.write(

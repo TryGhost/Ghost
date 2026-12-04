@@ -177,6 +177,7 @@ jobs:
               - '.github/workflows/ci.yml'
             contract-standards:
               - 'contracts/**'
+              - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'tools/scripts/ci/check-contracts.ts'
               - 'tools/scripts/ci/check-versioning-ignore.ts'

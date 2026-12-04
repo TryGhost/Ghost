@@ -252,6 +252,10 @@ const FAILING_CASES: Record<
     manifest: modified(privateManifest, (m) => (m.exports['./extra'] = entry('extra'))),
     errors: ['exports../extra.source does not exist (./src/extra.ts)'],
   },
+  'fixture-pattern': {
+    manifest: modified(privateManifest, (m) => (m.exports['./test/fixtures/*'] = FIXTURE_EXPORT)),
+    errors: ['exports../test/fixtures/* must name one entry point, not a pattern'],
+  },
   'export-pattern': {
     manifest: modified(privateManifest, (m) => (m.exports['./*'] = entry('structure'))),
     errors: ['exports../* must name one entry point, not a pattern'],
@@ -286,6 +290,22 @@ const FAILING_CASES: Record<
     errors: [
       'tsconfig.json (extends, compilerOptions.rootDir, compilerOptions.outDir, include) must be {"extends":"@internal/cfg-typescript/esm.json","rootDir":"src","outDir":"build","include":["src/**/*"]}',
     ],
+  },
+  'tsconfig-no-emit': {
+    manifest: privateManifest,
+    files: {
+      'tsconfig.json': json({
+        extends: '@internal/cfg-typescript/esm.json',
+        compilerOptions: { rootDir: 'src', outDir: 'build', noEmit: true },
+        include: ['src/**/*'],
+      }),
+    },
+    errors: ['tsconfig.json must not set compilerOptions.noEmit'],
+  },
+  'test-tsconfig-null': {
+    manifest: privateManifest,
+    files: { 'test/tsconfig.json': 'null\n' },
+    errors: ['invalid test/tsconfig.json (not an object)'],
   },
   'test-tsconfig-emits': {
     manifest: privateManifest,
@@ -405,6 +425,15 @@ const FAILING_CASES: Record<
   },
   'public-missing-publish-exports': {
     manifest: modified(publicManifest, (m) => delete m.publishConfig.exports['./structure']),
+    errors: [
+      'public, so publishConfig.exports must mirror exports, in the same order, without test-fixture exports',
+    ],
+  },
+  'public-reorders-conditions': {
+    manifest: modified(publicManifest, (m) => {
+      const { source, types, default: target } = entry('index');
+      m.publishConfig.exports['.'] = { default: target, source, types };
+    }),
     errors: [
       'public, so publishConfig.exports must mirror exports, in the same order, without test-fixture exports',
     ],

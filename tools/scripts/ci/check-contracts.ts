@@ -189,15 +189,15 @@ class ContractCheck {
     }
 
     for (const [entryPoint, entry] of Object.entries(exports)) {
-      if (isTestFixtureExport(entryPoint, entry)) {
-        if (!(await this.fileExists((entry as JsonObject).source as string))) {
-          this.error(`exports.${entryPoint}.source does not exist`);
-        }
-        continue;
-      }
       const field = `exports.${entryPoint}`;
       if (entryPoint.includes('*')) {
         this.error(`${field} must name one entry point, not a pattern`);
+        continue;
+      }
+      if (isTestFixtureExport(entryPoint, entry)) {
+        if (!(await this.fileExists((entry as JsonObject).source as string))) {
+          this.error(`${field}.source does not exist`);
+        }
         continue;
       }
       if (!isObject(entry) || !sameKeys(entry, ['source', 'types', 'default'])) {
@@ -277,12 +277,21 @@ class ContractCheck {
     };
     const readConfig = async (file: string) => {
       const text = await read(file);
+      if (text === undefined) {
+        return undefined;
+      }
+      let config: unknown;
       try {
-        return text === undefined ? undefined : (JSON.parse(text) as JsonObject);
+        config = JSON.parse(text);
       } catch (error) {
         this.error(`invalid ${file} (${(error as Error).message})`);
         return undefined;
       }
+      if (!isObject(config)) {
+        this.error(`invalid ${file} (not an object)`);
+        return undefined;
+      }
+      return config;
     };
 
     const tsconfig = await readConfig('tsconfig.json');
@@ -302,6 +311,10 @@ class ContractCheck {
         },
         'tsconfig.json (extends, compilerOptions.rootDir, compilerOptions.outDir, include)',
       );
+      // The build must emit what exports point to.
+      if ((tsconfig.compilerOptions as JsonObject | undefined)?.noEmit !== undefined) {
+        this.error('tsconfig.json must not set compilerOptions.noEmit');
+      }
     }
     const testTsconfig = await readConfig('test/tsconfig.json');
     if (testTsconfig) {
@@ -372,11 +385,10 @@ class ContractCheck {
           ([entryPoint, entry]) => !isTestFixtureExport(entryPoint, entry),
         ),
       );
+      // Serialized, so the order of entry points and conditions counts too.
       if (
-        !isDeepStrictEqual(
-          (manifest.publishConfig as { exports?: unknown } | undefined)?.exports,
-          published,
-        )
+        JSON.stringify((manifest.publishConfig as { exports?: unknown } | undefined)?.exports) !==
+        JSON.stringify(published)
       ) {
         this.error(
           'public, so publishConfig.exports must mirror exports, in the same order, without test-fixture exports',
