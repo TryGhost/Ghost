@@ -16,15 +16,17 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
-import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+  SEGMENT_ENTERED_BATCH_SIZE,
+} from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
 type Labs = {
   isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
 };
-
-const SEGMENT_ENTERED_BATCH_SIZE = 1000;
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
