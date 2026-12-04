@@ -271,4 +271,64 @@ describe('Default transforms', function () {
 
     assertTransform(editor, registerDefaultTransforms, before, after);
   });
+
+  describe('quotes', function () {
+    const text = (value: string) => ({
+      detail: 0,
+      format: 0,
+      mode: 'normal',
+      style: '',
+      text: value,
+      type: 'extended-text',
+      version: 1,
+    });
+
+    const element = (type: string, children: object[], extra: object = {}) => ({
+      children,
+      direction: null,
+      format: '',
+      indent: 0,
+      type,
+      version: 1,
+      ...extra,
+    });
+
+    const root = (children: object[]) => ({ root: element('root', children) });
+
+    it('strips quote text-align', function () {
+      const before = root([element('extended-quote', [text('Quote')], { format: 'center' })]);
+      const after = root([element('extended-quote', [text('Quote')])]);
+
+      assertTransform(createEditor(), registerDefaultTransforms, before, after);
+    });
+
+    it('pulls headings out of quotes', function () {
+      const before = root([
+        element('extended-quote', [
+          text('Quote'),
+          element('extended-heading', [text('Heading')], { tag: 'h2' }),
+        ]),
+      ]);
+      const after = root([
+        element('extended-quote', [text('Quote')]),
+        element('extended-heading', [text('Heading')], { tag: 'h2' }),
+      ]);
+
+      assertTransform(createEditor(), registerDefaultTransforms, before, after);
+    });
+
+    it('pulls quotes out of headings', function () {
+      const before = root([
+        element('extended-heading', [text('Heading'), element('extended-quote', [text('Quote')])], {
+          tag: 'h2',
+        }),
+      ]);
+      const after = root([
+        element('extended-heading', [text('Heading')], { tag: 'h2' }),
+        element('extended-quote', [text('Quote')]),
+      ]);
+
+      assertTransform(createEditor(), registerDefaultTransforms, before, after);
+    });
+  });
 });

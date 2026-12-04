@@ -4,10 +4,6 @@ import type {LexicalEditor} from 'lexical';
 import type {ExportDOMOptions, ExportDOMOutput} from './export-dom.js';
 
 export class KoenigDecoratorNode extends DecoratorNode<unknown> {
-    static transform() {
-        return null;
-    }
-
     decorate(): unknown {
         return null;
     }

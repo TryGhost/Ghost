@@ -19,7 +19,6 @@ import {
     $getSelection,
     $isRangeSelection,
     $isTextNode,
-    $nodesOfType,
     COMMAND_PRIORITY_HIGH,
     DELETE_CHARACTER_COMMAND,
     FORMAT_ELEMENT_COMMAND,
@@ -27,7 +26,7 @@ import {
     KEY_ESCAPE_COMMAND,
     PASTE_COMMAND
 } from 'lexical';
-import {$insertFirst, mergeRegister} from '@lexical/utils';
+import {$dfs, $insertFirst, mergeRegister} from '@lexical/utils';
 import {AtLinkResultsPopup} from '../components/ui/AtLinkResultsPopup';
 import {isDocumentEditable, useIsDocumentEditable, useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 import {isInternalUrl} from '../utils/isInternalUrl';
@@ -210,7 +209,7 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
             }
 
             editor.update(() => {
-                const atLinkNodes = $nodesOfType(AtLinkNode);
+                const atLinkNodes = $dfs().map(({node}) => node).filter($isAtLinkNode);
                 const selection = $getSelection();
 
                 // we don't have a normal selection so we don't have a cursor inside

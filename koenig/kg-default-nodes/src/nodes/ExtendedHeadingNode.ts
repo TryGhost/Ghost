@@ -10,10 +10,8 @@ import type {DOMConversion} from 'lexical';
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
 
-export const extendedHeadingNodeReplacement = {replace: HeadingNode, with: (node: HeadingNode) => new ExtendedHeadingNode(node.__tag)};
-
 export class ExtendedHeadingNode extends HeadingNode {
-    constructor(tag: HeadingTagType, key?: string) {
+    constructor(tag: HeadingTagType = 'h1', key?: string) {
         super(tag, key);
     }
 
@@ -47,6 +45,8 @@ export class ExtendedHeadingNode extends HeadingNode {
         return json;
     }
 }
+
+export const extendedHeadingNodeReplacement = {replace: HeadingNode, with: (node: HeadingNode) => new ExtendedHeadingNode(node.__tag), withKlass: ExtendedHeadingNode};
 
 type DOMConverterFn = ((node: HTMLElement) => DOMConversion | null) | undefined;
 

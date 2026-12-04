@@ -1,4 +1,5 @@
 import generateEditorState from './generateEditorState';
+import {KOENIG_EDITOR_NAMESPACE} from './constants';
 import {MINIMAL_NODES} from '../index.js';
 import {createEditor} from 'lexical';
 
@@ -26,7 +27,7 @@ export function setupNestedEditor(node, editorProperty, {editor, initialEditorSt
     if (editor) {
         node[editorProperty] = editor;
     } else {
-        node[editorProperty] = createEditor({nodes});
+        node[editorProperty] = createEditor({namespace: KOENIG_EDITOR_NAMESPACE, nodes});
 
         // set up a blank document with a paragraph otherwise the editor won't receive focus
         const editorState = node[editorProperty].parseEditorState(initialEditorState);

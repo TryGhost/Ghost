@@ -11,8 +11,6 @@ import type {ElementNode, LexicalNode} from 'lexical';
 //
 // https://lexical.dev/docs/concepts/serialization#handling-extended-html-styling
 
-export const extendedQuoteNodeReplacement = {replace: QuoteNode, with: () => new ExtendedQuoteNode()};
-
 export class ExtendedQuoteNode extends QuoteNode {
     constructor(key?: string) {
         super(key);
@@ -34,8 +32,12 @@ export class ExtendedQuoteNode extends QuoteNode {
         };
     }
 
-    static importJSON(serializedNode: SerializedQuoteNode) {
-        return QuoteNode.importJSON(serializedNode);
+    static importJSON(serializedNode: SerializedQuoteNode): ExtendedQuoteNode {
+        const node = new ExtendedQuoteNode();
+        node.setFormat(serializedNode.format);
+        node.setIndent(serializedNode.indent);
+        node.setDirection(serializedNode.direction);
+        return node;
     }
 
     exportJSON() {
@@ -50,6 +52,8 @@ export class ExtendedQuoteNode extends QuoteNode {
     }
     /* c8 ignore end */
 }
+
+export const extendedQuoteNodeReplacement = {replace: QuoteNode, with: () => new ExtendedQuoteNode(), withKlass: ExtendedQuoteNode};
 
 function convertBlockquoteElement() {
     return {

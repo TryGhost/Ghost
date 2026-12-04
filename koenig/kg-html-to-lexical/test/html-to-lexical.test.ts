@@ -505,6 +505,21 @@ describe('HTMLtoLexical', function () {
       assert.equal(lexical.root.children[0].children[2].type, 'linebreak');
       assert.equal(lexical.root.children[0].children[3].text, 'World');
     });
+
+    it('pulls cards out of blockquotes', function () {
+      const lexical = htmlToLexical(
+        '<blockquote>Hello<img src="https://example.com/image.png">World</blockquote>',
+        options,
+      );
+
+      assert.ok(lexical.root);
+      assert.deepEqual(
+        lexical.root.children.map((node) => node.type),
+        ['extended-quote', 'image', 'extended-quote'],
+      );
+      assert.equal(lexical.root.children[0].children[0].text, 'Hello');
+      assert.equal(lexical.root.children[2].children[0].text, 'World');
+    });
   });
 
   describe('Custom nodes', function () {
