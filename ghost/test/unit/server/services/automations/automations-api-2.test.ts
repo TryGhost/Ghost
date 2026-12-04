@@ -783,6 +783,33 @@ describe('automations API', function () {
       );
     });
 
+    it('logs members who already ran an automation once per call, not once per member', async function () {
+      const info = vi.spyOn(logging, 'info').mockImplementation(noop);
+      const entered = createFirstAction();
+      const available = createFirstAction();
+      const memberIds = ['member-1', 'member-2', 'member-3'];
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers: (_connection, ids) =>
+            [...ids].map((id) => ({ id, email: `${id}@example.com` })),
+          findAutomationMemberEnrollments: () =>
+            memberIds.map((member_id) => ({ automation_id: entered.automation_id, member_id })),
+          findFirstActionRevisions: () => [entered, available],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+        domainEvents,
+      });
+
+      await api.notify({ eventName: 'label_added', labelId: 'label-1', memberIds, isBulk: true });
+
+      expect(info.mock.calls).toEqual([
+        [
+          'Skipping 3 automation enrollments because the members have already run those automations',
+        ],
+      ]);
+    });
+
     it('skips "paid subscription changed" automations when the member has already entered that automation', async function () {
       firstActions.push(createFirstAction());
       const findFirstActionRevisions = vi.fn(() => firstActions);
