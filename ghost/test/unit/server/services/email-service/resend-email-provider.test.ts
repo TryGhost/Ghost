@@ -259,34 +259,136 @@ describe('Resend Email Provider', function () {
       assert.equal(JSON.parse(second.body)[0].scheduled_at, '2026-12-04T12:01:00.000Z');
     });
 
-    for (const [status, name, message] of [
-      [422, 'validation_error', 'The `scheduled_at` field must be a future date'],
-      [409, 'invalid_idempotent_request', 'the request body was modified'],
-    ] as const) {
-      it(`sends at once when Resend refuses the scheduled body with ${status}`, async function () {
-        fetchStub.onFirstCall().resolves({
-          ok: false,
-          status,
-          json: async () => ({ statusCode: status, name, message }),
-        });
-        const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
-        const deliveryTime = new Date(Date.now() - 60 * 1000);
-
-        await provider.send(emailData(), { deliveryTime, batchId: 'batch-1' });
-
-        const [first, second] = fetchStub.getCalls().map((call) => call.args[1]);
-        assert.equal(fetchStub.callCount, 2);
-        assert.equal(second.headers['Idempotency-Key'], first.headers['Idempotency-Key']);
-        const scheduled = JSON.parse(first.body);
-        assert.equal(scheduled[0].scheduled_at, deliveryTime.toISOString());
-        assert.deepEqual(
-          JSON.parse(second.body),
-          scheduled.map(({ scheduled_at: _scheduledAt, ...rest }: any) => rest),
-        );
+    it('sends at once when Resend refuses the scheduled body with 422', async function () {
+      fetchStub.onFirstCall().resolves({
+        ok: false,
+        status: 422,
+        json: async () => ({
+          statusCode: 422,
+          name: 'validation_error',
+          message: 'The `scheduled_at` field must be a future date',
+        }),
       });
-    }
+      const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+      const deliveryTime = new Date(Date.now() - 60 * 1000);
 
-    it('does not resend an unscheduled batch or other refusals', async function () {
+      await provider.send(emailData(), { deliveryTime, batchId: 'batch-1' });
+
+      const [first, second] = fetchStub.getCalls().map((call) => call.args[1]);
+      assert.equal(fetchStub.callCount, 2);
+      assert.equal(second.headers['Idempotency-Key'], first.headers['Idempotency-Key']);
+      const scheduled = JSON.parse(first.body);
+      assert.equal(scheduled[0].scheduled_at, deliveryTime.toISOString());
+      assert.deepEqual(
+        JSON.parse(second.body),
+        scheduled.map(({ scheduled_at: _scheduledAt, ...rest }: any) => rest),
+      );
+    });
+
+    describe('a later sending run after a lost response', function () {
+      let accepted: { key: string; body: string }[];
+      let loseNextResponse: boolean;
+
+      // Resend as documented: a key holds the first accepted body for 24 hours, the same
+      // body replays its answer, another body is refused with 409, a refusal keeps no key
+      beforeEach(function () {
+        accepted = [];
+        loseNextResponse = false;
+        fetchStub.callsFake(async (url, init) => {
+          const key = init.headers['Idempotency-Key'];
+          const messages = JSON.parse(init.body);
+          const held = accepted.find((entry) => entry.key === key);
+          if (held && held.body !== init.body) {
+            return {
+              ok: false,
+              status: 409,
+              json: async () => ({
+                statusCode: 409,
+                name: 'invalid_idempotent_request',
+                message: 'the request body was modified',
+              }),
+            };
+          }
+          if (
+            !held &&
+            messages.some((m: any) => m.scheduled_at && Date.parse(m.scheduled_at) < Date.now())
+          ) {
+            return {
+              ok: false,
+              status: 422,
+              json: async () => ({
+                statusCode: 422,
+                name: 'validation_error',
+                message: 'The `scheduled_at` field must be a future date',
+              }),
+            };
+          }
+          if (!held) {
+            accepted.push({ key, body: init.body });
+          }
+          if (loseNextResponse) {
+            loseNextResponse = false;
+            throw new Error('socket hang up');
+          }
+          return okResponse(messages.length);
+        });
+      });
+
+      it('counts the batch as sent when the new run has another delivery time', async function () {
+        const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+        const firstRun = { deliveryTime: new Date(Date.now() + 60 * 1000), batchId: 'batch-1' };
+        // `BatchSendingService` spreads the batches again from the new run's start
+        const laterRun = { deliveryTime: new Date(Date.now() + 5 * 60 * 1000), batchId: 'batch-1' };
+
+        loseNextResponse = true;
+        await assert.rejects(provider.send(emailData(), firstRun), /socket hang up/);
+        assert.deepEqual(await provider.send(emailData(), laterRun), { id: null });
+
+        const calls = fetchStub.getCalls().map((call) => call.args[1]);
+        assert.equal(calls.length, 2);
+        assert.equal(calls[1].headers['Idempotency-Key'], calls[0].headers['Idempotency-Key']);
+        assert.notEqual(calls[1].body, calls[0].body);
+        assert.equal(accepted.length, 1);
+      });
+
+      it('counts the batch as sent when the new run sends it at once', async function () {
+        const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+
+        loseNextResponse = true;
+        await assert.rejects(
+          provider.send(emailData(), {
+            deliveryTime: new Date(Date.now() + 60 * 1000),
+            batchId: 'batch-1',
+          }),
+          /socket hang up/,
+        );
+        // A delivery time that passed before the batch went out (Resend checks the key
+        // before the date), and a run that sends at once without `scheduled_at`
+        await provider.send(emailData(), {
+          deliveryTime: new Date(Date.now() - 1000),
+          batchId: 'batch-1',
+        });
+        await provider.send(emailData(), { batchId: 'batch-1' });
+
+        const keys = fetchStub.getCalls().map((call) => call.args[1].headers['Idempotency-Key']);
+        assert.equal(keys.length, 3);
+        assert.equal(new Set(keys).size, 1);
+        assert.equal(accepted.length, 1);
+      });
+
+      it('still fails a batch Resend never accepted', async function () {
+        const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
+        fetchStub.onFirstCall().rejects(new Error('socket hang up'));
+
+        await assert.rejects(provider.send(emailData(), { batchId: 'batch-1' }), /socket hang up/);
+        await provider.send(emailData(), { batchId: 'batch-1' });
+
+        assert.equal(fetchStub.callCount, 2);
+        assert.equal(accepted.length, 1);
+      });
+    });
+
+    it('does not resend or accept other refusals', async function () {
       const provider = new ResendEmailProvider({ config: createConfig(), fetch: fetchStub });
       const refuse = (status: number, name: string, message: string) =>
         fetchStub.resolves({
@@ -295,14 +397,19 @@ describe('Resend Email Provider', function () {
           json: async () => ({ statusCode: status, name, message }),
         });
 
-      refuse(409, 'invalid_idempotent_request', 'the request body was modified');
+      refuse(409, 'concurrent_idempotent_requests', 'another request is in progress');
       await assert.rejects(provider.send(emailData(), { batchId: 'batch-1' }), /Resend Error 409/);
       assert.equal(fetchStub.callCount, 1);
+
+      // A test email has no idempotency key, so a 409 cannot be about one of ours
+      refuse(409, 'invalid_idempotent_request', 'the request body was modified');
+      await assert.rejects(provider.send(emailData({ emailId: null }), {}), /Resend Error 409/);
+      assert.equal(fetchStub.callCount, 2);
 
       refuse(422, 'validation_error', 'Invalid `to`');
       const deliveryTime = new Date(Date.now() + 60 * 1000);
       await assert.rejects(provider.send(emailData(), { deliveryTime }), /Resend Error 422/);
-      assert.equal(fetchStub.callCount, 2);
+      assert.equal(fetchStub.callCount, 3);
     });
 
     it('uses a configured base url', async function () {

@@ -106,7 +106,9 @@ type ResendMessage = {
  * One Ghost batch is one Resend request (the maximum recipients is capped at 100), sent with
  * an idempotency key derived from the batch, so Ghost's retries of a batch never deliver
  * twice. Resend refuses a key that comes back with a different payload, so the one value
- * Ghost generates anew on every build, `uniqueid`, is derived from that key instead.
+ * Ghost generates anew on every build, `uniqueid`, is derived from that key instead. A key
+ * that Resend already holds with another body (a later sending run) means the batch was
+ * accepted, so it counts as sent.
  */
 export class ResendEmailProvider implements BulkEmailProvider {
   #config: Config;
@@ -200,15 +202,25 @@ export class ResendEmailProvider implements BulkEmailProvider {
       // The body never depends on the clock, so a retry repeats it byte for byte: Resend
       // replays the first answer for the key, even after the delivery time has passed.
       // When Resend refuses the scheduled body because that time has passed (422, which
-      // does not use up the key) or because the key holds another body (409), the one
-      // other body this batch can have is tried: the same messages without `scheduled_at`,
-      // sent at once. Resend accepts one body per key, so this never delivers twice.
+      // does not use up the key), the same messages are sent at once without
+      // `scheduled_at`, under the same key.
       if (
         !response.ok &&
         messages.some((message) => message.scheduled_at) &&
-        isScheduleRefusal(response.status, body)
+        isPastScheduleRefusal(response.status, body)
       ) {
         ({ response, body } = await this.#postBatch(url, headers, withoutSchedule(messages)));
+      }
+
+      // Resend keeps a key only for a request it accepted (a refused one leaves it unused),
+      // so this answer means the batch was accepted earlier, under a body that differs
+      // from this one: a later sending run with another delivery time, or member values
+      // that changed in between. Sending again would need a new key and deliver twice.
+      if (idempotencyKey && isUsedKeyRefusal(response.status, body)) {
+        debug(
+          `Resend already accepted batch ${options.batchId ?? idempotencyKey} of email ${emailId} under the same idempotency key with another body; not sending it again`,
+        );
+        return { id: null };
       }
 
       if (!response.ok) {
@@ -410,20 +422,24 @@ export class ResendEmailProvider implements BulkEmailProvider {
   }
 }
 
-/**
- * Resend's answer to a scheduled batch it will not take as it is: `scheduled_at` is in the
- * past (422 validation_error), or the idempotency key was used with another body (409).
- */
-function isScheduleRefusal(status: number, body: unknown): boolean {
+/** Resend refuses a scheduled batch whose `scheduled_at` has passed (422 validation_error) */
+function isPastScheduleRefusal(status: number, body: unknown): boolean {
   const parsed = ResendErrorResponse.safeParse(body);
-  if (!parsed.success) {
-    return false;
-  }
-  const { name, message } = parsed.data;
-  if (status === 409) {
-    return name === 'invalid_idempotent_request';
-  }
-  return status === 422 && name === 'validation_error' && /scheduled_at/.test(message ?? '');
+  return (
+    status === 422 &&
+    parsed.success &&
+    parsed.data.name === 'validation_error' &&
+    /scheduled_at/.test(parsed.data.message ?? '')
+  );
+}
+
+/**
+ * The idempotency key was used within 24 hours by a request with another body (409). A
+ * request still in progress under the key is a different 409 (`concurrent_idempotent_requests`).
+ */
+function isUsedKeyRefusal(status: number, body: unknown): boolean {
+  const parsed = ResendErrorResponse.safeParse(body);
+  return status === 409 && parsed.success && parsed.data.name === 'invalid_idempotent_request';
 }
 
 function withoutSchedule(messages: ResendMessage[]): ResendMessage[] {
