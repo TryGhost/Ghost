@@ -46,9 +46,27 @@ export const DEFAULT_SPACING: NewsletterSpacing = {
   lineSpacing: 'default',
 };
 
+export type NewsletterLayout = 'flat' | 'card';
+
+// On phones the real email (styles.hbs, `@media (max-width: 620px)`) doesn't use one gutter.
+// Its tables get the phone gutter less 10px of border spacing, and only the post text and
+// footer sit in a `.wrapper` cell that adds the other 10px. So the header (header image,
+// publication info, post title, byline and feature image) and the feedback, latest posts
+// and subscription sections sit 10px closer to the screen edge than the post text.
+export const PHONE_WRAPPER_PADDING = 10;
+
+// On phones the flat email's content sits 4px in from the screen edge at any width. The card
+// fills the screen.
+export const PHONE_FLAT_EDGE = 4;
+
 export interface ResolvedNewsletterSpacing {
-  /** Side gutter in px for the given device. */
+  /** Side gutter in px for the post text and footer on the given device. */
   gutter: number;
+  /**
+   * Side gutter in px for the header and the feedback, latest posts and subscription sections.
+   * The same as `gutter` on desktop; 10px less on phones, as in the real email.
+   */
+  outerGutter: number;
   /** Unitless body line height. */
   lineHeight: number;
   /** Gap below paragraphs, in em. */
@@ -59,11 +77,15 @@ export interface ResolvedNewsletterSpacing {
 export function resolveNewsletterSpacing(
   spacing: NewsletterSpacing,
   device: PreviewDevice,
+  layout: NewsletterLayout = 'flat',
 ): ResolvedNewsletterSpacing {
   const lineSpacing = LINE_SPACINGS[spacing.lineSpacing];
+  const { desktop, mobile } = CONTENT_WIDTHS[spacing.contentWidth];
+  const phoneEdge = layout === 'flat' ? PHONE_FLAT_EDGE : 0;
 
   return {
-    gutter: CONTENT_WIDTHS[spacing.contentWidth][device],
+    gutter: device === 'mobile' ? mobile + phoneEdge : desktop,
+    outerGutter: device === 'mobile' ? mobile - PHONE_WRAPPER_PADDING + phoneEdge : desktop,
     lineHeight: lineSpacing.lineHeight,
     paragraphGap: lineSpacing.paragraphGap,
   };

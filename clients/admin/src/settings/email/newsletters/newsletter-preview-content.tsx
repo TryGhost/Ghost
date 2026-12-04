@@ -146,10 +146,18 @@ const NewsletterPreviewContent: React.FC<{
   const { config } = useGlobalData();
 
   const isPhone = device === 'mobile';
-  const { gutter, lineHeight, paragraphGap } = resolveNewsletterSpacing(spacing, device);
-  // Header, body and footer all sit inside the same 600px column, so one gutter keeps them aligned.
-  // The footer adds its own 30px on top (`px-[30px]`), as the real `.footer` cells do.
-  const columnStyle = { paddingLeft: gutter, paddingRight: gutter };
+  const { gutter, outerGutter, lineHeight, paragraphGap } = resolveNewsletterSpacing(
+    spacing,
+    device,
+    cardBackgroundColor ? 'card' : 'flat',
+  );
+  // The header and body columns use the outer gutter. On desktop that's the one gutter for
+  // everything; on phones the post text and footer sit further in (`textInsetStyle`), as the
+  // real email's `.wrapper` cell puts them. The footer adds its own 30px on top (`px-[30px]`),
+  // as the real `.footer` cells do.
+  const columnStyle = { paddingLeft: outerGutter, paddingRight: outerGutter };
+  const textInset = gutter - outerGutter;
+  const textInsetStyle = textInset ? { paddingLeft: textInset, paddingRight: textInset } : {};
   const bodyFontSize =
     bodyFontCategory === MONO_FONT_CATEGORY
       ? MONO_BODY_FONT_SIZE[isPhone ? 'mobile' : 'desktop']
@@ -372,7 +380,7 @@ const NewsletterPreviewContent: React.FC<{
             'tracking-tight',
           showFeatureImage || showPostTitleSection ? '' : 'pt-8',
         )}
-        style={{ fontSize: bodyFontSize }}
+        style={{ fontSize: bodyFontSize, ...textInsetStyle }}
       >
         <p style={paragraphStyle}>
           This is what your content will look like when you send one of your posts as an email
@@ -676,7 +684,7 @@ const NewsletterPreviewContent: React.FC<{
       )}
 
       {/* Footer */}
-      <div className="flex flex-col items-center pt-10">
+      <div className="flex flex-col items-center pt-10" style={textInsetStyle}>
         <div
           dangerouslySetInnerHTML={{ __html: processedFooterContent || '' }}
           className="text px-[30px] py-3 text-center text-[1.3rem] leading-base break-words text-gray-700 [&_a]:underline"
