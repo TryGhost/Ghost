@@ -17,6 +17,7 @@ vi.mock('@hooks/use-activity-pub-queries', () => ({
   useFollowMutationForUser: () => mutation,
   useUnfollowMutationForUser: () => mutation,
   usePreferencesForUser: () => ({ data: undefined }),
+  useUserDataForUser: () => ({ data: undefined }),
 }));
 
 vi.mock('@src/hooks/use-navigate-with-base-path', () => ({
@@ -277,7 +278,7 @@ describe('FeedItem reply context banner', () => {
     const repost = screen.getByText('reposted').closest('div')!.parentElement!;
     const reply = screen.getByTestId('reply-context-banner');
 
-    expect(repost.textContent).toContain('Ritareposted');
+    expect(repost.textContent).toContain('Rita reposted');
     expect(reply.textContent).toContain('Replying to');
     expect(repost.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
