@@ -1,6 +1,6 @@
 import baseDebug from '@tryghost/debug';
 import logging from '@tryghost/logging';
-import { E2E_BASE_DATABASE, E2E_DATABASE_PREFIX, GHOST_OWNER } from './constants';
+import { E2E_BASE_DATABASE, E2E_DATABASE_PREFIX, GHOST_OWNER, workerDatabase } from './constants';
 import { GhostInstance, MySQLManager } from './service-managers';
 import { GhostManager } from './service-managers/ghost-manager';
 import { randomUUID } from 'crypto';
@@ -93,6 +93,7 @@ export class EnvironmentManager {
 
     // Snapshot the migrated database for test isolation
     await this.mysql.createSnapshot(E2E_BASE_DATABASE);
+    await this.mysql.createTemplateDatabase();
 
     logging.info(`${this.mode} environment global setup complete`);
   }
@@ -112,7 +113,8 @@ export class EnvironmentManager {
   }
 
   /**
-   * Per-test setup - creates containers on first call, then clones database and restarts Ghost.
+   * Per-test setup - creates containers on first call, then resets the worker's
+   * database to the template and restarts Ghost against it.
    */
   async perTestSetup(
     options: {
@@ -133,14 +135,15 @@ export class EnvironmentManager {
     const siteUuid = randomUUID();
     const instanceId = `${E2E_DATABASE_PREFIX}${siteUuid.replace(/-/g, '_')}`;
     const ownerEmail = `test${siteUuid}@ghost.org`;
+    const database = workerDatabase(this.workerIndex);
 
-    // Setup database
-    await this.mysql.setupTestDatabase(instanceId, siteUuid, ownerEmail, {
+    await this.ghost.removeGhost();
+    await this.mysql.resetDatabase(database, {
+      siteUuid,
+      ownerEmail,
       stripe: options.stripe,
     });
-
-    // Restart Ghost with new database
-    await this.ghost.restartWithDatabase(instanceId, options.config);
+    await this.ghost.startGhost(database, options.config);
     await this.ghost.waitForReady();
 
     const port = this.ghost.getGatewayPort();
@@ -148,19 +151,12 @@ export class EnvironmentManager {
     return {
       containerId: this.ghost.ghostContainerId!,
       instanceId,
-      database: instanceId,
+      database,
       port,
       baseUrl: `http://localhost:${port}`,
       siteUuid,
       ownerEmail,
     };
-  }
-
-  /**
-   * Per-test teardown - drops test database.
-   */
-  async perTestTeardown(instance: GhostInstance): Promise<void> {
-    await this.mysql.cleanupTestDatabase(instance.database);
   }
 
   /**
