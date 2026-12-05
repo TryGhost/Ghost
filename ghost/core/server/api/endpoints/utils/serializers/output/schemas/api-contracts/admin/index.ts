@@ -4,3 +4,9 @@ export * as tags from './tags';
 export type { AdminTagRecord, AdminTagResponse, AdminTagsBrowseResponse } from './tags';
 export * as tiers from './tiers';
 export type { AdminTierRecord, AdminTierResponse, AdminTiersBrowseResponse } from './tiers';
+export * as newsletters from './newsletters';
+export type {
+  AdminNewsletterRecord,
+  AdminNewsletterResponse,
+  AdminNewslettersBrowseResponse,
+} from './newsletters';
