@@ -141,7 +141,9 @@ Give both reviewers the same brief:
 The verdict on a PR is Ready, Changes needed or Not agreed. On a design
 decision it is a recommendation or Not agreed.
 
-- **Ready:** report the PR to your director as ready to merge, with the record.
+- **Ready:** report the PR to your director as ready to merge, with the record,
+  if its head is still the commit the council reviewed. A head that has moved
+  since is not reviewed: check it as in section 4 and convene a new pair.
 - **Changes needed:** send the blocking findings to the worker, check the fix
   as in section 4, then convene a new pair on the new head. After three
   councils on one PR, take what remains to your director instead.
