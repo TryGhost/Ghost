@@ -149,8 +149,7 @@ class MailgunEmailSuppressionList {
         if (!Number.isInteger(event.error?.code)) {
           return;
         }
-        const suppressedByMailgun = event.error.code === 607 || event.error.code === 605;
-        if (!suppressedByMailgun && !(await this.isRepeatedlyUndeliverable(event))) {
+        if (!this.isSuppressedByProvider(event) && !(await this.isRepeatedlyUndeliverable(event))) {
           return;
         }
       }
@@ -185,6 +184,17 @@ class MailgunEmailSuppressionList {
     };
     DomainEvents.subscribe(EmailBouncedEvent, handleEvent('bounce'));
     DomainEvents.subscribe(SpamComplaintEvent, handleEvent('spam'));
+  }
+
+  /**
+   * Whether the provider has already suppressed the address, so one bounce is enough.
+   * Mailgun: 605 «previously bounced», 607 «previously marked as spam».
+   *
+   * @param {import('../email-service/events/email-bounced-event').EmailBouncedEvent} event
+   * @returns {boolean}
+   */
+  isSuppressedByProvider(event) {
+    return event.error.code === 607 || event.error.code === 605;
   }
 
   /**

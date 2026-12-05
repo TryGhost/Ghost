@@ -5,6 +5,9 @@ const labs = require('../../../../../shared/labs');
 const databaseInfo = require('../../../../data/db/info');
 const ghostVersion = require('@tryghost/version');
 const lexicalLib = require('../../../../lib/lexical');
+const {
+  isBulkEmailConfiguredInConfig,
+} = require('../../../../services/email-service/bulk-email-provider');
 
 const tinybirdStatsPayloadProperties = ['endpoint', 'endpointBrowser', 'version', 'datasource'];
 
@@ -60,7 +63,8 @@ module.exports = function getConfigProperties() {
     clientExtensions: config.get('clientExtensions') || {},
     enableDeveloperExperiments: config.get('enableDeveloperExperiments') || false,
     stripeDirect: config.get('stripeDirect'),
-    mailgunIsConfigured: !!(config.get('bulkEmail') && config.get('bulkEmail').mailgun),
+    // Admin reads this as «bulk email is set up in config», whichever provider sends it
+    mailgunIsConfigured: isBulkEmailConfiguredInConfig(config),
     emailAnalytics: config.get('emailAnalytics:enabled'),
     hostSettings: sanitizeHostSettings(config.get('hostSettings')),
     klipy: config.get('klipy'),

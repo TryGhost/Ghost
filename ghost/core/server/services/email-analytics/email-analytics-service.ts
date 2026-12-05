@@ -3,6 +3,7 @@ import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import type { BatchEventProcessor } from './batch-event-processor';
 import type { Queries } from './lib/queries';
+import type { EmailAnalyticsEvent as PushedEvent } from '../../lib/resend/resend-event-mapper';
 
 /**
  * Data stored for the progress of a fetch operation.
@@ -114,6 +115,11 @@ export class EmailAnalyticsService {
   #fetchLatestOpenedData: FetchData;
   #fetchScheduledData: FetchDataScheduled;
 
+  #pushedEventProcessor: BatchEventProcessor | null = null;
+  #pushedEventsResult = new EventProcessingResult();
+  #pushedEventsQueue: Promise<unknown> = Promise.resolve();
+  #pushedEventsAggregation: ReturnType<typeof setTimeout> | null = null;
+
   constructor({
     queries,
     fetchEvents,
@@ -149,6 +155,78 @@ export class EmailAnalyticsService {
       running: false,
       jobName: jobNames.scheduled,
     };
+  }
+
+  /**
+   * Processes events a provider pushed to Ghost, such as webhook events, through the same
+   * event processor as polled events. Calls run one at a time. Email and member stats are
+   * aggregated once no event has arrived for `aggregationDelayMs`, so a burst of webhooks
+   * after a send causes one aggregation rather than one per event.
+   */
+  processPushedEvents(
+    events: PushedEvent[],
+    { aggregationDelayMs = 10 * 1000 }: { aggregationDelayMs?: number } = {},
+  ): Promise<EventProcessingResult> {
+    const run = async (): Promise<EventProcessingResult> => {
+      this.#pushedEventProcessor ??= this.#createEventProcessor();
+      const result = new EventProcessingResult();
+      try {
+        await this.#pushedEventProcessor.processBatch(events, result, {});
+      } finally {
+        // Events stored before a failure still need their stats aggregated
+        this.#pushedEventsResult.merge(result);
+        this.#schedulePushedEventsAggregation(aggregationDelayMs);
+      }
+      return result;
+    };
+    const processed = this.#pushedEventsQueue.then(run, run);
+    this.#pushedEventsQueue = processed.catch(() => {});
+    return processed;
+  }
+
+  #schedulePushedEventsAggregation(delayMs: number) {
+    if (this.#pushedEventsAggregation) {
+      clearTimeout(this.#pushedEventsAggregation);
+    }
+    this.#pushedEventsAggregation = setTimeout(() => {
+      this.#pushedEventsAggregation = null;
+      this.aggregatePushedEvents().catch((err) => {
+        logging.error('[EmailAnalytics] Error while aggregating stats of pushed events');
+        logging.error(err);
+      });
+    }, delayMs);
+    this.#pushedEventsAggregation.unref?.();
+  }
+
+  /**
+   * Aggregates the stats of pushed events processed since the last aggregation. When it
+   * fails, their email and member ids are kept for the next aggregation.
+   */
+  async aggregatePushedEvents(): Promise<void> {
+    if (this.#pushedEventsAggregation) {
+      clearTimeout(this.#pushedEventsAggregation);
+      this.#pushedEventsAggregation = null;
+    }
+    const aggregate = async () => {
+      const processingResult = this.#pushedEventsResult;
+      this.#pushedEventsResult = new EventProcessingResult();
+      if (!this.#pushedEventProcessor?.aggregate) {
+        return;
+      }
+      try {
+        await this.#pushedEventProcessor.aggregate({
+          includeOpenedEvents: true,
+          processingResult,
+          isFinal: true,
+        });
+      } catch (err) {
+        this.#pushedEventsResult.merge(processingResult);
+        throw err;
+      }
+    };
+    const aggregated = this.#pushedEventsQueue.then(aggregate, aggregate);
+    this.#pushedEventsQueue = aggregated.catch(() => {});
+    return aggregated;
   }
 
   #clearScheduledData() {
