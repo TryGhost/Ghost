@@ -9,6 +9,7 @@ import {
   never,
   parseCondition,
   parseFilter,
+  statementsIn,
 } from '../../lib/filters';
 import { slugSchema } from '../../lib/slug';
 
@@ -86,31 +87,9 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
   );
 }
 
-/** Calls `visit` with the value of every `segment` statement in a parsed filter. */
-export function eachSegmentStatement(node: unknown, visit: (value: unknown) => void): void {
-  if (Array.isArray(node)) {
-    node.forEach((child) => eachSegmentStatement(child, visit));
-    return;
-  }
-  if (!isPlainObject(node)) {
-    return;
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === SEGMENT_KEY) {
-      visit(value);
-    } else {
-      eachSegmentStatement(value, visit);
-    }
-  }
-}
-
 /** Whether a parsed filter names a segment anywhere. */
 export function namesSegment(filter: ParsedFilter): boolean {
-  let found = false;
-  eachSegmentStatement(filter, () => {
-    found = true;
-  });
-  return found;
+  return statementsIn(filter).some(({ key }) => key === SEGMENT_KEY);
 }
 
 /** Whether `filter` is filter text that names a segment. Text that doesn't parse names none. */
