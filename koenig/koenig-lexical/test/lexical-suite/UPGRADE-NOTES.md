@@ -914,3 +914,236 @@ bookmark "handles URL-like inputs".
 - **"toggle format at the start of paragraph …"** fails in Koenig and passes
   in the playground; the cause isn't found.
 - **Empty root.** The root transform from 0.22 is still needed.
+
+## 0.25.0 → 0.29.0
+
+Lexical 0.26 to 0.29 delete a node selection with the default Backspace and
+Delete handlers, wrap any non-list-item child that a list receives, move a
+list item's text style to CSS custom properties, write `dir` on every element
+it exports to HTML, and stop `LexicalNestedComposer` from copying the parent
+editor's namespace, nodes or editable flag into a nested editor it doesn't
+manage. 0.29 also deprecates `initialNodes`.
+
+### Dependencies
+
+- The `lexical` catalog group is at 0.29.0, and `pnpm why lexical` shows a
+  single copy.
+- `@lexical/react` 0.29.0 still imports `yjs` in its collaboration plugin and
+  React's types in its declarations without declaring either, so its package
+  extension stays, keyed to 0.29.0.
+
+### Code changes
+
+- **Nested editors' nodes.** `KoenigNestedComposer`, `KoenigNestedEditor` and
+  `KoenigCaptionEditor` no longer pass `initialNodes`. From 0.29 a nested
+  editor keeps the nodes and namespace it was created with
+  (facebook/lexical#7357), so the nodes a card gives `setupNestedEditor` are
+  the only ones its editor allows. Every card editor and caption had been
+  given the same nodes both ways, so nothing changes. `KoenigNestedEditor`
+  lost its `nodes` prop, which only chose the markdown shortcuts: it now
+  offers the list shortcuts when the editor has list nodes.
+  `createNestedEditor` creates an editor with Koenig's namespace and the
+  given nodes, for `setupNestedEditor` and the Storybook stories, which
+  created theirs without a namespace (0.29 warns about that and stops
+  inheriting the namespace in 0.32).
+- **Card editors' edit mode (Lexical change).** 0.29's
+  `LexicalNestedComposer` sets a nested editor's editable flag from the
+  parent's when it mounts, as well as when the parent's changes. A call to
+  action card's sponsor label editor became editable while the card was
+  closed, because no card effect set it back. Koenig's card editors now pass
+  `skipEditableListener`, and `KoenigNestedEditorPlugin` alone makes a card
+  editor editable while the document is editable and the card is being
+  edited. `useEditModeAfterReadOnly`, which existed only to undo Lexical's
+  copy of the flag, and the cards' own `setEditable` effects are gone.
+  Captions keep Lexical's listener, since they follow the document's flag.
+  The read-only "leaves both nested editors of a closed call to action card
+  closed once editable again" test failed without this.
+- **Deleting a selected card (Lexical change).** From 0.28 Lexical deletes a
+  node selection itself, through `DELETE_CHARACTER_COMMAND`
+  (facebook/lexical#7323). Koenig deleted a selected card in its Backspace
+  and Delete handlers, so Ctrl+H and Ctrl+D on macOS, which Lexical sends
+  straight to `DELETE_CHARACTER_COMMAND`, started deleting the card through
+  Lexical, leaving the caret on the root; on 0.25 they did nothing.
+  `KoenigBehaviourPlugin` now deletes the selected card in a
+  `DELETE_CHARACTER_COMMAND` handler, which every delete key reaches, and its
+  Backspace and Delete handlers no longer do it themselves. Card editors pass
+  their commands on to the main editor, so the handler only acts on commands
+  the main editor dispatched; without that check, deleting text in a card
+  being edited deleted the card.
+- **List items at Backspace.** The survey expected 0.28's list child rule to
+  turn Koenig's `listItemNode.replace(paragraph)` into a list item holding a
+  paragraph. It doesn't: `ListItemNode.replace` inserts a replacement that
+  isn't a list item beside the list, splitting it, and never into it. The
+  branch now uses `replace($createParagraphNode(), true)`, which moves the
+  children too. The `list-behaviour` and `backspace-behaviour` tests cover
+  the first, middle and last item and items after a card.
+- **`ExtendedTextNode.isInline`** is gone. 0.29 types `TextNode.isInline()`
+  as returning `true`, which the override already inherited.
+
+### Behaviour changes accepted in tests
+
+- **`dir` in card HTML.** 0.27's `ElementNode.exportDOM` writes `dir`, and
+  `ListItemNode.exportDOM` does too (facebook/lexical#7282). Card editors save
+  their HTML through `$generateHtmlFromNodes`, so a link or list item in a
+  caption or a card's text is now saved with `dir="ltr"` (or `rtl`) once the
+  editor has worked out its direction, as paragraphs already were. The HTML
+  output plugin test expects it. `kg-lexical-html-renderer` renders the main
+  document with its own transformers, so post content outside cards is
+  unchanged.
+- **Typeahead menu anchors.** From 0.26 every typeahead menu plugin appends an
+  empty `<div role="listbox" aria-label="Typeahead menu">` to the body when it
+  renders, and keeps it there while it is mounted (facebook/lexical#7237,
+  #7264). Koenig's emoji menu runs in every editor and caption, so the page
+  holds one per editor; under React's Strict Mode, which the demo uses, each
+  render that React throws away leaves one behind. The header card test that
+  clicked `getByLabel('M')` matched them ("Typeahead menu" contains "m") and
+  now selects the size button by its exact label.
+
+### Lexical-format paste into card editors and captions
+
+The survey asked to check that copy and paste between the main editor and
+card editors keeps Lexical's format. It didn't, before or after the upgrade:
+the main editor saves text as `extended-text` nodes, and card editors and
+captions had only Lexical's `TextNode`, so parsing the clipboard failed and
+Lexical fell back to the HTML. Card editors and captions now register
+`ExtendedTextNode` as the main editor does, and the call to action card's
+editor registers `ExtendedHeadingNode` for its headings. Content copied in
+any Koenig editor now pastes in Lexical's format into any other that allows
+its nodes. Clipboard content holding nodes an editor doesn't allow, such as
+cards in a caption, still fails to parse there and falls back to the HTML,
+which drops them.
+
+`ExtendedTextNode` also reads the `Strikethrough` and `Highlight` classes Word
+puts on spans, and formats a span inherits from its parent span, so
+strikethrough and highlighted text pasted from Word into a card's text or a
+caption now keeps its format, as it already did in the main editor.
+
+### New acceptance tests
+
+- `nested-editors.test.ts`: Lexical-format paste from the main editor into a
+  callout, a caption and a call to action's text, and back from a callout and
+  a caption; cards and lists kept out of a callout and a caption and cards
+  kept out of a toggle's content; Word's strikethrough and highlight pasted into a callout and a
+  caption; and typing into a callout and a caption after deleting all their
+  text (0.29 only selects the root after its last child is removed when there
+  was a selection, facebook/lexical#7351). The Lexical-format pastes into
+  card editors and the Word pastes fail on 0.25.0; the rest pass on both.
+- `card-behaviour.test.ts`: every delete key with a selected card, including
+  Ctrl+H and Ctrl+D on macOS and Shift+Delete elsewhere. Ctrl+H and Ctrl+D
+  did nothing on 0.25.0.
+- `list-behaviour.test.ts`: Backspace at the start of the last list item, and
+  list markers: the same with formatted and plain item text, no style taken
+  from pasted text (0.28 moved a list item's text style to
+  `--listitem-marker-*` properties on the `<li>`, facebook/lexical#7325), and
+  hidden on items that only hold a nested list. They pass on 0.25.0 and
+  0.29.0.
+
+### Checked, no change needed
+
+- **Denesting and splice rules.** 0.28 applies the root's and lists' child
+  rules on every insertion (facebook/lexical#7341). `denest` converts list
+  items to paragraphs before it moves them, `HtmlOutputPlugin` and
+  `generateEditorState` select the root before clearing it and inserting, and
+  the `kg-default-transforms` denest tests, the node-transforms and paste
+  acceptance tests and the stored documents pass.
+- **Clearing nested editors.** `HtmlOutputPlugin` and `generateEditorState`
+  select the root before `$getRoot().clear()`, so 0.29's rule about
+  selecting the root changes nothing for them.
+- **Markdown escaping** (0.29) only affects `$convertToMarkdownString` and
+  `$convertFromMarkdownString`, which Koenig doesn't call.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.29.0's tests. Every spec path still exists. Two
+  new regression tests are added: #7246 (Backspace at the start of a
+  paragraph after a list) and #7319 (deleting horizontal rules backwards
+  with a range and a node selection), both paths Koenig handles itself.
+  Regression 7266 (tables) and 7354 (pasting into a playground poll) stay
+  out.
+- The adapter gained 0.29's helper changes: `assertTableHTML` as upstream
+  has it, `toggleRowHeader` as an unsupported action, `dragMouse` taking an
+  options object with the new `mouseDown`, and an `assertHTML` callback that
+  may return a promise. `keyboardShortcuts/index.mjs` gained
+  `deleteLineBackward` and `deleteLineForward`, which only press keys.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig,
+and Lexical's own 0.29.0 playground with the same specs three times each in
+Chrome 158. Listed tests that passed 3 of 3, and new failures, were run 10
+more times alone.
+
+- Removed "Selection › Can delete block elements" (`harness`, flaky), which
+  passes 3 of 3 runs and 30 of 30 alone at 0.29.0; it failed 6 of 10 alone
+  at 0.25.0.
+- Removed the entries for two tests Lexical renamed, and added them under
+  their new names: the horizontal rule test ("carat" became "caret") and
+  "can delete line which ends with element backwards with CMD+delete".
+- Added 8 entries for tests that are new or renamed in 0.29.0:
+  - `not-applicable`: three horizontal rule tests that insert the rule in
+    the middle of text, which the adapter's `---` mapping can't do.
+  - `likely-intentional`: the two line deletions next to a pasted image,
+    which Koenig makes a block card, and the two #7319 tests, which fail on
+    the first check because Koenig's divider is a card; card-behaviour's
+    delete-key tests cover the deletion itself.
+  - `harness`, flaky: "can delete text by line forwards with opt+CMD+delete",
+    which presses Cmd+Delete straight after moving the caret, before Chrome
+    reports the move; Koenig's result is what the caret one line lower
+    gives. Koenig passes 0 of 3 runs and 9 of 10 alone, the playground 2 of 3.
+- Kept five flaky entries that passed 3 of 3 in the comparison run: "Copy +
+  paste link by selecting its (partial) content" (1 of 10 alone), "Copy and
+  paste an inline element into a leaf node" (0 of 10), "Can create a link
+  then replace it with plain text" and bold with the shortcut (7 of 10 each)
+  and "Nested List › Can create a list containing inline blocks …" (10 of 10
+  alone, but it failed full runs at 0.22.0).
+- "Links › Can create a link then replace it with plain text #2" stays
+  `lexical-bug`: the playground passes it 3 of 3 here but failed 1 of 3 at
+  0.25.0, and Koenig passes 9 of 10 alone.
+- Updated every `lexical-bug` entry to 0.29.0 and this run's counts, keeping
+  hand-written notes.
+
+Counts by initial check, before → after: likely-intentional 28 → 31,
+likely-koenig-bug 7 → 7, lexical-bug 55 → 55, harness 14 → 14,
+not-applicable 93 → 95; 197 → 202 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 24 tests |
+| kg-lexical-html-renderer unit and types | pass, 116 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 43 tests |
+| koenig-lexical unit (with typecheck) | pass, 207 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1143 passed, 196 skipped, no failures (stored documents included) |
+| Lexical suite | 188 passed, 169 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+
+An earlier full run during the stage failed only the known flakes: email
+card "is removed when left empty" and bookmark "handles URL-like inputs".
+
+### Outstanding
+
+- **`dir` in card HTML.** Links and list items in card text and captions
+  are now saved with `dir`. It matches paragraphs and is harmless for
+  left-to-right text, but it is a change to stored post content; strip it
+  in `cleanBasicHtml` if it isn't wanted.
+- **Typeahead anchors.** The empty "Typeahead menu" listboxes are a Lexical
+  behaviour still present in Lexical's main branch. They are invisible but
+  screen readers can reach them, and Strict Mode leaks them in development.
+- **Shift+Delete on macOS** with a card selected deletes the first character of the paragraph before
+  the card, at 0.25.0 too. Koenig could treat it as Delete.
+- **Pasting into single-paragraph editors.** A callout, a caption and a
+  toggle heading keep only the first pasted paragraph
+  (`RestrictContentPlugin`), so a pasted list after a paragraph is dropped,
+  as before the upgrade.
+- **Card editors pass key commands up.** Lexical sends a card editor's
+  unhandled commands to the main editor at the same priority before the card
+  editor's lower-priority handlers. Koenig's main-editor Backspace and Delete
+  handlers return `true` whenever focus isn't on the main editor, which ends
+  the command before a card editor's own rich-text handler runs, so the
+  browser handles those keys in card editors. That predates the upgrade and
+  worked in every test, but the new `DELETE_CHARACTER_COMMAND` handler had
+  to check which editor dispatched the command.
