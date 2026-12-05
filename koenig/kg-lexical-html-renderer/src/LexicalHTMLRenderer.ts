@@ -48,9 +48,18 @@ export default class LexicalHTMLRenderer {
             ...this.nodes
         ];
 
+        // A document that doesn't parse, or has no blocks, can't be rendered,
+        // and the renderer rejects it: Ghost Core turns that into an invalid
+        // post. Lexical passes a parse error to the editor's onError and
+        // returns an empty state, so the renderer keeps the error to reject
+        // with. Before Lexical 0.49 the renderer set the parsed state on its
+        // editor, and Lexical's setEditorState rejected both.
+        let parseError: Error | undefined;
         const editor: LexicalEditor = createHeadlessEditor({
             nodes: DEFAULT_NODES,
-            onError: this.onError
+            onError: (error) => {
+                parseError = error;
+            }
         });
 
         // Renders the document as stored, without the editor-only at-link
@@ -59,6 +68,13 @@ export default class LexicalHTMLRenderer {
         // which would change the document, for example by merging adjacent
         // lists.
         const editorState = editor.parseEditorState(lexicalState, $removeAtLinkNodes);
+        if (parseError) {
+            this.onError(parseError);
+            throw parseError;
+        }
+        if (editorState.isEmpty()) {
+            throw new Error('The document has no content to render');
+        }
 
         // gather nodes that require dynamic data
         const dynamicDataNodes = getDynamicDataNodes(editorState);
