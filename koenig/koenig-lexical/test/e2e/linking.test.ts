@@ -190,6 +190,28 @@ test.describe('Linking', async () => {
             `, {ignoreCardToolbarContents: true, ignoreInnerSVG: true});
         });
 
+        test('searches for text composed with an input method', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('@');
+            const cdp = await page.context().newCDPSession(page);
+            for (const text of ['E', 'Em', 'Emo']) {
+                await cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
+            }
+            await cdp.send('Input.insertText', {text: 'Emo'});
+            await cdp.detach();
+
+            await expect(page.locator('[data-testid="at-link-results-listOption-label"]')).toContainText(['✨ Emoji autocomplete ✨']);
+            await assertHTML(page, html`
+                <p>
+                    <span>
+                        <svg></svg>
+                        <span data-lexical-text="true">‌</span>
+                        <span data-placeholder="" data-lexical-text="true">Emo</span>
+                    </span>
+                </p>
+            `);
+        });
+
         test('can paste into at-link node', async function () {
             await focusEditor(page);
             await page.keyboard.type('@');

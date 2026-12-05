@@ -1,7 +1,7 @@
 import {QuoteNode} from '@lexical/rich-text';
 import type {SerializedQuoteNode} from '@lexical/rich-text';
 import {$createLineBreakNode, $isElementNode, $isParagraphNode} from 'lexical';
-import type {ElementNode, LexicalNode} from 'lexical';
+import type {DOMConversionMap, ElementNode, LexicalNode} from 'lexical';
 
 // Since the QuoteNode is foundational to Lexical rich-text, only using a
 // custom QuoteNode is undesirable as it means every package would need to
@@ -24,10 +24,8 @@ export class ExtendedQuoteNode extends QuoteNode {
         return new ExtendedQuoteNode(node.__key);
     }
 
-    static importDOM() {
-        const importers = QuoteNode.importDOM();
+    static importDOM(): DOMConversionMap {
         return {
-            ...importers,
             blockquote: convertBlockquoteElement
         };
     }

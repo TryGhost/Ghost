@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard, pasteText, selectBackwards} from '../../utils/e2e';
+import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard, pasteText, selectBackwards, waitForSelectionRead} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 
@@ -159,6 +159,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await page.keyboard.type('- Item');
             // Move to start of line
             await page.keyboard.press('Home');
+            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`

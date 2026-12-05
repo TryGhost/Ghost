@@ -66,13 +66,11 @@ test.describe('Node transforms', async () => {
             editor.setEditorState(editorState);
         });
         await assertHTML(page, html`
-            <p dir="ltr"></p>
             <p dir="ltr"><span data-lexical-text="true">Hello Fintech Friends,</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                 </div>
             </div>
-            <p></p>
         `, {ignoreCardContents: true});
     });
 
@@ -134,13 +132,11 @@ test.describe('Node transforms', async () => {
         });
         await assertHTML(page, html`
             <p dir="ltr"><span data-lexical-text="true">Hello Fintech Friends,</span></p>
-            <p dir="ltr"></p>
             <p dir="ltr"><br /></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                 </div>
             </div>
-            <p></p>
         `, {ignoreCardContents: true});
     });
 

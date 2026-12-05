@@ -75,7 +75,7 @@ test.describe('Header card V1', async () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            role="textbox" aria-readonly="true">
+                            role="textbox" aria-readonly="true" tabindex="-1">
                             <p><span data-lexical-text="true">hello world</span></p>
                         </div>
                         </div>
@@ -87,7 +87,7 @@ test.describe('Header card V1', async () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            role="textbox" aria-readonly="true">
+                            role="textbox" aria-readonly="true" tabindex="-1">
                             <p><span data-lexical-text="true">hello sub</span></p>
                         </div>
                         </div>
@@ -744,7 +744,7 @@ test.describe('Header card V2', () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            role="textbox" aria-readonly="true">
+                            role="textbox" aria-readonly="true" tabindex="-1">
                             <p><span data-lexical-text="true">Hello world</span>
                             <br />
                             <span data-lexical-text="true">This is second line</span>
@@ -757,7 +757,7 @@ test.describe('Header card V2', () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            role="textbox" aria-readonly="true">
+                            role="textbox" aria-readonly="true" tabindex="-1">
                             <p><span data-lexical-text="true">Hello subheader</span>
                             <br />
                             <span data-lexical-text="true">This is second subheader</span>

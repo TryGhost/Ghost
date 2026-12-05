@@ -1,5 +1,5 @@
 import {$isTextNode, TextNode} from 'lexical';
-import type {DOMConversion, DOMConversionOutput, LexicalNode, SerializedTextNode} from 'lexical';
+import type {DOMConversionMap, DOMConversionOutput, LexicalNode, SerializedTextNode, TextFormatType} from 'lexical';
 
 // Since the TextNode is foundational to all Lexical packages, including the
 // plain text use case. Handling any rich text logic is undesirable. This creates
@@ -21,12 +21,10 @@ export class ExtendedTextNode extends TextNode {
         return new ExtendedTextNode(node.__text, node.__key);
     }
 
-    static importDOM() {
-        const importers = TextNode.importDOM();
+    static importDOM(): DOMConversionMap {
         return {
-            ...importers,
             span: () => ({
-                conversion: patchConversion(importers?.span, convertSpanElement),
+                conversion: convertSpanElement,
                 priority: 1 as const
             })
         };
@@ -52,67 +50,63 @@ export class ExtendedTextNode extends TextNode {
 
 export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};
 
-type DOMConverterFn = ((node: HTMLElement) => DOMConversion | null) | undefined;
+// Lexical reads a span's formats from its style, and applies only the nearest
+// span's formats to the text inside it. Word puts each run's formats on an
+// outer span, partly as classes, around an inner span with no formatting of its
+// own, so Koenig reads a span's formats from its own style and classes and
+// from its parent's. It replaces Lexical's own span conversion.
+function convertSpanElement(span: HTMLElement): DOMConversionOutput {
+    const formats = new Set([
+        ...elementFormats(span),
+        ...(span.parentElement ? elementFormats(span.parentElement) : [])
+    ]);
 
-function patchConversion(originalDOMConverter: DOMConverterFn, convertFn: (lexicalNode: TextNode, domNode: HTMLElement) => TextNode) {
-    return (node: HTMLElement) => {
-        const original = originalDOMConverter?.(node);
-        if (!original) {
-            return null;
-        }
-        const originalOutput = original.conversion(node) as DOMConversionOutput;
-
-        if (!originalOutput) {
-            return originalOutput;
-        }
-
-        return {
-            ...originalOutput,
-            forChild: (lexicalNode: LexicalNode, parent: LexicalNode | null | undefined) => {
-                const originalForChild = originalOutput?.forChild ?? ((x: LexicalNode) => x);
-                const result = originalForChild(lexicalNode, parent);
-                if ($isTextNode(result)) {
-                    return convertFn(result, node);
-                }
-                return result;
+    return {
+        node: null,
+        forChild: (lexicalNode: LexicalNode) => {
+            if (!$isTextNode(lexicalNode)) {
+                return lexicalNode;
             }
-        };
+            for (const format of formats) {
+                if (!lexicalNode.hasFormat(format)) {
+                    lexicalNode.toggleFormat(format);
+                }
+            }
+            return lexicalNode;
+        }
     };
 }
 
-function convertSpanElement(lexicalNode: TextNode, domNode: HTMLElement) {
-    const span = domNode;
+function elementFormats(element: HTMLElement): TextFormatType[] {
+    const {fontWeight, fontStyle, verticalAlign} = element.style;
+    const textDecoration = element.style.textDecoration.split(' ');
+    const formats: TextFormatType[] = [];
 
-    // Word uses span tags + font-weight for bold text
-    const hasBoldFontWeight = span.style.fontWeight === 'bold' || span.parentElement?.style.fontWeight === 'bold';
-    // Word uses span tags + font-style for italic text
-    const hasItalicFontStyle = span.style.fontStyle === 'italic' || span.parentElement?.style.fontStyle === 'italic';
-    // Word uses span tags + text-decoration for underline text
-    const hasUnderlineTextDecoration = span.style.textDecoration === 'underline' || span.parentElement?.style.textDecoration === 'underline';
-    // Word uses span tags + "Strikethrough" class for strikethrough text
-    const hasStrikethroughClass = span.classList.contains('Strikethrough') || span.parentElement?.classList.contains('Strikethrough');
-    // Word uses span tags + "Highlight" class for highlighted text
-    const hasHighlightClass = span.classList.contains('Highlight') || span.parentElement?.classList.contains('Highlight');
-
-    if (hasBoldFontWeight && !lexicalNode.hasFormat('bold')) {
-        lexicalNode = lexicalNode.toggleFormat('bold');
+    // Word and Google Docs use font-weight for bold text
+    if (fontWeight === 'bold' || fontWeight === '700') {
+        formats.push('bold');
+    }
+    if (fontStyle === 'italic') {
+        formats.push('italic');
+    }
+    if (textDecoration.includes('underline')) {
+        formats.push('underline');
+    }
+    // Word also marks strikethrough text with a "Strikethrough" class
+    if (textDecoration.includes('line-through') || element.classList.contains('Strikethrough')) {
+        formats.push('strikethrough');
+    }
+    // Word marks highlighted text with a "Highlight" class
+    if (element.classList.contains('Highlight')) {
+        formats.push('highlight');
+    }
+    // Google Docs uses vertical-align for subscript and superscript
+    if (verticalAlign === 'sub') {
+        formats.push('subscript');
+    }
+    if (verticalAlign === 'super') {
+        formats.push('superscript');
     }
 
-    if (hasItalicFontStyle && !lexicalNode.hasFormat('italic')) {
-        lexicalNode = lexicalNode.toggleFormat('italic');
-    }
-
-    if (hasUnderlineTextDecoration && !lexicalNode.hasFormat('underline')) {
-        lexicalNode = lexicalNode.toggleFormat('underline');
-    }
-
-    if (hasStrikethroughClass && !lexicalNode.hasFormat('strikethrough')) {
-        lexicalNode = lexicalNode.toggleFormat('strikethrough');
-    }
-
-    if (hasHighlightClass && !lexicalNode.hasFormat('highlight')) {
-        lexicalNode = lexicalNode.toggleFormat('highlight');
-    }
-
-    return lexicalNode;
+    return formats;
 }

@@ -765,6 +765,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                     }
                                 }
                             }
+
+                            // the caret moves to the line above within the block. Lexical's own
+                            // handler checks for a card above by moving the browser's selection a
+                            // line and back, which loses the column the browser keeps for line
+                            // moves, so the browser moves the caret itself
+                            if ($isDecoratorNode(topLevelElement?.getPreviousSibling())) {
+                                return true;
+                            }
                         }
                     }
 
@@ -905,6 +913,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                         }
                                     }
                                 }
+                            }
+
+                            // the caret moves to the line below within the block; see ArrowUp
+                            if ($isDecoratorNode(topLevelElement?.getNextSibling())) {
+                                return true;
                             }
                         }
                     }
@@ -1591,8 +1604,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         // clicked on a decorator node, select it
                         // - only occurs when the padding above a card is clicked as our
                         //   cards have their own click handlers
-                        event.preventDefault();
                         const cardNode = $getNearestNodeFromDOMNode(event.target);
+                        if (!$isKoenigCard(cardNode)) {
+                            return false;
+                        }
+                        event.preventDefault();
                         $selectCard(editor, cardNode.getKey());
                         return true;
                     }

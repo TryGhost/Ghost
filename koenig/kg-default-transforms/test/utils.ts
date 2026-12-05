@@ -43,8 +43,9 @@ export const assertTransform = function (
   const beforeState = editor.parseEditorState(serializedBefore);
   editor.setEditorState(beforeState);
 
-  // - setEditorState does not trigger transforms as expected
-  //   so we need to register them here instead then they are called as they're registers
+  // registering a transform marks the nodes it applies to dirty, so the
+  // transforms run on the loaded document, as they do when an editor's plugins
+  // register them after it loads
   registerTransforms(editor);
 
   // trigger a discrete update to make sure we're comparing finalised editor state

@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
+import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText, waitForSelectionRead} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
@@ -811,6 +811,39 @@ test.describe('Card behaviour', async () => {
             await expect(page.locator('[data-kg-card="horizontalrule"][data-kg-card-selected="true"]')).toBeVisible();
         });
 
+        test('keeps the caret\'s column moving through a paragraph before a card', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First line');
+            await page.keyboard.down('Shift');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Enter');
+            await page.keyboard.up('Shift');
+            await page.keyboard.type('Second line after break');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+
+            // place the caret at the end of the first line
+            const firstLine = await page.locator('[data-lexical-editor] > p span').nth(0).boundingBox();
+            await page.mouse.click(firstLine.x + firstLine.width - 1, firstLine.y + firstLine.height / 2);
+            await assertSelection(page, {
+                anchorOffset: 10,
+                anchorPath: [0, 0, 0],
+                focusOffset: 10,
+                focusPath: [0, 0, 0]
+            });
+
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowDown');
+
+            // the caret is below where it started, not at the start of the line
+            await assertSelection(page, {
+                anchorOffset: [8, 12],
+                anchorPath: [0, 3, 0],
+                focusOffset: [8, 12],
+                focusPath: [0, 3, 0]
+            });
+        });
+
         test('with selected card at end of document', async function () {
             await focusEditor(page);
             await page.keyboard.type('---');
@@ -1096,6 +1129,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
+            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1126,6 +1160,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
+            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1157,6 +1192,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
+            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1352,6 +1388,7 @@ test.describe('Card behaviour', async () => {
                 focusPath: [0, 0, 0]
             });
 
+            await waitForSelectionRead(page);
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`

@@ -1,7 +1,7 @@
 import KoenigComposerContext from '../context/KoenigComposerContext.jsx';
 import React from 'react';
 import {$createImageNode} from '../nodes/ImageNode.jsx';
-import {$createNodeSelection, $getNearestNodeFromDOMNode, $getNodeByKey, $setSelection} from 'lexical';
+import {$createNodeSelection, $getNearestNodeFromDOMNode, $getNodeByKey, $isRootNode, $setSelection} from 'lexical';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
 import {DragDropHandler} from '../utils/draggable/DragDropHandler.jsx';
 import {createRoot} from 'react-dom/client';
@@ -13,6 +13,13 @@ import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 function preventDefault(event) {
     event.preventDefault();
+}
+
+// The top-level node a drop target element belongs to. Lexical resolves the
+// root element itself to the root node, which can't take a sibling.
+function $getDroppableNode(element) {
+    const node = element ? $getNearestNodeFromDOMNode(element) : null;
+    return node && !$isRootNode(node) ? node : null;
 }
 
 function useDragDropReorder(editor) {
@@ -144,12 +151,14 @@ function useDragDropReorder(editor) {
                 if (draggableInfo.type === 'card') {
                     const draggedNode = $getNodeByKey(draggableInfo.nodeKey);
 
-                    if (draggableInfo.insertIndex >= droppables.length) {
-                        // drop at end of document
-                        const targetNode = $getNearestNodeFromDOMNode(droppables[droppables.length - 1]);
+                    const dropAtEnd = draggableInfo.insertIndex >= droppables.length;
+                    const targetNode = $getDroppableNode(droppables[dropAtEnd ? droppables.length - 1 : draggableInfo.insertIndex]);
+                    if (!targetNode || !draggedNode) {
+                        return;
+                    }
+                    if (dropAtEnd) {
                         targetNode.insertAfter(draggedNode);
                     } else {
-                        const targetNode = $getNearestNodeFromDOMNode(droppables[draggableInfo.insertIndex]);
                         targetNode.insertBefore(draggedNode);
                     }
 
@@ -166,7 +175,10 @@ function useDragDropReorder(editor) {
 
                 // insert new image node on image drops
                 if (draggableInfo.type === 'image') {
-                    const targetNode = $getNearestNodeFromDOMNode(droppables[draggableInfo.insertIndex]);
+                    const targetNode = $getDroppableNode(droppables[draggableInfo.insertIndex]);
+                    if (!targetNode) {
+                        return;
+                    }
                     const imageNode = $createImageNode(draggableInfo.dataset);
                     targetNode.insertBefore(imageNode);
 

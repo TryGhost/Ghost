@@ -60,6 +60,17 @@ async function exposeLexicalEditor(page) {
     });
 }
 
+// Lexical reads a caret move on the browser's selectionchange event, which
+// Chrome dispatches a few milliseconds after the move. From Lexical 0.47
+// Backspace and Delete measure what to delete from the caret Lexical last read
+// (facebook/lexical#8774), so a test that deletes straight after moving the
+// caret waits for the move to be read first, as a person's next key would.
+export async function waitForSelectionRead(page) {
+    await page.evaluate(() => new Promise((resolve) => {
+        requestAnimationFrame(() => setTimeout(resolve));
+    }));
+}
+
 export async function focusEditor(page, parentSelector = '.koenig-lexical') {
     const selector = `${parentSelector} div[contenteditable="true"]`;
     await page.focus(selector);
@@ -80,7 +91,8 @@ export async function assertHTML(
         ignoreDragDropAttrs = true,
         ignoreDataTestId = true,
         ignoreCardCaptionContents = false,
-        ignoreAutoDirection = true
+        ignoreAutoDirection = true,
+        ignoreManagedLineBreaks = true
     } = {}
 ) {
     const actualHtml = await page.$eval(selector, e => e.innerHTML);
@@ -95,7 +107,8 @@ export async function assertHTML(
         ignoreDragDropAttrs,
         ignoreDataTestId,
         ignoreCardCaptionContents,
-        ignoreAutoDirection
+        ignoreAutoDirection,
+        ignoreManagedLineBreaks
     });
     const expected = prettifyHTML(expectedHtml.replace(/\n/gm, ''), {
         ignoreClasses,
@@ -108,7 +121,8 @@ export async function assertHTML(
         ignoreDragDropAttrs,
         ignoreDataTestId,
         ignoreCardCaptionContents,
-        ignoreAutoDirection
+        ignoreAutoDirection,
+        ignoreManagedLineBreaks
     });
     expect(actual).toEqual(expected);
 }
@@ -171,6 +185,12 @@ export function prettifyHTML(string, options = {}) {
     // dir="auto", so the browser works out each block's direction
     if (options.ignoreAutoDirection) {
         output = output.replace(/\sdir="auto"/g, '');
+    }
+
+    // From Lexical 0.46 the line break the editor adds to keep an empty block
+    // selectable carries data-lexical-managed-linebreak
+    if (options.ignoreManagedLineBreaks) {
+        output = output.replace(/\sdata-lexical-managed-linebreak="true"/g, '');
     }
 
     return prettier

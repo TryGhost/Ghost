@@ -60,6 +60,33 @@ async function loadThroughKoenig(before: LexicalDocument): Promise<LexicalDocume
   return editorInstance.getEditorState().toJSON();
 }
 
+// Lexical 0.49 loads stored `text`, `heading` and `quote` nodes as its own
+// classes instead of the replacements Koenig registers for them, so they keep
+// their old types. Lexical 0.50 applies replacements on load again
+// (facebook/lexical#9061); remove this then.
+const LEXICAL_0_49_REPLACED_TYPES: Record<string, string> = {
+  text: 'extended-text',
+  heading: 'extended-heading',
+  quote: 'extended-quote',
+};
+
+function withReplacedTypes(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(withReplacedTypes);
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, field]) => [
+      key,
+      key === 'type' && typeof field === 'string'
+        ? (LEXICAL_0_49_REPLACED_TYPES[field] ?? field)
+        : withReplacedTypes(field),
+    ]),
+  );
+}
+
 // `direction`, `textFormat` and `textStyle` are inferred by the reconciler and
 // differ between jsdom, a real browser, and a headless parse; the comparator
 // strips them, so this does too.
@@ -71,7 +98,9 @@ describe('old-schema corpus freshness', () => {
     async ({ before, after }) => {
       const loaded = await loadThroughKoenig(before);
 
-      expect(stripInferredFields(loaded.root)).toEqual(stripInferredFields(after.root));
+      expect(withReplacedTypes(stripInferredFields(loaded.root))).toEqual(
+        stripInferredFields(after.root),
+      );
     },
   );
 });

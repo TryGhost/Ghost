@@ -185,4 +185,45 @@ test.describe('TK Plugin', async function () {
             });
         });
     });
+
+    // Types through an input method as Chrome does, composing each step before
+    // committing the text
+    async function compose(steps: string[]) {
+        const cdp = await page.context().newCDPSession(page);
+        for (const text of steps) {
+            await cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
+        }
+        await cdp.send('Input.insertText', {text: steps[steps.length - 1]});
+        await cdp.detach();
+    }
+
+    test.describe('input methods', async function () {
+        test('keeps a TK highlighted when text is composed after it', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('Hello TK ');
+            await compose(['ｓ', 'す', 'すｓ', 'すｓｈ', 'すし']);
+
+            await expect(page.getByRole('paragraph')).toHaveText('Hello TK すし');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+        });
+
+        test('highlights a TK typed after composed text', async function () {
+            await focusEditor(page);
+            await compose(['ｓ', 'す', 'すｓ', 'すｓｈ', 'すし']);
+            await page.keyboard.type(' TK');
+
+            await expect(page.getByRole('paragraph')).toHaveText('すし TK');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+        });
+
+        test('ends a TK when letters are composed into it', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('TK');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+            await compose(['a', 'ab']);
+
+            await expect(page.getByRole('paragraph')).toHaveText('TKab');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveCount(0);
+        });
+    });
 });

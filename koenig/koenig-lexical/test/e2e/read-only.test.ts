@@ -610,7 +610,10 @@ test.describe('Read-only document', () => {
         await page.waitForTimeout(300);
         await expect(page.getByTestId('at-link-popup')).toHaveCount(0);
 
-        // shown, they would take Enter from wherever focus is
+        // shown, they would take Enter from wherever focus is. The editor keeps
+        // focus while read-only, because Lexical gives a read-only editor
+        // tabindex="-1", so focus moves away first
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press('Enter');
         await page.waitForTimeout(300);
         expect(await documentJson(page)).toBe(before);

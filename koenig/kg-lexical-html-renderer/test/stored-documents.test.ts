@@ -62,6 +62,16 @@ function isDerivedTextFormat(node: Record<string, unknown>, key: string, value: 
     return value === (key === 'textFormat' ? 0 : '') || value === derived;
 }
 
+// Lexical 0.49 loads stored `text`, `heading` and `quote` nodes as its own
+// classes instead of the replacements Koenig registers for them, so they save
+// under their old types. Lexical 0.50 applies replacements on load again
+// (facebook/lexical#9061); remove this then.
+const LEXICAL_0_49_REPLACED_TYPES: Record<string, string> = {
+    text: 'extended-text',
+    heading: 'extended-heading',
+    quote: 'extended-quote'
+};
+
 function normalise(node: unknown): unknown {
     if (Array.isArray(node)) {
         return node.map(normalise);
@@ -72,7 +82,7 @@ function normalise(node: unknown): unknown {
     const record = node as Record<string, unknown>;
     return Object.fromEntries(Object.entries(record)
         .filter(([key, value]) => !isDerivedTextFormat(record, key, value))
-        .map(([key, value]) => [key, normalise(value)]));
+        .map(([key, value]) => [key, key === 'type' && typeof value === 'string' ? LEXICAL_0_49_REPLACED_TYPES[value] ?? value : normalise(value)]));
 }
 
 function goldenHtmlFile(name: string, target: typeof targets[number]) {

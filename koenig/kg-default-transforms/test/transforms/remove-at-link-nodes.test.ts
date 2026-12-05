@@ -1,8 +1,9 @@
-import { ParagraphNode, TextNode } from 'lexical';
-import { registerRemoveAtLinkNodesTransform } from '../../src/index.js';
+import { $dfs } from '@lexical/utils';
+import { $getRoot, ParagraphNode, TextNode } from 'lexical';
+import { $removeAtLinkNodes, registerRemoveAtLinkNodesTransform } from '../../src/index.js';
 import { assertTransform, createEditor } from '../utils.js';
 import type { LexicalEditor } from 'lexical';
-import { AtLinkNode, AtLinkSearchNode, ZWNJNode } from '@tryghost/kg-default-nodes';
+import { $isAtLinkNode, AtLinkNode, AtLinkSearchNode, ZWNJNode } from '@tryghost/kg-default-nodes';
 
 const nodes = [AtLinkNode, AtLinkSearchNode, ZWNJNode, TextNode, ParagraphNode];
 
@@ -525,5 +526,61 @@ describe('Remove AtLink nodes transform', function () {
 
     registerTransforms(editor);
     editor.update(() => {}, { discrete: true });
+  });
+});
+
+describe('$removeAtLinkNodes', function () {
+  it('removes at-link nodes and the space before them while a document is parsed', function () {
+    const text = (value: string) => ({
+      detail: 0,
+      format: 0,
+      mode: 'normal',
+      style: '',
+      text: value,
+      type: 'text',
+      version: 1,
+    });
+    const document = {
+      root: {
+        children: [
+          {
+            children: [
+              text('Before '),
+              {
+                children: [
+                  { ...text(''), type: 'zwnj' },
+                  { ...text('search'), type: 'at-link-search', placeholder: null },
+                ],
+                direction: 'ltr',
+                format: '',
+                indent: 0,
+                type: 'at-link',
+                version: 1,
+                linkFormat: 0,
+              },
+              text(' after'),
+            ],
+            direction: 'ltr',
+            format: '',
+            indent: 0,
+            type: 'paragraph',
+            version: 1,
+          },
+        ],
+        direction: 'ltr',
+        format: '',
+        indent: 0,
+        type: 'root',
+        version: 1,
+      },
+    };
+
+    const editor = createEditor({ nodes });
+    const editorState = editor.parseEditorState(JSON.stringify(document), $removeAtLinkNodes);
+
+    editorState.read(() => {
+      expect($dfs().some(({ node }) => $isAtLinkNode(node))).toBe(false);
+      expect($getRoot().getTextContent()).toBe('Before after');
+    });
   });
 });
