@@ -127,6 +127,10 @@ const valid = [
       `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
   ],
   [
+    'a create that reads the type of its arguments but not their value',
+    `export default defineService('Example', function () { const count: (typeof arguments)['length'] = 0; return { count }; });`,
+  ],
+  [
     'a create that declares types with an arguments key',
     `export default defineService('Example', () => { type Shape = { arguments: string[] }; interface Other { arguments(): void } const shape: Shape = { arguments: [] }; return { shape } as { shape: Shape; other?: Other }; });`,
   ],
@@ -383,6 +387,11 @@ const rejected = [
   [
     'a zero-parameter create that passes arguments to an imported factory',
     `import { createProbe } from './probe'; export default defineService('Example', { create: function () { return createProbe(arguments[0]); } });`,
+    'argumentsObject',
+  ],
+  [
+    'a create that reads arguments inside a cast',
+    `import { createProbe } from './probe'; export default defineService('Example', function () { return createProbe((arguments as unknown as [object])[0]); });`,
     'argumentsObject',
   ],
   [

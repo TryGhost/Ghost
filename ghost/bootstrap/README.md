@@ -62,9 +62,11 @@ registered instances, and there is one accessor file per instance, such as
   thread with nothing registered runs in its own process or worker.
 - The `composition-accessors` rule in `pnpm lint:boundaries` rejects any import
   of `core/composition/` from Core other than `core/boot.js`, except the file and
-  accessor pairs recorded in `.dependency-cruiser-known-violations.json`. That
-  list can only shrink: a file that reads one instance and starts reading
-  another is a new pair, and fails. Remove a pair when its file receives the
+  accessor pairs recorded in `.dependency-cruiser-known-violations.json`. A
+  file that reads one instance and starts reading another is a new pair, and
+  fails unless an entry is added. The check compares against the file, not the
+  base branch, so the list should only shrink by review: CODEOWNERS covers the
+  file, as it does the service entries. Remove a pair when its file receives the
   instance as an argument. It is an import rule: code that read the
   `Symbol.for` slot on `globalThis` directly would not be caught, so review
   must reject that.

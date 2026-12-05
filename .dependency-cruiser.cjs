@@ -542,8 +542,10 @@ module.exports = {
     // Core code that cannot take arguments yet reads what boot registered
     // through an accessor in ghost/core/composition/, one file per instance.
     // Every file that does is recorded against each accessor it imports in
-    // .dependency-cruiser-known-violations.json, so the list can only shrink:
-    // a file that starts reading another instance is a new entry, and fails.
+    // .dependency-cruiser-known-violations.json. A file that starts reading an
+    // instance, or another one, is a new pair and fails unless an entry is
+    // added; CODEOWNERS makes that addition an explicit review. The list
+    // should only shrink.
     {
       name: 'composition-accessors',
       comment:

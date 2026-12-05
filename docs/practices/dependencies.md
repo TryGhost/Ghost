@@ -44,8 +44,9 @@ manager. Core reaches them one of two ways:
 - **Code that cannot take arguments yet reads through one bridge.** Models, API
   validators and middleware import an accessor from `ghost/core/composition/`,
   such as `getAdapterManager()`, and call it when they use the instance. The
-  files allowed to do so are recorded in the known-violations file, and the
-  list can only shrink. See
+  files allowed to do so are recorded in the known-violations file. A new
+  reader fails unless an entry is added, which CODEOWNERS reviews, and the list
+  should only shrink. See
   [the composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge).
 
 Core never imports `ghost/bootstrap/`. Bootstrap imports the types Core declares.

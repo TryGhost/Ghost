@@ -9,8 +9,9 @@
  * `tools/gx/repl.ts`, which load models without booting Ghost and so register
  * the instances those models capture when they load.
  * Code that can take arguments receives the instance from boot instead, and
- * the list of files that import an accessor can only shrink
- * (`composition-accessors` in `.dependency-cruiser.cjs`).
+ * the list of files that import an accessor should only shrink: a new one
+ * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
+ * reviewed entry is added to the known-violations file.
  *
  * The bridge builds and starts nothing, and has no reset: a test that needs a
  * thread with nothing registered runs in its own process or worker.

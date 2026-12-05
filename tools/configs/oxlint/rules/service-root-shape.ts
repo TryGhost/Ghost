@@ -236,6 +236,13 @@ export const serviceRootShape: CreateRule = {
       return create && localFunction(create);
     }
     // A create that reads its own `arguments` can pass boot's object on unchecked.
+    const runtimeWrappers = new Set([
+      'TSAsExpression',
+      'TSSatisfiesExpression',
+      'TSNonNullExpression',
+      'TSTypeAssertion',
+      'TSInstantiationExpression',
+    ]);
     function readsArguments(create: ESTree.Function | ESTree.ArrowFunctionExpression) {
       return argumentReads.find((identifier) => {
         const parent = identifier.parent;
@@ -260,6 +267,11 @@ export const serviceRootShape: CreateRule = {
             return true;
           }
           if (node.type === 'FunctionExpression' || node.type === 'FunctionDeclaration') {
+            return false;
+          }
+          // A type, such as `typeof arguments`, reads nothing at runtime. The
+          // expression inside a cast or non-null assertion still runs.
+          if (node.type.startsWith('TS') && !runtimeWrappers.has(node.type)) {
             return false;
           }
         }
