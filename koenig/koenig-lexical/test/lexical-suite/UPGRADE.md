@@ -136,6 +136,11 @@ tests.
   paragraph. `KoenigBehaviourPlugin` reused one paragraph node for every item.
 - Typing with a divider or other card selected lost the text, or in Chrome
   typed it backwards at the start of the post. Lexical 0.54 fixes this.
+- Opening a post with a header or signup card on an image could change the
+  card's text colour, and Admin showed the post as unsaved for a moment. The
+  cards measured the image each time they mounted, and Admin's two editors
+  finished at different times. They now pick a text colour only when the
+  writer changes the image or the layout.
 
 ## Behaviour changes to know about
 
@@ -211,11 +216,6 @@ updated to match.
 11. **Typing with a card selected** starts a paragraph of its own after the
     card, as Lexical 0.54 does. Koenig could join the text to the next
     paragraph instead.
-12. **Admin's status flickers when opening an old post with a header card.**
-    The status shows "Draft" for a moment, and Admin's test of it fails about
-    half the time at 0.53.0 and 0.54.0. The header card picks its text colour
-    from its background image as it mounts, and Admin's visible and hidden
-    editors finish at different times. Nothing is saved.
 
 ### Known issues
 
