@@ -111,7 +111,6 @@ const baseSingleTierSite = getSiteData({
   },
   products: singleSiteTier,
   portalProducts: singleSiteTier.filter((p) => p.type === 'paid').map((p) => p.id),
-  allowSelfSignup: true,
   membersSignupAccess: 'all',
   freePriceName: 'Free',
   freePriceDescription: 'Free preview',
@@ -141,7 +140,6 @@ const baseMultiTierSite = getSiteData({
   },
   products: multipleSiteTiers,
   portalProducts: multipleSiteTiers.filter((p) => p.type === 'paid').map((p) => p.id),
-  allowSelfSignup: true,
   membersSignupAccess: 'all',
   freePriceName: 'Free',
   freePriceDescription: 'Free preview',
@@ -371,7 +369,6 @@ export const member = {
   }),
   subbedToNewsletter: getMemberData({
     newsletters: newsletters,
-    enable_comment_notifications: true,
   }),
 };
 
@@ -383,3 +380,7 @@ export const memberWithNewsletter = {
   enable_comment_notifications: true,
   status: 'free',
 };
+
+export type SiteFixture = typeof site.singleTier.basic;
+export type MemberFixture = typeof member.free;
+export type OfferFixture = typeof offer;
