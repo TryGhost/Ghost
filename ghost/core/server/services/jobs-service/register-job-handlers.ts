@@ -45,6 +45,9 @@ const EMAIL_QUEUE: JobHandlingOptions = { queue: 'email', concurrency: 2 };
 interface RegisterJobHandlersDependencies {
   jobsService: JobsService;
   gifts: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
+  automations: {
+    enterMembersIntoSegmentAutomations(): Promise<void>;
+  };
   automationAnalytics: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
   newsletters: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
   memberJobs: {
@@ -74,14 +77,12 @@ interface RegisterJobHandlersDependencies {
   authCleanup: {
     clearExpired(): Promise<void>;
   };
-  automations: {
-    enterMembersIntoSegmentAutomations(): Promise<void>;
-  };
 }
 
 export default function registerJobHandlers({
   jobsService,
   gifts,
+  automations,
   automationAnalytics,
   newsletters,
   memberJobs,
@@ -98,7 +99,6 @@ export default function registerJobHandlers({
   updateCheck,
   signingKeys,
   authCleanup,
-  automations,
 }: RegisterJobHandlersDependencies): void {
   // Each email analytics pipeline fetches on its own five-minute tick and the
   // wrapper skips a tick while its previous fetch is still running. The second
