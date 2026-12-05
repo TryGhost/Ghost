@@ -16,7 +16,8 @@ const {
 const urlUtils = require('../../shared/url-utils').default;
 const { ACTIVE_STAFF_STATUSES: activeStates } = require('../../shared/staff-status');
 const { ASSIGNABLE_ROLES, setIsRoles } = require('./role-utils');
-const { builder: f } = require('../lib/filters');
+const { builder: f, joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 const DEFAULT_ACCESSIBILITY_PREFERENCES = JSON.stringify({ nightShift: 'system' });
 
 const EMAIL_ALERT_NOTIFICATIONS = new Map([
@@ -141,15 +142,7 @@ const User = ghostBookshelf.Model.extend(
     },
 
     filterRelations: function filterRelations() {
-      return {
-        roles: {
-          tableName: 'roles',
-          type: 'manyToMany',
-          joinTable: 'roles_users',
-          joinFrom: 'user_id',
-          joinTo: 'role_id',
-        },
-      };
+      return joinsFor(schemaRelations.users, ['roles']);
     },
 
     emitChange: function emitChange(event, options) {
