@@ -141,6 +141,12 @@ tests.
   cards measured the image each time they mounted, and Admin's two editors
   finished at different times. They now pick a text colour only when the
   writer changes the image or the layout.
+- Pressing Enter soon after typing a URL in a link or bookmark input could use
+  the URL without its last characters, or a post that a search for its first
+  letters found. A URL's option now comes from what's typed, and search results
+  for anything but the current text are ignored.
+- Picking an emoji from the menu straight after typing could leave part of the
+  `:shortcode` in the text. The menu now replaces the shortcode as typed.
 
 ## Behaviour changes to know about
 
@@ -239,12 +245,6 @@ updated to match.
   bypasses it next to cards, and it may be worth reporting upstream.
 - **Multiplayer** was checked by hand with two tabs and a test relay, but it has
   no automated test.
-- **Known acceptance flakes:**
-  - email card "is removed when left empty";
-  - bookmark "handles URL-like inputs";
-  - the emoji formatting test.
-
-  They fail now and then at 0.13.1 too.
 
 ### After 0.54.0
 
