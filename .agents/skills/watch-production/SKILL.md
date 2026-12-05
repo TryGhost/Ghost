@@ -58,12 +58,16 @@ On each run:
 
    When an event names a build's commit, the build contains a pull request
    when the pull request's merge commit is an ancestor of that commit:
-   `git merge-base --is-ancestor <merge commit> <build commit>`. A released
-   version, such as `ghost@6.81.2`, is the build at its tag, `v6.81.2`. When
-   an event names neither, the build is unknown. An unknown build does not
-   rule a pull request out: count it as containing every pull request that
-   merged before the event, in the event's version or an earlier one, going
-   by `ghost/package.json` at the merge commit.
+   `git merge-base --is-ancestor <merge commit> <build commit>`. Run
+   `git fetch origin main --tags` first, and unshallow a shallow checkout, so
+   that both commits exist locally; a comparison that fails because a commit
+   is missing is a check you could not complete. A released version, such as
+   `ghost@6.81.2`, is the build at its tag, `v6.81.2`. When an event names
+   neither, the build is unknown. An unknown build does not rule a pull
+   request out: count it as containing every pull request that merged before
+   the event, in the event's version or an earlier one, going by
+   `ghost/package.json` at the merge commit. A `<major>.<minor>` version
+   covers every patch and `-rc` version in it.
    - **Admin events** name the Admin build: `admin_build` is its commit, as
      [Admin's Sentry README](../../../clients/admin/src/sentry/README.md)
      describes. Once a staff user has signed in they also name the server
@@ -73,9 +77,10 @@ On each run:
    - **Server events** name only the version, as `ghost@<version>`. Every
      server build from `main` between two releases has the same `-rc` version,
      so the build behind an `-rc` version is unknown. Production Admin events
-     in the period can confirm it: one whose `release` names a build of that
-     version containing the pull request shows that such a build ran. Admin
-     reports only errors, so a build can run without an Admin event naming it.
+     in the period can support a match without identifying the event's build:
+     one whose `release` names a build of that version containing the pull
+     request shows that such a build ran. Admin reports only errors, so a
+     build can run without an Admin event naming it.
 
    Ignore events whose `release` does not start with `ghost@`.
 
@@ -117,8 +122,9 @@ On each run:
 5. **Report.**
    - For each likely or possible match, send whoever your brief names one
      message: the Sentry link and short ID, the project, the events and users
-     affected, the builds it started in and whether each is known, confirmed
-     by Admin events or unknown, whether the issue is new or regressed, the
+     affected, the builds it started in, which of them are unknown, any Admin
+     event showing that a server build of that version containing the pull
+     request ran, whether the issue is new or regressed, the
      pull request and issue it may come from, the evidence, and whether you
      think the next step is a revert, a fix, or nothing because it is
      unrelated.
