@@ -3155,6 +3155,403 @@ describe('Email renderer', function () {
       });
     });
 
+    describe('newsletter design options', function () {
+      const designOptions = {
+        content_width: 'narrow',
+        line_spacing: 'tight',
+        show_byline: false,
+        show_view_in_browser: false,
+      };
+
+      const render = async (newsletterData) => {
+        const post = createModel(basePost);
+        const newsletter = createModel({ ...baseNewsletter, ...newsletterData });
+        const response = await emailRenderer.renderBody(post, newsletter, null, {});
+        await validateHtml(response.html);
+        return cheerio.load(response.html);
+      };
+
+      const getMeta = ($) => ({
+        hasMetaRow: $('.post-meta-wrapper').length === 1,
+        hasByline: $('.post-meta-wrapper').text().includes('By Test Author'),
+        viewInBrowserLinks: $('.post-meta-wrapper .view-online-link').length,
+      });
+
+      it('ignores saved design options when the flag is off', async function () {
+        const $ = await render(designOptions);
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 2 });
+        assert.match($('table.main').attr('style'), /border-spacing: 20px 0;/);
+        assert.match(
+          $('.post-content-row p').first().attr('style'),
+          /margin: 0 0 1\.5em 0; line-height: 1\.6;/,
+        );
+      });
+
+      it('applies content width and line spacing when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ content_width: 'narrow', line_spacing: 'tight' });
+
+        assert.match($('table.main').attr('style'), /border-spacing: 72px 0;/);
+        assert.match($('table.header-main').attr('style'), /border-spacing: 72px 0;/);
+        assert.match(
+          $('.post-content-row p').first().attr('style'),
+          /margin: 0 0 1\.41em 0; line-height: 1\.5;/,
+        );
+        // Phones: 18px border spacing + 10px wrapper padding = 28px
+        assert.match($('style').text(), /border-spacing: 18px 0 !important;/);
+      });
+
+      it('keeps footer and paywall text at fixed line spacing when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        renderedPost = '<p>Public paragraph</p><!--members-only--><p>Members paragraph</p>';
+        basePost = { ...basePost, visibility: 'paid' };
+        const footer = '<p>Footer paragraph</p><ul><li>Footer item</li></ul>';
+        const post = createModel(basePost);
+        const lineHeight = ($, el) =>
+          $(el)
+            .attr('style')
+            .match(/line-height: ([\d.]+);(?!.*line-height)/)[1];
+
+        for (const [lineSpacing, bodyLineHeight] of [
+          ['tight', '1.5'],
+          ['default', '1.6'],
+          ['loose', '1.7'],
+        ]) {
+          const newsletter = createModel({
+            ...baseNewsletter,
+            line_spacing: lineSpacing,
+            footer_content: footer,
+          });
+          const response = await emailRenderer.renderBody(post, newsletter, 'status:free', {});
+          await validateHtml(response.html);
+          const $ = cheerio.load(response.html);
+
+          const bodyParagraph = $('.post-content-row p')
+            .filter((i, el) => $(el).text() === 'Public paragraph')
+            .first();
+          assert.equal(lineHeight($, bodyParagraph), bodyLineHeight, lineSpacing);
+
+          const paywallParagraph = $('.kg-paywall p').first();
+          assert.match(paywallParagraph.text(), /Become a paid member/);
+          assert.equal(lineHeight($, paywallParagraph), '1.6', lineSpacing);
+
+          const footerParagraph = $('td.footer > p').first();
+          assert.equal(lineHeight($, footerParagraph), '1.6', lineSpacing);
+          // The last margin-bottom wins in the inline style
+          assert.match(
+            footerParagraph.attr('style'),
+            /margin(-bottom)?: [^;]*1\.5em[^;]*;(?!.*margin)/,
+            lineSpacing,
+          );
+          assert.equal(lineHeight($, $('td.footer li').first()), '1.6', lineSpacing);
+        }
+      });
+
+      it('shows the byline and View in browser by default when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: true, show_view_in_browser: true });
+
+        // One link for desktop, one for the mobile row
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 2 });
+      });
+
+      it('hides the byline when the flag is on and show_byline is off', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: false, show_view_in_browser: true });
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: false, viewInBrowserLinks: 1 });
+        // View in browser takes the byline's cell, so it follows the title alignment
+        assert.ok($('.post-meta-wrapper .view-online-link').closest('td').hasClass('post-meta'));
+        assert.equal($('.post-meta-wrapper .view-online-mobile').length, 0);
+      });
+
+      it('hides View in browser when the flag is on and show_view_in_browser is off', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: true, show_view_in_browser: false });
+
+        assert.deepEqual(getMeta($), { hasMetaRow: true, hasByline: true, viewInBrowserLinks: 0 });
+        assert.equal($('.post-meta-wrapper .view-online').length, 0);
+      });
+
+      it('removes the meta row and its padding when both are hidden and the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ show_byline: false, show_view_in_browser: false });
+
+        assert.deepEqual(getMeta($), {
+          hasMetaRow: false,
+          hasByline: false,
+          viewInBrowserLinks: 0,
+        });
+        assert.equal($('.view-online-link').length, 0);
+        // The post title is still rendered
+        assert.equal($('.post-title-link').text(), 'Test Post');
+      });
+
+      const renderedDividerStyle = () =>
+        renderersStub.lexical.render.lastCall.args[1].design.dividerStyle;
+
+      it('passes a thin divider style to the lexical renderer when the flag is off', async function () {
+        await render({ divider_style: 'dots' });
+
+        assert.equal(renderedDividerStyle(), 'thin');
+      });
+
+      it('passes the saved divider style to the lexical renderer when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+
+        for (const dividerStyle of ['thin', 'dots', 'short']) {
+          await render({ divider_style: dividerStyle });
+          assert.equal(renderedDividerStyle(), dividerStyle);
+        }
+      });
+
+      it('keeps the divider color alongside the divider style for the lexical renderer', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        await render({ divider_style: 'short', divider_color: '#ff0000' });
+
+        const { design } = renderersStub.lexical.render.lastCall.args[1];
+        assert.equal(design.dividerStyle, 'short');
+        assert.equal(design.dividerColor, '#ff0000');
+      });
+
+      const MONO_FONT = /font-family: ui-monospace, SFMono-Regular/;
+      const monoFonts = {
+        title_font_category: 'mono',
+        body_font_category: 'mono',
+        show_excerpt: true,
+      };
+
+      it('renders a saved mono font as sans-serif when the flag is off', async function () {
+        basePost = { ...basePost, custom_excerpt: 'Test excerpt' };
+        const $ = await render(monoFonts);
+
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content-sans-serif');
+        assert.ok(!$('.post-title').hasClass('post-title-mono'));
+        assert.ok(!$('.post-title').hasClass('post-title-serif'));
+        assert.ok(!$('.post-excerpt').hasClass('post-excerpt-mono'));
+        assert.ok(!$.html().includes('ui-monospace'));
+      });
+
+      it('renders a mono title and body where serif goes when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        basePost = { ...basePost, custom_excerpt: 'Test excerpt' };
+        renderedPost =
+          '<h2>Section</h2><p>Body text</p>' +
+          '<table class="btn"><tbody><tr><td><a href="https://example.com/">Go</a></td></tr></tbody></table>';
+        const $ = await render(monoFonts);
+
+        const body = $('.post-content-row > td');
+        assert.equal(body.attr('class'), 'post-content post-content-mono');
+        assert.match(body.attr('style'), MONO_FONT);
+        assert.match(body.attr('style'), /font-size: 16px;/);
+        assert.match(body.attr('style'), /letter-spacing: -0\.02em;/);
+        assert.doesNotMatch(body.attr('style'), /Georgia/);
+
+        assert.ok($('.container').first().hasClass('title-mono'));
+        assert.match($('.post-title').attr('style'), MONO_FONT);
+        assert.match($('.post-title-heading').attr('style'), MONO_FONT);
+        assert.match($('.post-content-row h2').attr('style'), MONO_FONT);
+
+        const excerpt = $('.post-excerpt');
+        assert.match(excerpt.attr('style'), MONO_FONT);
+        assert.match(excerpt.attr('style'), /letter-spacing: normal;/);
+
+        // Phones: mono body text is 15px
+        assert.match(
+          $('style').text(),
+          /table\.body \.post-content-mono p,[^{]*\{\s*font-size: 15px !important;/,
+        );
+
+        // Buttons, byline and footer stay sans-serif, and buttons keep their tracking
+        for (const selector of ['table.btn td', '.post-meta', 'td.footer']) {
+          assert.doesNotMatch($(selector).first().attr('style'), MONO_FONT, selector);
+        }
+        assert.match($('table.btn td').attr('style'), /font-family: -apple-system/);
+        assert.match($('table.btn td').attr('style'), /letter-spacing: normal;/);
+      });
+
+      it('keeps the body sans-serif with a mono title, and the headings sans-serif with a mono body', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        renderedPost = '<h2>Section</h2><p>Body text</p>';
+
+        let $ = await render({ title_font_category: 'mono', body_font_category: 'sans_serif' });
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content-sans-serif');
+        assert.match($('.post-content-row h2').attr('style'), MONO_FONT);
+
+        $ = await render({ title_font_category: 'sans_serif', body_font_category: 'mono' });
+        assert.ok(!$('.container').first().hasClass('title-mono'));
+        assert.doesNotMatch($('.post-title').attr('style'), MONO_FONT);
+        assert.doesNotMatch($('.post-content-row h2').attr('style'), MONO_FONT);
+        assert.match($('.post-content-row > td').attr('style'), MONO_FONT);
+      });
+
+      it('renders serif fonts as before when the flag is on', async function () {
+        labsEnabled = { newsletterDesignOptions: true };
+        const $ = await render({ title_font_category: 'serif', body_font_category: 'serif' });
+
+        assert.equal($('.post-content-row > td').attr('class'), 'post-content');
+        assert.ok($('.post-title').hasClass('post-title-serif'));
+        assert.ok(!$.html().includes('ui-monospace'));
+      });
+
+      describe('card layout', function () {
+        const cardLayout = {
+          layout: 'card',
+          card_color: '#fdf8ee',
+          card_corners: 'rounded',
+          background_color: '#e8e2d6',
+        };
+
+        it('keeps the flat layout when the flag is off', async function () {
+          const $ = await render(cardLayout);
+
+          assert.equal($('.card-page').length, 0);
+          assert.equal($('.card').length, 0);
+          assert.match($('table.body').attr('style'), /background-color: #e8e2d6;/);
+        });
+
+        it('keeps the flat layout when the flag is on and the layout is flat', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, layout: 'flat' });
+
+          assert.equal($('.card-page').length, 0);
+          assert.equal($('.card').length, 0);
+          assert.match($('table.body').attr('style'), /background-color: #e8e2d6;/);
+        });
+
+        it('puts the header and body on a card on the page colour when the flag is on', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render(cardLayout);
+
+          const page = $('table.card-page');
+          assert.equal(page.attr('bgcolor'), '#e8e2d6');
+          assert.match(page.attr('style'), /background-color: #e8e2d6;/);
+          assert.match($('td.card-page-cell').attr('style'), /padding: 50px;/);
+          assert.match($('body').attr('style'), /background-color: #e8e2d6;/);
+
+          const card = page.find('table.card');
+          assert.equal(card.attr('bgcolor'), '#fdf8ee');
+          assert.match(card.attr('style'), /max-width: 600px;/);
+          assert.match(card.attr('style'), /border-radius: 12px;/);
+          assert.equal(card.find('table.header').length, 1);
+          assert.equal(card.find('table.body').length, 1);
+          assert.equal(card.find('td.footer').length > 0, true);
+          // The content inside the card is the card colour
+          assert.match($('table.body').attr('style'), /background-color: #fdf8ee;/);
+          assert.match($('table.main').attr('style'), /background-color: #fdf8ee;/);
+
+          // The header is the first table on the card and the body the last, so they
+          // carry the card's corners
+          assert.match($('table.header').attr('style'), /border-top-left-radius: 12px;/);
+          assert.match($('table.header-main').attr('style'), /border-top-right-radius: 12px;/);
+          assert.doesNotMatch($('table.body').attr('style'), /border-top-left-radius/);
+          assert.match($('table.body').attr('style'), /border-bottom-left-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-bottom-right-radius: 12px;/);
+          // The shared phone styles match class="body" exactly
+          assert.equal($('table.body').attr('class'), 'body');
+
+          // Outlook on Windows gets a 600px table in the card colour
+          assert.match($.html(), /<!--\[if mso\]>\s*<table[^>]*width="600"[^>]*bgcolor="#fdf8ee">/);
+
+          // Phones: no page gap and square corners
+          const styles = $('style').text();
+          assert.match(styles, /td\.card-page-cell \{\s*padding: 0 !important;/);
+          assert.match(styles, /table\.card,[^{]*\{\s*border-radius: 0 !important;/);
+        });
+
+        it('keeps the card square when its corners are square', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({
+            ...cardLayout,
+            card_corners: 'square',
+            header_image: 'https://example.com/header.png',
+          });
+
+          assert.doesNotMatch($('table.card').attr('style'), /border-radius/);
+          assert.doesNotMatch($('table.header').attr('style'), /radius/);
+          assert.match($('.card-header-image img').attr('style'), /border-radius: 0;/);
+        });
+
+        it('fills the top of the card with the header image, on the header colour', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({
+            ...cardLayout,
+            header_image: 'https://example.com/header.png',
+            header_background_color: '#ffe9a8',
+          });
+
+          // The image is the card's first row, outside the header's gutter
+          const imageCell = $(
+            'table.card > tbody > tr:first-child > td, table.card > tr:first-child > td',
+          ).first();
+          assert.ok(imageCell.hasClass('card-header-image'));
+          assert.equal(imageCell.attr('bgcolor'), '#ffe9a8');
+          assert.match(imageCell.attr('style'), /background-color: #ffe9a8;/);
+          assert.match(imageCell.attr('style'), /padding: 0;/);
+
+          const image = imageCell.find('img');
+          assert.equal(image.attr('src'), 'https://example.com/header.png');
+          assert.equal(image.attr('width'), '600');
+          assert.match(image.attr('style'), /width: 100%;/);
+          // Rounded on the image itself
+          assert.match(image.attr('style'), /border-radius: 12px 12px 0 0;/);
+
+          assert.equal($('.header-image').length, 0);
+          // The image takes the top corners, so the header doesn't
+          assert.doesNotMatch($('table.header').attr('style'), /radius/);
+          // Header content and post title stay on the header colour, the body on the card colour
+          assert.match($('table.header').attr('style'), /background-color: #ffe9a8;/);
+          assert.match($('table.body').attr('style'), /background-color: #fdf8ee;/);
+        });
+
+        it('derives text colours from the card colour, not the page colour', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost = '<h2>Section</h2><p>Body text</p>';
+          const $ = await render({
+            ...cardLayout,
+            card_color: '#1f2430',
+            background_color: '#ffffff',
+            button_color: null,
+            link_color: null,
+            post_title_color: null,
+            section_title_color: null,
+          });
+
+          assert.equal($('table.card-page').attr('bgcolor'), '#ffffff');
+          assert.match($('.post-content-row p').first().attr('style'), /color: #ffffff;/);
+          assert.match($('.post-content-row h2').attr('style'), /color: #ffffff;/);
+          assert.match($('.post-title a').attr('style'), /color: #FFFFFF;/i);
+          assert.match($('td.footer').first().attr('style'), /rgba\(255, 255, 255, \.6\)/);
+
+          // Cards inside the post get the card colour too
+          const { design } = renderersStub.lexical.render.lastCall.args[1];
+          assert.equal(design.backgroundColor, '#1f2430');
+          assert.equal(design.backgroundIsDark, true);
+          assert.equal(design.buttonColor.toUpperCase(), '#FFFFFF');
+          assert.equal(design.linkColor.toUpperCase(), '#FFFFFF');
+        });
+
+        it('gives the body the top corners when there is no header', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, show_post_title_section: false });
+
+          assert.equal($('table.header').length, 0);
+          assert.match($('table.body').attr('style'), /border-top-left-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-top-right-radius: 12px;/);
+          assert.match($('table.main').attr('style'), /border-bottom-left-radius: 12px;/);
+        });
+
+        it('keeps the content width inside the card', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          const $ = await render({ ...cardLayout, content_width: 'narrow' });
+
+          assert.match($('table.card table.main').attr('style'), /border-spacing: 72px 0;/);
+          assert.match($('table.card table.header-main').attr('style'), /border-spacing: 72px 0;/);
+        });
+      });
+    });
+
     const testLexicalRenderDesignOptions = async function ({ expectedObject }) {
       const post = createModel(basePost);
       const newsletter = createModel({

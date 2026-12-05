@@ -1,6 +1,10 @@
 // @ts-check
 const assert = require('node:assert/strict');
-const { getEmailDesign } = require('../../../../../core/server/lib/email-rendering/email-design');
+const {
+  getEmailDesign,
+  getEmailDesignOptions,
+  getNewsletterEmailDesign,
+} = require('../../../../../core/server/lib/email-rendering/email-design');
 
 const VALID_HEX_COLORS = ['#f00', '#F00', '#ab9801', '#AB9801'];
 const INVALID_HEX_COLORS = [
@@ -633,5 +637,215 @@ describe('getEmailDesign', function () {
         assert.equal(result.titleWeight, '700');
       }
     });
+  });
+});
+
+describe('getEmailDesignOptions', function () {
+  // Today's email: 20px gutter (10px border spacing + 10px `.wrapper` padding on phones),
+  // 1.6 paragraph line height, 1.5em paragraph gap, 1.5 for text set directly in the
+  // content cell, and the byline and View in browser shown.
+  const TODAY = {
+    hasCardLayout: false,
+    cardColor: '#ffffff',
+    cardRadius: 12,
+    cardPageGap: 50,
+    pageBackgroundColor: '#ffffff',
+    contentGutter: 20,
+    contentGutterMobile: 20,
+    contentGutterMobileSpacing: 10,
+    contentLineHeight: 1.6,
+    contentParagraphGap: 1.5,
+    contentTextLineHeight: 1.5,
+    dividerStyle: 'thin',
+    hasCustomLineSpacing: false,
+    showByline: true,
+    showViewInBrowser: true,
+  };
+
+  it("returns today's values with no settings (flag off, welcome emails)", function () {
+    assert.deepEqual(getEmailDesignOptions(), TODAY);
+    assert.deepEqual(getEmailDesignOptions({}), TODAY);
+  });
+
+  it("returns today's values for the settings existing newsletters have", function () {
+    const result = getEmailDesignOptions({
+      contentWidth: 'wide',
+      lineSpacing: 'default',
+      dividerStyle: 'thin',
+      showByline: true,
+      showViewInBrowser: true,
+    });
+    assert.deepEqual(result, TODAY);
+  });
+
+  it('maps each content width to desktop and mobile gutters', function () {
+    const expected = {
+      narrow: { desktop: 72, mobile: 28 },
+      default: { desktop: 44, mobile: 24 },
+      wide: { desktop: 20, mobile: 20 },
+    };
+    for (const [contentWidth, { desktop, mobile }] of Object.entries(expected)) {
+      const result = getEmailDesignOptions({ contentWidth });
+      assert.equal(result.contentGutter, desktop, contentWidth);
+      assert.equal(result.contentGutterMobile, mobile, contentWidth);
+      // The mobile `.wrapper` padding (10px) makes up the rest of the phone gutter
+      assert.equal(result.contentGutterMobileSpacing, mobile - 10, contentWidth);
+    }
+  });
+
+  it('maps each line spacing to line heights and paragraph gap', function () {
+    const expected = {
+      tight: { lineHeight: 1.5, textLineHeight: 1.4, paragraphGap: 1.41 },
+      default: { lineHeight: 1.6, textLineHeight: 1.5, paragraphGap: 1.5 },
+      loose: { lineHeight: 1.7, textLineHeight: 1.6, paragraphGap: 1.6 },
+    };
+    for (const [lineSpacing, values] of Object.entries(expected)) {
+      const result = getEmailDesignOptions({ lineSpacing });
+      assert.equal(result.contentLineHeight, values.lineHeight, lineSpacing);
+      assert.equal(result.contentTextLineHeight, values.textLineHeight, lineSpacing);
+      assert.equal(result.contentParagraphGap, values.paragraphGap, lineSpacing);
+    }
+  });
+
+  it('passes each divider style through', function () {
+    for (const dividerStyle of ['thin', 'dots', 'short']) {
+      assert.equal(getEmailDesignOptions({ dividerStyle }).dividerStyle, dividerStyle);
+    }
+  });
+
+  it('marks line spacing as custom only when it differs from today', function () {
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'tight' }).hasCustomLineSpacing, true);
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'loose' }).hasCustomLineSpacing, true);
+    assert.equal(getEmailDesignOptions({ lineSpacing: 'default' }).hasCustomLineSpacing, false);
+  });
+
+  it("falls back to today's values for invalid settings", function () {
+    for (const value of [null, undefined, '', 'foo', 'hasOwnProperty', 1, ['narrow']]) {
+      const result = getEmailDesignOptions({
+        contentWidth: value,
+        lineSpacing: value,
+        dividerStyle: value,
+      });
+      assert.deepEqual(result, TODAY);
+    }
+  });
+
+  it('hides the byline and View in browser only when they are switched off', function () {
+    const hidden = getEmailDesignOptions({ showByline: false, showViewInBrowser: false });
+    assert.equal(hidden.showByline, false);
+    assert.equal(hidden.showViewInBrowser, false);
+
+    for (const value of [true, null, undefined]) {
+      const result = getEmailDesignOptions({ showByline: value, showViewInBrowser: value });
+      assert.equal(result.showByline, true);
+      assert.equal(result.showViewInBrowser, true);
+    }
+  });
+
+  it('uses the card layout only when the layout is card', function () {
+    assert.equal(getEmailDesignOptions({ layout: 'card' }).hasCardLayout, true);
+    for (const layout of ['flat', null, undefined, '', 'Card', 'hasOwnProperty']) {
+      assert.equal(getEmailDesignOptions({ layout }).hasCardLayout, false, String(layout));
+    }
+  });
+
+  it('uses a white card when the card colour is missing or invalid', function () {
+    for (const cardColor of VALID_HEX_COLORS) {
+      assert.equal(getEmailDesignOptions({ cardColor }).cardColor, cardColor);
+    }
+    for (const cardColor of INVALID_HEX_COLORS) {
+      assert.equal(getEmailDesignOptions({ cardColor }).cardColor, '#ffffff');
+    }
+  });
+
+  it('gives the card a 12px radius unless its corners are square', function () {
+    assert.equal(getEmailDesignOptions({ cardCorners: 'square' }).cardRadius, 0);
+    for (const cardCorners of ['rounded', null, undefined, 'foo']) {
+      assert.equal(getEmailDesignOptions({ cardCorners }).cardRadius, 12, String(cardCorners));
+    }
+  });
+
+  it('uses the background colour as the page colour', function () {
+    assert.equal(
+      getEmailDesignOptions({ backgroundColor: '#e8e2d6' }).pageBackgroundColor,
+      '#e8e2d6',
+    );
+    assert.equal(
+      getEmailDesignOptions({ backgroundColor: 'light' }).pageBackgroundColor,
+      '#ffffff',
+    );
+  });
+
+  it('does not add values to getEmailDesign, which welcome emails also use', function () {
+    const design = getEmailDesign({});
+    for (const key of Object.keys(TODAY)) {
+      assert.equal(Object.hasOwn(design, key), false, key);
+    }
+  });
+});
+
+describe('getNewsletterEmailDesign', function () {
+  const settings = {
+    accentColor: '#ff1a75',
+    backgroundColor: '#e8e2d6',
+    buttonColor: null,
+    dividerColor: null,
+    headerBackgroundColor: null,
+    linkColor: null,
+    postTitleColor: null,
+    sectionTitleColor: null,
+  };
+
+  it('is getEmailDesign for the flat layout', function () {
+    const flat = getEmailDesignOptions({ layout: 'flat', cardColor: '#000000' });
+    assert.deepEqual(getNewsletterEmailDesign(settings, flat), getEmailDesign(settings));
+    assert.deepEqual(
+      getNewsletterEmailDesign(settings, getEmailDesignOptions()),
+      getEmailDesign(settings),
+    );
+  });
+
+  it('derives the colours from the card colour in the card layout', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#ffffff' });
+    const design = getNewsletterEmailDesign({ ...settings, backgroundColor: '#000000' }, card);
+
+    assert.deepEqual(design, getEmailDesign({ ...settings, backgroundColor: '#ffffff' }));
+    assert.equal(design.backgroundColor, '#ffffff');
+    assert.equal(design.backgroundIsDark, false);
+    assert.equal(design.textColor.toUpperCase(), '#000000');
+  });
+
+  it('turns auto colours light on a dark card, whatever the page colour', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#1f2430' });
+    const design = getNewsletterEmailDesign(settings, card);
+
+    assert.equal(design.backgroundColor, '#1f2430');
+    assert.equal(design.backgroundIsDark, true);
+    assert.equal(design.headerBackgroundIsDark, true);
+    for (const key of ['textColor', 'buttonColor', 'linkColor', 'postTitleColor']) {
+      assert.equal(design[key].toUpperCase(), '#FFFFFF', key);
+    }
+    assert.equal(design.buttonTextColor.toUpperCase(), '#000000');
+    // Not derived from the background
+    assert.equal(design.dividerColor, '#e0e7eb');
+    assert.equal(design.sectionTitleColor, null);
+  });
+
+  it('keeps chosen colours in the card layout', function () {
+    const card = getEmailDesignOptions({ layout: 'card', cardColor: '#1f2430' });
+    const design = getNewsletterEmailDesign(
+      {
+        ...settings,
+        linkColor: 'accent',
+        postTitleColor: '#123456',
+        headerBackgroundColor: '#ffffff',
+      },
+      card,
+    );
+
+    assert.equal(design.linkColor, '#ff1a75');
+    assert.equal(design.postTitleColor, '#123456');
+    // The header colour sits under the header, so header text follows it
+    assert.equal(design.headerBackgroundIsDark, false);
   });
 });

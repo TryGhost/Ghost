@@ -33,7 +33,10 @@ function restoreReplacementStrings(url) {
 const { DateTime } = require('luxon');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
-const { getEmailDesign } = require('../../lib/email-rendering/email-design');
+const {
+  getEmailDesignOptions,
+  getNewsletterEmailDesign,
+} = require('../../lib/email-rendering/email-design');
 const { builder: f } = require('../../lib/filters');
 const { registerHelpers } = require('./helpers/register-helpers');
 const crypto = require('crypto');
@@ -302,7 +305,7 @@ class EmailRenderer {
   #t;
   #dir;
 
-  /** @type {undefined | Promise<TemplateDelegate>} */
+  /** @type {undefined | Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   #compiledHandlebarsRendererPromise;
 
   /**
@@ -577,7 +580,11 @@ class EmailRenderer {
     const html = await this.#renderers.lexical.render(lexical, {
       target: 'email',
       postUrl,
-      design: this.#getEmailDesign(newsletter),
+      design: {
+        ...this.#getEmailDesign(newsletter),
+        // Only dividers inside the post follow the divider style
+        dividerStyle: this.#getEmailDesignOptions(newsletter).dividerStyle,
+      },
     });
     return html;
   }
@@ -1143,7 +1150,7 @@ class EmailRenderer {
     return this.#labs;
   }
 
-  /** @returns {Promise<TemplateDelegate>} */
+  /** @returns {Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   async #compileHandlebarsRenderer() {
     const labs = this.getLabs();
     const handlebars = require('handlebars').create();
@@ -1158,6 +1165,8 @@ class EmailRenderer {
       cardStylesSource,
       contentStylesSource,
       emailWrapperSource,
+      cardLayoutWrapperSource,
+      cardLayoutStylesSource,
       feedbackButtonPartial,
       htmlTemplateSource,
       latestPostsPartial,
@@ -1168,6 +1177,8 @@ class EmailRenderer {
       fs.readFile(path.join(emailPartials, 'card-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailPartials, 'content-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailPartials, 'email-wrapper.hbs'), 'utf8'),
+      fs.readFile(path.join(emailTemplates, 'partials', 'card-layout-wrapper.hbs'), 'utf8'),
+      fs.readFile(path.join(emailTemplates, 'partials', 'card-layout-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'partials', 'feedback-button.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'template.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'partials', 'latest-posts.hbs'), 'utf8'),
@@ -1176,6 +1187,7 @@ class EmailRenderer {
     ]);
 
     handlebars.registerPartial('baseStyles', baseStylesSource);
+    handlebars.registerPartial('cardLayoutStyles', cardLayoutStylesSource);
     handlebars.registerPartial('cardStyles', cardStylesSource);
     handlebars.registerPartial('contentStyles', contentStylesSource);
     handlebars.registerPartial('emailWrapper', emailWrapperSource);
@@ -1184,10 +1196,13 @@ class EmailRenderer {
     handlebars.registerPartial('paywall', paywallPartial);
     handlebars.registerPartial('styles', stylesPartialSource);
 
-    return handlebars.compile(htmlTemplateSource);
+    return {
+      template: handlebars.compile(htmlTemplateSource),
+      cardLayoutWrapper: handlebars.compile(cardLayoutWrapperSource),
+    };
   }
 
-  /** @returns {Promise<TemplateDelegate>} */
+  /** @returns {Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   #getCompiledHandlebarsRenderer() {
     if (!this.#compiledHandlebarsRendererPromise) {
       this.#compiledHandlebarsRendererPromise = this.#compileHandlebarsRenderer();
@@ -1200,30 +1215,84 @@ class EmailRenderer {
    * @returns {Promise<string>}
    */
   async renderTemplate(data) {
-    const renderTemplate = await this.#getCompiledHandlebarsRenderer();
-    return renderTemplate(data);
+    const { template, cardLayoutWrapper } = await this.#getCompiledHandlebarsRenderer();
+
+    // The card layout has its own wrapper, so every other newsletter keeps
+    // `email-wrapper.hbs` exactly as it is.
+    if (/** @type {{hasCardLayout?: boolean}} */ (data)?.hasCardLayout) {
+      return template(data, { partials: { emailWrapper: cardLayoutWrapper } });
+    }
+
+    return template(data);
   }
 
   /**
+   * The newsletter's colours. In the card layout they follow the card colour.
    * @param {Newsletter} newsletter
-   * @returns {ReturnType<typeof getEmailDesign>}
+   * @returns {ReturnType<typeof getNewsletterEmailDesign>}
    */
   #getEmailDesign(newsletter) {
-    return getEmailDesign({
-      accentColor: this.#settingsCache?.get('accent_color'),
+    return getNewsletterEmailDesign(
+      {
+        accentColor: this.#settingsCache?.get('accent_color'),
+        backgroundColor: newsletter?.get('background_color'),
+        buttonColor: newsletter?.get('button_color'),
+        buttonCorners: newsletter?.get('button_corners'),
+        buttonStyle: newsletter?.get('button_style'),
+        dividerColor: newsletter?.get('divider_color'),
+        headerBackgroundColor: newsletter?.get('header_background_color'),
+        imageCorners: newsletter?.get('image_corners'),
+        linkColor: newsletter?.get('link_color'),
+        linkStyle: newsletter?.get('link_style'),
+        postTitleColor: newsletter?.get('post_title_color'),
+        sectionTitleColor: newsletter?.get('section_title_color'),
+        titleFontWeight: newsletter?.get('title_font_weight'),
+      },
+      this.#getEmailDesignOptions(newsletter),
+    );
+  }
+
+  /**
+   * Layout, content width, line spacing, divider style and byline options, behind the
+   * private `newsletterDesignOptions` flag. With the flag off nothing saved on
+   * the newsletter is read, so the email renders exactly as before.
+   * @param {Newsletter} [newsletter]
+   * @returns {ReturnType<typeof getEmailDesignOptions>}
+   */
+  #getEmailDesignOptions(newsletter) {
+    if (!this.#labs?.isSet('newsletterDesignOptions')) {
+      return getEmailDesignOptions();
+    }
+
+    return getEmailDesignOptions({
       backgroundColor: newsletter?.get('background_color'),
-      buttonColor: newsletter?.get('button_color'),
-      buttonCorners: newsletter?.get('button_corners'),
-      buttonStyle: newsletter?.get('button_style'),
-      dividerColor: newsletter?.get('divider_color'),
-      headerBackgroundColor: newsletter?.get('header_background_color'),
-      imageCorners: newsletter?.get('image_corners'),
-      linkColor: newsletter?.get('link_color'),
-      linkStyle: newsletter?.get('link_style'),
-      postTitleColor: newsletter?.get('post_title_color'),
-      sectionTitleColor: newsletter?.get('section_title_color'),
-      titleFontWeight: newsletter?.get('title_font_weight'),
+      cardColor: newsletter?.get('card_color'),
+      cardCorners: newsletter?.get('card_corners'),
+      contentWidth: newsletter?.get('content_width'),
+      dividerStyle: newsletter?.get('divider_style'),
+      layout: newsletter?.get('layout'),
+      lineSpacing: newsletter?.get('line_spacing'),
+      showByline: newsletter?.get('show_byline'),
+      showViewInBrowser: newsletter?.get('show_view_in_browser'),
     });
+  }
+
+  /**
+   * The newsletter's title and body font: `serif`, `sans_serif` or `mono`.
+   * System mono is one of the design options behind the private
+   * `newsletterDesignOptions` flag. With the flag off a saved `mono` falls back
+   * to the default, sans-serif.
+   * @param {Newsletter} newsletter
+   * @returns {{bodyFont: string, titleFont: string}}
+   */
+  #getFontCategories(newsletter) {
+    const allowMono = this.#labs?.isSet('newsletterDesignOptions');
+    const fontCategory = (value) => (value === 'mono' && !allowMono ? 'sans_serif' : value);
+
+    return {
+      bodyFont: fontCategory(newsletter.get('body_font_category')),
+      titleFont: fontCategory(newsletter.get('title_font_category')),
+    };
   }
 
   /**
@@ -1431,8 +1500,7 @@ class EmailRenderer {
       }
     }
 
-    const bodyFont = newsletter.get('body_font_category');
-    const titleFont = newsletter.get('title_font_category');
+    const { bodyFont, titleFont } = this.#getFontCategories(newsletter);
     const titleAlignment = newsletter.get('title_alignment');
     const showFeatureImage = newsletter.get('show_feature_image') && !!postFeatureImage;
 
@@ -1496,6 +1564,10 @@ class EmailRenderer {
 
       //CSS
       ...emailDesign,
+      ...this.#getEmailDesignOptions(newsletter),
+      // System mono goes where serif goes. Its styles are only added when it's used.
+      hasMonoTitleFont: titleFont === 'mono',
+      hasMonoBodyFont: bodyFont === 'mono',
       showBadge: newsletter.get('show_badge'),
       headerImage,
       headerImageWidth,
@@ -1513,11 +1585,13 @@ class EmailRenderer {
       classes: {
         container: clsx('container', {
           'title-serif': titleFont === 'serif',
+          'title-mono': titleFont === 'mono',
         }),
         title: clsx('post-title', {
           'post-title-with-excerpt': post.get('custom_excerpt'),
           'post-title-no-excerpt': !post.get('custom_excerpt'),
           'post-title-serif': titleFont === 'serif',
+          'post-title-mono': titleFont === 'mono',
           'post-title-left': titleAlignment === 'left',
         }),
         titleLink: clsx('post-title-link', {
@@ -1528,6 +1602,7 @@ class EmailRenderer {
           'post-excerpt-no-feature-image': !showFeatureImage,
           'post-excerpt-serif-serif': titleFont === 'serif' && bodyFont === 'serif',
           'post-excerpt-serif-sans': titleFont === 'serif' && bodyFont !== 'serif',
+          'post-excerpt-mono': titleFont === 'mono',
           'post-excerpt-left': titleAlignment === 'left',
         }),
         meta: clsx('post-meta', {
@@ -1536,7 +1611,9 @@ class EmailRenderer {
         }),
         body: clsx({
           'post-content-sans-serif': bodyFont === 'sans_serif',
+          // Mono builds on the serif body styles and swaps the font
           'post-content': bodyFont !== 'sans_serif',
+          'post-content-mono': bodyFont === 'mono',
         }),
       },
 
