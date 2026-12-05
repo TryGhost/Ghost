@@ -1147,3 +1147,259 @@ card "is removed when left empty" and bookmark "handles URL-like inputs".
   browser handles those keys in card editors. That predates the upgrade and
   worked in every test, but the new `DELETE_CHARACTER_COMMAND` handler had
   to check which editor dispatched the command.
+
+## 0.29.0 → 0.38.2
+
+Lexical 0.30 to 0.38 run each command listener with the editor it was
+registered on and stop at the first listener that returns a truthy value
+(0.30), match shortcut modifiers exactly (0.31), build `clone` and
+`importJSON` for a node class that declares `getType` without them (0.33),
+put `role` back on read-only content-editables (0.33), stop working out each
+block's text direction (0.35), require a `<LexicalCollaboration>` provider
+for collaboration (0.36), read a typeahead menu's `options.length` once an
+option is highlighted (0.37) and keep an editor's selection when it loses
+focus (0.38).
+
+### Dependencies
+
+- The `lexical` catalog group is at 0.38.2, and `pnpm why lexical` shows a
+  single copy.
+- `@lexical/react` 0.38.2 still imports `yjs` in its collaboration plugin and
+  React's types in its declarations without declaring either, so its package
+  extension stays, keyed to 0.38.2.
+- `@lexical/headless` 0.36.2 added a dependency on `happy-dom` for its new
+  `@lexical/headless/dom` entry, which Koenig doesn't use. With `happy-dom`
+  in the install, pnpm resolved it as `vitest`'s optional peer and linked two
+  copies of `vitest`, and `@tryghost/admin:test:types` failed on the browser
+  commands Admin's acceptance tests declare. An override in
+  `pnpm-workspace.yaml` (`'@lexical/headless>happy-dom': '-'`) removes the
+  dependency, which also keeps `happy-dom` out of Ghost's production install.
+
+### Code changes
+
+- **Collaboration provider.** From 0.36 `useCollaborationContext()` throws in
+  development builds without a `<LexicalCollaboration>` provider
+  (facebook/lexical#7818), and `KoenigComposableEditor` and
+  `KoenigNestedComposer` call it on every render. `KoenigComposer` now wraps
+  its `LexicalComposer` in one, which card editors share, as Lexical's
+  migration note says. Multiplayer stays. Checked by hand: two demo editors
+  on `/multiplayer`, joined through a small WebSocket relay, see each other's
+  typing in the main editor and in a callout's text, with no errors, at
+  0.29.0 and 0.38.2 alike. No automated test covers multiplayer.
+- **Listeners that returned promises (Lexical change).** From 0.30 Lexical
+  treats any truthy return from a command listener as handled; before, a
+  listener had to return `true` (facebook/lexical#7378). 28 Koenig listeners
+  were `async`, so they returned a promise.
+  - The emoji plugin's `KEY_DOWN_COMMAND` listener handled every key press
+    in every editor, so no arrow key, Enter, Backspace, Escape or shortcut
+    reached Lexical or Koenig: with the direction change below accounted
+    for, 468 of 982 acceptance tests failed. It now looks a typed
+    `:shortcode:` up in emoji-mart's data synchronously, and returns `true`
+    only when it inserts the emoji. Its old `preventDefault()` after an
+    `await` only worked because emoji-mart's search resolves in a microtask.
+  - The card insert listeners did nothing asynchronous and are synchronous.
+    The image plugin's `INSERT_MEDIA_COMMAND` listener returned a promise for
+    every file, so a dropped video or audio file never reached the video or
+    audio plugin.
+  - `DRAG_DROP_PASTE` starts the upload and returns `true`.
+- **Cards that redeclared `getType` (Lexical change).** From 0.33 Lexical
+  gives a node class that declares its own `getType` but not its own `clone`
+  or `importJSON` versions built from `new Klass()` and `updateFromJSON`.
+  koenig-lexical's `CallToActionNode` and `ButtonNode` redeclared the
+  `getType` they inherit, so every call to action and button card loaded
+  with default values and lost its properties on every edit. The stored
+  documents test caught it. The redeclarations are gone, and
+  `cardNodes.test.ts` checks that every card with visibility keeps it
+  through `importJSON` and `clone`.
+- **Main-editor listeners and card editors (Lexical change).** From 0.30 a
+  listener on the main editor runs with the main editor active when a card
+  editor's command reaches it, where before it saw the card editor's state
+  (facebook/lexical#7378). The listener's second argument, the dispatching
+  editor, says where a command came from.
+  - `KoenigCardWrapper`'s click listener told a click in a card's caption
+    from a click on the card by looking the card up in the active editor.
+    It now compares the dispatching editor; without that, clicking a code
+    card's caption opened the code editor.
+  - `KoenigBehaviourPlugin`'s two `KEY_DOWN_COMMAND` listeners on the main
+    editor now ignore card editors' key presses, which the card editors'
+    own copies of the plugin handle. Otherwise Ctrl+Q, Ctrl+L and the
+    heading shortcuts in a card would also act on the main editor's
+    selection.
+  - A toggle's content, the only card editor that allows lists, relied on
+    the main editor's `ListPlugin` acting on its state. `KoenigNestedEditor`
+    now adds a `ListPlugin` when its editor has list nodes; without it Ctrl+L
+    made no list there and Enter in an empty list item added another item
+    instead of ending the list.
+- **Emoji menu options.** From 0.37 `LexicalTypeaheadMenuPlugin` reads
+  `options.length` once an option is highlighted (facebook/lexical#7899).
+  The emoji plugin passed `null`, or emoji-mart's `undefined` for `:,`, which
+  crashed the editor. Its results are always an array now.
+- **Undo after a markdown shortcut.** `EmEnDashPlugin` queued an update,
+  tagged `history-merge`, after every update. At 0.38.2 Lexical commits it
+  together with the update a markdown shortcut queues, so the shortcut took
+  the tag and undo merged it into the typing before it: undo after typing
+  "## " to make a heading emptied the paragraph instead of leaving the "## ".
+  The plugin now queues an
+  update only when there are dashes to replace. 21 Markdown tests in the
+  suite and a new headings acceptance test cover it. It also fixes "can
+  undo/redo nested transformations", which the team had given the verdict
+  `intentional` (see Outstanding).
+
+### Earlier workarounds checked
+
+- **Empty root.** The root transform from 0.22 stays: Lexical's 0.38.2
+  playground still leaves an empty root after select-all and Backspace in a
+  document that starts and ends with a decorator.
+- **Emoji menu priority.** `COMMAND_PRIORITY_CRITICAL` on the emoji menu
+  stays. Without it four emoji tests in card editors and captions fail at
+  0.38.2.
+- **Markdown shortcuts with escapes.** Lexical 0.31 reads backslash escapes
+  when importing markdown (facebook/lexical#7476), but its shortcuts still
+  ignore them while typing: `\*not italic*` still italicises. Koenig behaves
+  the same at 0.29.0 and 0.38.2.
+
+### Behaviour changes accepted in tests
+
+- **Text direction (0.35, facebook/lexical#7727).** Lexical no longer works
+  out a block's direction from its text. The editor renders every top-level
+  block without a direction as `dir="auto"`, so the browser decides, and new
+  blocks save `"direction": null`. Blocks loaded with a direction keep it.
+  Card editors no longer write `dir` into the HTML they save: Arabic typed
+  into a callout was saved as `<p dir="rtl">` at 0.29.0 and as `<p>` now.
+  Post content outside cards never had `dir` in its rendered HTML. Koenig's
+  `assertHTML` ignores `dir="auto"`, and 396 lines of expected HTML lost
+  `dir="ltr"`. The node-transforms and paste tests that load JSON with
+  `"direction": "ltr"` still expect it.
+- **`role="textbox"` on read-only editors (0.33, facebook/lexical#7647)** is
+  back, as before 0.17; 37 snapshots gained it.
+- **Ctrl+Backspace and Ctrl+Delete on macOS (0.31, facebook/lexical#7443).**
+  Lexical matches shortcut modifiers exactly, so on macOS these are no
+  longer delete keys. With a card selected they do nothing; in text, Chrome
+  still deletes a character for Ctrl+Backspace and nothing for Ctrl+Delete.
+  Ctrl+H and Ctrl+D still delete a selected card. card-behaviour checks that
+  both keys leave the card.
+- **Selection on blur (0.38, facebook/lexical#7941).** The slash menu closed
+  on a click in empty space inside it, because Lexical dropped the
+  selection when the editor lost focus. It no longer does, so the menu
+  stays open. "closes on click outside menu" clicked the middle of the page,
+  which is inside the menu; it now clicks outside it, where the menu's
+  mousedown handler closes it.
+
+### New tests
+
+- `card-editor-keys.test.ts` presses keys in a callout's text, a toggle's
+  content and a code card's caption: Enter, Shift+Enter, Backspace, Delete,
+  the arrow keys, Escape, Cmd+Enter, Cmd+B, Cmd+Z, Ctrl+L and list Enter and
+  Backspace, the emoji menu's arrow keys, Enter and Escape, and `/` and `@`,
+  which only the main editor's menus act on. All 17 pass at 0.29.0 and
+  0.38.2; at 0.38.2 the two list tests failed before the `ListPlugin`
+  change.
+- Text transforms: undo after a heading shortcut leaves the typed shortcut.
+- `cardNodes.test.ts` (unit): every card with visibility keeps it through
+  `importJSON` and `clone`.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.38.2's tests. Every spec path still exists. The
+  new ColumnLayout and DateTime specs and regression #7635 (pasting into an
+  inline image's caption) test playground features and stay out.
+- The adapter gained 0.38's helper changes: `IS_COLLAB_V1` and
+  `IS_COLLAB_V2`, a numeric `isCollab` fixture, `SAMPLE_SVG_URL`,
+  `getExpectedDateTimeHtml` as upstream has it, `insertDateTime` and
+  `selectCellFromTableCoord` as unsupported actions, the new
+  `wrapTableHtml`, and `pasteFromClipboard` pasting into the focused editor
+  with an optional selector, as upstream.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig,
+and Lexical's own 0.38.2 playground with the same specs three times each in
+Chrome 158. Lexical's playground passes every test in the suite, including
+all 60 it failed at 0.29.0, so no entry stays `lexical-bug`. To tell timing
+from behaviour, the suite also ran against Koenig twice with
+`PLAYWRIGHT_SLOWMO=25`, which waits 25 ms between Playwright actions.
+
+- Reclassified the 47 `lexical-bug` entries that pass 2 of 2 slowed down
+  as `harness`, flaky: their keys arrive before Chrome reports the caret
+  move before them, as for "Can delete block elements" at 0.25.0. A
+  person's next key comes after Chrome reports the move. Koenig failed most
+  of them at 0.29.0 too; the playground no longer does.
+- Reclassified the other seven `lexical-bug` entries:
+  - `likely-intentional`: two autolink tests (no AutoLinkPlugin), two pastes
+    of a top-level `<hr>` (Koenig's divider is a card) and #1384's pasted
+    code block (Koenig's code card).
+  - `harness`, flaky: "Paste a link into text", whose clipboard data uses
+    the type `text`, which Lexical's LinkPlugin reads but no browser sends
+    alone (Koenig reads `text/plain`), and the mid-paragraph link test that
+    pastes Lexical's format in the playground's namespace.
+  - `likely-koenig-bug`, flaky: "Copy + paste link by selecting its (partial)
+    content". Koenig copies the link text correctly, but pasting it at the
+    end of the paragraph changes nothing, at 0.29.0 too and with a 100 ms
+    wait. It passes in full runs and fails 10 of 10 alone. Cause not found.
+- Removed "can undo/redo nested transformations", which passes 3 of 3 runs
+  and 10 of 10 alone since the `EmEnDashPlugin` change.
+- Removed four entries for tests Lexical renamed or split, and added them
+  under their new names: the autolink tests became 29 per-URL and 12
+  per-address tests (`likely-intentional`), and two list tests had
+  "mutliple" corrected.
+- Added 20 more entries for tests new in 0.38.2:
+  - `not-applicable`: eleven that use playground actions the adapter
+    throws `UnsupportedPlaygroundAction` for (date pills, images, the
+    markdown toggle, alignment), three that expect the playground's
+    font-size import (facebook/lexical#7719), and the #7941 test, which
+    focuses the playground's font size input.
+  - `likely-intentional`: the two #7685 tests, which paste an `<hr>`, and
+    the mutation test that checks for a `text` node where Koenig has
+    `extended-text`.
+  - `harness`, flaky: "can delete text by line forwards with control+K",
+    which moves the caret and presses Ctrl+K straight away, as the
+    opt+Cmd+Delete test does; Koenig passes 5 of 10 alone and 2 of 2
+    slowed down.
+- Updated the remaining flaky entries' counts.
+
+Counts by initial check, before → after: likely-intentional 31 → 78,
+likely-koenig-bug 7 → 7, lexical-bug 55 → 0, harness 14 → 64,
+not-applicable 95 → 109; 202 → 258 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 24 tests |
+| kg-lexical-html-renderer unit and types | pass, 116 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 43 tests |
+| koenig-lexical unit (with typecheck) | pass, 222 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1208 passed, 206 skipped, and one known flaky failure each (floating toolbar "create link (with search)", then bookmark "handles URL-like inputs") |
+| Lexical suite | 236 passed, 179 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests (with the `happy-dom` override; without it the types failed) |
+
+Earlier full runs during the stage also failed the known email card "is
+removed when left empty" flake.
+
+### Outstanding
+
+- **Right-to-left text in cards.** Card HTML no longer carries `dir="rtl"`
+  for right-to-left paragraphs, so on a left-to-right site a callout,
+  caption or other card text in Arabic or Hebrew is laid out left to right.
+  Koenig could write `dir="auto"` on the blocks it saves from card editors,
+  or keep this. It needs a decision.
+- **Undo after markdown shortcuts.** The team set the verdict `intentional`
+  on "can undo/redo nested transformations", where undo straight after a
+  markdown shortcut also removed the characters typed before it. The cause
+  was `EmEnDashPlugin`'s extra update, and Koenig now matches the playground
+  there as it has for the other shortcuts since 0.22. If the old grouping is
+  wanted, it needs its own code.
+- **Ctrl+Backspace on macOS** no longer deletes a selected card, though it
+  still deletes a character in text. Koenig could handle it for cards.
+- **Clicking empty space in the slash menu** now leaves it open.
+- **Timing-dependent suite tests.** 51 `harness` entries are flaky because
+  the tests type faster than Chrome reports caret moves to Koenig. The
+  playground no longer shows this at 0.38.2; the cause of the difference
+  isn't known. Lexical 0.50 fixes a stale-selection bug that may remove it.
+- **Partial link copy** ("Copy + paste link by selecting its (partial)
+  content") pastes nothing in Koenig; cause not found.
+- **Multiplayer** has no automated test. The check above used a relay
+  written for it, since `y-websocket` 3 no longer ships a server.
