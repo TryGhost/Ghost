@@ -2501,3 +2501,215 @@ workers. Nothing else ran, apart from Spotlight indexing on one core.
 - **Firefox bugs in Koenig.** @-links, arrow keys out of card editors and the
   image placeholder's file chooser fail in both Firefoxes, at 0.13.1 too. The
   user should decide whether to fix them; the @-link cause is known.
+
+## 0.53.0 → 0.54.0
+
+Lexical 0.54 types into a paragraph after a selected block decorator instead
+of leaving the text to the browser (facebook/lexical#9845, #9876, #9904),
+keeps the spaces around `<strike>`, `<font>` and similar elements on HTML
+import (#9744), applies the conversions of every enclosing `<span>` (#9919),
+discards an update that throws even when `onError` rethrows (#9509), writes an
+`<li>`'s `value` only where the browser's count is wrong (#9958), and finds a
+text's direction as the browser does for `dir="auto"` (#9942). This step was
+held back from the 0.53 step by the repository's `minimumReleaseAge`; pnpm
+installed 0.54.0 on 5 December 2026 at 16:52 UTC without any exclusion.
+
+### Dependencies
+
+- The `lexical` catalog group, `@lexical/extension` included, is at 0.54.0,
+  and `pnpm why lexical` shows a single copy.
+- `@lexical/react` 0.54.0 still imports React's types without declaring
+  `@types/react`, so its package extension stays, keyed to 0.54.0.
+  `@lexical/headless` still depends on `happy-dom`, so the override that
+  removes it stays.
+
+### Code changes
+
+- **Typing with a captioned card selected (Lexical change).** 0.54 registers a
+  `KEY_DOWN_COMMAND` listener in `registerRichText` that, with a block
+  decorator selected, prevents the key's default action and types the key
+  into a paragraph after it. Koenig's caption editor moved focus to the
+  caption from a document `keydown` listener, which runs after the editor's
+  own, so typing with an image card selected put the text in a paragraph after
+  the card and the caption stayed empty: nine acceptance tests of captions
+  failed (card-behaviour, card-editor-keys' code card caption, image card and
+  the emoji picker in a caption). `CaptionPlugin` now registers its own
+  `KEY_DOWN_COMMAND` listener on the main editor at `COMMAND_PRIORITY_HIGH`,
+  which moves focus to the caption and stops Lexical's listener; moving focus
+  during keydown still sends the key's text to the caption. It ignores key
+  presses from card editors (`dispatchingEditor`), as Koenig's other key
+  listeners do.
+- **Typing with a divider selected (Lexical fix).** The text now goes into a
+  paragraph of its own after the card, or into the empty paragraph that
+  follows it, in Chrome and Firefox, with the card in the middle or at the end
+  of the document. At 0.53 Chrome typed the text backwards at the start of the
+  document and Firefox dropped it. #9845 alone would have joined the text to
+  the next paragraph, which is what card-behaviour's `test.fail` test
+  expected; #9876 changed that before release. The test now expects a
+  paragraph of its own and has no `test.fail`, and two new tests cover a card
+  that ends the document and a card followed by an empty paragraph.
+- **Word span formats (#9919).** Lexical now applies an outer span's formats
+  to the text in an inner span, which `ExtendedTextNode`'s span conversion did
+  by reading the parent's formats. Reading only the span's own formats was
+  tried and reverted: Word also puts a heading style's italic on the
+  paragraph around a run, and the run's end-of-paragraph space took it from
+  there, so paste-behaviour's Word heading test split a heading 4 into an
+  italic run and a plain space. The conversion keeps reading the parent's
+  formats, and its comment now names the case it still covers. New
+  kg-html-to-lexical tests cover three nested spans and a span's formats not
+  reaching the next span.
+
+### Behaviour changes accepted in tests
+
+- **`<li value>` (#9958).** An `<li>` in the editor has no `value` where the
+  number matches the list's own count, which for Koenig's lists is always:
+  48 expected `value` attributes in eight acceptance test files are gone.
+  Exported HTML keeps every `value`, so card HTML (card-editor-keys' toggle
+  tests) and the renderer are unchanged.
+- **Spaces around inline elements (#9744).** `<p>is <strike>old</strike>
+  now</p>` converts to "is old now", where 0.53 dropped both spaces. A new
+  kg-html-to-lexical test covers `<strike>`, `<font>`, `<small>`, `<big>` and
+  `<nobr>`. `<strike>` doesn't import as strikethrough.
+- **Text direction (#9942).** `generateNestedEditorHtml` saves each block of a
+  card's text with `getTextDirection`'s result, which now skips emoji,
+  symbols and variation selectors to the first letter, as the browser does for
+  the editor's `dir="auto"` blocks. "🎉 שלום" now saves as `rtl` (it was `ltr`),
+  and "🎉 123" saves no direction. A new unit test covers both. Of the 2306
+  blocks of text in the stored-documents corpus (kg-lexical-html-renderer's
+  documents and koenig-lexical's saved copies), only one string gets a
+  different direction under the new rule, a callout's emoji field, which
+  isn't card text and isn't saved with a direction.
+
+### Survey items checked
+
+- **Update rollback (#9509).** Before 0.54 an update whose `onError` rethrew
+  left its pending state behind; 0.54 discards it first. Ghost Core's
+  `lexical.validate()` passes an `onError` that throws, but the renderer never
+  runs an update: it parses with `parseEditorState`, whose error handling is
+  unchanged, and renders in `editorState.read()`. kg-html-to-lexical runs one
+  discrete update; Core calls it without `onError`, so Lexical's default,
+  `console.error`, reports the error and the update was already discarded at
+  0.53. Nothing changes for either; the renderer's error tests, Core's
+  "Errors with an invalid lexical state object" and the database tests pass.
+- **Lexical error #68.** The installed 0.54.0 build has no "getNodesBetween:
+  ancestor is null" invariant: 0.54 rewrote `LexicalNode.getNodesBetween`
+  without it, and neither Lexical nor Koenig calls the method on the paths
+  that used to reach it. It stays unreachable, so no regression test.
+- **`insertText` at an inline element's edge (#9863)** and the other 0.54
+  reconciler fixes: no test changed.
+
+### Earlier workarounds checked
+
+- **Adapter wait in `assertSelection`.** Removed. Without it the suite passed
+  606 of 606 tests in each of two runs of `--repeat-each=3`; at 0.53 three
+  tests failed once in three runs. The adapter still waits before standing in
+  for a click on a playground menu (`pressShortcut`), and the suite keeps
+  Lexical's 50 ms pause.
+- **Emoji menu priority.** Still needed: without `COMMAND_PRIORITY_CRITICAL`
+  two emoji picker and two card-editor-keys tests fail.
+- **Empty root transform.** Still needed for Admin's load report: without it
+  `koenig-post-editor.load.test.tsx` fails for the two old visibility
+  documents ("hidden instance crashed"). Its own purpose is covered by
+  Lexical: selection's "deletes the whole document when it starts and ends
+  with cards" passes without it.
+- **Managed line break strip.** Still needed: `$generateHtmlFromNodes` still
+  marks the trailing `<br>`.
+- **Triple-click extension.** `registerRichText` still doesn't include
+  `NormalizeTripleClickSelectionExtension`; only `RichTextExtension` does.
+- **`@lexical/react` package extension.** Still needed (see Dependencies).
+
+### New tests
+
+- `card-behaviour.test.ts`: typing with a selected divider in the middle of
+  the document, at its end and before an empty paragraph (replacing the
+  `test.fail` test).
+- kg-html-to-lexical: spaces around inline elements, three nested Word spans,
+  a span's formats staying inside it.
+- `nested-editors.test.ts`: direction of card text that starts with an emoji
+  or symbol.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.54.0's tests (from the `lexical-0540` clone).
+  Every spec path still exists and the copies match the tag byte for byte.
+  The list specs no longer expect `value` on `<li>`s; Links gains tests of
+  clicking links before `selectionchange` (which pass), clicking a
+  one-character link and dragging out of the link editor's URL input; List
+  gains a check-list space test. No listed test was renamed, so no
+  expectation key changed: the five renames the 0.53 notes expected aren't
+  between the 0.53.0 and 0.54.0 tags, and every key already matches a 0.54
+  title.
+- The adapter gained 0.54's helpers: `IS_COLLAB_Y`, `getLocalDateValue` (as
+  upstream's `utils/dateTime.mjs`; no spec imports that file, so it isn't
+  copied) and `'y'` in the `isCollab` fixture's type.
+  `getExpectedDateTimeHtml` uses `getLocalDateValue` as upstream's does.
+- `getPageOrFrame` maps the playground selectors that have a Koenig
+  counterpart, as the other helpers do. The #9940 test locates `.link-input`
+  through it, which waited out the 60 s test timeout; a timed-out test doesn't
+  count as an expected failure. `.ContentEditable__root` maps to Koenig's
+  editor.
+- **Control.** Lexical's 0.54.0 playground ran in `scratchpad/lexical-0540`
+  on Chrome 158 with Lexical's 50 ms pause, three runs each: it passes every
+  test it runs (900 runs; 21 are skipped in Chromium upstream).
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig
+and compared with the 0.54.0 playground. Every listed test still fails 3 of
+3; no listed test passes now.
+
+- Added four entries for tests new in 0.54: the two "Clicking a
+  one-character link" tests and the #9940 drag test as `harness` (they read or
+  drag the playground's floating link editor, which Koenig doesn't have; the
+  playground passes all three 3 of 3), and the check-list space test as
+  `not-applicable`.
+
+Counts by initial check, before → after: likely-intentional 42 → 42 (12 with
+the verdict `intentional`), harness 16 → 19, not-applicable 97 → 98; 155 →
+159 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1044 tests |
+| kg-default-transforms unit and types | pass, 25 tests |
+| kg-lexical-html-renderer unit and types | pass, 119 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 53 tests |
+| koenig-lexical unit (with typecheck) | pass, 230 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1207 passed each, with known flaky failures (bookmark "handles URL-like inputs" twice and once, email card "is removed when left empty" both times, emoji picker "emojis retain text formatting on menu insert" once); 132 skipped |
+| koenig-lexical acceptance, Firefox project | pass, 909 passed, 99 skipped |
+| Lexical suite | 202 passed, 105 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Ghost database tests that mention Lexical (e2e-api, e2e-frontend, integration) | pass, 47 files, 1041 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+| Admin acceptance: editor save, leave guard, editor, post editor and boundary cards specs | 139 of 140 pass in each of two runs; the other fails at 0.53 too (see Outstanding) |
+
+The first full run at 0.54.0 failed the nine caption tests and the 24
+acceptance tests whose expected HTML had `<li value>` (both fixed above), and
+the suite's list tests, which still ran 0.53's specs.
+
+The Firefox project passes with no new `fixmeInFirefox` marks. Typing with a
+selected divider, which failed in Firefox at 0.53, passes there now.
+
+### Outstanding
+
+- **Admin's "opens a post saved by an older editor without marking it changed
+  (cards)"** fails 6 of 10 runs alone at 0.54.0 and 5 of 10 at 0.53.0 (same
+  worktree, 0.53 lockfile and builds), so it isn't from this step; it passed
+  the one run each earlier step made. The status shows "Draft" for a moment
+  before "Draft - Saved", and nothing is saved. The change tracker reports
+  `SCRATCH_DIVERGED_FROM_SECONDARY`: while both instances mount, the visible
+  editor's header card has `textColor` `#000000` and the hidden instance's
+  `#FFFFFF`. The header card picks a text colour from its background image as
+  it mounts, and the two instances finish at different times. Decide whether
+  Admin should wait for the hidden instance before reporting, or the header
+  card should settle its colour before reporting a change.
+- **Typing with a selected card** now starts a paragraph of its own after
+  the card, as Lexical does. Decide whether Koenig wants the text joined to
+  the next paragraph instead.
+- **Earlier outstanding items** that this step doesn't change: heading tags
+  above h6 render as h2, the empty root transform only serves Admin's load
+  report, Lexical's ArrowUp/ArrowDown probe beside cards, read-only focus,
+  Firefox in CI and the Firefox-only Koenig bugs.
