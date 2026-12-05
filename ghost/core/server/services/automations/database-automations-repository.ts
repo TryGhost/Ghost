@@ -1744,15 +1744,31 @@ async function validateTriggerReferences(
   rules: readonly AutomationTriggerRuleDefinition[],
 ): Promise<void> {
   for (const rule of rules) {
-    if (rule.trigger_type !== 'label_added') {
-      continue;
-    }
-    const label = await trx('labels').select('id').where('id', rule.label_id).forUpdate().first();
-    if (!label) {
-      throw new errors.ValidationError({
-        message: 'Trigger label must exist.',
-        property: 'trigger_rules',
-      });
+    switch (rule.trigger_type) {
+      case 'free_signup':
+      case 'paid_subscription_started':
+      case 'paid_subscription_changed':
+        break;
+      case 'label_added': {
+        const label = await trx('labels')
+          .select('id')
+          .where('id', rule.label_id)
+          .forUpdate()
+          .first();
+        if (!label) {
+          throw new errors.ValidationError({
+            message: 'Trigger label must exist.',
+            property: 'trigger_rules',
+          });
+        }
+        break;
+      }
+      default: {
+        const _exhaustive: never = rule;
+        throw new errors.InternalServerError({
+          message: `Unexpected automation trigger rule: ${_exhaustive}`,
+        });
+      }
     }
   }
 }
