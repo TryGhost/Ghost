@@ -9,6 +9,8 @@ import {SearchIndex, init} from 'emoji-mart';
 import {mergeRegister} from '@lexical/utils';
 import {useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {MenuTextMatch} from '@lexical/react/LexicalTypeaheadMenuPlugin';
+import type {RangeSelection, TextNode} from 'lexical';
 
 init({data: emojiData});
 
@@ -35,6 +37,65 @@ const EmojiMenuItem = function ({index, isSelected, onClick, onMouseEnter, emoji
     );
 };
 
+interface TypedQuery {
+    match: MenuTextMatch;
+    startNode: TextNode;
+    startOffset: number;
+    endNode: TextNode;
+    endOffset: number;
+}
+
+// Finds the emoji query typed before a caret, such as ":tac". The query comes
+// from the editor's text, because the typeahead menu's copy of it is a render
+// behind and can miss the last keys typed. The menu splits the query into a
+// text node of its own before an emoji is picked, so the text before the caret
+// spans the text nodes before it.
+function $findTypedQuery(selection: RangeSelection, triggerFn: (text: string) => MenuTextMatch | null): TypedQuery | null {
+    if (!selection.isCollapsed() || selection.anchor.type !== 'text') {
+        return null;
+    }
+
+    const endNode = selection.anchor.getNode() as TextNode;
+    const endOffset = selection.anchor.offset;
+    const nodes: TextNode[] = [endNode];
+    let text = endNode.getTextContent().slice(0, endOffset);
+    let previous = endNode.getPreviousSibling();
+    while ($isTextNode(previous) && previous.isSimpleText()) {
+        nodes.unshift(previous);
+        text = previous.getTextContent() + text;
+        previous = previous.getPreviousSibling();
+    }
+
+    const match = triggerFn(text);
+    if (!match) {
+        return null;
+    }
+
+    let startOffset = text.length - match.replaceableString.length;
+    let startNode = nodes[0];
+    for (const node of nodes) {
+        startNode = node;
+        if (startOffset <= node.getTextContentSize()) {
+            break;
+        }
+        startOffset -= node.getTextContentSize();
+    }
+
+    return {match, startNode, startOffset, endNode, endOffset};
+}
+
+// Inserts an emoji in the caret's format, in place of the typed query if there is one
+function $insertEmoji(selection: RangeSelection, query: TypedQuery | null, emoji: string) {
+    const format = selection.format;
+    if (query) {
+        selection.setTextNodeRange(query.startNode, query.startOffset, query.endNode, query.endOffset);
+    }
+
+    const emojiNode = $createTextNode(emoji);
+    emojiNode.setFormat(format);
+    selection.insertNodes([emojiNode]);
+}
+
 export function EmojiPickerPlugin() {
     const [editor] = useLexicalComposerContext();
     const isEditable = useIsDocumentEditable();
@@ -43,17 +104,6 @@ export function EmojiPickerPlugin() {
 
     const checkForTriggerMatch = useTypeaheadTriggerMatch(':', {minLength: 1});
 
-    const cursorInInlineCodeBlock = () => {
-        return editor.getEditorState().read(() => {
-            const selection = $getSelection();
-            const node = selection.anchor.getNode();
-            if (node && $isTextNode(node) && node.hasFormat('code')) {
-                return true;
-            }
-            return false;
-        });
-    };
-
     // handle exact match typed like :emoji:
     //  the typeahead menu does not account for exact matches/closing characters
     React.useEffect(() => {
@@ -61,39 +111,31 @@ export function EmojiPickerPlugin() {
             editor.registerCommand(
                 KEY_DOWN_COMMAND,
                 (event) => {
-                    if (!queryString || event.key !== ':' || cursorInInlineCodeBlock()) {
+                    if (event.key !== ':') {
                         return false;
                     }
-                    const emoji = emojiData.emojis[queryString];
-                    if (!emoji) {
+
+                    const selection = $getSelection();
+                    if (!$isRangeSelection(selection)) {
                         return false;
                     }
+
+                    const query = $findTypedQuery(selection, checkForTriggerMatch);
+                    const emoji = query && emojiData.emojis[query.match.matchingString];
+                    if (!emoji || query.endNode.hasFormat('code')) {
+                        return false;
+                    }
+
                     event.preventDefault();
-                    handleCompletionInsertion(emoji);
+                    $insertEmoji(selection, query, emoji.skins[0].native);
+
+                    trackEvent('Emoji Inserted', {method: 'completed'});
                     return true;
                 },
                 COMMAND_PRIORITY_HIGH
             ),
         );
-    });
-
-    const handleCompletionInsertion = React.useCallback((emoji) => {
-        editor.update(() => {
-            const selection = $getSelection();
-
-            if (!$isRangeSelection(selection) || emoji === null) {
-                return;
-            }
-
-            const currentNode = selection.anchor.getNode();
-            // need to replace the last text matching the :test: pattern with a single emoji
-            const shortcodeLength = emoji.id.length + 1; // +1 for the opening colon
-            const textNode = currentNode.spliceText(selection.anchor.offset - shortcodeLength, shortcodeLength, emoji.skins[0].native, true);
-            textNode.setFormat(selection.format);
-
-            trackEvent('Emoji Inserted', {method: 'completed'});
-        });
-    }, [editor]);
+    }, [editor, checkForTriggerMatch]);
 
     React.useEffect(() => {
         if (!queryString) {
@@ -116,7 +158,9 @@ export function EmojiPickerPlugin() {
         searchEmojis();
     }, [queryString]);
 
-    const onEmojiSelect = React.useCallback((selectedOption, nodeToRemove, closeMenu) => {
+    // the menu gives the query as it last rendered it, which can be short of
+    // what's typed, so this replaces the query found in the editor instead
+    const onEmojiSelect = React.useCallback((selectedOption, _queryNode, closeMenu) => {
         editor.update(() => {
             const selection = $getSelection();
 
@@ -124,20 +168,14 @@ export function EmojiPickerPlugin() {
                 return;
             }
 
-            if (nodeToRemove) {
-                nodeToRemove.remove();
-            }
-
-            const emojiNode = $createTextNode(selectedOption.skins[0].native);
-            emojiNode.setFormat(selection.format);
-
-            selection.insertNodes([emojiNode]);
+            const query = $findTypedQuery(selection, checkForTriggerMatch);
+            $insertEmoji(selection, query, selectedOption.skins[0].native);
 
             closeMenu();
 
             trackEvent('Emoji Inserted', {method: 'selected'});
         });
-    }, [editor]);
+    }, [editor, checkForTriggerMatch]);
 
     // close menu on escape
     React.useEffect(() => {
