@@ -92,6 +92,26 @@ test.describe('Keys in card editors', async () => {
             await expect(page.locator('[data-kg-card="callout"]')).toHaveAttribute('data-kg-card-editing', 'true');
         });
 
+        test('Delete in empty text keeps the card', async function () {
+            await page.keyboard.type('A');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.press('Delete');
+            await page.keyboard.type('B');
+
+            await expectDocument(page, ['callout:<p><span>B</span></p>', 'p:']);
+            await expect(page.locator('[data-kg-card="callout"]')).toHaveAttribute('data-kg-card-editing', 'true');
+        });
+
+        test('Backspace and Delete at the edges of the text change nothing', async function () {
+            await page.keyboard.type('Text');
+            await page.keyboard.press('Delete');
+            await page.keyboard.press('Home');
+            await page.keyboard.press('Backspace');
+            await page.keyboard.type('More ');
+
+            await expectDocument(page, ['callout:<p><span>More Text</span></p>', 'p:']);
+        });
+
         test('Cmd+B formats the selected text', async function () {
             await page.keyboard.type('Bold');
             await selectBackwardsInCardEditor(page, 'callout', 2);
@@ -134,6 +154,27 @@ test.describe('Keys in card editors', async () => {
             await expect(page.locator('[data-kg-slash-menu]')).not.toBeVisible();
             await expectDocument(page, ['callout:<p><span>/image @Ghost</span></p>', 'p:']);
         });
+    });
+
+    // The browser can move the caret out of a card's text into the paragraph
+    // around the card, where Lexical measures what Backspace and Delete remove
+    test.describe('callout text after a paragraph', function () {
+        test.beforeEach(async () => {
+            await page.keyboard.type('Before');
+            await page.keyboard.press('Enter');
+            await insertCard(page, {cardName: 'callout'});
+        });
+
+        for (const key of ['Backspace', 'Delete']) {
+            test(`${key} in empty text keeps the card and the paragraph`, async function () {
+                await page.keyboard.type('A');
+                await page.keyboard.press('Backspace');
+                await page.keyboard.press(key);
+                await page.keyboard.type('B');
+
+                await expectDocument(page, ['p:Before', 'callout:<p><span>B</span></p>', 'p:']);
+            });
+        }
     });
 
     test.describe('toggle content', function () {

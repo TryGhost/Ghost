@@ -2,16 +2,44 @@ import CardContext from '../context/CardContext';
 import React from 'react';
 import {
     $createNodeSelection,
+    $getRoot,
     $getSelection,
+    $isElementNode,
+    $isParagraphNode,
+    $isRangeSelection,
+    $isTextNode,
     $setSelection,
     BLUR_COMMAND,
     COMMAND_PRIORITY_LOW,
+    DELETE_CHARACTER_COMMAND,
+    DELETE_LINE_COMMAND,
+    DELETE_WORD_COMMAND,
     KEY_ENTER_COMMAND
 } from 'lexical';
 import {getParentEditor} from '../utils/lexical-internals';
 import {mergeRegister} from '@lexical/utils';
 import {useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext.js';
+import type {LexicalNode, PointType} from 'lexical';
+
+// Whether a point is at the very start (or end) of the editor's content: at
+// offset 0 (or the node's end) of a node on the chain of first (or last)
+// children down from the root
+function $isAtEdgeOfEditor(point: PointType, atStart: boolean): boolean {
+    const node = point.getNode();
+    const size = $isTextNode(node) ? node.getTextContentSize() : $isElementNode(node) ? node.getChildrenSize() : 0;
+    if (point.offset !== (atStart ? 0 : size)) {
+        return false;
+    }
+    let edgeNode: LexicalNode | null = $getRoot();
+    while (edgeNode) {
+        if (edgeNode.is(node)) {
+            return true;
+        }
+        edgeNode = $isElementNode(edgeNode) ? (atStart ? edgeNode.getFirstChild() : edgeNode.getLastChild()) : null;
+    }
+    return false;
+}
 
 function KoenigNestedEditorPlugin({
     autoFocus,
@@ -109,6 +137,25 @@ function KoenigNestedEditorPlugin({
                 },
                 COMMAND_PRIORITY_LOW
             ),
+            // Deleting forwards at the end of a card's text, or backwards at the
+            // start of a paragraph that starts it, has nothing to remove; a
+            // list item, quote or heading there still turns into a paragraph.
+            // Lexical would otherwise measure what to remove by moving the
+            // browser's caret, which leaves the card's editor for the main
+            // editor's text, or, beside a card at the start or end of the
+            // document, for Lexical's zero-size anchor there; the main editor
+            // then takes the selection, and typing in the card is lost.
+            ...[DELETE_CHARACTER_COMMAND, DELETE_WORD_COMMAND, DELETE_LINE_COMMAND].map(command => editor.registerCommand(
+                command,
+                (isBackward: boolean) => {
+                    const selection = $getSelection();
+                    return $isRangeSelection(selection)
+                        && selection.isCollapsed()
+                        && $isAtEdgeOfEditor(selection.focus, isBackward)
+                        && (!isBackward || $isParagraphNode($getRoot().getFirstChild()));
+                },
+                COMMAND_PRIORITY_LOW
+            )),
             editor.registerCommand(
                 BLUR_COMMAND,
                 () => {
