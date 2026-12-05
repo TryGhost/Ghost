@@ -1,10 +1,17 @@
 import path from 'path';
-import {assertHTML, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectTitledColor} from '../../utils/color-select-helper';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const WHITE_IMAGE_URL = 'https://example.com/white.png';
+const WHITE_IMAGE = {
+    contentType: 'image/png',
+    headers: {'Access-Control-Allow-Origin': '*'},
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', 'base64')
+};
 
 test.describe('Signup card', async () => {
     let page;
@@ -106,6 +113,37 @@ test.describe('Signup card', async () => {
                 </div>
             </div>
         `);
+    });
+
+    test('keeps the text colour it was saved with when it loads over a background image', async function () {
+        await page.route(WHITE_IMAGE_URL, route => route.fulfill(WHITE_IMAGE));
+        const imageServed = page.waitForResponse(WHITE_IMAGE_URL);
+        const contentParam = encodeURIComponent(JSON.stringify({
+            root: {
+                children: [{
+                    type: 'signup',
+                    version: 1,
+                    layout: 'regular',
+                    header: '<span>Header</span>',
+                    backgroundImageSrc: WHITE_IMAGE_URL,
+                    backgroundColor: '#000000',
+                    textColor: '#FFFFFF'
+                }],
+                direction: null,
+                format: '',
+                indent: 0,
+                type: 'root',
+                version: 1
+            }
+        }));
+
+        await initialize({page, uri: `/#/?content=${contentParam}`});
+        await imageServed;
+        // A white image would pick black text, which used to land soon after the image loaded.
+        await page.waitForTimeout(500);
+
+        const {root} = await getEditorState(page);
+        expect(root.children[0].textColor).toEqual('#FFFFFF');
     });
 
     test('renders signup card node', async function () {
