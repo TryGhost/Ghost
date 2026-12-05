@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DbDate } from '../../lib/db-types/date';
 import { ObjectIdSchema } from '../../lib/db-types/object-id';
 
-const unreferencedTriggerRules = [
+const membershipTriggerRules = [
   z.object({
     trigger_type: z.literal('free_signup'),
     scope: z.null(),
@@ -63,14 +63,14 @@ const segmentTriggerRuleInputSchema = z.object({
 
 /** Label- and segment-trigger input requires a label or segment ID. */
 export const automationTriggerRuleInputSchema = z.discriminatedUnion('trigger_type', [
-  ...unreferencedTriggerRules,
+  ...membershipTriggerRules,
   labelTriggerRuleInputSchema,
   segmentTriggerRuleInputSchema,
 ]);
 
 /** Stored label and segment triggers retain a null reference after their label or segment was deleted. */
 export const automationTriggerRuleDefinitionSchema = z.discriminatedUnion('trigger_type', [
-  ...unreferencedTriggerRules,
+  ...membershipTriggerRules,
   labelTriggerRuleInputSchema.extend({ label_id: ObjectIdSchema.nullable() }),
   segmentTriggerRuleInputSchema.extend({ segment_id: ObjectIdSchema.nullable() }),
 ]);
