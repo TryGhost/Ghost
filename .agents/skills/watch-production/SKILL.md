@@ -54,27 +54,28 @@ On each run:
    project `admin` is Ghost Admin, the browser client. Production runs more
    than one server build at a time, and Admin deploys separately from the
    server, so judge each issue by the builds its events came from, not by one
-   live version. A build contains a pull request when the pull request's merge
-   commit is an ancestor of the build's commit:
-   `git merge-base --is-ancestor <merge commit> <build commit>`.
-   - **Admin events** name both builds, as
+   live version.
+
+   When an event names a build's commit, the build contains a pull request
+   when the pull request's merge commit is an ancestor of that commit:
+   `git merge-base --is-ancestor <merge commit> <build commit>`. A released
+   version, such as `ghost@6.81.2`, is the build at its tag, `v6.81.2`. When
+   an event names neither, the build is unknown. An unknown build does not
+   rule a pull request out: count it as containing every pull request that
+   merged before the event, in the event's version or an earlier one, going
+   by `ghost/package.json` at the merge commit.
+   - **Admin events** name the Admin build: `admin_build` is its commit, as
      [Admin's Sentry README](../../../clients/admin/src/sentry/README.md)
-     describes. `release` is the server's version and build commit, such as
-     `ghost@6.81.3-rc.0+079f7ab`, and `admin_build` is the commit of the Admin
-     build. A `release` with no commit, such as `ghost@6.81.2`, is the build
-     at the tag `v6.81.2`. Before a staff user signs in, `release` is only
-     `ghost@<major>.<minor>`: use an event that has the full version.
-   - **Server events** name only the version. `release` is `ghost@<version>`,
-     and every server build from `main` between two releases has the same
-     `-rc` version. So count a server event's build as containing a pull
-     request when the pull request merged before the event, and
-     `ghost/package.json` at its merge commit has the event's version or an
-     earlier one. Then try to confirm it: the `release` values of production
-     Admin events in the period name server builds of that version that ran in
-     production, and the pull request is confirmed when one of them contains
-     it. Admin reports only errors, so a build can run without an Admin event
-     naming it, and a pull request that is not confirmed is not ruled out. Say
-     in your report whether the build is confirmed or unknown.
+     describes. Once a staff user has signed in they also name the server
+     build: `release` is the server's version and build commit, such as
+     `ghost@6.81.3-rc.0+079f7ab`. Before sign-in, `release` is only
+     `ghost@<major>.<minor>` and the server build is unknown.
+   - **Server events** name only the version, as `ghost@<version>`. Every
+     server build from `main` between two releases has the same `-rc` version,
+     so the build behind an `-rc` version is unknown. Production Admin events
+     in the period can confirm it: one whose `release` names a build of that
+     version containing the pull request shows that such a build ran. Admin
+     reports only errors, so a build can run without an Admin event naming it.
 
    Ignore events whose `release` does not start with `ghost@`.
 
@@ -96,9 +97,10 @@ On each run:
    culprit and message, and for Admin the failing request. A candidate
    started in the builds of its first event. For an issue that regressed, that
    is its first event since it regressed, not the first event it ever had. A
-   pull request can match a candidate only when a build the candidate started
-   in contains it: the server build for the pull request's server changes, and
-   the Admin build for its changes under `clients/`.
+   pull request can match a candidate only when the one build the suspected
+   change runs in contains it: the server build when you suspect the pull
+   request's server changes, and the Admin build when you suspect its changes
+   under `clients/`.
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
@@ -115,7 +117,8 @@ On each run:
 5. **Report.**
    - For each likely or possible match, send whoever your brief names one
      message: the Sentry link and short ID, the project, the events and users
-     affected, the builds it started in, whether it is new or regressed, the
+     affected, the builds it started in and whether each is known, confirmed
+     by Admin events or unknown, whether the issue is new or regressed, the
      pull request and issue it may come from, the evidence, and whether you
      think the next step is a revert, a fix, or nothing because it is
      unrelated.
