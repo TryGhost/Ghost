@@ -127,7 +127,7 @@ catalog:
   '@types/jsonwebtoken': 9.0.10
   '@types/node': 22.20.5
   '@types/picomatch': 4.0.3
-  '@types/react': 18.3.31
+  '@types/react': 18.3.32
   '@types/react-dom': 18.3.7
   '@types/sanitize-html': 2.16.2
   '@types/semver': 7.8.0
