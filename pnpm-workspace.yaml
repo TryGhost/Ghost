@@ -172,7 +172,7 @@ catalog:
   file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 14.0.6
+  glob: 14.0.7
   globals: 17.14.0
   got: 16.0.0
   html-minifier-next: 9.1.2
