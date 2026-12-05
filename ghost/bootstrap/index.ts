@@ -1,5 +1,6 @@
-import type { BootComposition } from '../core/site-dependencies';
+import type { BootComposition } from '../core/boot-composition';
 import { provideAdapterManager } from './adapters';
+import { startBetterAuth } from './better-auth';
 import { provideLogger } from './logging';
 import { startShared } from './shared';
 
@@ -19,6 +20,7 @@ export const composition = {
   provideLogger,
   provideAdapterManager,
   startShared,
+  startBetterAuth,
 } satisfies BootComposition;
 
 /**

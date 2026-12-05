@@ -679,7 +679,7 @@ it('names the file the installed Better Auth root entry point resolves to', () =
   assert.doesNotMatch(core.resolve('better-auth/minimal'), new RegExp(rule.to.path));
 });
 
-it('rejects a defineService root outside the services directory unless it is a listed exception', (t) => {
+it('rejects a defineService root outside the services directory', (t) => {
   const helper = 'ghost/core/support/define-service.ts';
   const use = (depth: number) =>
     `import { defineService } from '${'../'.repeat(depth)}support/define-service'; export default defineService;`;
@@ -688,7 +688,6 @@ it('rejects a defineService root outside the services directory unless it is a l
   const f = fixture(t, {
     [helper]: 'export const defineService = () => ({});',
     [`${alpha}/index.ts`]: use(3),
-    'ghost/core/server/auth/better-auth/index.ts': use(3),
     // Types say nothing about where an instance is built.
     'ghost/core/server/web/consumer.ts':
       "import type { defineService } from '../../support/define-service'; export type Root = typeof defineService;",
@@ -712,21 +711,6 @@ it('rejects a defineService root outside the services directory unless it is a l
     JSON.stringify([{ rule: 'service-roots-in-services', from: outside, to: helper }]),
   );
   assert.throws(() => readKnownViolations(f.root));
-});
-
-it('lists only roots outside the services directory that exist and use defineService', () => {
-  const { forbidden } = createRequire(import.meta.url)(
-    path.join(repository, '.dependency-cruiser.cjs'),
-  ) as { forbidden: { name: string; from: { pathNot?: string[] } }[] };
-  const rule = forbidden.find(({ name }) => name === 'service-roots-in-services');
-  const listed = (rule?.from.pathNot ?? []).slice(2).map((pattern) => {
-    assert.match(pattern, /^\^[\w./\\-]+\$$/, 'List each root as one exact path');
-    return pattern.slice(1, -1).replaceAll('\\', '');
-  });
-  assert.deepEqual(listed, ['ghost/core/server/auth/better-auth/index.ts']);
-  for (const file of listed) {
-    assert.match(readFileSync(path.join(repository, file), 'utf8'), /support\/define-service'/);
-  }
 });
 
 it('keeps native ignore-known behavior documented: moves fail but stale entries are accepted', (t) => {

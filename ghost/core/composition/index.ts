@@ -18,12 +18,14 @@
  * thread with nothing registered runs in its own process or worker.
  */
 import errors from '@tryghost/errors';
+import type { GhostAuth } from '../server/auth/better-auth';
 import type { GhostAdapterManager, SiteDependencies } from '../site-dependencies';
 
 /** The instances the bridge holds, by name. Each has one register function and one accessor file. */
 interface Registered {
   adapterManager: GhostAdapterManager;
   limits: SiteDependencies['limits'];
+  betterAuth: GhostAuth;
 }
 
 // The registered instances live on globalThis, which each worker thread has
@@ -71,4 +73,9 @@ export function registerAdapterManager(adapterManager: GhostAdapterManager): voi
  */
 export function registerLimits(limits: SiteDependencies['limits']): void {
   register('limits', limits);
+}
+
+/** Registers Better Auth's instance. Boot calls it in initCore, after settings, only under `auth:engine: better-auth`. */
+export function registerBetterAuth(betterAuth: GhostAuth): void {
+  register('betterAuth', betterAuth);
 }
