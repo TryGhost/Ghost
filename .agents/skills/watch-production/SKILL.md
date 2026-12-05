@@ -70,10 +70,10 @@ On each run:
 
    A pull request can join the tracked work after it merged, for example when
    its Linear issue is completed later, so no earlier run matched anything
-   against it. For each tracked pull request that is new to this run
-   and merged before your last completed run, also take the issues first seen
-   or regressed since it merged, and match those older issues against that
-   pull request only.
+   against it. For each tracked pull request that no completed run has checked
+   and that merged before your last completed run, also take the issues first
+   seen or regressed since it merged, and match those older issues against
+   that pull request only.
 
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
@@ -108,6 +108,7 @@ On each run:
      GitHub could not be reached, tell them what failed and what you had
      checked up to that point.
    - End every completed run with one line in your own session: when the run
-     started, which tracked pull requests are live, how many candidates you
-     checked in each project, and how many matched. The next run reads its
-     start time from that line.
+     started, which tracked pull requests it checked and which of those are
+     live, how many candidates you checked in each project, and how many
+     matched. The next run reads from that line when to start from and which
+     pull requests a completed run has already checked.
