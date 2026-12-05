@@ -240,7 +240,8 @@
         "ghost/service-root-shape": [
           "error",
           {
-            "helperImport": "../../../support/define-service"
+            "helperImport": "../../../support/define-service",
+            "siteDependenciesImport": "../../../site-dependencies"
           }
         ],
         "ghost/no-injected-service-libraries": "error"

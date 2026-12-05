@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { boot } from '../../../bootstrap';
+import { boot, composition } from '../../../bootstrap';
 import { provideAdapterManager } from '../../../bootstrap/adapters';
 import { provideLogger } from '../../../bootstrap/logging';
 
@@ -30,14 +30,15 @@ describe('bootstrap boot()', function () {
     }
   });
 
-  it('passes its options and its logging and adapter compositions to the legacy boot and returns what it returns', async function () {
+  it('passes its options and its composition to the legacy boot and returns what it returns', async function () {
     const rootApp = { name: 'root app' };
     result = async () => rootApp;
     const options = { backend: false, frontend: true, server: false };
 
     assert.equal(await boot(options), rootApp);
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0], [{ ...options, provideLogger, provideAdapterManager }]);
+    assert.deepEqual(calls[0], [{ ...options, composition }]);
+    assert.deepEqual(composition, { provideLogger, provideAdapterManager });
     // Bootstrap leaves its caller's options alone.
     assert.deepEqual(options, { backend: false, frontend: true, server: false });
   });

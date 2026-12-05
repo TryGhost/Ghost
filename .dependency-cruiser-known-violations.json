@@ -1348,5 +1348,10 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/webhooks/webhook-trigger.js",
     "to": "ghost/core/shared/config/index.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/adapter-manager/index.ts",
+    "to": "ghost/core/composition/adapter-manager.ts"
   }
 ]

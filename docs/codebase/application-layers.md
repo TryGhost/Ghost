@@ -87,9 +87,10 @@ Until they are, product behavior lives in the services described in the
   interfaces.
 - Direct runtime dependencies must not form cycles.
 - Bootstrap composes every other layer, and nothing depends on bootstrap. The
-  `core-not-bootstrap` rule in `pnpm lint:boundaries` rejects imports of
+  `core-not-bootstrap` rule in `pnpm lint:boundaries` rejects every import of
   bootstrap from `ghost/core/`; the
-  [bootstrap guide](../../ghost/bootstrap/README.md) lists its exception.
+  [bootstrap guide](../../ghost/bootstrap/README.md) says how Core receives
+  what bootstrap builds instead.
 
 When a shared module needs information that belongs to a domain, the domain
 supplies it, through a declaration or an interface it is given. The shared

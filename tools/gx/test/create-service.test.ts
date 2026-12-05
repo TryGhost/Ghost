@@ -122,7 +122,10 @@ test('creates source and a root test without registering the service anywhere', 
   ]);
   // Not being listed as legacy is what applies every check to the new service.
   assert.deepEqual(metadata(root), before);
-  assert.match(read(root, files[0]!), /default defineService\('DeliveryReceiptsService'/);
+  assert.match(
+    read(root, files[0]!),
+    /default defineService\(\s*'DeliveryReceiptsService',\s*\(\{ logging \}: Pick<SiteDependencies, 'logging'>\)/,
+  );
   assert.match(read(root, files[1]!), /import type \{ GhostLogger \}/);
 });
 
@@ -280,6 +283,7 @@ test('generated output passes real lint, boundary and inventory checks with no r
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
     'ghost/core/support/define-service.ts',
+    'ghost/core/site-dependencies.ts',
     'ghost/eslint.config.mjs',
     'ghost/package.json',
     'ghost/tsconfig.json',

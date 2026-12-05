@@ -32,6 +32,12 @@ async function main() {
   logging.info(`a knex database instance is available as ${chalk.magenta('knex')}`);
   logging.info(`bookshelf models are available as ${chalk.magenta('models')}`);
 
+  // The models capture adapters when they load, so register the adapter manager in
+  // Core's bridge as boot does before loading them.
+  const { composition } = await import('../../ghost/bootstrap/index.js');
+  const { registerAdapterManager } = await import('../../ghost/core/composition/index.js');
+  registerAdapterManager(composition.provideAdapterManager());
+
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex = db.knex;
   try {

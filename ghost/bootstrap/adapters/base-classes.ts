@@ -7,11 +7,13 @@ import { RouteSettingsStoreBase } from '@tryghost/adapter-base-route-settings';
 import { JobsBackendBase } from '@tryghost/adapter-base-jobs';
 import { UpgradeBase } from '@tryghost/adapter-base-upgrade';
 
-import type { BaseClassMap } from '#foundation/adapter-manager';
+import type { GhostAdapterBaseClasses } from '../../core/site-dependencies';
 
 /**
  * The base class every adapter of a given type must extend. Also read by
- * bin/validate-adapters.ts, so keep this the only place the mapping is declared.
+ * bin/validate-adapters.ts, so keep this the only place the mapping is built.
+ * Core declares its type, `GhostAdapterBaseClasses`, so adding a type here
+ * means adding it there.
  */
 export const baseClasses = {
   storage: StorageBase,
@@ -22,7 +24,7 @@ export const baseClasses = {
   'route-settings': RouteSettingsStoreBase,
   jobs: JobsBackendBase,
   upgrade: UpgradeBase,
-} satisfies BaseClassMap;
+} satisfies GhostAdapterBaseClasses;
 
 /**
  * The package each base class above is imported from. An adapter that installs

@@ -37,7 +37,13 @@ require('../../core/server/overrides');
 // @tryghost/logging: test files and helpers still load it directly, and they
 // must share boot's logger. provideLogger() throws if they got there first;
 // each later boot in this process gets the same logger back.
-require('../../bootstrap/logging').provideLogger();
+const { composition } = require('../../bootstrap');
+composition.provideLogger();
+
+// Register the adapter manager in Core's bridge, as boot does, so tests that
+// load Core files directly get the manager boot would register. Each later boot
+// in this process registers the same manager again, which the bridge allows.
+require('../../core/composition').registerAdapterManager(composition.provideAdapterManager());
 
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
