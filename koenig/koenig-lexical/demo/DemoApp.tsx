@@ -45,7 +45,7 @@ function hideDeprecatedCardInMenu(searchParams) {
 
 const defaultCardConfig = {
     unsplash: defaultUnsplashHeaders,
-    fetchEmbed: fetchEmbed,
+    fetchEmbed,
     klipy: klipyConfig,
     fetchAutocompleteLinks: () => Promise.resolve([
         {label: 'Homepage', value: window.location.origin + '/'},

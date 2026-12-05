@@ -239,7 +239,7 @@ const mockSlack = () => {
  */
 const mockMail = (response = 'Mail is disabled') => {
   const mockMailReceiver = new EmailMockReceiver({
-    snapshotManager: snapshotManager,
+    snapshotManager,
     sendResponse: response,
   });
 

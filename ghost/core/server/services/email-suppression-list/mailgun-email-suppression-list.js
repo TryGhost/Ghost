@@ -60,7 +60,7 @@ class MailgunEmailSuppressionList {
     try {
       await this.Suppression.destroy({
         destroyBy: {
-          email: email,
+          email,
         },
       });
     } catch (err) {
@@ -92,7 +92,7 @@ class MailgunEmailSuppressionList {
   async getSuppressionData(email) {
     try {
       const model = await this.Suppression.findOne({
-        email: email,
+        email,
       });
 
       if (!model) {
@@ -158,7 +158,7 @@ class MailgunEmailSuppressionList {
         await this.Suppression.add({
           email: event.email,
           email_id: event.emailId,
-          reason: reason,
+          reason,
           created_at: event.timestamp,
         });
       } catch (err) {
@@ -177,7 +177,7 @@ class MailgunEmailSuppressionList {
           {
             emailAddress: event.email,
             emailId: event.emailId,
-            reason: reason,
+            reason,
           },
           event.timestamp,
         ),

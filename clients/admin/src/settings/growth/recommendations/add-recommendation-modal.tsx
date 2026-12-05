@@ -240,7 +240,7 @@ const AddRecommendationModal: React.FC = () => {
             autoFocus
             onBlur={() => {
               const url = doFormatUrl(formState.url);
-              updateForm((state) => ({ ...state, url: url }));
+              updateForm((state) => ({ ...state, url }));
             }}
             onChange={(e) => {
               clearError?.('url');

@@ -159,7 +159,7 @@ const Web: React.FC = () => {
       site_uuid: statsConfig?.id || '',
       date_from: formatQueryDate(startDate),
       date_to: formatQueryDate(endDate),
-      timezone: timezone,
+      timezone,
       member_status: getAudienceQueryParam(audience),
       post_uuid: '',
       ...filterParams,
@@ -179,21 +179,21 @@ const Web: React.FC = () => {
   const { data: kpiData, loading: isKpisLoading } = useTinybirdQuery({
     endpoint: 'api_kpis',
     statsConfig,
-    params: params,
+    params,
   });
 
   // Get locations data
   const { data: locationsData, loading: isLocationsLoading } = useTinybirdQuery({
     endpoint: 'api_top_locations',
     statsConfig,
-    params: params,
+    params,
   });
 
   // Get sources data
   const { data: sourcesData, loading: isSourcesLoading } = useTinybirdQuery({
     endpoint: 'api_top_sources',
     statsConfig,
-    params: params,
+    params,
   });
 
   // Calculate total visits for percentage calculation

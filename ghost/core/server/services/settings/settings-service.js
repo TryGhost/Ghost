@@ -55,7 +55,7 @@ const getSettingsBREADServiceInstance = () => {
       maxUsageCount: MAGIC_LINK_TOKEN_MAX_USAGE_COUNT,
     }),
     urlUtils,
-    emailAddressService: emailAddressService,
+    emailAddressService,
   });
 };
 

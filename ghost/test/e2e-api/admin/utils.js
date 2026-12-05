@@ -228,7 +228,7 @@ module.exports = {
       keyid: testUtils.DataGenerator.Content.api_keys[keyid].id,
       algorithm: 'HS256',
       expiresIn: '5m',
-      audience: audience,
+      audience,
       ...opts,
     };
 

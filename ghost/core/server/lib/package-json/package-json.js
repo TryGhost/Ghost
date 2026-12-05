@@ -117,7 +117,7 @@ async function readPackage(packagePath, packageName) {
     return Promise.reject(
       new errors.NotFoundError({
         message: 'Package not found',
-        err: err,
+        err,
         help: 'path: ' + packagePath,
         context: 'name: ' + packageName,
       }),

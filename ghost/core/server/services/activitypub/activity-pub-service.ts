@@ -196,7 +196,7 @@ export class ActivityPubService {
           target_url: expectedWebhook.target_url.href,
           api_version: expectedWebhook.api_version,
           name: `ActivityPub ${expectedWebhook.event} Webhook`,
-          secret: secret,
+          secret,
           integration_id: integration.id,
           created_at: trx.raw('current_timestamp'),
         };

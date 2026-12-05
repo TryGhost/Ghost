@@ -141,7 +141,7 @@ Post = ghostBookshelf.Model.extend(
         featured: false,
         type: 'post',
         tiers,
-        visibility: visibility,
+        visibility,
         email_recipient_filter: 'all',
         show_title_and_feature_image: true,
       };
@@ -985,7 +985,7 @@ Post = ghostBookshelf.Model.extend(
               // If the old slug is the same as the slug that was generated from the old title
               // then set a new slug. If it is not the same, means was set by the user
               if (prevTitleSlug === prevSlug) {
-                self.set({ slug: slug });
+                self.set({ slug });
               }
             });
           });
@@ -1000,7 +1000,7 @@ Post = ghostBookshelf.Model.extend(
               transacting: options.transacting,
               importing: options.importing,
             }).then(function then(slug) {
-              self.set({ slug: slug });
+              self.set({ slug });
             });
           }
 

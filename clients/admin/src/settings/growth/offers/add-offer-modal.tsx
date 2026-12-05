@@ -621,7 +621,7 @@ const AddOfferModal = () => {
 
     updateForm((state) => ({
       ...state,
-      type: type,
+      type,
     }));
   };
 
@@ -717,7 +717,7 @@ const AddOfferModal = () => {
   const handleDurationChange = (duration: string) => {
     updateForm((state) => ({
       ...state,
-      duration: duration,
+      duration,
     }));
   };
 

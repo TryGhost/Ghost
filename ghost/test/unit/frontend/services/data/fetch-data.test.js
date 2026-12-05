@@ -32,7 +32,7 @@ describe('Unit - frontend/data/fetch-data', function () {
     ];
 
     browsePostsStub = sinon.stub().resolves({
-      posts: posts,
+      posts,
       meta: {
         pagination: {
           pages: 2,
@@ -45,7 +45,7 @@ describe('Unit - frontend/data/fetch-data', function () {
       };
     });
 
-    readTagsStub = sinon.stub().resolves({ tags: tags });
+    readTagsStub = sinon.stub().resolves({ tags });
     sinon.stub(api, 'tagsPublic').get(() => {
       return {
         read: readTagsStub,

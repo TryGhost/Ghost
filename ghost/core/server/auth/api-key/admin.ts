@@ -232,7 +232,7 @@ export const authenticateWithToken = async function apiKeyAuthenticateWithToken(
   // authenticated OK
   const result: AdminApiKeyResult = {
     user: null,
-    apiKey: apiKey,
+    apiKey,
   };
 
   if (apiKey.get('user_id')) {

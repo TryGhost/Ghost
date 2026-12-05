@@ -117,7 +117,7 @@ class VerificationTrigger {
           threshold: effectiveThreshold,
           method: source,
           throwOnTrigger: false,
-          source: source,
+          source,
         });
       }
     }
