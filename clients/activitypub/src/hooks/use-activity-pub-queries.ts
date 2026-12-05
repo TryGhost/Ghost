@@ -107,6 +107,8 @@ const QUERY_KEYS = {
   feed: ['feed'],
   inbox: ['inbox'],
   discoveryFeed: ['discovery_feed'],
+  hashtagFeed: ['hashtag_feed'],
+  hashtagSupport: ['hashtag_support'],
   postsByAccount: ['account_posts'],
   postsLikedByAccount: ['account_liked_posts'],
   notifications: (handle: string) => ['notifications', handle],
@@ -122,6 +124,7 @@ function updateLikeCache(queryClient: QueryClient, id: string, liked: boolean) {
     QUERY_KEYS.feed,
     QUERY_KEYS.inbox,
     QUERY_KEYS.discoveryFeed,
+    QUERY_KEYS.hashtagFeed,
     QUERY_KEYS.postsLikedByAccount,
     QUERY_KEYS.profilePosts(null),
   ];
@@ -200,6 +203,7 @@ function updateFollowCache(
     QUERY_KEYS.feed,
     QUERY_KEYS.inbox,
     QUERY_KEYS.discoveryFeed,
+    QUERY_KEYS.hashtagFeed,
     QUERY_KEYS.profilePosts('index'),
   ];
 
@@ -560,6 +564,7 @@ function updateReplyCache(queryClient: QueryClient, id: string, delta: number) {
     QUERY_KEYS.feed,
     QUERY_KEYS.inbox,
     QUERY_KEYS.discoveryFeed,
+    QUERY_KEYS.hashtagFeed,
     QUERY_KEYS.profilePosts('index'),
     QUERY_KEYS.postsLikedByAccount,
   ];
@@ -808,6 +813,7 @@ export function useBlockMutationForUser(handle: string) {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.feed });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.inbox });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.discoveryFeed });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hashtagFeed });
     },
     onError(error: { message: string; statusCode: number }) {
       if (error.statusCode === 429) {
@@ -851,6 +857,7 @@ function updateRepostCache(queryClient: QueryClient, id: string, reposted: boole
     QUERY_KEYS.feed,
     QUERY_KEYS.inbox,
     QUERY_KEYS.discoveryFeed,
+    QUERY_KEYS.hashtagFeed,
     QUERY_KEYS.profilePosts(null),
   ];
 
@@ -2124,6 +2131,56 @@ export function useDiscoveryFeedForUser(options: { enabled: boolean; topic: stri
   return { discoveryFeedQuery, updateDiscoveryFeedActivity };
 }
 
+export function useHashtagFeedForUser(options: { enabled: boolean; hashtag: string }) {
+  const queryKey = [...QUERY_KEYS.hashtagFeed, options.hashtag];
+  const queryClient = useQueryClient();
+
+  const hashtagFeedQuery = useInfiniteQuery({
+    queryKey,
+    enabled: options.enabled,
+    staleTime: 20 * 1000, // 20s
+    async queryFn({ pageParam }: { pageParam?: string }) {
+      const siteUrl = await getSiteUrl();
+      const api = createActivityPubAPI('index', siteUrl);
+      return api.getHashtagFeed(options.hashtag, pageParam).then((response) => {
+        return {
+          posts: response.posts.map(mapPostToActivity),
+          next: response.next,
+        };
+      });
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam(prevPage) {
+      return prevPage.next;
+    },
+  });
+
+  const updateHashtagFeedActivity = (id: string, updated: Partial<Activity>) => {
+    updateActivityInPaginatedCollection(queryClient, queryKey, 'posts', id, (activity) => ({
+      ...activity,
+      ...updated,
+    }));
+  };
+
+  return { hashtagFeedQuery, updateHashtagFeedActivity };
+}
+
+// Whether the ActivityPub service supports hashtags. Until that's known,
+// hashtags are treated as unsupported so their links keep working as links
+export function useHashtagSupportForUser(): boolean {
+  const { data } = useQuery({
+    queryKey: QUERY_KEYS.hashtagSupport,
+    staleTime: Infinity,
+    async queryFn() {
+      const siteUrl = await getSiteUrl();
+      const api = createActivityPubAPI('index', siteUrl);
+      return api.supportsHashtags();
+    },
+  });
+
+  return data ?? false;
+}
+
 export function usePostsByAccount(
   profileHandle: string,
   options: { enabled: boolean; onlyReplies?: boolean },
@@ -2398,6 +2455,27 @@ export function useDeleteMutationForUser(handle: string) {
         },
       );
 
+      // Update the hashtag feed cache:
+      // - Remove the post from any hashtag feeds it may be in
+      queryClient.setQueriesData(
+        { queryKey: QUERY_KEYS.hashtagFeed },
+        (current?: { pages: { posts: Activity[] }[] }) => {
+          if (!current) {
+            return current;
+          }
+
+          return {
+            ...current,
+            pages: current.pages.map((page: { posts: Activity[] }) => {
+              return {
+                ...page,
+                posts: page.posts.filter((item: Activity) => item.object.id !== id),
+              };
+            }),
+          };
+        },
+      );
+
       // Update the account cache:
       // - Decrement liked post count if the removed post was in the liked collection
       let accountQueryKey: string[] = [];
@@ -2549,6 +2627,10 @@ export function useDeleteMutationForUser(handle: string) {
         queryClient.setQueryData(queryKey, data);
       });
 
+      // Hashtag feeds aren't restored from a snapshot, because that could bring back a post that
+      // an overlapping delete already removed. Refetching reconciles them with the server.
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hashtagFeed });
+
       if (context.previousAccount) {
         queryClient.setQueryData(context.previousAccount.key, context.previousAccount.data);
       }
@@ -2571,6 +2653,7 @@ export function useDeleteMutationForUser(handle: string) {
       if (parentId) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.feed });
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.inbox });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.hashtagFeed });
       }
     },
   });
