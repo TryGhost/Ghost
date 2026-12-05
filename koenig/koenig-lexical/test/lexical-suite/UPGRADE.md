@@ -46,6 +46,20 @@ The upgrade went through ten steps: 0.14.5, 0.17.1, 0.22.0, 0.25.0, 0.29.0,
 next began. The release notes between steps are summarised in
 `UPGRADE-NOTES.md`.
 
+### Firefox and timings
+
+The steps above ran in Chrome only. Koenig's full acceptance suite was then
+run in Firefox at 0.13.1 and at 0.53.0, and no test that passed at 0.13.1
+failed at 0.53.0.
+
+`pnpm test:acceptance:firefox` now runs a `firefox` project in Playwright's
+Firefox. It skips 72 tests in Firefox only: 64 fail there at 0.13.1 too, and
+eight need Chrome. Neither `pnpm test:acceptance` nor CI runs the project.
+
+On a 10-core Mac, the Lexical suite takes 102 s, of which the 50 ms pause
+between actions costs about 20 s. The default acceptance run takes 154 s, and
+the Firefox run takes 89 s. `UPGRADE-NOTES.md` has the detail.
+
 ## What changed in Koenig
 
 ### Dependencies
@@ -116,6 +130,8 @@ tests.
 - The signup card's insert command was undefined.
 - Quotes skipped Koenig's alignment and denest transforms.
 - Backspace sometimes left an emptied @-link search open.
+- Ctrl+L or Ctrl+Alt+L on a list with several items merged them into one
+  paragraph. `KoenigBehaviourPlugin` reused one paragraph node for every item.
 
 ## Behaviour changes to know about
 
@@ -168,6 +184,16 @@ updated to match.
    report a loaded document on purpose.
 7. **Block cursor style** is a caret-like vertical line. The playground uses a
    horizontal line.
+8. **Firefox in CI.** The Firefox project would add about 90 s to CI's
+   koenig-lexical job.
+9. **Firefox-only Koenig bugs.** These predate the upgrade:
+   - Typing @ doesn't start a link search. `AtLinkPlugin` reads the editor
+     state on the browser's `input` event, before Lexical has read the @.
+   - ArrowUp and ArrowDown don't leave a card's editor.
+   - Clicking the image placeholder opens no file chooser.
+10. **Code cards in Playwright's Firefox.** A code card made with ``` stays out
+    of edit mode there, though Firefox 161 opens it. Fixing the bugs above
+    could cover this case too.
 
 ### Known issues
 
@@ -179,8 +205,6 @@ updated to match.
   Koenig. The cause wasn't found, and 0.29 did the same.
 - **"toggle format at the start of paragraph"** fails in Koenig and passes in
   the playground. The cause wasn't found, and it predates the upgrade.
-- **Ctrl+L on a list with several items** merges them into one paragraph.
-  `KoenigBehaviourPlugin` reuses one paragraph node. This predates the upgrade.
 - **Keys and selected cards on macOS:**
   - Shift+Delete with a card selected deletes the first character of the
     paragraph before it.
