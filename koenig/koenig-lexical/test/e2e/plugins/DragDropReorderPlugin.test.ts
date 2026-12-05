@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, dragMouse, focusEditor, html, initialize, insertCard, waitForSelectionRead} from '../../utils/e2e';
+import {assertHTML, dragMouse, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -60,10 +60,6 @@ test.describe('Drag Drop Reorder Plugin', async function () {
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
         await page.click('p:not(figure p)');
-        // the editor gets focus before Chrome reports where the click put the
-        // caret, and from Lexical 0.50 it shows its block cursor before the
-        // first card until then
-        await waitForSelectionRead(page);
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">
@@ -117,10 +113,6 @@ test.describe('Drag Drop Reorder Plugin', async function () {
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
         await page.click('p:not(figure p)');
-        // the editor gets focus before Chrome reports where the click put the
-        // caret, and from Lexical 0.50 it shows its block cursor before the
-        // first card until then
-        await waitForSelectionRead(page);
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">
@@ -175,10 +167,6 @@ test.describe('Drag Drop Reorder Plugin', async function () {
         // Click on the paragraph to deselect the card after drop
         // (Chrome for Testing keeps the card selected after drag & drop unlike old Chromium)
         await page.click('p:not(figure p)');
-        // the editor gets focus before Chrome reports where the click put the
-        // caret, and from Lexical 0.50 it shows its block cursor before the
-        // first card until then
-        await waitForSelectionRead(page);
 
         await assertHTML(page, html`
             <div data-lexical-decorator="true" contenteditable="false">

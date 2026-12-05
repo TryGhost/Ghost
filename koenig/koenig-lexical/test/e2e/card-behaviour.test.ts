@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText, waitForSelectionRead} from '../utils/e2e';
+import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
@@ -578,7 +578,6 @@ test.describe('Card behaviour', async () => {
             const textLocator = await page.locator('[data-lexical-editor] > p');
             const pRect = await textLocator.boundingBox();
             await page.mouse.click(pRect.x + 1, pRect.y + pRect.height - 5);
-            await waitForSelectionRead(page);
 
             await assertSelection(page, {
                 anchorOffset: 220,
@@ -826,7 +825,6 @@ test.describe('Card behaviour', async () => {
             // place the caret at the end of the first line
             const firstLine = await page.locator('[data-lexical-editor] > p span').nth(0).boundingBox();
             await page.mouse.click(firstLine.x + firstLine.width - 1, firstLine.y + firstLine.height / 2);
-            await waitForSelectionRead(page);
             await assertSelection(page, {
                 anchorOffset: 10,
                 anchorPath: [0, 0, 0],
@@ -1131,7 +1129,6 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
-            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1162,7 +1159,6 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
-            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1194,7 +1190,6 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
-            await waitForSelectionRead(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
@@ -1390,7 +1385,6 @@ test.describe('Card behaviour', async () => {
                 focusPath: [0, 0, 0]
             });
 
-            await waitForSelectionRead(page);
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`

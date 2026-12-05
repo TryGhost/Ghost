@@ -42,9 +42,6 @@ test.describe('Backspace at the start of a block that starts with a link', async
         for (let i = 0; i < ' text'.length + 'Link'.length; i++) {
             await page.keyboard.press('ArrowLeft');
         }
-        // Lexical reads a caret move when Chrome reports it with
-        // selectionchange, which can come after a key pressed straight away
-        await page.waitForTimeout(50);
     }
 
     test.describe('after a paragraph', function () {

@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, waitForSelectionRead} from '../../utils/e2e';
+import {assertHTML, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
 import {test} from '@playwright/test';
 
 test.describe('Text transforms > Headings', async () => {
@@ -229,7 +229,6 @@ test.describe('Text transforms > Headings', async () => {
             for (let i = 0; i < 'Quoted'.length; i++) {
                 await page.keyboard.press('ArrowLeft');
             }
-            await waitForSelectionRead(page);
 
             await page.keyboard.type('## ');
             await assertHTML(page, html`

@@ -1,4 +1,4 @@
-import {assertHTML, focusEditor, html, initialize, waitForSelectionRead} from '../../utils/e2e';
+import {assertHTML, focusEditor, html, initialize} from '../../utils/e2e';
 import {test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
@@ -7,7 +7,6 @@ async function typeQuoteAndMoveToStart(page: Page, text: string) {
     for (let i = 0; i < text.length; i++) {
         await page.keyboard.press('ArrowLeft');
     }
-    await waitForSelectionRead(page);
 }
 
 test.describe('Text transforms > Lists', async () => {
