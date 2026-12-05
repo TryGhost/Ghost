@@ -91,14 +91,21 @@ On each run:
    as metric alerts.
 
 3. **Collect candidates.** In both projects, with `environment:production`,
-   take the unresolved issues first seen in the period to check, and the
-   issues that regressed in it. Sentry cannot search by when an issue
-   regressed: take the issues that are regressed now and were last seen in
-   the period, and find when each regressed from the gap in its events. Each
-   tracked pull request has its own period:
+   take the issues first seen in the period to check and the issues that
+   regressed in it, whatever their status now: an issue that someone resolved
+   or archived again before the run still counts. Sentry cannot search by
+   when an issue regressed, and a gap in an issue's events does not show it.
+   Search for every issue first seen before the period and last seen since
+   it started, and read each one's activity: the issue regressed in the
+   period when its activity has a `set_regression` record dated in it. When a
+   search returns as many issues as its limit, split the period and search
+   each part. If you cannot read an issue's activity, you have not completed
+   the check. Each tracked pull request has its own period:
    - If your last completed run checked the pull request, the period starts
-     when that run started. A run that could not complete the check is not a
-     completed run.
+     one hour before that run started. Sentry can receive an event some time
+     after it happened, so an event from just before a run may reach Sentry
+     only after that run searched. A run that could not complete the check is
+     not a completed run.
    - Otherwise the period starts when the pull request merged, or at the start
      time your brief gives if that is later. This is the case on a first run,
      and for a pull request that joined the tracked work after it merged, for
@@ -110,7 +117,8 @@ On each run:
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
    started in the builds of its first event. For an issue that regressed, that
-   is its first event since it regressed, not the first event it ever had. A
+   is the event that reopened it, the last one before the `set_regression`
+   record, not the first event it ever had. A
    pull request can match a candidate only when the one build the suspected
    change runs in contains it: the server build when you suspect the pull
    request's server changes, and the Admin build when you suspect its changes
@@ -133,10 +141,11 @@ On each run:
      message: the Sentry link and short ID, the project, the events and users
      affected, the builds it started in, which of them are unknown, any Admin
      event showing that a server build of that version containing the pull
-     request ran, whether the issue is new or regressed, the
+     request ran, whether the issue is new or regressed, its status now, the
      pull request and issue it may come from, the evidence, and whether you
      think the next step is a revert, a fix, or nothing because it is
-     unrelated.
+     unrelated. Report each match once: skip one an earlier run reported,
+     unless the issue has regressed again since that run.
    - When nothing matched, send them nothing.
    - When you could not complete the check, for example because Sentry or
      GitHub could not be reached, tell them what failed and what you had
@@ -144,6 +153,6 @@ On each run:
    - End every completed run with one line in your own session: when the run
      started, which tracked pull requests it checked, the server builds that
      production Admin events named, how many candidates you checked in each
-     project, and how many matched. The next run reads from that line
-     when to start from and which pull requests a completed run has already
-     checked.
+     project, and which issue matched which pull request. The next run reads
+     from that line when to start from, which pull requests a completed run
+     has already checked, and which matches are already reported.
