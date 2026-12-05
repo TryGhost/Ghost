@@ -2894,13 +2894,14 @@ jobs:
 
   # Ghost core serves CDN packages from jsDelivr version aliases
   # (`~major.minor`), which jsDelivr resolves once and caches for twelve hours.
-  # A purge moves an alias to a new release only once npm lists that release,
-  # which takes minutes, so purging from the publish job left the alias on the
-  # previous release.
+  # A purge moves an alias to a new release only once jsDelivr sees that
+  # release, which can be minutes after npm lists it, so purging from the
+  # publish job left the alias on the previous release.
   #
   # This job reconciles on every run on main: it purges each alias that serves
   # an older release than npm lists, after waiting for npm to list whatever
-  # this run published. Reconciling every alias, not only this run's releases,
+  # this run published and for the release to be old enough for jsDelivr to
+  # see it. Reconciling every alias, not only this run's releases,
   # is how a release is recovered when a later push cancels its run while this
   # job waits: a later run purges the alias. That is best effort. A run that
   # gets here before npm lists the release finds nothing to purge, and the
@@ -2941,6 +2942,14 @@ jobs:
               "https://registry.npmjs.org/${1/\//%2f}" | jq -r '.versions | keys[]'
           }
 
+          # When npm published a version of a package, in seconds since the epoch.
+          published_at() {
+            local time
+            # Checked before date, which reads an empty string as today's midnight.
+            time=$(curl -fsS --retry 3 "https://registry.npmjs.org/${1/\//%2f}" | jq -er --arg v "$2" '.time[$v]') || return 1
+            date -d "$time" +%s
+          }
+
           # The package version jsDelivr serves a URL from.
           served_version() {
             curl -fsSI --retry 3 "$1" | tr -d '\r' | awk 'tolower($1) == "x-jsd-version:" {print $2}'
@@ -2955,6 +2964,10 @@ jobs:
             echo "::error::job_setup listed no CDN aliases"
             exit 1
           fi
+
+          # Seconds into this step by which waits for a purge throttle end, leaving
+          # the rest of the job's timeout for the remaining checks.
+          deadline=$((25 * 60))
 
           failed=0
           while read -r alias; do
@@ -2993,22 +3006,65 @@ jobs:
               continue
             fi
 
+            ready_at=
             while read -r url; do
               # Checked again after each purge, because the check itself makes jsDelivr
               # resolve the alias, and an answer that is still the previous release
               # would stay cached for twelve hours.
-              for purges in 0 1 2; do
+              purges=0
+              while :; do
                 served=$(served_version "$url" || true)
                 if at_least "$served" "$newest"; then
                   echo "$url serves $served"
                   continue 2
                 fi
-                if [ "$purges" != 2 ]; then
-                  echo "$url serves ${served:-nothing}, behind $newest: purging"
-                  curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true
-                  echo
-                  sleep 10
+                if [ "$purges" = 2 ]; then
+                  break
                 fi
+
+                # jsDelivr resolves aliases from its own view of npm, which has lagged
+                # npm by about five minutes, and a purge before it sees the release
+                # caches the previous one for twelve hours and spends the purge
+                # throttle. So purge only once the release is ten minutes old.
+                if [ -z "$ready_at" ]; then
+                  if published=$(published_at "$package" "$newest"); then
+                    ready_at=$((published + 600))
+                  else
+                    echo "::warning::npm gave no publish time for $package@$newest: purging without waiting"
+                    ready_at=0
+                  fi
+                fi
+                left=$((ready_at - $(date +%s)))
+                if (( left > 0 )); then
+                  echo "$url serves ${served:-nothing}, behind $newest, which npm published under ten minutes ago: waiting ${left}s"
+                  sleep "$left"
+                  continue
+                fi
+
+                echo "$url serves ${served:-nothing}, behind $newest: purging"
+                reply=$(curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true)
+                echo "$reply"
+
+                # jsDelivr limits how often a path can be purged. A throttled purge still
+                # answers "finished", but marks the path "throttled" with the seconds
+                # until it accepts the next purge in "throttlingReset", and purges
+                # nothing. Purging again sooner does nothing, so wait the reset out.
+                reset=$(jq -r '[.paths[]? | select(.throttled == true) | .throttlingReset // 0] | max // empty' <<< "$reply" 2> /dev/null || true)
+                if [ -n "$reset" ]; then
+                  if (( SECONDS + reset + 5 > deadline )); then
+                    echo "::error::$url serves ${served:-nothing}, not $newest, and jsDelivr throttles its purges for ${reset}s more, longer than this job can wait"
+                    failed=1
+                    continue 2
+                  fi
+                  echo "jsDelivr throttles purges of $url for ${reset}s: waiting"
+                  sleep "$((reset + 5))"
+                  continue
+                fi
+
+                # jsDelivr caches npm's version list for up to a minute, so checking or
+                # purging again sooner can resolve the alias from the same stale list.
+                purges=$((purges + 1))
+                sleep 60
               done
               echo "::error::$url serves ${served:-nothing}, not $newest, after 2 purges"
               failed=1
