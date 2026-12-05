@@ -65,7 +65,17 @@ export default defineConfig({
         {
             // Lexical's own editing tests, run against Koenig. See test/lexical-suite/README.md.
             name: 'lexical-suite',
-            use: {...devices['Desktop Chrome']},
+            // Since 0.43 Lexical runs these tests with a 50 ms pause between
+            // Playwright actions, so that each key reaches the editor after
+            // Chrome has reported the caret move before it, as a person's would
+            use: {
+                ...devices['Desktop Chrome'],
+                launchOptions: {
+                    slowMo: parseInt(process.env.PLAYWRIGHT_SLOWMO) || 50,
+                    args: ['--use-gl=egl']
+                }
+            },
+            timeout: 60000,
             testDir: './test/lexical-suite/upstream',
             testMatch: /.*\.spec\.mjs/
         }

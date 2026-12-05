@@ -264,5 +264,25 @@ export default {
         difference: 'Email addresses typed into the editor stay plain text.',
         initialCheck: 'likely-intentional',
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". Lexical 0.38.2 split "Can convert URLs into email links" into one test per address. Koenig passes 0 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Auto Links › Unlinked autolink is preserved when adding punctuation before or after it': {
+        difference: 'URLs typed into the editor stay plain text.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". New in Lexical 0.45.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.45.0 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Auto Links › Adding an invalid character will destruct an unlinked autolink': {
+        difference: 'URLs typed into the editor stay plain text.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". New in Lexical 0.45.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.45.0 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Auto Links › Adding an emoji inside an unlinked autolink will destruct it': {
+        difference: 'URLs typed into the editor stay plain text.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". New in Lexical 0.45.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.45.0 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Auto Links › Pressing Enter inside an AutoLinkNode does not insert extra paragraph': {
+        difference: 'URLs typed into the editor stay plain text.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin, as for "Can convert url-like text into links". New in Lexical 0.45.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.45.0 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

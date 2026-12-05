@@ -40,13 +40,16 @@ mentions, alignment, character limits and the playground's own toolbar.
 
 ## Flaky tests
 
-Lexical 0.13.1 sometimes ignores a keyboard caret move in current Chrome,
-so the next edit happens where the caret was before. Lexical 0.50.0 fixed
-this. Many tests fail in some runs and pass in others because of it, in
-Lexical's own playground as well as in Koenig. Every test listed as a
-`lexical-bug` is marked `flaky` and skipped, and a few tests that usually pass
-still fail now and then. CI's two retries absorb those. Run with
-`LEXICAL_SUITE_IGNORE_EXPECTATIONS=1` to run the skipped tests too.
+Lexical reads a keyboard caret move when Chrome reports it with a
+`selectionchange` event, a few milliseconds after the key. A test that presses
+the next key sooner than that edits where the caret was before, in Lexical's
+own playground as well as in Koenig. A person's next key always comes later.
+Since 0.43 Lexical runs these tests with a 50 ms pause between Playwright
+actions, and the `lexical-suite` project does the same (`PLAYWRIGHT_SLOWMO`
+overrides it). Lexical 0.50.0 also fixes a bug that made Lexical ignore some
+caret moves. Tests that still fail in some runs are listed as `flaky` and
+skipped. Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1` to run the skipped
+tests too.
 
 ## Commands
 

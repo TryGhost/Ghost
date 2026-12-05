@@ -27,5 +27,9 @@ export default {
         difference: 'The test checks the playground\'s own toolbar, which Koenig doesn\'t have.',
         initialCheck: 'harness',
         evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Composition › IME › Typeahead menu should not close during IME composition': {
+        difference: 'Uses the playground action "#typeahead-menu ul li", which the adapter can\'t reproduce: playground UI.',
+        initialCheck: 'not-applicable'
     }
 } satisfies Expectations;
