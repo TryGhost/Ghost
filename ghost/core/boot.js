@@ -94,8 +94,11 @@ async function initDatabase({ config }) {
  * @param {object} options.ghostServer
  * @param {object} options.config
  * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
+ *   The shared phase adds the shared modules' interfaces to it.
+ * @param {import('./site-dependencies').BootComposition['startShared']} options.startShared
+ *   Bootstrap's shared phase.
  */
-async function initCore({ ghostServer, config, site }) {
+async function initCore({ ghostServer, config, site, startShared }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
@@ -116,11 +119,14 @@ async function initCore({ ghostServer, config, site }) {
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // Limit service is booted before settings, so that limits are available for calculated settings
-  debug('Begin: limits');
-  const limits = require('./server/services/limits');
-  await limits.init();
-  debug('End: limits');
+  // The shared phase starts the shared modules, such as limits, and adds their
+  // interfaces to the site dependencies. It runs before settings, so that
+  // limits are available for calculated settings. Code that cannot take
+  // arguments yet reads them through Core's bridge when it checks a limit.
+  debug('Begin: shared modules');
+  Object.assign(site, await startShared());
+  require('./composition').registerLimits(site.limits);
+  debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title
   debug('Begin: settings');
@@ -178,7 +184,7 @@ async function initCore({ ghostServer, config, site }) {
 
   debug('Begin: Invites Service');
   const invites = require('./server/services/invites').default;
-  await invites.init();
+  await invites.init(site);
   debug('End: Invites Service');
 
   debug('Begin: Integrations Service');
@@ -440,7 +446,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Email captures Audience Feedback's ready link service during initialization.
   await audienceFeedback.init();
   // Members captures the ready Newsletters instance during initialization.
-  await newsletters.init();
+  await newsletters.init(site);
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
   await oembed.init();
   // Recommendations reads the ready Mentions instance during initialization.
@@ -730,7 +736,9 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     // adapters; initCore validates them. Code that cannot take arguments yet
     // reads the manager through Core's bridge, and some of it captures adapters
     // when it loads, as core/app.js loads models, so it is registered here,
-    // before anything else loads.
+    // before anything else loads. The shared phase in initCore adds the
+    // shared modules' interfaces, such as `limits`; nothing before it may read
+    // them from site.
     debug('Begin: Site dependencies');
     site = { logging, adapterManager: composition.provideAdapterManager() };
     require('./composition').registerAdapterManager(site.adapterManager);
@@ -794,7 +802,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config, site });
+    await initCore({ ghostServer, config, site, startShared: composition.startShared });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners

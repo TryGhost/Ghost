@@ -50,6 +50,11 @@ registered instances, and there is one accessor file per instance, such as
     models without booting Ghost: `knex-migrator init` loads them through its
     fixtures, and some models capture adapters when they load.
 
+  Boot, the test setup and `gx repl` register every instance.
+  `MigratorConfig.mts` registers only the adapter manager: the limit service
+  is read only when a model checks a limit, and nothing `knex-migrator` runs
+  checks one. See the [limits README](../shared/limits/README.md#construction).
+
   Registering the same instance again does nothing, because tests boot Ghost
   more than once per process and a boot can follow a migration in one process;
   registering a different one throws.
@@ -74,7 +79,9 @@ registered instances, and there is one accessor file per instance, such as
 Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because
 `core/app.js` loads every model before the database is ready and some Core code
-captures adapters when it loads.
+captures adapters when it loads. The limit service is registered in the
+shared phase of `initCore`, before settings, once `startShared()` has started
+it.
 
 ## Logging
 
@@ -127,6 +134,33 @@ Most Core code still looks adapters up through
 [`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
 which reads this manager from the bridge. It goes once those callers receive
 their adapters from boot (PLA-666). Do not add imports of it.
+
+## Shared modules
+
+[`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
+modules under [`ghost/shared/`](../shared/), such as
+[limits](../shared/limits/README.md). `startShared()` starts each one with the
+config, database and logger it needs and resolves with their public
+interfaces, `{ limits }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
+it through `composition` in `initCore`, before settings, adds the result to
+`site` and registers each instance in the
+[bridge](#the-composition-bridge).
+
+Each call stops and starts the modules again, so they read config again, as
+each boot did before, and every call returns the same instances. The modules
+live on `globalThis` under a `Symbol.for` key, so a source and a compiled copy
+of `shared.ts` in one thread start the same ones.
+
+Only bootstrap and other shared modules import a shared module at runtime;
+other code imports its types, and receives its instance from boot. Everyone,
+bootstrap included, imports a module only through its `index.ts`. The
+`shared-modules-started-by-bootstrap` and `shared-modules-through-index` rules
+in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/core`,
+`ghost/bootstrap`, `ghost/shared` and `ghost/bin`. Tooling such as `tools/gx`,
+`ghost/MigratorConfig.mts` and Ghost's tests are not scanned, so follow the
+rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
+as boot does. The one exception is a module's own unit tests, which may import
+its implementation directly, as `limits.test.ts` imports `load-host-limits.ts`.
 
 ## What belongs here
 

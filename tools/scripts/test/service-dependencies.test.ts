@@ -1928,11 +1928,125 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   ]);
 });
 
-it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+it('keeps shared modules from importing Core, bootstrap or another module’s internals, and only bootstrap and other shared modules start them', (t) => {
   const f = fixture(t, {
-    'ghost/bootstrap/index.ts': 'export {};',
-    'ghost/bootstrap/index.js': '',
+    'ghost/shared/limits/index.ts': "import '../flags/index.ts'; export const limits = {};",
+    // Bootstrap passes in what Foundation builds; a module may import only its types.
+    'ghost/shared/limits/policy.ts': "import '../../../framework/foundation/src/index.ts';",
+    'ghost/shared/limits/config.ts': "import '../../core/shared/config.ts';",
+    'ghost/shared/limits/compose.ts': "import type { Options } from '../../bootstrap/index.ts';",
+    'ghost/shared/limits/peek.ts': "import '../flags/internal.ts';",
+    'ghost/shared/flags/index.ts': 'export {};',
+    'ghost/shared/flags/internal.ts': 'export {};',
+    'framework/foundation/src/index.ts': 'export {};',
+    'ghost/bootstrap/index.ts': "import '../shared/limits/index.ts'; export type Options = {};",
+    'ghost/core/server/lib/typed.ts': "import type {} from '../../../shared/limits/index.ts';",
+    'ghost/core/server/lib/runtime.js': "require('../../../shared/limits/index.ts');",
   });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error foundation-composition-only: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
+      'error framework-through-import-aliases: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/compose.ts → ghost/bootstrap/index.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/config.ts → ghost/core/shared/config.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/peek.ts → ghost/shared/flags/internal.ts',
+      'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/shared/limits/index.ts',
+    ].sort(),
+  );
+  for (const file of [
+    'ghost/shared/limits/policy.ts',
+    'ghost/shared/limits/config.ts',
+    'ghost/shared/limits/compose.ts',
+    'ghost/shared/limits/peek.ts',
+    'ghost/core/server/lib/runtime.js',
+  ]) {
+    rmSync(path.join(f.root, file));
+  }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets code outside a shared module reach it only through its index.ts, types included', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': 'export type Policy = {};',
+    'ghost/bootstrap/index.ts': "import '../shared/limits/index.ts';",
+    'ghost/bootstrap/peek.ts': "import '../shared/limits/policy.ts';",
+    'ghost/core/server/lib/typed.ts': "import type {} from '../../../shared/limits/index.ts';",
+    'ghost/core/server/lib/peek.ts':
+      "import type { Policy } from '../../../shared/limits/policy.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error shared-modules-through-index: ghost/bootstrap/peek.ts → ghost/shared/limits/policy.ts',
+      'error shared-modules-through-index: ghost/core/server/lib/peek.ts → ghost/shared/limits/policy.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/bootstrap/peek.ts'));
+  rmSync(path.join(f.root, 'ghost/core/server/lib/peek.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets only a shared module root call defineModule, and any file import its types', (t) => {
+  const support = 'framework/support';
+  const f = fixture(t, {
+    // Resolve the alias as Ghost does: an unresolved import loses its type-only label.
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './module': {
+          source: './src/module/index.ts',
+          types: './build/module/index.d.ts',
+          default: './build/module/index.js',
+        },
+      },
+    }),
+    [`${support}/src/module/index.ts`]:
+      'export const defineModule = () => ({}); export type Module = {};',
+    'ghost/shared/limits/index.ts': "import '#support/module'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': "import '#support/module';",
+    'ghost/core/server/lib/module.ts': "import '#support/module';",
+    // Types are not a defineModule call, so any file may import them.
+    'ghost/shared/limits/types.ts': "import type { Module } from '#support/module';",
+    'ghost/core/server/lib/types.ts': "import type { Module } from '#support/module';",
+  });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error define-module-in-shared-roots: ghost/core/server/lib/module.ts → framework/support/src/module/index.ts',
+      'error define-module-in-shared-roots: ghost/shared/limits/policy.ts → framework/support/src/module/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/shared/limits/policy.ts'));
+  rmSync(path.join(f.root, 'ghost/core/server/lib/module.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('rejects committed build output in shared modules, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export {};',
+    // Emitted beside index.ts, as tsc does; the scan skips it like Core's.
+    'ghost/shared/limits/index.js': "require('../../core/shared/config.ts');",
+    'ghost/core/shared/config.ts': 'export {};',
+  });
+  const built = f.lint();
+  assert.equal(built.status, 0, built.stderr);
   for (const args of [
     ['init', '-q'],
     ['add', 'ghost'],
@@ -1944,9 +2058,34 @@ it('rejects committed build output in the bootstrap, which Node loads like Core'
   assert.equal(committed.status, 1, committed.stderr);
   assert.match(
     committed.stderr,
-    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+    /committed build output: ghost\/shared\/limits\/index\.js sits beside ghost\/shared\/limits\/index\.ts/,
   );
 });
+
+for (const stem of ['ghost/bootstrap/index', 'ghost/bin/validate-adapters']) {
+  it(`skips uncommitted build output in ${path.dirname(stem)} and rejects it once committed`, (t) => {
+    const f = fixture(t, {
+      [`${stem}.ts`]: 'export {};',
+      // Emitted beside the TypeScript, as tsc does when Ghost compiles in place.
+      [`${stem}.js`]: "require('#support/module');",
+    });
+    const built = f.lint();
+    assert.equal(built.status, 0, built.stderr);
+    for (const args of [
+      ['init', '-q'],
+      ['add', 'ghost'],
+    ]) {
+      const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const committed = f.lint();
+    assert.equal(committed.status, 1, committed.stderr);
+    assert.match(
+      committed.stderr,
+      new RegExp(`committed build output: ${stem}\\.js sits beside ${stem}\\.ts`),
+    );
+  });
+}
 
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
   const f = fixture(t, { [`${alpha}/index.ts`]: 'export {};' });

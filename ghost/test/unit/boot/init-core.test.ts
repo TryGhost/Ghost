@@ -14,13 +14,20 @@ function createCoreHarness() {
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
-  const site = { logging: { name: 'boot logger' }, adapterManager: { init() {} } };
+  const site: Record<string, unknown> = {
+    logging: { name: 'boot logger' },
+    adapterManager: { init() {} },
+  };
+  const limits = { name: 'limit service' };
+  const startShared = sinon.stub().resolves({ limits });
+  const registerLimits = sinon.stub();
+  const invites = { init: sinon.stub().resolves() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './server/services/limits': { init: async () => {} },
+    './composition': { registerLimits },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
@@ -31,7 +38,7 @@ function createCoreHarness() {
     './server/services/members-metafields': { init() {} },
     './server/services/app-installations': { default: { init() {} } },
     './server/services/export-requests': { default: exportRequests },
-    './server/services/invites': { default: { init() {} } },
+    './server/services/invites': { default: invites },
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
   });
@@ -40,6 +47,7 @@ function createCoreHarness() {
       initCore({
         config: { get: (key: string) => (key === 'uploads' ? uploads : {}) },
         site,
+        startShared,
       }),
     applyImageUploadConfig,
     uploads,
@@ -51,6 +59,10 @@ function createCoreHarness() {
     stripeCheckoutConfig,
     exportRequests,
     site,
+    limits,
+    startShared,
+    registerLimits,
+    invites,
   };
 }
 
@@ -198,4 +210,16 @@ it('hands the export requests service the site dependencies boot built', async f
   await boot.init();
 
   sinon.assert.calledOnceWithExactly(boot.exportRequests.init, sinon.match.same(boot.site));
+});
+
+it('starts the shared modules before settings and hands limits to Core', async function () {
+  const boot = createCoreHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.startShared);
+  sinon.assert.callOrder(boot.startShared, boot.registerLimits, boot.settings.init);
+  // The bridge and the site dependencies hold the one limit service.
+  sinon.assert.calledOnceWithExactly(boot.registerLimits, sinon.match.same(boot.limits));
+  assert.equal(boot.site.limits, boot.limits);
+  sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
 });

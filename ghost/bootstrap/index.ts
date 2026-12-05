@@ -1,6 +1,7 @@
 import type { BootComposition } from '../core/site-dependencies';
 import { provideAdapterManager } from './adapters';
 import { provideLogger } from './logging';
+import { startShared } from './shared';
 
 /** The parts of Ghost to start, as `core/boot.js` accepts them. */
 export interface BootOptions {
@@ -17,6 +18,7 @@ export interface BootOptions {
 export const composition = {
   provideLogger,
   provideAdapterManager,
+  startShared,
 } satisfies BootComposition;
 
 /**

@@ -33,10 +33,17 @@ async function main() {
   logging.info(`bookshelf models are available as ${chalk.magenta('models')}`);
 
   // The models capture adapters when they load, so register the adapter manager in
-  // Core's bridge as boot does before loading them.
+  // Core's bridge as boot does before loading them. Some models check limits, such
+  // as the staff limit in User.permissible, so start the shared phase and register
+  // the limit service as boot does too, with the host's limits from config.
+  // The shared phase starts them with the logger bootstrap composes, which must be
+  // provided before anything loads @tryghost/logging, as boot provides it first.
   const { composition } = await import('../../ghost/bootstrap/index.js');
-  const { registerAdapterManager } = await import('../../ghost/core/composition/index.js');
+  composition.provideLogger();
+  const { registerAdapterManager, registerLimits } =
+    await import('../../ghost/core/composition/index.js');
   registerAdapterManager(composition.provideAdapterManager());
+  registerLimits((await composition.startShared()).limits);
 
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex = db.knex;

@@ -11,12 +11,12 @@ the things it depends on.
 
 ## The layers
 
-| Layer          | Holds                                                                     | Lives in                                              |
-| -------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Framework      | Primitives and runtime mechanisms with no knowledge of Ghost's product    | [`framework/`](../../framework/README.md)             |
-| Bootstrap      | The code that puts Ghost together and starts it                           | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md) |
-| Shared modules | Ghost capabilities that several product areas need and none of them owns  | `ghost/shared/`, which does not exist yet             |
-| Domains        | Product areas, such as members, newsletters or payments: services for now | `ghost/core/server/services/` for now                 |
+| Layer          | Holds                                                                     | Lives in                                               |
+| -------------- | ------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Framework      | Primitives and runtime mechanisms with no knowledge of Ghost's product    | [`framework/`](../../framework/README.md)              |
+| Bootstrap      | The code that puts Ghost together and starts it                           | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)  |
+| Shared modules | Ghost capabilities that several product areas need and none of them owns  | [`ghost/shared/`](../../ghost/shared/limits/README.md) |
+| Domains        | Product areas, such as members, newsletters or payments: services for now | `ghost/core/server/services/` for now                  |
 
 Framework code is separate from the application. Bootstrap, shared modules and
 domains are the application, and live in `ghost/`. `ghost/core/` is the
@@ -64,9 +64,15 @@ structure reflects how complex it is; it does not need a domain's full layout.
 A generic library and Ghost's configured use of it are different things.
 `@tryghost/limit-service` is a library that checks limits. Which limits apply
 to a site, when its subscription period starts and which billing link to show
-are Ghost's policy, and that policy is the shared module. Limits is the first
-shared module being established; until it moves, that policy lives in
-`ghost/core/server/services/limits.ts`.
+are Ghost's policy, and that policy is the shared module. Limits, in
+[`ghost/shared/limits/`](../../ghost/shared/limits/README.md), is the first
+shared module.
+
+Each shared module lives in `ghost/shared/<name>/`, and its `index.ts` exports
+one [`defineModule`](../../framework/support/README.md#module) module, its
+public interface. Its other files are its implementation. It receives config,
+the database, the logger and the like from bootstrap's `start()` call rather
+than importing them, so it can be tested with fakes and without booting Ghost.
 
 ### Domains
 
@@ -146,7 +152,8 @@ on the phases before it:
 1. **Framework.** Build the runtime dependencies Foundation provides, such as
    the logger and the adapter manager.
 2. **Shared.** Build and start the shared modules, each after the shared
-   modules it depends on.
+   modules it depends on. Bootstrap's `startShared()` does this; `initCore`
+   calls it before settings.
 3. **Application.** Start the services, and later the domains. They are given
    what the first two phases built. Boot describes which of them depend on
    which.
@@ -155,22 +162,23 @@ Order can matter inside a phase too: `provideLogger()` runs after config has
 loaded and throws if anything loaded `@tryghost/logging` first. The
 [bootstrap guide](../../ghost/bootstrap/README.md) gives each provider's
 requirements. `core/boot.js` owns the boot order today and does not separate
-these phases yet.
+these phases fully yet.
 
 ## Open questions
 
-- **How a shared module is composed and consumed.** How it declares its
-  dependencies, how bootstrap builds and starts it, and how a service receives
-  it.
-- **What an edge names.** How a service root, and later a domain provider,
-  declares the framework dependencies and shared modules it uses, and how boot
-  hands them in.
+- **What an edge names.** A service root names the shared modules it uses as
+  a `Pick` of `SiteDependencies`, as the invites and newsletters roots do with
+  `limits`. How a domain provider will declare them, and the framework
+  dependencies it uses, is not decided.
 - **How boot reaches the three phases** from the order `core/boot.js` owns
   today, without redesigning boot.
-- **How legacy code reaches composed instances.** Code that cannot be given
-  its dependencies yet, such as models, API validators and middleware, imports
-  them. That needs one transitional convention that cannot grow, not one per
-  module.
+- **When legacy code stops reaching composed instances.** Code that cannot be
+  given its dependencies yet, such as models, API validators and middleware,
+  reads them through the
+  [composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+  and each reader is recorded in `.dependency-cruiser-known-violations.json`,
+  which should only shrink by code-owner review. Which refactors remove those
+  readers is open.
 - **Where authentication and mail belong.** Each needs splitting by the
   questions above, between framework mechanisms, bootstrap wiring and a shared
   module.

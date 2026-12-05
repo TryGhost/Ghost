@@ -3,6 +3,7 @@ import path from 'node:path';
 import { boot, composition } from '../../../bootstrap';
 import { provideAdapterManager } from '../../../bootstrap/adapters';
 import { provideLogger } from '../../../bootstrap/logging';
+import { startShared } from '../../../bootstrap/shared';
 
 const legacyBootPath = require.resolve(path.resolve(__dirname, '../../../core/boot'));
 
@@ -38,7 +39,7 @@ describe('bootstrap boot()', function () {
     assert.equal(await boot(options), rootApp);
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0], [{ ...options, composition }]);
-    assert.deepEqual(composition, { provideLogger, provideAdapterManager });
+    assert.deepEqual(composition, { provideLogger, provideAdapterManager, startShared });
     // Bootstrap leaves its caller's options alone.
     assert.deepEqual(options, { backend: false, frontend: true, server: false });
   });

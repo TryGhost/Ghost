@@ -20,6 +20,9 @@
 # Bootstrap: Ghost's application composition root
 /ghost/bootstrap/ @ErisDS
 
+# Shared: Ghost's application modules that bootstrap builds once
+/ghost/shared/ @ErisDS
+
 # Service policy: dependency rules, legacy services and their reviewed violations
 /.dependency-cruiser.cjs @ErisDS
 /.dependency-cruiser-known-violations.json @ErisDS
