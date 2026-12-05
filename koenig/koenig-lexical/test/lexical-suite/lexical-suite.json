@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.45.0",
+    "lexicalTag": "v0.49.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",

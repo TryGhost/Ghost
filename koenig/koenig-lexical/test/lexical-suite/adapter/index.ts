@@ -14,9 +14,9 @@ import path from 'node:path';
 import {E2E_PORT} from '../../test-server.ts';
 import {applyExpectedDifference} from './expectations.ts';
 import {test as base, expect} from '@playwright/test';
-import {assertSelection as koenigAssertSelection, html as koenigHtml, initialize as koenigInitialize, prettifyHTML as koenigPrettifyHTML} from '../../utils/e2e.ts';
+import {assertSelection as koenigAssertSelection, html as koenigHtml, initialize as koenigInitialize, prettifyHTML as koenigPrettifyHTML, waitForSelectionRead} from '../../utils/e2e.ts';
 import {selectAll} from '../upstream/keyboardShortcuts/index.mjs';
-import type {BoundingBox, Locator, Page} from '@playwright/test';
+import type {BoundingBox, CDPSession, Locator, Page} from '@playwright/test';
 
 export {expect, E2E_PORT};
 
@@ -123,7 +123,7 @@ export async function focusEditor(page: Page) {
 
 export const html = koenigHtml;
 
-// Upstream wraps tables in the playground's scrolling element. Koenig has no
+// Upstream wraps tables in the playground's scrolling elements. Koenig has no
 // tables, so this only keeps the expected HTML of table tests well-formed.
 export function wrapTableHtml(expected: string, {ignoreClasses = false}: PrettifyOptions = {}) {
     return html`
@@ -131,13 +131,16 @@ export function wrapTableHtml(expected: string, {ignoreClasses = false}: Prettif
         .replace(/<table(\s[^>]*)?>/g, (_match, rawAttrs = '') => {
             const attrs = [...rawAttrs.matchAll(/(\w+)=["']([^"']*)["']/g)].map(m => [m[1], m[2]]);
             const dirAttr = attrs.find(([key]) => key === 'dir');
-            const divAttrs = [dirAttr, !ignoreClasses && ['class', 'PlaygroundEditorTheme__tableScrollableWrapper']]
+            const outerDivAttrs = [dirAttr]
+                .filter(Boolean)
+                .map(([key, value]) => `${key}="${value}"`);
+            const innerDivAttrs = [!ignoreClasses && ['class', 'PlaygroundEditorTheme__tableScrollableWrapper']]
                 .filter(Boolean)
                 .map(([key, value]) => `${key}="${value}"`);
             const tableAttrs = attrs.filter(([key]) => key !== 'dir').map(([key, value]) => `${key}="${value}"`);
-            return `<div ${divAttrs.join(' ')}><table ${tableAttrs.join(' ')}>`;
+            return `<div ${outerDivAttrs.join(' ')}><div ${innerDivAttrs.join(' ')}><table ${tableAttrs.join(' ')}>`;
         })
-        .replace(/<\/table>/g, '</table></div>')}
+        .replace(/<\/table>/g, '</table></div></div>')}
     `;
 }
 
@@ -224,12 +227,6 @@ export async function assertTableHTML(
         options,
         ...args
     );
-}
-
-async function waitForSelectionRead(page: Page) {
-    await page.evaluate(() => new Promise((resolve) => {
-        requestAnimationFrame(() => setTimeout(resolve));
-    }));
 }
 
 // Lexical reads a caret move on the browser's selectionchange event, which
@@ -373,6 +370,49 @@ export async function pasteFromClipboard(page: Page, clipboardData?: Record<stri
             editor.dispatchEvent(inputEvent);
         }
     }, {selector: editorSelector, data: clipboardData, beforeInput: canUseBeforeInput});
+}
+
+// Upstream drives the history extension's clock to start a new undo group.
+// Koenig's HistoryPlugin keeps its clock to itself, so this waits out its
+// merge window (1000 ms), as upstream's tests did before 0.49.
+export async function advanceHistoryClock(_page: Page, overheadMs = 50) {
+    await sleep(1000 + overheadMs);
+}
+
+// Koenig's demo has no collaboration mode.
+export async function freezeCollabUndoGrouping() {}
+
+// Koenig has no mentions menu.
+export const waitForTypeaheadMenuOption = unsupported('waitForTypeaheadMenuOption');
+
+// As upstream: plays an input method composition through Chrome's DevTools
+// protocol, ending with the committed text.
+export async function imeCompose(client: CDPSession, steps: string[], commitText?: string) {
+    const finalText = commitText ?? steps[steps.length - 1];
+    for (const text of steps) {
+        await client.send('Input.imeSetComposition', {
+            selectionEnd: text.length,
+            selectionStart: text.length,
+            text
+        });
+    }
+    await client.send('Input.insertText', {text: finalText});
+}
+
+export const HIRAGANA_SUSHI = {
+    commitText: 'すし',
+    steps: ['ｓ', 'す', 'すｓ', 'すｓｈ', 'すし']
+};
+
+export const HIRAGANA_MOJIA = {
+    commitText: 'もじあ',
+    steps: ['m', 'も', 'もj', 'もじ', 'もじあ']
+};
+
+export async function typeSushiMojia(client: CDPSession) {
+    await imeCompose(client, HIRAGANA_SUSHI.steps, HIRAGANA_SUSHI.commitText);
+    await client.send('Input.insertText', {text: ' '});
+    await imeCompose(client, HIRAGANA_MOJIA.steps, HIRAGANA_MOJIA.commitText);
 }
 
 export async function enableCompositionKeyEvents(page: Page) {
