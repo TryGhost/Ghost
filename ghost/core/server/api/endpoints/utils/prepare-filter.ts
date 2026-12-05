@@ -38,9 +38,11 @@ function conditionOf(value: unknown): Condition | undefined {
 }
 
 export function prepareFilter(transforms: Step | readonly Step[], frame: Frame): void {
-  const steps = listOf(transforms);
   const condition = conditionOf(frame.options.filter);
-  const refined = steps.length > 0 ? refine(condition, ...steps) : condition;
+  const refined =
+    listOf(transforms).length > 0
+      ? refine(condition, transforms, { context: frame.options.context })
+      : condition;
   if (refined) {
     frame.options.filter = refined;
   } else {
