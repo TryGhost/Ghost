@@ -3,7 +3,12 @@ import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 
 // Required rather than imported, so the test shares the module instances Ghost boots with.
-const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const {
+  agentProvider,
+  fixtureManager,
+  mockManager,
+  configUtils,
+} = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const {
@@ -153,11 +158,6 @@ describe('Reading the members of a segment', function () {
     site = { newsletterSlug: newsletter.slug };
   });
 
-  beforeEach(function () {
-    // The members list names a segment only while the flag is on
-    mockManager.mockLabsEnabled('memberSegments');
-  });
-
   afterEach(function () {
     mockManager.restore();
   });
@@ -191,7 +191,7 @@ describe('Reading the members of a segment', function () {
 
   it("reads a segment's members while the memberSegments flag is off", async function () {
     const { id } = await addSegment('VIP, flag off', 'label:[vip]');
-    mockManager.mockLabsDisabled('memberSegments');
+    configUtils.set('labs', { memberSegments: false });
 
     const { memberIds } = await service().members(id);
     assert.deepEqual(memberIds.map(nameOf).sort(), ['ada', 'grace']);

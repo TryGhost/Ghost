@@ -19,7 +19,6 @@ import {
   dragView,
   fakePreferencesApi,
   listedViews,
-  memberFilter,
   memberViews,
   postViews,
   renderWithViews,
@@ -28,7 +27,7 @@ import {
 const showButton = sidebarScreen.showViewsButton;
 
 function memberViewRoute(n: number) {
-  return `/members?filter=${encodeURIComponent(memberFilter(n))}`;
+  return `/members/segments/group-${n}`;
 }
 
 async function expectMemberViews(shown: number[], hidden: number[]) {

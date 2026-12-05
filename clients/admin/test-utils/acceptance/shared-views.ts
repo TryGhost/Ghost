@@ -388,7 +388,7 @@ function isNameTaken(name: string, exceptIndex?: number): boolean {
   );
 }
 
-function addSegment(body: unknown, filtersAreUnique: boolean): Response {
+function addSegment(body: unknown): Response {
   const input = readSegmentInput(body, 'save');
   if (input instanceof Response) {
     return input;
@@ -406,11 +406,6 @@ function addSegment(body: unknown, filtersAreUnique: boolean): Response {
     );
   }
   const filter = input.filter ?? '';
-  // Ghost lets two segments have one filter under different names. A version from before
-  // segments had ids of their own rejects the second.
-  if (filtersAreUnique && segmentViews.some((view) => view.filter === filter)) {
-    return segmentsRefusal('save', 'invalid', 'A view with this filter already exists', 'filter');
-  }
   const segment = newSegment(input.name, filter, slugFor(input.name, segmentViews));
   segmentViews = [...segmentViews, segment];
   return HttpResponse.json({ segments: [segment] }, { status: 201 });
@@ -513,12 +508,6 @@ export interface FakeSegmentWritesOptions {
    * request is still captured as soon as it arrives.
    */
   respondAfter?: Promise<unknown>;
-  /**
-   * Answers as a version of Ghost from before segments had ids of their own, which rejects a new
-   * segment with a filter another segment has. Admin runs against such a server until it
-   * updates.
-   */
-  filtersAreUnique?: boolean;
 }
 
 /**
@@ -528,7 +517,6 @@ export interface FakeSegmentWritesOptions {
  */
 export function fakeSegmentWrites({
   respondAfter,
-  filtersAreUnique = false,
 }: FakeSegmentWritesOptions = {}): SegmentWritesCapture {
   const requests: SegmentWrite[] = [];
 
@@ -548,7 +536,7 @@ export function fakeSegmentWrites({
     await respondAfter;
 
     if (request.method === 'POST' && id === undefined) {
-      return addSegment(body, filtersAreUnique);
+      return addSegment(body);
     }
     if (request.method === 'PUT') {
       return id === undefined ? reorderSegments(body) : renameSegment(id, body);
