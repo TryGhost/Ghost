@@ -116,18 +116,24 @@ On each run:
    first seen or regressed.
 
 4. **Match each candidate against the tracked work.** Judge a candidate by
-   the issue's production events in the pull request's period: their stack
-   traces, culprit and message, for Admin their failing requests, and the
-   builds they came from. No single event stands for the candidate: Sentry
+   the issue's production events in the pull request's period: the builds
+   they came from, their stack traces, culprit and message, and for Admin
+   their failing requests. No single event stands for the candidate: Sentry
    does not say which event reopened an issue, and one Admin issue can group
-   failing requests to different endpoints. When an issue has more events
-   than you can read, read the earliest and the latest in the period and a
-   sample between them, and say so in the report. A pull request can match a
-   candidate only when one of those events came from a build that contains
-   it, counting unknown builds as step 2 says. The build that matters is the
-   one the suspected change runs in: the server build when you suspect the
-   pull request's server changes, and the Admin build when you suspect its
-   changes under `clients/`.
+   failing requests to different endpoints.
+
+   Take the builds from every event, by grouping the events by `release` and
+   `admin_build`, never from a sample. A pull request can match a candidate
+   only when one of those builds contains it, counting unknown builds as step
+   2 says. The build that matters is the one the suspected change runs in:
+   the server build when you suspect the pull request's server changes, and
+   the Admin build when you suspect its changes under `clients/`.
+
+   Stack traces and failing requests can only be read one event at a time.
+   When an issue has more events than you can read, read the earliest and
+   the latest in the period and a sample between them. If nothing you read
+   matched, the candidate is partly checked, not unmatched, and step 5 says
+   how to report it.
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
@@ -137,7 +143,9 @@ On each run:
      traces are bundled code, so the failing request in the breadcrumbs is
      usually better evidence than the frames.
    - **Possible, Admin, from an Admin change:** the error is on a screen whose
-     files under `clients/` the pull request changed.
+     files under `clients/` the pull request changed. Every Admin event names
+     its screen in the `route` tag, so group the events by it instead of
+     reading them.
 
    Run Sentry's Seer analysis only on likely matches.
 
@@ -150,12 +158,16 @@ On each run:
      its status now, the pull request and issue it may come from, the
      evidence and the events it came from, and whether you think the next
      step is a revert, a fix, or nothing because it is unrelated.
-   - Report an issue against a pull request once, and again only when the
-     issue regresses after that report. As soon as you send a report, write
-     one line in your own session naming the issue, the pull request and the
-     time. Before you send one, look for that line in every earlier run,
-     including runs that did not complete.
-   - When nothing matched, send them nothing.
+   - For each partly checked candidate, send them one message: the Sentry
+     link and short ID, how many events it had in the period, how many you
+     read, and that none of those matched.
+   - Report an issue once against a pull request, and once as partly checked,
+     and again only when the issue regresses after that report. As soon as
+     you send a report, write one line in your own session naming the issue,
+     the pull request if there is one, and the time. Before you send one,
+     look for that line in every earlier run, including runs that did not
+     complete.
+   - When no candidate matched or was partly checked, send them nothing.
    - When you could not complete the check, for example because Sentry or
      GitHub could not be reached, tell them what failed and what you had
      checked up to that point.
