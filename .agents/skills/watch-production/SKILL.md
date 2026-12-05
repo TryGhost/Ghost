@@ -91,16 +91,17 @@ On each run:
    as metric alerts.
 
 3. **Collect candidates.** In both projects, with `environment:production`,
-   take the issues first seen in the period to check and the issues that
-   regressed in it, whatever their status now: an issue that someone resolved
-   or archived again before the run still counts. Sentry cannot search by
-   when an issue regressed, and a gap in an issue's events does not show it.
-   Search for every issue first seen before the period and last seen since
-   it started, and read each one's activity: the issue regressed in the
-   period when its activity has a `set_regression` record dated in it. When a
+   search for every issue last seen since the period to check started,
+   whatever its status now: an issue that someone resolved or archived again
+   before the run still counts. An issue first seen in the period gives one
+   candidate, its first event. Each regression in the period gives another.
+   Sentry cannot search by when an issue regressed, and a gap in an issue's
+   events does not show it, so read every issue's activity: each
+   `set_regression` record dated in the period is one regression. When a
    search returns as many issues as its limit, split the period and search
-   each part. If you cannot read an issue's activity, you have not completed
-   the check. Each tracked pull request has its own period:
+   each part. If a search still returns its limit, or you cannot read an
+   issue's activity, you have not completed the check. Each tracked pull
+   request has its own period:
    - If your last completed run checked the pull request, the period starts
      one hour before that run started. Sentry can receive an event some time
      after it happened, so an event from just before a run may reach Sentry
@@ -111,18 +112,26 @@ On each run:
      and for a pull request that joined the tracked work after it merged, for
      example because its Linear issue was completed later.
 
-   Match an issue only against the pull requests in whose period it was first
-   seen or regressed.
+   Match a candidate only against the pull requests whose period it falls in.
 
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
-   started in the builds of its first event. For an issue that regressed, that
-   is the event that reopened it, the last one before the `set_regression`
-   record, not the first event it ever had. A
-   pull request can match a candidate only when the one build the suspected
-   change runs in contains it: the server build when you suspect the pull
-   request's server changes, and the Admin build when you suspect its changes
-   under `clients/`.
+   started in the builds of one event: the issue's first event, or for a
+   regression the event that reopened the issue. A pull request can match a
+   candidate only when the one build the suspected change runs in contains
+   it: the server build when you suspect the pull request's server changes,
+   and the Admin build when you suspect its changes under `clients/`.
+
+   When a `set_regression` record names the event that reopened the issue,
+   use that event. When it does not, the record's time cannot pick the event
+   out, because other events can arrive just before or after it. Sentry
+   writes the record within seconds of receiving the event, so take the
+   issue's events from the five minutes before the record. If the record has
+   a `version`, that is the reopening event's `release`: keep only the events
+   with it. When the events left came from more than one build, a pull
+   request can match when any of those builds contains it. When none is left,
+   the build is unknown: use the record's time, and its `version` if it has
+   one, in place of the event's.
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
@@ -144,8 +153,12 @@ On each run:
      request ran, whether the issue is new or regressed, its status now, the
      pull request and issue it may come from, the evidence, and whether you
      think the next step is a revert, a fix, or nothing because it is
-     unrelated. Report each match once: skip one an earlier run reported,
-     unless the issue has regressed again since that run.
+     unrelated.
+   - Report an issue against a pull request once, unless the issue has
+     regressed again since that report. As soon as you send a report, write
+     one line in your own session naming the issue, the pull request and the
+     time. Before you send one, look for that line in every earlier run,
+     including runs that did not complete.
    - When nothing matched, send them nothing.
    - When you could not complete the check, for example because Sentry or
      GitHub could not be reached, tell them what failed and what you had
@@ -153,6 +166,5 @@ On each run:
    - End every completed run with one line in your own session: when the run
      started, which tracked pull requests it checked, the server builds that
      production Admin events named, how many candidates you checked in each
-     project, and which issue matched which pull request. The next run reads
-     from that line when to start from, which pull requests a completed run
-     has already checked, and which matches are already reported.
+     project, and how many matched. The next run reads from that line when to
+     start from and which pull requests a completed run has already checked.
