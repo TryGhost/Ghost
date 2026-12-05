@@ -2920,6 +2920,10 @@ jobs:
             exit 1
           fi
 
+          # Seconds into this step by which waits for a purge throttle end, leaving
+          # the rest of the job's timeout for the remaining checks.
+          deadline=$((25 * 60))
+
           failed=0
           while read -r alias; do
             cdn=$(jq -r .cdn <<< "$alias")
@@ -2961,18 +2965,40 @@ jobs:
               # Checked again after each purge, because the check itself makes jsDelivr
               # resolve the alias, and an answer that is still the previous release
               # would stay cached for twelve hours.
-              for purges in 0 1 2; do
+              purges=0
+              while :; do
                 served=$(served_version "$url" || true)
                 if at_least "$served" "$newest"; then
                   echo "$url serves $served"
                   continue 2
                 fi
-                if [ "$purges" != 2 ]; then
-                  echo "$url serves ${served:-nothing}, behind $newest: purging"
-                  curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true
-                  echo
-                  sleep 10
+                if [ "$purges" = 2 ]; then
+                  break
                 fi
+                echo "$url serves ${served:-nothing}, behind $newest: purging"
+                reply=$(curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true)
+                echo "$reply"
+
+                # jsDelivr limits how often a path can be purged. A throttled purge still
+                # answers "finished", but marks the path "throttled" with the seconds
+                # until it accepts the next purge in "throttlingReset", and purges
+                # nothing. Purging again sooner does nothing, so wait the reset out.
+                reset=$(jq -r '[.paths[]? | select(.throttled == true) | .throttlingReset // 0] | max // empty' <<< "$reply" 2> /dev/null || true)
+                if [ -n "$reset" ]; then
+                  if (( SECONDS + reset + 5 > deadline )); then
+                    echo "::error::$url serves ${served:-nothing}, not $newest, and jsDelivr throttles its purges for ${reset}s more, longer than this job can wait"
+                    failed=1
+                    continue 2
+                  fi
+                  echo "jsDelivr throttles purges of $url for ${reset}s: waiting"
+                  sleep "$((reset + 5))"
+                  continue
+                fi
+
+                # jsDelivr caches npm's version list for up to a minute, so checking or
+                # purging again sooner can resolve the alias from the same stale list.
+                purges=$((purges + 1))
+                sleep 60
               done
               echo "::error::$url serves ${served:-nothing}, not $newest, after 2 purges"
               failed=1
