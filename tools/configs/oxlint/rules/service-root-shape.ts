@@ -4,6 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLegacyServices, servicesRoot } from '../legacy-services.ts';
 
+const ALLOWED_EXTRA_VALUE_TYPES = new Set([
+  'Identifier',
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'Literal',
+]);
+
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const serviceRoot = new RegExp(`^${servicesRoot}/([^/]+)/index\\.ts$`);
 // Read once per process, so every root in a run is checked against one list.
@@ -177,11 +184,7 @@ export const serviceRootShape: CreateRule = {
         }
         names.add(name);
         const value = unwrap(property.value);
-        if (
-          !['Identifier', 'ArrowFunctionExpression', 'FunctionExpression', 'Literal'].includes(
-            value.type,
-          )
-        ) {
+        if (!ALLOWED_EXTRA_VALUE_TYPES.has(value.type)) {
           report(property.value, 'value');
         }
       }
