@@ -1,10 +1,6 @@
 import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
-    'Nested List › Should outdent if indented when the backspace key is pressed': {
-        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
-    },
     'Nested List › Can indent a list with a list item in between nested lists': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
@@ -33,10 +29,6 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Nested List › Can create an indented multi-line unordered list and convert individual lists in the nested structure to a numbered list. ': {
-        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
-    },
-    'Nested List › Un-indents list empty list items when the user presses enter': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
     },

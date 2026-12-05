@@ -46,50 +46,5 @@ export default {
         difference: 'The test checks the playground\'s own toolbar, which Koenig doesn\'t have.',
         initialCheck: 'harness',
         evidence: 'Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Can select text and change it to lowercase': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3.'
-    },
-    'TextFormatting › Can select text and change it to uppercase': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3.'
-    },
-    'TextFormatting › Can select text and change it to capitalize': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Space resets lowercase format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Tab resets lowercase format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Space resets uppercase format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Tab resets uppercase format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Space resets capitalize format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
-    },
-    'TextFormatting › Pressing Tab resets capitalize format': {
-        difference: 'The case-format shortcut leaves the text unchanged.',
-        initialCheck: 'not-applicable',
-        evidence: 'Lexical 0.22 added lowercase, uppercase and capitalize text formats, applied here with the playground\'s shortcuts. Koenig doesn\'t offer these formats. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

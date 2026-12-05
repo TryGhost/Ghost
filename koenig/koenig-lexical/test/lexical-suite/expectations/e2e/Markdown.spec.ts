@@ -38,42 +38,6 @@ export default {
         verdict: 'intentional',
         evidence: 'Koenig renders horizontal rules as its horizontalrule card (kg-default-nodes). Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
-    'Markdown › can convert "hello *world*!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "hello **world**!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "hello ***world***!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "hello ___world___!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "hello [world](https://www.test.com)!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "~~_**hello world**_~~!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "~~_hello world_~~!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "~~**hello world**~~!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
-    'Markdown › can convert "_**hello world**_!" shortcut': {
-        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
-        initialCheck: 'not-applicable'
-    },
     'Markdown › can convert markdown text into rich text': {
         difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
         initialCheck: 'not-applicable'
