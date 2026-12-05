@@ -288,11 +288,11 @@ export default {
     'Auto Links › Can convert Unicode url-like text with Arabic path into links': {
         difference: 'URLs typed into the editor stay plain text.',
         initialCheck: 'likely-intentional',
-        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. New in Lexical 0.47. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run.'
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. New in Lexical 0.47. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run. At 0.51.0 Koenig passes 0 of 3 runs and Lexical\'s own 0.51.0 playground in Chrome 158 passes 3 of 3.'
     },
     'Auto Links › Can convert Unicode url-like text with Korean IDN into links': {
         difference: 'URLs typed into the editor stay plain text.',
         initialCheck: 'likely-intentional',
-        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. New in Lexical 0.47. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run.'
+        evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. New in Lexical 0.47. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run. At 0.51.0 Koenig passes 0 of 3 runs and Lexical\'s own 0.51.0 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

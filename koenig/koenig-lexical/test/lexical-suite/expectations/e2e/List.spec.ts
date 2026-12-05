@@ -94,5 +94,45 @@ export default {
     'Checklist focus option › (shouldDisableFocusOnClickChecklist: false) Moves focus into the editor/listItem when clicking a checklist item': {
         difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no check lists.',
         initialCheck: 'not-applicable'
+    },
+    'Checklist space key › typing a space in the label leaves the checkbox alone': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › space toggles the item after its checkbox is clicked': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › clicking the label after the checkbox gives focus back': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › space toggles the item the arrow key moved onto': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › space toggles the item the left arrow moved onto': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › the item does not hold the focus for the length of the press': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › an arrow key that moves the caret hands focus back to the editor': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › the left arrow leaves the item when the checkbox already holds focus': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › the right arrow moves the caret off a checkbox the left arrow reached': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
+    },
+    'Checklist space key › typing in the label hands focus back to the editor': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
     }
 } satisfies Expectations;
