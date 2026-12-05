@@ -130,7 +130,10 @@ On each run:
    only when one of those builds contains it, counting unknown builds as step
    2 says. The build that matters is the one the suspected change runs in:
    the server build when you suspect the pull request's server changes, and
-   the Admin build when you suspect its changes under `clients/`.
+   the Admin build when you suspect its changes under `clients/`. The
+   evidence must come from an event of such a build: a frame, failing request
+   or screen from an event whose build does not contain the pull request does
+   not point to that pull request.
 
    Stack traces and failing requests can only be read one event at a time.
    When an issue has more events than you can read, read the earliest and
@@ -152,8 +155,8 @@ On each run:
      usually better evidence than the frames.
    - **Possible, Admin, from an Admin change:** the error is on a screen whose
      files under `clients/` the pull request changed. Every Admin event names
-     its screen in the `route` tag, so group the events by it instead of
-     reading them.
+     its screen in the `route` tag, so group the events by it and by build
+     instead of reading them.
 
    Run Sentry's Seer analysis only on likely matches.
 
