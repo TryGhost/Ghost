@@ -30,6 +30,7 @@ export const IS_LINUX = !IS_MAC && !IS_WINDOWS;
 export const IS_COLLAB = false;
 export const IS_COLLAB_V1 = false;
 export const IS_COLLAB_V2 = false;
+export const IS_COLLAB_Y = false;
 // Lexical 0.45 dropped its legacy events mode; older specs still import this.
 export const LEGACY_EVENTS = false;
 // Koenig has no tables; the playground wraps them in a scrolling element by
@@ -73,7 +74,7 @@ export const test = base.extend<{
     shouldDisableFocusOnClickChecklist: boolean;
     expectedDifference: void;
 }, {
-    isCollab: 1 | 2 | false;
+    isCollab: 1 | 2 | 'y' | false;
     isPlainText: boolean;
     isRichText: boolean;
 }>({
@@ -234,14 +235,8 @@ export async function assertTableHTML(
     );
 }
 
-// Lexical reads a caret move on the browser's selectionchange event, which
-// Chrome dispatches a few milliseconds after the move. Upstream's assertions
-// take far longer than that, and a person's next key comes later still, so
-// Lexical's tests assume the move has been read once they have checked the
-// selection. Koenig's checks are quicker, so this one waits for the event.
-// Upstream retries the check for up to five seconds, as here.
+// As upstream, retries the check for up to five seconds.
 export async function assertSelection(page: Page, expected: Parameters<typeof koenigAssertSelection>[1]) {
-    await waitForSelectionRead(page);
     await expect(async () => {
         await koenigAssertSelection(page, expected);
     }).toPass({intervals: [20, 50, 100], timeout: 5000});
@@ -274,9 +269,21 @@ export async function assertCaret(page: Page, selector: string, offset: number) 
 }
 
 // The playground runs collaboration tests in a frame. Koenig's demo has no
-// collaboration mode, so tests always use the page.
-export function getPageOrFrame(page: Page) {
-    return page;
+// collaboration mode, so tests always use the page. Tests also locate
+// playground elements through it, so selectors with a Koenig counterpart are
+// mapped, as in the other helpers; any other selector is left as it is.
+export function getPageOrFrame(page: Page): Page {
+    return new Proxy(page, {
+        get(target, property) {
+            if (property === 'locator') {
+                return (selector: string, options?: Parameters<Page['locator']>[1]) => {
+                    return target.locator(EDITOR_SELECTORS[selector] ?? UI_SELECTORS[selector] ?? selector, options);
+                };
+            }
+            const value = Reflect.get(target, property, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+        }
+    });
 }
 
 export async function getHTML(page: Page, selector = EDITOR_SELECTOR) {
@@ -506,6 +513,7 @@ export async function dragMouse(
 // same thing in Koenig. Anything else names playground UI.
 const EDITOR_SELECTORS: Record<string, string> = {
     'div[contenteditable="true"]': EDITOR_SELECTOR,
+    '.ContentEditable__root': EDITOR_SELECTOR,
     '.editor-shell': '.koenig-lexical'
 };
 
@@ -868,6 +876,16 @@ export const selectCellFromTableCoord = unsupported('selectCellFromTableCoord');
 export const insertDateTime = unsupported('insertDateTime');
 export const resizeTableCell = unsupported('resizeTableCell');
 
+// As upstream's utils/dateTime.mjs: the value an all-day date pill stores for
+// the local calendar date of `date`.
+export function getLocalDateValue(date: Date) {
+    return [
+        String(date.getFullYear()).padStart(4, '0'),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')
+    ].join('-');
+}
+
 // As upstream. Koenig has no date pill, so the tests that expect one stop at
 // insertDateTime.
 export function getExpectedDateTimeHtml({selected = false, formats = [] as string[]} = {}) {
@@ -884,7 +902,7 @@ export function getExpectedDateTimeHtml({selected = false, formats = [] as strin
         <span
             contenteditable="false"
             style="display: inline-block;"
-            data-lexical-datetime="${date.toString()}"
+            data-lexical-datetime="${getLocalDateValue(date)}"
             data-lexical-decorator="true">
             <div
                 class="dateTimePill ${selected ? 'selected' : ''} ${formats.map(format => formatToClassname[format] || '').join(' ')}">
