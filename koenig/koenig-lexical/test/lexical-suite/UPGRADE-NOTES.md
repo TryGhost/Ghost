@@ -1904,3 +1904,262 @@ likely-koenig-bug 5 → 5, lexical-bug 0 → 2, harness 16 → 21, not-applicabl
 - **Read-only focus.** The main editor keeps focus while read-only
   (`tabindex="-1"`), so keys pressed while read-only, or right after editing
   is allowed again, reach the editor.
+
+## 0.49.0 → 0.51.0
+
+Lexical 0.50 and 0.51 publish ES modules only (0.51), apply registered node
+replacements when importing JSON again (facebook/lexical#9061), check stored
+values against each built-in node's JSON schema, end a block's exported HTML
+with a marked `<br>` after a trailing line break (#8765), put a zero-size
+`<img>` outside a card that starts or ends a block (#8922), show the block
+cursor before any block decorator (#8888), leave a quote alone for the
+heading and list shortcuts (#7407), collapse a select-all delete to an empty
+paragraph (#8884), and stop ignoring a caret move after a selection the
+editor applied itself (`selectionChangeFromDOMUpdatePoints`).
+
+### Dependencies
+
+- The `lexical` catalog group, `@lexical/extension` included, is at 0.51.0,
+  and `pnpm why lexical` shows a single copy.
+- `@lexical/react` 0.51.0 still uses React's types without declaring them, so
+  its package extension stays, keyed to 0.51.0. `@lexical/headless` still
+  depends on `happy-dom`, so the override that removes it stays.
+
+### ES modules only (0.51)
+
+Lexical's packages are now `"type": "module"` with no CommonJS build. Ghost
+Core loads the CommonJS builds of kg-default-nodes, kg-default-transforms,
+kg-lexical-html-renderer and kg-html-to-lexical with `require()`, and those
+`require('lexical')`. Node's `require()` of ES modules handles that: it is on
+without a flag or a warning in every Node version Ghost supports (`^22.23.5 ||
+^24.22.3 || ^26.13.1`), and Lexical's ES modules have no top-level `await`, the
+one thing it can't load. Nothing in the Koenig packages or Core changed.
+
+- **Why not load the ES builds from Core, or drop the CommonJS builds.**
+  Either is a bigger change than the upgrade needs: Core is CommonJS, so it
+  would need `import()` at every call site, or a CommonJS-to-ESM move. With
+  ES-only Lexical every consumer, CommonJS or ES, now shares one Lexical
+  instance, which removes the dual-package hazard the 0.14 notes describe.
+  Dropping the CommonJS builds stays a follow-up after 0.54, as the survey
+  proposed.
+- **Checked.** A plain `node` process (no test runner) `require`s all four
+  CommonJS builds without warnings under `NODE_ENV=production`, converts HTML
+  to Lexical and renders it. Ghost booted with `pnpm dev:up` and served its
+  site and posts. The Admin API end to end: `posts.test.ts` and `pages.test.js`
+  create posts and pages with Lexical and with HTML (`?source=html`) through the
+  Admin API on a booted Ghost with MySQL, `email-previews.test.js` renders the
+  email HTML of a Lexical post, and `rendered-content.test.js` loads rendered
+  posts on the front end; with every other database test that mentions
+  Lexical, 47 files and 1041 tests pass. Creating a post on the dev server
+  itself needed signing in with the owner's real password, which an agent
+  doesn't enter, so the database tests stand in for it. Ghost's unit tests,
+  which cover Lexical rendering and HTML conversion, pass.
+
+### Code changes
+
+- **Card HTML with a trailing line break (Lexical change).** From 0.50
+  `$generateHtmlFromNodes` ends a block whose last child is a line break with a
+  second `<br data-lexical-managed-linebreak="true">`, because a `<br>` that
+  ends a block doesn't render. `generateNestedEditorHtml`, which every card
+  uses to save its editors' HTML, removes the attribute and keeps the `<br>`,
+  so a line break typed at the end of a callout's or caption's text now shows
+  on the site as it does in the editor; before, the site dropped it, and so did
+  the editor when it reopened the card. Lexical's HTML import drops the last
+  `<br>` of a block, so the saved HTML loads back to the same document. Two
+  unit tests cover it: the 0.49 test that empty paragraphs and line breaks
+  save as plain `<br>`s, and a new one for the trailing break, which failed
+  before the change. The renderer output and the stored-documents tests are
+  unchanged.
+- **Heading tags outside h1-h6 (Lexical change).** 0.51's `HeadingNode` schema
+  loads a tag outside h1-h6 as h1. kg-lexical-html-renderer renders such a
+  heading as h2 (the November 2026 fix for invalid heading tags), so
+  `ExtendedHeadingNode.updateFromJSON` now loads one as h2; stored `heading`
+  nodes reach it through the node replacement. An `h7` tag, which the renderer
+  used to keep, is now h2 as well: Lexical's node can't hold it. New
+  kg-default-nodes tests (`extended-heading.test.ts`) load both types with
+  valid and unknown tags; the renderer's two invalid-tag tests now render with
+  Ghost's nodes, as Core does.
+- **"# " at the start of a quote (Lexical change).** From 0.50 Lexical's
+  heading and list shortcuts leave a quote alone, because replacing it would
+  lose the quote (#7407). Koenig's quote is a block type like a heading, and
+  its headings test expects "# " at the start of a quote to make a heading, so
+  `MarkdownShortcutPlugin` wraps Lexical's `HEADING` transformer to do that.
+  The list shortcuts in a quote now stay text; nothing tested them.
+- **Decorator boundary anchors (Lexical change).** The `<img
+  data-lexical-decorator-boundary>` Lexical puts beside a first or last card
+  is a child of the editor's root element. `DragDropReorderPlugin` treated
+  every root child as a drop target, and the drag handler took the first
+  child's top margin for its drop indicator; both now skip the anchor.
+  Koenig's `assertHTML` ignores the anchor and `assertSelection` doesn't count
+  it in paths and offsets, as upstream's helpers do; tests that looked up
+  `img` on the page now look in the image card.
+- **Backspace and Delete at the edges of a card's text.** Lexical measures
+  what Backspace and Delete remove by moving the browser's caret. In a card
+  editor at the start or end of its text, that move leaves the card for the
+  main editor: the main editor took the selection, and the next letters typed
+  in the card were lost. At 0.49.0 this happened with text before or after the
+  card, and for Delete with the card first. From 0.50 the decorator boundary
+  anchor gives the caret somewhere to go beside a card that starts the
+  document too, so card-editor-keys' "Backspace in empty text keeps the card"
+  failed 7 of 10 runs. `KoenigNestedEditorPlugin` now treats a deletion
+  forwards at the end of a card's text, or backwards at the start of a
+  paragraph that starts it, as having nothing to remove; a list item, quote or
+  heading there still turns into a paragraph through Lexical. New
+  card-editor-keys tests cover Delete in empty text, both keys at the edges of
+  text, and both keys in a callout after a paragraph; all failed before.
+  Changeset: `card-text-edge-delete.md`.
+- **Renderer errors (regression from the 0.49 step, found by the database
+  tests).** The 0.49 step stopped the renderer setting the parsed state on its
+  editor. Lexical's `setEditorState` had rejected an empty state, which is what
+  parsing gives for a document that doesn't parse (Lexical passes the error to
+  the editor's `onError`, which does nothing by default) or that has no blocks.
+  So Core saved a post with `{"notLexical": true}` as its Lexical, and an
+  import whose mobiledoc converted to no blocks saved a blank post, instead of
+  rejecting them as invalid. `render()` now rejects both, passing a parse
+  error to `onError` first. New renderer tests cover both; Core's
+  "Errors with an invalid lexical state object" and importer "does not blank a
+  post whose mobiledoc sections are all unsupported" pass again (both failed
+  at 0.49.0).
+- **`registerUpdateListener` return values (0.50 types).** No update or
+  mutation listener returns a value. `PlusCardMenuPlugin` passed its effect's
+  dependency list to `registerUpdateListener` instead of `useEffect`, so it
+  registered a new listener on every render; fixed.
+
+### Behaviour changes accepted in tests
+
+- **Stored node types (0.50, #9061).** Stored `text`, `heading` and `quote`
+  nodes load as `ExtendedTextNode`, `ExtendedHeadingNode` and
+  `ExtendedQuoteNode` again. The four mappings the 0.49 step added are gone:
+  both stored-documents tests, Admin's `after-load.test.tsx` and
+  kg-default-transforms' "registers all transforms" pass without them.
+- **Schema defaults on load (0.50, 0.51).** A stored value outside a built-in
+  node's schema loads as the default: kg-default-transforms' denest test,
+  whose input has `mode: 0` and no `direction`, now saves `mode: "normal"` and
+  `direction: null`.
+- **`undefined` fields (0.51).** `toJSON()` writes `textFormat` and
+  `textStyle` keys with `undefined` values on elements that don't save them,
+  the root included. `JSON.stringify` drops them, so stored documents are
+  unchanged; kg-html-to-lexical's tests compare the stringified output.
+- **Key order (0.51).** Exported JSON puts schema fields such as `tag`,
+  `textFormat` and `textStyle` before `type`. Tests that compared Lexical JSON
+  as a string (two Core input serializer tests, the v1 importer test and
+  koenig-lexical's `assertRootChildren`) now compare parsed JSON. Two Core
+  Admin API snapshots gained `textFormat` and `textStyle` on paragraphs
+  converted from HTML, which Lexical has written since 0.14; the database
+  suites weren't part of earlier steps' checks.
+- **Block cursor (0.50, #8888).** Lexical now shows its block cursor before a
+  card whenever the caret sits on the root before it, not only when nothing
+  or another card comes first. Clicking into the editor after a card drag
+  gave that caret for a moment, before Chrome reported the click; the
+  drag-and-drop tests wait for the click to be read. Koenig's theme has no
+  block cursor style, so it is invisible, and Lexical hides the caret while
+  it shows.
+
+### Earlier workarounds checked
+
+- **Waits for Chrome to report a caret move.** 0.50's
+  `selectionChangeFromDOMUpdatePoints` fix stops Lexical ignoring the move
+  after a selection it applied itself; it doesn't make Chrome report a move
+  before the next key. Without `waitForSelectionRead`, the five card-behaviour
+  and email editor tests that delete after arrow keys fail 10 of 10 runs each.
+  Without the adapter's wait in `assertSelection`, the suite failed 2 tests in
+  3 runs ("Copy + paste in front of or after a link", "Copy and paste an inline
+  element into a leaf node"). Lexical's own 0.51.0 config still uses `slowMo:
+  50`. All three stay.
+- **Caret moves after a click.** Two card-behaviour tests flaked at 0.51.0:
+  "moving through paragraph to card" failed 4 of 120 runs alone (0 of 120 at
+  0.49.0), and "keeps the caret's column moving through a paragraph before a
+  card" 5 of 30 (2 of 30 at 0.49.0). Event traces show the arrow keys arriving
+  before Chrome reported the click, so Koenig decided with the caret Lexical
+  had before the click; in the first test Koenig selected the card, and then
+  Lexical read the caret Chrome reported late and replaced the card selection
+  with a caret before the card. Why 0.49.0 never did that in 120 runs isn't
+  pinned down. Both tests now wait for the click to be read and pass 240 of
+  240 and 30 of 30.
+- **Empty root transform, emoji menu priority, triple-click extension:**
+  unchanged from 0.49 (still needed for Admin's load report, four emoji tests
+  and `registerRichText` respectively).
+
+### New tests
+
+- `selection.test.ts`: select-all followed by Backspace, Delete or cut, in a
+  document that starts with a heading, a quote or a list, leaves one empty
+  paragraph, and typing makes a paragraph. 7 of the 9 fail at 0.49.0, which
+  left an empty heading, quote or list item (#8884).
+- `card-editor-keys.test.ts`: Backspace and Delete at the edges of a callout's
+  text, empty or not, and after a paragraph.
+- Unit tests for the trailing line break in card HTML, heading tags on load,
+  and the renderer rejecting a document that doesn't parse or has no blocks.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.51.0's tests. Every spec path still exists. New
+  upstream: `SelectAllDelete.spec.mjs`, about clearing a document, is added
+  and passes; `ClickableLinks.spec.mjs` tests the playground's link editor and
+  clickable-link plugin and stays out.
+- The adapter gained 0.51's helper changes: `waitForCollabFrame` and
+  `reloadCollabFrame` as unsupported actions (Koenig's demo has no
+  collaboration mode), and decorator boundary anchors removed from compared
+  HTML and from selection paths, as upstream.
+- **Control.** Lexical's 0.51.0 playground ran this time (its dependencies
+  installed in `scratchpad/lexical-0510`), on Chrome 158 with Lexical's 50 ms
+  pause, three runs each: it passes every test in the suite.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig
+and compared with the 0.51.0 playground. No listed test passes now.
+
+- Added 11 entries for tests new in 0.50 and 0.51: ten "Checklist space key"
+  tests (`not-applicable`, Koenig has no check lists) and "Shows block cursor
+  before a horizontal rule preceded by a paragraph" (`likely-intentional`:
+  Koenig shows the block cursor too, but its divider is a card).
+- The seven 0.49 entries whose playground run was missing now record the
+  0.51.0 control (playground passes, Koenig fails), and the three flaky entries
+  record this run's counts.
+- The two History IME entries stay `lexical-bug`: the playground passes them
+  because its text nodes are plain `TextNode`s, and the bug only replaces
+  subclasses; Lexical 0.53 fixes it.
+
+Counts by initial check, before → after: likely-intentional 90 → 91,
+likely-koenig-bug 5 → 5, lexical-bug 2 → 2, harness 21 → 21, not-applicable
+115 → 125; 233 → 244 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1044 tests |
+| kg-default-transforms unit and types | pass, 25 tests |
+| kg-lexical-html-renderer unit and types | pass, 119 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 50 tests |
+| koenig-lexical unit (with typecheck) | pass, 229 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1328 passed with 1 known flaky failure each (email card "is removed when left empty"); 162 skipped |
+| Lexical suite | 334 passed, 135 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Ghost database tests that mention Lexical (e2e-api, e2e-frontend, integration) | pass, 47 files, 1041 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+| Admin acceptance: editor save, leave guard, editor, post editor and boundary cards specs | pass, 140 tests |
+
+Two earlier full runs failed card-editor-keys "Backspace in empty text keeps
+the card" (fixed above) and the known flakes: bookmark "handles URL-like
+inputs", email card "is removed when left empty" and emoji picker "can put
+emojis back to back without spaces".
+
+### Outstanding
+
+- **Heading tags above h6** now render as h2; the renderer kept `h7` before.
+  Lexical's heading node can't hold one, so keeping it would need Koenig's own
+  heading node. Decide whether h2 is right.
+- **List shortcuts in a quote** ("- ", "1. ") now leave the text as typed,
+  following Lexical; "# " still makes a heading. Decide whether lists should
+  match headings.
+- **Invisible block cursor.** Lexical hides the caret while its block cursor
+  shows, and Koenig's theme doesn't style the cursor, so a caret on the root
+  before a card is invisible. Koenig selects cards itself, so a person rarely
+  sees it, but the theme could style `blockCursor`.
+- **Ghost's database suites** found two regressions from the 0.49 step that
+  its checks missed. They should be part of every later step's checks.
+- **Keys before Chrome reports a click or caret move** still change what
+  Koenig does; the waits in tests stand for a person's pace.
