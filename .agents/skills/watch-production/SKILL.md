@@ -68,9 +68,12 @@ On each run:
    the event, in the event's version or an earlier one, going by
    `ghost/package.json` at the merge commit. A `<major>.<minor>` version
    covers every patch and `-rc` version in it.
-   - **Admin events** name the Admin build: `admin_build` is its commit, as
+   - **Admin events** name the Admin build when Admin is hosted apart from
+     the server: `admin_build` is its commit, as
      [Admin's Sentry README](../../../clients/admin/src/sentry/README.md)
-     describes. Once a staff user has signed in they also name the server
+     describes. An event with no `admin_build` came from an Admin that Ghost
+     served itself, so its Admin build is its server build. Once a staff user
+     has signed in, Admin events also name the server
      build: `release` is the server's version and build commit, such as
      `ghost@6.81.3-rc.0+079f7ab`. Before sign-in, `release` is only
      `ghost@<major>.<minor>` and the server build is unknown.
