@@ -67,29 +67,33 @@ On each run:
    brief gives, or the last 24 hours. When no tracked pull request is live yet,
    there are no candidates.
 4. **Match each candidate against the tracked work**, using its stack trace,
-   culprit and message, and for Admin the failing request.
+   culprit and message, and for Admin the failing request. A candidate
+   started in the `release`, and for Admin the `admin_build`, of its first
+   event. For an issue that regressed, that is its first event since it
+   regressed, not the first event it ever had.
    - **Likely:** a frame or the culprit is in a file a tracked pull request
      changed, or the issue matches a path, module or message your brief lists.
-   - **Possible, server:** the issue first appeared in the first release that
+   - **Possible, server:** the issue started in the first release that
      contains a tracked pull request, and it fails in the part of Ghost that
      pull request changed.
-   - **Possible, Admin, from a server change:** the issue first appeared in
-     the first release that contains a tracked pull request, and the failing
-     request goes to an API endpoint whose server code that pull request
-     changed. Admin stack traces are bundled code, so the failing request in
-     the breadcrumbs is usually better evidence than the frames.
-   - **Possible, Admin, from an Admin change:** the issue first appeared in the
-     first `admin_build` that contains a tracked pull request, and the error is
-     on a screen whose files under `clients/` that pull request changed.
+   - **Possible, Admin, from a server change:** the issue started in the first
+     release that contains a tracked pull request, and the failing request
+     goes to an API endpoint whose server code that pull request changed.
+     Admin stack traces are bundled code, so the failing request in the
+     breadcrumbs is usually better evidence than the frames.
+   - **Possible, Admin, from an Admin change:** the issue started in the first
+     `admin_build` that contains a tracked pull request, and the error is on a
+     screen whose files under `clients/` that pull request changed.
 
    Run Sentry's Seer analysis only on likely matches.
 
 5. **Report.**
    - For each likely or possible match, send whoever your brief names one
      message: the Sentry link and short ID, the project, the events and users
-     affected, the first-seen release, the pull request and issue it may come
-     from, the evidence, and whether you think the next step is a revert, a
-     fix, or nothing because it is unrelated.
+     affected, the release or `admin_build` it started in, whether it is new
+     or regressed, the pull request and issue it may come from, the evidence,
+     and whether you think the next step is a revert, a fix, or nothing
+     because it is unrelated.
    - When nothing matched, send them nothing. End the run with one line in your
      own session: which tracked pull requests are live, how many candidates you
      checked in each project, and that none matched.
