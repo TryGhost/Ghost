@@ -6,6 +6,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@tryghost/shade/components';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { AppNavIcon, PINS_FULL_MESSAGE, type SidebarApp, useSidebarApps } from '@/apps/api';
 import { NavGroup } from './nav-group';
 import { NavMenuItem } from './nav-menu-item';
@@ -91,10 +92,11 @@ function NavApp({
 
 /**
  * Installed apps under an "Apps ›" eyebrow that links to the Apps page. See
- * useSidebarApps for which apps are listed when.
+ * useSidebarApps for which apps are listed when. Until an app is installed,
+ * Browse stands in for them.
  */
 function NavApps(props: React.ComponentProps<typeof SidebarGroup>) {
-  const { visible, onAppsPage, apps, canPinMore, setPinned } = useSidebarApps();
+  const { visible, onAppsPage, browse, apps, canPinMore, setPinned } = useSidebarApps();
 
   if (!visible) {
     return null;
@@ -105,6 +107,16 @@ function NavApps(props: React.ComponentProps<typeof SidebarGroup>) {
       <NavGroup.LabelLink isActive={onAppsPage} to="/apps">
         Apps
       </NavGroup.LabelLink>
+      {browse && (
+        <NavGroup.Menu>
+          <NavMenuItem>
+            <NavMenuItem.Link isActive={browse.isActive} to={browse.to.replace(/^\//, '')}>
+              <LucideIcon.LayoutGrid />
+              <NavMenuItem.Label>Browse</NavMenuItem.Label>
+            </NavMenuItem.Link>
+          </NavMenuItem>
+        </NavGroup.Menu>
+      )}
       {apps.length > 0 && (
         <TooltipProvider>
           <NavGroup.Menu>
