@@ -161,11 +161,16 @@ type is not a runtime dependency:
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`;
-- `support-no-instances` and `foundation-type-contracts-types-only`, the
-  framework rules described in
+- `support-no-instances` and `foundation-composition-only`, the framework
+  rules described in
   [`framework/README.md`](../../framework/README.md#checks).
 
-Every other rule, such as `support-not-application`, covers types as well.
+Every other rule covers types as well. That includes the rules about which
+layer may depend on which, such as `framework-not-application`,
+`support-not-foundation`, `support-not-application` and `core-not-bootstrap`:
+a type import there is still a dependency in the wrong direction. A type-only
+import of `#foundation/*` still needs Foundation built to type-check, so
+`pnpm lint:framework` counts it when it checks Nx build dependencies.
 
 Mark an import that is used only for types as type-only. The compiler drops an
 ordinary import whose names are used only as types, but the scan reads the

@@ -92,13 +92,12 @@ relative path, a package name and an alias are all covered. The rules are in
 - `framework-through-import-aliases`: Ghost imports framework packages only
   through `#support/*` and `#foundation/*`.
 - `foundation-composition-only`: only `ghost/bootstrap/` and
-  `ghost/bin/validate-adapters.ts` import Foundation, type-only imports
-  included. A file whose own public contract names a Foundation type is listed
-  in `foundationTypeContracts`, and `foundation-type-contracts-types-only`
-  lets it import only that type. Today that is
-  `ghost/core/site-dependencies.ts`, which declares the logger and adapter
-  manager types bootstrap hands Core. Ghost's tests are not scanned, so they
-  may construct Foundation mechanisms to test composition.
+  `ghost/bin/validate-adapters.ts` import Foundation at runtime. Any Ghost
+  file may import a Foundation type, but an import used only for types must be
+  marked type-only (`import type { Logger }` or `import { type Logger }`) to
+  pass. It still needs Foundation built to type-check, which the Nx check in
+  `pnpm lint:framework` covers. Ghost's tests are not scanned, so they may
+  construct Foundation mechanisms to test composition.
 
 The service known-violations file cannot list framework findings, and a legacy
 service with `dependencyChecks: deferred` defers only the service rules, so

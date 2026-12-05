@@ -489,7 +489,7 @@ it('keeps framework code independent of the application, and Support independent
   assert.equal(clean.status, 0, clean.stderr);
 });
 
-it('allows Foundation only in composition and its types only in listed contracts, by alias, name or path, from source or build', (t) => {
+it('allows Foundation at runtime only in composition and its types anywhere, by alias, name or path, from source or build', (t) => {
   const foundation = 'framework/foundation';
   const support = 'framework/support';
   const lib = 'ghost/core/server/lib';
@@ -521,21 +521,31 @@ it('allows Foundation only in composition and its types only in listed contracts
     }),
     [`${support}/src/async/index.ts`]: 'export const pool = 1;',
     // Valid: composition builds Foundation's instances, the validation CLI
-    // shares the adapter loader, a listed contract names a Foundation type and
-    // application code imports Support through its alias.
+    // shares the adapter loader, Core and shared modules import Foundation types
+    // in either type-only form, and application code imports Support through
+    // its alias.
     'ghost/bootstrap/logging.ts':
       "import { createLogger } from '#foundation/logging'; createLogger();",
     'ghost/bootstrap/adapters/index.ts':
       "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
     'ghost/bin/validate-adapters.ts':
       "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
-    'ghost/core/site-dependencies.ts':
+    [`${lib}/typed.ts`]:
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    [`${lib}/inline-typed.ts`]:
+      "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/typed.ts':
+      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/inline-typed.ts':
+      "import { type Logger } from '#foundation/logging'; export type L = Logger;",
     [`${lib}/approved.ts`]: "import { pool } from '#support/async'; export const p = pool;",
     // Invalid.
     [`${lib}/runtime.ts`]: "import { createLogger } from '#foundation/logging'; createLogger();",
-    [`${lib}/typed.ts`]:
-      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/runtime.ts':
+      "import { createLogger } from '#foundation/logging'; createLogger();",
+    // Both: only the runtime import fails.
+    [`${lib}/mixed.ts`]:
+      "import type { Logger } from '#foundation/logging'; import { AdapterManager } from '#foundation/adapter-manager'; export type L = Logger; new AdapterManager();",
     'ghost/bootstrap/other.ts':
       "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
     [`${lib}/by-name.ts`]: "import { pool } from '@tryghost/support/async'; export const p = pool;",
@@ -550,7 +560,8 @@ it('allows Foundation only in composition and its types only in listed contracts
       build ? `${pkg}/build/${name}/index.js` : `${pkg}/src/${name}/index.ts`;
     return [
       `error foundation-composition-only: ${lib}/runtime.ts → ${file(foundation, 'logging')}`,
-      `error foundation-composition-only: ${lib}/typed.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: ghost/shared/limits/runtime.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: ${lib}/mixed.ts → ${file(foundation, 'adapter-manager')}`,
       `error foundation-composition-only: clients/empty.ts → @tryghost/foundation/logging`,
       `error foundation-adapter-manager-composition-only: ghost/bootstrap/other.ts → ${file(foundation, 'adapter-manager')}`,
       `error framework-through-import-aliases: ${lib}/by-name.ts → ${file(support, 'async')}`,
@@ -572,14 +583,6 @@ it('allows Foundation only in composition and its types only in listed contracts
   const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
   assert.equal(built.status, 1, built.stderr);
   assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
-  // A listed contract may import the type, but nothing that runs.
-  f.write(
-    'ghost/core/site-dependencies.ts',
-    "import { createLogger } from '#foundation/logging'; createLogger();",
-  );
-  assert.deepEqual(f.lint(['ghost/core/site-dependencies.ts']).stderr.trim().split('\n'), [
-    `error foundation-type-contracts-types-only: ghost/core/site-dependencies.ts → ${foundation}/src/logging/index.ts`,
-  ]);
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
