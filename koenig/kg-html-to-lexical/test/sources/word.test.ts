@@ -136,6 +136,25 @@ describe('HTMLtoLexical: span formats', function () {
     ]);
   });
 
+  it('combines the formats of nested spans', function () {
+    const [paragraph] = convert(
+      '<p><span style="font-style: italic;"><span class="Strikethrough"><span style="font-weight: bold;">all</span></span></span></p>',
+    );
+
+    assert.deepEqual(textRuns(paragraph), [['all', BOLD | ITALIC | STRIKETHROUGH]]);
+  });
+
+  it("keeps a span's formats to the text inside it", function () {
+    const [paragraph] = convert(
+      '<p><span style="font-weight: bold;"><span>bold</span></span><span><span>plain</span></span></p>',
+    );
+
+    assert.deepEqual(textRuns(paragraph), [
+      ['bold', BOLD],
+      ['plain', 0],
+    ]);
+  });
+
   it('converts a Google Docs title into a heading', function () {
     const nodes = convert(
       '<b style="font-weight: normal" id="docs-internal-guid-1"><p dir="ltr"><span style="font-size: 26pt;">The title</span></p></b>',

@@ -50,11 +50,11 @@ export class ExtendedTextNode extends TextNode {
 
 export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};
 
-// Lexical reads a span's formats from its style, and applies only the nearest
-// span's formats to the text inside it. Word puts each run's formats on an
-// outer span, partly as classes, around an inner span with no formatting of its
-// own, so Koenig reads a span's formats from its own style and classes and
-// from its parent's. It replaces Lexical's own span conversion.
+// Lexical reads a span's formats from its style only. Word also marks
+// strikethrough and highlighted runs with classes, and puts formats such as a
+// heading style's italic on the paragraph around a run's spans, so Koenig's
+// span conversion reads a span's own style and classes and its parent's. It
+// replaces Lexical's own span conversion.
 function convertSpanElement(span: HTMLElement): DOMConversionOutput {
     const formats = new Set([
         ...elementFormats(span),
