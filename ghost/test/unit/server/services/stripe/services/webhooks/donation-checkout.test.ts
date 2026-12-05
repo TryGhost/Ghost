@@ -1,3 +1,5 @@
+import logging from '@tryghost/logging';
+import sinon from 'sinon';
 import { assert, describe, it } from 'vitest';
 import { createMeter } from '../../../../../../../core/server/lib/tracing/create-meter';
 import { createTracer } from '../../../../../../../core/server/lib/tracing/create-tracer';
@@ -16,16 +18,15 @@ const tracking = stripeTracking({
 });
 
 describe('recordDonation', function () {
-  // The staff email goes out once the donation is saved, and a failure to send it fails the
-  // webhook. The webhook outcome tests can't make it fail, as the mailer logs a failed send
+  // The webhook outcome tests can't make the staff email fail, as the mailer logs a failed send
   // rather than throwing.
-  it('rejects with the staff notification failure after saving the donation', async function () {
-    const failure = new Error('staff email failed');
+  it('records the donation and answers handled when the staff notification fails', async function () {
     const saved: DonationPaymentEvent[] = [];
     let notified: DonationPaymentEvent | undefined;
     const deps: DonationCheckoutDeps = {
       memberRepository: { get: async () => null },
       donationRepository: {
+        existsByCheckoutSessionId: async () => false,
         save: async (donation) => {
           saved.push(donation);
         },
@@ -33,15 +34,16 @@ describe('recordDonation', function () {
       staffServiceEmails: {
         notifyDonationReceived: async ({ donationPaymentEvent }) => {
           notified = donationPaymentEvent;
-          throw failure;
+          throw new Error('staff email failed');
         },
       },
       tracking,
     };
+    const logged = sinon.stub(logging, 'error');
 
-    let thrown: unknown;
     try {
-      await recordDonation(deps, {
+      const outcome = await recordDonation(deps, {
+        sessionId: 'cs_1',
         amount: 1000,
         currency: 'usd',
         customerId: null,
@@ -49,12 +51,48 @@ describe('recordDonation', function () {
         message: null,
         attribution: Attribution.parse({}),
       });
-    } catch (err) {
-      thrown = err;
-    }
 
-    assert.equal(thrown, failure);
-    assert.equal(saved.length, 1);
-    assert.equal(notified, saved[0]);
+      assert.deepEqual(outcome, { result: 'handled' });
+      assert.equal(saved.length, 1);
+      assert.equal(saved[0].stripeCheckoutSessionId, 'cs_1');
+      assert.equal(notified, saved[0]);
+      sinon.assert.calledOnce(logged);
+    } finally {
+      logged.restore();
+    }
+  });
+
+  // The webhook outcome tests deliver one event at a time, so they can't make two deliveries of a
+  // session both pass the check for a recorded one.
+  it('answers handled without telling staff when another delivery saved the same session first', async function () {
+    let notified = false;
+    const deps: DonationCheckoutDeps = {
+      memberRepository: { get: async () => null },
+      donationRepository: {
+        existsByCheckoutSessionId: async () => false,
+        save: async () => {
+          throw Object.assign(new Error("Duplicate entry 'cs_1'"), { code: 'ER_DUP_ENTRY' });
+        },
+      },
+      staffServiceEmails: {
+        notifyDonationReceived: async () => {
+          notified = true;
+        },
+      },
+      tracking,
+    };
+
+    const outcome = await recordDonation(deps, {
+      sessionId: 'cs_1',
+      amount: 1000,
+      currency: 'usd',
+      customerId: null,
+      donor: { name: 'A reader', email: 'reader@example.com' },
+      message: null,
+      attribution: Attribution.parse({}),
+    });
+
+    assert.deepEqual(outcome, { result: 'handled' });
+    assert.equal(notified, false);
   });
 });

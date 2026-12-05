@@ -31,11 +31,12 @@ export type SubscriptionEventType =
  * - `another_site`: another Ghost site on the same Stripe account created the Checkout session.
  * - `listed_customer`: the event's customer is in the `stripeWebhookCustomerIgnoreList` config.
  * - `payment_failed`: the asynchronous payment for a Checkout session failed.
- * - `gift_not_paid`: a gift checkout completed, but Stripe hasn't received the payment yet. Ghost
- *   completes the gift when the `checkout.session.async_payment_succeeded` event arrives.
- * - `not_a_gift`: a delayed payment arrived for a Checkout session that isn't a gift. Only gifts
- *   wait for their payment: Ghost records a donation, or starts a subscription, when the checkout
- *   completes.
+ * - `not_paid`: a gift or donation checkout completed, but Stripe hasn't received the payment yet,
+ *   as with a bank debit. Ghost completes the gift, or records the donation, when the
+ *   `checkout.session.async_payment_succeeded` event arrives.
+ * - `not_a_payment_checkout`: a delayed payment arrived for a Checkout session that isn't in
+ *   `payment` mode. Only gifts and donations wait for their payment: Ghost starts a subscription
+ *   when its checkout completes.
  * - `not_a_ghost_checkout`: a Checkout session Ghost didn't create, such as a Stripe Payment Link
  *   sale, which is neither a subscription, a card update, a gift nor a donation. Also a card
  *   update whose setup intent Ghost didn't create, such as another app's on the same Stripe
@@ -50,8 +51,8 @@ export type IgnoreReason =
   | 'another_site'
   | 'listed_customer'
   | 'payment_failed'
-  | 'gift_not_paid'
-  | 'not_a_gift'
+  | 'not_paid'
+  | 'not_a_payment_checkout'
   | 'not_a_ghost_checkout'
   | 'conflicting_checkout_markers'
   | 'partial_refund';
@@ -318,13 +319,14 @@ function nonBlank(text: string | null | undefined): string | null {
 const DONATION_MESSAGE = 'donation_message';
 
 /**
- * A donation: what was paid, the donor's Stripe customer when they have one, the name and email
- * they gave Stripe, the message they left, and where they came from. The name is shortened to fit
- * what Ghost stores, and an email or message the donor left empty is none. A custom field has
- * `text` only when it's a text field, as Ghost's message field is.
+ * A paid donation: the session that paid it, what was paid, the donor's Stripe customer when they
+ * have one, the name and email they gave Stripe, the message they left, and where they came from.
+ * The name is shortened to fit what Ghost stores, and an email or message the donor left empty is
+ * none. A custom field has `text` only when it's a text field, as Ghost's message field is.
  */
 const DonationCheckoutPayload = z
   .object({
+    id: z.string().min(1),
     amount_total: z.number(),
     currency: z.string(),
     customer: z.string().nullable(),
@@ -347,6 +349,7 @@ const DonationCheckoutPayload = z
   .loose()
   .transform(
     ({
+      id,
       amount_total: amount,
       currency,
       customer,
@@ -354,6 +357,7 @@ const DonationCheckoutPayload = z
       custom_fields: fields,
       metadata,
     }) => ({
+      sessionId: id,
       amount,
       currency,
       customerId: customer,
@@ -435,8 +439,9 @@ const ignored = (reason: Exclude<IgnoreReason, 'listed_customer'>): WebhookEvent
  * The webhook event for a Checkout session event, to the site whose uuid is `siteUuid`. Every
  * event for a session another site created is ignored. A completed session in `setup` mode saves
  * a member's new card, and one in `subscription` mode is a paid signup or upgrade. A session in
- * `payment` mode is a gift or a donation, by its markers. A gift paid with a method that settles
- * later completes on `checkout.session.async_payment_succeeded`, so only a paid gift is completed.
+ * `payment` mode is a gift or a donation, by its markers. A gift or donation paid with a method
+ * that settles later, such as a bank debit, completes on `checkout.session.async_payment_succeeded`,
+ * so only a paid one is completed, whichever event carries it.
  * Each kind carries the input its command takes, read from the session.
  */
 function checkoutEvent(
@@ -456,8 +461,8 @@ function checkoutEvent(
     return ignored('another_site');
   }
   if (type === 'checkout.session.async_payment_succeeded') {
-    if (mode !== 'payment' || !gift) {
-      return ignored('not_a_gift');
+    if (mode !== 'payment') {
+      return ignored('not_a_payment_checkout');
     }
   } else {
     if (mode === 'setup') {
@@ -472,17 +477,18 @@ function checkoutEvent(
         ...readPayload(SubscriptionCheckoutPayload, received, type),
       };
     }
-    if (mode !== 'payment' || !(gift || donation)) {
-      return ignored('not_a_ghost_checkout');
-    }
+  }
+  if (mode !== 'payment' || !(gift || donation)) {
+    return ignored('not_a_ghost_checkout');
   }
   if (conflicting) {
     return ignored('conflicting_checkout_markers');
   }
+  if (!paid) {
+    return ignored('not_paid');
+  }
   if (gift) {
-    return paid
-      ? { kind: 'gift_checkout', ...readPayload(GiftCheckoutPayload, received, type) }
-      : ignored('gift_not_paid');
+    return { kind: 'gift_checkout', ...readPayload(GiftCheckoutPayload, received, type) };
   }
   return { kind: 'donation_checkout', ...readPayload(DonationCheckoutPayload, received, type) };
 }
