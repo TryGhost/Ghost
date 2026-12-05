@@ -67,6 +67,14 @@ On each run:
    not complete the check does not count, so the next run covers its period
    again. On a first run, use the start time your brief gives, or the last 24
    hours. When no tracked pull request is live yet, there are no candidates.
+
+   A pull request can join the tracked work after it merged, for example when
+   its Linear issue is completed later, so no earlier run matched anything
+   against it. For each tracked pull request that is new to this run
+   and merged before your last completed run, also take the issues first seen
+   or regressed since it merged, and match those older issues against that
+   pull request only.
+
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
    started in the `release`, and for Admin the `admin_build`, of its first
