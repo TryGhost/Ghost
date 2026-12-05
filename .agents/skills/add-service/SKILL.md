@@ -16,7 +16,11 @@ Apply the guide's
 test first. A service root wires an instance that boot owns and callers share.
 Name that instance, its callers and what must be ready before they use it. A
 reusable constructor, an ordinary library or a helper used by one service is not
-a service: put it where the guide says and stop here.
+a service: put it where the guide says and stop here. A capability that several
+product areas need and none owns is a shared module in `ghost/shared/`, not a
+service: follow the
+[application layers guide](../../../docs/codebase/application-layers.md#shared-modules)
+and stop here.
 
 For an existing service, use [migrate-service](../migrate-service/SKILL.md).
 

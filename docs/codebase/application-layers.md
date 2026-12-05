@@ -11,12 +11,12 @@ the things it depends on.
 
 ## The layers
 
-| Layer          | Holds                                                                     | Lives in                                               |
-| -------------- | ------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Framework      | Primitives and runtime mechanisms with no knowledge of Ghost's product    | [`framework/`](../../framework/README.md)              |
-| Bootstrap      | The code that puts Ghost together and starts it                           | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)  |
-| Shared modules | Ghost capabilities that several product areas need and none of them owns  | [`ghost/shared/`](../../ghost/shared/limits/README.md) |
-| Domains        | Product areas, such as members, newsletters or payments: services for now | `ghost/core/server/services/` for now                  |
+| Layer          | Holds                                                                     | Lives in                                              |
+| -------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Framework      | Primitives and runtime mechanisms with no knowledge of Ghost's product    | [`framework/`](../../framework/README.md)             |
+| Bootstrap      | The code that puts Ghost together and starts it                           | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md) |
+| Shared modules | Ghost capabilities that several product areas need and none of them owns  | [`ghost/shared/`](../../ghost/shared/README.md)       |
+| Domains        | Product areas, such as members, newsletters or payments: services for now | `ghost/core/server/services/` for now                 |
 
 Framework code is separate from the application. Bootstrap, shared modules and
 domains are the application, and live in `ghost/`. `ghost/core/` is the
@@ -74,6 +74,20 @@ public interface. Its other files are its implementation. It receives config,
 the database, the logger and the like from bootstrap's `start()` call rather
 than importing them, so it can be tested with fakes and without booting Ghost.
 
+A shared module's owner is recorded in
+[`.github/CODEOWNERS`](../../.github/CODEOWNERS). Today one entry,
+`/ghost/shared/`, covers every module. A module gets its own
+`/ghost/shared/<name>/` entry when its owner is not the folder's owner. Add
+it below the folder's entry, in the pull request that creates the module or
+changes its owner.
+
+Once a capability lives in a shared module, new code uses the module: it
+receives the module's public interface from boot, and does not build or
+configure the capability itself. Legacy code that cannot be given it yet,
+such as a model, reads it through the
+[composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+as the user model reads the limit service today.
+
 ### Domains
 
 A domain owns a distinct area of Ghost's product. It has a defined
@@ -82,6 +96,20 @@ features together. Domains do not exist yet, and their layout and rules are
 not decided; see the [codebase direction](direction.md#architectural-direction).
 Until they are, product behavior lives in the services described in the
 [services guide](../../ghost/core/server/services/README.md).
+
+### Contracts
+
+Contracts sit beside the layers, not in them. A
+[contract](../../contracts/README.md), in `contracts/`, defines data that
+crosses a boundary, such as between Ghost Core and Admin or an integration:
+formats, types and validation, with no instances, config or I/O. Any layer may
+import a contract, and a contract imports none of them.
+
+- A shared module is a configured Ghost capability that bootstrap starts and
+  hands to the code that uses it. A contract builds and starts nothing, so it
+  is imported directly.
+- Support is generic code that knows nothing about Ghost. A contract describes
+  one of Ghost's boundaries, and both sides of it import the same definition.
 
 ## Dependency direction
 
@@ -101,6 +129,41 @@ Until they are, product behavior lives in the services described in the
 When a shared module needs information that belongs to a domain, the domain
 supplies it, through a declaration or an interface it is given. The shared
 module does not import the domain.
+
+## Checked rules and review judgments
+
+`pnpm lint:boundaries` checks some of the rules above. It scans `ghost/core`,
+`ghost/bootstrap`, `ghost/shared`, `ghost/bin`, `framework` and `contracts`;
+Ghost's tests and tooling such as `tools/gx` are not scanned. The
+[dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
+say how the scan treats type-only imports.
+
+| Rule                                                                      | Checked by                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only `ghost/shared/<name>/index.ts` calls `defineModule`                  | `define-module-in-shared-roots` rejects a runtime import of `#support/module` elsewhere in `ghost/`                                                                                                                                                                  |
+| Other code reaches a shared module only through its `index.ts`            | `shared-modules-through-index`, for runtime and type imports                                                                                                                                                                                                         |
+| Only bootstrap and other shared modules import a shared module at runtime | `shared-modules-started-by-bootstrap`. Type-only imports from `index.ts` are allowed anywhere                                                                                                                                                                        |
+| A shared module receives config, the database and the logger              | `shared-modules-receive-dependencies` rejects Core and bootstrap; `foundation-composition-only` a runtime Foundation import. Support, libraries and Foundation types are allowed                                                                                     |
+| Shared modules use other shared modules only through their `index.ts`     | `shared-modules-receive-dependencies`                                                                                                                                                                                                                                |
+| Shared modules cannot depend on domains                                   | `shared-modules-receive-dependencies`, since domains are services in `ghost/core/` today                                                                                                                                                                             |
+| Domains use shared modules by receiving them                              | `shared-modules-started-by-bootstrap`                                                                                                                                                                                                                                |
+| Domains use only other domains' public interfaces                         | Not checked. Domains do not exist yet                                                                                                                                                                                                                                |
+| Framework code cannot depend on application code                          | `framework-not-application`                                                                                                                                                                                                                                          |
+| Support cannot depend on Foundation                                       | `support-not-foundation`                                                                                                                                                                                                                                             |
+| Nothing depends on bootstrap                                              | `core-not-bootstrap` in Core, `shared-modules-receive-dependencies` in shared modules and `framework-not-application` in framework. Entry points that start Ghost or reuse its composition, such as `ghost/index.js` and `ghost/bin/validate-adapters.ts`, import it |
+| Direct runtime dependencies do not form cycles                            | Not checked. No rule checks runtime cycles                                                                                                                                                                                                                           |
+
+Review decides the rest:
+
+- whether a capability is a shared module at all, and which layer code belongs
+  in, by the questions under [Deciding where code goes](#deciding-where-code-goes);
+- that a shared module's `index.ts` exports one `defineModule` module, its
+  whole public interface, and that bootstrap starts it;
+- what a shared module owns, such as tables, models, jobs and events, and who
+  owns it;
+- that a shared module imports no library that holds an instance or does I/O
+  in place of what bootstrap gives it;
+- that a change adds no runtime dependency cycle.
 
 ## Deciding where code goes
 
