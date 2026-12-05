@@ -184,7 +184,7 @@ test.describe('Text transforms > Headings', async () => {
             await page.keyboard.type('- list item');
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">list item</span></li>
+                    <li><span data-lexical-text="true">list item</span></li>
                 </ul>
             `);
 

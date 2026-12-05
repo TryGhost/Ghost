@@ -633,6 +633,18 @@ describe('HTMLtoLexical', function () {
       assert.equal(lexical.root.children[3].children[0].text, 'Plain text 2');
     });
 
+    it('keeps the spaces around inline elements such as <strike> and <font>', function () {
+      for (const tag of ['strike', 'font', 'small', 'big', 'nobr']) {
+        const lexical = htmlToLexical(`<p>is <${tag}>old</${tag}> now</p>`, options);
+
+        assert.equal(
+          lexical.root.children[0].children.map((child) => child.text).join(''),
+          'is old now',
+          tag,
+        );
+      }
+    });
+
     it('handles heading and paragraph elements inside list items', function () {
       const html = `
                 <ul>

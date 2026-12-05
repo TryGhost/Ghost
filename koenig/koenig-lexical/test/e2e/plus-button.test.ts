@@ -60,7 +60,7 @@ test.describe('Plus button', async () => {
             // sanity checks for expected editor state
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><br></li>
+                    <li><br></li>
                 </ul>
             `);
             await assertSelection(page, {

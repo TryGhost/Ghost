@@ -124,7 +124,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">List item</span></li>
+                    <li><span data-lexical-text="true">List item</span></li>
                 </ul>
             `);
         });
@@ -135,7 +135,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
 
             await assertHTML(page, html`
                 <ol>
-                    <li value="1"><span data-lexical-text="true">List item</span></li>
+                    <li><span data-lexical-text="true">List item</span></li>
                 </ol>
             `);
         });

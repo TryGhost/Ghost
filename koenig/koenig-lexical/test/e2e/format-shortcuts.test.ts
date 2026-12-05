@@ -187,7 +187,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
         await assertHTML(page, html`
             <ul>
-                <li value="1"><span data-lexical-text="true">test</span></li>
+                <li><span data-lexical-text="true">test</span></li>
             </ul>
         `);
 
@@ -206,7 +206,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
         await assertHTML(page, html`
             <ol>
-                <li value="1"><span data-lexical-text="true">test</span></li>
+                <li><span data-lexical-text="true">test</span></li>
             </ol>
         `);
 
@@ -240,9 +240,9 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('Control+l');
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">one</span></li>
-                    <li value="2"><span data-lexical-text="true">two</span></li>
-                    <li value="3"><span data-lexical-text="true">three</span></li>
+                    <li><span data-lexical-text="true">one</span></li>
+                    <li><span data-lexical-text="true">two</span></li>
+                    <li><span data-lexical-text="true">three</span></li>
                 </ul>
             `);
 
@@ -252,9 +252,9 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('Control+l');
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">one</span></li>
-                    <li value="2"><span data-lexical-text="true">two</span></li>
-                    <li value="3"><span data-lexical-text="true">three</span></li>
+                    <li><span data-lexical-text="true">one</span></li>
+                    <li><span data-lexical-text="true">two</span></li>
+                    <li><span data-lexical-text="true">three</span></li>
                 </ul>
             `);
         });
@@ -265,9 +265,9 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('Control+Alt+l');
             await assertHTML(page, html`
                 <ol>
-                    <li value="1"><span data-lexical-text="true">one</span></li>
-                    <li value="2"><span data-lexical-text="true">two</span></li>
-                    <li value="3"><span data-lexical-text="true">three</span></li>
+                    <li><span data-lexical-text="true">one</span></li>
+                    <li><span data-lexical-text="true">two</span></li>
+                    <li><span data-lexical-text="true">three</span></li>
                 </ol>
             `);
 
@@ -277,9 +277,9 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('Control+Alt+l');
             await assertHTML(page, html`
                 <ol>
-                    <li value="1"><span data-lexical-text="true">one</span></li>
-                    <li value="2"><span data-lexical-text="true">two</span></li>
-                    <li value="3"><span data-lexical-text="true">three</span></li>
+                    <li><span data-lexical-text="true">one</span></li>
+                    <li><span data-lexical-text="true">two</span></li>
+                    <li><span data-lexical-text="true">three</span></li>
                 </ol>
             `);
         });

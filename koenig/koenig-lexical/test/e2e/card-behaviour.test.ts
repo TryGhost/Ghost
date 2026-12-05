@@ -1125,7 +1125,7 @@ test.describe('Card behaviour', async () => {
                     </div>
                 </div>
                 <ul>
-                    <li value="1"><span data-lexical-text="true">Test</span></li>
+                    <li><span data-lexical-text="true">Test</span></li>
                 </ul>
             `);
 
@@ -1452,13 +1452,11 @@ test.describe('Card behaviour', async () => {
         });
     });
 
-    // With a card selected there is no caret, so the browser puts typed text where it likes:
-    // Chrome types it backwards at the start of the document and Firefox drops it. Lexical
-    // 0.54 moves the caret past the card first (facebook/lexical#9845). Until Koenig is on
-    // 0.54 this is expected to fail; remove test.fail then.
+    // With a card selected there is no caret, so the browser would put typed text where it likes.
+    // Lexical types it into a paragraph of its own after the card (facebook/lexical#9845, #9876,
+    // #9904), reusing an empty paragraph there.
     test.describe('typing with a selected card', function () {
-        test('types at the start of the paragraph after the card', async function () {
-            test.fail(true, 'Fixed by Lexical 0.54 (facebook/lexical#9845)');
+        test('types into a new paragraph after the card', async function () {
             await focusEditor(page);
             await page.keyboard.type('First');
             await page.keyboard.press('Enter');
@@ -1474,7 +1472,51 @@ test.describe('Card behaviour', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
                 </div>
-                <p><span data-lexical-text="true">xyAfter</span></p>
+                <p><span data-lexical-text="true">xy</span></p>
+                <p><span data-lexical-text="true">After</span></p>
+            `, {ignoreCardContents: true});
+        });
+
+        test('types into a new paragraph after a card that ends the document', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.press('Backspace');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xy</span></p>
+            `, {ignoreCardContents: true});
+        });
+
+        test('types into the empty paragraph after the card', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            // an empty paragraph between the card and "After"
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xy</span></p>
+                <p><span data-lexical-text="true">After</span></p>
             `, {ignoreCardContents: true});
         });
     });

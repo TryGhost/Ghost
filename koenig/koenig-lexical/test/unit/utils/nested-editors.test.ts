@@ -22,8 +22,18 @@ describe('generateNestedEditorHtml', function () {
         );
     });
 
+    // The browser lays out the editor's blocks with dir="auto", which skips
+    // emoji and symbols to find the first letter, so the saved direction does too
+    it('skips emoji and symbols before the first letter, as dir="auto" does', function () {
+        expect(htmlFor('<p>🎉 שלום</p><p>❤️ مرحبا</p>')).toEqual(
+            '<p dir="rtl"><span style="white-space: pre-wrap;">🎉 שלום</span></p>' +
+            '<p dir="rtl"><span style="white-space: pre-wrap;">❤️ مرحبا</span></p>'
+        );
+    });
+
     it('leaves blocks without letters without a direction', function () {
         expect(htmlFor('<p>123</p>')).toEqual('<p><span style="white-space: pre-wrap;">123</span></p>');
+        expect(htmlFor('<p>🎉 123</p>')).toEqual('<p><span style="white-space: pre-wrap;">🎉 123</span></p>');
     });
 
     it('keeps a direction the block already has', function () {

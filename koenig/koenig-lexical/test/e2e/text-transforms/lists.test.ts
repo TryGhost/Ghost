@@ -33,7 +33,7 @@ test.describe('Text transforms > Lists', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">Quoted</span></li>
+                    <li><span data-lexical-text="true">Quoted</span></li>
                 </ul>
             `);
 
@@ -41,7 +41,7 @@ test.describe('Text transforms > Lists', async () => {
             await page.keyboard.type('Now ');
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">Now Quoted</span></li>
+                    <li><span data-lexical-text="true">Now Quoted</span></li>
                 </ul>
             `);
         });
@@ -54,7 +54,7 @@ test.describe('Text transforms > Lists', async () => {
 
             await assertHTML(page, html`
                 <ol>
-                    <li value="1"><span data-lexical-text="true">Quoted</span></li>
+                    <li><span data-lexical-text="true">Quoted</span></li>
                 </ol>
             `);
         });
@@ -70,8 +70,8 @@ test.describe('Text transforms > Lists', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">First</span></li>
-                    <li value="2"><span data-lexical-text="true">Quoted</span></li>
+                    <li><span data-lexical-text="true">First</span></li>
+                    <li><span data-lexical-text="true">Quoted</span></li>
                 </ul>
             `);
         });

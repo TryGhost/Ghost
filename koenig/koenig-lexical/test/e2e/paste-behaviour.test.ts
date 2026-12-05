@@ -256,7 +256,7 @@ test.describe('Paste behaviour', async () => {
             await typeWithCaretAtStart(page, '- ', 'Item');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <ul><li value="1"><span data-lexical-text="true">One</span></li></ul>
+                <ul><li><span data-lexical-text="true">One</span></li></ul>
                 <p><span data-lexical-text="true">TwoItem</span></p>
             `);
         });
@@ -571,7 +571,7 @@ test.describe('Paste behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><span data-lexical-text="true">Testing</span></li>
+                    <li><span data-lexical-text="true">Testing</span></li>
                 </ul>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
         });
@@ -673,7 +673,7 @@ test.describe('Paste behaviour', async () => {
                 </span>
                 </p>
                 <ul>
-                <li dir="ltr" value="1">
+                <li dir="ltr">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
@@ -682,7 +682,7 @@ test.describe('Paste behaviour', async () => {
                     <br />
                     <span data-lexical-text="true"></span>
                 </li>
-                <li dir="ltr" value="2">
+                <li dir="ltr">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
