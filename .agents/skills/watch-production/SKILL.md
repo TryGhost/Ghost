@@ -124,14 +124,10 @@ On each run:
 
    When a `set_regression` record names the event that reopened the issue,
    use that event. When it does not, the record's time cannot pick the event
-   out, because other events can arrive just before or after it. Sentry
-   writes the record within seconds of receiving the event, so take the
-   issue's events from the five minutes before the record. If the record has
-   a `version`, that is the reopening event's `release`: keep only the events
-   with it. When the events left came from more than one build, a pull
-   request can match when any of those builds contains it. When none is left,
-   the build is unknown: use the record's time, and its `version` if it has
-   one, in place of the event's.
+   out, because Sentry can receive an event long after it happened. Read what
+   the record gives instead: its `version`, when it has one, is the reopening
+   event's `release`. A build the record does not give is unknown, and the
+   record's time stands in for the event's.
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
