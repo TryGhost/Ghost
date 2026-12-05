@@ -1447,6 +1447,33 @@ test.describe('Card behaviour', async () => {
         });
     });
 
+    // With a card selected there is no caret, so the browser puts typed text where it likes:
+    // Chrome types it backwards at the start of the document and Firefox drops it. Lexical
+    // 0.54 moves the caret past the card first (facebook/lexical#9845). Until Koenig is on
+    // 0.54 this is expected to fail; remove test.fail then.
+    test.describe('typing with a selected card', function () {
+        test('types at the start of the paragraph after the card', async function () {
+            test.fail(true, 'Fixed by Lexical 0.54 (facebook/lexical#9845)');
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xyAfter</span></p>
+            `, {ignoreCardContents: true});
+        });
+    });
+
     // Lexical deletes a selected node itself for any key that reaches its delete handling,
     // so each key must reach Koenig's card deletion, which keeps the caret beside the card
     test.describe('delete keys with a selected card', function () {
