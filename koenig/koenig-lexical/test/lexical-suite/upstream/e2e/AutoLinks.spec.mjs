@@ -26,7 +26,7 @@ import {
   test,
 } from '../utils/index.mjs';
 
-test.describe('Auto Links', () => {
+test.describe.parallel('Auto Links', () => {
   test.beforeEach(({isCollab, page}) => initialize({isCollab, page}));
 
   test('Can convert url-like text into links', async ({page, isPlainText}) => {
@@ -38,19 +38,19 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://example.com">
+          <a href="http://example.com">
             <span data-lexical-text="true">http://example.com</span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="https://example.com/path?with=query#and-hash">
+          <a href="https://example.com/path?with=query#and-hash">
             <span data-lexical-text="true">
               https://example.com/path?with=query#and-hash
             </span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="https://www.example.com">
+          <a href="https://www.example.com">
             <span data-lexical-text="true">www.example.com</span>
           </a>
         </p>
@@ -72,13 +72,13 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="mailto:name@example.com">
+          <a href="mailto:name@example.com">
             <span data-lexical-text="true">name@example.com</span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="mailto:anothername@test.example.uk">
+          <a href="mailto:anothername@test.example.uk">
             <span data-lexical-text="true">anothername@test.example.uk</span>
           </a>
           <span data-lexical-text="true">!</span>
@@ -95,8 +95,8 @@ test.describe('Auto Links', () => {
   }) => {
     test.skip(isPlainText);
     const htmlWithLink = html`
-      <p dir="ltr">
-        <a dir="ltr" href="http://example.com">
+      <p dir="auto">
+        <a href="http://example.com">
           <span data-lexical-text="true">http://example.com</span>
         </a>
       </p>
@@ -111,7 +111,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">http://example.com!</span>
         </p>
       `,
@@ -127,7 +127,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">!http://example.com</span>
         </p>
       `,
@@ -144,7 +144,7 @@ test.describe('Auto Links', () => {
       page,
       htmlWithLink +
         html`
-          <p><br /></p>
+          <p dir="auto"><br /></p>
         `,
       undefined,
       {ignoreClasses: true},
@@ -166,19 +166,19 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://example.com">
+          <a href="http://example.com">
             <span data-lexical-text="true">http://example.com</span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="https://example.com/path?with=query#and-hash">
+          <a href="https://example.com/path?with=query#and-hash">
             <span data-lexical-text="true">
               https://example.com/path?with=query#and-hash
             </span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="https://www.example.com">
+          <a href="https://www.example.com">
             <span data-lexical-text="true">www.example.com</span>
           </a>
         </p>
@@ -201,17 +201,17 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="mailto:name@example.com">
+          <a href="mailto:name@example.com">
             <span data-lexical-text="true">name@example.com</span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="mailto:anothername@test.example.uk">
+          <a href="mailto:anothername@test.example.uk">
             <span data-lexical-text="true">anothername@test.example.uk</span>
           </a>
           <span data-lexical-text="true">and</span>
-          <a dir="ltr" href="https://www.example.com">
+          <a href="https://www.example.com">
             <span data-lexical-text="true">www.example.com</span>
           </a>
           <span data-lexical-text="true">!</span>
@@ -234,8 +234,8 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
-          <a dir="ltr" href="https://" rel="noreferrer">
+        <p dir="auto">
+          <a href="https://" rel="noreferrer">
             <span data-lexical-text="true">hm</span>
           </a>
         </p>
@@ -249,8 +249,8 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
-          <a dir="ltr" href="https://" rel="noreferrer">
+        <p dir="auto">
+          <a href="https://" rel="noreferrer">
             <span data-lexical-text="true">https://facebook.com</span>
           </a>
         </p>
@@ -273,20 +273,20 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p>
-          <a dir="ltr" href="https://1.com/">
+        <p dir="auto">
+          <a href="https://1.com/">
             <span data-lexical-text="true">https://1.com/</span>
           </a>
           <span data-lexical-text="true">,</span>
-          <a dir="ltr" href="https://2.com/">
+          <a href="https://2.com/">
             <span data-lexical-text="true">https://2.com/</span>
           </a>
           <span data-lexical-text="true">;;;</span>
-          <a dir="ltr" href="https://3.com">
+          <a href="https://3.com">
             <span data-lexical-text="true">https://3.com</span>
           </a>
           <span data-lexical-text="true">;</span>
-          <a dir="ltr" href="mailto:name@domain.uk">
+          <a href="mailto:name@domain.uk">
             <span data-lexical-text="true">name@domain.uk</span>
           </a>
           <span data-lexical-text="true">;</span>
@@ -307,24 +307,24 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p>
-          <a dir="ltr" href="https://1.com/">
+        <p dir="auto">
+          <a href="https://1.com/">
             <span data-lexical-text="true">https://1.com/</span>
           </a>
           <span data-lexical-text="true"></span>
-          <a dir="ltr" href="https://2.com/">
+          <a href="https://2.com/">
             <span data-lexical-text="true">https://2.com/</span>
           </a>
           <span data-lexical-text="true"></span>
-          <a dir="ltr" href="https://3.com/">
+          <a href="https://3.com/">
             <span data-lexical-text="true">https://3.com/</span>
           </a>
           <span data-lexical-text="true"></span>
-          <a dir="ltr" href="https://4.com/">
+          <a href="https://4.com/">
             <span data-lexical-text="true">https://4.com/</span>
           </a>
           <span data-lexical-text="true"></span>
-          <a dir="ltr" href="mailto:name-lastname@meta.com">
+          <a href="mailto:name-lastname@meta.com">
             <span data-lexical-text="true">name-lastname@meta.com</span>
           </a>
         </p>
@@ -345,9 +345,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hellohttps://example.com</span>
-          <a dir="ltr" href="https://example.com">
+          <a href="https://example.com">
             <span data-lexical-text="true">https://example.com</span>
           </a>
         </p>
@@ -370,15 +370,15 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">
             Hello name@example.c name@example.1
           </span>
-          <a dir="ltr" href="mailto:name-lastname@example.com">
+          <a href="mailto:name-lastname@example.com">
             <span data-lexical-text="true">name-lastname@example.com</span>
           </a>
           <span data-lexical-text="true"></span>
-          <a dir="ltr" href="mailto:name.lastname@meta.com">
+          <a href="mailto:name.lastname@meta.com">
             <span data-lexical-text="true">name.lastname@meta.com</span>
           </a>
         </p>
@@ -405,7 +405,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hellohttp://example.</span>
           <strong data-lexical-text="true">com</strong>
           <span data-lexical-text="true">and more</span>
@@ -423,9 +423,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://example.com">
+          <a href="http://example.com">
             <span data-lexical-text="true">http://example.</span>
             <strong data-lexical-text="true">com</strong>
           </a>
@@ -453,7 +453,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span style="font-size: 19px;" data-lexical-text="true">
             Hellohttp://example.com and more
           </span>
@@ -471,9 +471,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span style="font-size: 19px;" data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://example.com">
+          <a href="http://example.com">
             <span style="font-size: 19px;" data-lexical-text="true">
               http://example.com
             </span>
@@ -488,8 +488,8 @@ test.describe('Auto Links', () => {
     );
   });
 
-  test('Can convert URLs into links', async ({page, isPlainText}) => {
-    const testUrls = [
+  test.describe('Can convert URL into an autolink', () => {
+    [
       // Basic URLs
       'http://example.com', // Standard HTTP URL
       'https://example.com', // Standard HTTPS URL
@@ -538,41 +538,34 @@ test.describe('Auto Links', () => {
       // Edge Cases
       'http://foo.bar', // Minimal URL with uncommon TLD
       'https://foo.bar', // HTTPS minimal URL with uncommon TLD
-    ];
+    ].forEach((testUrl) =>
+      test(testUrl, async ({page, isPlainText}) => {
+        test.skip(isPlainText);
+        await focusEditor(page);
+        await page.keyboard.type(`${testUrl} ltr`);
 
-    test.skip(isPlainText);
-    await focusEditor(page);
-    await page.keyboard.type(testUrls.join(' ') + ' ');
+        const rawUrl = testUrl.replaceAll(/&/g, '&amp;');
+        const url = rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`;
 
-    let expectedHTML = '';
-    for (let url of testUrls) {
-      url = url.replaceAll(/&/g, '&amp;');
-      const rawUrl = url;
-
-      if (!url.startsWith('http')) {
-        url = `https://${url}`;
-      }
-
-      expectedHTML += `
-          <a href="${url}" dir="ltr">
-            <span data-lexical-text="true">${rawUrl}</span>
-          </a>
-          <span data-lexical-text="true"></span>
-      `;
-    }
-
-    await assertHTML(
-      page,
-      html`
-        <p dir="ltr">${expectedHTML}</p>
-      `,
-      undefined,
-      {ignoreClasses: true},
+        await assertHTML(
+          page,
+          html`
+            <p dir="auto">
+              <a href="${url}">
+                <span data-lexical-text="true">${rawUrl}</span>
+              </a>
+              <span data-lexical-text="true">ltr</span>
+            </p>
+          `,
+          undefined,
+          {ignoreClasses: true},
+        );
+      }),
     );
   });
 
-  test('Can convert URLs into email links', async ({page, isPlainText}) => {
-    const testUrls = [
+  test.describe('Can convert URL into an email autolink', () => {
+    [
       // Email usecases
       'email@domain.com',
       'firstname.lastname@domain.com',
@@ -586,29 +579,28 @@ test.describe('Auto Links', () => {
       'email@domain.name',
       'email@domain.co.uk',
       'firstname-lastname@domain.com',
-    ];
-
-    test.skip(isPlainText);
-    await focusEditor(page);
-    await page.keyboard.type(testUrls.join(' ') + ' ');
-
-    let expectedHTML = '';
-    for (const url of testUrls) {
-      expectedHTML += `
-          <a href='mailto:${url}' dir="ltr">
-            <span data-lexical-text="true">${url}</span>
-          </a>
-          <span data-lexical-text="true"></span>
-      `;
-    }
-
-    await assertHTML(
-      page,
-      html`
-        <p dir="ltr">${expectedHTML}</p>
-      `,
-      undefined,
-      {ignoreClasses: true},
+    ].forEach((testUrl) =>
+      test(testUrl, async ({page, isPlainText}) => {
+        test.skip(isPlainText);
+        await focusEditor(page);
+        await page.keyboard.type(`${testUrl} ltr`);
+        const url = testUrl;
+        // prevent linter from rewriting this to use double quotes
+        const href = `href='mailto:${url}'`;
+        await assertHTML(
+          page,
+          html`
+            <p dir="auto">
+              <a ${href}>
+                <span data-lexical-text="true">${url}</span>
+              </a>
+              <span data-lexical-text="true">ltr</span>
+            </p>
+          `,
+          undefined,
+          {ignoreClasses: true},
+        );
+      }),
     );
   });
 
@@ -651,7 +643,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">${testUrls.join(' ')}</span>
         </p>
       `,
@@ -690,7 +682,7 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">${testUrls.join(' ')}</span>
         </p>
       `,
@@ -710,9 +702,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://www.example.com">
+          <a href="http://www.example.com">
             <span data-lexical-text="true">http://www.example.com</span>
           </a>
           <span data-lexical-text="true">test</span>
@@ -729,9 +721,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <span class="PlaygroundEditorTheme__ltr" dir="ltr">
+          <span>
             <span data-lexical-text="true">http://www.example.com</span>
           </span>
           <span data-lexical-text="true">test</span>
@@ -748,9 +740,9 @@ test.describe('Auto Links', () => {
     await assertHTML(
       page,
       html`
-        <p dir="ltr">
+        <p dir="auto">
           <span data-lexical-text="true">Hello</span>
-          <a dir="ltr" href="http://www.example.com">
+          <a href="http://www.example.com">
             <span data-lexical-text="true">http://www.example.com</span>
           </a>
           <span data-lexical-text="true">test</span>

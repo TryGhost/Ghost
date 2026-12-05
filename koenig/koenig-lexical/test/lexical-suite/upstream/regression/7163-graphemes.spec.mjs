@@ -6,12 +6,7 @@
  *
  */
 
-import {
-  moveLeft,
-  moveRight,
-  pressBackspace,
-  selectAll,
-} from '../keyboardShortcuts/index.mjs';
+import {pressBackspace, selectAll} from '../keyboardShortcuts/index.mjs';
 import {
   assertHTML,
   assertSelection,
@@ -49,11 +44,7 @@ test.describe('Grapheme deleteCharacter', () => {
       backspaceCount: 4,
       caretDistance: 1,
       description: 'tailored grapheme cluster',
-
-      // Unclear why Firefox behaves differently here
-      firefoxCaretDistance: 2,
-
-      // Devangari 'kshi' tailored grapheme cluster.
+      // Devanagari 'kshi' tailored grapheme cluster.
       // http://unicode.org/reports/tr29/#Table_Sample_Grapheme_Clusters
       grapheme: '\u0915\u094D\u0937\u093F',
     },
@@ -77,7 +68,6 @@ test.describe('Grapheme deleteCharacter', () => {
       backspaceCount: 2,
       caretDistance: 1,
       description: 'Arabic text with accent',
-      dir: 'rtl',
       grapheme: '\u0647\u064e',
     },
     {
@@ -104,9 +94,6 @@ test.describe('Grapheme deleteCharacter', () => {
       backspaceCount: 8,
       caretDistance: 4,
       description: 'Hindi',
-      // Unclear why this differs
-      firefoxCaretDistance: 5,
-
       grapheme: '\u0905\u0928\u0941\u091a\u094d\u091b\u0947\u0926',
     },
     {
@@ -142,15 +129,7 @@ test.describe('Grapheme deleteCharacter', () => {
       grapheme: '\ud862\udf4e',
     },
   ].forEach(
-    ({
-      backspaceCount,
-      caretDistance,
-      description,
-      grapheme,
-      dir = 'ltr',
-      skip = false,
-      firefoxCaretDistance = undefined,
-    }) => {
+    ({backspaceCount, caretDistance, description, grapheme, skip = false}) => {
       test(description, async ({page, browserName, isCollab, isPlainText}) => {
         // We are only concerned about input here, not collab.
         test.skip(isCollab || skip);
@@ -164,31 +143,31 @@ test.describe('Grapheme deleteCharacter', () => {
         await page.keyboard.press('Enter');
         const expectedInitialHTML = isPlainText
           ? html`
-              <p dir="ltr">
+              <p dir="auto">
                 <span data-lexical-text="true">${description}</span>
                 <br />
                 <br />
               </p>
             `
           : html`
-              <p dir="ltr">
+              <p dir="auto">
                 <span data-lexical-text="true">${description}</span>
               </p>
-              <p><br /></p>
+              <p dir="auto"><br /></p>
             `;
         const expectedGraphemeHTML = isPlainText
           ? html`
-              <p dir="ltr">
+              <p dir="auto">
                 <span data-lexical-text="true">${description}</span>
                 <br />
                 <span data-lexical-text="true">${grapheme}</span>
               </p>
             `
           : html`
-              <p dir="ltr">
+              <p dir="auto">
                 <span data-lexical-text="true">${description}</span>
               </p>
-              <p dir="${dir}">
+              <p dir="auto">
                 <span data-lexical-text="true">${grapheme}</span>
               </p>
             `;
@@ -214,17 +193,6 @@ test.describe('Grapheme deleteCharacter', () => {
           page,
           selectionFromOffset(codeUnits, graphemePath),
         );
-        if (dir !== 'rtl') {
-          // It's unclear why Firefox navigates differently in these specific,
-          // cases, but that's not pertinent to what we're testing
-          const testedCaretDistance =
-            browserName === 'firefox' && firefoxCaretDistance !== undefined
-              ? firefoxCaretDistance
-              : caretDistance;
-          await moveLeft(page, testedCaretDistance);
-          await assertSelection(page, selectionFromOffset(0, graphemePath));
-          await moveRight(page, testedCaretDistance);
-        }
         await assertSelection(
           page,
           selectionFromOffset(codeUnits, graphemePath),

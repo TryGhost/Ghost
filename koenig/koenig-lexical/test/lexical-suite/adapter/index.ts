@@ -28,12 +28,15 @@ export const IS_LINUX = !IS_MAC && !IS_WINDOWS;
 // beforeinput event, so Lexical's tests take their single-editor, rich-text,
 // modern-events path.
 export const IS_COLLAB = false;
+export const IS_COLLAB_V1 = false;
+export const IS_COLLAB_V2 = false;
 export const LEGACY_EVENTS = false;
 // Koenig has no tables; the playground wraps them in a scrolling element by
 // default.
 export const IS_TABLE_HORIZONTAL_SCROLL = true;
 // Image and embed tests are out of scope; these keep the names defined.
 export const SAMPLE_IMAGE_URL = '/src/images/yellow-flower.jpg';
+export const SAMPLE_SVG_URL = '/logo.svg';
 export const SAMPLE_LANDSCAPE_IMAGE_URL = '/src/images/landscape.jpg';
 export const LEXICAL_IMAGE_BASE64 = 'data:image/png;base64,';
 export const YOUTUBE_SAMPLE_URL = 'https://www.youtube-nocookie.com/embed/jNQXAC9IVRw';
@@ -54,7 +57,7 @@ function unsupported(name: string) {
 }
 
 export const test = base.extend<{
-    isCollab: boolean;
+    isCollab: number | false;
     isPlainText: boolean;
     isRichText: boolean;
     isCharLimit: boolean;
@@ -118,7 +121,7 @@ export const html = koenigHtml;
 export function wrapTableHtml(expected: string, {ignoreClasses = false} = {}) {
     return html`
         ${expected
-        .replace(/<table/g, `<div${ignoreClasses ? '' : ' class="PlaygroundEditorTheme__tableScrollableWrapper"'}><table`)
+        .replace(/<table([^>]*)(dir="\w+")([^>]*)>/g, `<div $2${ignoreClasses ? '' : ' class="PlaygroundEditorTheme__tableScrollableWrapper"'}><table$1$3>`)
         .replace(/<\/table>/g, '</table></div>')}
     `;
 }
@@ -315,8 +318,9 @@ export async function copyToClipboard(page: Page) {
 }
 
 // Without clipboard data, the helper pastes the system clipboard with the
-// keyboard shortcut.
-export async function pasteFromClipboard(page: Page, clipboardData?: Record<string, unknown>) {
+// keyboard shortcut. As upstream, the paste goes to the focused editor, or to
+// the editor the selector finds if none is focused.
+export async function pasteFromClipboard(page: Page, clipboardData?: Record<string, unknown>, editorSelector = EDITOR_SELECTOR) {
     if (clipboardData === undefined) {
         await pressWithCtrlOrMeta(page, 'v');
         return;
@@ -340,7 +344,9 @@ export async function pasteFromClipboard(page: Page, clipboardData?: Record<stri
             types: files.length > 0 ? [...Object.keys(data), 'Files'] : Object.keys(data)
         };
 
-        const editor = document.querySelector(selector)!;
+        const editor = document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable
+            ? document.activeElement
+            : document.querySelector(selector)!;
         const pasteEvent = new ClipboardEvent('paste', {bubbles: true, cancelable: true});
         Object.defineProperty(pasteEvent, 'clipboardData', {value: eventClipboardData});
         editor.dispatchEvent(pasteEvent);
@@ -350,7 +356,7 @@ export async function pasteFromClipboard(page: Page, clipboardData?: Record<stri
             Object.defineProperty(inputEvent, 'dataTransfer', {value: eventClipboardData});
             editor.dispatchEvent(inputEvent);
         }
-    }, {selector: EDITOR_SELECTOR, data: clipboardData, beforeInput: canUseBeforeInput});
+    }, {selector: editorSelector, data: clipboardData, beforeInput: canUseBeforeInput});
 }
 
 export async function enableCompositionKeyEvents(page: Page) {
@@ -742,3 +748,25 @@ export const deleteTable = unsupported('deleteTable');
 export const dragDraggableMenuTo = unsupported('dragDraggableMenuTo');
 export const clickTableCellActiveButton = unsupported('clickTableCellActiveButton');
 export const toggleRowHeader = unsupported('toggleRowHeader');
+export const selectCellFromTableCoord = unsupported('selectCellFromTableCoord');
+export const insertDateTime = unsupported('insertDateTime');
+
+// As upstream. Koenig has no date pill, so the tests that expect one stop at
+// insertDateTime.
+export function getExpectedDateTimeHtml({selected = false} = {}) {
+    const now = new Date();
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return html`
+        <span
+            contenteditable="false"
+            style="display: inline-block;"
+            data-lexical-datetime="${date.toString()}"
+            data-lexical-decorator="true">
+            <div
+                class="dateTimePill ${selected ? 'selected' : ''}"
+                style="cursor: pointer; width: fit-content;">
+                ${date.toDateString()}
+            </div>
+        </span>
+    `;
+}
