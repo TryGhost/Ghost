@@ -7,45 +7,45 @@ export default {
         evidence: 'The playground\'s link button opens its link input and the test types the URL into it; the adapter\'s ".link" links the selection to "https://" straight away (toggleLink), so the input has closed by the time the test expects it focused. Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3.'
     },
     'HTML Links CopyAndPaste › Copy + paste in front of or after a link': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Copy + paste link by selecting its (partial) content': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 3 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3. Alone: Koenig passes 1 of 10.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Paste a link into text': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 1 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Paste text into a link': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Paste formatted text into a link': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Paste a link into a link': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Paste multiple blocks into a link': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'HTML Links CopyAndPaste › Copy + paste empty link #3193': {

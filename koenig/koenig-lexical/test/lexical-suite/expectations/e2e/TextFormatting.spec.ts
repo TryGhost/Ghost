@@ -2,15 +2,15 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'TextFormatting › Can select text and boldify it with the shortcut': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3. Run alone 10 times, the playground passes 8 and Koenig passes 3 of 4. At 0.22.0: Koenig passes 1 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 5 of 10.',
+        evidence: 'Koenig passes 2 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 3 of 3. Run alone 10 times, the playground passes 8 and Koenig passes 3 of 4. At 0.22.0: Koenig passes 1 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 2 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 5 of 10. At 0.29.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 2 of 3. Alone: Koenig passes 7 of 10.',
         flaky: true
     },
     'TextFormatting › Can select text and italicify it with the shortcut': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 3 of 3 runs and 10 of 10 run with the other listed tests that passed, but failed 1 of 3 full suite runs, leaving the text unformatted; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3. Alone: Koenig passes 7 of 10.',
+        evidence: 'Koenig passes 3 of 3 runs and 10 of 10 run with the other listed tests that passed, but failed 1 of 3 full suite runs, leaving the text unformatted; Lexical\'s own 0.22.0 playground in Chrome 158 passes 1 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3. Alone: Koenig passes 7 of 10. At 0.29.0: Koenig passes 2 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 1 of 3.',
         flaky: true
     },
     'TextFormatting › Can select text and underline+strikethrough': {
@@ -46,15 +46,15 @@ export default {
         initialCheck: 'not-applicable'
     },
     'TextFormatting › Can select multiple text parts and format them with shortcuts': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'TextFormatting › Regression #2439: can format backwards when at first text node boundary': {
-        difference: 'Fails in Lexical 0.25.0 itself in current Chrome.',
+        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
         initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3.',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
         flaky: true
     },
     'TextFormatting › The active state of the button in the toolbar should to be displayed correctly': {
