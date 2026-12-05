@@ -419,8 +419,7 @@
   "bulkEmail": {
     "batchSize": 1000,
     "batchCreationConcurrency": 2,
-    "resumeMaxAgeMs": 86400000,
-    "captureLinkClickBadMemberUuid": false
+    "resumeMaxAgeMs": 86400000
   },
   "disableJSBackups": false,
   "disableMigrationBackups": false,
