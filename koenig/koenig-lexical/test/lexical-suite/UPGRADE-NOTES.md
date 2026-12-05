@@ -2399,3 +2399,105 @@ then add text after" (fixed in the adapter).
 - **Earlier outstanding items** that this step doesn't change: heading tags
   above h6 render as h2, the empty root transform only serves Admin's load
   report, Lexical's ArrowUp/ArrowDown probe beside cards, read-only focus.
+
+## Firefox and timings
+
+The acceptance suite ran only in Chrome, so nothing had checked the upgrade in
+Firefox. These runs compare Firefox at 0.13.1 (`e3c6e83e69`, before any
+upgrade) with 0.53.0, test by test, by title.
+
+### Firefox at 0.13.1 and 0.53.0
+
+Two Firefoxes were used: Playwright's Firefox 159 (Playwright 1.65.1's build,
+installed with `pnpm exec playwright install firefox`) and the installed
+Firefox 161 through Playwright's `moz-firefox` channel. Each 0.13.1 run used
+the same test helpers as the 0.53.0 run beside it.
+
+| Run | 0.13.1 | 0.53.0 |
+| --- | --- | --- |
+| Firefox 161, helpers as they were | 718 passed, 166 failed | 791 passed, 185 failed |
+| Firefox 161, paste and copy fixed | 799 passed, 85 failed | 884 passed, 92 failed |
+| Playwright's Firefox, paste, copy and clipboard permission fixed | 812 passed, 72 failed | 900 passed, 76 failed |
+
+Every run skipped 27 tests. 0.53.0 has 93 tests that 0.13.1 doesn't, and one
+0.13.1 test was renamed.
+
+- **No regressions.** In every pair of runs, no test passed at 0.13.1 and
+  failed at 0.53.0, so there was nothing to rerun or fix. The 76 failures at
+  0.53.0 were the same in a second run.
+- **Fixed by the upgrade** in Playwright's Firefox: two select-all tests,
+  creating a link with search from the toolbar and with the shortcut, and two
+  emoji `:shortcode:` completions. In Firefox 161, the two select-all tests
+  and closing the slash menu with a click outside.
+- **Test helpers.** Firefox ignores the `clipboardData` given to the
+  `ClipboardEvent` constructor and gives the event an empty one, so every
+  simulated paste was empty. The helpers now fill the event's own. Firefox
+  has no clipboard-read permission, so `grantPermissions` threw; it is now
+  granted only in Chromium. Firefox on macOS keeps the Mac's keys, where Home
+  scrolls the page, so `moveToLineStart` presses Cmd+Left there.
+- **The two Firefoxes disagree.** 44 tests fail in both, 32 only in
+  Playwright's Firefox (mostly code cards and image captions) and 48 only in
+  Firefox 161 (mostly snippets, inputs and colour pickers in cards). Neither
+  set changes between 0.13.1 and 0.53.0.
+
+### Firefox project
+
+`pnpm test:acceptance:firefox` runs every test that isn't for Chrome in
+Playwright's Firefox. Playwright's Firefox comes with Playwright, so any
+machine and CI can install the same build; CI's Playwright setup already
+installs it for koenig-lexical. The project is added only when
+`KOENIG_TEST_FIREFOX` is set, because it takes longer than the chromium
+project (see Timings), so `pnpm test:acceptance` and CI don't run it.
+
+The run passes: 904 passed and 99 skipped, 72 of them in Firefox only.
+`fixmeInFirefox` marks the 64 tests that fail in Firefox with one of seven
+reasons in `FIREFOX_FAILURES`, each of which fails tests in Firefox at 0.13.1
+too:
+
+- **Code card shortcut** (27 tests): Playwright's Firefox leaves a code card
+  made with ``` out of edit mode. Firefox 161 opens it.
+- **Arrow keys** (12): ArrowUp and ArrowDown at the edge of a card's editor
+  don't leave the card. Both Firefoxes.
+- **@-links** (8): typing @ doesn't start a link search. `AtLinkPlugin` reads
+  the editor state on the browser's `input` event, and in Firefox Lexical
+  hasn't read the typed @ into the state by then. Both Firefoxes.
+- **Caption focus** (5): a new image card's caption takes focus a moment late
+  in Playwright's Firefox, so the first character typed is lost.
+- **Mouse drags** (5): drags select or drop elsewhere than in Chrome.
+- **File chooser** (4): clicking the image placeholder opens no file chooser.
+- **Not investigated** (3).
+
+`skipInFirefox` skips eight tests that need Chrome: four compose text through
+the Chrome DevTools Protocol, and four race a key against the switch to
+read-only, which Firefox renders before it handles the key.
+
+### Timings
+
+Wall-clock times at 0.53.0 on a 10-core Mac with Playwright's default five
+workers. Nothing else ran, apart from Spotlight indexing on one core.
+
+| Command | Time | Result |
+| --- | --- | --- |
+| `pnpm test:lexical-suite` | 102 s | 194 passed, 103 skipped |
+| `pnpm test:acceptance --reporter=line` | 154 s | 1196 passed, 130 skipped, 1 flaky failure |
+| chromium and chrome projects only | 77 s | 1002 passed, 27 skipped, 1 flaky failure |
+| `pnpm test:acceptance:firefox --reporter=line` | 89 s | 904 passed, 99 skipped |
+
+- **The 50 ms pause doesn't dominate.** With `PLAYWRIGHT_SLOWMO=1` the
+  Lexical suite took 82 s, so the pause costs about 20 s of its 102 s. Without
+  it 7 of the suite's tests failed, as expected for the timing-dependent
+  tests. In the full run the suite adds about 77 s to the 77 s of the other
+  projects, since its tests are long.
+- **Flaky failures.** The full run failed email card "is removed when left
+  empty", already listed as flaky. The chromium-only run failed emoji picker
+  "can put emojis back to back without spaces", which then failed 1 time in
+  5 and 1 in 20 alone: the second `:` stayed in the text.
+
+### Outstanding
+
+- **Firefox in CI.** Adding the Firefox project to CI's koenig-lexical job
+  would add about 90 s to it. The tests marked for Firefox were found on
+  macOS; CI runs Linux, where some may behave differently.
+- **Firefox bugs in Koenig.** @-links, arrow keys out of card editors and the
+  image placeholder's file chooser fail in both Firefoxes, at 0.13.1 too. The
+  user should decide whether to fix them; the @-link cause is known.
