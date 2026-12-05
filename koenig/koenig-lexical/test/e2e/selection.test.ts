@@ -99,6 +99,88 @@ test.describe('Selection behaviour', async () => {
         await expect(content.locator('p')).toHaveText(['Replaced', 'Second paragraph']);
     });
 
+    test.describe('block cursor', function () {
+        // Lexical hides the caret and shows its block cursor when the caret
+        // sits on the root before a card, so the cursor has to be visible
+        async function placeCaretOnRoot(offset) {
+            await page.evaluate((rootOffset) => {
+                const root = window.lexicalEditor.getRootElement();
+                window.getSelection().setBaseAndExtent(root, rootOffset, root, rootOffset);
+            }, offset);
+            await expect(page.locator('[data-lexical-cursor]')).toHaveCount(1);
+        }
+
+        async function blockCursorStyle() {
+            return page.evaluate(() => {
+                const root = window.lexicalEditor.getRootElement();
+                const cursor = root.querySelector('[data-lexical-cursor]');
+                const line = getComputedStyle(cursor, '::after');
+                const top = cursor.getBoundingClientRect().top + parseFloat(line.top);
+                return {
+                    className: cursor.className,
+                    rootCaretColor: root.style.caretColor,
+                    textColor: getComputedStyle(root).color,
+                    lineColor: line.borderLeftColor,
+                    lineWidth: line.borderLeftWidth,
+                    lineHeight: parseFloat(line.height),
+                    animation: line.animationName,
+                    lineTop: top,
+                    lineBottom: top + parseFloat(line.height),
+                    cardTop: cursor.nextElementSibling.getBoundingClientRect().top,
+                    ruleTop: cursor.nextElementSibling.querySelector('hr').getBoundingClientRect().top
+                };
+            });
+        }
+
+        test('shows a caret-like line before a card that follows a paragraph', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.type('Second');
+
+            await placeCaretOnRoot(1);
+
+            const style = await blockCursorStyle();
+            const paragraphBottom = await page.locator('[data-lexical-editor] > p').first().evaluate(p => p.getBoundingClientRect().bottom);
+            expect(style.className).toBe('kg-block-cursor');
+            expect(style.rootCaretColor).toBe('transparent');
+            expect(style.lineColor).toBe(style.textColor);
+            expect(style.lineWidth).toBe('1px');
+            expect(style.lineHeight).toBeGreaterThan(10);
+            expect(style.animation).toBe('kg-block-cursor-blink');
+            // in the space between the paragraph and the divider's line
+            expect(style.lineTop).toBeGreaterThanOrEqual(paragraphBottom);
+            expect(style.lineBottom).toBeLessThanOrEqual(style.ruleTop);
+
+            await page.keyboard.type('Typed');
+            await expect(page.locator('[data-lexical-cursor]')).toHaveCount(0);
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <p><span data-lexical-text="true">Typed</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">Second</span></p>
+            `, {ignoreCardContents: true});
+        });
+
+        test('shows a caret-like line before a card that starts the document', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('---');
+            await page.keyboard.type('After');
+
+            await placeCaretOnRoot(0);
+
+            const style = await blockCursorStyle();
+            expect(style.className).toBe('kg-block-cursor');
+            expect(style.lineColor).toBe(style.textColor);
+            expect(style.lineWidth).toBe('1px');
+            expect(style.lineTop).toBeGreaterThanOrEqual(style.cardTop);
+            expect(style.lineBottom).toBeLessThanOrEqual(style.ruleTop);
+        });
+    });
+
     test.describe('select all - cmd + a', () => {
         test('works with first and end nodes being paragraphs', async function () {
             await focusEditor(page);
