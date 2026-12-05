@@ -41,7 +41,7 @@ export async function takeScreenshot(
       scale,
       logging: false,
       useCORS: true,
-      allowTaint: true,
+      allowTaint: false,
       imageTimeout: 0,
       onclone: (_document, clonedElement) => fixFirefoxTextSpacing(clonedElement),
     });
