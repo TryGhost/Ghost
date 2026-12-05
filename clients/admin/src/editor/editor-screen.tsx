@@ -58,6 +58,7 @@ import {
 } from './card-config';
 import { EditorHeaderActions, type OpenFlow } from './editor-header-actions';
 import { type EditorReturn, readEditorReturn } from './editor-return';
+import { getEditorOrigin, setEditorOrigin } from '@/podcasts/store';
 import { EditorLoading } from './editor-loading';
 import { ScreenEntranceProvider } from '@/layout/screen-entrance-provider';
 import { useScreenEntrance } from '@/layout/screen-transition';
@@ -121,6 +122,11 @@ function EditorHeader({
   if (editorReturn) {
     backLabel = editorReturn.kind === 'analytics' ? 'Analytics' : 'Back';
   }
+  // PROTOTYPE: a post opened from one of the podcast lists goes back to that list.
+  const prototypeOrigin = !editorReturn && postType === 'post' ? getEditorOrigin() : null;
+  if (prototypeOrigin) {
+    backLabel = prototypeOrigin === '/podcasts' ? 'Podcasts' : 'Posts';
+  }
 
   return (
     <Grid
@@ -138,6 +144,18 @@ function EditorHeader({
       >
         {editorReturn ? (
           <AdminLink to={editorReturn.to} onClick={onBack}>
+            <LucideIcon.ArrowLeft />
+          </AdminLink>
+        ) : prototypeOrigin ? (
+          <AdminLink
+            to={prototypeOrigin}
+            onClick={(event) => {
+              onBack?.(event);
+              if (!event.defaultPrevented) {
+                setEditorOrigin(null);
+              }
+            }}
+          >
             <LucideIcon.ArrowLeft />
           </AdminLink>
         ) : (
@@ -716,6 +734,7 @@ function EditorContent({
                 autofocusTitle={!record}
                 cardConfig={currentCardConfig}
                 dimmed={lockShown}
+                episodeVisibility={liveVisibility}
                 excerptError={settingsFieldErrorFor('custom_excerpt', session.settings)}
                 featureImage={featureImage}
                 font={editorFont.font}

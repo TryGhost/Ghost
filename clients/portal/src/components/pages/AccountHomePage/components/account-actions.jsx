@@ -10,6 +10,7 @@ import {
 import PaidAccountActions from './paid-account-actions';
 import GiveGiftCard from './give-gift-card';
 import TransistorPodcastsAction from './transistor-podcasts-action';
+import NativePodcastsAction from './native-podcasts-action';
 import EmailNewsletterAction from './email-newsletter-action';
 import EmailPreferencesAction from './email-preferences-action';
 import useIntegrations from './use-integrations';
@@ -82,6 +83,7 @@ const AccountActions = () => {
         <PaidAccountActions />
         {showEmailPreferences && <EmailPreferencesAction />}
         {showEmailNewsletterAction && <EmailNewsletterAction />}
+        <NativePodcastsAction />
         {transistor.enabled && (
           <TransistorPodcastsAction
             hasPodcasts={transistor.hasPodcasts}

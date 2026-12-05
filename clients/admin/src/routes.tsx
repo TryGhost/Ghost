@@ -76,6 +76,38 @@ const appRoutes: RouteObject[] = [
     lazy: lazyComponent(lazyCommentsScreen),
   },
   {
+    // COPIED FOR COMPARISON: Weyland's app-first Podcasts prototype, from the
+    // branch apps-podcasts-card-menu-previews (without its editor card).
+    path: '/podcasts-app',
+    children: [
+      { index: true, lazy: lazyComponent(() => import('./weyland-podcasts/podcasts-list')) },
+      { path: 'new', lazy: lazyComponent(() => import('./weyland-podcasts/podcast-form')) },
+      { path: ':podcastId', lazy: lazyComponent(() => import('./weyland-podcasts/episodes-list')) },
+      {
+        path: ':podcastId/manage',
+        lazy: lazyComponent(() => import('./weyland-podcasts/podcast-form')),
+      },
+      {
+        path: ':podcastId/episodes/new',
+        lazy: lazyComponent(() => import('./weyland-podcasts/episode-form')),
+      },
+      {
+        path: ':podcastId/episodes/:episodeId',
+        lazy: lazyComponent(() => import('./weyland-podcasts/episode-form')),
+      },
+    ],
+  },
+  {
+    // THROWAWAY PROTOTYPE: native podcasts, as their own page.
+    path: '/podcasts',
+    children: [{ index: true, lazy: lazyComponent(() => import('./podcasts/episodes-list')) }],
+  },
+  {
+    // THROWAWAY PROTOTYPE: episodes as a view of the Posts list.
+    path: '/posts-episodes',
+    lazy: lazyComponent(() => import('./podcasts/posts-episodes')),
+  },
+  {
     path: '/automations',
     handle: { requiresAccess: canManageAutomations } satisfies AccessRouteHandle,
     lazy: lazyComponent(lazyAutomationsScreen),
