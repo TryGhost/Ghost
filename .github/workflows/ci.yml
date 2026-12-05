@@ -2908,7 +2908,10 @@ jobs:
 
           # When npm published a version of a package, in seconds since the epoch.
           published_at() {
-            date -d "$(curl -fsS --retry 3 "https://registry.npmjs.org/${1/\//%2f}" | jq -er --arg v "$2" '.time[$v]')" +%s
+            local time
+            # Checked before date, which reads an empty string as today's midnight.
+            time=$(curl -fsS --retry 3 "https://registry.npmjs.org/${1/\//%2f}" | jq -er --arg v "$2" '.time[$v]') || return 1
+            date -d "$time" +%s
           }
 
           # The package version jsDelivr serves a URL from.
