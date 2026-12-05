@@ -78,6 +78,7 @@ export const APP_SCOPES = {
     resource: 'user',
     wording: 'List staff users, with their profiles and email addresses.',
   },
+  'user:read': { resource: 'user', wording: "Read any staff user's public profile." },
 } as const satisfies Record<string, AppScope>;
 
 export type AppPermissionKey = keyof typeof APP_SCOPES;

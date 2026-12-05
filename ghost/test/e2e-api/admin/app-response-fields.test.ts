@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import {
+  browseResponse,
+  resourceResponse,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
+import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
+import { generateTestAppKeys } from '../../utils/app-identity';
+import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
+import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
+
+const models = require('../../../core/server/models');
+const configUtils = require('../../utils/config-utils');
+
+// Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
+const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
+
+type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
+  [method: string]: any;
+};
+
+// Records and envelopes are strict objects, so parsing fails on any field or root key an app
+// should not receive
+describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner', function () {
+  let agent: Agent;
+  const knex = () => models.Base.knex;
+
+  beforeAll(async function () {
+    agent = (await agentProvider.getAdminAPIAgent()) as Agent;
+    await fixtureManager.init('users', 'posts', 'members', 'newsletters');
+  });
+
+  afterAll(async function () {
+    await knex()('oauth_access_tokens').del();
+    await knex()('oauth_clients').del();
+    await knex()('app_installation_manifests').del();
+    await knex()('app_installations').del();
+    await knex()('user_sessions').del();
+  });
+
+  async function getAs(scopes: string[], path: string) {
+    const keys = await generateTestAppKeys();
+    const installationId = await insertTestInstallation(knex(), { scopes, keys });
+    const { token } = await issueTestAppToken(knex(), {
+      installationId,
+      userId: fixtureManager.get('users', 0).id,
+      clientScopes: scopes,
+    });
+    agent.clearCookies();
+    const { body } = await agent
+      .get(path)
+      .header('Authorization', `Bearer ${token}`)
+      .expectStatus(200);
+    return body;
+  }
+
+  it('lists staff as public author records', async function () {
+    const body = await getAs(['user:browse'], 'users/?include=count.posts,roles');
+
+    assert(body.users.length > 1);
+    browseResponse('users', authors.recordFor(authors.INCLUDES)).parse(body);
+  });
+
+  it('reads a staff user by id and by slug as the public author record', async function () {
+    const { id, slug } = await knex()('users')
+      .where({ id: fixtureManager.get('users', 0).id })
+      .first('id', 'slug');
+
+    for (const path of [`users/${id}/`, `users/slug/${slug}/`]) {
+      resourceResponse('users', authors.record).parse(await getAs(['user:read'], path));
+    }
+  });
+
+  it('returns staff the Admin API user record', async function () {
+    await agent.loginAsOwner();
+    const { body } = await agent.get('posts/?include=authors&limit=1').expectStatus(200);
+
+    assert.equal(typeof body.posts[0].authors[0].email, 'string');
+  });
+});
