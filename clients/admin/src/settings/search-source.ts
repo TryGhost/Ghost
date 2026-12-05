@@ -8,7 +8,10 @@ import {
 import type { SearchItem, SearchSource } from '@/global-search/search-source';
 import { openSectionPath } from '@/settings/utils/open-section';
 import { searchKeywords as advancedSearchKeywords } from '@/settings/advanced/search-keywords';
-import { searchKeywords as generalSearchKeywords } from '@/settings/general/search-keywords';
+import {
+  searchKeywords as generalSearchKeywords,
+  securitySearchKeywords,
+} from '@/settings/general/search-keywords';
 import { searchKeywords as growthSearchKeywords } from '@/settings/growth/search-keywords';
 import { searchKeywords as membershipSearchKeywords } from '@/settings/membership/search-keywords';
 import { searchKeywords as siteSearchKeywords } from '@/settings/site/search-keywords';
@@ -38,6 +41,11 @@ export function getSettingsSections(visibility: SettingsSectionVisibility): Sett
       navid: 'publication-language',
       title: 'Publication language',
       keywords: generalSearchKeywords.publicationLanguage,
+    },
+    visibility.security && {
+      navid: 'security',
+      title: 'Security',
+      keywords: securitySearchKeywords,
     },
     { navid: 'staff', title: 'Staff', keywords: generalSearchKeywords.users },
     { navid: 'metadata', title: 'Meta data', keywords: generalSearchKeywords.metadata },
