@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
+import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, waitForSelectionRead} from '../../utils/e2e';
 import {test} from '@playwright/test';
 
 test.describe('Text transforms > Headings', async () => {
@@ -220,6 +220,20 @@ test.describe('Text transforms > Headings', async () => {
             await page.keyboard.type('# ');
             await assertHTML(page, html`
                 <h1><br /></h1>
+            `);
+        });
+
+        test('"## " at beginning of populated blockquote converts it to h2', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('> Quoted');
+            for (let i = 0; i < 'Quoted'.length; i++) {
+                await page.keyboard.press('ArrowLeft');
+            }
+            await waitForSelectionRead(page);
+
+            await page.keyboard.type('## ');
+            await assertHTML(page, html`
+                <h2><span data-lexical-text="true">Quoted</span></h2>
             `);
         });
 

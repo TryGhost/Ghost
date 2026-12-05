@@ -1,34 +1,40 @@
 import {$createCodeBlockNode, $isCodeBlockNode, CodeBlockNode} from '../nodes/CodeBlockNode';
-import {$createHeadingNode, $isQuoteNode} from '@lexical/rich-text';
 import {$createHorizontalRuleNode, $isHorizontalRuleNode, HorizontalRuleNode} from '../nodes/HorizontalRuleNode';
-import {$createNodeSelection, $setSelection} from 'lexical';
+import {$createNodeSelection, $createParagraphNode, $setSelection} from 'lexical';
+import {$isQuoteNode} from '@lexical/rich-text';
 import {
     HEADING as LEXICAL_HEADING,
-    ORDERED_LIST,
+    ORDERED_LIST as LEXICAL_ORDERED_LIST,
+    UNORDERED_LIST as LEXICAL_UNORDERED_LIST,
     QUOTE,
     TEXT_FORMAT_TRANSFORMERS,
-    TEXT_MATCH_TRANSFORMERS,
-    UNORDERED_LIST
+    TEXT_MATCH_TRANSFORMERS
 } from '@lexical/markdown';
 import {MarkdownShortcutPlugin as LexicalMarkdownShortcutPlugin} from '@lexical/react/LexicalMarkdownShortcutPlugin';
 import type {ElementTransformer} from '@lexical/markdown';
-import type {HeadingTagType} from '@lexical/rich-text';
 
-// Typing "# " at the start of a quote turns the quote into a heading. From 0.50
-// Lexical's heading shortcut leaves a quote alone, so the quote isn't lost
-// (facebook/lexical#7407), but in Koenig a quote is a block type like a heading.
-export const HEADING: ElementTransformer = {
-    ...LEXICAL_HEADING,
-    replace: (parentNode, children, match, isImport) => {
-        if (isImport || !$isQuoteNode(parentNode)) {
-            return LEXICAL_HEADING.replace(parentNode, children, match, isImport);
+// Typing a heading or list shortcut at the start of a quote turns the quote into
+// a heading or a list. From 0.50 Lexical's shortcuts leave a quote alone, so the
+// quote isn't lost (facebook/lexical#7407), but in Koenig a quote is a block
+// type like a heading or a list. The wrapper swaps the quote for a paragraph and
+// lets Lexical's transformer convert that.
+function convertsQuotes(transformer: ElementTransformer): ElementTransformer {
+    return {
+        ...transformer,
+        replace: (parentNode, children, match, isImport) => {
+            if (isImport || !$isQuoteNode(parentNode)) {
+                return transformer.replace(parentNode, children, match, isImport);
+            }
+            const paragraph = $createParagraphNode();
+            parentNode.replace(paragraph, true);
+            return transformer.replace(paragraph, children, match, isImport);
         }
-        const heading = $createHeadingNode(`h${match[1].length}` as HeadingTagType);
-        heading.append(...children);
-        parentNode.replace(heading);
-        heading.select(0, 0);
-    }
-};
+    };
+}
+
+export const HEADING = convertsQuotes(LEXICAL_HEADING);
+export const UNORDERED_LIST = convertsQuotes(LEXICAL_UNORDERED_LIST);
+export const ORDERED_LIST = convertsQuotes(LEXICAL_ORDERED_LIST);
 
 export const HR = {
     dependencies: [HorizontalRuleNode],
