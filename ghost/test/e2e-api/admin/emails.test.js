@@ -15,6 +15,7 @@ const {
   anyString,
 } = matchers;
 const assert = require('node:assert/strict');
+const ObjectId = require('bson-objectid').default;
 const sinon = require('sinon');
 const { waitForEmailStatus } = require('../../utils/batch-email-utils');
 const models = require('../../../core/server/models');
@@ -395,6 +396,35 @@ describe('Emails API', function () {
         'content-version': anyContentVersion,
         etag: anyEtag,
       });
+  });
+
+  it('lists only the batches and failures of the email in the URL', async function () {
+    const email = fixtureManager.get('emails', 1);
+    const otherFailure = await db
+      .knex('email_recipient_failures')
+      .where('email_id', fixtureManager.get('emails', 0).id)
+      .first();
+    const batch = await models.EmailBatch.add({ email_id: email.id, status: 'failed' });
+    const failure = { ...otherFailure, id: ObjectId().toHexString(), email_id: email.id };
+    try {
+      await db.knex('email_recipient_failures').insert(failure);
+      const { body: batches } = await agent.get(`emails/${email.id}/batches/`).expectStatus(200);
+      assert.deepEqual(
+        batches.batches.map(({ id }) => id),
+        [batch.id],
+      );
+
+      const { body: failures } = await agent
+        .get(`emails/${email.id}/recipient-failures/`)
+        .expectStatus(200);
+      assert.deepEqual(
+        failures.failures.map(({ id }) => id),
+        [failure.id],
+      );
+    } finally {
+      await db.knex('email_recipient_failures').where('id', failure.id).del();
+      await db.knex('email_batches').where('id', batch.id).del();
+    }
   });
 
   // Older Ghost emails still have a html body and plaintext body set.

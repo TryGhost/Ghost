@@ -31,46 +31,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/adapter-paths.ts",
-    "to": "ghost/core/shared/config/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/cache-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/jobs-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/redirects-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/route-settings-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/scheduling-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/sso-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/storage-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/content-import/csv/parse.ts",
     "to": "fs-extra"
   },
@@ -128,11 +88,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/custom-redirects/utils.ts",
     "to": "moment-timezone"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/custom-redirects/validation.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -392,7 +347,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-suppression-list/mailgun-email-suppression-list.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -442,7 +397,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/gifts/gift-delivery-service.ts",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -483,6 +438,11 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/identity-tokens/identity-token-service-wrapper.js",
     "to": "ghost/core/shared/url-utils.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
+    "to": "ghost/core/server/auth/better-auth/clear-expired-auth-rows-job.ts"
   },
   {
     "rule": "service-dependencies",
@@ -558,6 +518,11 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
     "to": "ghost/core/server/services/signing-keys/check-signing-keys-job.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
+    "to": "ghost/core/server/services/stripe/jobs/clean-pending-checkouts-job.ts"
   },
   {
     "rule": "service-dependencies",
@@ -732,7 +697,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/milestones/service.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -762,7 +727,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/milestones/slack-notifications/service.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -800,46 +765,6 @@
     "to": "moment-timezone"
   },
   {
-    "rule": "specialist-dependencies",
-    "from": "ghost/core/server/services/oembed/oembed-service.js",
-    "to": "@extractus/oembed-extractor"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/oembed-service.js",
-    "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/oembed-service.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/oembed-service.js",
-    "to": "packages/image-transform/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/service.js",
-    "to": "ghost/core/server/lib/request-external.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/service.js",
-    "to": "ghost/core/server/services/adapter-manager/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/service.js",
-    "to": "ghost/core/shared/config/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/oembed/twitter-oembed-provider.js",
-    "to": "@tryghost/logging"
-  },
-  {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/application/offers-api.js",
     "to": "@tryghost/logging"
@@ -852,7 +777,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -866,13 +791,8 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/offers/offer-bookshelf-repository.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/offers-module.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -893,31 +813,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/service.js",
     "to": "ghost/core/shared/url-utils.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/permissions/actions-map-cache.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/permissions/can-this.js",
-    "to": "ghost/core/server/models/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/permissions/can-this.js",
-    "to": "ghost/core/server/models/role-utils.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/permissions/can-this.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/permissions/providers.js",
-    "to": "ghost/core/server/models/index.js"
   },
   {
     "rule": "service-dependencies",
@@ -1022,17 +917,12 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/posts/posts-service.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/posts/posts-service.js",
     "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/posts/posts-service.js",
-    "to": "ghost/core/server/api/endpoints/utils/api-filter-utils.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1166,12 +1056,12 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-utils.js",
+    "from": "ghost/core/server/services/settings/settings-utils.ts",
     "to": "@tryghost/logging"
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-utils.js",
+    "from": "ghost/core/server/services/settings/settings-utils.ts",
     "to": "ghost/core/shared/config/index.ts"
   },
   {
@@ -1362,11 +1252,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/update-check/update-check-service.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/update-check/update-check-service.js",
     "to": "moment"
   },
   {
@@ -1387,7 +1272,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/url/routable-resources.js",
-    "to": "ghost/core/server/data/schema/index.js"
+    "to": "ghost/core/server/data/schema/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1402,7 +1287,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/verification-trigger.js",
-    "to": "@tryghost/domain-events"
+    "to": "packages/domain-events/src/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1423,11 +1308,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/verification/verification-webhook-service.ts",
     "to": "ghost/core/shared/config/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/webhooks/listen.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",

@@ -1,6 +1,7 @@
 const { BadRequestError } = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
+const { parseCondition } = require('../../lib/filters');
 const {
   RETRY_UNKNOWN_OUTCOME_CODE,
   RETRY_NOT_FAILED_CODE,
@@ -31,8 +32,10 @@ class PostEmailHandler {
    */
   async validateBeforeSave(frame) {
     const newStatus = frame.data.posts[0].status;
+    const requestedRecipients = frame.options.email_segment;
+    const sendingStatus = EMAIL_SENDING_STATUSES.includes(newStatus);
 
-    if (!EMAIL_SENDING_STATUSES.includes(newStatus)) {
+    if (!requestedRecipients && !sendingStatus) {
       return null;
     }
 
@@ -43,6 +46,18 @@ class PostEmailHandler {
         transacting: frame.options.transacting,
       },
     );
+
+    if (
+      requestedRecipients &&
+      requestedRecipients !== existingPost?.get('email_recipient_filter')
+    ) {
+      this.models.Post.rejectSegmentRecipients(requestedRecipients);
+    }
+
+    if (!sendingStatus) {
+      return null;
+    }
+
     const previousStatus = existingPost?.get('status');
     const existingNewsletterId = existingPost?.get('newsletter_id');
 
@@ -88,9 +103,11 @@ class PostEmailHandler {
     if (!emailRecipientFilter || emailRecipientFilter === 'all') {
       return;
     }
-
     try {
-      await this.models.Member.findPage({ filter: emailRecipientFilter, limit: 1 });
+      await this.models.Member.findPage({
+        filter: parseCondition(emailRecipientFilter),
+        limit: 1,
+      });
     } catch (err) {
       throw new BadRequestError({
         message: tpl(messages.invalidEmailSegment),

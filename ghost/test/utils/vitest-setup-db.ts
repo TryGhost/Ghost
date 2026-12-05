@@ -27,6 +27,10 @@ const chalk = require('chalk');
 // run before any Ghost source is required below.
 require('tsx/cjs');
 
+// Register tsx's ESM hook too, so a lazy import('./file') of a .ts source
+// resolves in files reached by require() — see ./vitest-setup.ts.
+require('tsx/esm');
+
 // Compile Ghost's own source as strict mode — see ./vitest-setup.ts.
 require('./strict-mode').enableStrictMode();
 
@@ -100,6 +104,12 @@ const sessionPort = parseInt(process.env.server__port, 10);
 // Load Ghost's runtime overrides (nconf wiring, etc.) — config now reads the env
 // vars set above.
 require('../../core/server/overrides');
+
+// Provide the logger through bootstrap, as boot does, before anything loads
+// @tryghost/logging: test files and helpers still load it directly, and they
+// must share boot's logger. provideLogger() throws if they got there first;
+// each later boot in this process gets the same logger back.
+require('../../bootstrap/logging').provideLogger();
 
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();

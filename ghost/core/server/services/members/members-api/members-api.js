@@ -1,11 +1,10 @@
 const { Router } = require('express');
-const body = require('body-parser');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 
 const PaymentsService = require('./services/payments-service');
 const TokenService = require('./services/token-service');
-const GeolocationService = require('./services/geolocation-service');
+const { lookupGeolocation } = require('../../../lib/geolocation');
 const MemberBREADService = require('./services/member-bread-service');
 const { MemberAccountService } = require('../account-service');
 const MemberRepository = require('./repositories/member-repository');
@@ -21,6 +20,19 @@ const { EmailSuppressedEvent } = require('../../email-suppression-list/email-sup
 const MagicLink = require('../../../lib/magic-link/magic-link');
 const DomainEvents = require('@tryghost/domain-events');
 const automationsApi = require('../../automations/automations-api');
+const { isSameEmailAddress } = require('./utils/same-email-address');
+
+// The geolocation stored on a member: country and region of the IP they signed up from
+async function getGeolocationFromIP(ip) {
+  const location = await lookupGeolocation(ip);
+  return (
+    location && {
+      country: location.country,
+      country_code: location.country_code,
+      region: location.region,
+    }
+  );
+}
 
 module.exports = function MembersAPI({
   tokenConfig: { issuer, signingKeys },
@@ -73,9 +85,11 @@ module.exports = function MembersAPI({
   emailAddressService,
   giftService,
   metafieldValues,
+  metafieldActivity,
   metafieldBindings,
   tierRequirements,
   checkouts,
+  pendingCheckouts,
   tracking,
   membersTracking,
 }) {
@@ -134,7 +148,7 @@ module.exports = function MembersAPI({
     labsService,
     memberAttributionService,
     MemberEmailChangeEvent,
-    metafieldValues,
+    metafieldActivity,
     AutomatedEmailRecipient,
     giftSubscriptions: giftService,
   });
@@ -166,8 +180,6 @@ module.exports = function MembersAPI({
     transaction: (fn) => Member.transaction(fn),
   });
 
-  const geolocationService = new GeolocationService();
-
   const magicLinkService = new MagicLink({
     transporter,
     tokenProvider,
@@ -197,7 +209,6 @@ module.exports = function MembersAPI({
     metafieldValues,
     metafieldBindings,
     requirements: tierRequirements,
-    labs: labsService,
   });
 
   const memberController = new MemberController({
@@ -233,6 +244,7 @@ module.exports = function MembersAPI({
     emailAddressService,
     giftService,
     checkouts,
+    pendingCheckouts,
     tracking,
   });
 
@@ -252,7 +264,7 @@ module.exports = function MembersAPI({
   }) {
     let type = requestedType;
     if (!options.forceEmailType) {
-      const member = await users.get({ email });
+      const member = await users.getByEmail(email);
       if (member) {
         type = 'signin';
       } else if (type !== 'subscribe') {
@@ -302,9 +314,11 @@ module.exports = function MembersAPI({
       return null;
     }
 
-    const member = oldEmail
-      ? await getMemberIdentityData(oldEmail)
-      : await getMemberIdentityData(email);
+    // The lookup also matches addresses that differ in accents or `ß`; only the member stored
+    // under this address (ignoring case) is its member. The row is kept to check signups below.
+    const lookupEmail = oldEmail || email;
+    const found = await memberBREADService.read({ email: lookupEmail }, { metafieldsFor: null });
+    const member = found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
 
     if (member) {
       if (oldEmail && (!type || type === 'updateEmail')) {
@@ -332,10 +346,18 @@ module.exports = function MembersAPI({
       return null;
     }
 
+    // Another member's address is equal to this one under the database collation (it differs
+    // only in accents or `ß`), so this address can't be stored as a new member. The link was
+    // sent to this address, not to that member's, so it doesn't sign in as them either.
+    // Without an old email the lookup above already searched this address.
+    if (oldEmail ? await users.get({ email }) : found) {
+      return null;
+    }
+
     let geolocation;
     if (reqIp) {
       try {
-        geolocation = JSON.stringify(await geolocationService.getGeolocationFromIP(reqIp));
+        geolocation = JSON.stringify(await getGeolocationFromIP(reqIp));
       } catch (err) {
         logging.warn(err);
         // no-op, we don't want to stop anything working due to
@@ -375,7 +397,13 @@ module.exports = function MembersAPI({
   }
 
   async function getMemberIdentityData(email) {
-    return memberBREADService.read({ email }, { metafieldsFor: null });
+    const member = await memberBREADService.read({ email }, { metafieldsFor: null });
+    // The lookup also matches addresses that differ in accents or `ß`; only the member stored
+    // under this address (ignoring case) is its member.
+    if (!member || !isSameEmailAddress(member.email, email)) {
+      return null;
+    }
+    return member;
   }
 
   async function getMemberIdentity(transientId) {
@@ -444,7 +472,7 @@ module.exports = function MembersAPI({
     }
 
     // max request time is 500ms so shouldn't slow requests down too much
-    const geolocation = JSON.stringify(await geolocationService.getGeolocationFromIP(ip));
+    const geolocation = JSON.stringify(await getGeolocationFromIP(ip));
     if (geolocation) {
       await users.update({ geolocation }, { id: member.id });
     }
@@ -463,39 +491,28 @@ module.exports = function MembersAPI({
 
   const middleware = {
     sendMagicLink: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.sendMagicLink(req, res)),
     ),
-    verifyOTC: Router().use(
-      body.json(),
-      forwardError((req, res) => routerController.verifyOTC(req, res)),
-    ),
+    verifyOTC: Router().use(forwardError((req, res) => routerController.verifyOTC(req, res))),
     createCheckoutSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createCheckoutSession(req, res)),
     ),
     createCheckoutSetupSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createCheckoutSetupSession(req, res)),
     ),
     createBillingPortalSession: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.createBillingPortalSession(req, res)),
     ),
     updateEmailAddress: Router().use(
-      body.json(),
       forwardError((req, res) => memberController.updateEmailAddress(req, res)),
     ),
     updateSubscription: Router({ mergeParams: true }).use(
-      body.json(),
       forwardError((req, res) => memberController.updateSubscription(req, res)),
     ),
     applyOfferToSubscription: Router({ mergeParams: true }).use(
-      body.json(),
       forwardError((req, res) => memberController.applyOfferToSubscription(req, res)),
     ),
     getMemberOffers: Router().use(
-      body.json(),
       forwardError((req, res) => routerController.getMemberOffers(req, res)),
     ),
     wellKnown: Router().get('/jwks.json', (req, res) =>

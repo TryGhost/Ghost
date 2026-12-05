@@ -2,9 +2,9 @@
 # Minimal Development Dockerfile for Ghost Core
 # Source code is mounted at runtime for hot-reload support
 
-ARG NODE_VERSION=22.23.5
+ARG NODE_VERSION=26.14.0
 
-FROM node:$NODE_VERSION-bookworm-slim
+FROM node:$NODE_VERSION-trixie-slim
 
 # Install system dependencies needed for building native modules.
 RUN apt-get update && \
@@ -35,7 +35,7 @@ COPY patches patches
 # closure — ghost itself, koenig/* (the kg-* packages), and tools/configs/* (the
 # shared eslint config, a dev dep in the graph).
 # --parents preserves each file's directory structure (plain COPY globs would
-# flatten them); node_modules is excluded by .dockerignore. apps/* and e2e
+# flatten them); node_modules is excluded by .dockerignore. clients/* and e2e
 # are deliberately omitted: nothing in ghost's closure lives there,
 # so leaving them out keeps this layer (and the install below) from
 # busting cache when an unrelated frontend package.json changes. `pnpm install
@@ -50,6 +50,7 @@ COPY --parents \
     tools/configs/*/package.json \
     packages/**/package.json \
     contracts/*/package.json \
+    framework/*/package.json \
     ./
 
 # Copy root lifecycle scripts/hooks needed by `pnpm install`. Only the preinstall
@@ -61,13 +62,13 @@ COPY tools/scripts/package.json tools/scripts/enforce-package-manager.ts tools/s
 COPY .github/hooks .github/hooks
 
 # Enable corepack so it can read packageManager from package.json and provide pnpm
-RUN corepack enable
+RUN npm install -g corepack@0.36.0 && corepack enable
 # node_modules must live in the image, not link into a pnpm store outside it
 ENV pnpm_config_enable_global_virtual_store=false
 
 # Install ONLY ghost's workspace closure (its name is "ghost"; the trailing
 # "..." selects it plus every workspace dependency). Deps live in the shared
-# root store; non-selected projects (apps/*, e2e, ...) have their
+# root store; non-selected projects (clients/*, e2e, ...) have their
 # manifests present but are not installed.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store,id=pnpm-store \
     pnpm install --filter "ghost..." --frozen-lockfile --prefer-offline

@@ -1,3 +1,4 @@
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
@@ -25,6 +26,7 @@ export type RunStepToInsert = {
   automation_run_id: string;
   automation_action_revision_id: string;
   ready_at: Date;
+  priority: number;
 };
 
 export type RunToInsert = {
@@ -41,6 +43,53 @@ export type AutomatedEmailRecipientTrackingData = {
   openedAt?: Date;
   automationActionRevisionId: string;
 };
+
+export type RecordEmailSentOptions = Readonly<{
+  automationActionRevisionId: string;
+  automationRunStepId: string;
+  mailgunMessageId?: string;
+  memberEmail: string;
+  memberId: string;
+  memberName: string | null;
+  memberUuid: string;
+  trackClicks: boolean;
+  trackOpens: boolean;
+}>;
+
+export type EmailRecipientToInsert = {
+  id: string;
+  created_at: Date;
+  updated_at: Date;
+  member_id: string;
+  member_uuid: string;
+  member_email: string;
+  member_name: string | null;
+  automation_action_revision_id: string;
+  automation_run_step_id: string;
+  mailgun_message_id?: string;
+  track_clicks: boolean;
+  track_opens: boolean;
+};
+
+export type LockedRunStep = Readonly<{
+  id: string;
+  locked_by: string;
+}>;
+
+type LockedRunStepUpdate = ReadonlyDeep<
+  | {
+      status: AutomationStepTerminalStatus;
+      finished_at: Date;
+      updated_at: Date;
+    }
+  | {
+      status: 'pending';
+      started_at: null;
+      finished_at: null;
+      ready_at: Date;
+      updated_at: Date;
+    }
+>;
 
 export type TrackEmailClickedOptions = ReadonlyDeep<{
   automationActionRevisionId: string;
@@ -69,8 +118,24 @@ type NextActionRevisionRow = {
  * NOTE: `AutomationsRepository2` will soon subsume `AutomationsRepository`. See NY-1704.
  */
 export type AutomationsRepository2<Connection> = {
+  /** Clear deleted label references without losing the trigger type. */
+  clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
+
   /** Delete all trigger rules for an automation. */
   deleteTriggerRules: (connection: Connection, automationId: string) => Promisable<void>;
+
+  /** Fetch some member data and lock them for the rest of the connection. */
+  fetchAndLockMembers: (
+    connection: Connection,
+    memberIds: Iterable<string>,
+  ) => Promisable<Array<{ id: string; email: string }>>;
+
+  /** Find enrollments for some members in some automations. */
+  findAutomationMemberEnrollments: (
+    connection: Connection,
+    automationIds: ReadonlyArray<string>,
+    memberIds: ReadonlyArray<string>,
+  ) => Promisable<Array<{ automation_id: string; member_id: string }>>;
 
   /** Find (and lock) a recipient with click tracking enabled. */
   findEmailRecipientForClick: (
@@ -100,15 +165,17 @@ export type AutomationsRepository2<Connection> = {
     >,
   ) => Promisable<NextActionRevisionRow[]>;
 
+  /** Find every automation a member has entered, regardless of run progress. */
+  getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
+
   /** Get the count of all automations. */
   getNumberOfAutomations: (connection: Connection) => Promisable<number>;
 
-  /** Has this member ever entered this automation? */
-  hasMemberEnteredAutomation: (
-    connection: Connection,
-    automationId: string,
-    memberId: string,
-  ) => Promisable<boolean>;
+  /** Is there an active automation that uses this label? */
+  hasActiveLabelAddedTrigger: (connection: Connection, labelId: string) => Promisable<boolean>;
+
+  /** Check for a current active automation referencing a label. */
+  hasActiveLabelAutomation: (connection: Connection, labelId: string) => Promisable<boolean>;
 
   /** Increment the number of recipients that clicked this revision. */
   incrementEmailClickedCount: (connection: Connection, revisionId: string) => Promisable<void>;
@@ -120,10 +187,19 @@ export type AutomationsRepository2<Connection> = {
     count: number,
   ) => Promisable<void>;
 
+  /** Increment the number of emails sent for this revision. */
+  incrementEmailSentCount: (connection: Connection, revisionId: string) => Promisable<void>;
+
   /** Insert automation actions. */
   insertActions: (
     connection: Connection,
     toInsert: ReadonlyArray<ActionToInsert>,
+  ) => Promisable<void>;
+
+  /** Insert an automated email recipient. */
+  insertEmailRecipient: (
+    connection: Connection,
+    toInsert: Readonly<EmailRecipientToInsert>,
   ) => Promisable<void>;
 
   /** Insert automation run steps. Typically coupled with the insertion of an equal number of runs. */
@@ -153,11 +229,8 @@ export type AutomationsRepository2<Connection> = {
    */
   lockActionRevisions: (connection: Connection, revisionIds: Iterable<string>) => Promisable<void>;
 
-  /**
-   * Lock a member for the lifetime of this transaction. Useful to make sure a
-   * member doesn't change during an operation.
-   */
-  lockMember: (connection: Connection, memberId: string) => Promisable<void>;
+  /** Prevent concurrent publication and deletion of an automation's trigger label. */
+  lockAutomationChanges: (connection: Connection) => Promisable<void>;
 
   /** Lock recipients whose first open has not yet been recorded. */
   lockNotYetOpenedEmailRecipients: (
@@ -181,6 +254,20 @@ export type AutomationsRepository2<Connection> = {
     automatedEmailRecipientId: string,
     events: ReadonlyDeep<Pick<AutomatedEmailRecipientTrackingData, 'deliveredAt' | 'openedAt'>>,
   ) => Promisable<void>;
+
+  /**
+   * Update a step and clear its lock, but only if it is still pending and
+   * locked by this runner. Returns whether the step was updated.
+   *
+   * This stops a runner that lost its lock from changing the step. For
+   * example: runner A locks a step, the lock goes stale, runner B reclaims it,
+   * and then runner A finishes. Runner A must not update the step.
+   */
+  updateLockedRunStep: (
+    connection: Connection,
+    step: LockedRunStep,
+    changes: LockedRunStepUpdate,
+  ) => Promisable<boolean>;
 
   /** Run a function within a repository connection. */
   withConnection: <ReturnT>(fn: (connection: Connection) => ReturnT) => ReturnT;

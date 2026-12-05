@@ -3,8 +3,9 @@
 The contracts between Ghost and apps: formats, types and validation shared by
 Ghost core and admin
 
-This is an internal workspace package. See the
-[internal package golden path](../../packages/README.md) for its standing architecture and
+Installed apps are on the other side of this contract, so it will be
+published. It is pre-public: it stays private until it is promoted. See the
+[contract package rules](../README.md#package-rules) for its standing architecture and
 maintenance rules.
 
 Apps run on their developer's own servers and show up inside Ghost. Everything
@@ -43,6 +44,7 @@ An app describes itself to Ghost in a JSON manifest, which it serves as a
   "accent_color": "#ff5500",
   "icon": { "name": "audio-lines" },
   "surfaces": [{ "type": "admin_page", "url": "/admin" }],
+  "scopes": ["post:browse", "post:edit"],
   "manifest_url": "https://podcast.example.com/ghost-app.json",
   "identity_key": { "kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" },
   "backend_key": { "kty": "OKP", "crv": "Ed25519", "x": "H7aU67-okztSJD3-0znkVDiCU-izOI3I851CZX8XDyk" },
@@ -53,9 +55,12 @@ An app describes itself to Ghost in a JSON manifest, which it serves as a
 - `id` is chosen by the developer, in reverse-domain style. It names the app: a
   site has at most one current installation per ID. It proves nothing about who
   made the app; `identity_key` does.
-- `name`, `description` and `author` are all required. The author's `url` is only
-  ever linked to, and nothing checks who the author is, so Admin's install review
-  and app details mark them as an unverified developer.
+- `name`, `description` and `author` are all required. The author's `url` is
+  where publishers reach the developer for support: a web page, held to the
+  same rules as the manifest's other URLs, or a `mailto:` link to one address,
+  with no query or fragment. It is only ever linked to, and nothing checks who
+  the author is, so Admin's install review and app details mark them as an
+  unverified developer.
 - Text is one line of plain text. Characters that show nothing, as a reader sees
   them, are taken off both ends, such as spaces, Hangul fillers and the blank
   Braille pattern standing alone, with any marks on them. Text with nothing
@@ -89,6 +94,11 @@ An app describes itself to Ghost in a JSON manifest, which it serves as a
   machine itself. A production site may run a development build to test it.
 - `surfaces` lists what the app asks for. Only `admin_page` exists today, at
   most once.
+- `scopes` lists the permission keys the app needs from the site, such as
+  `["post:browse", "post:edit"]`; `[]` asks for nothing. The scope registry,
+  `src/scopes.ts`, is the one list of scopes Ghost knows and the words Admin
+  shows for them; the field's exact rules are in
+  `src/manifest/scopes-schema.ts` and its tests.
 - URLs must be `https`. `localhost` and other addresses of the machine itself are
   accepted, over `http` too, only when Ghost runs in development. The manifest
   still can't be on Ghost's own host, on any port: serve the app from a name of
@@ -197,10 +207,21 @@ field added to the manifest later until it is listed as silent. That includes
 ```ts
 compareManifests(approved, next);
 // {
-//   changes: [{ path: 'surfaces[0].url', requiresApproval: true }],
+//   changes: [{ kind: 'field', path: 'surfaces[0].url', requires_approval: true }],
 //   requiresApproval: true,
 // }
 ```
+
+Each change has a `kind`: a `field` by its path, or one `scope`.
+`ManifestChangeSchema`, from `/manifest`, reads a stored change back, and the
+root entry point tells them apart without zod: `isFieldChange`,
+`isScopeChange` and `splitChanges`.
+
+Scopes are compared by meaning, not field by field. Adding a scope needs
+approval; removing one applies at once, and reordering them changes nothing.
+At install every scope counts as added. `approvedScopes` gives the scopes an
+approval grants, and `describeScopes` words scopes the way the review screen
+shows them.
 
 ## Identity
 
@@ -280,8 +301,9 @@ is the surface's, and answers with a `ghost-app:connect` carrying the port and
 the names of the calls it exports. The ID lets Admin tell whether a hello comes
 from a document it already connected or from a new document. Over the port,
 each side exposes named calls: `HostExports` are what an app may call on Admin
-(`fetch`, `titleChanged`, `pathChanged`, `open`), and `AppExports` what Admin
-calls on the app (`start`, `themeChanged`, `pathChanged`).
+(`fetch`, `titleChanged`, `pathChanged`, `open`, `overlayShown`,
+`overlayHidden`), and `AppExports` what Admin calls on the app (`start`,
+`themeChanged`, `pathChanged`, `layoutChanged`, `overlayDismissed`).
 
 The frame is untrusted, so Admin parses every argument with the schemas here
 (`FetchRequestSchema`, `AppPathSchema`, `TitleSchema`, `PlaceSchema`, …) before
@@ -309,36 +331,84 @@ the root entry point exports them as well:
   `BRIDGE_ERROR_CODES` all of them;
 - the shapes Admin sends the page, `Theme`, `StartContext`, `ConnectMessage`
   and `FetchResponse`, with a guard for each (`isTheme`, `isStartContext`,
-  `isConnectMessage`, `isFetchResponse`).
+  `isConnectMessage`, `isFetchResponse`). The start context carries the
+  installation's approved `scopes`, so an app knows what Ghost will let it
+  call.
 
 The SDK checks what it sends and what Admin sends it with these, without zod.
 What Admin sends has no schema, because Admin builds it and never parses it;
 what a page sends does, and those schemas build on the same rules, so both
 sides read a path, a header or a refusal the same way.
 
-`fetch` takes an Admin API path, never a URL. Admin checks the request with
-`checkAdminApiRequest({ path, method, body }, apiRoot)`, which resolves the path
-against the Admin API root and returns the URL to request and the scope that
-allows it, or `invalid_path` for anything that leaves the root and `blocked`
-for anything else it refuses, with a `detail` naming the method and path or
-what was refused. `ADMIN_API_ALLOWLIST` lists the routes apps can reach, by
-method, under the scope names Permissions and auth will use; its header
-comment says what the security review (BER-3992) must look at. Writes of
-posts, pages and tags are also checked for code injection and mobiledoc
-(`content.ts`). It all stands in for apps' own token.
+`fetch` takes an Admin API path, never a URL, and Admin sends it with the app
+session's token. Ghost's server decides what an app may call, so Admin sends
+any path within the API and the app gets the server's answer. Ghost refuses a
+route that isn't one of the [app routes](#app-routes), and a listed route the
+app's scopes don't cover.
+
+Ghost refuses an app with a 403 whose first error has a code of its own:
+
+| Code                 | Ghost refused the call because                                         |
+| -------------------- | ---------------------------------------------------------------------- |
+| `APP_SCOPE_REQUIRED` | the app wasn't approved for a scope the call needs; the error names it |
+| `APP_NOT_ALLOWED`    | no app may call the endpoint, whatever its scopes                      |
+
+A refusal because the staff user's role doesn't allow the call has no code,
+and a refused token is `401 APP_TOKEN_INVALID`, which Admin handles by
+renewing the token.
+
+Admin makes the checks the server doesn't make yet, with
+`checkAdminApiRequest({ path, method, body }, apiRoot, approvedScopes)`, which
+returns the URL to request, or the reason it refused. The checks are plain
+functions in `src/bridge/server-gaps.ts`, each naming the issue that moves it
+to the server: the parameters that email a post or take HTML as its content,
+those that re-render a post or convert it to Lexical, code injection and
+mobiledoc in a write, and the scopes a post's includes and sorts need. When the
+server takes a check over, the check and its tests are deleted.
+
+The checks parse the query as a URL parser does, so an unusual spelling such
+as `include[]` gets past them. They mark what the server must check, and the
+issue each names makes it safe before apps open to outside developers.
+
+The bridge sends the query as the app wrote it, except on a post or page
+request that names no `include`: there it names the includes the app may have,
+as Ghost's own defaults include how a post performed. It does so whatever
+`fields` says, as Ghost honours `fields` only on a read, and only when it
+parses it as a list, so a write that sends it gets Ghost's defaults. A read
+that asks for some `fields` comes back with those fields and the relations the
+bridge named.
+
+Tests in Ghost check the bridge against the server.
+`ghost/test/unit/server/app-bridge/fields.test.ts` compares the includes and
+sorts the bridge knows, and the includes it names by default, with Ghost's.
+`ghost/test/e2e-api/admin/app-bridge-requests.test.ts` sends requests through
+`checkAdminApiRequest` and on to the Admin API with a real token, and fails
+when an answer contains something the app has no scope for.
 
 ```ts
 import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';
 
 const root = new URL('https://site.example/ghost/api/admin/');
-checkAdminApiRequest({ path: '/posts/?limit=5' }, root);
-// { url: …/ghost/api/admin/posts/?limit=5, pathname: '/posts/', scope: { name: 'posts:read', … } }
-checkAdminApiRequest({ path: '/../content/' }, root); // { problem: 'invalid_path' }
-checkAdminApiRequest({ path: '/db/' }, root);
-// { problem: 'blocked', pathname: '/db/', detail: "Apps can't use GET /db/" }
-checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root);
+const approved = new Set(['post:browse', 'post:add']);
+checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved);
+// { url: …/ghost/api/admin/posts/?limit=5&filter=tag%3Anews&include=authors, pathname: '/posts/' }
+checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
+checkAdminApiRequest({ path: '/db/' }, root, approved);
+// { url: …/ghost/api/admin/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
+checkAdminApiRequest({ path: '/posts/?source=html', method: 'POST', body: '{"posts":[{}]}' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the source parameter on POST /posts/" }
+checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root, approved);
 // { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
 ```
+
+## App routes
+
+`APP_ROUTES` lists the Admin API routes an app can call with each scope.
+`UNSCOPED_APP_ROUTES` lists the routes any app can call, whatever its scopes.
+Ghost's server refuses an app's request to any other route as
+`403 APP_NOT_ALLOWED`. Ghost's server and Admin's bridge both match a request
+to a route with `isRoute`. The root entry point exports all three, so Ghost's
+server can read them without loading the bridge's schemas.
 
 ## Develop
 

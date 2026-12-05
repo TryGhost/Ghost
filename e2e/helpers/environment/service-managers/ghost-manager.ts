@@ -27,7 +27,7 @@ import type { GhostConfig } from '@/helpers/playwright/fixture';
 const debug = baseDebug('e2e:GhostManager');
 
 // Backend source mounted into dev-mode Ghost containers
-const DEV_SOURCE_DIRS = ['ghost', 'koenig', 'configs', 'packages', 'contracts'];
+const DEV_SOURCE_DIRS = ['ghost', 'koenig', 'configs', 'packages', 'contracts', 'framework'];
 
 type GhostEnvOverrides = GhostConfig | Record<string, string>;
 const READINESS_POLL_INTERVAL_MS = 250;
@@ -148,7 +148,7 @@ export class GhostManager {
           `For local development, "dev" mode is recommended instead.\n\n` +
           `To fix this, either:\n` +
           `  1. (Recommended) Run "pnpm dev" first, then re-run tests — dev mode is auto-detected and doesn't need this image\n` +
-          `  2. Build locally: pnpm --filter @tryghost/e2e build:docker (with GHOST_E2E_BASE_IMAGE set)\n` +
+          `  2. Build locally: pnpm --filter @tryghost/e2e build:docker (set GHOST_E2E_BASE_IMAGE to layer onto an existing image)\n` +
           `  3. Pull from registry: docker pull ${BUILD_IMAGE}\n` +
           `  4. Use a different image: GHOST_E2E_MODE=build GHOST_E2E_IMAGE=<image> pnpm --filter @tryghost/e2e test`,
       );

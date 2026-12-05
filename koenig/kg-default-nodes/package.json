@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-default-nodes",
-  "version": "2.3.0",
+  "version": "2.4.2",
   "description": "Lexical node definitions and HTML renderers for Ghost's Koenig editor cards",
   "repository": {
     "type": "git",
@@ -10,7 +10,7 @@
   "author": "Ghost Foundation",
   "license": "MIT",
   "engines": {
-    "node": "^22.22.2 || ^24.15.0"
+    "node": "^22.22.2 || ^24.15.0 || ^26.13.0"
   },
   "main": "build/cjs/index.js",
   "module": "build/esm/index.js",

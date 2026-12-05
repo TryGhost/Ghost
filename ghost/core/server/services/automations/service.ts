@@ -1,7 +1,7 @@
 import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
+import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
-// @ts-expect-error @tryghost/domain-events currently lacks type declarations.
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 import { oneAtATime } from '../../../shared/one-at-a-time';
@@ -9,18 +9,21 @@ import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
 import { SoonestTimer } from '../../lib/soonest-timer';
 import * as automationsApi from './automations-api';
+import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
+import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
 // @ts-expect-error This module currently lacks type definitions.
 import emailAnalyticsJobs from '../email-analytics/jobs';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { welcomeEmailAutomationPoll } from './welcome-email-automation-poll';
 import memberWelcomeEmails from '../member-welcome-emails';
+import { MAX_CACHED_SCHEDULER_POLL_TIMES } from './constants';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
-  domainEvents: Pick<DomainEvents, 'dispatch' | 'subscribe'>;
+  domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
   siteUuid: unknown;
@@ -29,8 +32,31 @@ type AutomationsServiceOptions = {
 const scheduleAutomationEmailAnalyticsJob = () =>
   emailAnalyticsJobs.scheduleRecurringAutomationsJob(true);
 
+const recordSuccessfulPoll = (cache: Set<number>, time: number): void => {
+  // Move the time to the end.
+  cache.delete(time);
+  cache.add(time);
+
+  // Remove times in the past.
+  const now = Date.now();
+  for (const existingTime of cache) {
+    if (existingTime < now) {
+      cache.delete(existingTime);
+    }
+  }
+
+  // Remove old times so the cache doesn't get too big.
+  if (cache.size > MAX_CACHED_SCHEDULER_POLL_TIMES) {
+    const oldest = cache.values().next();
+    if (!oldest.done) {
+      cache.delete(oldest.value);
+    }
+  }
+};
+
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
+  #pollsScheduledAtCache = new Set<number>();
 
   init({
     domainEvents,
@@ -72,8 +98,14 @@ export class AutomationsService {
 
       soonestTimer.scheduleAt(date);
 
+      const schedulerPollTime = getSchedulerPollTime(date, siteIdentifier);
+
+      const pollsScheduledAtCache = this.#pollsScheduledAtCache;
+      if (pollsScheduledAtCache.has(schedulerPollTime.getTime())) {
+        return;
+      }
+
       try {
-        const schedulerPollTime = getSchedulerPollTime(date, siteIdentifier);
         const key = await internalKeys.get('ghost-scheduler');
         await schedulerAdapter.schedule(
           buildSignedJob({
@@ -89,6 +121,12 @@ export class AutomationsService {
               }),
           }),
         );
+
+        // If a request is pending while we rotate keys, don't record that as a
+        // successful poll.
+        if (pollsScheduledAtCache === this.#pollsScheduledAtCache) {
+          recordSuccessfulPoll(pollsScheduledAtCache, schedulerPollTime.getTime());
+        }
       } catch (err) {
         logging.error(
           { event: { name: 'automations.enqueue-poll.error' }, err, at: date.toISOString() },
@@ -119,9 +157,28 @@ export class AutomationsService {
       ),
     );
 
+    const labelTriggers = new LRUCache<string, boolean>({
+      max: MAX_AUTOMATIONS,
+      ttl: 1000,
+      fetchMethod: (labelId) => automationsApi.hasActiveLabelAddedTrigger(labelId),
+      // If the cache removes an entry to make room, let any pending lookup for that entry
+      // finish and return its result to callers.
+      ignoreFetchAbort: true,
+    });
+    domainEvents.subscribe(LabelAddedToMembersEvent, async ({ data }: LabelAddedToMembersEvent) => {
+      // Some operations, like CSV imports, emit "label added" events repeatedly. We don't expect
+      // most of these events to have an associated automation, so we do this performance checking
+      // lookup before doing the rest of the rigamarole. This has the disadvantage of doing an extra
+      // query if there *is* a matching automation, which we defang by caching results for a second.
+      const hasMatchingAutomation = await labelTriggers.fetch(data.labelId);
+      if (hasMatchingAutomation) {
+        await automationsApi.notify({ eventName: 'label_added', ...data });
+      }
+    });
+
     schedulerAdapter.register(this);
 
-    enqueuePollAt(new Date());
+    enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
   }
@@ -132,6 +189,7 @@ export class AutomationsService {
    * poll that re-schedules the next callback under the current key.
    */
   async rescheduleAll(): Promise<void> {
+    this.#pollsScheduledAtCache = new Set();
     await this.#enqueuePollAt?.(new Date());
   }
 

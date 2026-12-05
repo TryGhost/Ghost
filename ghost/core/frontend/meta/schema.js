@@ -43,11 +43,11 @@ function schemaPublisherObject(metaDataVal) {
 function trimSchema(schema) {
   const schemaObject = {};
 
-  _.each(schema, function (value, key) {
+  for (const [key, value] of Object.entries(schema)) {
     if (value !== null && typeof value !== 'undefined') {
       schemaObject[key] = value;
     }
-  });
+  }
 
   return schemaObject;
 }
@@ -140,7 +140,7 @@ function getPostSchema(metaData, data) {
     image: schemaImageObject(metaData.coverImage),
     keywords:
       metaData.keywords && metaData.keywords.length > 0 ? metaData.keywords.join(', ') : null,
-    description: description,
+    description,
     mainEntityOfPage: metaData.url,
   };
   schema.author = trimSchema(schema.author);

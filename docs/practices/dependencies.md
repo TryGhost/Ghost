@@ -87,6 +87,11 @@ custom field types shared by Admin, the API and member services. Contracts live
 in the top-level `contracts/` folder. Like types, they may be imported
 anywhere, so nothing needs to be added to an allowlist to use one. The
 contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
+In return, a contract may import only other contracts and a reviewed list of
+third-party libraries; see [`contracts/README.md`](../../contracts/README.md).
+A type that crosses a boundary belongs in a contract, which Ghost code imports
+it from, never the other way round; see rule 1 in
+[`contracts/README.md`](../../contracts/README.md).
 
 ## Import forms
 
@@ -94,7 +99,7 @@ Some libraries are allowed only in one form:
 
 - **Lodash:** import individual functions, such as `lodash/pick`. The whole
   `lodash` package is not allowed. Plain JavaScript is often simpler.
-- **Dates and times:** use the [kernel clock](../../ghost/core/kernel/clock.ts).
+- **Dates and times:** use the [Support clock](../../ghost/core/support/clock.ts).
   Do not import Moment, Moment Timezone, Luxon or any other date library
   elsewhere. The clock's deprecated `moment` export keeps existing date logic
   working while it moves.
@@ -105,6 +110,10 @@ Some libraries are allowed only in one form:
   A library that reads or writes files itself, such as `glob` or `gscan`, is
   passed in the same way. So is anything taken from the machine or the network,
   such as a temporary folder.
+- **Better Auth:** import values from a subpath, such as `better-auth/api` or
+  `@better-auth/core/context`. The root `better-auth` entry point also loads
+  Better Auth's Kysely adapter, about 260 modules that Ghost never uses, each
+  time Ghost boots. Types may come from the root.
 
 ## Where the rules are checked
 
@@ -119,6 +128,40 @@ The [dependency-cruiser config](../../.dependency-cruiser.cjs) holds:
   must be injected, imported in another form, or left until a named refactor
   moves the file that imports it.
 
+The scan reads imports from the TypeScript source, so it sees type-only
+imports: `import type`, `export type`, an import whose names are all marked
+`type`, and `import()` inside a type. A rule applies to them unless it leaves
+them out on purpose. These rules do, because they are about what runs and a
+type is not a runtime dependency:
+
+- `service-dependencies`, `service-own-root` and `service-unresolved`;
+- `specialist-dependencies`;
+- `service-roots-in-services`;
+- `core-sharp-via-image-transform`;
+- `core-better-auth-via-subpaths`;
+- `public-apps-not-field-rules`;
+- `support-no-instances` and `foundation-type-contracts-types-only`, the
+  framework rules described in
+  [`framework/README.md`](../../framework/README.md#checks).
+
+Every other rule, such as `support-not-application`, covers types as well.
+
+Mark an import that is used only for types as type-only. The compiler drops an
+ordinary import whose names are used only as types, but the scan reads the
+import as written and treats it as a runtime dependency.
+
+A package that publishes type declarations and no JavaScript, such as
+`type-fest`, cannot be resolved by the scan, and an unresolved import loses its
+type-only label. `typesOnlyPackages` in the config names these packages so the
+service rules skip them.
+
 `pnpm gx services report` groups the remaining violations by those decisions.
 Apart from specialist dependencies, code outside services is not checked yet.
 Apply the same rules when you change it.
+
+Framework code in `framework/` has its own rules: it depends on no Ghost code,
+Support does not depend on Foundation, and only Ghost's bootstrap imports
+Foundation. The same scan checks them, including Support's stateless rule for
+the instances and I/O modules named here; see
+[`framework/README.md`](../../framework/README.md#checks) for the rules and for
+what is left to review.

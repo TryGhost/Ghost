@@ -80,7 +80,7 @@ export class PublicPage extends BasePage {
   }
 
   linkWithPostName(name: string): Locator {
-    return this.page.getByRole('link', { name: name });
+    return this.page.getByRole('link', { name });
   }
 
   // This is necessary because Ghost blocks analytics requests when in Playwright by default
@@ -130,6 +130,18 @@ export class PublicPage extends BasePage {
         return false;
       }
     });
+  }
+
+  /** Waits until member attribution has recorded a visit to `path`, such as `/my-post/`. */
+  async waitForPathInMemberHistory(path: string): Promise<void> {
+    await this.page.waitForFunction((expectedPath) => {
+      try {
+        const history = JSON.parse(window.sessionStorage.getItem('ghost-history') ?? '[]');
+        return Array.isArray(history) && history.some((entry) => entry?.path === expectedPath);
+      } catch {
+        return false;
+      }
+    }, path);
   }
 
   async openPortalViaSubscribeButton(): Promise<void> {

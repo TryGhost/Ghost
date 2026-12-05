@@ -24,6 +24,8 @@ const rateLimiting = {
   },
   upgradeApiLimiter: use('upgradeApiBlock'),
   upgradeLimiter: use('upgradeBlock'),
+  presenceLimiter: use('presenceBlock'),
+  presenceLeaveLimiter: use('presenceLeaveBlock'),
   globalBlock: use('globalBlock'),
   globalReset: use('globalReset'),
   userLogin: use('userLogin'),

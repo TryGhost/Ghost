@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { ValidationError } from '@tryghost/errors';
 import { z } from 'zod';
 import { createTracer } from '../../../../../core/server/lib/tracing/create-tracer';
+import { trackOutcome, type Outcome } from '../../../../../core/server/lib/tracing/outcome';
+import type { Span } from '../../../../../core/server/lib/tracing/tracer';
 
 const LogFields = z.object({ event: z.object({ name: z.string() }) });
 
@@ -102,6 +104,33 @@ describe('createTracer', function () {
     ]);
   });
 
+  it('leaves attribute groups the span has nothing in off the exception line', async function () {
+    const { tracer, lines } = recording();
+
+    for (const setAttributes of [
+      () => {},
+      (span: Span) => span.setAttribute('design', 'applied'),
+      (span: Span) => span.setAttribute('rows', 3),
+    ]) {
+      await assert.rejects(
+        tracer.track('test.operation', async (span) => {
+          setAttributes(span);
+          throw new Error('Lost the connection');
+        }),
+      );
+    }
+
+    const Logged = z.array(z.tuple([z.record(z.string(), z.unknown())]));
+    assert.deepEqual(
+      Logged.parse(lines).map(([line]) =>
+        Object.fromEntries(
+          ['labels', 'numeric_labels'].filter((key) => key in line).map((key) => [key, line[key]]),
+        ),
+      ),
+      [{}, { labels: { design: 'applied' } }, { numeric_labels: { rows: 3 } }],
+    );
+  });
+
   it('logs what was thrown as the line’s message when it isn’t an error', async function () {
     const { tracer, lines } = recording();
 
@@ -119,6 +148,99 @@ describe('createTracer', function () {
       Logged.parse(lines).map(([{ err }]) => err.message),
       ['Stripe is down', 'null'],
     );
+  });
+
+  it('records and logs an array of errors, as a model’s validation throws, as its first error', async function () {
+    const { tracer, shipped, lines } = recording();
+    const first = new ValidationError({ message: 'Value in [newsletters.name] cannot be blank.' });
+    const thrown = [
+      first,
+      new ValidationError({ message: 'Value in [newsletters.slug] cannot be blank.' }),
+    ];
+
+    await assert.rejects(
+      tracer.track('test.operation', async () => {
+        throw thrown;
+      }),
+      (err) => err === thrown,
+    );
+
+    await shipping();
+    expect(shipped).toEqual([
+      {
+        metric: 'ghost-spans',
+        document: expect.objectContaining({ error: { type: 'ValidationError' } }),
+      },
+    ]);
+    expect(lines).toEqual([
+      [expect.objectContaining({ err: first, error: { type: 'ValidationError' } })],
+    ]);
+  });
+
+  it('records the outcome an operation reports as a success, with its result, reason and who can fix a refusal', async function () {
+    const { tracer, shipped, lines } = recording();
+    const outcomes: Outcome[] = [
+      { result: 'handled' },
+      { result: 'ignored', reason: 'another_site' },
+      { result: 'refused', reason: 'no_member_for_customer', owner: 'site' },
+    ];
+
+    for (const outcome of outcomes) {
+      assert.equal(
+        await trackOutcome(tracer, 'test.operation', async (span) => {
+          span.setAttribute('type', 'invoice');
+          // The outcome's own attributes replace any the operation set under the same names.
+          span.setAttribute('result', 'pending');
+          return outcome;
+        }),
+        outcome,
+      );
+    }
+
+    await shipping();
+    expect(shipped).toEqual(
+      [
+        { result: 'handled' },
+        { result: 'ignored', reason: 'another_site' },
+        { result: 'refused', reason: 'no_member_for_customer', owner: 'site' },
+      ].map((labels) => ({
+        metric: 'ghost-spans',
+        document: {
+          '@timestamp': expect.any(Number),
+          trace: { id: expect.stringMatching(/^[0-9a-f]{32}$/) },
+          span: { id: expect.stringMatching(/^[0-9a-f]{16}$/) },
+          event: { name: 'test.operation', outcome: 'success', duration: expect.any(Number) },
+          labels: { type: 'invoice', ...labels },
+          numeric_labels: {},
+        },
+      })),
+    );
+    assert.deepEqual(lines, []);
+  });
+
+  it('fails the span when an operation that reports its outcome throws', async function () {
+    const { tracer, shipped, logged } = recording();
+    const failure = new Error('Lost the connection');
+
+    await assert.rejects(
+      trackOutcome(tracer, 'test.operation', async (): Promise<Outcome> => {
+        throw failure;
+      }),
+      (err) => err === failure,
+    );
+
+    await shipping();
+    expect(shipped).toEqual([
+      {
+        metric: 'ghost-spans',
+        document: expect.objectContaining({
+          event: expect.objectContaining({ outcome: 'failure' }),
+          error: { type: 'Error' },
+          labels: {},
+        }),
+      },
+    ]);
+    assert.deepEqual(logged, ['test.operation.exception']);
   });
 
   it('keeps numbers apart from the other attributes, as Elastic stores them, and drops empty lists', async function () {

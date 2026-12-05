@@ -1,9 +1,10 @@
-import type Stripe from 'stripe';
 import { COLLECTED_PARTS, portsOf, type CollectedPart } from '@tryghost/checkout';
 import type { Meter } from '../../lib/tracing/meter';
+import { recordingFailure, trackOutcome, type RefusalOwner } from '../../lib/tracing/outcome';
 import type { Tracer } from '../../lib/tracing/tracer';
 import { SECTION_OF } from '../stripe-checkout-config/models';
-import type { CollectedPhone } from './services/checkout/completed-session';
+import type { StripeWallet } from './stripe-api-responses';
+import type { CollectedPhone } from './webhook/completed-session';
 import {
   CHECKOUT_PARTS,
   type CheckoutPart,
@@ -11,6 +12,10 @@ import {
   partName,
   type Refusal,
 } from './checkout-session-params';
+import { classifyFailure } from './failures';
+import { stripeRefusalOf, type StripeRefusalKind } from './stripe-refusals';
+import type { WebhookOutcome } from './webhook/outcome';
+import type { StripeEventEnvelope, WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what
 // Stripe sends it. Their names and attributes are defined here, in one place, because the Stripe
@@ -25,7 +30,8 @@ import {
 // touches its span. Each is handed an attempt object and reports to it what happened, in terms of
 // the checkout, and the functions below decide how each report is recorded on the span. The
 // checkout webhook also counts each phone number a completed checkout collects, as
-// `stripe_checkout.collected_phones`.
+// `stripe_checkout.collected_phones`, and the daily clean-up of pending checkouts records a
+// `pending_checkouts.clean_up` span for each run.
 
 type CheckoutType = 'subscription' | 'donation' | 'gift';
 
@@ -48,7 +54,8 @@ interface BuyerReport {
  * - `signed_in`: a member who signed in before starting the checkout, such as a free member
  *   upgrading.
  * - `unverified`: a member by the email address typed into the checkout, which doesn't prove the
- *   buyer owns it, so the checkout can't change the member's details.
+ *   buyer owns it, so the checkout saves what it collected into custom fields but can't change
+ *   the member's name.
  */
 type Buyer = 'new' | 'signed_in' | 'unverified';
 
@@ -100,8 +107,6 @@ type PartOutcome = 'applied' | 'none' | 'refused' | 'dropped';
  *   off, or the part's fields archived or deleted, while the checkout was open.
  * - `refused`: a custom field refused one of the part's answers, such as a wallet's phone number
  *   that no country the checkout knew could read.
- * - `skipped`: Ghost saved nothing the checkout collected, as it couldn't tell the buyer was the
- *   member it would have saved onto.
  * - `failed`: saving what the checkout collected failed.
  */
 type CollectedPartOutcome =
@@ -110,19 +115,31 @@ type CollectedPartOutcome =
   | 'partly_saved'
   | 'no_destination'
   | 'refused'
-  | 'skipped'
   | 'failed';
+
+/**
+ * Where the webhook read what the buyer of a paid signup or upgrade gave when they started it:
+ *
+ * - `pending_checkout`: from the pending checkout the session names.
+ * - `metadata`: from the session's metadata, as a session opened before Ghost kept pending
+ *   checkouts carries it. Once none arrive, Ghost can stop reading it.
+ * - `none`: the session carries nothing Ghost wrote, as one a Payment Link or another app created
+ *   doesn't, so the buyer became a member on what its metadata holds.
+ * - `missing`: the session names a pending checkout Ghost doesn't hold, or can't read, so the
+ *   buyer became a member on the site's defaults.
+ */
+export type SignupRead = 'pending_checkout' | 'metadata' | 'none' | 'missing';
 
 /** What the checkout webhook reports to a `stripe_checkout.complete` span while it completes one. */
 export interface CheckoutCompletionAttempt {
   /** Called once the webhook knows which kind of checkout completed. */
   completing(type: CompletedCheckoutType): void;
+  /** Called once the webhook has read what a paid signup or upgrade's buyer gave (see `SignupRead`). */
+  readingSignup(read: SignupRead): void;
   /** Called once the webhook has looked the buyer up. */
   buying(buyer: BuyerReport): void;
   /** Called with what the checkout asked the buyer for and got back, by port, before any is saved. */
   collecting(answers: readonly { port: string }[]): void;
-  /** Called when Ghost saves nothing the checkout collected, as the buyer didn't prove who they are. */
-  skipping(): void;
   /**
    * Called once Ghost has worked out what it can save of what the checkout collected: `kept` are
    * the ports with a custom field to go to, and `refused` what those fields refused, each named by
@@ -134,12 +151,45 @@ export interface CheckoutCompletionAttempt {
 }
 
 /** What the webhook controller reports to a `stripe.webhook` span while it handles an event. */
-interface WebhookAttempt {
-  /** Called once Ghost has checked the event came from Stripe, with its type, such as `invoice.payment_succeeded`. */
-  receiving(type: string): void;
-  /** Called when Ghost ignores the event, as it's for a customer whose events Ghost is set to ignore. */
-  ignoring(): void;
+export interface WebhookAttempt {
+  /** Called once Ghost has checked the event came from Stripe, with its envelope. */
+  receiving(event: StripeEventEnvelope): void;
+  /** Called with the event's kind once Ghost has parsed it. The kind selects the command. */
+  matching(kind: WebhookEventKind): void;
+  atUnexpectedApiVersion(apiVersion: string): void;
 }
+
+export type CheckoutSessionRefusalReason =
+  | 'stripe_access_revoked'
+  | 'customer_currency_mismatch'
+  | 'payment_methods_unavailable'
+  | 'live_charges_disabled'
+  | 'buyer_email_invalid';
+
+interface CheckoutSessionRefusal {
+  result: 'refused';
+  reason: CheckoutSessionRefusalReason;
+  owner: RefusalOwner;
+}
+
+const CHECKOUT_SESSION_REFUSAL_OF: Record<StripeRefusalKind, CheckoutSessionRefusal> = {
+  access_revoked: { result: 'refused', reason: 'stripe_access_revoked', owner: 'site' },
+  customer_currency_mismatch: {
+    result: 'refused',
+    reason: 'customer_currency_mismatch',
+    owner: 'site',
+  },
+  payment_methods_unavailable: {
+    result: 'refused',
+    reason: 'payment_methods_unavailable',
+    owner: 'site',
+  },
+  live_charges_disabled: { result: 'refused', reason: 'live_charges_disabled', owner: 'site' },
+  email_invalid: { result: 'refused', reason: 'buyer_email_invalid', owner: 'buyer' },
+};
+
+export const checkoutSessionRefusalOf = (err: unknown) =>
+  stripeRefusalOf(err, CHECKOUT_SESSION_REFUSAL_OF);
 
 /** A collected part's name on a span, the same name the `stripe_checkout.session` span gives it. */
 const collectedPartName = (part: CollectedPart) => partName(SECTION_OF[part]);
@@ -172,16 +222,15 @@ function collectedOutcome(
  *   country the checkout knew could read.
  * - `no_destination`: no field takes it now, as collection was switched off or its field deleted
  *   while the checkout was open.
- * - `skipped`: Ghost saved nothing the checkout collected, as it couldn't tell the buyer was the
- *   member it would have saved onto.
  */
-export type CollectedPhoneOutcome = 'saved' | 'refused' | 'no_destination' | 'skipped';
+export type CollectedPhoneOutcome = 'saved' | 'refused' | 'no_destination';
 
 /**
  * The wallet a buyer paid with, as Stripe names it, such as `apple_pay`: `none` for a card or
- * another method, and `unknown` when the checkout's subscription couldn't be found to tell.
+ * another method, and `unknown` when the checkout's subscription couldn't be found to tell. A
+ * wallet's name is counted as Stripe sends it, so a wallet Stripe adds is counted under its own.
  */
-export type CheckoutWallet = Stripe.PaymentMethod.Card.Wallet.Type | 'none' | 'unknown';
+export type CheckoutWallet = StripeWallet | 'none' | 'unknown';
 
 export type StripeTracking = ReturnType<typeof stripeTracking>;
 
@@ -216,25 +265,31 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
     /**
      * Records one `stripe_checkout.complete` span for each checkout event Stripe sends Ghost, from
      * the webhook starting on the event to Ghost having done everything a completed checkout asks
-     * of it, such as making the buyer a paid member. The span fails when that fails, which fails
-     * the webhook, so Stripe sends the event again later.
+     * of it, such as making the buyer a paid member. The span records the outcome the checkout
+     * reports (see `WebhookOutcome`) in `result`, `reason` and `owner`, such as the refusal of a
+     * checkout whose Stripe customer was deleted since, or Stripe refusing a request the checkout
+     * makes (see `completingCheckout`). It fails only when an error Ghost didn't expect stops the
+     * checkout, which fails the webhook, so Stripe sends the event again later.
      *
-     * The `type` attribute holds the kind of checkout once Ghost completes it. An event that
-     * completes nothing has no `type`, such as a failed asynchronous payment, or a gift whose
+     * The `type` attribute holds the kind of checkout once Ghost starts completing it. An event
+     * that completes nothing has no `type`, such as a failed asynchronous payment, or a gift whose
      * payment hasn't arrived yet, which gets a span with `type` when it does. So completed
-     * checkouts are the spans with a `type`. The `member` attribute says who the buyer is to the
-     * site (see `Buyer`), for a subscription.
+     * checkouts are the spans with a `type` and `result: handled`, and a refused or failed one
+     * has a `type` too. For a subscription, the `signup` attribute says where Ghost read what the
+     * buyer gave when they started the checkout (see `SignupRead`), and the `member` attribute
+     * says who the buyer is to the site (see `Buyer`).
      *
      * Each collected part has an attribute saying what became of what the checkout asked for (see
      * `CollectedPartOutcome`). Saving what a checkout collected never fails the span: the money is
      * already taken, so a failed save is recorded on the part rather than sending the event again.
      * A completion that fails before Ghost reads what the checkout collected leaves every part
-     * `none`.
+     * `none`. A failed completion records `result: failed`, a `reason` and an `owner`, the same
+     * as the `stripe.webhook` span.
      */
-    checkoutCompletion<Result>(
-      complete: (attempt: CheckoutCompletionAttempt) => Promise<Result>,
-    ): Promise<Result> {
-      return tracer.track('stripe_checkout.complete', (span) => {
+    checkoutCompletion(
+      complete: (attempt: CheckoutCompletionAttempt) => Promise<WebhookOutcome>,
+    ): Promise<WebhookOutcome> {
+      return trackOutcome(tracer, 'stripe_checkout.complete', (span) => {
         const record = (part: CollectedPart, outcome: CollectedPartOutcome) =>
           span.setAttribute(collectedPartName(part), outcome);
         for (const part of COLLECTED_PARTS) {
@@ -242,43 +297,60 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         }
         // The ports each part had answers for, once the checkout says what it collected.
         let asked: [CollectedPart, string[]][] = [];
-        return complete({
-          completing: (type) => span.setAttribute('type', type),
-          buying: (buyer) => span.setAttribute('member', buyerOf(buyer)),
-          collecting(answers) {
-            asked = COLLECTED_PARTS.map((part): [CollectedPart, string[]] => [
-              part,
-              portsOf(part).filter((port) => answers.some((answer) => answer.port === port)),
-            ]).filter(([, ports]) => ports.length > 0);
-          },
-          skipping() {
-            asked.forEach(([part]) => record(part, 'skipped'));
-          },
-          saving(plan) {
-            asked.forEach(([part, ports]) => record(part, collectedOutcome(ports, plan)));
-          },
-          failing() {
-            asked.forEach(([part]) => record(part, 'failed'));
-          },
-        });
+        return recordingFailure(span, classifyFailure, () =>
+          complete({
+            completing: (type) => span.setAttribute('type', type),
+            readingSignup: (read) => span.setAttribute('signup', read),
+            buying: (buyer) => span.setAttribute('member', buyerOf(buyer)),
+            collecting(answers) {
+              asked = COLLECTED_PARTS.map((part): [CollectedPart, string[]] => [
+                part,
+                portsOf(part).filter((port) => answers.some((answer) => answer.port === port)),
+              ]).filter(([, ports]) => ports.length > 0);
+            },
+            saving(plan) {
+              asked.forEach(([part, ports]) => record(part, collectedOutcome(ports, plan)));
+            },
+            failing() {
+              asked.forEach(([part]) => record(part, 'failed'));
+            },
+          }),
+        );
       });
     },
 
     /**
-     * Records one `stripe.webhook` span for each event Stripe sends to Ghost's webhook, from the
-     * webhook starting on the request to Ghost answering Stripe. The span fails when Ghost answers
-     * with a failure, which makes Stripe send the event again later, including when the event's
-     * signature doesn't show it came from Stripe, as an `UnauthorizedError`. A request with no
-     * body or no signature at all isn't from Stripe, so it records no span.
+     * Records one `stripe.webhook` span for each request Stripe sends to Ghost's webhook, from
+     * when the webhook receives the request until Ghost responds to Stripe. A request with no body
+     * or no signature isn't from Stripe, so it records no span.
      *
      * The `type` attribute holds the event's type, such as `checkout.session.completed`, and
-     * `ignored` is true for an event Ghost is set to ignore.
+     * `kind` the webhook event kind, which selects the command that handles it. `result` is the
+     * outcome Ghost reports for the request, `handled`, `ignored` or `refused` (see
+     * `WebhookOutcome`), and the span succeeds. A refusal also records `retry`, whether Ghost
+     * asked Stripe to send the event again. The span fails, with `result: failed`, only when an
+     * error Ghost didn't expect stops it handling the event, which Ghost responds to with an error
+     * status, so Stripe retries the event later. Ignored, refused and failed requests also have a
+     * `reason`, and refused and failed requests an `owner`: who can fix them (see
+     * `classifyFailure` for failures). The objectives filter on `owner`.
      */
-    webhook<Result>(handle: (attempt: WebhookAttempt) => Promise<Result>): Promise<Result> {
-      return tracer.track('stripe.webhook', (span) =>
-        handle({
-          receiving: (type) => span.setAttribute('type', type),
-          ignoring: () => span.setAttribute('ignored', true),
+    webhook(handle: (attempt: WebhookAttempt) => Promise<WebhookOutcome>): Promise<WebhookOutcome> {
+      return trackOutcome(tracer, 'stripe.webhook', (span) =>
+        recordingFailure(span, classifyFailure, async () => {
+          const outcome = await handle({
+            receiving: ({ type, id, created }) => {
+              span.setAttribute('type', type);
+              span.setAttribute('event_id', id);
+              span.setAttribute('event_age_seconds', Math.floor(Date.now() / 1000) - created);
+            },
+            matching: (kind) => span.setAttribute('kind', kind),
+            atUnexpectedApiVersion: (apiVersion) =>
+              span.setAttribute('unexpected_api_version', apiVersion),
+          });
+          if (outcome.result === 'refused') {
+            span.setAttribute('retry', outcome.retry);
+          }
+          return outcome;
         }),
       );
     },
@@ -294,26 +366,41 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * `applied`, the failed request carried none of the publisher's checkout settings, so those
      * settings weren't the reason it failed.
      */
-    checkoutSession<Session>(
+    async checkoutSession<Session>(
       parts: CheckoutSessionParts,
       create: (attempt: CheckoutSessionAttempt) => Promise<Session>,
     ): Promise<Session> {
-      return tracer.track('stripe_checkout.session', (span) => {
+      const reported = await trackOutcome(tracer, 'stripe_checkout.session', (span) => {
         const record = (part: CheckoutPart, outcome: PartOutcome) =>
           span.setAttribute(partName(part), outcome);
         for (const part of CHECKOUT_PARTS) {
           record(part, parts[part] ? 'applied' : 'none');
         }
-        return create({
-          refused(refusal) {
-            if (refusal.named) {
-              record(refusal.part, 'refused');
-            } else {
-              refusal.parts.forEach((part) => record(part, 'dropped'));
+        return recordingFailure(span, classifyFailure, async () => {
+          try {
+            const session = await create({
+              refused(refusal) {
+                if (refusal.named) {
+                  record(refusal.part, 'refused');
+                } else {
+                  refusal.parts.forEach((part) => record(part, 'dropped'));
+                }
+              },
+            });
+            return { result: 'handled', session } as const;
+          } catch (err) {
+            const refusal = checkoutSessionRefusalOf(err);
+            if (refusal === undefined) {
+              throw err;
             }
-          },
+            return { ...refusal, error: err };
+          }
         });
       });
+      if (reported.result === 'refused') {
+        throw reported.error;
+      }
+      return reported.session;
     },
 
     /**
@@ -339,6 +426,16 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         phone_country: phone.country,
         phone_outcome: outcome,
       });
+    },
+
+    /**
+     * Records a `pending_checkouts.clean_up` span for each daily clean-up, with how many expired
+     * records it `deleted`. A site whose clean-up has stopped has days without one.
+     */
+    pendingCheckoutsCleanUp(run: (attempt: { deleted(count: number): void }) => Promise<void>) {
+      return tracer.track('pending_checkouts.clean_up', (span) =>
+        run({ deleted: (count) => span.setAttribute('deleted', count) }),
+      );
     },
   };
 }

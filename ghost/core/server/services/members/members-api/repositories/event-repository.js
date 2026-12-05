@@ -1,29 +1,22 @@
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
 const mingo = require('mingo');
-const {
-  replaceFilters,
-  expandFilters,
-  splitFilter,
-  getUsedKeys,
-  chainTransformers,
-  mapKeys,
-  rejectStatements,
-} = require('@tryghost/mongo-utils');
+const { splitFilter } = require('@tryghost/mongo-utils');
 const { default: ObjectID } = require('bson-objectid');
 const db = require('../../../../data/db');
+const {
+  builder: f,
+  alias,
+  aliasWith,
+  drop,
+  filterError,
+  narrow,
+  refine,
+  statementsOf,
+} = require('../../../../lib/filters');
 const { memberAvatarImage } = require('../../member-avatar');
 
-/**
- * This mongo transformer ignores the provided filter option and replaces the filter with a custom filter that was provided to the transformer. Allowing us to set a mongo filter instead of a string based NQL filter.
- */
-function replaceCustomFilterTransformer(filter) {
-  // Instead of adding an existing filter, we replace a filter, because mongo transformers are only applied if there is any filter (so not executed for empty filters)
-  return function (existingFilter) {
-    return replaceFilters(existingFilter, {
-      custom: filter,
-    });
-  };
+function feedKeys(renames = {}) {
+  return alias({ 'data.created_at': 'created_at', 'data.member_id': 'member_id', ...renames });
 }
 
 module.exports = class EventRepository {
@@ -43,7 +36,7 @@ module.exports = class EventRepository {
     memberAttributionService,
     urlService,
     MemberEmailChangeEvent,
-    metafieldValues,
+    metafieldActivity,
     AutomatedEmailRecipient,
     giftSubscriptions,
   }) {
@@ -62,7 +55,7 @@ module.exports = class EventRepository {
     this._EmailSpamComplaintEvent = EmailSpamComplaintEvent;
     this._memberAttributionService = memberAttributionService;
     this._MemberEmailChangeEvent = MemberEmailChangeEvent;
-    this._metafieldValues = metafieldValues;
+    this._metafieldActivity = metafieldActivity;
     this._AutomatedEmailRecipient = AutomatedEmailRecipient;
     this._giftSubscriptions = giftSubscriptions;
     this._knex = db.knex;
@@ -96,7 +89,7 @@ module.exports = class EventRepository {
     ];
 
     // Some events are not filterable by post_id
-    if (!getUsedKeys(otherFilter).includes('data.post_id')) {
+    if (!statementsOf(otherFilter).some(({ key }) => key === 'data.post_id')) {
       pageActions.push(
         { type: 'newsletter_event', action: 'getNewsletterSubscriptionEvents' },
         { type: 'login_event', action: 'getLoginEvents' },
@@ -198,19 +191,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'newsletter'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys({ 'data.source': 'source' })),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.source': 'source',
-          'data.member_id': 'member_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberSubscribeEvent.findPage(options);
@@ -242,29 +224,16 @@ module.exports = class EventRepository {
         // This is rediculous, but we need the tier name (we'll be able to shorten this later when we switch to the subscriptions table)
         'stripeSubscription.stripePrice.stripeProduct.product',
       ],
-      filter: 'custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
+      filter: refine(
+        filter,
+        feedKeys(),
+        aliasWith({
+          key: 'data.post_id',
+          replacement: 'subscriptionCreatedEvent.attribution_id',
+          condition: 'subscriptionCreatedEvent.attribution_type:post+type:created',
         }),
-
-        (f) => {
-          // Special one: when data.post_id is used, replace it with two filters: subscriptionCreatedEvent.attribution_id:x+subscriptionCreatedEvent.attribution_type:post
-          return expandFilters(f, [
-            {
-              key: 'data.post_id',
-              replacement: 'subscriptionCreatedEvent.attribution_id',
-              expansion: { 'subscriptionCreatedEvent.attribution_type': 'post', type: 'created' },
-            },
-          ]);
-        },
       ),
+      useBasicCount: true,
     };
 
     const { data: models, meta } = await this._MemberPaidSubscriptionEvent.findPage(options);
@@ -324,18 +293,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys()),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberPaymentEvent.findPage(options);
@@ -357,18 +316,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys()),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberLoginEvent.findPage(options);
@@ -397,30 +346,17 @@ module.exports = class EventRepository {
         'tagAttribution',
         'signupStatusEvent',
       ],
-      filter: 'subscriptionCreatedEvent.id:null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.source': 'source',
+      filter: refine(
+        filter,
+        feedKeys({ 'data.source': 'source' }),
+        aliasWith({
+          key: 'data.post_id',
+          replacement: 'attribution_id',
+          condition: 'attribution_type:post',
         }),
-
-        (f) => {
-          // Special one: when data.post_id is used, replace it with two filters: attribution_id:x+attribution_type:post
-          return expandFilters(f, [
-            {
-              key: 'data.post_id',
-              replacement: 'attribution_id',
-              expansion: { attribution_type: 'post' },
-            },
-          ]);
-        },
+        narrow(f.isNull('subscriptionCreatedEvent.id')),
       ),
+      useBasicCount: true,
     };
 
     const { data: models, meta } = await this._MemberCreatedEvent.findPage(options);
@@ -460,29 +396,17 @@ module.exports = class EventRepository {
         'userAttribution',
         'tagAttribution',
       ],
-      filter: 'member_id:-null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
+      filter: refine(
+        filter,
+        feedKeys(),
+        aliasWith({
+          key: 'data.post_id',
+          replacement: 'attribution_id',
+          condition: 'attribution_type:post',
         }),
-
-        (f) => {
-          // Special one: when data.post_id is used, replace it with two filters: attribution_id:x+attribution_type:post
-          return expandFilters(f, [
-            {
-              key: 'data.post_id',
-              replacement: 'attribution_id',
-              expansion: { attribution_type: 'post' },
-            },
-          ]);
-        },
+        narrow(f.ne('member_id', null)),
       ),
+      useBasicCount: true,
     };
 
     const { data: models, meta } = await this._DonationPaymentEvent.findPage(options);
@@ -521,18 +445,12 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: 'from_status:gift+to_status:free+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys(),
+        narrow(f.and(f.eq('from_status', 'gift'), f.eq('to_status', 'free'))),
       ),
+      useBasicCount: true,
     };
 
     const { data: models, meta } = await this._MemberStatusEvent.findPage(options);
@@ -561,19 +479,12 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'post', ...this.#attributionPostRelations('post'), 'parent'],
-      filter: 'member_id:-null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'post_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys({ 'data.post_id': 'post_id' }),
+        narrow(f.ne('member_id', null)),
       ),
+      useBasicCount: true,
     };
 
     const { data: models, meta } = await this._Comment.findPage(options);
@@ -595,19 +506,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'link', 'link.post', ...this.#attributionPostRelations('link.post')],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys({ 'data.post_id': 'post_id' })),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'post_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberLinkClickEvent.findPage(options);
@@ -647,7 +547,7 @@ module.exports = class EventRepository {
    * This groups click events per member for the same post, and only returns the first actual event, and includes the total clicks per event (for the same member and post)
    */
   async getAggregatedClickEvents(options = {}, filter) {
-    const postId = this.getPostIdFromFilter(filter);
+    const postId = this.getPostIdFromFilter(filter?.node);
 
     //Remove type filter as we don't need it in the query
     const [typeFilter, otherFilter] = this.getNQLSubset(options.filter); // eslint-disable-line
@@ -699,21 +599,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filterRelations: false,
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys({ 'data.post_id': 'post_id' })),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'post_id',
-        }),
-      ),
-      useCTE: true,
       // We need to use MIN to make pagination work correctly
       // Note: we cannot do `count(distinct redirect_id) as count__clicks`, because we don't want the created_at filter to affect that count
       // For pagination to work correctly, we also need to return the id of the first event (or the minimum id if multiple events happend at the same time, but should be the first). Just MIN(id) won't work because that value changes if filter created_at < x is applied.
@@ -752,19 +639,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'post', 'post.tags', 'post.authors'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys({ 'data.post_id': 'post_id' })),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'post_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberFeedback.findPage(options);
@@ -783,23 +659,15 @@ module.exports = class EventRepository {
   }
 
   async getEmailSentEvents(options = {}, filter) {
-    const filterStr = 'failed_at:null+processed_at:-null+delivered_at:null+custom:true';
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: filterStr,
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'processed_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'email.post_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys({ 'data.created_at': 'processed_at', 'data.post_id': 'email.post_id' }),
+        narrow(f.and(f.isNull('failed_at'), f.ne('processed_at', null), f.isNull('delivered_at'))),
       ),
+      useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'processed_at');
 
@@ -828,19 +696,12 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: 'delivered_at:-null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'delivered_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'email.post_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys({ 'data.created_at': 'delivered_at', 'data.post_id': 'email.post_id' }),
+        narrow(f.ne('delivered_at', null)),
       ),
+      useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'delivered_at');
 
@@ -869,19 +730,12 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: 'opened_at:-null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'opened_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'email.post_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys({ 'data.created_at': 'opened_at', 'data.post_id': 'email.post_id' }),
+        narrow(f.ne('opened_at', null)),
       ),
+      useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'opened_at');
 
@@ -910,19 +764,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys({ 'data.post_id': 'email.post_id' })),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'email.post_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._EmailSpamComplaintEvent.findPage(options);
@@ -944,19 +787,12 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: 'failed_at:-null+custom:true',
-      useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'failed_at',
-          'data.member_id': 'member_id',
-          'data.post_id': 'email.post_id',
-        }),
+      filter: refine(
+        filter,
+        feedKeys({ 'data.created_at': 'failed_at', 'data.post_id': 'email.post_id' }),
+        narrow(f.ne('failed_at', null)),
       ),
+      useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'failed_at');
 
@@ -985,18 +821,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys()),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        // First set the filter manually
-        replaceCustomFilterTransformer(filter),
-
-        // Map the used keys in that filter
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._MemberEmailChangeEvent.findPage(options);
@@ -1017,16 +843,9 @@ module.exports = class EventRepository {
   async getMetafieldChangeEvents(options = {}, filter) {
     // The entries belong to the metafields domain, which reads them without a model; the
     // feed maps its own filter names onto the table's columns and adds each member's avatar.
-    const columnFilter = filter
-      ? chainTransformers(
-          ...mapKeys({
-            'data.created_at': 'created_at',
-            'data.member_id': 'member_id',
-          }),
-        )(filter)
-      : undefined;
+    const columnFilter = refine(filter, feedKeys())?.node;
 
-    const { events, total } = await this._metafieldValues.browseChangeEvents({
+    const { events, total } = await this._metafieldActivity.browse({
       // The feed's limit arrives as the request sent it, which can be a numeric string
       // or `all`; the service takes a number, or nothing for every entry.
       limit: options.limit === 'all' ? undefined : Number(options.limit),
@@ -1049,15 +868,8 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: 'custom:true',
+      filter: refine(filter, feedKeys()),
       useBasicCount: true,
-      mongoTransformer: chainTransformers(
-        replaceCustomFilterTransformer(filter),
-        ...mapKeys({
-          'data.created_at': 'created_at',
-          'data.member_id': 'member_id',
-        }),
-      ),
     };
 
     const { data: models, meta } = await this._AutomatedEmailRecipient.findPage(options);
@@ -1166,46 +978,39 @@ module.exports = class EventRepository {
     }
 
     const allowList = ['data.created_at', 'data.member_id', 'data.post_id', 'type', 'id'];
-    let parsed;
-    try {
-      parsed = nql(filter).parse();
-    } catch (e) {
-      throw new errors.BadRequestError({
-        message: e.message,
-      });
-    }
-
-    const keys = getUsedKeys(parsed);
-
-    for (const key of keys) {
+    for (const { key } of statementsOf(filter)) {
       if (!allowList.includes(key)) {
-        throw new errors.IncorrectUsageError({
+        throw filterError(errors.IncorrectUsageError, {
+          code: 'FILTER_KEY_REFUSED',
           message: 'Cannot filter by ' + key,
         });
       }
     }
 
+    let split;
     try {
-      return splitFilter(parsed, ['type']);
+      split = splitFilter(filter.node, ['type']);
     } catch (e) {
-      throw new errors.IncorrectUsageError({
+      throw filterError(errors.IncorrectUsageError, {
+        code: 'FILTER_UNSUPPORTED',
         message: e.message,
       });
     }
+    const [typeFilter] = split;
+    return [
+      typeFilter,
+      refine(
+        filter,
+        drop((key) => key === 'type'),
+      ),
+    ];
   }
 
   removePostIdFilter(filter) {
-    if (!filter) {
-      return filter;
-    }
-
-    try {
-      return rejectStatements(filter, (key) => key === 'data.post_id');
-    } catch (e) {
-      throw new errors.IncorrectUsageError({
-        message: e.message,
-      });
-    }
+    return refine(
+      filter,
+      drop((key) => key === 'data.post_id'),
+    );
   }
 
   async getMRR() {

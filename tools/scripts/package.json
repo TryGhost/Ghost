@@ -34,6 +34,7 @@
     "@types/semver": "catalog:",
     "dependency-cruiser": "catalog:",
     "eslint": "catalog:",
+    "nx": "catalog:",
     "picomatch": "4.0.7"
   },
   "nx": {
@@ -44,16 +45,21 @@
         "{workspaceRoot}/ghost/core/server/services/legacy-service-inventory.yaml"
       ],
       "adminTestContracts": [
-        "{workspaceRoot}/apps/admin/package.json",
+        "{workspaceRoot}/clients/admin/package.json",
         "{workspaceRoot}/.github/workflows/ci.yml"
       ],
       "adminSourceContracts": [
-        "{workspaceRoot}/apps/admin-x-framework/package.json",
-        "{workspaceRoot}/apps/shade/package.json",
-        "{workspaceRoot}/apps/admin/vite*.ts",
-        "{workspaceRoot}/apps/admin/vitest.acceptance.config.ts",
-        "{workspaceRoot}/apps/admin/tsconfig*.json",
-        "{workspaceRoot}/apps/shade/tsconfig.json"
+        "{workspaceRoot}/clients/admin-x-framework/package.json",
+        "{workspaceRoot}/clients/shade/package.json",
+        "{workspaceRoot}/clients/admin/vite*.ts",
+        "{workspaceRoot}/clients/admin/vitest.acceptance.config.ts",
+        "{workspaceRoot}/clients/admin/tsconfig*.json",
+        "{workspaceRoot}/clients/shade/tsconfig.json"
+      ],
+      "frameworkContracts": [
+        "{workspaceRoot}/framework/*/package.json",
+        "{workspaceRoot}/framework/*/eslint.config.mjs",
+        "{workspaceRoot}/ghost/package.json"
       ],
       "oxlintContracts": [
         "{workspaceRoot}/.oxlintrc.json",
@@ -71,6 +77,7 @@
           "adminTestContracts",
           "adminSourceContracts",
           "serviceDependencyContracts",
+          "frameworkContracts",
           {
             "runtime": "node -v"
           },
@@ -84,6 +91,7 @@
           "adminTestContracts",
           "adminSourceContracts",
           "serviceDependencyContracts",
+          "frameworkContracts",
           {
             "runtime": "node -v"
           },

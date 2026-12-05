@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const logging = require('@tryghost/logging');
 const { createModel, createModelClass } = require('./utils');
+const { parseFilter } = require('../../../../../core/server/lib/filters');
 
 describe('Email Service', function () {
   let memberCount, limited, verificicationRequired, service;
@@ -127,7 +128,7 @@ describe('Email Service', function () {
       emailAnalyticsJobs: {
         scheduleRecurringNewslettersJob,
       },
-      domainWarmingService: domainWarmingService,
+      domainWarmingService,
     });
   });
 
@@ -524,11 +525,17 @@ describe('Email Service', function () {
   });
 
   describe('resumeInterruptedSends', function () {
+    // Ghost's config defaults hold the 24 hour resume limit.
+    const config = {
+      get: (key) => (key === 'bulkEmail:resumeMaxAgeMs' ? 24 * 60 * 60 * 1000 : undefined),
+    };
+
     // The scanner runs one query per cutoff side. Tests that don't exercise the stale
     // path get an empty list for it and the given emails for the fresh one.
+    const isStaleQuery = (filter) => '$lt' in filter.node.$and[1].created_at;
     const filterAwareFindAll =
       (emails) =>
-      async ({ filter }) => ({ models: filter.includes('created_at:<') ? [] : emails });
+      async ({ filter }) => ({ models: isStaleQuery(filter) ? [] : emails });
 
     it('Per-email try/catch: one bad email does not skip the others', async function () {
       const errorLog = sinon.stub(logging, 'error');
@@ -580,6 +587,7 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
@@ -621,6 +629,7 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
@@ -662,6 +671,7 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
@@ -705,7 +715,7 @@ describe('Email Service', function () {
         models: {
           Email: {
             findAll: async ({ filter }) => ({
-              models: filter.includes('created_at:<')
+              models: isStaleQuery(filter)
                 ? [staleSubmittingEmail, stalePendingEmail]
                 : [freshEmail],
             }),
@@ -721,6 +731,7 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
@@ -738,11 +749,13 @@ describe('Email Service', function () {
       sinon.assert.calledOnce(scheduleEmail);
     });
 
-    it('Resumes fresh pending emails without changing their status', async function () {
+    it('Resumes fresh pending emails without changing their status, keeping their request time', async function () {
       const updateStatusLock = sinon.stub().resolves(createModel({}));
+      const createdAt = new Date('2026-11-18T12:00:00.000Z');
       const email = createModel({
         id: 'pending',
         status: 'pending',
+        created_at: createdAt,
         post: createModel({ status: 'published' }),
       });
       const localService = new EmailService({
@@ -761,12 +774,13 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
 
       sinon.assert.notCalled(updateStatusLock);
-      sinon.assert.calledOnceWithExactly(scheduleEmail, email);
+      sinon.assert.calledOnceWithExactly(scheduleEmail, email, { requestedAt: createdAt });
     });
 
     it('Marks fresh pending emails with unsendable posts as failed', async function () {
@@ -792,6 +806,7 @@ describe('Email Service', function () {
         sendingService,
         emailAnalyticsJobs: { scheduleRecurringNewslettersJob },
         domainWarmingService,
+        config,
       });
 
       await localService.resumeInterruptedSends();
@@ -838,20 +853,19 @@ describe('Email Service', function () {
       const after = Date.now();
 
       assert.equal(capturedFilters.length, 2);
-      // Both sides ask for both statuses, against one shared cutoff.
-      for (const filter of capturedFilters) {
-        assert.match(filter, /status:\[pending,submitting\]/);
-      }
-      assert.equal(
-        new Set(capturedFilters.map((filter) => filter.match(/created_at:[<>]'([^']+)'/)[1])).size,
-        1,
+      const cutoff = capturedFilters[0].node.$and[1].created_at.$lt;
+      assert.deepEqual(
+        capturedFilters[0].node,
+        parseFilter(`status:[pending,submitting]+created_at:<'${cutoff}'`),
       );
-      const match = capturedFilters[0].match(/created_at:[<>]'([^']+)'/);
-      assert.ok(match, `expected ISO cutoff in filter, got: ${capturedFilters[0]}`);
-      const cutoffMs = new Date(match[1]).getTime();
+      assert.deepEqual(
+        capturedFilters[1].node,
+        parseFilter(`status:[pending,submitting]+created_at:>'${cutoff}'`),
+      );
+      const cutoffMs = new Date(cutoff).getTime();
       // Cutoff should be ~1 hour before "now" (the moment we called resumeInterruptedSends).
-      assert.ok(cutoffMs >= before - 60 * 60 * 1000 - 100, `cutoff ${match[1]} too old`);
-      assert.ok(cutoffMs <= after - 60 * 60 * 1000 + 100, `cutoff ${match[1]} too recent`);
+      assert.ok(cutoffMs >= before - 60 * 60 * 1000 - 100, `cutoff ${cutoff} too old`);
+      assert.ok(cutoffMs <= after - 60 * 60 * 1000 + 100, `cutoff ${cutoff} too recent`);
     });
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-card-factory",
-  "version": "5.2.9",
+  "version": "5.2.11",
   "description": "Card definition factory for Ghost's Mobiledoc renderer",
   "license": "MIT",
   "author": "Ghost Foundation",
@@ -48,6 +48,6 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": "^22.13.1 || ^24.0.0"
+    "node": "^22.13.1 || ^24.0.0 || ^26.13.0"
   }
 }

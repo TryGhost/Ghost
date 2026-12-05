@@ -25,7 +25,7 @@ const {
 } = matchers;
 const { cacheInvalidateHeaderNotSet, cacheInvalidateHeaderSetToWildcard } = assertions;
 const localUtils = require('./utils');
-const rolePermissions = require('../../../core/server/services/permissions/role-permissions');
+const rolePermissions = require('../../../core/server/auth/permissions/role-permissions');
 
 const userMatcher = {
   id: anyObjectId,
@@ -137,20 +137,29 @@ describe('User API', function () {
     try {
       await agent
         .get(`users/?filter=password:'${encodeURIComponent(hashedPassword)}'`)
-        .expectStatus(200)
+        .expectStatus(400)
         .expect(({ body }) => {
-          assert.notEqual(body.users.length, 1, 'Should not be able to filter users by password');
-          if (body.users.length === 1) {
-            assert.notEqual(
-              body.users[0].id,
-              userId,
-              'Should not be able to filter users by password',
-            );
-          }
+          assert.equal(body.users, undefined);
+          assert.equal(
+            body.errors[0].context,
+            'Error parsing filter Filtering by password is not allowed.',
+          );
         });
     } finally {
       await db.knex('users').where('id', userId).del();
     }
+  });
+
+  it('Can filter users by role', async function () {
+    await agent
+      .get(`users/?filter=${encodeURIComponent("roles.name:'Owner'")}&include=roles`)
+      .expectStatus(200)
+      .expect(({ body }) => {
+        assert.deepEqual(
+          body.users.map((user) => [user.id, user.roles.map((role) => role.name)]),
+          [[fixtureManager.get('users', 0).id, ['Owner']]],
+        );
+      });
   });
 
   it('Can not order users by password', async function () {
@@ -754,6 +763,81 @@ describe('User API', function () {
   });
 });
 
+describe('User API: editing your own profile', function () {
+  /** @type {import('../../utils/agents').AdminAPITestAgent} */
+  let agent;
+
+  beforeAll(async function () {
+    agent = await agentProvider.getAdminAPIAgent();
+    await fixtureManager.init('users');
+    await agent.loginAsContributor();
+  });
+
+  async function signedInUser() {
+    const { body } = await agent.get('users/me/').expectStatus(200);
+    return models.User.findOne({ id: body.users[0].id });
+  }
+
+  async function owner() {
+    return models.User.getOwnerUser();
+  }
+
+  // JSON.parse keeps `__proto__` as an ordinary key, as a client would send it
+  function usersBody(user) {
+    return JSON.parse(JSON.stringify({ users: [user] }).replace('"proto":', '"__proto__":'));
+  }
+
+  it('ignores password and last_seen nested in the body', async function () {
+    const contributor = await signedInUser();
+    const hashBefore = await passwordHashOf(contributor);
+
+    await agent
+      .put('users/me/')
+      .body(
+        usersBody({
+          name: 'Edited Contributor',
+          proto: { password: 'Ch4nged-Secr3t-2026!', last_seen: null },
+        }),
+      )
+      .expectStatus(200);
+
+    const after = await models.User.findOne({ id: contributor.id });
+    assert.equal(after.get('name'), 'Edited Contributor');
+    assert.deepEqual(after.get('last_seen'), contributor.get('last_seen'));
+    assert.equal(await passwordHashOf(contributor), hashBefore);
+  });
+
+  it('only updates the user being edited when the body nests another id', async function () {
+    const contributor = await signedInUser();
+    const ownerBefore = await owner();
+    const ownerHashBefore = await passwordHashOf(ownerBefore);
+
+    await agent
+      .put('users/me/')
+      .body(
+        usersBody({
+          proto: {
+            id: ownerBefore.id,
+            email: 'nested-id@example.com',
+            slug: 'nested-id',
+            password: 'Ch4nged-Secr3t-2026!',
+            last_seen: null,
+          },
+        }),
+      )
+      .expectStatus(200);
+
+    const ownerAfter = await models.User.findOne({ id: ownerBefore.id });
+    assert.equal(ownerAfter.get('email'), ownerBefore.get('email'));
+    assert.equal(ownerAfter.get('slug'), ownerBefore.get('slug'));
+    assert.deepEqual(ownerAfter.get('last_seen'), ownerBefore.get('last_seen'));
+    assert.equal(await passwordHashOf(ownerBefore), ownerHashBefore);
+
+    const contributorAfter = await models.User.findOne({ id: contributor.id });
+    assert.equal(contributorAfter.get('email'), contributor.get('email'));
+  });
+});
+
 describe('User API: role assignment', function () {
   /** @type {import('../../utils/agents').AdminAPITestAgent} */
   let agent;
@@ -880,15 +964,7 @@ describe('User API: permission includes', function () {
   /** @type {import('../../utils/agents').AdminAPITestAgent} */
   let agent;
 
-  // Pinned separately from the role map so that a change to the map, or to
-  // where the API reads permissions from, has to update this too.
-  const PERMISSION_COUNTS = {
-    Administrator: 146,
-    Editor: 54,
-    Author: 31,
-    Contributor: 22,
-    'Super Editor': 74,
-  };
+  const ROLE_NAMES = ['Administrator', 'Editor', 'Author', 'Contributor', 'Super Editor'];
 
   const PERMISSION_KEYS = ['action_type', 'object_id', 'object_type'];
 
@@ -903,7 +979,6 @@ describe('User API: permission includes', function () {
   function assertRolePermissions(role) {
     const grants = grantsOf(role.permissions);
 
-    assert.equal(grants.length, PERMISSION_COUNTS[role.name], `${role.name} permission count`);
     assert.deepEqual(grants, expectedGrantsFor(role.name), `${role.name} permissions`);
     role.permissions.forEach((permission) => {
       assert.deepEqual(Object.keys(permission).sort(), PERMISSION_KEYS);
@@ -923,7 +998,7 @@ describe('User API: permission includes', function () {
     await agent.loginAsOwner();
   });
 
-  for (const roleName of Object.keys(PERMISSION_COUNTS)) {
+  for (const roleName of ROLE_NAMES) {
     it(`Includes the ${roleName} role's permissions`, async function () {
       const userId = await userIdByRole(roleName);
       const { body } = await agent

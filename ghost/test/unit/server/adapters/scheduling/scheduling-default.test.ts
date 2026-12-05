@@ -72,7 +72,7 @@ describe('Scheduling Default Adapter', function () {
       const time = moment().add(20, 'milliseconds').valueOf();
 
       scope.adapter.schedule({
-        time: time,
+        time,
         url: 'something',
         extra: {
           oldTime: null,
@@ -82,7 +82,7 @@ describe('Scheduling Default Adapter', function () {
 
       /**Reschedule is now unschedule+schedule */
       scope.adapter.unschedule({
-        time: time,
+        time,
         url: 'something',
         extra: {
           oldTime: time,
@@ -90,7 +90,7 @@ describe('Scheduling Default Adapter', function () {
         },
       });
       scope.adapter.schedule({
-        time: time,
+        time,
         url: 'something',
         extra: {
           oldTime: null,
@@ -110,7 +110,7 @@ describe('Scheduling Default Adapter', function () {
 
       scope.adapter.unschedule(
         {
-          time: time,
+          time,
           url: 'something',
           extra: {
             oldTime: time,
@@ -121,7 +121,7 @@ describe('Scheduling Default Adapter', function () {
       );
 
       scope.adapter.schedule({
-        time: time,
+        time,
         url: 'something',
         extra: {
           oldTime: null,

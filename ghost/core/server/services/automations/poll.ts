@@ -1,6 +1,7 @@
+import assert from 'node:assert/strict';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
+import type { AutomationsApi2 } from './automations-api-2';
 import type { AutomationStepToRun, AutomationsRepository } from './automations-repository';
-import { getMailgunMessageId } from '../../lib/mailgun/mailgun-message-id';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
@@ -11,22 +12,24 @@ import { Member } from '../../models';
 const settingsCache = require('../../../shared/settings-cache');
 
 type MemberWelcomeEmailService = {
-  sendAutomationEmail: (options: {
+  sendAutomationEmailBatch: (options: {
     email: {
       designSettingId: string | null;
       lexical: string;
       subject: string;
     };
-    member: {
-      email: string;
-      name: string | null;
-      uuid: string;
-    };
+    automationActionRevisionId: string;
     trackOpens: boolean;
     trackClicks: boolean;
-    automationActionRevisionId: string;
-    automationRunStepId: string;
-  }) => Promise<unknown>;
+    recipients: {
+      stepId: string;
+      member: {
+        email: string;
+        name: string | null;
+        uuid: string;
+      };
+    }[];
+  }) => Promise<Map<string, { mailgunMessageId?: string }>>;
 };
 
 type MemberModel = {
@@ -36,28 +39,22 @@ type MemberModel = {
   related(key: 'newsletters'): {
     models: unknown[];
   };
-  related(key: 'products'): {
+  related(key: 'products' | 'labels'): {
     models: { id: string }[];
   };
 };
 
 type PollOptions = {
-  automationsApi: Pick<
-    AutomationsRepository,
-    | 'fetchAndLockSteps'
-    | 'finishStepAndEnqueueNext'
-    | 'markStepTerminal'
-    | 'recordEmailSent'
-    | 'retryStep'
-  >;
+  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
+    Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent' | 'retryStep'>;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
 };
 
-const getFreeOrPaidForTriggerRule = (
+const getExpectedMemberStatus = (
   rule: Readonly<AutomationTriggerRuleDefinition>,
-): 'free' | 'paid' => {
+): 'free' | 'paid' | 'any' => {
   const triggerType = rule.trigger_type;
   switch (triggerType) {
     case 'free_signup':
@@ -67,8 +64,7 @@ const getFreeOrPaidForTriggerRule = (
     case 'paid_subscription_changed':
       return rule.scope === 'free' ? 'free' : 'paid';
     case 'label_added':
-      // TODO(NY-1792): Implement this.
-      throw new errors.InternalServerError({ message: 'label_added automations not implemented' });
+      return 'any';
     default: {
       const _exhaustive: never = triggerType;
       throw new errors.InternalServerError({
@@ -82,9 +78,9 @@ const doesMemberMatchTriggerRuleStatus = (
   member: MemberModel,
   rule: Readonly<AutomationTriggerRuleDefinition>,
 ): boolean => {
-  const expectedFreeOrPaid = getFreeOrPaidForTriggerRule(rule);
+  const expectedMemberStatus = getExpectedMemberStatus(rule);
   const actualMemberStatus = member.get('status');
-  switch (expectedFreeOrPaid) {
+  switch (expectedMemberStatus) {
     case 'free':
       if (actualMemberStatus !== 'free') {
         return false;
@@ -95,8 +91,10 @@ const doesMemberMatchTriggerRuleStatus = (
         return false;
       }
       break;
+    case 'any':
+      return true;
     default: {
-      const _exhaustive: never = expectedFreeOrPaid;
+      const _exhaustive: never = expectedMemberStatus;
       throw new errors.InternalServerError({
         message: `Unexpected expected member status: ${_exhaustive}`,
       });
@@ -220,6 +218,7 @@ const processStep = async ({
   // For paid_subscription_changed triggers, only the destination rules determine whether the run continues.
   // Other trigger types have no 'from' rules, so this filter leaves them unchanged.
   const rulesToCheck = step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
+  const labelRule = rulesToCheck.find((rule) => rule.trigger_type === 'label_added');
 
   const memberRelationsToLoad: string[] = [];
   if (step.type === 'send_email') {
@@ -227,6 +226,9 @@ const processStep = async ({
   }
   if (rulesToCheck.some((rule) => rule.scope === 'specific_paid_tier')) {
     memberRelationsToLoad.push('products');
+  }
+  if (labelRule) {
+    memberRelationsToLoad.push('labels');
   }
   const member = (await Member.findOne(
     { id: step.member_id },
@@ -251,6 +253,14 @@ const processStep = async ({
   }
 
   // The member exists, but do they still match the trigger rules for this automation?
+  if (
+    labelRule &&
+    !member.related('labels').models.some((label) => label.id === labelRule.label_id)
+  ) {
+    await automationsApi.markStepTerminal(step, 'member label removed');
+    return null;
+  }
+
   let matchingRule: (typeof rulesToCheck)[number] | undefined;
   let stillMatchesStatus = false;
   for (const rule of rulesToCheck) {
@@ -284,24 +294,30 @@ const processStep = async ({
         }
         const trackClicks = Boolean(settingsCache.get('email_track_clicks'));
         const trackOpens = Boolean(settingsCache.get('email_track_opens'));
-        const sendResult = await memberWelcomeEmailService.sendAutomationEmail({
+        const sendResults = await memberWelcomeEmailService.sendAutomationEmailBatch({
           email: {
             designSettingId: step.email_design_setting_id,
             lexical: step.email_lexical,
             subject: step.email_subject,
           },
-          member: {
-            // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
-            email: member.get('email'),
-            name: member.get('name'),
-            uuid: member.get('uuid'),
-          },
+          automationActionRevisionId: step.automation_action_revision_id,
           trackOpens,
           trackClicks,
-          automationActionRevisionId: step.automation_action_revision_id,
-          automationRunStepId: step.id,
+          recipients: [
+            {
+              stepId: step.id,
+              member: {
+                // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
+                email: member.get('email'),
+                name: member.get('name'),
+                uuid: member.get('uuid'),
+              },
+            },
+          ],
         });
-        const mailgunMessageId = getMailgunMessageId(sendResult);
+        const stepResult = sendResults.get(step.id);
+        assert(stepResult, `Missing send result for step ${step.id}`);
+        const { mailgunMessageId } = stepResult;
         // Only Mailgun sends can produce open events for automation emails
         const trackOpensForRecipient = trackOpens && Boolean(mailgunMessageId);
         try {
@@ -364,6 +380,16 @@ const processStep = async ({
       step,
     });
   }
+
+  logging.info(
+    {
+      system: {
+        event: 'automations.poll.step_completed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Completed automation step ${step.id}`,
+  );
 
   return nextReadyAt;
 };

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { AppManifestSchema } from '../../src/manifest/index.ts';
-import { devManifest, devOptions, errorsOf, manifest, manifestOf } from './helpers.ts';
+import { URL_MAX_LENGTH } from '../../src/manifest/limits.ts';
+import { devManifest, devOptions, errorsOf, manifest, manifestOf, storedOf } from './helpers.ts';
 
 describe('shape', () => {
   it('rejects anything that is not an object', () => {
@@ -37,6 +38,7 @@ describe('shape', () => {
       'identity_key',
       'manifest_url',
       'name',
+      'scopes',
       'surfaces',
     ]);
   });
@@ -181,6 +183,60 @@ describe('author', () => {
     ).toBe('author.url');
   });
 
+  it('may be a mailto: link to one address, which reads back as it was accepted', () => {
+    const accepted = manifestOf(
+      manifest({ author: { name: 'A', url: 'MAILTO:support@example.com' } }),
+    );
+    expect(accepted.author.url).toBe('mailto:support@example.com');
+    expect(AppManifestSchema.parse(storedOf(accepted)).author.url).toBe(
+      'mailto:support@example.com',
+    );
+    expect(
+      manifestOf(manifest({ author: { name: 'A', url: ' mailto:support@example.com' } })).author
+        .url,
+    ).toBe('mailto:support@example.com');
+    expect(
+      manifestOf(manifest({ author: { name: 'A', url: 'mailto:josé+apps@example.co.uk' } })).author
+        .url,
+    ).toBe('mailto:jos%C3%A9+apps@example.co.uk');
+
+    for (const url of [
+      'mailto:',
+      'mailto:support',
+      'mailto:support@example.com,other@example.com',
+      'mailto:support@example.com?subject=Hi',
+      'mailto:support@example.com?cc=other@example.com',
+      'mailto:support@example.com#x',
+      'mailto:support@example.com?',
+      'mailto:support@example.com#',
+      'mailto:a%40example.com%2Cb@example.com',
+      'mailto:support@example.com%3Fsubject%3DHi',
+      'mailto:%20support@example.com',
+      'mailto:support%ZZ@example.com',
+      'mailto://first@example.com,/second@example.com',
+      'mailto://first@example.com%2C/second@example.com',
+      'mailto://support@example.com',
+      'mailto:support@example.com%00',
+      'mailto:sup%01port@example.com',
+      'mailto:support@example.com%E2%80%AE',
+      'mailto:support@example.com%E1%85%9F',
+      'mailto:sup%E2%A0%80port@example.com',
+      `mailto:${'a'.repeat(URL_MAX_LENGTH)}@example.com`,
+    ]) {
+      expect(errorsOf(manifest({ author: { name: 'A', url } }))).toEqual([
+        { path: 'author.url', message: 'Expected a mailto: link to one email address' },
+      ]);
+    }
+  });
+
+  it('keeps mailto: to the author, never the manifest URL', () => {
+    expect(
+      errorsOf(manifest({ manifest_url: 'mailto:support@example.com' })).some(
+        ({ path }) => path === 'manifest_url',
+      ),
+    ).toBe(true);
+  });
+
   it('may link to the site itself, since the link is never loaded by Ghost', () => {
     expect(
       manifestOf(manifest({ author: { name: 'A', url: 'https://site.example.com/about/' } })).author
@@ -228,7 +284,7 @@ describe('manifest_url', () => {
   it('is held to by AppManifestSchema too', () => {
     const parsed = manifestOf(manifest());
     const result = AppManifestSchema.safeParse({
-      ...parsed,
+      ...storedOf(parsed),
       manifest_url: `${parsed.manifest_url}#`,
     });
     expect(result.error?.issues).toMatchObject([
@@ -280,7 +336,7 @@ describe('development on localhost', () => {
 
   it('is held to by AppManifestSchema too', () => {
     const parsed = manifestOf(devManifest(), devOptions);
-    const result = AppManifestSchema.safeParse({ ...parsed, development: false });
+    const result = AppManifestSchema.safeParse({ ...storedOf(parsed), development: false });
     expect(result.error?.issues).toMatchObject([{ path: ['development'], message: ON_LOCALHOST }]);
   });
 });
@@ -288,16 +344,15 @@ describe('development on localhost', () => {
 describe('AppManifestSchema', () => {
   it('accepts what parseManifest hands back, wherever Ghost is served from now', () => {
     const parsed = manifestOf(manifest());
-    expect(AppManifestSchema.parse(parsed)).toEqual(parsed);
-    expect(
-      AppManifestSchema.parse(manifestOf(manifest({ icon: { name: 'audio-lines' } }))),
-    ).toEqual(manifestOf(manifest({ icon: { name: 'audio-lines' } })));
+    expect(AppManifestSchema.parse(storedOf(parsed))).toEqual(parsed);
+    const named = manifestOf(manifest({ icon: { name: 'audio-lines' } }));
+    expect(AppManifestSchema.parse(storedOf(named))).toEqual(named);
   });
 
-  it('encodes a manifest back to the same shape it reads', () => {
+  it('encodes a manifest back to the shape it reads, which reads as the same manifest', () => {
     const parsed = manifestOf(manifest());
     expect(z.encode(AppManifestSchema, parsed)).toEqual(parsed);
-    expect(JSON.stringify(z.encode(AppManifestSchema, parsed))).toBe(JSON.stringify(parsed));
+    expect(AppManifestSchema.parse(JSON.parse(JSON.stringify(storedOf(parsed))))).toEqual(parsed);
   });
 
   it('reads back text stored before blank text was refused', () => {
@@ -308,7 +363,7 @@ describe('AppManifestSchema', () => {
       { ...parsed, description: '\u3164' },
       { ...parsed, author: { ...parsed.author, name: '\u3164' } },
     ]) {
-      expect(AppManifestSchema.parse(stored)).toEqual(stored);
+      expect(AppManifestSchema.parse(storedOf(stored))).toEqual(stored);
     }
   });
 
@@ -325,8 +380,83 @@ describe('AppManifestSchema', () => {
 
   it('still rejects what parseManifest rejects, other than the URL rules', () => {
     const parsed = manifestOf(manifest());
-    expect(AppManifestSchema.safeParse({ ...parsed, id: 'Podcast' }).success).toBe(false);
-    expect(AppManifestSchema.safeParse({ ...parsed, icon: {} }).success).toBe(false);
-    expect(AppManifestSchema.safeParse({ ...parsed, extra: true }).success).toBe(false);
+    const stored = storedOf(parsed);
+    expect(AppManifestSchema.safeParse({ ...stored, id: 'Podcast' }).success).toBe(false);
+    expect(AppManifestSchema.safeParse({ ...stored, icon: {} }).success).toBe(false);
+    expect(AppManifestSchema.safeParse({ ...stored, extra: true }).success).toBe(false);
+  });
+});
+
+describe('scopes', () => {
+  const withScopes = (scopes: unknown) => manifest({ scopes });
+
+  it('is required, and may ask for nothing', () => {
+    expect(errorsOf(manifest({ scopes: undefined }))[0]?.path).toBe('scopes');
+    expect(manifestOf(withScopes([])).scopes).toEqual([]);
+  });
+
+  it('reads permission keys into the registry’s order', () => {
+    expect(manifestOf(withScopes(['slug:generate', 'post:edit', 'post:read'])).scopes).toEqual([
+      'post:read',
+      'post:edit',
+      'slug:generate',
+    ]);
+  });
+
+  it('refuses a permission key Ghost doesn’t know, and wildcards', () => {
+    expect(errorsOf(withScopes(['post:publish']))).toEqual([
+      { path: 'scopes[0]', message: expect.stringContaining('permission key Ghost knows') },
+    ]);
+    for (const key of ['post:*', '*']) {
+      expect(errorsOf(withScopes([key]))).toEqual([
+        { path: 'scopes[0]', message: 'Expected a full permission key: wildcards are not allowed' },
+      ]);
+    }
+  });
+
+  // Ghost's OAuth provider would otherwise put them in an app's token
+  it('refuses the OAuth scopes that would get an ID token or a refresh token', () => {
+    for (const key of ['openid', 'offline_access', 'profile', 'email']) {
+      expect(errorsOf(withScopes([key]))).toEqual([
+        { path: 'scopes[0]', message: expect.stringContaining('permission key Ghost knows') },
+      ]);
+    }
+  });
+
+  it('refuses a permission key listed twice, and anything but a list of keys', () => {
+    expect(errorsOf(withScopes(['post:read', 'post:read']))).toEqual([
+      { path: 'scopes[1]', message: 'Expected post:read only once' },
+    ]);
+    expect(errorsOf(withScopes({ post: ['post:read'] }))[0]?.path).toBe('scopes');
+    expect(errorsOf(withScopes([{ permission_key: 'post:read' }]))[0]?.path).toBe('scopes[0]');
+  });
+
+  it('reports a key listed twice alongside a key Ghost doesn’t know', () => {
+    expect(errorsOf(withScopes(['post:read', 'post:read', 'post:publish']))).toEqual([
+      { path: 'scopes[2]', message: expect.stringContaining('permission key Ghost knows') },
+      { path: 'scopes[1]', message: 'Expected post:read only once' },
+    ]);
+  });
+
+  it('refuses optional scopes until Ghost supports them', () => {
+    expect(errorsOf(manifest({ optional_scopes: ['post:edit'] }))).toEqual([
+      { path: '', message: 'Optional scopes aren’t supported yet' },
+    ]);
+  });
+
+  it('still names any other unknown field alongside optional scopes', () => {
+    expect(errorsOf(manifest({ optional_scopes: ['post:edit'], permissions: [] }))).toEqual([
+      {
+        path: '',
+        message: 'Optional scopes aren’t supported yet. Unrecognized key: "permissions"',
+      },
+    ]);
+  });
+
+  it('stores the same scopes the same way, however they were written', () => {
+    const one = manifestOf(withScopes(['tag:edit', 'post:read']));
+    const other = manifestOf(withScopes(['post:read', 'tag:edit']));
+    expect(JSON.stringify(storedOf(one))).toBe(JSON.stringify(storedOf(other)));
+    expect(storedOf(one).scopes).toEqual(['post:read', 'tag:edit']);
   });
 });

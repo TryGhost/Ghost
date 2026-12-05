@@ -1,4 +1,3 @@
-// @ts-expect-error This module lacks type definitions.
 import domainEvents from '@tryghost/domain-events';
 import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
@@ -122,7 +121,11 @@ export async function browse() {
   };
 }
 
+export const getMemberEnrollments = automationsApi2.getMemberEnrollments.bind(automationsApi2);
+
 export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations.bind(automationsApi2);
+
+export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
 
 export async function read(automationId: string) {
   const automation = await repository.getById(automationId);
@@ -505,21 +508,11 @@ export async function finishStepAndEnqueueNext(
   return await repository.finishStepAndEnqueueNext(...args);
 }
 
-export async function markStepTerminal(
-  ...args: Parameters<AutomationsRepository['markStepTerminal']>
-) {
-  return await repository.markStepTerminal(...args);
-}
+export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
-export async function retryStep(...args: Parameters<AutomationsRepository['retryStep']>) {
-  return await repository.retryStep(...args);
-}
+export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
-export async function recordEmailSent(
-  ...args: Parameters<AutomationsRepository['recordEmailSent']>
-) {
-  return await repository.recordEmailSent(...args);
-}
+export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
 
 export async function getAutomatedEmailRecipientsByMailgunIds(
   ...args: Parameters<AutomationsRepository['getAutomatedEmailRecipientsByMailgunIds']>

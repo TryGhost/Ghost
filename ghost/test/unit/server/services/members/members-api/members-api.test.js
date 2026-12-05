@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const MembersAPI = require('../../../../../../core/server/services/members/members-api/members-api');
 const MagicLink = require('../../../../../../core/server/lib/magic-link/magic-link');
-const GeolocationService = require('../../../../../../core/server/services/members/members-api/services/geolocation-service');
 const MemberRepository = require('../../../../../../core/server/services/members/members-api/repositories/member-repository');
 const MemberBREADService = require('../../../../../../core/server/services/members/members-api/services/member-bread-service');
 const DomainEvents = require('@tryghost/domain-events');
@@ -90,7 +89,7 @@ describe('MembersAPI', function () {
         },
       },
       metafieldValues: {
-        getValuesForMembers: sinon.stub().resolves(new Map()),
+        getValuesForMany: sinon.stub().resolves(new Map()),
         planWrite: sinon.stub().resolves([]),
         applyWrite: sinon.stub().resolves(),
       },
@@ -112,7 +111,6 @@ describe('MembersAPI', function () {
     sinon.stub(MemberRepository.prototype, 'update');
     sinon.stub(MemberRepository.prototype, 'create');
     sinon.stub(MemberBREADService.prototype, 'read');
-    sinon.stub(GeolocationService.prototype, 'getGeolocationFromIP').resolves(null);
 
     tokenData = {
       email: 'jamie@example.com',
@@ -226,6 +224,85 @@ describe('MembersAPI', function () {
     sinon.assert.calledOnceWithExactly(giftRedeem, {
       token: 'gift-token-123',
       memberId: 'member_1',
+    });
+  });
+
+  describe('addresses that differ from a stored address only in accents', function () {
+    // MySQL's collation matches these spellings to the stored member; the stubs do the same.
+    const storedMember = { id: 'member_1', email: 'jamie@example.com' };
+
+    beforeEach(function () {
+      delete tokenData.giftToken;
+      MemberBREADService.prototype.read.resolves(storedMember);
+      MemberRepository.prototype.get.resolves({ id: 'member_1' });
+    });
+
+    it('does not sign in as the stored member with a sign-in link for another spelling', async function () {
+      tokenData.email = 'jámie@example.com';
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      assert.equal(result, null);
+      sinon.assert.notCalled(memberLoginEvent.add);
+    });
+
+    it('neither signs in nor creates a member with a signup link for another spelling', async function () {
+      tokenData.email = 'jámie@example.com';
+      tokenData.type = 'signup';
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      assert.equal(result, null);
+      sinon.assert.notCalled(memberLoginEvent.add);
+      sinon.assert.notCalled(MemberRepository.prototype.create);
+      // The address is looked up once
+      sinon.assert.calledOnce(MemberBREADService.prototype.read);
+      sinon.assert.notCalled(MemberRepository.prototype.get);
+    });
+
+    it('signs in with a link for the stored address in another case', async function () {
+      tokenData.email = 'Jamie@Example.com';
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      assert.equal(result, storedMember);
+      sinon.assert.calledOnceWithExactly(memberLoginEvent.add, { member_id: 'member_1' });
+    });
+
+    it('sends a signup link, not a sign-in link, to another spelling', async function () {
+      MemberModel.findOne = sinon
+        .stub()
+        .resolves({ id: 'member_1', get: () => 'jamie@example.com' });
+      membersAPI = buildMembersAPI();
+
+      await membersAPI.sendEmailWithMagicLink({
+        email: 'jámie@example.com',
+        requestedType: 'signup',
+      });
+
+      sinon.assert.calledOnce(MagicLink.prototype.sendMagicLink);
+      const {
+        email,
+        type,
+        tokenData: sentTokenData,
+      } = MagicLink.prototype.sendMagicLink.firstCall.args[0];
+      assert.equal(email, 'jámie@example.com');
+      assert.equal(type, 'signup');
+      assert.equal(sentTokenData.type, 'signup');
+    });
+
+    it('sends a sign-in link to the stored address in another case', async function () {
+      MemberModel.findOne = sinon
+        .stub()
+        .resolves({ id: 'member_1', get: () => 'jamie@example.com' });
+      membersAPI = buildMembersAPI();
+
+      await membersAPI.sendEmailWithMagicLink({
+        email: 'Jamie@example.com',
+        requestedType: 'signup',
+      });
+
+      assert.equal(MagicLink.prototype.sendMagicLink.firstCall.args[0].type, 'signin');
     });
   });
 });

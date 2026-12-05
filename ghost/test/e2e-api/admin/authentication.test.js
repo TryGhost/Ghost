@@ -3,11 +3,15 @@ const {
   fixtureManager,
   matchers,
   configUtils,
+  resetRateLimits,
 } = require('../../utils/e2e-framework');
-const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
+const { mockMail, restore, assert: mailAssert } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
+const db = require('../../../core/server/data/db');
 const { passwordHashOf } = require('../../utils/password-hash');
 const mailService = require('../../../core/server/lib/mail');
+const auth = require('../../../core/server/auth');
+const logging = require('@tryghost/logging');
 const security = require('@tryghost/security');
 const settingsCache = require('../../../core/shared/settings-cache');
 const moment = require('moment');
@@ -25,6 +29,10 @@ describe('Authentication API', function () {
   });
 
   describe('generateResetToken', function () {
+    beforeEach(async function () {
+      await resetRateLimits();
+    });
+
     afterEach(function () {
       restore();
     });
@@ -42,7 +50,90 @@ describe('Authentication API', function () {
         });
     });
 
-    it('Cannot generate a reset token for a suspended user', async function () {
+    const RESET_MESSAGE = 'Check your email for further instructions.';
+
+    function stubSendMail(behaviour = (stub) => stub.resolves({})) {
+      const transport = Object.getPrototypeOf(new mailService.GhostMailer().transport);
+      return behaviour(sinon.stub(transport, 'sendMail'));
+    }
+
+    async function waitUntil(condition, { timeout = 5000, interval = 20 } = {}) {
+      const deadline = Date.now() + timeout;
+      while (!condition()) {
+        if (Date.now() > deadline) {
+          assert.fail('Condition not met in time');
+        }
+        await new Promise((resolve) => {
+          setTimeout(resolve, interval);
+        });
+      }
+    }
+
+    // The email is sent after the response: wait for the lookup that decides
+    // whether to send one, and check it decided not to
+    async function assertNoResetEmail(generateToken, sendResetNotification, errorType) {
+      await waitUntil(() => generateToken.called);
+      await assert.rejects(
+        generateToken.firstCall.returnValue,
+        (err) => err.errorType === errorType,
+      );
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+      sinon.assert.notCalled(sendResetNotification);
+    }
+
+    async function requestReset(email) {
+      const { body } = await agent
+        .post('authentication/password_reset')
+        .body({ password_reset: [{ email }] })
+        .expectStatus(200);
+
+      return body;
+    }
+
+    it('Sends a reset email to an existing user', async function () {
+      const sendMail = stubSendMail();
+      const owner = fixtureManager.get('users', 0);
+
+      const body = await requestReset(owner.email);
+
+      assert.equal(body.password_reset[0].message, RESET_MESSAGE);
+      await waitUntil(() => sendMail.calledOnce);
+      assert.equal(sendMail.firstCall.args[0].to, owner.email);
+    });
+
+    it('Responds before the reset email is sent', async function () {
+      let finishSending;
+      const sendMail = stubSendMail((stub) =>
+        stub.returns(
+          new Promise((resolve) => {
+            finishSending = resolve;
+          }),
+        ),
+      );
+      const owner = fixtureManager.get('users', 0);
+
+      const body = await requestReset(owner.email);
+
+      assert.equal(body.password_reset[0].message, RESET_MESSAGE);
+      await waitUntil(() => sendMail.calledOnce);
+      finishSending({});
+    });
+
+    it('Responds the same for an unknown email without sending an email', async function () {
+      const generateToken = sinon.spy(auth.passwordreset, 'generateToken');
+      const sendResetNotification = sinon.spy(auth.passwordreset, 'sendResetNotification');
+
+      const body = await requestReset('nobody-here@example.com');
+
+      assert.equal(body.password_reset[0].message, RESET_MESSAGE);
+      await assertNoResetEmail(generateToken, sendResetNotification, 'NotFoundError');
+    });
+
+    it('Responds the same for a suspended user without sending an email', async function () {
+      const generateToken = sinon.spy(auth.passwordreset, 'generateToken');
+      const sendResetNotification = sinon.spy(auth.passwordreset, 'sendResetNotification');
       const suspendedUser = await fixtureManager.get('users', 1);
 
       await models.User.edit(
@@ -51,23 +142,10 @@ describe('Authentication API', function () {
       );
 
       try {
-        await agent
-          .post('authentication/password_reset')
-          .body({
-            password_reset: [
-              {
-                email: suspendedUser.email,
-              },
-            ],
-          })
-          .expectStatus(403)
-          .matchBodySnapshot({
-            errors: [
-              {
-                id: anyErrorId,
-              },
-            ],
-          });
+        const body = await requestReset(suspendedUser.email);
+
+        assert.equal(body.password_reset[0].message, RESET_MESSAGE);
+        await assertNoResetEmail(generateToken, sendResetNotification, 'NoPermissionError');
       } finally {
         await models.User.edit(
           { status: 'active' },
@@ -76,30 +154,23 @@ describe('Authentication API', function () {
       }
     });
 
-    it('Returns the mail error when the reset email cannot be sent', async function () {
+    it('Logs the mail error when the reset email cannot be sent', async function () {
       const owner = fixtureManager.get('users', 0);
-      const transport = Object.getPrototypeOf(new mailService.GhostMailer().transport);
-      sinon.stub(transport, 'sendMail').rejects(new Error('connect ECONNREFUSED 127.0.0.1:587'));
+      stubSendMail((stub) => stub.rejects(new Error('connect ECONNREFUSED 127.0.0.1:587')));
+      const loggingError = sinon.stub(logging, 'error');
 
-      await agent
-        .post('authentication/password_reset')
-        .body({ password_reset: [{ email: owner.email }] })
-        .expectStatus(500)
-        .matchBodySnapshot({
-          errors: [
-            {
-              id: anyErrorId,
-            },
-          ],
-        });
+      const body = await requestReset(owner.email);
+
+      assert.equal(body.password_reset[0].message, RESET_MESSAGE);
+      await waitUntil(() =>
+        loggingError.getCalls().some((call) => call.args[0]?.errorType === 'EmailError'),
+      );
     });
   });
 
   describe('resetPassword', function () {
-    let mail;
-
     beforeEach(function () {
-      mail = mockMail();
+      mockMail();
     });
 
     afterEach(function () {
@@ -120,7 +191,7 @@ describe('Authentication API', function () {
       const resetToken = security.tokens.resetToken.generateHash({
         expires: moment().add(1, 'days').valueOf(),
         email: ownerUser.email,
-        dbHash: dbHash,
+        dbHash,
         passwordHash: await passwordHashOf(user),
       });
       const encodedToken = security.url.encodeBase64(resetToken);
@@ -135,7 +206,7 @@ describe('Authentication API', function () {
           password_reset: [
             {
               token: encodedToken,
-              newPassword: newPassword,
+              newPassword,
               ne2Password: newPassword,
             },
           ],
@@ -151,6 +222,78 @@ describe('Authentication API', function () {
 
       // Verify we can access protected resources (session is verified)
       await agent.get('/users/me/').expectStatus(200);
+    });
+
+    it("clears this IP's sign-in block and records the IP on the new session", async function () {
+      const globalRetries = configUtils.config.get('spam').global_block.freeRetries;
+      // Leave room for every request here, so only the userLogin limit blocks
+      configUtils.set('spam:global_block:freeRetries', 100);
+      await resetRateLimits();
+      try {
+        const ownerUser = fixtureManager.get('users', 0);
+        const newPassword = 'thisissupersafe-unblocked';
+        const signIn = (password) =>
+          agent
+            .post('session/')
+            .body({ grant_type: 'password', username: ownerUser.email, password });
+
+        agent.clearCookies();
+        // +1 because this is a retry count: one request plus the retries, then blocked
+        const attempts = configUtils.config.get('spam').user_login.freeRetries + 1;
+        for (let i = 0; i < attempts; i++) {
+          await signIn('wrong-password');
+        }
+        await signIn(newPassword).expectStatus(429);
+
+        const user = await models.User.getByEmail(ownerUser.email, { context: { internal: true } });
+        const resetToken = security.tokens.resetToken.generateHash({
+          expires: moment().add(1, 'days').valueOf(),
+          email: ownerUser.email,
+          dbHash: settingsCache.get('db_hash'),
+          passwordHash: await passwordHashOf(user),
+        });
+
+        const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
+        const earlierSessions = isBetterAuth
+          ? await db.knex('user_sessions').pluck('id')
+          : await db.knex('sessions').pluck('session_id');
+
+        // An ?ip= the client sends must not choose the IP
+        await agent
+          .put('authentication/password_reset/?ip=203.0.113.7')
+          .header('User-Agent', 'Reset Browser/1.0')
+          .body({
+            password_reset: [
+              {
+                token: security.url.encodeBase64(resetToken),
+                newPassword,
+                ne2Password: newPassword,
+              },
+            ],
+          })
+          .expectStatus(200);
+
+        if (isBetterAuth) {
+          const [resetSession] = await db
+            .knex('user_sessions')
+            .where({ user_id: user.id })
+            .whereNotIn('id', earlierSessions);
+          assert.match(resetSession.ip_address, /127\.0\.0\.1|::1/);
+          assert.equal(resetSession.user_agent, 'Reset Browser/1.0');
+        } else {
+          const [resetSession] = await db
+            .knex('sessions')
+            .where({ user_id: user.id })
+            .whereNotIn('session_id', earlierSessions);
+          assert.match(JSON.parse(resetSession.session_data).ip, /127\.0\.0\.1|::1/);
+        }
+
+        agent.clearCookies();
+        await signIn(newPassword).expectStatus(201);
+      } finally {
+        configUtils.set('spam:global_block:freeRetries', globalRetries);
+        await resetRateLimits();
+      }
     });
 
     describe('staff account status', function () {
@@ -169,8 +312,8 @@ describe('Authentication API', function () {
           .body({ password_reset: [{ email: user.get('email') }] })
           .expectStatus(200);
 
-        mail.assertSentEmailCount(1);
-        const email = mail.getSentEmail();
+        // The reset email is sent after the response
+        const email = await mailAssert.sentEmailEventually({ subject: 'Reset Password' });
         const resetLink = email.text.match(/\/reset\/([^/]+)\//);
         assert.ok(resetLink, 'the email should contain a password reset link');
         return resetLink[1];

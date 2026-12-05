@@ -1,5 +1,5 @@
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
-const { moment } = require('../../../kernel/clock');
+const { moment } = require('../../../support/clock');
 const CommentsServiceEmailRenderer = require('./comments-service-email-renderer');
 const { toPlain } = require('../../lib/common/to-plain');
 
@@ -92,7 +92,7 @@ class CommentsServiceEmails {
         postUrl: this.getPostUrl(post, comment.get('id')),
         commentHtml: comment.get('html'),
         commentDate: this.formatCommentDate(comment.get('created_at')),
-        memberName: memberName,
+        memberName,
         memberExpertise: member.get('expertise'),
         memberInitials: this.extractInitials(memberName),
         accentColor: this.settingsCache.get('accent_color'),
@@ -168,7 +168,7 @@ class CommentsServiceEmails {
       postUrl: this.getPostUrl(post, reply.get('id')),
       replyHtml: reply.get('html'),
       replyDate: this.formatCommentDate(reply.get('created_at')),
-      memberName: memberName,
+      memberName,
       memberExpertise: member.get('expertise'),
       memberInitials: this.extractInitials(memberName),
       accentColor: this.settingsCache.get('accent_color'),
@@ -229,7 +229,7 @@ class CommentsServiceEmails {
       reporterEmail: reporter.email,
       reporter: reporter.name ? `${reporter.name} (${reporter.email})` : reporter.email,
 
-      memberName: memberName,
+      memberName,
       memberEmail: member.get('email'),
       memberExpertise: member.get('expertise'),
       memberInitials: this.extractInitials(memberName),

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import path from 'node:path';
 import type { ICruiseResult, IViolation } from 'dependency-cruiser';
@@ -12,13 +12,16 @@ import {
 
 export const knownViolationsFile = '.dependency-cruiser-known-violations.json';
 const servicePrefix = `${servicesRoot}/`;
+// The rules a legacy service may defer or list as known violations. Every
+// other rule, such as the framework rules, gates every file.
+const serviceRules = z.enum([
+  'service-dependencies',
+  'service-own-root',
+  'service-unresolved',
+  'specialist-dependencies',
+]);
 const knownViolationSchema = z.strictObject({
-  rule: z.enum([
-    'service-dependencies',
-    'service-own-root',
-    'service-unresolved',
-    'specialist-dependencies',
-  ]),
+  rule: serviceRules,
   from: z.string().startsWith(servicePrefix),
   to: z.string().min(1),
 });
@@ -88,10 +91,12 @@ export function compareKnownViolations(
 ) {
   const current = new Set(graph.summary.violations.map((item) => key(dependencyIdentity(item))));
   const accepted = new Set(known.map(key));
-  const deferred = graph.summary.violations.filter((item) => isDeferred(item.from, legacy));
+  const deferred = graph.summary.violations.filter(
+    (item) => serviceRules.safeParse(item.rule.name).success && isDeferred(item.from, legacy),
+  );
   return {
     newViolations: graph.summary.violations.filter(
-      (item) => !isDeferred(item.from, legacy) && !accepted.has(key(dependencyIdentity(item))),
+      (item) => !deferred.includes(item) && !accepted.has(key(dependencyIdentity(item))),
     ),
     stale: known.filter((item) => !current.has(key(item))),
     deferred,
@@ -105,13 +110,17 @@ export function compareKnownViolations(
 // repository nothing is committed and there is nothing to report. Any other
 // Git failure stops the check, so it cannot pass without having looked.
 export function committedBuildOutput(repository: string) {
-  const result = spawnSync('git', ['ls-files', '-z', '--', 'ghost/core'], {
-    cwd: repository,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    // Git's messages are matched below, so keep them untranslated.
-    env: { ...process.env, LC_ALL: 'C' },
-  });
+  const result = spawnSync(
+    'git',
+    ['ls-files', '-z', '--', 'ghost/core', 'ghost/bootstrap', 'framework'],
+    {
+      cwd: repository,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      // Git's messages are matched below, so keep them untranslated.
+      env: { ...process.env, LC_ALL: 'C' },
+    },
+  );
   if (result.error) {
     throw new Error(`Could not list tracked files: ${result.error.message}`);
   }
@@ -137,6 +146,33 @@ export function committedBuildOutput(repository: string) {
   });
 }
 
+// dependency-cruiser loads the `typescript` package only if it can find it, and
+// carries on without it: it then skips TypeScript files or reads their type-only
+// imports as ordinary ones, and reports different violations with no error.
+// Whether it finds the package depends on how the scan was started. In pnpm's
+// default layout here, dependency-cruiser sits in a store outside the
+// repository and finds `typescript` only through the NODE_PATH and module hook
+// that pnpm sets for what it runs. In the layout CI and Docker use, it finds the
+// root's `typescript` by walking up from node_modules.
+//
+// Returns the compiler a scan used, such as `typescript@6.0.3`, from the
+// transpilers its report lists under summary.environment, or undefined when it
+// had none. A compiler dependency-cruiser can find but not load is listed as
+// available, with `-` for its version. Its own missing-compiler warning does not
+// cover that case and does not fail the scan.
+export function scannerTypeScript(transpilers: unknown) {
+  const found = z
+    .array(z.object({ name: z.string(), available: z.boolean(), currentVersion: z.string() }))
+    .safeParse(transpilers)
+    .data?.find(({ name }) => name === 'typescript');
+  return found?.available && found.currentVersion.startsWith('typescript@')
+    ? found.currentVersion
+    : undefined;
+}
+
+export const missingTypeScript =
+  'dependency-cruiser could not load the `typescript` package. Without it the scan skips TypeScript files or reads type-only imports as ordinary imports, and reports different violations. Run the scan through pnpm, for example `pnpm lint:boundaries`. If that fails too, run `pnpm install`.';
+
 // Lint and contributor reports use this single scan and known-violations file.
 // Reports retain all findings; only lint uses the comparison to decide success.
 // Given files, only they and what they import are scanned, as the commit hook
@@ -157,7 +193,19 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      ...(files.length ? files : ['ghost/core', 'apps']),
+      // A checkout without one of the optional roots, such as a test fixture,
+      // has none to scan. Scanning a root directly also covers files nothing
+      // in Core or the apps imports yet, such as framework tests and the
+      // ghost/bin tools. ghost/shared is listed so the scan covers it once it lands.
+      ...(files.length
+        ? files
+        : [
+            'ghost/core',
+            'clients',
+            ...['ghost/bootstrap', 'ghost/shared', 'ghost/bin', 'framework', 'contracts'].filter(
+              (root) => existsSync(path.join(repository, root)),
+            ),
+          ]),
       '--config',
       '.dependency-cruiser.cjs',
       '--output-type',
@@ -179,6 +227,10 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.stderr.write(result.stderr);
   }
   const graph: ICruiseResult = JSON.parse(result.stdout);
+  // The scan succeeds without TypeScript, so its report is checked, not its exit.
+  if (!scannerTypeScript(graph.summary?.environment?.transpilersFound)) {
+    throw new Error(missingTypeScript);
+  }
   // The full scan must find modules. A file list can be empty of them, when
   // every file given is one the scan skips.
   if (!Array.isArray(graph.modules) || !Array.isArray(graph.summary?.violations)) {

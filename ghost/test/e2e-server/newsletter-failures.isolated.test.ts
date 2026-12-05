@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { vi } from 'vitest';
 
+const { parseCondition } = require('../../core/server/lib/filters');
 const logging = require('@tryghost/logging');
 const DomainEvents = require('@tryghost/domain-events');
 const {
@@ -19,7 +20,7 @@ const {
   waitForEmailStatus,
 } = require('../utils/batch-email-utils');
 const urlServiceUtils = require('../utils/url-service-utils');
-const boot = require('../../core/boot');
+const { boot } = require('../../bootstrap');
 const models = require('../../core/server/models');
 const adapterManager = require('../../core/server/services/adapter-manager').default;
 const settingsService = require('../../core/server/services/settings/settings-service');
@@ -43,7 +44,9 @@ function waitUntil(condition: () => unknown, timeout = 8000) {
 }
 
 async function batchStatuses(emailId: string) {
-  const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailId}'` });
+  const batches = await models.EmailBatch.findAll({
+    filter: parseCondition(`email_id:'${emailId}'`),
+  });
   return batches.models.map((batch: any) => batch.get('status')).sort();
 }
 
@@ -96,7 +99,7 @@ describe('Newsletter sends under failure', function () {
     await ghostServer.stop();
 
     await email.refresh();
-    assert.equal(email.get('status'), 'submitting');
+    assert.equal(email.get('status'), 'pending');
     assert.deepEqual(await batchStatuses(email.id), [
       'pending',
       'pending',

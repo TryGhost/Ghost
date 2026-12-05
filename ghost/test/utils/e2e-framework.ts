@@ -13,7 +13,6 @@
 //
 // The output state checker is responsible for checking the response from the app after performing a request.
 import debugFactory from '@tryghost/debug';
-// @ts-expect-error This module lacks type definitions.
 import * as expressTest from '@tryghost/express-test';
 import * as fs from 'fs-extra';
 import * as path from 'node:path';
@@ -28,8 +27,7 @@ import configUtils from './config-utils';
 import * as urlServiceUtils from './url-service-utils';
 // @ts-expect-error This module lacks type definitions.
 import mockManager from './e2e-framework-mock-manager';
-// @ts-expect-error This module lacks type definitions.
-import boot from '../../core/boot';
+import { boot } from '../../bootstrap';
 import {
   AdminAPITestAgent,
   ContentAPITestAgent,
@@ -45,7 +43,6 @@ import supertest from 'supertest';
 // @ts-expect-error This module lacks type definitions.
 import { stopGhost } from './e2e-utils';
 import adapterManager from '../../core/server/services/adapter-manager';
-// @ts-expect-error This module lacks type definitions.
 import DomainEvents from '@tryghost/domain-events';
 import * as hostLimits from './host-limits-utils';
 // @ts-expect-error This module lacks type definitions.
@@ -103,7 +100,8 @@ const startGhost = async (options = {}) => {
   const bootOptions = Object.assign({}, defaults, options);
 
   const bootNow = Date.now();
-  const ghostServer = await boot(bootOptions);
+  // The GhostServer or app core/boot.js returns, which it does not type.
+  const ghostServer: any = await boot(bootOptions);
   const bootTime = Date.now() - bootNow;
   totalStartTime += bootTime;
   totalBoots += 1;
@@ -494,7 +492,7 @@ const insertWebhook = ({
 }) => {
   return fixtureUtils.fixtures.insertWebhook(
     {
-      event: event,
+      event,
       target_url: url,
     },
     {
@@ -589,7 +587,7 @@ export const agentProvider = {
 // DB state manipulation
 export const fixtureManager = {
   get: getFixture,
-  insertWebhook: insertWebhook,
+  insertWebhook,
   getCurrentOwnerUser: fixtureUtils.getCurrentOwnerUser,
   init: initFixtures,
   restore: resetData,

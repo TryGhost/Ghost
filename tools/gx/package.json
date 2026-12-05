@@ -44,16 +44,22 @@
     "typescript": "catalog:"
   },
   "nx": {
+    "implicitDependencies": [
+      "ghost"
+    ],
     "namedInputs": {
       "packageTemplate": [
         "{workspaceRoot}/packages/_template/**/*"
+      ],
+      "contractTemplate": [
+        "{workspaceRoot}/contracts/_template/**/*"
       ],
       "goldenEmailCommand": [
         "{workspaceRoot}/ghost/test/utils/fixtures/email-service/golden-post.json"
       ],
       "developmentTablesCommand": [
         "{workspaceRoot}/ghost/core/server/data/schema/in-development.ts",
-        "{workspaceRoot}/ghost/core/server/data/schema/schema.js",
+        "{workspaceRoot}/ghost/core/server/data/schema/schema.ts",
         "{workspaceRoot}/ghost/tsconfig.json",
         "{workspaceRoot}/ghost/types/**/*.d.ts"
       ],
@@ -82,17 +88,27 @@
         "{workspaceRoot}/ghost/package.json",
         "{workspaceRoot}/ghost/tsconfig.json",
         "{workspaceRoot}/ghost/test/tsconfig.json",
-        "{workspaceRoot}/ghost/core/kernel/define-service.ts",
+        "{workspaceRoot}/ghost/core/support/define-service.ts",
+        "{workspaceRoot}/framework/foundation/src/**/*",
         "{workspaceRoot}/ghost/core/server/services/README.md",
         "{workspaceRoot}/ghost/test/unit/server/services/legacy-service-inventory.test.ts"
       ]
     },
     "targets": {
       "test:unit": {
+        "dependsOn": [
+          {
+            "projects": [
+              "@tryghost/foundation"
+            ],
+            "target": "build"
+          }
+        ],
         "inputs": [
           "default",
           "^default",
           "packageTemplate",
+          "contractTemplate",
           "developmentTablesCommand",
           "goldenEmailCommand",
           "dataCommands",
@@ -108,8 +124,10 @@
         "inputs": [
           "default",
           "^default",
-          "developmentTablesCommand",
-          "dataCommands",
+          {
+            "input": "default",
+            "projects": "ghost"
+          },
           {
             "runtime": "node -v"
           }

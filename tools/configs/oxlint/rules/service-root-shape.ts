@@ -4,6 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLegacyServices, servicesRoot } from '../legacy-services.ts';
 
+const ALLOWED_EXTRA_VALUE_TYPES = new Set([
+  'Identifier',
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'Literal',
+]);
+
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const serviceRoot = new RegExp(`^${servicesRoot}/([^/]+)/index\\.ts$`);
 // Read once per process, so every root in a run is checked against one list.
@@ -29,7 +36,7 @@ export const serviceRootShape: CreateRule = {
     ],
     messages: {
       runtimeExport: 'Named runtime exports belong in extras; type-only exports are allowed.',
-      defaultExport: 'Export a default initializer created by the kernel defineService helper.',
+      defaultExport: 'Export a default initializer created by the Support defineService helper.',
       alias: 'Initializer and extras aliases must resolve to local const declarations.',
       arguments: 'Use defineService(name, create or { create, start?, stop? }, extras?).',
       explicitExtras: 'Extras must be an explicit object so every member can be catalogued.',
@@ -177,11 +184,7 @@ export const serviceRootShape: CreateRule = {
         }
         names.add(name);
         const value = unwrap(property.value);
-        if (
-          !['Identifier', 'ArrowFunctionExpression', 'FunctionExpression', 'Literal'].includes(
-            value.type,
-          )
-        ) {
+        if (!ALLOWED_EXTRA_VALUE_TYPES.has(value.type)) {
           report(property.value, 'value');
         }
       }

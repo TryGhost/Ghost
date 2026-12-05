@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AppScopesSchema, OPTIONAL_SCOPES_REFUSED } from './scopes-schema.ts';
 import { iconField } from './icon.ts';
 import { APP_ID_MAX_LENGTH, isValidAppId } from './id.ts';
 import { publicKeyField } from './keys.ts';
@@ -8,6 +9,7 @@ import { surfacesField } from './surfaces.ts';
 import { plainText, storedText } from './text.ts';
 import {
   absoluteUrl,
+  contactField,
   FRAGMENT_PROBLEM,
   hasFragment,
   urlField,
@@ -44,39 +46,57 @@ const parsedFields =
  * Defined once, with the URL and text rules left open. What a valid URL is depends on whether
  * the manifest is being parsed, when where Ghost is served from matters, or read back after it
  * was, when it doesn't. Text is held to today's rules when parsed, and read back under the
- * rules it was stored under.
+ * rules it was stored under. The author's link is held to its own rule when parsed, which
+ * allows a mailto: link, and read back as any absolute URL.
  */
-function manifestShape(url: UrlField, text: typeof plainText) {
+function manifestShape(url: UrlField, text: typeof plainText, contact: UrlField) {
   return (
     z
-      .strictObject({
-        id: z.custom<string>(isValidAppId, {
-          error: `Expected a lowercase reverse-domain ID such as com.example.app, at most ${APP_ID_MAX_LENGTH} characters`,
-        }),
-        name: text(NAME_MAX_LENGTH),
-        description: text(DESCRIPTION_MAX_LENGTH),
-        author: z.strictObject(
-          {
-            name: text(AUTHOR_NAME_MAX_LENGTH),
-            // Only ever linked to, so it may point at the publisher's own site.
-            url: url(true),
+      .strictObject(
+        {
+          id: z.custom<string>(isValidAppId, {
+            error: `Expected a lowercase reverse-domain ID such as com.example.app, at most ${APP_ID_MAX_LENGTH} characters`,
+          }),
+          name: text(NAME_MAX_LENGTH),
+          description: text(DESCRIPTION_MAX_LENGTH),
+          author: z.strictObject(
+            {
+              name: text(AUTHOR_NAME_MAX_LENGTH),
+              // Where publishers reach the developer: a web page, which may be on the publisher's
+              // own site, or a mailto: link. Only ever linked to.
+              url: contact(),
+            },
+            'Expected an author with a name and a url',
+          ),
+          accent_color: z
+            .string('Expected a hex colour such as #ff5500')
+            .regex(HEX_COLOR, 'Expected a hex colour such as #ff5500')
+            .toLowerCase(),
+          icon: iconField(url),
+          surfaces: surfacesField(url),
+          // The scopes the app needs, all of which the publisher approves at install.
+          scopes: AppScopesSchema,
+          // Where the signed manifest is served from: the app's one origin, which every path
+          // in it resolves against. Ghost fetches it server-side and never loads it as a page.
+          manifest_url: url(true).refine((address) => !hasFragment(address), FRAGMENT_PROBLEM),
+          identity_key: publicKeyField,
+          backend_key: publicKeyField,
+          // Lets Admin label a development build. Production sites may run one to test it.
+          development: z.boolean('Expected true or false'),
+        },
+        {
+          // `optional_scopes` is refused like any field Ghost doesn't know, with its own reason.
+          error: (issue) => {
+            if (issue.code !== 'unrecognized_keys' || !issue.keys.includes('optional_scopes')) {
+              return undefined;
+            }
+            const others = issue.keys.filter((key) => key !== 'optional_scopes');
+            return others.length === 0
+              ? OPTIONAL_SCOPES_REFUSED
+              : `${OPTIONAL_SCOPES_REFUSED}. Unrecognized key${others.length > 1 ? 's' : ''}: ${others.map((key) => JSON.stringify(key)).join(', ')}`;
           },
-          'Expected an author with a name and a url',
-        ),
-        accent_color: z
-          .string('Expected a hex colour such as #ff5500')
-          .regex(HEX_COLOR, 'Expected a hex colour such as #ff5500')
-          .toLowerCase(),
-        icon: iconField(url),
-        surfaces: surfacesField(url),
-        // Where the signed manifest is served from: the app's one origin, which every path
-        // in it resolves against. Ghost fetches it server-side and never loads it as a page.
-        manifest_url: url(true).refine((address) => !hasFragment(address), FRAGMENT_PROBLEM),
-        identity_key: publicKeyField,
-        backend_key: publicKeyField,
-        // Lets Admin label a development build. Production sites may run one to test it.
-        development: z.boolean('Expected true or false'),
-      })
+        },
+      )
       // A backend holds its key online. If it also signed manifests, whoever took over the
       // backend could publish any manifest as the app.
       .refine((manifest) => manifest.identity_key.x !== manifest.backend_key.x, {
@@ -107,7 +127,8 @@ function manifestShape(url: UrlField, text: typeof plainText) {
 
 /** The manifest as an app serves it. Built per parse, as its URL rule depends on the parse. */
 export function manifestSchema(rules: UrlRules) {
-  return manifestShape((linkOnly) => urlField(rules, linkOnly), plainText);
+  const url: UrlField = (linkOnly) => urlField(rules, linkOnly);
+  return manifestShape(url, plainText, () => contactField(url));
 }
 
 /**
@@ -116,7 +137,7 @@ export function manifestSchema(rules: UrlRules) {
  * whatever the site's URL has become since, and it encodes a manifest back to the same
  * shape, so what is stored is what will be read.
  */
-export const AppManifestSchema = manifestShape(absoluteUrl, storedText);
+export const AppManifestSchema = manifestShape(absoluteUrl, storedText, absoluteUrl);
 
 /**
  * A parsed manifest. Every URL in it is absolute, and a surface's origin is the only one

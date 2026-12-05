@@ -4,7 +4,6 @@ import ObjectId from 'bson-objectid';
 import Knex, { type Knex as KnexInstance } from 'knex';
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-// @ts-expect-error database-info has no TypeScript declarations
 import DatabaseInfo from '@tryghost/database-info';
 import * as db from '../../../../../core/server/data/db';
 import * as utils from '../../../../../core/server/data/migrations/utils';
@@ -1035,5 +1034,86 @@ describe('migrations/utils/schema nullable functions', function () {
 
       await knex.destroy();
     });
+  });
+});
+
+describe('migrations/utils/schema createAddIndexMigration', function () {
+  let knex: KnexInstance;
+
+  beforeEach(async function () {
+    knex = Knex({
+      client: 'better-sqlite3',
+      connection: { filename: ':memory:' },
+      useNullAsDefault: true,
+    });
+    await knex.raw('CREATE TABLE test_index_migration (id INTEGER PRIMARY KEY, a TEXT, b TEXT)');
+  });
+
+  afterEach(async function () {
+    await knex.destroy();
+  });
+
+  async function indexNames() {
+    const indexes: { name: string }[] = await knex.raw(`PRAGMA index_list(test_index_migration)`);
+    return indexes.map(({ name }) => name).toSorted();
+  }
+
+  it('adds and drops an index under the name knex derives from the columns', async function () {
+    const migration = utils.createAddIndexMigration('test_index_migration', ['a', 'b']);
+    assert.equal(migration.config.transaction, true);
+
+    const runDownMigration = await runUpMigration(knex, migration);
+    assert.deepEqual(await indexNames(), ['test_index_migration_a_b_index']);
+
+    await runDownMigration();
+    assert.deepEqual(await indexNames(), []);
+  });
+
+  it('adds and drops an index under the given name', async function () {
+    const migration = utils.createAddIndexMigration('test_index_migration', ['a', 'b'], {
+      indexName: 'custom_index',
+    });
+
+    const runDownMigration = await runUpMigration(knex, migration);
+    assert.deepEqual(await indexNames(), ['custom_index']);
+
+    await runDownMigration();
+    assert.deepEqual(await indexNames(), []);
+  });
+
+  it('indexes the whole column on SQLite when given a prefix length', async function () {
+    const migration = utils.createAddIndexMigration('test_index_migration', 'a', {
+      length: 10,
+      indexName: 'prefix_index',
+    });
+
+    await runUpMigration(knex, migration);
+
+    const columns: { name: string }[] = await knex.raw(`PRAGMA index_info(prefix_index)`);
+    assert.deepEqual(
+      columns.map(({ name }) => name),
+      ['a'],
+    );
+  });
+
+  it('can run up and down twice', async function () {
+    const migration = utils.createAddIndexMigration('test_index_migration', ['a'], {
+      indexName: 'custom_index',
+    });
+    const logSpy = sinon.spy(logging, 'warn');
+
+    try {
+      const runDownMigration = await runUpMigration(knex, migration);
+      await runUpMigration(knex, migration);
+      assert.deepEqual(await indexNames(), ['custom_index']);
+      sinon.assert.calledWith(logSpy, sinon.match('already exists'));
+
+      await runDownMigration();
+      await runDownMigration();
+      assert.deepEqual(await indexNames(), []);
+      sinon.assert.calledWith(logSpy, sinon.match('does not exist'));
+    } finally {
+      logSpy.restore();
+    }
   });
 });

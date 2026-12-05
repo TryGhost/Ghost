@@ -5,7 +5,7 @@ module.exports = {
     debug('backupContent');
 
     frame.response = {
-      db: [{ filename: filename }],
+      db: [{ filename }],
     };
   },
 

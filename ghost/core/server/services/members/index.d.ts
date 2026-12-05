@@ -21,6 +21,10 @@ interface MemberBREADService {
 }
 
 interface MembersApi {
+  getPublicConfig(): Promise<{
+    issuer: string;
+    getVerificationKey(kid?: string): Promise<string>;
+  }>;
   getMagicLink(
     email: string,
     type: 'signin' | 'signup',
@@ -38,6 +42,9 @@ interface MembersService {
     tierSlug?: string,
   ): Promise<{ status: 'paid'; products: Array<{ slug: string }> }>;
   handleImportJob: ((job: MembersImportJob) => Promise<void>) | null;
+  verificationTrigger: {
+    checkVerificationRequired(options?: { newsletterSend?: boolean }): Promise<boolean>;
+  };
 }
 
 declare const membersService: MembersService;

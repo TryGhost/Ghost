@@ -1,23 +1,33 @@
+import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
+  EmailRecipientToInsert,
+  LockedRunStep,
+  RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
+import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
-type DomainEvents = { dispatch: (event: unknown) => unknown };
-
-type Labs = { isSet(key: 'automations'): boolean };
+type Labs = {
+  isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
+};
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
+
+const hashEnrollment = (
+  enrollment: Readonly<Pick<RunToInsert, 'automation_id' | 'member_id'>>,
+): string => `${enrollment.automation_id}-${enrollment.member_id}`;
 
 /**
  * A collection of various automations operations.
@@ -32,7 +42,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   labs,
   repository,
 }: Readonly<{
-  domainEvents: DomainEvents;
+  domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
@@ -41,72 +51,119 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
 
+  // This could be inlined into `retryStep`, but in a followup change (NY-1645), we'll call it from another place.
+  const rescheduleStep = async (step: LockedRunStep, readyAt: Readonly<Date>): Promise<boolean> =>
+    await repository.withTransaction(async (trx) => {
+      const active = await repository.isAutomationActiveForRunStep(trx, step.id);
+      const now = new Date();
+      const updated = await repository.updateLockedRunStep(
+        trx,
+        step,
+        active
+          ? {
+              status: 'pending',
+              started_at: null,
+              finished_at: null,
+              ready_at: readyAt,
+              updated_at: now,
+            }
+          : { status: 'automation disabled', finished_at: now, updated_at: now },
+      );
+      return active && updated;
+    });
+
   return {
+    getMemberEnrollments: (memberId: string): Promise<string[]> =>
+      repository.withConnection(
+        async (connection) => await repository.getMemberEnrollments(connection, memberId),
+      ),
+
     getNumberOfAutomations: (): Promise<number> =>
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
 
+    hasActiveLabelAddedTrigger: (labelId: string): Promise<boolean> =>
+      repository.withConnection(async (connection) =>
+        repository.hasActiveLabelAddedTrigger(connection, labelId),
+      ),
+
+    markStepTerminal: async (
+      step: LockedRunStep,
+      status: AutomationStepTerminalStatus,
+    ): Promise<boolean> => {
+      const now = new Date();
+      return await repository.withConnection((connection) =>
+        repository.updateLockedRunStep(connection, step, {
+          status,
+          finished_at: now,
+          updated_at: now,
+        }),
+      );
+    },
+
     notify: async (
       event: ReadonlyDeep<
-        {
-          source: 'member' | 'admin' | 'api' | 'import' | 'system';
-          memberEmail: string;
-          memberId: string;
-          memberStatus: MemberStatus;
-          memberTierIds: string[];
-        } & (
-          | { eventName: 'membership_started'; previousMemberStatus: MemberStatus | null }
-          | {
-              eventName: 'paid_subscription_changed';
-              previousMemberStatus: MemberStatus;
-              previousMemberTierIds: string[];
-            }
-        )
+        | {
+            eventName: 'membership_started';
+            source: 'member' | 'admin' | 'api' | 'import' | 'system';
+            memberId: string;
+            memberStatus: MemberStatus;
+            previousMemberStatus: MemberStatus | null;
+            memberTierIds: string[];
+          }
+        | {
+            eventName: 'paid_subscription_changed';
+            source: 'member' | 'admin' | 'api' | 'import' | 'system';
+            memberId: string;
+            memberStatus: MemberStatus;
+            previousMemberStatus: MemberStatus;
+            memberTierIds: string[];
+            previousMemberTierIds: string[];
+          }
+        | {
+            eventName: 'label_added';
+            labelId: string;
+            memberIds: string[];
+            isBulk: boolean;
+          }
       >,
     ): Promise<void> => {
-      const {
-        eventName,
-        source,
-        memberEmail,
-        memberId,
-        memberStatus,
-        memberTierIds,
-        previousMemberStatus,
-      } = event;
-
-      // TypeScript makes this impossible in theory, but in practice there are
-      // untyped callers (and TypeScript doesn't have a sound type system
-      // anyway). This check is defense-in-depth.
-      switch (eventName) {
-        case 'membership_started':
-        case 'paid_subscription_changed':
-          break;
-        default:
-          throw new errors.IncorrectUsageError({ message: 'Unsupported automation event.' });
-      }
+      const { eventName } = event;
 
       if (!labs.isSet('automations')) {
         return;
       }
 
-      if (source !== 'member' || memberStatus === 'comped') {
-        return;
-      }
-
+      let priority = AUTOMATION_RUN_STEP_PRIORITY_HIGH;
+      let memberIds: readonly string[];
       let findFirstActionOptions: Parameters<typeof repository.findFirstActionRevisions>[1];
       switch (eventName) {
-        case 'membership_started':
-          if (memberStatus === 'paid' && previousMemberStatus === 'gift') {
+        case 'membership_started': {
+          const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
+          if (
+            source !== 'member' ||
+            memberStatus === 'comped' ||
+            (memberStatus === 'paid' && previousMemberStatus === 'gift')
+          ) {
             return;
           }
+          memberIds = [memberId];
           findFirstActionOptions = {
             eventName,
             memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
             memberTierIds,
           };
           break;
+        }
         case 'paid_subscription_changed': {
+          const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
+          if (source !== 'member') {
+            return;
+          }
+          if (memberStatus === 'comped') {
+            return;
+          }
           const hadPaidAccess = previousMemberStatus === 'paid' || previousMemberStatus === 'gift';
           if (!hadPaidAccess) {
             return;
@@ -117,6 +174,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           if (!lostTierAccess) {
             return;
           }
+          memberIds = [memberId];
           findFirstActionOptions = {
             eventName,
             memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
@@ -125,6 +183,16 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           };
           break;
         }
+        case 'label_added':
+          if (!labs.isSet('automationsLeadMagnets')) {
+            return;
+          }
+          if (event.isBulk) {
+            priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
+          }
+          ({ memberIds } = event);
+          findFirstActionOptions = { eventName, labelId: event.labelId };
+          break;
         default: {
           const _exhaustive: never = eventName;
           throw new errors.IncorrectUsageError({
@@ -133,23 +201,37 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         }
       }
 
-      const didEnroll = await repository.withTransaction(async (trx) => {
-        await repository.lockMember(trx, memberId);
+      if (memberIds.length === 0) {
+        return;
+      }
 
+      const didEnroll = await repository.withTransaction(async (trx) => {
+        const members = await repository.fetchAndLockMembers(trx, memberIds);
         const firstActions = await repository.findFirstActionRevisions(trx, findFirstActionOptions);
+        const priorEnrollments = await repository.findAutomationMemberEnrollments(
+          trx,
+          firstActions.map((action) => action.automation_id),
+          members.map((member) => member.id),
+        );
+        const hashedEnrollments = new Set(priorEnrollments.map(hashEnrollment));
 
         const runsToInsert: RunToInsert[] = [];
         const stepsToInsert: RunStepToInsert[] = [];
+        let skippedCount = 0;
 
-        await Promise.all(
-          firstActions.map(async (firstAction) => {
+        for (const member of members) {
+          for (const firstAction of firstActions) {
+            const memberId = member.id;
+            const memberEmail = member.email;
             const automationId = firstAction.automation_id;
 
-            if (await repository.hasMemberEnteredAutomation(trx, automationId, memberId)) {
-              logging.info(
-                `Skipping automation ${automationId} for member ${memberId} because they have already run it`,
-              );
-              return;
+            if (
+              hashedEnrollments.has(
+                hashEnrollment({ automation_id: automationId, member_id: memberId }),
+              )
+            ) {
+              skippedCount += 1;
+              continue;
             }
 
             const now = new Date();
@@ -173,13 +255,20 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
               created_at: now,
               updated_at: now,
               ready_at: readyAt,
+              priority,
             };
             stepsToInsert.push(step);
-          }),
-        );
+          }
+        }
 
         await repository.insertRuns(trx, runsToInsert);
         await repository.insertRunSteps(trx, stepsToInsert);
+
+        if (skippedCount > 0) {
+          logging.info(
+            `Skipping ${skippedCount} automation enrollments because the members have already run those automations`,
+          );
+        }
 
         return runsToInsert.length > 0;
       });
@@ -189,7 +278,46 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       }
     },
 
+    recordEmailSent: async ({
+      automationActionRevisionId,
+      automationRunStepId,
+      mailgunMessageId,
+      memberEmail,
+      memberId,
+      memberName,
+      memberUuid,
+      trackClicks,
+      trackOpens,
+    }: RecordEmailSentOptions): Promise<void> => {
+      const now = new Date();
+      const recipient: EmailRecipientToInsert = {
+        id: ObjectId().toHexString(),
+        created_at: now,
+        updated_at: now,
+        member_id: memberId,
+        member_uuid: memberUuid,
+        member_email: memberEmail,
+        member_name: memberName,
+        automation_action_revision_id: automationActionRevisionId,
+        automation_run_step_id: automationRunStepId,
+        ...(mailgunMessageId ? { mailgun_message_id: mailgunMessageId } : {}),
+        track_clicks: trackClicks,
+        track_opens: trackOpens,
+      };
+
+      await repository.withTransaction(async (trx) => {
+        // Lock the revision (via this update) before the recipient insert,
+        // whose foreign key would otherwise take a shared lock on it first.
+        // Click and open tracking also lock revisions before recipients, so
+        // a consistent order avoids deadlocks between them.
+        await repository.incrementEmailSentCount(trx, automationActionRevisionId);
+        await repository.insertEmailRecipient(trx, recipient);
+      });
+    },
+
     requestPoll,
+
+    retryStep: (step: LockedRunStep, retryAt: Readonly<Date>) => rescheduleStep(step, retryAt),
 
     trackEmailClicked: async (
       {
@@ -278,3 +406,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
   };
 };
+
+export type AutomationsApi2<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi2<RepositoryTransaction>
+>;

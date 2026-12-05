@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-default-cards",
-  "version": "10.3.10",
+  "version": "10.3.12",
   "description": "Mobiledoc card definitions for Ghost's editor",
   "license": "MIT",
   "author": "Ghost Foundation",
@@ -61,6 +61,6 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": "^22.13.1 || ^24.0.0"
+    "node": "^22.13.1 || ^24.0.0 || ^26.13.0"
   }
 }

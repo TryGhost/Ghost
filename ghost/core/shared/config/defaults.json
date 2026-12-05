@@ -10,8 +10,7 @@
     "sessionMaxAgeMs": 15552000000
   },
   "auth": {
-    "engine": "legacy",
-    "betterAuthDev": false
+    "engine": "legacy"
   },
   "externalRequest": {
     "keepAlive": true,
@@ -20,6 +19,7 @@
     "maxFreeSockets": 256
   },
   "updateCheck": {
+    "enabled": true,
     "url": "https://updates.ghost.org",
     "forceUpdate": false
   },
@@ -222,6 +222,18 @@
       "maxWait": 3600000,
       "lifetime": 3600
     },
+    "presence_block": {
+      "freeRetries": 29,
+      "minWait": 3000,
+      "maxWait": 3000,
+      "lifetime": 10
+    },
+    "presence_leave_block": {
+      "freeRetries": 59,
+      "minWait": 3000,
+      "maxWait": 3000,
+      "lifetime": 10
+    },
     "email_preview_block": {
       "minWait": 360000,
       "maxWait": 360000,
@@ -413,6 +425,7 @@
   "bulkEmail": {
     "batchSize": 1000,
     "batchCreationConcurrency": 2,
+    "resumeMaxAgeMs": 86400000,
     "captureLinkClickBadMemberUuid": false
   },
   "disableJSBackups": false,

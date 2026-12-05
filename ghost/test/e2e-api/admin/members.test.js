@@ -42,6 +42,7 @@ const Papa = require('papaparse');
 const models = require('../../../core/server/models');
 const { knex } = require('../../../core/server/data/db');
 const membersService = require('../../../core/server/services/members');
+const { StripeSubscription } = require('../../../core/server/services/stripe/stripe-api-responses');
 const memberAttributionService =
   require('../../../core/server/services/member-attribution').default;
 const urlServiceUtils = require('../../utils/url-service-utils');
@@ -55,6 +56,7 @@ const {
   setupEmailVerificationUtils,
   restoreEmailVerificationUtils,
 } = require('../../utils/email-verification-utils');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 async function assertMemberEvents({ eventType, memberId, asserts }) {
   const events = await models[eventType].where('member_id', memberId).fetchAll();
@@ -81,7 +83,7 @@ async function getOtherPaidProduct() {
 }
 
 async function getNewsletters() {
-  return (await models.Newsletter.findAll({ filter: 'status:active' })).models;
+  return (await models.Newsletter.findAll({ filter: parseCondition('status:active') })).models;
 }
 
 async function createMember(data) {
@@ -1559,6 +1561,19 @@ describe('Members API', function () {
     });
   });
 
+  it('Refuses a name longer than Ghost stores', async function () {
+    // Only names from Stripe are shortened to fit, when a buyer has already paid.
+    await agent
+      .post(`/members/`)
+      .body({ members: [{ email: 'member-with-long-name@test.com', name: 'x'.repeat(192) }] })
+      .expectStatus(422)
+      .expect(({ body }) => {
+        assert.equal(body.errors[0].type, 'ValidationError');
+      });
+
+    assert.equal(await models.Member.findOne({ email: 'member-with-long-name@test.com' }), null);
+  });
+
   it('Can add and send a signup confirmation email', async function () {
     const member = {
       name: 'Send Me Confirmation',
@@ -1802,6 +1817,7 @@ describe('Members API', function () {
       customer: 'cus_1',
       status: 'active',
       cancel_at_period_end: false,
+      canceled_at: null,
       metadata: {},
       current_period_end: Date.now() / 1000,
       start_date: Date.now() / 1000,
@@ -1809,6 +1825,7 @@ describe('Members API', function () {
       items: {
         data: [
           {
+            id: 'si_1234',
             price: fakePrice,
           },
         ],
@@ -1822,7 +1839,10 @@ describe('Members API', function () {
     });
     sinon.stub(stripeService.api, 'createPrice').resolves(fakePrice);
     sinon.stub(stripeService.api, 'createSubscription').resolves(fakeSubscription);
-    sinon.stub(stripeService.api, 'getSubscription').resolves(fakeSubscription);
+    // Read as the Stripe client reads what Stripe returns, with its times as dates.
+    sinon
+      .stub(stripeService.api, 'getSubscription')
+      .resolves(StripeSubscription.parse(fakeSubscription));
     sinon.stub(stripeService.api, 'getCustomer').resolves({
       id: 'cus_1',
       invoice_settings: {
@@ -1905,6 +1925,7 @@ describe('Members API', function () {
       customer: 'cus_1',
       status: 'active',
       cancel_at_period_end: false,
+      canceled_at: null,
       metadata: {},
       current_period_end: Date.now() / 1000,
       start_date: Date.now() / 1000,
@@ -1912,6 +1933,7 @@ describe('Members API', function () {
       items: {
         data: [
           {
+            id: 'si_1234',
             price: fakePrice,
           },
         ],
@@ -1925,7 +1947,10 @@ describe('Members API', function () {
     });
     sinon.stub(stripeService.api, 'createPrice').resolves(fakePrice);
     sinon.stub(stripeService.api, 'createSubscription').resolves(fakeSubscription);
-    sinon.stub(stripeService.api, 'getSubscription').resolves(fakeSubscription);
+    // Read as the Stripe client reads what Stripe returns, with its times as dates.
+    sinon
+      .stub(stripeService.api, 'getSubscription')
+      .resolves(StripeSubscription.parse(fakeSubscription));
     sinon.stub(stripeService.api, 'getCustomer').resolves({
       id: 'cus_1',
       invoice_settings: {
@@ -2219,6 +2244,7 @@ describe('Members API', function () {
       customer: 'cus_1234',
       status: 'active',
       cancel_at_period_end: false,
+      canceled_at: null,
       metadata: {},
       current_period_end: Date.now() / 1000 + 1000,
       start_date: Date.now() / 1000,
@@ -2226,6 +2252,7 @@ describe('Members API', function () {
       items: {
         data: [
           {
+            id: 'si_1234',
             price: fakePrice,
           },
         ],
@@ -2316,6 +2343,29 @@ describe('Members API', function () {
     });
   });
 
+  it('Links a Stripe customer whose name is longer than Ghost stores, with the name shortened to fit', async function () {
+    // The name comes from Stripe, so the staff user adding the member can't shorten it.
+    const customer = {
+      id: 'cus_long_name',
+      name: `${'x'.repeat(190)}${'🙂'.repeat(10)}`,
+      email: 'member-with-long-stripe-name@test.com',
+      subscriptions: { type: 'list', data: [] },
+    };
+    stripeMocker.customers.push(customer);
+
+    const { body } = await agent
+      .post(`/members/`)
+      .body({ members: [{ email: customer.email, stripe_customer_id: customer.id }] })
+      .expectStatus(201);
+
+    const linked = await models.MemberStripeCustomer.findOne({ member_id: body.members[0].id });
+    // Later tests count the members, and expect only those they name.
+    await agent.delete(`/members/${body.members[0].id}/`).expectStatus(204);
+
+    assert.equal(linked.get('customer_id'), customer.id);
+    assert.equal(linked.get('name'), `${'x'.repeat(190)}🙂`);
+  });
+
   let memberWithPaidSubscription;
 
   it('Can create a member with an existing paid subscription', async function () {
@@ -2337,6 +2387,7 @@ describe('Members API', function () {
       customer: 'cus_12345',
       status: 'active',
       cancel_at_period_end: false,
+      canceled_at: null,
       metadata: {},
       current_period_end: Date.now() / 1000 + 1000,
       start_date: Date.now() / 1000,
@@ -3349,6 +3400,7 @@ describe('Members API', function () {
             200,
             {
               id,
+              customer: 'cus_1234',
               status: 'canceled',
             },
           ];
@@ -3389,6 +3441,7 @@ describe('Members API', function () {
             200,
             {
               id,
+              customer: 'cus_1234',
               status: 'canceled',
             },
           ];

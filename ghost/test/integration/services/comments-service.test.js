@@ -3,6 +3,7 @@ const models = require('../../../core/server/models');
 const commentsService = require('../../../core/server/services/comments').default;
 const testUtils = require('../../utils');
 const { mockSetting, restore: restoreMocks } = require('../../utils/e2e-framework-mock-manager');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 describe('CommentsService', function () {
   beforeAll(testUtils.teardownDb);
@@ -117,15 +118,15 @@ describe('CommentsService', function () {
 
       const adminComments = await commentsService.service.api.getAdminComments({
         columns: ['id', 'pinned'],
-        filter: `id:'${hiddenCommentId}'`,
+        filter: parseCondition(`id:'${hiddenCommentId}'`),
       });
       const publicComments = await commentsService.service.api.getComments({
         columns: ['id', 'pinned'],
-        filter: `id:'${commentId}'`,
+        filter: parseCondition(`id:'${commentId}'`),
       });
       const regularComments = await commentsService.service.api.getComments({
         columns: ['id'],
-        filter: `id:'${commentId}'`,
+        filter: parseCondition(`id:'${commentId}'`),
       });
 
       const adminComment = adminComments.data[0];

@@ -13,6 +13,12 @@ import { isConsoleAllowed, resetConsoleAllowed } from './console-guard';
 // resolution. Must run before any Ghost source is required below.
 require('tsx/cjs');
 
+// Register tsx's ESM hook too. tsx leaves a dynamic import() as a real ESM
+// import, and Node's own loader does not try the .ts extension, so without
+// this a lazy import('./file') fails with ERR_MODULE_NOT_FOUND in any file
+// reached by require(). Dev (--import=tsx) already registers both hooks.
+require('tsx/esm');
+
 // Compile Ghost's own source as strict mode, so writes sloppy mode would drop
 // silently fail the test instead. Must also run before any Ghost source is
 // required. See ./strict-mode.ts.
@@ -26,6 +32,12 @@ process.env.WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'TEST_STRIPE_WEBHOOK_
 // port 2369 by default, which matches the canonical port committed in
 // snapshots — no per-worker session overrides needed.
 require('../../core/server/overrides');
+
+// Provide the logger through bootstrap, as boot does, before anything loads
+// @tryghost/logging: test files and helpers still load it directly, and they
+// must share boot's logger. provideLogger() throws if they got there first;
+// each later boot in this process gets the same logger back.
+require('../../bootstrap/logging').provideLogger();
 
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();

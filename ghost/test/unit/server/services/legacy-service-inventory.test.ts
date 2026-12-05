@@ -11,6 +11,8 @@ const inventoryFile = 'legacy-service-inventory.yaml';
 const metadata = ['README.md', inventoryFile];
 // The section for standard services that still have something open.
 const followUpsSection = 'followUps';
+// The section for bugs in any service, legacy or standard.
+const knownBugsSection = 'knownBugs';
 const facets = [
   'exports',
   'construction',
@@ -87,10 +89,20 @@ const followUpEntry = z.object({
   futureHome: description.optional(),
   lifecycle: z.array(description).min(1).optional(),
 });
+// A bug found while auditing or migrating a service. It stays until it is fixed,
+// so it outlives the service's legacy entry.
+const knownBug = z
+  .object({
+    summary: description,
+    sources: z.array(description).min(1),
+    tests: z.array(description).optional(),
+  })
+  .strict();
 const inventorySchema = z
   .object({
     services: z.record(description, legacyEntry),
     [followUpsSection]: z.record(description, followUpEntry),
+    [knownBugsSection]: z.record(description, z.array(knownBug).min(1)),
   })
   .strict();
 
@@ -102,6 +114,32 @@ function assertFileWithin(root: string, relativePath: string) {
     `Evidence must be inside ${root}: ${relativePath}`,
   );
   assert.ok(statSync(resolved).isFile(), `Expected a file: ${relativePath}`);
+}
+
+// Evidence lives in Ghost, or in the framework code a service is built on.
+const frameworkEvidence = '../framework/';
+function assertEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assertFileWithin(
+      path.join(coreRoot, frameworkEvidence),
+      relativePath.slice(frameworkEvidence.length),
+    );
+  } else {
+    assertFileWithin(coreRoot, relativePath);
+  }
+}
+
+function assertTestEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assert.ok(
+      /^\.\.\/framework\/[^/]+\/test\//.test(relativePath),
+      `Expected a test path: ${relativePath}`,
+    );
+    assertEvidence(relativePath);
+    return;
+  }
+  assert.ok(relativePath.startsWith('test/'), `Expected a test path: ${relativePath}`);
+  assertFileWithin(path.join(coreRoot, 'test'), relativePath.slice('test/'.length));
 }
 
 // Extract catalogue names only. Oxlint separately enforces the root's source shape.
@@ -239,6 +277,23 @@ describe('legacy service inventory', function () {
     }
   });
 
+  it(`records ${knownBugsSection} only for services that exist, with evidence that exists`, function () {
+    for (const [name, bugs] of Object.entries(inventory[knownBugsSection])) {
+      assert.ok(
+        legacy[name] || standard.includes(name),
+        `${name} is not a service; remove its known bugs or correct the name`,
+      );
+      for (const bug of bugs) {
+        for (const source of bug.sources) {
+          assertEvidence(source);
+        }
+        for (const test of bug.tests ?? []) {
+          assertTestEvidence(test);
+        }
+      }
+    }
+  });
+
   for (const name of standard) {
     it(`${name} has exactly the catalogued extras`, function () {
       const extras = open[name]?.extras ?? {};
@@ -285,10 +340,10 @@ describe('legacy service inventory', function () {
         );
       }
       for (const source of dependencies.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
       for (const source of service.migration.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
 
       assert.equal(new Set(service.entryPoints).size, service.entryPoints.length);
@@ -313,11 +368,10 @@ describe('legacy service inventory', function () {
       for (const contract of Object.values(service.contracts)) {
         assert.ok(contract);
         for (const source of contract.sources) {
-          assertFileWithin(coreRoot, source);
+          assertEvidence(source);
         }
         for (const test of contract.tests) {
-          assert.ok(test.startsWith('test/'), `Expected a test path: ${test}`);
-          assertFileWithin(path.join(coreRoot, 'test'), test.slice('test/'.length));
+          assertTestEvidence(test);
         }
       }
 

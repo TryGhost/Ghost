@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const querystring = require('querystring');
+const sinon = require('sinon');
+const logging = require('@tryghost/logging');
 const {
   agentProvider,
   mockManager,
@@ -10,7 +12,9 @@ const nock = require('nock');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
+const sentry = require('../../../core/shared/sentry');
 const urlServiceUtils = require('../../utils/url-service-utils');
+const urlUtils = require('../../../core/shared/url-utils').default;
 
 let membersAgent, adminAgent;
 
@@ -142,7 +146,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -151,7 +155,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -224,7 +228,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -233,7 +237,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -307,7 +311,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -316,7 +320,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -373,7 +377,7 @@ describe('Create Stripe Checkout Session', function () {
    * attribution and check if that is set in the metadata of the stripe session
    */
   describe('Member attribution', function () {
-    it('Does pass url attribution source to session metadata', async function () {
+    it('Does pass url attribution source to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -390,7 +394,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -399,7 +403,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -420,9 +424,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), '/test');
-            assert.equal(parsed.get('metadata[attribution_type]'), 'url');
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), '/test');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'url');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -466,7 +470,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass post attribution source to session metadata', async function () {
+    it('Does pass post attribution source to the subscription metadata', async function () {
       const post = await getPost(fixtureManager.get('posts', 0).id);
       const url = urlServiceUtils.urlFor(post, 'posts', { absolute: false });
 
@@ -486,7 +490,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -495,7 +499,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 50,
@@ -516,9 +520,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), url);
-            assert.equal(parsed.get('metadata[attribution_type]'), 'post');
-            assert.equal(parsed.get('metadata[attribution_id]'), post.id);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), url);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'post');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), post.id);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -579,7 +583,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -588,7 +592,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -609,9 +613,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), null);
-            assert.equal(parsed.get('metadata[attribution_type]'), null);
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -652,7 +656,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass UTM parameters to session metadata', async function () {
+    it('Does pass UTM parameters to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -669,7 +673,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -678,7 +682,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -755,6 +759,189 @@ describe('Create Stripe Checkout Session', function () {
         .matchHeaderSnapshot();
 
       assert.equal(scope.isDone(), true);
+    });
+  });
+
+  describe('Who can start a paid subscription', function () {
+    let paidTier;
+    const onSite = (path) => new URL(path, urlUtils.getSiteUrl()).href;
+
+    beforeEach(async function () {
+      mockManager.mockStripe();
+      const {
+        body: { tiers },
+      } = await adminAgent.get('/tiers/');
+      paidTier = tiers.find((tier) => tier.type === 'paid');
+    });
+
+    const startCheckout = (body) =>
+      membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTier.id, cadence: 'month', ...body });
+
+    async function identityOf(email) {
+      const member = await models.Member.findOne({ email }, { require: true });
+      return membersService.api.getMemberIdentityToken(member.get('transient_id'));
+    }
+
+    it('emails a paid member who isn’t signed in a link to sign in, back to the page they were on', async function () {
+      const page = `${urlUtils.getSiteUrl()}some-post/`;
+
+      await startCheckout({ customerEmail: 'paid@test.com' })
+        .header('Referer', page)
+        .expectStatus(403);
+
+      const email = mockManager.assert.sentEmail({ to: 'paid@test.com' });
+      assert.ok(email.html.includes(`r=${encodeURIComponent(page)}`));
+    });
+
+    it('emails the sign-in link to a paid member’s own address when the address typed differs in accents', async function () {
+      // MySQL's default collation finds paid@test.com for this spelling, another mailbox
+      await startCheckout({ customerEmail: 'paid@tést.com' }).expectStatus(403);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
+    for (const status of ['free', 'comped', 'gift']) {
+      for (const signedIn of [true, false]) {
+        it(`lets a ${status} member subscribe ${signedIn ? 'signed in' : 'by email'}`, async function () {
+          const email = `${status}-${signedIn ? 'signed-in' : 'by-email'}@example.com`;
+          await models.Member.add({ email, status, email_disabled: false });
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout(
+            signedIn ? { identity: await identityOf(email) } : { customerEmail: email },
+          ).expectStatus(200);
+
+          assert.equal(stripeMocker.checkoutSessions.length, sessions + 1);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+    }
+
+    describe('an identity that no longer names a member', function () {
+      for (const victim of ['free@test.com', 'paid@test.com']) {
+        it(`refuses it, and mints no sign-in link for ${victim}`, async function () {
+          const email = `stale-${victim.split('@')[0]}@example.com`;
+          const attacker = await models.Member.add({
+            email,
+            status: 'free',
+            email_disabled: false,
+          });
+          const identity = await identityOf(email);
+          await models.Member.edit({ email: `moved-${email}` }, { id: attacker.id });
+
+          const tokens = (await models.SingleUseToken.findAll()).length;
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout({ identity, customerEmail: victim }).expectStatus(401);
+
+          assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+          assert.equal(stripeMocker.checkoutSessions.length, sessions);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+
+      it('refuses an identity whose member was deleted', async function () {
+        const email = 'stale-deleted@example.com';
+        const member = await models.Member.add({ email, status: 'free', email_disabled: false });
+        const identity = await identityOf(email);
+        await models.Member.destroy({ id: member.id });
+
+        const tokens = (await models.SingleUseToken.findAll()).length;
+
+        await startCheckout({ identity, customerEmail: 'someone-new@example.com' }).expectStatus(
+          401,
+        );
+
+        assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+      });
+    });
+
+    describe('return URLs', function () {
+      const site = () => new URL(urlUtils.getSiteUrl());
+
+      it.each([
+        {
+          given: 'same-origin URLs',
+          successUrl: () => onSite('welcome?foo=bar'),
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: true, cancel: true },
+        },
+        {
+          given: 'a cross-origin cancel URL',
+          successUrl: () => onSite('welcome'),
+          cancelUrl: () => 'https://external.example/steal',
+          kept: { success: true, cancel: false },
+        },
+        {
+          given: 'a cross-origin success URL',
+          successUrl: () => 'https://external.example/steal',
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: false, cancel: true },
+        },
+        {
+          given: 'a host that only ends with the site’s',
+          successUrl: () => `${site().protocol}//evil${site().host}/welcome`,
+          cancelUrl: () => `${site().protocol}//evil${site().host}/cancel`,
+          kept: { success: false, cancel: false },
+        },
+        {
+          given: 'malformed URLs',
+          successUrl: () => 'not a url',
+          cancelUrl: () => 'javascript:alert(1)',
+          kept: { success: false, cancel: false },
+        },
+      ])(
+        'sends Stripe only the return URLs on the site, given $given',
+        async function ({ successUrl, cancelUrl, kept }) {
+          await startCheckout({ successUrl: successUrl(), cancelUrl: cancelUrl() }).expectStatus(
+            200,
+          );
+
+          const session = stripeMocker.checkoutSessions.at(-1);
+          assert.equal(
+            session.success_url,
+            kept.success ? successUrl() : onSite('?stripe=success'),
+          );
+          assert.equal(session.cancel_url, kept.cancel ? cancelUrl() : onSite('?stripe=cancel'));
+        },
+      );
+    });
+
+    describe('a tier with a welcome page', function () {
+      afterEach(async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: null }] })
+          .expectStatus(200);
+      });
+
+      it('sends a signed-in member to the tier’s welcome page, and tells Portal where it is', async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: '/welcome-page/' }] })
+          .expectStatus(200);
+
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, '/welcome-page/');
+        assert.equal(
+          stripeMocker.checkoutSessions.at(-1).success_url,
+          onSite('/welcome-page/?success=true&action=signup'),
+        );
+      });
+
+      it('leaves Portal’s own success page for a tier without one', async function () {
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, undefined);
+      });
     });
   });
 
@@ -836,7 +1023,6 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
       await createShippingFields();
       const {
         body: { tiers },
@@ -910,9 +1096,6 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
-      // The phone number saves only into a phone field.
-      mockManager.mockLabsEnabled('customFieldTypePhone');
       await adminAgent
         .post('/members/metafields/custom/')
         .body({ members_metafields: [{ name: 'Contact phone', type: 'phone' }] })
@@ -981,7 +1164,6 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
       mockManager.mockLabsEnabled('stripeAutomaticTax');
       const {
         body: { tiers },
@@ -1072,12 +1254,14 @@ describe('Create Stripe Checkout Session', function () {
 
   describe('A checkout that can’t start', function () {
     let paidTierId;
+    let freeTierId;
 
     beforeAll(async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/');
       paidTierId = tiers.find((tier) => tier.type === 'paid').id;
+      freeTierId = tiers.find((tier) => tier.type === 'free').id;
     });
 
     beforeEach(function () {
@@ -1097,11 +1281,59 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(error.message, 'This tier does not exist.');
     });
 
-    it('answers a malformed tier id with a server error, as the tiers read throws on one', async function () {
-      await membersAgent
+    it('refuses the free tier, leaving Stripe and the site’s Stripe products untouched', async function () {
+      const stripeBefore = structuredClone({
+        products: stripeMocker.products,
+        prices: stripeMocker.prices,
+        checkoutSessions: stripeMocker.checkoutSessions,
+      });
+
+      const error = await failedCheckout({ tierId: freeTierId });
+
+      assert.equal(error.message, "This tier is free, so it can't be bought.");
+      assert.deepEqual(
+        {
+          products: stripeMocker.products,
+          prices: stripeMocker.prices,
+          checkoutSessions: stripeMocker.checkoutSessions,
+        },
+        stripeBefore,
+      );
+      assert.equal(await models.StripeProduct.findOne({ product_id: freeTierId }), null);
+    });
+
+    it.each([
+      ['a word', 'free'],
+      ['an id too short', '0123456789abcdef'],
+      ['a 12-character id', '0123456789ab'],
+      ['an id that isn’t hex', 'zzzzzzzzzzzzzzzzzzzzzzzz'],
+      ['a number', 123],
+    ])(
+      'answers that a tier named by %s doesn’t exist, logging the id it was sent',
+      async function (_name, tierId) {
+        sinon.stub(logging, 'error');
+
+        const error = await failedCheckout({ tierId });
+
+        assert.equal(error.message, 'This tier does not exist.');
+        sinon.assert.calledWithMatch(logging.error, {
+          event: { name: 'stripe_checkout.session.tier_not_found' },
+          tier_id: tierId,
+        });
+      },
+    );
+
+    it('refuses on a site that hasn’t connected Stripe, as gift and donation checkouts do', async function () {
+      mockManager.mockSetting('stripe_connect_publishable_key', null);
+      mockManager.mockSetting('stripe_connect_secret_key', null);
+
+      const { body } = await membersAgent
         .post('/api/create-stripe-checkout-session/')
-        .body({ tierId: 'not-an-id', cadence: 'month' })
-        .expectStatus(500);
+        .body({ tierId: paidTierId, cadence: 'month' })
+        .expectStatus(409);
+
+      assert.equal(body.errors[0].message, 'This site is not accepting payments at the moment.');
+      assert.deepEqual(stripeMocker.checkoutSessions, []);
     });
 
     it('answers that it couldn’t start a checkout Stripe failed', async function () {
@@ -1110,17 +1342,82 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal((await failedCheckout()).message, 'Unable to initiate checkout session');
     });
 
+    const mistypedEmail = {
+      type: 'invalid_request_error',
+      code: 'email_invalid',
+      param: 'customer_email',
+      message: 'Invalid email address: buyer@example',
+    };
+
     it('answers a buyer’s email Stripe refused with Stripe’s code', async function () {
-      stripeMocker.checkoutSessionError = {
-        type: 'invalid_request_error',
-        code: 'email_invalid',
-        param: 'customer_email',
-        message: 'Invalid email address: buyer@example',
-      };
+      stripeMocker.checkoutSessionError = mistypedEmail;
 
       const error = await failedCheckout();
       assert.equal(error.message, 'Unable to initiate checkout session');
       assert.equal(error.code, 'email_invalid');
+    });
+
+    it.each([
+      [
+        'a parameter Ghost left out',
+        {
+          type: 'invalid_request_error',
+          code: 'parameter_missing',
+          param: 'currency',
+          message: 'Missing required param: currency.',
+        },
+        ['stripe_checkout', 'StripeInvalidRequestError', 'parameter_missing', 'currency'],
+      ],
+      [
+        'Stripe failing',
+        { type: 'api_error', message: 'Stripe is down' },
+        ['stripe_checkout', 'StripeAPIError', '', ''],
+      ],
+    ])(
+      'reports %s to Sentry, grouped by the kind of Stripe error',
+      async function (_name, error, fingerprint) {
+        const captureException = sinon.stub(sentry, 'captureException');
+        stripeMocker.checkoutSessionError = error;
+
+        await failedCheckout();
+
+        sinon.assert.calledOnceWithExactly(
+          captureException,
+          sinon.match({ message: error.message }),
+          { fingerprint },
+        );
+      },
+    );
+
+    it.each([
+      [
+        'a Stripe account that can’t take live payments yet',
+        {
+          type: 'invalid_request_error',
+          message: 'Your account cannot currently make live charges.',
+        },
+      ],
+      ['an email address the buyer mistyped', mistypedEmail],
+    ])('doesn’t report %s to Sentry', async function (_name, error) {
+      const captureException = sinon.stub(sentry, 'captureException');
+      stripeMocker.checkoutSessionError = error;
+
+      await failedCheckout();
+
+      sinon.assert.notCalled(captureException);
+    });
+
+    it('logs a buyer’s email Stripe refused without the address', async function () {
+      const lines = [sinon.stub(logging, 'error'), sinon.stub(logging, 'warn')];
+      stripeMocker.checkoutSessionError = mistypedEmail;
+
+      await failedCheckout();
+
+      const logged = lines
+        .flatMap((stub) => stub.args)
+        .flatMap(([line]) => (line?.err ? [logging.serializers.err(line.err)] : []));
+      assert.ok(logged.some(({ message }) => message === 'Invalid email address: [redacted]'));
+      assert.doesNotMatch(JSON.stringify(logged), /buyer@example/);
     });
   });
 });

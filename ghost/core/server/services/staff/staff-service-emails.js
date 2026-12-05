@@ -1,4 +1,4 @@
-const { moment } = require('../../../kernel/clock');
+const { moment } = require('../../../support/clock');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
 
 class StaffServiceEmails {
@@ -62,7 +62,7 @@ class StaffServiceEmails {
         accentColor: this.settingsCache.get('accent_color'),
         fromEmail: this.fromEmailAddress,
         toEmail: to,
-        staffUrl: staffUrl,
+        staffUrl,
       };
 
       const { html, text } = await this.renderEmailTemplate('new-free-signup', templateData);
@@ -139,7 +139,7 @@ class StaffServiceEmails {
         accentColor: this.settingsCache.get('accent_color'),
         fromEmail: this.fromEmailAddress,
         toEmail: to,
-        staffUrl: staffUrl,
+        staffUrl,
       };
 
       const { html, text } = await this.renderEmailTemplate('new-paid-started', templateData);
@@ -175,7 +175,7 @@ class StaffServiceEmails {
 
       const subscriptionData = {
         expiryAt: this.getFormattedDate(expiryAt),
-        cancelNow: cancelNow,
+        cancelNow,
         canceledAt: this.getFormattedDate(canceledAt),
         cancellationReason: subscription.cancellationReason || '',
       };
@@ -197,7 +197,7 @@ class StaffServiceEmails {
         accentColor: this.settingsCache.get('accent_color'),
         fromEmail: this.fromEmailAddress,
         toEmail: to,
-        staffUrl: staffUrl,
+        staffUrl,
       };
 
       const { html, text } = await this.renderEmailTemplate('new-paid-cancellation', templateData);
@@ -231,7 +231,7 @@ class StaffServiceEmails {
       accentColor: this.settingsCache.get('accent_color'),
       fromEmail: this.fromEmailAddress,
       toEmail: recipient.email,
-      staffUrl: staffUrl,
+      staffUrl,
     };
   }
 
@@ -288,7 +288,7 @@ class StaffServiceEmails {
         partial: `milestones/${milestone.value}`,
         toEmail: to,
         adminUrl: this.urlUtils.urlFor('admin', true),
-        staffUrl: staffUrl,
+        staffUrl,
       };
 
       const { html, text } = await this.renderEmailTemplate('new-milestone-received', templateData);
@@ -456,7 +456,7 @@ class StaffServiceEmails {
         fromEmail: this.fromEmailAddress,
         toEmail: to,
         adminUrl: this.urlUtils.urlFor('admin', true),
-        staffUrl: staffUrl,
+        staffUrl,
         memberData,
         accentColor: this.settingsCache.get('accent_color'),
         ...templateData,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { IncorrectUsageError, NotFoundError as UserNotFoundError } from '@tryghost/errors';
 import sinon from 'sinon';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 
 // require, not import: the service and its endpoints are CommonJS and must share these
 // module instances so prototype stubs and instanceof checks observe the real composition.
@@ -189,7 +190,7 @@ describe('Users service', function () {
       await root.init();
       const resetAuthentication = sandbox.stub().resolves({ apiKeysRotated: 1, usersLocked: 2 });
       sandbox.stub(auth, 'resetAuthentication').get(() => resetAuthentication);
-      const endpoint = require(AUTHENTICATION_ENDPOINT_PATH);
+      const endpoint = require(AUTHENTICATION_ENDPOINT_PATH).default;
       const options = { context: { user: 'actor' } };
 
       const result = await endpoint.reset.query({ options, original: {} });
@@ -214,7 +215,10 @@ describe('Users service', function () {
       sandbox.stub(auth, 'resetAuthentication').get(() => resetAuthentication);
 
       await require(USERS_ENDPOINT_PATH).destroy.query({ options: { id: 'user-id' } });
-      await require(AUTHENTICATION_ENDPOINT_PATH).reset.query({ options: {}, original: {} });
+      await require(AUTHENTICATION_ENDPOINT_PATH).default.reset.query({
+        options: {},
+        original: {},
+      });
 
       assert.equal(
         destroyUser.firstCall.thisValue,
@@ -420,7 +424,7 @@ describe('Users service', function () {
         'caller options now carry the new transaction',
       );
       sinon.assert.calledOnceWithExactly(fakes.PostRevision.findAll, {
-        filter: "author_id:'user-id'",
+        filter: sinon.match.has('node', parseFilter("author_id:'user-id'")),
         columns: ['id'],
         transacting: transaction,
       });

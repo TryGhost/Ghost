@@ -179,6 +179,72 @@ describe('Members Signin', function () {
     assert(!member, 'Member should not have been created');
   });
 
+  describe('links for an address that differs from a member address only in accents', function () {
+    // MySQL's default collation compares these spellings as equal to the stored address, but
+    // the link was sent to a different mailbox.
+    const tokenFor = async (email, type) => {
+      const magicLink = await membersService.api.getMagicLink(email, type);
+      return new URL(magicLink).searchParams.get('token');
+    };
+
+    const countMembers = async () => (await models.Member.count('id')) || 0;
+
+    const assertNoSession = ({ headers }) => {
+      const cookies = [].concat(headers['set-cookie'] || []);
+      assert(!cookies.some((cookie) => /members-ssr=[^;]/.test(cookie)), 'No session expected');
+    };
+
+    beforeAll(async function () {
+      await membersService.api.members.create({ email: 'redeem-accent@test.com' });
+      // Stands in for a member who changed their address to an accented spelling of an address
+      // nobody has joined with yet.
+      await membersService.api.members.create({ email: 'pré-claimed@test.com' });
+    });
+
+    it('does not sign in as the member with a sign-in link for an accented spelling', async function () {
+      const token = await tokenFor('redeem-áccent@test.com', 'signin');
+
+      await membersAgent
+        .get(`/?token=${token}`)
+        .expectStatus(302)
+        .expectHeader('Location', /success=false/)
+        .expect(assertNoSession);
+    });
+
+    it('neither signs in nor creates a member with a signup link for an accented spelling', async function () {
+      const before = await countMembers();
+      const token = await tokenFor('redeem-acceñt@test.com', 'signup');
+
+      await membersAgent
+        .get(`/?token=${token}&action=signup`)
+        .expectStatus(302)
+        .expectHeader('Location', /success=false/)
+        .expect(assertNoSession);
+
+      assert.equal(await countMembers(), before);
+    });
+
+    it('does not sign up into a member stored under an accented spelling of the address', async function () {
+      const token = await tokenFor('pre-claimed@test.com', 'signup');
+
+      await membersAgent
+        .get(`/?token=${token}&action=signup`)
+        .expectStatus(302)
+        .expectHeader('Location', /success=false/)
+        .expect(assertNoSession);
+    });
+
+    it('still signs in with a link for the stored address in another case', async function () {
+      const token = await tokenFor('Redeem-Accent@Test.com', 'signin');
+
+      await membersAgent
+        .get(`/?token=${token}`)
+        .expectStatus(302)
+        .expectHeader('Location', /success=true/)
+        .expectHeader('Set-Cookie', /members-ssr.*/);
+    });
+  });
+
   it('Stores UTM parameters in MemberCreatedEvent', async function () {
     const email = 'member-with-utm@test.com';
     const attribution = {

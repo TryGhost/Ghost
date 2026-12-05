@@ -97,6 +97,9 @@ export interface GhostConfig {
   // limit is just configuration and a test wanting a new one should not also need a new
   // field here.
   [key: `hostSettings__${string}`]: string | undefined;
+  // A labs flag that has to be on when Ghost boots, as the `apps` flag does for its OAuth
+  // provider. `labs` sets flags after boot.
+  [key: `labs__${string}`]: string | undefined;
 }
 
 export interface GhostInstanceFixture {
@@ -182,7 +185,7 @@ async function setupNewAuthenticatedPage(
 
   // Create browser context with correct baseURL and extra HTTP headers
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },
@@ -227,7 +230,7 @@ async function setupAuthenticatedPageFromStorageState(
   debug('Reusing authenticated storage state for Ghost instance:', baseURL);
 
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },

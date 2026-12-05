@@ -1,19 +1,8 @@
-import { AdapterManager } from '../../../kernel/adapter-manager';
-import { adapterPaths } from './adapter-paths';
-import { baseClasses } from './base-classes';
-import { normalizeAdapterConfig } from './config';
-import config from '../../../shared/config';
+// Ghost's configured adapter manager is composed in bootstrap. This re-export
+// keeps the Core code that looks adapters up here on the same manager and
+// cached adapters until each receives its adapters from bootstrap instead. It
+// is the one Core file allowed to import bootstrap (see core-not-bootstrap in
+// .dependency-cruiser.cjs). Do not add new imports of this module.
+import { provideAdapterManager } from '../../../../bootstrap/adapters';
 
-// Ghost's configured adapter manager: the kernel's generic loading, validation
-// and instance management, composed with Ghost's adapter registry, search paths,
-// module loader and configuration. `getAdapter` resolves the active adapter and
-// its options from config on each call, so runtime config changes are always
-// reflected. Boot validates the configured adapters with `init()`.
-const adapterManager = new AdapterManager({
-  loadAdapterFromPath: require,
-  getConfig: () => normalizeAdapterConfig(config),
-  pathsToAdapters: adapterPaths,
-  baseClasses,
-});
-
-export default adapterManager;
+export default provideAdapterManager();

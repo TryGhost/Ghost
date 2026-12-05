@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { boot } from '../../../bootstrap';
+import { provideAdapterManager } from '../../../bootstrap/adapters';
+import { provideLogger } from '../../../bootstrap/logging';
+
+const legacyBootPath = require.resolve(path.resolve(__dirname, '../../../core/boot'));
+
+describe('bootstrap boot()', function () {
+  let previous: NodeJS.Module | undefined;
+  let calls: unknown[][];
+  let result: () => Promise<unknown>;
+
+  beforeEach(function () {
+    previous = require.cache[legacyBootPath];
+    calls = [];
+    require.cache[legacyBootPath] = {
+      exports: (...args: unknown[]) => {
+        calls.push(args);
+        return result();
+      },
+    } as NodeJS.Module;
+  });
+
+  afterEach(function () {
+    if (previous) {
+      require.cache[legacyBootPath] = previous;
+    } else {
+      delete require.cache[legacyBootPath];
+    }
+  });
+
+  it('passes its options and its logging and adapter compositions to the legacy boot and returns what it returns', async function () {
+    const rootApp = { name: 'root app' };
+    result = async () => rootApp;
+    const options = { backend: false, frontend: true, server: false };
+
+    assert.equal(await boot(options), rootApp);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(calls[0], [{ ...options, provideLogger, provideAdapterManager }]);
+    // Bootstrap leaves its caller's options alone.
+    assert.deepEqual(options, { backend: false, frontend: true, server: false });
+  });
+
+  it('rejects with the legacy boot error unchanged', async function () {
+    const error = new Error('boot failed');
+    result = async () => {
+      throw error;
+    };
+
+    await assert.rejects(boot(), (thrown) => thrown === error);
+  });
+});

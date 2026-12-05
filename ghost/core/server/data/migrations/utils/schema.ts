@@ -7,9 +7,10 @@ import {
   type Migration,
   type MigrationFunction,
 } from './migrations';
+import type { ColumnDefinition, ColumnMigrationOptions } from '../../schema/types';
+import { commands } from '../../schema';
 
 const DatabaseInfo = require('@tryghost/database-info');
-const { commands } = require('../../schema');
 
 interface SQLiteColumnInfo {
   name: string;
@@ -54,8 +55,8 @@ function createNullableMigration(up: MigrationFunction, down: MigrationFunction)
 export function createAddColumnMigration(
   table: string,
   column: string,
-  columnDefinition: Record<string, unknown>,
-  options: Record<string, unknown> = {},
+  columnDefinition: ColumnDefinition,
+  options: ColumnMigrationOptions = {},
 ): Migration {
   return createNonTransactionalMigration(
     // up
@@ -84,8 +85,8 @@ export function createAddColumnMigration(
 export function createDropColumnMigration(
   table: string,
   column: string,
-  columnDefinition: Record<string, unknown>,
-  options: Record<string, unknown> = {},
+  columnDefinition: ColumnDefinition,
+  options: ColumnMigrationOptions = {},
 ): Migration {
   return createNonTransactionalMigration(
     // up
@@ -220,18 +221,20 @@ export function createSetNullableMigration(
 /**
  * @param columns One or multiple columns (in case the index should be for multiple columns)
  * @param options.length MySQL only: create a prefix index of this many characters
+ * @param options.indexName Name for the index, for when the one knex derives from the
+ * table and every column would overrun MySQL's 64-character limit
  */
 export function createAddIndexMigration(
   table: string,
   columns: string[] | string,
-  options: { length?: number } = {},
+  options: { length?: number; indexName?: string } = {},
 ): Migration {
   return createTransactionalMigration(
     async function up(knex) {
       await commands.addIndex(table, columns, knex, options);
     },
     async function down(knex) {
-      await commands.dropIndex(table, columns, knex);
+      await commands.dropIndex(table, columns, knex, options.indexName);
     },
   );
 }

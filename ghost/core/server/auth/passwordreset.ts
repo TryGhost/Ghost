@@ -88,16 +88,13 @@ function generateToken(
 
       token = security.tokens.resetToken.generateHash({
         expires: moment().add(1, 'days').valueOf(),
-        email: email,
-        dbHash: dbHash,
-        passwordHash: await readPasswordHash(transaction || ghostBookshelf.knex, {
-          id: user.id,
-          password: user.get('password'),
-        }),
+        email,
+        dbHash,
+        passwordHash: await readPasswordHash(transaction || ghostBookshelf.knex, { id: user.id }),
       });
 
       return {
-        email: email,
+        email,
         resetToken: token,
       };
     });
@@ -131,7 +128,7 @@ function doReset(
   options: PasswordResetOptions,
   tokenParts: TokenParts,
   settingsAPI: SettingsAPI,
-): Promise<{ user: unknown }> {
+): Promise<{ user: { id: string } }> {
   const data = options.data.password_reset[0];
   const resetToken = data.token;
   const oldPassword = data.oldPassword;
@@ -158,12 +155,12 @@ function doReset(
       // Better Auth writes the credential row without touching users, so lock it too
       const passwordHash = await readPasswordHash(
         transacting,
-        { id: user.id, password: user.get('password') },
+        { id: user.id },
         { forUpdate: true },
       );
       const compareResult = security.tokens.resetToken.compare({
         token: resetToken,
-        dbHash: dbHash,
+        dbHash,
         passwordHash,
       });
 
@@ -189,8 +186,8 @@ function doReset(
 
       const updatedUser = await models.User.changePassword(
         {
-          oldPassword: oldPassword,
-          newPassword: newPassword,
+          oldPassword,
+          newPassword,
           user_id: user.id,
         },
         txOptions,
@@ -204,7 +201,7 @@ function doReset(
       if (errors.utils.isGhostError(err)) {
         return Promise.reject(err);
       }
-      return Promise.reject(new errors.UnauthorizedError({ err: err }));
+      return Promise.reject(new errors.UnauthorizedError({ err }));
     });
 }
 
@@ -216,7 +213,7 @@ async function sendResetNotification(
   const resetToken = security.url.encodeBase64(data.resetToken);
   const resetUrl = urlUtils.urlJoin(adminUrl, 'reset', resetToken, '/');
   const emailData = {
-    resetUrl: resetUrl,
+    resetUrl,
     recipientEmail: data.email,
   };
 
