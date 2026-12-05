@@ -5,6 +5,7 @@ import {
     createSnippet,
     ctrlOrCmd,
     focusEditor,
+    grantClipboardPermissions,
     html,
     initialize,
     insertCard,
@@ -242,7 +243,7 @@ test.describe('Markdown card', async () => {
     });
 
     test('can copy from the markdown help guide', async function () {
-        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await grantClipboardPermissions(page.context());
         await focusEditor(page);
         await page.keyboard.type('/');
         await page.click('[data-kg-card-menu-item="Markdown"]');

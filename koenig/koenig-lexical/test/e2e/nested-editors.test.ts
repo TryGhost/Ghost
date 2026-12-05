@@ -20,8 +20,10 @@ const withContent = (children: unknown[]) => `/#/?content=${encodeURIComponent(J
 // clipboard of the test's own so parallel tests can't change it
 async function copySelection(page: Page): Promise<Record<string, string>> {
     return page.evaluate(() => {
-        const clipboardData = new DataTransfer();
-        document.activeElement!.dispatchEvent(new ClipboardEvent('copy', {clipboardData, bubbles: true, cancelable: true}));
+        // Firefox gives the event its own clipboardData rather than the one passed in
+        const event = new ClipboardEvent('copy', {clipboardData: new DataTransfer(), bubbles: true, cancelable: true});
+        document.activeElement!.dispatchEvent(event);
+        const clipboardData = event.clipboardData!;
         return Object.fromEntries(clipboardData.types.map(type => [type, clipboardData.getData(type)]));
     });
 }

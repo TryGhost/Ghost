@@ -8,8 +8,7 @@ test.describe('Card behaviour', async () => {
         page = await browser.newPage();
     });
 
-    test.beforeEach(async ({context}) => {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    test.beforeEach(async () => {
         await initialize({page});
     });
 

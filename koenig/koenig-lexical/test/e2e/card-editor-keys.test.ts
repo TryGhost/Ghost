@@ -1,4 +1,4 @@
-import {ctrlOrCmd, focusEditor, initialize, insertCard} from '../utils/e2e';
+import {ctrlOrCmd, focusEditor, initialize, insertCard, moveToLineStart} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 // Keys pressed in a card's own editors, such as a callout's text or a code
@@ -105,7 +105,7 @@ test.describe('Keys in card editors', async () => {
         test('Backspace and Delete at the edges of the text change nothing', async function () {
             await page.keyboard.type('Text');
             await page.keyboard.press('Delete');
-            await page.keyboard.press('Home');
+            await moveToLineStart(page);
             await page.keyboard.press('Backspace');
             await page.keyboard.type('More ');
 
@@ -216,7 +216,7 @@ test.describe('Keys in card editors', async () => {
 
         test('Backspace at the start of a list item turns it into a paragraph', async function () {
             await page.keyboard.type('- One');
-            await page.keyboard.press('Home');
+            await moveToLineStart(page);
             await page.keyboard.press('Backspace');
 
             await expectDocument(page, ['toggle:<p><span>One</span></p>', 'p:']);

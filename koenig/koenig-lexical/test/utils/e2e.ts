@@ -339,28 +339,32 @@ export async function assertRootChildren(page, expectedState) {
     expect(actual).toEqual(expected);
 }
 
-export async function paste(page, data) {
-    const setDataCommands = Object.keys(data).map((mimeType) => {
-        return `
-            dataTransfer.setData('${mimeType}', ${JSON.stringify(data[mimeType])});
-        `;
-    });
-
-    const pasteCommand = `
-        const dataTransfer = new DataTransfer();
-
-        ${setDataCommands.join('\n')};
-
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: dataTransfer,
+// Firefox ignores the clipboardData passed to the ClipboardEvent constructor
+// and gives the event an empty one of its own, so the test's data goes into
+// the event's clipboardData after the event is made
+async function dispatchPaste(page, data = {}, fileTransfer = null) {
+    await page.evaluate(({textData, files}) => {
+        const event = new ClipboardEvent('paste', {
+            clipboardData: new DataTransfer(),
             bubbles: true,
             cancelable: true
-        }));
+        });
 
-        dataTransfer.clearData();
-    `;
+        for (const file of files?.files ?? []) {
+            event.clipboardData.items.add(file);
+        }
+        Object.keys(textData).forEach((mimeType) => {
+            event.clipboardData.setData(mimeType, textData[mimeType]);
+        });
 
-    await page.evaluate(pasteCommand);
+        document.activeElement.dispatchEvent(event);
+
+        event.clipboardData.clearData();
+    }, {textData: data, files: fileTransfer});
+}
+
+export async function paste(page, data) {
+    await dispatchPaste(page, data);
 }
 
 export async function pasteText(page, content) {
@@ -376,35 +380,11 @@ export async function pasteLexical(page, content) {
 }
 
 export async function pasteFiles(page, files) {
-    const dataTransfer = await createDataTransfer(page, files);
-
-    await page.evaluate(async (clipboardData) => {
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: clipboardData,
-            bubbles: true,
-            cancelable: true
-        }));
-
-        clipboardData.clearData();
-    }, dataTransfer);
+    await dispatchPaste(page, {}, await createDataTransfer(page, files));
 }
 
 export async function pasteFilesWithText(page, files, text = {}) {
-    const dataTransfer = await createDataTransfer(page, files);
-
-    await page.evaluate(async ({clipboardData, textData}) => {
-        Object.keys(textData).forEach((mimeType) => {
-            clipboardData.setData(mimeType, textData[mimeType]);
-        });
-
-        document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: clipboardData,
-            bubbles: true,
-            cancelable: true
-        }));
-
-        clipboardData.clearData();
-    }, {clipboardData: dataTransfer, textData: text});
+    await dispatchPaste(page, text, await createDataTransfer(page, files));
 }
 
 export async function dragMouse(
@@ -450,9 +430,24 @@ export async function dragMouse(
     }
 }
 
+// Chromium needs permission for a page to read the clipboard. Firefox has no
+// such permission and refuses to grant it.
+export async function grantClipboardPermissions(context) {
+    if (context.browser()?.browserType().name() === 'chromium') {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    }
+}
+
 export function isMac() {
     // issue https://github.com/microsoft/playwright/issues/12168
     return process.platform === 'darwin';
+}
+
+// Firefox on macOS keeps the Mac's keys: Home scrolls the page, and Cmd+Left
+// moves the caret to the start of the line
+export async function moveToLineStart(page) {
+    const firefoxOnMac = isMac() && page.context().browser()?.browserType().name() === 'firefox';
+    await page.keyboard.press(firefoxOnMac ? 'Meta+ArrowLeft' : 'Home');
 }
 
 export function ctrlOrCmd(page) {

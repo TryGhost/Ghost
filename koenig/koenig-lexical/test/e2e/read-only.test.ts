@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {ctrlOrCmd, dragMouse, focusEditor, initialize, insertCard, selectBackwards} from '../utils/e2e';
+import {ctrlOrCmd, dragMouse, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function setEditable(page, editable) {
@@ -230,7 +230,7 @@ test.describe('Read-only and back', () => {
     }
 
     test('copies a card’s text in a selection made across the card', async ({page, context}) => {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        await grantClipboardPermissions(context);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('Para one');

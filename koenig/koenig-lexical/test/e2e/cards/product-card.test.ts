@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, createDataTransfer, createSnippet, focusEditor, getEditorStateJSON, html, initialize, insertCard, isMac} from '../../utils/e2e';
+import {assertHTML, createDataTransfer, createSnippet, focusEditor, getEditorStateJSON, html, initialize, insertCard, isMac, moveToLineStart} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -265,7 +265,7 @@ test.describe('Product card', async () => {
         await altInput.fill('camera on a table');
 
         // move the caret to the start and type: each character must land at the caret
-        await page.keyboard.press('Home');
+        await moveToLineStart(page);
         await page.keyboard.type('A ');
 
         await expect(altInput).toHaveValue('A camera on a table');
