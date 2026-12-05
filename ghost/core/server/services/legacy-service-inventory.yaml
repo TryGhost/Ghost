@@ -607,7 +607,7 @@ services:
         tests:
           - test/e2e-api/automations/automations.test.ts
           - test/unit/server/services/members/members-api/repositories/member-repository.test.js
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
       startup:
         summary: >-
           Boot loads both compositions during initServices and calls automations init after
@@ -1642,7 +1642,7 @@ services:
           - core/server/web/api/endpoints/admin/routes.js
         tests:
           - test/integration/services/email-analytics/jobs.test.ts
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
           - test/unit/server/services/email-analytics/jobs.test.ts
           - test/e2e-api/admin/emails.test.js
       startup:
@@ -1784,7 +1784,7 @@ services:
           - test/unit/server/services/email-analytics/email-analytics-job-scheduler.test.ts
           - test/unit/server/services/email-analytics/queries.test.ts
           - test/integration/services/email-analytics/jobs.test.ts
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
           - test/integration/services/email-service/newsletter-email-event-storage.test.js
     unverified: []
     blockers:
