@@ -62,10 +62,11 @@ On each run:
    in Sentry or Ghost's git tags. Its changes under `clients/` are live when
    its merge commit is an ancestor of that `admin_build` commit.
 3. **Collect candidates.** In both projects, with `environment:production`,
-   take the unresolved issues first seen since your previous run, and the
-   issues that regressed in that time. On a first run, use the start time your
-   brief gives, or the last 24 hours. When no tracked pull request is live yet,
-   there are no candidates.
+   take the unresolved issues first seen since the start of your last
+   completed run, and the issues that regressed in that time. A run that could
+   not complete the check does not count, so the next run covers its period
+   again. On a first run, use the start time your brief gives, or the last 24
+   hours. When no tracked pull request is live yet, there are no candidates.
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
    started in the `release`, and for Admin the `admin_build`, of its first
@@ -94,9 +95,11 @@ On each run:
      or regressed, the pull request and issue it may come from, the evidence,
      and whether you think the next step is a revert, a fix, or nothing
      because it is unrelated.
-   - When nothing matched, send them nothing. End the run with one line in your
-     own session: which tracked pull requests are live, how many candidates you
-     checked in each project, and that none matched.
+   - When nothing matched, send them nothing.
    - When you could not complete the check, for example because Sentry or
      GitHub could not be reached, tell them what failed and what you had
      checked up to that point.
+   - End every completed run with one line in your own session: when the run
+     started, which tracked pull requests are live, how many candidates you
+     checked in each project, and how many matched. The next run reads its
+     start time from that line.
