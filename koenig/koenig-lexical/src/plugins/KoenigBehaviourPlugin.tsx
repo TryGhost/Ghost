@@ -29,7 +29,6 @@ import {
     DELETE_CHARACTER_COMMAND,
     DELETE_LINE_COMMAND,
     FORMAT_TEXT_COMMAND,
-    INSERT_PARAGRAPH_COMMAND,
     KEY_ARROW_DOWN_COMMAND,
     KEY_ARROW_LEFT_COMMAND,
     KEY_ARROW_RIGHT_COMMAND,
@@ -1175,18 +1174,6 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                                 selection.anchor.offset === 0 &&
                                 selection.focus.offset === 0;
 
-                            // convert empty top level list items to paragraphs
-                            if (
-                                atStartOfElement &&
-                                $isListItemNode(anchorNode) &&
-                                anchorNode.getIndent() === 0 &&
-                                anchorNode.isEmpty()
-                            ) {
-                                event.preventDefault();
-                                editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND);
-                                return true;
-                            }
-
                             // delete empty paragraphs and select card if preceded by card
                             if ($isParagraphNode(anchorNode) && anchorNode.isEmpty() && $isDecoratorNode(previousSibling)) {
                                 topLevelElement?.remove();
@@ -1196,13 +1183,8 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
 
                             const blockAtStart = atStartOfElement ? $getBlockStartingWith(anchorNode) : null;
 
-                            // convert populated top level list items to paragraphs when cursor is at beginning,
-                            // splitting the list around them
-                            if ($isListItemNode(blockAtStart) && blockAtStart.getIndent() === 0) {
-                                event.preventDefault();
-                                blockAtStart.replace($createParagraphNode(), true);
-                                return true;
-                            }
+                            // Lexical's list plugin turns a list item into a paragraph when the
+                            // caret is at its start, splitting the list around it
 
                             // convert to paragraph if backspace is at start of the quote/aside block
                             if ($isQuoteNode(blockAtStart) || $isAsideNode(blockAtStart)) {
