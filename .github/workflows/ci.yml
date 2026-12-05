@@ -2431,13 +2431,16 @@ jobs:
           docker build --tag "$COMPOSE_IMAGE" --file docker/tb-cli/Dockerfile .
           docker builder prune --all --force
 
-      - name: Load Image
-        uses: ./.github/actions/load-docker-image
-        id: load
-        with:
-          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
-          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
-          artifact-name: docker-image-e2e
+      # Pulls the runner, gateway, infra and Ghost images and starts MySQL, Redis and
+      # Mailpit in the background while Node and dependencies install
+      - name: Start E2E runtime preflight
+        env:
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+          # Forks load the image from an artifact instead
+          GHOST_E2E_PREPULL_IMAGE: ${{ needs.job_docker.outputs.use-artifact == 'false' && needs.job_docker.outputs.image-e2e-tags || '' }}
+        run: |
+          export GHOST_E2E_PREPULL_IMAGE="${GHOST_E2E_PREPULL_IMAGE%%$'\n'*}"
+          bash ./e2e/scripts/ci-e2e-preflight.sh start
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -2448,19 +2451,6 @@ jobs:
           # (admin, apps, ghost). Scope the install to cut shard setup time.
           install-args: --filter @tryghost/e2e...
           store-cache: 'false'
-
-      - name: Report Analytics runner disk usage
-        if: matrix.analytics == 'true'
-        run: |
-          df -h /
-          docker system df
-
-      - name: Prepare E2E CI job
-        env:
-          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
-          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
-          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
-        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
 
       # Splits the main project by recorded file duration rather than test count;
       # falls back to an estimate from test counts until main has recorded timings.
@@ -2482,6 +2472,27 @@ jobs:
             --shard-total "$SHARD_TOTAL" \
             --out shard-plan/tests.txt
           echo "E2E_TEST_LIST=shard-plan/tests.txt" >> "$GITHUB_ENV"
+
+      - name: Load Image
+        uses: ./.github/actions/load-docker-image
+        id: load
+        with:
+          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
+          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
+          artifact-name: docker-image-e2e
+
+      - name: Report Analytics runner disk usage
+        if: matrix.analytics == 'true'
+        run: |
+          df -h /
+          docker system df
+
+      - name: Prepare E2E CI job
+        env:
+          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
+          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
 
       # The browser runs with host networking, so Chrome sees the host side of
       # every container's veth. About 1.5s after a Ghost container starts, its
