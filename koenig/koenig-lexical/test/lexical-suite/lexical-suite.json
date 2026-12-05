@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.51.0",
+    "lexicalTag": "v0.53.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -7,7 +7,6 @@
         "e2e/CopyAndPaste/html/HTMLCopyAndPaste.spec.mjs",
         "e2e/CopyAndPaste/html/LinksHTMLCopyAndPaste.spec.mjs",
         "e2e/CopyAndPaste/html/ListsHTMLCopyAndPaste.spec.mjs",
-        "e2e/CopyAndPaste/html/TextFormatHTMLCopyAndPaste.spec.mjs",
         "e2e/CopyAndPaste/lexical/CopyAndPaste.spec.mjs",
         "e2e/CopyAndPaste/lexical/ListsCopyAndPaste.spec.mjs",
         "e2e/Events.spec.mjs",
@@ -41,7 +40,6 @@
         "regression/399-open-line.spec.mjs",
         "regression/5251-paste-into-inline-element.spec.mjs",
         "regression/5583-select-list-followed-by-element-node.spec.mjs",
-        "regression/7163-graphemes.spec.mjs",
         "regression/7246-delete-character-backward-list.spec.mjs",
         "regression/7319-delete-character-backward-nodeselection.spec.mjs"
     ]

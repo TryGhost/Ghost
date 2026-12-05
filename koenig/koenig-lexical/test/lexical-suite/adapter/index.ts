@@ -57,10 +57,9 @@ function unsupported(name: string) {
     };
 }
 
+// As upstream, the editor mode is a worker fixture, so a test.skip callback can
+// read it before any hook creates a page.
 export const test = base.extend<{
-    isCollab: number | false;
-    isPlainText: boolean;
-    isRichText: boolean;
     isCharLimit: boolean;
     isCharLimitUtf8: boolean;
     isMaxLength: boolean;
@@ -73,10 +72,14 @@ export const test = base.extend<{
     hasFitNestedTables: boolean;
     shouldDisableFocusOnClickChecklist: boolean;
     expectedDifference: void;
+}, {
+    isCollab: 1 | 2 | false;
+    isPlainText: boolean;
+    isRichText: boolean;
 }>({
-    isCollab: false,
-    isPlainText: false,
-    isRichText: true,
+    isCollab: [false, {scope: 'worker'}],
+    isPlainText: [false, {scope: 'worker'}],
+    isRichText: [true, {scope: 'worker'}],
     isCharLimit: false,
     isCharLimitUtf8: false,
     isMaxLength: false,
@@ -236,9 +239,38 @@ export async function assertTableHTML(
 // take far longer than that, and a person's next key comes later still, so
 // Lexical's tests assume the move has been read once they have checked the
 // selection. Koenig's checks are quicker, so this one waits for the event.
+// Upstream retries the check for up to five seconds, as here.
 export async function assertSelection(page: Page, expected: Parameters<typeof koenigAssertSelection>[1]) {
     await waitForSelectionRead(page);
-    await koenigAssertSelection(page, expected);
+    await expect(async () => {
+        await koenigAssertSelection(page, expected);
+    }).toPass({intervals: [20, 50, 100], timeout: 5000});
+}
+
+// As upstream: waits until both the browser's caret and Lexical's selection are
+// collapsed at the offset in the element the selector finds inside the editor.
+export async function assertCaret(page: Page, selector: string, offset: number) {
+    await expect.poll(() => page.evaluate((target) => {
+        const editor = window.lexicalEditor;
+        const element = editor.getRootElement().querySelector(target.selector);
+        const domSelection = window.getSelection();
+        const selection = editor.getEditorState()._selection;
+        return {
+            domCollapsed: domSelection?.isCollapsed,
+            domOffset: domSelection?.anchorOffset,
+            domTarget: element !== null && (domSelection?.anchorNode === element || domSelection?.anchorNode === element.firstChild),
+            modelCollapsed: selection?.isCollapsed(),
+            modelOffset: selection?.anchor?.offset,
+            modelTarget: element !== null && selection?.anchor !== undefined && editor.getElementByKey(selection.anchor.key) === element
+        };
+    }, {selector})).toEqual({
+        domCollapsed: true,
+        domOffset: offset,
+        domTarget: true,
+        modelCollapsed: true,
+        modelOffset: offset,
+        modelTarget: true
+    });
 }
 
 // The playground runs collaboration tests in a frame. Koenig's demo has no
@@ -310,6 +342,16 @@ export async function clearEditor(page: Page) {
     await selectAll(page);
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
+    await waitForTimerTick(page);
+}
+
+// As upstream: on Chrome for macOS Lexical ignores text inserted before a
+// zero-delay timer that follows a handled Backspace or select all, so helpers
+// that type straight after one wait for a timer task in the page.
+export async function waitForTimerTick(page: Page) {
+    await page.evaluate(() => new Promise((resolve) => {
+        setTimeout(resolve, 0);
+    }));
 }
 
 // Lexical's copy helper dispatches a synthetic copy event and returns what the
@@ -436,7 +478,7 @@ export async function dragMouse(
     page: Page,
     fromBoundingBox: BoundingBox,
     toBoundingBox: BoundingBox,
-    {positionStart = 'middle', positionEnd = 'middle', offsetEnd = {x: 0, y: 0}, mouseDown = true, mouseUp = true, slow = false} = {}
+    {positionStart = 'middle', positionEnd = 'middle', offsetEnd = {x: 0, y: 0}, mouseDown = true, mouseUp = true} = {}
 ) {
     const point = (box: BoundingBox, position: string) => {
         if (position === 'middle') {
@@ -454,8 +496,7 @@ export async function dragMouse(
     if (mouseDown) {
         await page.mouse.down();
     }
-    // Several move events, as a person dragging slowly would make.
-    await page.mouse.move(toX, toY, {steps: slow ? 10 : 1});
+    await page.mouse.move(toX, toY);
     if (mouseUp) {
         await page.mouse.up();
     }
@@ -612,17 +653,23 @@ async function getTextSelection(page: Page) {
 async function setTextSelection(page: Page, textSelection: {anchor: number; focus: number}) {
     await page.evaluate(async ({selector, anchor, focus}) => {
         const root = document.querySelector(selector)!;
-        const pointAt = (target: number): [Node, number] => {
+        // A point between two text nodes goes into the text the selection
+        // covers: the start of a selection into the next node, its end into
+        // the one before, so a selection of a whole link stays in the link.
+        const pointAt = (target: number, isStart: boolean): [Node, number] => {
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            const texts: Node[] = [];
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                texts.push(node);
+            }
             let seen = 0;
-            let node = walker.nextNode();
-            while (node) {
-                const length = node.textContent!.length;
-                if (seen + length >= target) {
+            for (const [index, node] of texts.entries()) {
+                const end = seen + node.textContent!.length;
+                const isLast = index === texts.length - 1;
+                if (target < end || (target === end && (!isStart || isLast))) {
                     return [node, target - seen];
                 }
-                seen += length;
-                node = walker.nextNode();
+                seen = end;
             }
             return [root, root.childNodes.length];
         };
@@ -631,7 +678,7 @@ async function setTextSelection(page: Page, textSelection: {anchor: number; focu
             setTimeout(resolve, 100);
         });
         (root as HTMLElement).focus();
-        window.getSelection()!.setBaseAndExtent(...pointAt(anchor), ...pointAt(focus));
+        window.getSelection()!.setBaseAndExtent(...pointAt(anchor, anchor <= focus), ...pointAt(focus, focus < anchor));
         await selectionRead;
     }, {selector: EDITOR_SELECTOR, ...textSelection});
 }
@@ -792,6 +839,14 @@ export const insertUploadImage = unsupported('insertUploadImage');
 export const insertImageCaption = unsupported('insertImageCaption');
 export const dragImage = unsupported('dragImage');
 export const insertYouTubeEmbed = unsupported('insertYouTubeEmbed');
+
+// As upstream, though Koenig's demo never loads the playground's YouTube embed.
+export async function stubYouTubePlayer(page: Page) {
+    await page.route('https://www.youtube-nocookie.com/embed/**', route => route.fulfill({
+        body: '<!doctype html><title>YouTube embed fixture</title>',
+        contentType: 'text/html'
+    }));
+}
 export const insertCollapsible = unsupported('insertCollapsible');
 export const insertTable = unsupported('insertTable');
 export const assertTableSelectionCoordinates = unsupported('assertTableSelectionCoordinates');
