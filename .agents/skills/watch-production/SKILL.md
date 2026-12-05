@@ -66,10 +66,15 @@ On each run:
      `ghost@<major>.<minor>`: use an event that has the full version.
    - **Server events** name only the version. `release` is `ghost@<version>`,
      and every server build from `main` between two releases has the same
-     `-rc` version. To learn which builds of a version ran in production, list
-     the `release` values of production Admin events in the period. A server
-     event can come from a pull request only when one of those builds of its
-     version contains the pull request.
+     `-rc` version. So count a server event's build as containing a pull
+     request when the pull request merged before the event, and
+     `ghost/package.json` at its merge commit has the event's version or an
+     earlier one. Then try to confirm it: the `release` values of production
+     Admin events in the period name server builds of that version that ran in
+     production, and the pull request is confirmed when one of them contains
+     it. Admin reports only errors, so a build can run without an Admin event
+     naming it, and a pull request that is not confirmed is not ruled out. Say
+     in your report whether the build is confirmed or unknown.
 
    Ignore events whose `release` does not start with `ghost@`.
 
