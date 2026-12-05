@@ -20,6 +20,12 @@ const WORKTREE_KEY = statSync(path.join(REPO_ROOT, '.git'), { throwIfNoEntry: fa
 export const E2E_CONTAINER_PREFIX = WORKTREE_KEY ? `ghost-e2e-${WORKTREE_KEY}` : 'ghost-e2e';
 export const E2E_DATABASE_PREFIX = WORKTREE_KEY ? `ghost_e2e_${WORKTREE_KEY}_` : 'ghost_e2e_';
 export const E2E_BASE_DATABASE = `${E2E_DATABASE_PREFIX}base`;
+export const E2E_TEMPLATE_DATABASE = `${E2E_DATABASE_PREFIX}template`;
+
+/** The database a worker's Ghost uses, reset to the template for each environment. */
+export function workerDatabase(workerIndex: number): string {
+  return `${E2E_DATABASE_PREFIX}worker_${workerIndex}`;
+}
 
 /** A worker's gateway host port. Empty lets Docker pick a free one. */
 export function gatewayHostPort(workerIndex: number): string {
@@ -129,7 +135,7 @@ export const BASE_GHOST_ENV = [
 
 /**
  * Owner account set up once in the base database before it is snapshotted.
- * Each test database gets its own owner email (see MySQLManager.setupTestDatabase).
+ * Each environment gets its own owner email (see MySQLManager.resetDatabase).
  */
 export const GHOST_OWNER = {
   name: 'Test User',
