@@ -9,8 +9,8 @@ const { withoutPostsContentApiRestrictedFields } = require('./utils/api-filter-u
 const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
+const { posts } = require('./utils/serializers/output/schemas/api-contracts/content');
 
-const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers', 'sentiment'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
 const postsOnly = narrow(f.eq('type', 'post'));
 
@@ -63,7 +63,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -104,7 +104,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: posts.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,

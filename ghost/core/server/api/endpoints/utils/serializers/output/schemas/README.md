@@ -2,13 +2,11 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response, and Ghost strips each response to the
-schema for its reader. Users, tags, tiers, newsletters and emails have full
-schemas so far. Posts and pages have a stand-in that declares only the users
-and tiers they hold, so a user or a post's tier is stripped wherever it sits
-in a response. The user records are enforced for every reader, so a caller
-receives only the user fields they declare. The other records are enforced
-for any reader with a scope list, such as an app, so it receives only the
-fields they declare. For a reader with unlimited scopes, such as a staff
+schema for its reader. Posts, pages, users, tags, tiers, newsletters and
+emails have full schemas so far, wherever one sits in a response. The user
+records are enforced for every reader, so a caller receives only the user
+fields they declare. The other records are enforced for any reader with a
+scope list, such as an app, so it receives only the fields they declare. For a reader with unlimited scopes, such as a staff
 session, a staff token, an integration key or the Content API, those records
 are report-only: the strip keeps any field missing from them and reports it,
 as [Report-only records](#report-only-records) explains.
@@ -39,6 +37,23 @@ details, status and design. Both APIs return the same tier, so the Admin API's
 `tiers.record` is the Content API's. Emails are returned only by the Admin
 API.
 
+A post's `record` holds only its own fields. The resources it holds, its
+authors, tags, tiers and, in the Admin API, its newsletter, email and
+revisions, come from `relationsOf`, which takes the record each of them is
+read as. Its member counts and feedback score are `stats`. Keeping the three
+apart lets `postSchema` read each relation as the reader may receive it.
+The Admin API's post is not a superset of the Content API's: it has the source
+formats, status and email settings, and lacks a member's `access` and
+`comments`. So `admin/posts.record` omits those two from the Content API's
+record and extends it with the rest. A page is a post that is never sent as an
+email, so each API's page record omits the email fields from that API's post
+record and adds `show_title_and_feature_image`. Previews and the web version
+of an email are pages of the site, so they take the Content API's records: a
+preview has its own, built from the post's, and an email's web version is the
+post. A post's `email_segment`, the filter of members its email went to, is
+its own record, `emailSegment`, and `recordWithoutEmailSegment` is the post
+record without it, so the full record is their merge.
+
 A resource returned in two shapes has a record for each. A post's tiers are
 the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
@@ -54,7 +69,9 @@ every field a response can carry in any state.
 
 An include adds fields to a record. `recordFor(include)` returns the record for
 a request's includes, and `responsesFor(parsedOptions)` the envelopes for it,
-so a test can check a response against the exact shape it asked for:
+so a test can check a response against the exact shape it asked for. The
+Admin API's posts and pages include their `DEFAULT_INCLUDES` when a request
+names none:
 
 ```ts
 users.responsesFor({ include: ['roles'] }).read.parse(body);
@@ -75,8 +92,8 @@ both have unlimited scopes.
 A staff user's private details, such as their email, status, roles and
 notification settings, need the finer scope `user:read_private`. On the users
 endpoints a reader holding it receives the Admin API's user record, and any
-other reader the Content API's author record, and a post holds a user as the
-users endpoints give it. Staff sessions, staff tokens and
+other reader the Content API's author record. A post holds a user as
+[Scope groups](#scope-groups) describes. Staff sessions, staff tokens and
 integration keys have unlimited scopes, so they hold it; no app can, as it is
 not in the app scope registry.
 
@@ -105,11 +122,24 @@ the group of each scope it holds. Where two groups add the same object, such
 as a newsletter's `count`, its fields are merged, never replaced. A field or
 relation in no group reaches no reader.
 
+A post names each resource it holds. `heldByPost(groups, read)` gives a tag,
+user, tier or newsletter as a post holds it: its `id`, `name` and `slug` come
+with the post, the rest of its own group with `read` on its resource, and its
+other groups with their own keys. Loading a related record is a read of it, so
+`browse` isn't enough, and a relation never needs it. A relation the reader's
+scopes don't open, whether Ghost includes it by default or the caller asks for
+it with `include`, comes back with only its named fields. A relation's shape,
+such as an array or a nullable, is written once, in the contract's
+`relationsOf`, which takes the record each relation is read as. A revision's
+author is a user the revision holds, so its groups sit under `author` in the
+revision's groups.
+
 A finer scope sits on top of its resource's read. Where a table holds both,
-the finer scope's group needs both keys. Where the table holds only the finer
-scope, as on the users endpoints, whatever gives the reader the record is its
-base. A key of another resource is not a finer scope of this one, so it adds
-its group alone: `post:read_stats` adds a newsletter's member counts without
+as a post's user does with `user:read` and `user:read_private`, the finer
+scope's group needs both keys. Where the table holds only the finer scope, as
+on the users endpoints, whatever gives the reader the record is its base. A
+key of another resource is not a finer scope of this one, so it adds its group
+alone: `post:read_stats` adds a newsletter's member counts without
 `newsletter:read`.
 
 Each key is asked with `holds(reader, scope)`, never the kind of caller. A
@@ -117,19 +147,30 @@ reader with unlimited scopes holds every scope, so the groups restrict only
 readers with a scope list, and the responses of staff, integrations and the
 Content API are as before. What the groups give so far:
 
-| Resource   | With the route            | Scope groups                                                            |
-| ---------- | ------------------------- | ----------------------------------------------------------------------- |
-| Staff user | the public author record  | private details with `user:read_private`                                |
-| Newsletter | its fields                | member counts with `post:read_stats`                                    |
-| Email      | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
+| Resource       | With the post or route                                                                | Scope groups                                                                      |
+| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Post           | its fields and the resources it holds                                                 | `count` and `sentiment` with `post:read_stats`, `email_segment` with `email:read` |
+| Tag on a post  | `id`, `name`, `slug`                                                                  | the rest with `tag:read`                                                          |
+| Staff user     | the public author record (on a post: `id`, `name`, `slug`, the rest with `user:read`) | private details with `user:read_private`, and on a post `user:read` too           |
+| Tier on a post | `id`, `name`, `slug`                                                                  | the rest with `product:read`                                                      |
+| Newsletter     | its fields (on a post: `id`, `name`, `slug`, the rest with `newsletter:read`)         | member counts with `post:read_stats`                                              |
+| Email          | `id`, `post_id`, `status`                                                             | counts and timestamps with `post:read_stats`, content with `email:read`           |
 
-An email's status comes with the email because it says whether the post went
-out as an email; `failed` means it did not.
+An email's status comes with the post because it says whether the post went
+out as an email; `failed` means it did not. A post's `email_subject` needs no
+more than the post, as its author wrote it.
 
 No scope opens a tier's Stripe price IDs under a post, so a reader with a
 scope list never receives them; readers with unlimited scopes keep them.
 Neither `user:read_private` nor `email:read` is in the app scope registry, so
 no app can hold them.
+
+`keysOpeningPost(path)` answers which sets of scope keys open a path on a
+post, such as `tags.description`, from the same groups the response is
+stripped by. `POST_RELATIONS` names the record each relation of a post is read
+as, so a path into a relation, such as `tags.description`, is answered from
+that resource's groups, and any other path from the post's. `[[]]` means the
+post's own scope opens it, and `[]` that no key does.
 
 ## How a response is stripped
 

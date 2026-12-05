@@ -12,3 +12,7 @@ export type {
 } from './newsletters';
 export * as emails from './emails';
 export type { EmailRecord, EmailResponse, EmailsBrowseResponse } from './emails';
+export * as posts from './posts';
+export type { AdminPostRecord, AdminPostResponse, AdminPostsBrowseResponse } from './posts';
+export * as pages from './pages';
+export type { AdminPageRecord, AdminPageResponse, AdminPagesBrowseResponse } from './pages';
