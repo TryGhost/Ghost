@@ -216,6 +216,91 @@ test.describe('Editor keyboard shortcuts', async () => {
             <p><span data-lexical-text="true">test</span></p>
         `);
     });
+
+    test.describe('lists of several items', function () {
+        const threeParagraphs = html`
+            <p><span data-lexical-text="true">one</span></p>
+            <p><span data-lexical-text="true">two</span></p>
+            <p><span data-lexical-text="true">three</span></p>
+        `;
+
+        async function typeThreeParagraphsAndSelectAll() {
+            await focusEditor(page);
+            await page.keyboard.type('one');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('two');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('three');
+            await page.keyboard.press(`${ctrlOrCmd(page)}+A`);
+        }
+
+        test('unordered list toggles off into one paragraph per item and back on', async function () {
+            await typeThreeParagraphsAndSelectAll();
+
+            await page.keyboard.press('Control+l');
+            await assertHTML(page, html`
+                <ul>
+                    <li value="1"><span data-lexical-text="true">one</span></li>
+                    <li value="2"><span data-lexical-text="true">two</span></li>
+                    <li value="3"><span data-lexical-text="true">three</span></li>
+                </ul>
+            `);
+
+            await page.keyboard.press('Control+l');
+            await assertHTML(page, threeParagraphs);
+
+            await page.keyboard.press('Control+l');
+            await assertHTML(page, html`
+                <ul>
+                    <li value="1"><span data-lexical-text="true">one</span></li>
+                    <li value="2"><span data-lexical-text="true">two</span></li>
+                    <li value="3"><span data-lexical-text="true">three</span></li>
+                </ul>
+            `);
+        });
+
+        test('ordered list toggles off into one paragraph per item and back on', async function () {
+            await typeThreeParagraphsAndSelectAll();
+
+            await page.keyboard.press('Control+Alt+l');
+            await assertHTML(page, html`
+                <ol>
+                    <li value="1"><span data-lexical-text="true">one</span></li>
+                    <li value="2"><span data-lexical-text="true">two</span></li>
+                    <li value="3"><span data-lexical-text="true">three</span></li>
+                </ol>
+            `);
+
+            await page.keyboard.press('Control+Alt+l');
+            await assertHTML(page, threeParagraphs);
+
+            await page.keyboard.press('Control+Alt+l');
+            await assertHTML(page, html`
+                <ol>
+                    <li value="1"><span data-lexical-text="true">one</span></li>
+                    <li value="2"><span data-lexical-text="true">two</span></li>
+                    <li value="3"><span data-lexical-text="true">three</span></li>
+                </ol>
+            `);
+        });
+
+        test('nested list toggles off into unindented paragraphs', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('one');
+            await page.keyboard.press('Control+l');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Tab');
+            await page.keyboard.type('two');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Shift+Tab');
+            await page.keyboard.type('three');
+            await page.keyboard.press(`${ctrlOrCmd(page)}+A`);
+
+            await page.keyboard.press('Control+l');
+            await assertHTML(page, threeParagraphs);
+        });
+    });
+
     test.describe('typing ` over a selection', function () {
         const getSelectedText = () => page.evaluate(() => window.getSelection().toString());
         const getEditorHTML = () => page.innerHTML('.koenig-lexical div[contenteditable="true"]');

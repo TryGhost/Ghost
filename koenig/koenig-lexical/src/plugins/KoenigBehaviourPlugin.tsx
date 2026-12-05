@@ -1129,14 +1129,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                             const firstNode = selection.anchor.getNode().getTopLevelElement();
 
                             if ($isListNode(firstNode)) {
-                                editor.update(() => {
-                                    const pNode = $createParagraphNode();
-                                    $setBlocksType(selection, () => pNode);
-
-                                    // Lexical will automatically indent the paragraph node to the
-                                    // list item level but we don't allow indented paragraphs
-                                    pNode.setIndent(0);
-                                });
+                                // $setBlocksType copies each list item's nesting level onto its
+                                // paragraph by default, but Koenig doesn't allow indented
+                                // paragraphs, so only the alignment is copied
+                                $setBlocksType(
+                                    selection,
+                                    () => $createParagraphNode(),
+                                    (listItem, paragraph) => paragraph.setFormat(listItem.getFormatType())
+                                );
                             } else {
                                 if (altKey) {
                                     editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);

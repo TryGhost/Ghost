@@ -6,9 +6,9 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Nested List › Can create a list and then toggle it back to original state.': {
-        difference: 'Turning a list of several items back into paragraphs with Ctrl+L merges every item into one paragraph, instead of making a paragraph of each item.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs.'
+        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable',
+        evidence: 'Koenig passes every step before the test indents with clickIndentButton, including turning the list back into paragraphs.'
     },
     'Nested List › Can create an unordered list and convert it to an ordered list ': {
         difference: 'Uses the playground action ".block-controls", which the adapter can\'t reproduce: playground UI.',
@@ -16,13 +16,13 @@ export default {
     },
     'Nested List › Can create a multi-line unordered list and convert it to an ordered list ': {
         difference: 'Switching a bulleted list of several items to a numbered list leaves most items in the bulleted list.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'Koenig has no shortcut that changes a list\'s type, so the adapter does what a Koenig user does: Ctrl+L to remove the list, then Ctrl+Alt+L. KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs.'
+        initialCheck: 'harness',
+        evidence: 'Koenig has no shortcut that changes a list\'s type, so the adapter does what a Koenig user does: Ctrl+L to remove the list, then Ctrl+Alt+L. Both shortcuts act on the selected list items only, and the test leaves the caret in the last item, so only that item becomes a numbered list. The playground\'s block-type menu changes the whole list. Koenig passes 0 of 5 runs.'
     },
     'Nested List › Can create a multi-line unordered list and convert it to an ordered list when no nodes are in the selection': {
         difference: 'Switching a bulleted list of several items to a numbered list leaves most items in the bulleted list.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'Koenig has no shortcut that changes a list\'s type, so the adapter does what a Koenig user does: Ctrl+L to remove the list, then Ctrl+Alt+L. KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs.'
+        initialCheck: 'harness',
+        evidence: 'Koenig has no shortcut that changes a list\'s type, so the adapter does what a Koenig user does: Ctrl+L to remove the list, then Ctrl+Alt+L. Both shortcuts act on the selected list items only, and the test leaves the caret in the last item, so only that item becomes a numbered list. The playground\'s block-type menu changes the whole list. Koenig passes 0 of 5 runs.'
     },
     'Nested List › Can create an indented multi-line unordered list and convert it to an ordered list ': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
@@ -73,11 +73,6 @@ export default {
     'Nested List › Can indent/outdent multiple list nodes in a list with multiple levels of indentation': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
-    },
-    'Nested List › Can create multiple bullet lists and then toggle off the list.': {
-        difference: 'Turning a list of several items back into paragraphs with Ctrl+L merges every item into one paragraph, instead of making a paragraph of each item.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs. Renamed from "Can create mutliple bullet lists and then toggle off the list." in 0.38.2. Koenig passes 0 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3.'
     },
     'Checklist focus option › (shouldDisableFocusOnClickChecklist: true) Keeps focus outside the editor when clicking a checklist item': {
         difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no check lists.',
