@@ -1,5 +1,7 @@
 'use strict';
 
+const { existsSync, readdirSync, readFileSync } = require('fs');
+const path = require('path');
 const { sourceExclusions } = require('./tools/scripts/ci/service-dependency-resolver.mjs');
 
 // Service policy applies independently of inventory and migration status.
@@ -116,6 +118,34 @@ const core = (file) =>
     ? `^ghost/core/${escape(file)}`
     : `^ghost/core/${escape(file.replace(/\.(js|ts)$/, ''))}\\.(js|ts)$`;
 const service = (file) => core(`server/services/${file}`);
+
+// Ghost's application packages by name: `ghost` and the apps in clients/. A
+// framework package that declared one would resolve it to ghost/ or clients/;
+// one that does not sees the bare name. Both are application code.
+const applicationPackages = [
+  'ghost',
+  ...(existsSync(path.join(__dirname, 'clients'))
+    ? readdirSync(path.join(__dirname, 'clients'))
+        .map((app) => path.join(__dirname, 'clients', app, 'package.json'))
+        .filter((manifest) => existsSync(manifest))
+        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
+    : []),
+];
+
+// Foundation by alias, by package name or by the source or build file either
+// resolves to.
+const foundation = '^#foundation(/|$)|^@tryghost/foundation($|/)|^framework/foundation/';
+// Foundation constructs runtime dependencies; application composition imports
+// it to build them. Bootstrap is Ghost's composition, and the adapter
+// validation CLI shares its adapter loader. Ghost's own tests are not scanned.
+const foundationComposition = ['^ghost/bootstrap/', '^ghost/bin/validate-adapters\\.ts$'];
+// Files outside composition that name a Foundation type in their own public
+// contract. They may import the type and nothing else from Foundation. Keep
+// each file named individually and explain additions here.
+const foundationTypeContracts = [
+  // defineService hands each service root the Logger type its create callback receives.
+  '^ghost/core/support/define-service\\.ts$',
+];
 
 // Packages that publish type declarations and no JavaScript. The scan resolves
 // an import the way Node would, so it cannot resolve these, and an unresolved
@@ -523,21 +553,50 @@ module.exports = {
       },
       to: { path: '^ghost/bootstrap/' },
     },
-    // Foundation's adapter manager is composed in one place: bootstrap's adapter
-    // composition builds Ghost's configured instance, and the validation CLI,
-    // ghost/bin/validate-adapters.ts, shares its loader. Everything else uses
-    // the configured instance.
+    // Foundation constructs runtime dependencies and application composition
+    // imports it to build them. Everything else receives what composition builds.
+    // Types are imports too: only the files in foundationTypeContracts may
+    // import a Foundation type outside composition, and only the type.
+    {
+      name: 'foundation-composition-only',
+      comment:
+        "Only Ghost's composition in ghost/bootstrap/ and the adapter validation CLI import Foundation, type-only imports included. Receive what bootstrap builds instead. A type that a file's own public contract names needs a reviewed entry in foundationTypeContracts.",
+      severity: 'error',
+      from: { pathNot: ['^framework/', ...foundationComposition, ...foundationTypeContracts] },
+      to: { path: foundation },
+    },
+    {
+      name: 'foundation-type-contracts-types-only',
+      comment:
+        'A file in foundationTypeContracts may import a Foundation type for its public contract, and nothing that runs. Mark the import type-only, or receive the value from composition.',
+      severity: 'error',
+      from: { path: foundationTypeContracts },
+      to: { path: foundation, dependencyTypesNot: ['type-only', 'type-import'] },
+    },
+    // Within bootstrap, Foundation's adapter manager is composed in one place:
+    // bootstrap's adapter composition builds Ghost's configured instance.
+    // Everything else uses the configured instance.
     {
       name: 'foundation-adapter-manager-composition-only',
       comment:
         "Only Ghost's adapter manager composition in ghost/bootstrap/adapters imports #foundation/adapter-manager. Use the configured instance it provides instead.",
       severity: 'error',
-      from: {
-        path: '^ghost/',
-        pathNot: ['^ghost/bootstrap/adapters/', '^ghost/bin/validate-adapters\\.ts$'],
-      },
+      from: { path: '^ghost/bootstrap/', pathNot: '^ghost/bootstrap/adapters/' },
       to: {
-        path: '^#foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+        path: '^#foundation/adapter-manager$|^@tryghost/foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+      },
+    },
+    // An alias import is labelled aliased-subpath-import; the same file reached
+    // by package name or by a relative path is not.
+    {
+      name: 'framework-through-import-aliases',
+      comment:
+        'Ghost imports framework packages only through #support/* and #foundation/*: not @tryghost/support or @tryghost/foundation by name, and not framework/ by path. See framework/README.md.',
+      severity: 'error',
+      from: { path: '^ghost/' },
+      to: {
+        path: '^framework/|^@tryghost/(support|foundation)($|/)',
+        dependencyTypesNot: ['aliased-subpath-import'],
       },
     },
     // ============================================================
@@ -545,13 +604,20 @@ module.exports = {
     // ============================================================
     // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
     // Framework code cannot resolve them, so they appear as unresolved specifiers.
+    // These rules cover framework source and tests, type-only imports included.
     {
       name: 'framework-not-application',
       comment:
-        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, and none of Ghost's # import aliases.",
+        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, by path or by package name, and none of Ghost's # import aliases.",
       severity: 'error',
       from: { path: '^framework/' },
-      to: { path: '^(ghost|clients)/|^#' },
+      to: {
+        path: [
+          '^(ghost|clients)/',
+          '^#',
+          ...applicationPackages.map((name) => `^${escape(name)}($|/)`),
+        ],
+      },
     },
     {
       name: 'support-not-foundation',
@@ -559,7 +625,35 @@ module.exports = {
         'Support must not depend on Foundation. Code that constructs runtime dependencies for injection belongs in Foundation; application composition passes what it builds to the code that needs it.',
       severity: 'error',
       from: { path: '^framework/support/' },
-      to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
+      to: { path: foundation },
+    },
+    // Support is imported and used directly, so it must hold no application
+    // state and do no I/O of its own. This names the known instances and I/O
+    // modules of docs/practices/dependencies.md; review covers the rest, such
+    // as state a module keeps. Time and randomness are not application state.
+    {
+      name: 'support-no-instances',
+      comment:
+        'Support source must not import what holds application state or does I/O: logging, metrics, outbound HTTP, translations, files, the operating system, processes or the network. The caller passes it in instead. See docs/practices/dependencies.md.',
+      severity: 'error',
+      from: { path: '^framework/support/src/' },
+      to: {
+        path: [
+          '^(node:)?(fs|fs/promises|os|net|dns|dns/promises|http|https|http2|tls|dgram|child_process|cluster|worker_threads)$',
+          ...[
+            'fs-extra',
+            '@tryghost/logging',
+            '@tryghost/metrics',
+            '@tryghost/request',
+            'got',
+            '@tryghost/i18n',
+            'glob',
+            '@tryghost/zip',
+            'gscan',
+          ].map(npm),
+        ],
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
     },
     // ============================================================
     // contracts/ — formats, types and validation only
@@ -878,10 +972,12 @@ module.exports = {
       ],
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
-    // a nested directory name must not hide a production dependency.
+    // a nested directory name must not hide a production dependency. Framework
+    // tests stay visible too: they must not depend on the application either.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|framework)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
+        '^framework/[^/]+/coverage/',
         ...sourceExclusions(__dirname),
       ],
     },

@@ -139,7 +139,10 @@ type is not a runtime dependency:
 - `service-roots-in-services`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
-- `public-apps-not-field-rules`.
+- `public-apps-not-field-rules`;
+- `support-no-instances` and `foundation-type-contracts-types-only`, the
+  framework rules described in
+  [`framework/README.md`](../../framework/README.md#checks).
 
 Every other rule, such as `support-not-application`, covers types as well.
 
@@ -155,3 +158,10 @@ service rules skip them.
 `pnpm gx services report` groups the remaining violations by those decisions.
 Apart from specialist dependencies, code outside services is not checked yet.
 Apply the same rules when you change it.
+
+Framework code in `framework/` has its own rules: it depends on no Ghost code,
+Support does not depend on Foundation, and only Ghost's bootstrap imports
+Foundation. The same scan checks them, including Support's stateless rule for
+the instances and I/O modules named here; see
+[`framework/README.md`](../../framework/README.md#checks) for the rules and for
+what is left to review.

@@ -12,13 +12,16 @@ import {
 
 export const knownViolationsFile = '.dependency-cruiser-known-violations.json';
 const servicePrefix = `${servicesRoot}/`;
+// The rules a legacy service may defer or list as known violations. Every
+// other rule, such as the framework rules, gates every file.
+const serviceRules = z.enum([
+  'service-dependencies',
+  'service-own-root',
+  'service-unresolved',
+  'specialist-dependencies',
+]);
 const knownViolationSchema = z.strictObject({
-  rule: z.enum([
-    'service-dependencies',
-    'service-own-root',
-    'service-unresolved',
-    'specialist-dependencies',
-  ]),
+  rule: serviceRules,
   from: z.string().startsWith(servicePrefix),
   to: z.string().min(1),
 });
@@ -88,10 +91,12 @@ export function compareKnownViolations(
 ) {
   const current = new Set(graph.summary.violations.map((item) => key(dependencyIdentity(item))));
   const accepted = new Set(known.map(key));
-  const deferred = graph.summary.violations.filter((item) => isDeferred(item.from, legacy));
+  const deferred = graph.summary.violations.filter(
+    (item) => serviceRules.safeParse(item.rule.name).success && isDeferred(item.from, legacy),
+  );
   return {
     newViolations: graph.summary.violations.filter(
-      (item) => !isDeferred(item.from, legacy) && !accepted.has(key(dependencyIdentity(item))),
+      (item) => !deferred.includes(item) && !accepted.has(key(dependencyIdentity(item))),
     ),
     stale: known.filter((item) => !current.has(key(item))),
     deferred,
@@ -188,16 +193,18 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      // A checkout without framework/, ghost/bootstrap/ or contracts/, such as
-      // a test fixture, has none to scan. Scanning contracts/ directly also
-      // covers files nothing in Core or the apps imports yet.
+      // A checkout without one of the optional roots, such as a test fixture,
+      // has none to scan. Scanning a root directly also covers files nothing
+      // in Core or the apps imports yet, such as framework tests and the
+      // ghost/bin tools. ghost/shared is listed so the scan covers it once it lands.
       ...(files.length
         ? files
         : [
             'ghost/core',
-            ...(existsSync(path.join(repository, 'ghost/bootstrap')) ? ['ghost/bootstrap'] : []),
             'clients',
-            ...['framework', 'contracts'].filter((root) => existsSync(path.join(repository, root))),
+            ...['ghost/bootstrap', 'ghost/shared', 'ghost/bin', 'framework', 'contracts'].filter(
+              (root) => existsSync(path.join(repository, root)),
+            ),
           ]),
       '--config',
       '.dependency-cruiser.cjs',

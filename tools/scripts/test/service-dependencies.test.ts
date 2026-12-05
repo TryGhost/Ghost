@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it, type TestContext } from 'node:test';
 import type { ICruiseResult } from 'dependency-cruiser';
+import picomatch from 'picomatch';
 import ts from 'typescript';
 import {
   committedBuildOutput,
@@ -277,6 +278,20 @@ it('reports but does not gate legacy services that defer dependency checks', (t)
   assert.match(added.stdout, /0 known violations, 1 in services with deferred enforcement/);
   assert.deepEqual(violations(f.graph()), [['service-dependencies', from, config]]);
 
+  // Deferral covers the service rules only: other rules still gate the service.
+  f.write(
+    `${services}/busy/composed.ts`,
+    "import '../../../../../framework/foundation/src/index.ts';",
+  );
+  f.write('framework/foundation/src/index.ts', 'export {};');
+  const foundation = f.lint();
+  assert.equal(foundation.status, 1, foundation.stderr);
+  assert.match(
+    foundation.stderr,
+    /error foundation-composition-only: .*busy\/composed\.ts → framework\/foundation\/src\/index\.ts/,
+  );
+  rmSync(path.join(f.root, services, 'busy/composed.ts'));
+
   // A sibling that is not listed is still gated from its first file.
   f.write(`${services}/busy-extra/implementation.js`, "require('../../../shared/config');");
   const sibling = f.lint();
@@ -356,17 +371,38 @@ it('continues enforcing non-service boundaries in the same scan', (t) => {
 
 it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
   const support = 'framework/support/src/async';
+  const supportTest = 'framework/support/test/async/forbidden.test.ts';
   const f = fixture(t, {
+    'clients/admin/package.json': '{"name":"@tryghost/admin"}',
+    'node_modules/@tryghost/logging/package.json': '{"name":"@tryghost/logging","main":"index.js"}',
+    'node_modules/@tryghost/logging/index.js': 'module.exports = {};',
+    'node_modules/@tryghost/logging/index.d.ts': 'export type Logger = {};',
     [`${support}/index.ts`]: "export * from './pool.ts';",
-    [`${support}/pool.ts`]: "import '@tryghost/errors'; export const pool = 1;",
+    // Time and randomness are not application state, and types are not instances.
+    [`${support}/pool.ts`]: `
+      import '@tryghost/errors';
+      import crypto from 'node:crypto';
+      import type { Logger } from '@tryghost/logging';
+      export const pool = (logger: Logger) => [crypto.randomUUID(), Date.now(), logger];
+    `,
     'framework/foundation/src/index.ts': "import '../../support/src/async/index.ts';",
     [`${support}/forbidden.ts`]: `
       import '../../../../ghost/core/shared/config.ts';
       import '../../../../clients/empty.ts';
       import '#support/async';
+      import 'ghost/core/shared/config';
+      import '@tryghost/admin/src/app';
       import '../../../foundation/src/index.ts';
       import '@tryghost/foundation';
+      import '#foundation/logging';
+      import { readFileSync } from 'node:fs';
+      import '@tryghost/logging';
+      export const read = readFileSync;
     `,
+    // Framework tests are scanned too, and a type is application code like any other import.
+    [supportTest]: "import type { Config } from '../../../../ghost/core/shared/config.ts';",
+    // Tests may use the file system; only Support source may not.
+    'framework/support/test/async/files.test.ts': "import 'node:fs';",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
@@ -374,17 +410,119 @@ it('keeps framework code independent of the application, and Support independent
     result.stderr.trim().split('\n').sort(),
     [
       `error framework-not-application: ${support}/forbidden.ts → #support/async`,
+      `error framework-not-application: ${support}/forbidden.ts → #foundation/logging`,
       `error framework-not-application: ${support}/forbidden.ts → clients/empty.ts`,
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/admin/src/app`,
+      `error framework-not-application: ${supportTest} → ghost/core/shared/config.ts`,
+      `error support-not-foundation: ${support}/forbidden.ts → #foundation/logging`,
       `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,
       `error support-not-foundation: ${support}/forbidden.ts → framework/foundation/src/index.ts`,
+      `error support-no-instances: ${support}/forbidden.ts → fs`,
+      `error support-no-instances: ${support}/forbidden.ts → @tryghost/logging`,
     ].sort(),
   );
-  // The commit hook checks staged framework files with the same rules.
+  // The commit hook checks staged framework source and test files with the same rules.
   assert.equal(f.lint([`${support}/forbidden.ts`]).status, 1);
+  assert.equal(f.lint([supportTest]).status, 1);
   rmSync(path.join(f.root, support, 'forbidden.ts'));
+  rmSync(path.join(f.root, supportTest));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('allows Foundation only in composition and its types only in listed contracts, by alias, name or path, from source or build', (t) => {
+  const foundation = 'framework/foundation';
+  const support = 'framework/support';
+  const lib = 'ghost/core/server/lib';
+  const category = (name: string) => ({
+    source: `./src/${name}/index.ts`,
+    types: `./build/${name}/index.d.ts`,
+    default: `./build/${name}/index.js`,
+  });
+  const f = fixture(t, {
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*', '#foundation/*': '@tryghost/foundation/*' },
+    }),
+    [`${foundation}/package.json`]: JSON.stringify({
+      name: '@tryghost/foundation',
+      type: 'module',
+      exports: {
+        './logging': category('logging'),
+        './adapter-manager': category('adapter-manager'),
+      },
+    }),
+    [`${foundation}/src/logging/index.ts`]:
+      'export const createLogger = () => ({}); export type Logger = {};',
+    [`${foundation}/src/adapter-manager/index.ts`]: 'export class AdapterManager {}',
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: { './async': category('async') },
+    }),
+    [`${support}/src/async/index.ts`]: 'export const pool = 1;',
+    // Valid: composition builds Foundation's instances, the validation CLI
+    // shares the adapter loader, a listed contract names a Foundation type and
+    // application code imports Support through its alias.
+    'ghost/bootstrap/logging.ts':
+      "import { createLogger } from '#foundation/logging'; createLogger();",
+    'ghost/bootstrap/adapters/index.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    'ghost/bin/validate-adapters.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    'ghost/core/support/define-service.ts':
+      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    [`${lib}/approved.ts`]: "import { pool } from '#support/async'; export const p = pool;",
+    // Invalid.
+    [`${lib}/runtime.ts`]: "import { createLogger } from '#foundation/logging'; createLogger();",
+    [`${lib}/typed.ts`]:
+      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/bootstrap/other.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    [`${lib}/by-name.ts`]: "import { pool } from '@tryghost/support/async'; export const p = pool;",
+    [`${lib}/by-path.ts`]:
+      "import { pool } from '../../../../framework/support/src/async/index.ts'; export const p = pool;",
+    'clients/empty.ts': "import '@tryghost/foundation/logging';",
+  });
+  f.link(foundation, 'ghost/node_modules/@tryghost/foundation');
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const expected = (build: boolean) => {
+    const file = (pkg: string, name: string) =>
+      build ? `${pkg}/build/${name}/index.js` : `${pkg}/src/${name}/index.ts`;
+    return [
+      `error foundation-composition-only: ${lib}/runtime.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: ${lib}/typed.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: clients/empty.ts → @tryghost/foundation/logging`,
+      `error foundation-adapter-manager-composition-only: ghost/bootstrap/other.ts → ${file(foundation, 'adapter-manager')}`,
+      `error framework-through-import-aliases: ${lib}/by-name.ts → ${file(support, 'async')}`,
+      `error framework-through-import-aliases: ${lib}/by-path.ts → ${support}/src/async/index.ts`,
+    ].sort();
+  };
+  const source = f.lint();
+  assert.equal(source.status, 1, source.stderr);
+  assert.deepEqual(source.stderr.trim().split('\n').sort(), expected(false));
+  // Built resolution, the files Ghost loads at runtime, reaches the same verdicts.
+  for (const [pkg, name] of [
+    [foundation, 'logging'],
+    [foundation, 'adapter-manager'],
+    [support, 'async'],
+  ]) {
+    f.write(`${pkg}/build/${name}/index.js`, 'export {};');
+    f.write(`${pkg}/build/${name}/index.d.ts`, 'export {};');
+  }
+  const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
+  assert.equal(built.status, 1, built.stderr);
+  assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
+  // A listed contract may import the type, but nothing that runs.
+  f.write(
+    'ghost/core/support/define-service.ts',
+    "import { createLogger } from '#foundation/logging'; createLogger();",
+  );
+  assert.deepEqual(f.lint(['ghost/core/support/define-service.ts']).stderr.trim().split('\n'), [
+    `error foundation-type-contracts-types-only: ghost/core/support/define-service.ts → ${foundation}/src/logging/index.ts`,
+  ]);
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
@@ -1083,8 +1221,10 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     edges(graph).filter(([from]) => from === `${alpha}/approved.js`).length,
     approved.length,
   );
+  // Support is reached by path here to test the allowlist's patterns, which
+  // framework-through-import-aliases rejects on its own.
   assert.deepEqual(
-    violations(graph),
+    violations(graph).filter(([rule]) => rule === 'service-dependencies'),
     rejected.map((to) => ['service-dependencies', `${alpha}/rejected.js`, to]).sort(),
   );
 });
@@ -1923,6 +2063,9 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
   assert.ok(root.nx.targets['lint:boundaries'].inputs.includes(`{workspaceRoot}/${resolver}`));
   for (const input of [
     'ghost/core/**/*',
+    'ghost/bootstrap/**/*',
+    'ghost/bin/**/*',
+    'ghost/shared/**/*',
     'ghost/package.json',
     'packages/**/*',
     'contracts/**/*',
@@ -1934,6 +2077,35 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'tools/scripts/ci/check-boundaries.ts',
   ]) {
     assert.ok(root.nx.targets['lint:boundaries'].inputs.includes(`{workspaceRoot}/${input}`));
+  }
+  // The commit hook routes a staged file in each scanned Ghost root to the
+  // boundary check. lint-staged loads its config from the repository root.
+  const files = [
+    'ghost/bootstrap/x.ts',
+    'ghost/bin/x.ts',
+    'ghost/shared/x/x.ts',
+    'framework/x/test/x.ts',
+  ];
+  const hook = JSON.parse(
+    spawnSync(
+      process.execPath,
+      [
+        '-e',
+        `const hook = require('./.lintstagedrc.cjs');
+        console.log(JSON.stringify(Object.entries(hook).map(([glob, command]) =>
+          [glob, String(command(${JSON.stringify(files)}.map((file) => require('path').resolve(file))))])));`,
+      ],
+      { cwd: repository, encoding: 'utf8' },
+    ).stdout,
+  ) as [string, string][];
+  for (const file of files) {
+    assert.ok(
+      hook.some(
+        ([glob, command]) =>
+          picomatch.isMatch(file, glob, { dot: true }) && command.includes('pnpm lint:boundaries'),
+      ),
+      `${file} is not routed to the boundary check`,
+    );
   }
   assert.equal(root.scripts['lint:boundaries'], 'node tools/scripts/ci/check-boundaries.ts');
   assert.equal(root.nx.targets['lint:boundaries'].options.command, root.scripts['lint:boundaries']);
