@@ -62,18 +62,19 @@ On each run:
    in Sentry or Ghost's git tags. Its changes under `clients/` are live when
    its merge commit is an ancestor of that `admin_build` commit.
 3. **Collect candidates.** In both projects, with `environment:production`,
-   take the unresolved issues first seen since the start of your last
-   completed run, and the issues that regressed in that time. A run that could
-   not complete the check does not count, so the next run covers its period
-   again. On a first run, use the start time your brief gives, or the last 24
-   hours. When no tracked pull request is live yet, there are no candidates.
+   take the unresolved issues first seen in the period to check, and the
+   issues that regressed in it. Each tracked pull request has its own period:
+   - If your last completed run checked the pull request, the period starts
+     when that run started. A run that could not complete the check is not a
+     completed run.
+   - Otherwise the period starts when the pull request merged, or at the start
+     time your brief gives if that is later. This is the case on a first run,
+     and for a pull request that joined the tracked work after it merged, for
+     example because its Linear issue was completed later.
 
-   A pull request can join the tracked work after it merged, for example when
-   its Linear issue is completed later, so no earlier run matched anything
-   against it. For each tracked pull request that no completed run has checked
-   and that merged before your last completed run, also take the issues first
-   seen or regressed since it merged, and match those older issues against
-   that pull request only.
+   Match an issue only against the pull requests in whose period it was first
+   seen or regressed. When no tracked pull request is live yet, there are no
+   candidates.
 
 4. **Match each candidate against the tracked work**, using its stack trace,
    culprit and message, and for Admin the failing request. A candidate
