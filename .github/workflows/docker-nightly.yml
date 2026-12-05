@@ -144,10 +144,13 @@ jobs:
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
             NX_BRANCH=main
+            NX_NO_CLOUD=true
           load: true
           tags: ghost-selfhost:smoke
           # main's cache is amd64-only, so arm64 builds from scratch.
-          cache-from: type=registry,ref=${{ env.GHCR_IMAGE }}:cache-main
+          cache-from: |
+            type=registry,ref=${{ env.GHCR_IMAGE }}:cache-main
+            type=registry,ref=${{ env.GHCR_IMAGE }}:cache-deps
 
       - name: Smoke test
         run: |
@@ -215,6 +218,7 @@ jobs:
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
             NX_BRANCH=main
+            NX_NO_CLOUD=true
           labels: |
             org.opencontainers.image.title=Ghost (nightly)
             org.opencontainers.image.description=Nightly self-hosting build of Ghost from main. Not for production use.
@@ -223,7 +227,9 @@ jobs:
             org.opencontainers.image.revision=${{ needs.resolve.outputs.sha }}
             org.opencontainers.image.version=${{ env.GHOST_BUILD_VERSION }}
           outputs: type=image,name=${{ env.GHCR_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=registry,ref=${{ env.GHCR_IMAGE }}:cache-main
+          cache-from: |
+            type=registry,ref=${{ env.GHCR_IMAGE }}:cache-main
+            type=registry,ref=${{ env.GHCR_IMAGE }}:cache-deps
 
       - name: Export digest
         env:
