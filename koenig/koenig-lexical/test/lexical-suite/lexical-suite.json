@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.38.2",
+    "lexicalTag": "v0.45.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -26,6 +26,7 @@
         "e2e/Placeholder.spec.mjs",
         "e2e/Selection.spec.mjs",
         "e2e/Tab.spec.mjs",
+        "e2e/TextDragDrop.spec.mjs",
         "e2e/TextEntry.spec.mjs",
         "e2e/TextFormatting.spec.mjs",
         "regression/1055-fast-typing-undo.spec.mjs",

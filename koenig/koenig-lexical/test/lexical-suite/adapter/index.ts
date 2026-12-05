@@ -30,6 +30,7 @@ export const IS_LINUX = !IS_MAC && !IS_WINDOWS;
 export const IS_COLLAB = false;
 export const IS_COLLAB_V1 = false;
 export const IS_COLLAB_V2 = false;
+// Lexical 0.45 dropped its legacy events mode; older specs still import this.
 export const LEGACY_EVENTS = false;
 // Koenig has no tables; the playground wraps them in a scrolling element by
 // default.
@@ -68,6 +69,9 @@ export const test = base.extend<{
     selectionAlwaysOnDisplay: boolean;
     shouldAllowHighlightingWithBrackets: boolean;
     shouldUseLexicalContextMenu: boolean;
+    hasNestedTables: boolean;
+    hasFitNestedTables: boolean;
+    shouldDisableFocusOnClickChecklist: boolean;
     expectedDifference: void;
 }>({
     isCollab: false,
@@ -81,6 +85,9 @@ export const test = base.extend<{
     selectionAlwaysOnDisplay: false,
     shouldAllowHighlightingWithBrackets: false,
     shouldUseLexicalContextMenu: false,
+    hasNestedTables: false,
+    hasFitNestedTables: false,
+    shouldDisableFocusOnClickChecklist: false,
     // Lexical runs its tests with a Playwright fork that adds
     // keyboard.imeSetComposition for typing through an input method. It sends
     // Chrome's own IME command, which a DevTools session can send too.
@@ -118,10 +125,18 @@ export const html = koenigHtml;
 
 // Upstream wraps tables in the playground's scrolling element. Koenig has no
 // tables, so this only keeps the expected HTML of table tests well-formed.
-export function wrapTableHtml(expected: string, {ignoreClasses = false} = {}) {
+export function wrapTableHtml(expected: string, {ignoreClasses = false}: PrettifyOptions = {}) {
     return html`
         ${expected
-        .replace(/<table([^>]*)(dir="\w+")([^>]*)>/g, `<div $2${ignoreClasses ? '' : ' class="PlaygroundEditorTheme__tableScrollableWrapper"'}><table$1$3>`)
+        .replace(/<table(\s[^>]*)?>/g, (_match, rawAttrs = '') => {
+            const attrs = [...rawAttrs.matchAll(/(\w+)=["']([^"']*)["']/g)].map(m => [m[1], m[2]]);
+            const dirAttr = attrs.find(([key]) => key === 'dir');
+            const divAttrs = [dirAttr, !ignoreClasses && ['class', 'PlaygroundEditorTheme__tableScrollableWrapper']]
+                .filter(Boolean)
+                .map(([key, value]) => `${key}="${value}"`);
+            const tableAttrs = attrs.filter(([key]) => key !== 'dir').map(([key, value]) => `${key}="${value}"`);
+            return `<div ${divAttrs.join(' ')}><table ${tableAttrs.join(' ')}>`;
+        })
         .replace(/<\/table>/g, '</table></div>')}
     `;
 }
@@ -162,14 +177,15 @@ export async function withExclusiveClipboardAccess<T>(f: () => T | Promise<T>): 
     }
 }
 
-type PrettifyOptions = {ignoreClasses?: boolean; ignoreInlineStyles?: boolean};
+type PrettifyOptions = {ignoreClasses?: boolean; ignoreInlineStyles?: boolean; ignoreDir?: boolean};
 
 // Upstream compares the editor's HTML including the playground theme's class
 // names. Koenig uses its own theme, so classes are always ignored, as are the
 // attributes Koenig adds for drag and drop and testing. Everything else,
-// including inline styles unless the test opts out, is compared.
-export function prettifyHTML(string: string, {ignoreInlineStyles = false}: PrettifyOptions = {}) {
-    return koenigPrettifyHTML(string.replace(/\n/gm, ''), {
+// including inline styles and `dir` unless the test opts out, is compared.
+export function prettifyHTML(string: string, {ignoreInlineStyles = false, ignoreDir = false}: PrettifyOptions = {}) {
+    const withoutNewlines = string.replace(/\n/gm, '');
+    return koenigPrettifyHTML(ignoreDir ? withoutNewlines.replace(/\sdir="([^"]*)"/g, '') : withoutNewlines, {
         ignoreClasses: true,
         ignoreInlineStyles,
         ignoreDragDropAttrs: true,
@@ -376,7 +392,7 @@ export async function dragMouse(
     page: Page,
     fromBoundingBox: BoundingBox,
     toBoundingBox: BoundingBox,
-    {positionStart = 'middle', positionEnd = 'middle', mouseDown = true, mouseUp = true, slow = false} = {}
+    {positionStart = 'middle', positionEnd = 'middle', offsetEnd = {x: 0, y: 0}, mouseDown = true, mouseUp = true, slow = false} = {}
 ) {
     const point = (box: BoundingBox, position: string) => {
         if (position === 'middle') {
@@ -388,7 +404,8 @@ export async function dragMouse(
         return [box.x, box.y];
     };
     const [fromX, fromY] = point(fromBoundingBox, positionStart);
-    const [toX, toY] = point(toBoundingBox, positionEnd);
+    const [endX, endY] = point(toBoundingBox, positionEnd);
+    const [toX, toY] = [endX + (offsetEnd.x ?? 0), endY + (offsetEnd.y ?? 0)];
     await page.mouse.move(fromX, fromY);
     if (mouseDown) {
         await page.mouse.down();
@@ -750,12 +767,20 @@ export const clickTableCellActiveButton = unsupported('clickTableCellActiveButto
 export const toggleRowHeader = unsupported('toggleRowHeader');
 export const selectCellFromTableCoord = unsupported('selectCellFromTableCoord');
 export const insertDateTime = unsupported('insertDateTime');
+export const resizeTableCell = unsupported('resizeTableCell');
 
 // As upstream. Koenig has no date pill, so the tests that expect one stop at
 // insertDateTime.
-export function getExpectedDateTimeHtml({selected = false} = {}) {
+export function getExpectedDateTimeHtml({selected = false, formats = [] as string[]} = {}) {
     const now = new Date();
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const formatToClassname: Record<string, string> = {
+        bold: 'bold',
+        highlight: 'highlight',
+        italic: 'italic',
+        strikethrough: 'strikethrough',
+        underline: 'underline'
+    };
     return html`
         <span
             contenteditable="false"
@@ -763,8 +788,7 @@ export function getExpectedDateTimeHtml({selected = false} = {}) {
             data-lexical-datetime="${date.toString()}"
             data-lexical-decorator="true">
             <div
-                class="dateTimePill ${selected ? 'selected' : ''}"
-                style="cursor: pointer; width: fit-content;">
+                class="dateTimePill ${selected ? 'selected' : ''} ${formats.map(format => formatToClassname[format] || '').join(' ')}">
                 ${date.toDateString()}
             </div>
         </span>

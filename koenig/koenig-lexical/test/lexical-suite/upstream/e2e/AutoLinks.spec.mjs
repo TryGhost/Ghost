@@ -454,7 +454,7 @@ test.describe.parallel('Auto Links', () => {
       page,
       html`
         <p dir="auto">
-          <span style="font-size: 19px;" data-lexical-text="true">
+          <span style="font-size: 20px;" data-lexical-text="true">
             Hellohttp://example.com and more
           </span>
         </p>
@@ -472,13 +472,13 @@ test.describe.parallel('Auto Links', () => {
       page,
       html`
         <p dir="auto">
-          <span style="font-size: 19px;" data-lexical-text="true">Hello</span>
+          <span style="font-size: 20px;" data-lexical-text="true">Hello</span>
           <a href="http://example.com">
-            <span style="font-size: 19px;" data-lexical-text="true">
+            <span style="font-size: 20px;" data-lexical-text="true">
               http://example.com
             </span>
           </a>
-          <span style="font-size: 19px;" data-lexical-text="true">
+          <span style="font-size: 20px;" data-lexical-text="true">
             and more
           </span>
         </p>
@@ -538,7 +538,7 @@ test.describe.parallel('Auto Links', () => {
       // Edge Cases
       'http://foo.bar', // Minimal URL with uncommon TLD
       'https://foo.bar', // HTTPS minimal URL with uncommon TLD
-    ].forEach((testUrl) =>
+    ].forEach(testUrl =>
       test(testUrl, async ({page, isPlainText}) => {
         test.skip(isPlainText);
         await focusEditor(page);
@@ -579,7 +579,7 @@ test.describe.parallel('Auto Links', () => {
       'email@domain.name',
       'email@domain.co.uk',
       'firstname-lastname@domain.com',
-    ].forEach((testUrl) =>
+    ].forEach(testUrl =>
       test(testUrl, async ({page, isPlainText}) => {
         test.skip(isPlainText);
         await focusEditor(page);
@@ -734,8 +734,7 @@ test.describe.parallel('Auto Links', () => {
     );
 
     await click(page, 'span:has-text("http://www.example.com")');
-
-    pressInsertLinkButton(page);
+    await pressInsertLinkButton(page);
 
     await assertHTML(
       page,
@@ -746,6 +745,252 @@ test.describe.parallel('Auto Links', () => {
             <span data-lexical-text="true">http://www.example.com</span>
           </a>
           <span data-lexical-text="true">test</span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+  });
+
+  test('Unlinked autolink is preserved when adding punctuation before or after it', async ({
+    page,
+    isPlainText,
+  }) => {
+    test.skip(isPlainText);
+
+    await focusEditor(page);
+    await page.keyboard.type('http://example.com');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <a href="http://example.com">
+            <span data-lexical-text="true">http://example.com</span>
+          </a>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    await focusEditor(page);
+    await click(page, 'a[href="http://example.com"]');
+    await click(page, 'div.link-editor div.link-trash');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    // Add non-url text after the link
+    await moveToLineEnd(page);
+    await page.keyboard.type('!');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+          <span data-lexical-text="true">!</span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    await page.keyboard.press('Backspace');
+
+    // Add non-url text before the link
+    await moveToLineBeginning(page);
+    await page.keyboard.type('!');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span data-lexical-text="true">!</span>
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+    await page.keyboard.press('Backspace');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+  });
+
+  test('Adding an invalid character will destruct an unlinked autolink', async ({
+    page,
+    isPlainText,
+  }) => {
+    test.skip(isPlainText);
+
+    await focusEditor(page);
+    await page.keyboard.type('http://example.com');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <a href="http://example.com">
+            <span data-lexical-text="true">http://example.com</span>
+          </a>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    await focusEditor(page);
+    await click(page, 'a[href="http://example.com"]');
+    await click(page, 'div.link-editor div.link-trash');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    // break autolink
+    await moveToLineEnd(page);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('[');
+    // plain text without wrapper
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span data-lexical-text="true">http://example.co[m</span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+  });
+
+  test('Adding an emoji inside an unlinked autolink will destruct it', async ({
+    page,
+    isPlainText,
+  }) => {
+    test.skip(isPlainText);
+
+    await focusEditor(page);
+    await page.keyboard.type('http://example.com');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <a href="http://example.com">
+            <span data-lexical-text="true">http://example.com</span>
+          </a>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    await focusEditor(page);
+    await click(page, 'a[href="http://example.com"]');
+    await click(page, 'div.link-editor div.link-trash');
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span>
+            <span data-lexical-text="true">http://example.com</span>
+          </span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    // type emoji
+    await moveToLineEnd(page);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type(':)');
+    // ':', ')' — is valid chars for link but inserting an emoji
+    // should break the link by splitting it into two text nodes
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <span data-lexical-text="true">http://example.co</span>
+          <span class="emoji happysmile" data-lexical-text="true">
+            <span class="emoji-inner">🙂</span>
+          </span>
+          <span data-lexical-text="true">m</span>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+  });
+
+  test('Pressing Enter inside an AutoLinkNode does not insert extra paragraph', async ({
+    page,
+    isPlainText,
+  }) => {
+    test.skip(isPlainText);
+    await focusEditor(page);
+    await page.keyboard.type('http://example.com');
+
+    // Wait for auto-link to be created
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <a href="http://example.com">
+            <span data-lexical-text="true">http://example.com</span>
+          </a>
+        </p>
+      `,
+      undefined,
+      {ignoreClasses: true},
+    );
+
+    // Move cursor one character to the left (before the 'm')
+    await moveLeft(page, 1);
+
+    // Press Enter to split the link
+    await page.keyboard.press('Enter');
+
+    // Should produce exactly 2 paragraphs, not 3
+    await assertHTML(
+      page,
+      html`
+        <p dir="auto">
+          <a href="http://example.co">
+            <span data-lexical-text="true">http://example.co</span>
+          </a>
+        </p>
+        <p dir="auto">
+          <span data-lexical-text="true">m</span>
         </p>
       `,
       undefined,
