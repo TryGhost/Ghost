@@ -33,5 +33,20 @@ export default {
         difference: 'The pasted x is missing.',
         initialCheck: 'harness',
         evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
+    },
+    'Links › Clicking a one-character link after text targets that link': {
+        difference: 'Clicking the link shows no ".link-view" element, so the test stops before it edits or removes the link.',
+        initialCheck: 'harness',
+        evidence: 'The test reads the URL from the playground\'s floating link editor, which opens when the caret is in a link. Koenig shows a link\'s URL in a toolbar that opens when the pointer hovers over the link, and the adapter has no stand-in for the playground\'s element. New in Lexical 0.54.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.54.0 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Links › Clicking a one-character link after another link targets that link': {
+        difference: 'Clicking the link shows no ".link-view" element, so the test stops before it edits or removes the link.',
+        initialCheck: 'harness',
+        evidence: 'The test reads the URL from the playground\'s floating link editor, which opens when the caret is in a link. Koenig shows a link\'s URL in a toolbar that opens when the pointer hovers over the link, and the adapter has no stand-in for the playground\'s element. New in Lexical 0.54.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.54.0 playground in Chrome 158 passes 3 of 3.'
+    },
+    'Links › Dragging a selection out of the link URL input keeps extending it (#9940)': {
+        difference: 'The point beside the link URL input that the test drags to is not over the editor, so the test stops at its check of the layout.',
+        initialCheck: 'harness',
+        evidence: 'The test drags from the playground\'s link URL input, which floats over the editor\'s text, to a point beside it that is still over the editor, and checks that the input keeps the drag (facebook/lexical#9940). Koenig\'s link input sits elsewhere, so that point isn\'t over Koenig\'s editor. New in Lexical 0.54.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.54.0 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

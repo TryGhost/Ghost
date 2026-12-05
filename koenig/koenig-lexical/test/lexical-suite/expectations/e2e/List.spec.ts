@@ -121,5 +121,9 @@ export default {
     'Checklist space key › typing in the label hands focus back to the editor': {
         difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
         initialCheck: 'not-applicable'
+    },
+    'Checklist space key › space after a checkbox click types at a caret in another block': {
+        difference: 'Uses the playground action ".dropdown .icon.check-list", which the adapter can\'t reproduce: Koenig has no shortcut for a check-list block.',
+        initialCheck: 'not-applicable'
     }
 } satisfies Expectations;
