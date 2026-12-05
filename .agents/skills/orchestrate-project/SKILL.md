@@ -162,7 +162,7 @@ Confirm that both reviewers have started on the brief before you turn to other
 work. If no verdict arrives, read both sessions rather than assuming progress,
 and replace a reviewer that has stopped with a new session on a model from a
 provider the other reviewer does not use. Archive both sessions once the
-verdict is recorded.
+verdict has been reported to you.
 
 ## 6. Improve the guidance
 
