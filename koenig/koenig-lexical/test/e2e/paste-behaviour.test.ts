@@ -78,9 +78,9 @@ test.describe('Paste behaviour', async () => {
             await focusEditor(page);
             await pasteText(page, 'One\n\nTwo\n\nThree');
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">One</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Two</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Three</span></p>
+                <p><span data-lexical-text="true">One</span></p>
+                <p><span data-lexical-text="true">Two</span></p>
+                <p><span data-lexical-text="true">Three</span></p>
             `);
         });
 
@@ -88,9 +88,9 @@ test.describe('Paste behaviour', async () => {
             await focusEditor(page);
             await pasteText(page, 'Write to hello@example.com today');
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Write to</span>
-                    <a href="mailto:hello@example.com" dir="ltr">
+                    <a href="mailto:hello@example.com">
                         <span data-lexical-text="true">hello@example.com</span>
                     </a>
                     <span data-lexical-text="true">today</span>
@@ -102,12 +102,12 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteText(page, 'Pasted');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">PastedHeading</span></h2>
+                <h2><span data-lexical-text="true">PastedHeading</span></h2>
             `);
 
             await page.keyboard.type(' text ');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Pasted text Heading</span></h2>
+                <h2><span data-lexical-text="true">Pasted text Heading</span></h2>
             `);
         });
 
@@ -115,8 +115,8 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
-                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+                <h2><span data-lexical-text="true">One</span></h2>
+                <p><span data-lexical-text="true">TwoHeading</span></p>
             `);
         });
 
@@ -133,7 +133,7 @@ test.describe('Paste behaviour', async () => {
             await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.focus.offset === 0);
             await pasteText(page, 'Pasted');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Pastedra</span></h2>
+                <h2><span data-lexical-text="true">Pastedra</span></h2>
             `);
         });
 
@@ -141,8 +141,8 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteHtml(page, '<p>One</p><p>Two</p>');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
-                <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
+                <h2><span data-lexical-text="true">One</span></h2>
+                <p><span data-lexical-text="true">TwoHeading</span></p>
             `);
         });
 
@@ -150,7 +150,7 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteLexical(page, lexicalParagraphs('One', 'Two'));
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <h2><span data-lexical-text="true">One</span></h2>
                 <p dir="ltr"><span data-lexical-text="true">TwoHeading</span></p>
             `);
         });
@@ -164,7 +164,7 @@ test.describe('Paste behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+                <h2><span data-lexical-text="true">Heading</span></h2>
             `);
         });
 
@@ -173,13 +173,13 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, '<p><br></p>');
             await assertHTML(page, html`
                 <p><br></p>
-                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+                <h2><span data-lexical-text="true">Heading</span></h2>
             `);
 
             await page.keyboard.type('Typed');
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Typed</span></p>
-                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+                <p><span data-lexical-text="true">Typed</span></p>
+                <h2><span data-lexical-text="true">Heading</span></h2>
             `);
         });
 
@@ -187,9 +187,9 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteHtml(page, '<p>One</p><p><br></p>');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">One</span></h2>
+                <h2><span data-lexical-text="true">One</span></h2>
                 <p><br></p>
-                <h2 dir="ltr"><span data-lexical-text="true">Heading</span></h2>
+                <h2><span data-lexical-text="true">Heading</span></h2>
             `);
         });
 
@@ -197,8 +197,8 @@ test.describe('Paste behaviour', async () => {
             await typeHeadingWithCaretAtStart(page, 'Heading');
             await pasteHtml(page, '<a href="https://example.com">Link</a>');
             await assertHTML(page, html`
-                <h2 dir="ltr">
-                    <a href="https://example.com" dir="ltr"><span data-lexical-text="true">Link</span></a>
+                <h2>
+                    <a href="https://example.com"><span data-lexical-text="true">Link</span></a>
                     <span data-lexical-text="true">Heading</span>
                 </h2>
             `);
@@ -211,12 +211,12 @@ test.describe('Paste behaviour', async () => {
             await typeWithCaretAtStart(page, '', 'Bar');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <h2 dir="ltr">
+                <h2>
                     <span data-lexical-text="true">Foo</span>
                     <br>
                     <span data-lexical-text="true">One</span>
                 </h2>
-                <p dir="ltr"><span data-lexical-text="true">TwoBar</span></p>
+                <p><span data-lexical-text="true">TwoBar</span></p>
             `);
         });
 
@@ -228,8 +228,8 @@ test.describe('Paste behaviour', async () => {
             await dragSelect(page, {selector: 'p span', offset: 2}, {selector: 'h2 span', offset: 4});
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">HeadOne</span></h2>
-                <p dir="ltr"><span data-lexical-text="true">Twora</span></p>
+                <h2><span data-lexical-text="true">HeadOne</span></h2>
+                <p><span data-lexical-text="true">Twora</span></p>
             `);
         });
 
@@ -237,8 +237,8 @@ test.describe('Paste behaviour', async () => {
             await typeWithCaretAtStart(page, '', 'Para');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">One</span></p>
-                <p dir="ltr"><span data-lexical-text="true">TwoPara</span></p>
+                <p><span data-lexical-text="true">One</span></p>
+                <p><span data-lexical-text="true">TwoPara</span></p>
             `);
         });
 
@@ -246,8 +246,8 @@ test.describe('Paste behaviour', async () => {
             await typeWithCaretAtStart(page, '> ', 'Quote');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <blockquote dir="ltr"><span data-lexical-text="true">One</span></blockquote>
-                <p dir="ltr"><span data-lexical-text="true">TwoQuote</span></p>
+                <blockquote><span data-lexical-text="true">One</span></blockquote>
+                <p><span data-lexical-text="true">TwoQuote</span></p>
             `);
         });
 
@@ -255,8 +255,8 @@ test.describe('Paste behaviour', async () => {
             await typeWithCaretAtStart(page, '- ', 'Item');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <ul><li value="1" dir="ltr"><span data-lexical-text="true">One</span></li></ul>
-                <p dir="ltr"><span data-lexical-text="true">TwoItem</span></p>
+                <ul><li value="1"><span data-lexical-text="true">One</span></li></ul>
+                <p><span data-lexical-text="true">TwoItem</span></p>
             `);
         });
 
@@ -265,12 +265,12 @@ test.describe('Paste behaviour', async () => {
             await page.keyboard.type('## ');
             await pasteText(page, 'Pasted');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Pasted</span></h2>
+                <h2><span data-lexical-text="true">Pasted</span></h2>
             `);
 
             await page.keyboard.type(' text');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Pasted text</span></h2>
+                <h2><span data-lexical-text="true">Pasted text</span></h2>
             `);
         });
 
@@ -279,7 +279,7 @@ test.describe('Paste behaviour', async () => {
             await page.keyboard.type('## ');
             await pasteHtml(page, '<p>Pasted <strong>bold</strong></p>');
             await assertHTML(page, html`
-                <h2 dir="ltr">
+                <h2>
                     <span data-lexical-text="true">Pasted</span>
                     <strong data-lexical-text="true">bold</strong>
                 </h2>
@@ -292,7 +292,7 @@ test.describe('Paste behaviour', async () => {
             await page.waitForFunction(() => window.lexicalEditor.getEditorState()._selection?.focus.offset === 'Heading'.length);
             await pasteText(page, 'Pasted');
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Pasted</span></h2>
+                <h2><span data-lexical-text="true">Pasted</span></h2>
             `);
         });
 
@@ -301,8 +301,8 @@ test.describe('Paste behaviour', async () => {
             await page.keyboard.type('## ');
             await pasteText(page, 'One\n\nTwo');
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">One</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Two</span></p>
+                <p><span data-lexical-text="true">One</span></p>
+                <p><span data-lexical-text="true">Two</span></p>
             `);
         });
 
@@ -311,7 +311,7 @@ test.describe('Paste behaviour', async () => {
             await page.keyboard.type('## ');
             await pasteHtml(page, '<h1>Title</h1>');
             await assertHTML(page, html`
-                <h1 dir="ltr"><span data-lexical-text="true">Title</span></h1>
+                <h1><span data-lexical-text="true">Title</span></h1>
             `);
         });
     });
@@ -330,7 +330,7 @@ test.describe('Paste behaviour', async () => {
             await assertHTML(page, html`
                 <p>
                     <span data-lexical-text="true"></span>
-                    <a href="https://ghost.org" dir="ltr">
+                    <a href="https://ghost.org">
                         <span data-lexical-text="true">https://ghost.org</span>
                     </a>
                     <span data-lexical-text="true">1 2</span>
@@ -350,7 +350,7 @@ test.describe('Paste behaviour', async () => {
             await assertHTML(page, html`
                 <p>
                     <span data-lexical-text="true">1</span>
-                    <a href="https://ghost.org" dir="ltr">
+                    <a href="https://ghost.org">
                         <span data-lexical-text="true">https://ghost.org</span>
                     </a>
                     <span data-lexical-text="true">2</span>
@@ -366,7 +366,7 @@ test.describe('Paste behaviour', async () => {
             await assertHTML(page, html`
                 <p>
                     <span data-lexical-text="true">1 2</span>
-                    <a href="https://ghost.org" dir="ltr">
+                    <a href="https://ghost.org">
                         <span data-lexical-text="true">https://ghost.org</span>
                     </a>
                 </p>
@@ -382,7 +382,7 @@ test.describe('Paste behaviour', async () => {
             await assertHTML(page, html`
                 <p>
                     <span data-lexical-text="true">1</span>
-                    <a href="https://ghost.org" dir="ltr">
+                    <a href="https://ghost.org">
                         <span data-lexical-text="true">test</span>
                     </a>
                 </p>
@@ -402,7 +402,7 @@ test.describe('Paste behaviour', async () => {
             await page.keyboard.type(' text.');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Text with </span>
                     <strong data-lexical-text="true">bold</strong>
                     <span data-lexical-text="true"> and </span>
@@ -415,8 +415,8 @@ test.describe('Paste behaviour', async () => {
             await pasteText(page, 'https://ghost.org');
 
             await assertHTML(page, html`
-                <p dir="ltr">
-                    <a href="https://ghost.org" dir="ltr">
+                <p>
+                    <a href="https://ghost.org">
                         <span data-lexical-text="true">Text with </span>
                         <strong data-lexical-text="true">bold</strong>
                         <span data-lexical-text="true"> and </span>
@@ -451,10 +451,10 @@ test.describe('Paste behaviour', async () => {
                         spellcheck="true"
                         data-lexical-editor="true"
                         aria-autocomplete="none"
-                        aria-readonly="true">
+                        role="textbox" aria-readonly="true">
                         <p>
                           <span data-lexical-text="true">1</span>
-                          <a href="https://ghost.org" dir="ltr">
+                          <a href="https://ghost.org">
                             <span data-lexical-text="true">test</span>
                           </a>
                         </p>
@@ -508,7 +508,7 @@ test.describe('Paste behaviour', async () => {
 
             await assertHTML(page, html`
                 <p>
-                    <a href="https://ghost.org/" dir="ltr">
+                    <a href="https://ghost.org/">
                         <span data-lexical-text="true">https://ghost.org/</span>
                     </a>
                 </p>
@@ -521,7 +521,7 @@ test.describe('Paste behaviour', async () => {
             await pasteText(page, 'https://ghost.org/');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">/embed https://ghost.org/</span>
                 </p>
             `);
@@ -541,7 +541,7 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, '<p style="text-align: center">Testing</p>');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Testing</span>
                 </p>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
@@ -552,7 +552,7 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, '<h1 style="text-align: center">Testing</h1>');
 
             await assertHTML(page, html`
-                <h1 dir="ltr"><span data-lexical-text="true">Testing</span></h1>
+                <h1><span data-lexical-text="true">Testing</span></h1>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
         });
 
@@ -561,7 +561,7 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, '<blockquote style="text-align: center">Testing</blockquote>');
 
             await assertHTML(page, html`
-                <blockquote dir="ltr"><span data-lexical-text="true">Testing</span></blockquote>
+                <blockquote><span data-lexical-text="true">Testing</span></blockquote>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
         });
 
@@ -571,7 +571,7 @@ test.describe('Paste behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">Testing</span></li>
+                    <li value="1"><span data-lexical-text="true">Testing</span></li>
                 </ul>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
         });
@@ -581,7 +581,7 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, '<p style="color: red"><span style="color: red">Testing</span></p>');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Testing</span>
                 </p>
             `, {ignoreClasses: false, ignoreInlineStyles: false});
@@ -596,7 +596,7 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Testing</span>
                     <strong data-lexical-text="true">bold</strong>
                     <span data-lexical-text="true"></span>
@@ -607,22 +607,22 @@ test.describe('Paste behaviour', async () => {
                     <span data-lexical-text="true"></span>
                     <sub data-lexical-text="true"><span>subscript</span></sub>
                     <sup data-lexical-text="true"><span>supscript</span></sup>
-                    <a href="https://ghost.org/" target="_blank" rel="noreferrer noopener" dir="ltr">
+                    <a href="https://ghost.org/" target="_blank" rel="noreferrer noopener">
                         <span class="underline" data-lexical-text="true">link</span>
                     </a>
                     <span data-lexical-text="true">&nbsp;</span>
                 </p>
-                <p dir="ltr">
+                <p>
                     <strong class="italic underline" data-lexical-text="true">Bold+italic+underline</strong>
                     <span data-lexical-text="true">&nbsp;</span>
                 </p>
                 <p>
-                    <a href="https://ghost.org/" target="_blank" rel="noreferrer noopener" dir="ltr">
+                    <a href="https://ghost.org/" target="_blank" rel="noreferrer noopener">
                         <strong class="italic" data-lexical-text="true">Bold+italic+link</strong>
                     </a>
                     <span data-lexical-text="true">&nbsp;</span>
                 </p>
-                <p dir="ltr">
+                <p>
                     <mark data-lexical-text="true"><span>highlight</span></mark>
                     <span data-lexical-text="true">&nbsp;</span>
                 </p>
@@ -636,10 +636,10 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <h1 dir="ltr"><span data-lexical-text="true">Heading one&nbsp;</span></h1>
-                <h2 dir="ltr"><span data-lexical-text="true">Heading two&nbsp;</span></h2>
-                <h3 dir="ltr"><span data-lexical-text="true">Heading three&nbsp;</span></h3>
-                <h4 dir="ltr"><em data-lexical-text="true">Heading four&nbsp;</em></h4>
+                <h1><span data-lexical-text="true">Heading one&nbsp;</span></h1>
+                <h2><span data-lexical-text="true">Heading two&nbsp;</span></h2>
+                <h3><span data-lexical-text="true">Heading three&nbsp;</span></h3>
+                <h4><em data-lexical-text="true">Heading four&nbsp;</em></h4>
             `);
         });
     });
@@ -655,24 +655,24 @@ test.describe('Paste behaviour', async () => {
             // paragraph. Lexical imports that whitespace as line breaks and empty text,
             // as its own playground does. Google Docs copies HTML without the whitespace.
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                 <span data-lexical-text="true">
                     Start of the article. Here is the 1st paragraph, followed by two line breaks then a paragraph.
                 </span>
                 </p>
-                <p dir="ltr">
+                <p>
                 <span data-lexical-text="true">
                     Here is the 2nd paragraph, followed by a line break then a heading.
                 </span>
                 </p>
-                <h1 dir="ltr"><span data-lexical-text="true">Heading 1</span></h1>
-                <p dir="ltr">
+                <h1><span data-lexical-text="true">Heading 1</span></h1>
+                <p>
                 <span data-lexical-text="true">
                     Here is the 3rd paragraph, with a line break before and a line break after, followed by a list.
                 </span>
                 </p>
                 <ul>
-                <li value="1" dir="ltr">
+                <li value="1">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
@@ -681,7 +681,7 @@ test.describe('Paste behaviour', async () => {
                     <br />
                     <span data-lexical-text="true"></span>
                 </li>
-                <li value="2" dir="ltr">
+                <li value="2">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
@@ -691,7 +691,7 @@ test.describe('Paste behaviour', async () => {
                     <span data-lexical-text="true"></span>
                 </li>
                 </ul>
-                <p dir="ltr">
+                <p>
                 <span data-lexical-text="true">
                     Here is the 4th paragraph, with a line break before and a divider after.
                 </span>
@@ -704,7 +704,7 @@ test.describe('Paste behaviour', async () => {
                         <hr />
                     </div>
                 </div>
-                <p dir="ltr">
+                <p>
                 <span data-lexical-text="true">
                     Here is the 5th paragraph. End of the article.
                 </span>
@@ -726,10 +726,10 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">Nested heading</span>
                 </h1>
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Text after</span>
                 </p>
             `);
@@ -742,13 +742,13 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Paragraph</span>
                     <strong data-lexical-text="true">with</strong>
                     <span data-lexical-text="true"></span>
                     <em data-lexical-text="true">elements</em>
                 </p>
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">Nested heading</span>
                 </h1>
             `);
@@ -761,13 +761,13 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Text before</span>
                 </p>
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">Nested heading</span>
                 </h1>
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Text after</span>
                 </p>
             `);
@@ -780,10 +780,10 @@ test.describe('Paste behaviour', async () => {
             await pasteHtml(page, copiedHtml);
 
             await assertHTML(page, html`
-                <h2 dir="ltr">
+                <h2>
                     <span data-lexical-text="true">Normal H2</span>
                 </h2>
-                <h1 dir="ltr">
+                <h1>
                     <span data-lexical-text="true">Nested Google heading</span>
                 </h1>
             `);

@@ -7,6 +7,7 @@ import {DEFAULT_CONFIG} from '@tryghost/kg-default-nodes';
 import {Doc} from 'yjs';
 import {KOENIG_EDITOR_NAMESPACE} from '../utils/constants';
 import {KoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
+import {LexicalCollaboration} from '@lexical/react/LexicalCollaborationContext';
 import {LexicalComposer} from '@lexical/react/LexicalComposer';
 import {TKContext} from '../context/TKContext';
 import {WebsocketProvider} from 'y-websocket';
@@ -111,41 +112,45 @@ const KoenigComposer = ({
         return provider;
     }, [multiplayerEndpoint, multiplayerDocId, multiplayerDebug]);
 
+    // CollaborationPlugin and useCollaborationContext need this provider around
+    // the main editor's composer; card editors share it
     return (
-        <LexicalComposer initialConfig={initialConfig}>
-            <KoenigComposerContext.Provider value={{
-                fileUploader,
-                editorContainerRef,
-                cardConfig,
-                darkMode,
-                enableMultiplayer,
-                isTKEnabled,
-                multiplayerEndpoint,
-                multiplayerDocId,
-                multiplayerUsername,
-                createWebsocketProvider,
-                onWordCountChangeRef,
-                onSelectionWordCountChangeRef,
-                selectionWordCountsRef,
-                lastEmittedSelectionWordCountRef,
-                onError
-            }}>
-                <KoenigSelectedCardContext>
-                    <TKContext>
-                        {enableMultiplayer ? (
-                            <CollaborationPlugin
-                                id="main"
-                                initialEditorState={initialEditorState}
-                                providerFactory={createWebsocketProvider}
-                                shouldBootstrap={true}
-                                username={multiplayerUsername}
-                            />
-                        ) : null}
-                        {children}
-                    </TKContext>
-                </KoenigSelectedCardContext>
-            </KoenigComposerContext.Provider>
-        </LexicalComposer>
+        <LexicalCollaboration>
+            <LexicalComposer initialConfig={initialConfig}>
+                <KoenigComposerContext.Provider value={{
+                    fileUploader,
+                    editorContainerRef,
+                    cardConfig,
+                    darkMode,
+                    enableMultiplayer,
+                    isTKEnabled,
+                    multiplayerEndpoint,
+                    multiplayerDocId,
+                    multiplayerUsername,
+                    createWebsocketProvider,
+                    onWordCountChangeRef,
+                    onSelectionWordCountChangeRef,
+                    selectionWordCountsRef,
+                    lastEmittedSelectionWordCountRef,
+                    onError
+                }}>
+                    <KoenigSelectedCardContext>
+                        <TKContext>
+                            {enableMultiplayer ? (
+                                <CollaborationPlugin
+                                    id="main"
+                                    initialEditorState={initialEditorState}
+                                    providerFactory={createWebsocketProvider}
+                                    shouldBootstrap={true}
+                                    username={multiplayerUsername}
+                                />
+                            ) : null}
+                            {children}
+                        </TKContext>
+                    </KoenigSelectedCardContext>
+                </KoenigComposerContext.Provider>
+            </LexicalComposer>
+        </LexicalCollaboration>
     );
 };
 

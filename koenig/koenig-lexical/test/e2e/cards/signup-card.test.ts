@@ -74,15 +74,15 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Header</span></p>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Header</span></p>
                                         </div>
                                     </div>
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Subheader</span></p>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Subheader</span></p>
                                         </div>
                                     </div>
                                 </div>
@@ -94,8 +94,8 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Disclaimer</span></p>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Disclaimer</span></p>
                                         </div>
                                     </div>
                                     </div>
@@ -599,8 +599,8 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Header</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Header</span>
                                             <br />
                                             <span data-lexical-text="true">More header</span>
                                             </p>
@@ -609,8 +609,8 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Subheader</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Subheader</span>
                                             <br />
                                             <span data-lexical-text="true">More subheader</span>
                                             </p>
@@ -625,8 +625,8 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Disclaimer</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Disclaimer</span>
                                             <br />
                                             <span data-lexical-text="true">Moar legal stuffz</span>
                                             </p>
@@ -661,8 +661,8 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">Sign up for Koenig Lexical</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">Sign up for Koenig Lexical</span>
                                             <br />
                                             <span data-lexical-text="true">line two</span>
                                             </p>
@@ -671,8 +671,8 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">There's a whole lot to discover in this editor. Let us help you settle in.</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">There's a whole lot to discover in this editor. Let us help you settle in.</span>
                                             <br />
                                             <span data-lexical-text="true">line two</span>
                                             </p>
@@ -687,8 +687,8 @@ test.describe('Signup card', async () => {
                                 </div>
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                            <p dir="ltr"><span data-lexical-text="true">No spam. Unsubscribe anytime.</span>
+                                        <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                            <p><span data-lexical-text="true">No spam. Unsubscribe anytime.</span>
                                             <br />
                                             <span data-lexical-text="true">pickles</span>
                                             </p>
@@ -730,8 +730,8 @@ test.describe('Signup card', async () => {
                         <div>
                             <div>
                                 <div data-kg="editor">
-                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                        <p dir="ltr"><span data-lexical-text="true">
+                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                        <p><span data-lexical-text="true">
                                             Header. Sign up for Koenig Lexical
                                         </span></p>
                                     </div>
@@ -739,8 +739,8 @@ test.describe('Signup card', async () => {
                             </div>
                             <div>
                                 <div data-kg="editor">
-                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                        <p dir="ltr"><span data-lexical-text="true">
+                                    <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true">
+                                        <p><span data-lexical-text="true">
                                             There's a whole lot to discover in this editor. Let us help you settle in. Subheader
                                         </span></p>
                                     </div>
@@ -755,7 +755,7 @@ test.describe('Signup card', async () => {
                             <div>
                                 <div data-kg="editor">
                                     <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                        <p dir="ltr"><span data-lexical-text="true">
+                                        <p><span data-lexical-text="true">
                                             No spam. Unsubscribe anytime. Disclaimer
                                         </span></p>
                                     </div>

@@ -29,7 +29,7 @@ test.describe('Toggle card', async () => {
                 children: [{
                     type: 'toggle',
                     heading: '<span><em>Heading</em></span>', // heading shouldn't have wrapper element like <p> or <h4>
-                    content: '<p dir="ltr"><span>Content</span></p>'
+                    content: '<p><span>Content</span></p>'
                 }],
                 direction: null,
                 format: '',
@@ -54,9 +54,9 @@ test.describe('Toggle card', async () => {
                                                 spellcheck="true"
                                                 data-lexical-editor="true"
                                                 aria-autocomplete="none"
-                                                aria-readonly="true"
+                                                role="textbox" aria-readonly="true"
                                             >
-                                                <p dir="ltr"><em data-lexical-text="true">Heading</em></p>
+                                                <p><em data-lexical-text="true">Heading</em></p>
                                             </div>
                                         </div>
                                     </div>
@@ -74,9 +74,9 @@ test.describe('Toggle card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                             aria-autocomplete="none"
-                                            aria-readonly="true"
+                                            role="textbox" aria-readonly="true"
                                         >
-                                            <p dir="ltr"><span data-lexical-text="true">Content</span></p>
+                                            <p><span data-lexical-text="true">Content</span></p>
                                         </div>
                                     </div>
                                 </div>

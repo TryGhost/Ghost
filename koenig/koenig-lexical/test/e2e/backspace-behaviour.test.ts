@@ -1,7 +1,7 @@
 import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, selectBackwards} from '../utils/e2e';
 import {test} from '@playwright/test';
 
-const LINK = '<a href="https://example.com/" rel="noreferrer" dir="ltr"><span data-lexical-text="true">Link</span></a>';
+const LINK = '<a href="https://example.com/" rel="noreferrer"><span data-lexical-text="true">Link</span></a>';
 const CARD = `
     <div data-lexical-decorator="true" contenteditable="false">
         <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
@@ -59,7 +59,7 @@ test.describe('Backspace at the start of a block that starts with a link', async
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First</span>${LINK}<span data-lexical-text="true"> text</span></p>
+                <p><span data-lexical-text="true">First</span>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
 
@@ -68,8 +68,8 @@ test.describe('Backspace at the start of a block that starts with a link', async
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First</span></p>
-                <p dir="ltr">${LINK}<span data-lexical-text="true"> text</span></p>
+                <p><span data-lexical-text="true">First</span></p>
+                <p>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
 
@@ -78,8 +78,8 @@ test.describe('Backspace at the start of a block that starts with a link', async
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First</span></p>
-                <p dir="ltr">${LINK}<span data-lexical-text="true"> text</span></p>
+                <p><span data-lexical-text="true">First</span></p>
+                <p>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
 
@@ -88,8 +88,8 @@ test.describe('Backspace at the start of a block that starts with a link', async
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First</span></p>
-                <p dir="ltr">${LINK}<span data-lexical-text="true"> text</span></p>
+                <p><span data-lexical-text="true">First</span></p>
+                <p>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
     });
@@ -106,7 +106,7 @@ test.describe('Backspace at the start of a block that starts with a link', async
             await page.keyboard.type('X');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">X</span>${LINK}<span data-lexical-text="true"> text</span></p>
+                <p><span data-lexical-text="true">X</span>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
 
@@ -116,7 +116,7 @@ test.describe('Backspace at the start of a block that starts with a link', async
 
             await assertHTML(page, html`
                 ${CARD}
-                <p dir="ltr">${LINK}<span data-lexical-text="true"> text</span></p>
+                <p>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
 
@@ -126,7 +126,7 @@ test.describe('Backspace at the start of a block that starts with a link', async
 
             await assertHTML(page, html`
                 ${CARD}
-                <p dir="ltr">${LINK}<span data-lexical-text="true"> text</span></p>
+                <p>${LINK}<span data-lexical-text="true"> text</span></p>
             `);
         });
     });

@@ -15,7 +15,7 @@ export const KoenigSnippetPlugin = () => {
         return mergeRegister(
             editor.registerCommand(
                 INSERT_SNIPPET_COMMAND,
-                async (dataset) => {
+                (dataset) => {
                     editor.update(() => {
                         const snippetData = JSON.parse(dataset.value);
                         const nodes = $generateNodesFromSerializedNodes(snippetData.nodes);

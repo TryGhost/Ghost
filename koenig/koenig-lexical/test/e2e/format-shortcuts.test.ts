@@ -26,7 +26,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press(`${ctrlOrCmd(page)}+B`);
 
-            await assertHTML(page, html`<p dir="ltr"><strong data-lexical-text="true">test</strong></p>`);
+            await assertHTML(page, html`<p><strong data-lexical-text="true">test</strong></p>`);
         });
 
         test('italic', async function () {
@@ -38,7 +38,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press(`${ctrlOrCmd(page)}+I`);
 
-            await assertHTML(page, html`<p dir="ltr"><em data-lexical-text="true">test</em></p>`);
+            await assertHTML(page, html`<p><em data-lexical-text="true">test</em></p>`);
         });
 
         test('strikethrough', async function () {
@@ -50,7 +50,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press(`${ctrlOrCmd(page)}+Alt+U`);
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true" class="line-through">test</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true" class="line-through">test</span></p>`);
         });
 
         test('link', async function () {
@@ -67,8 +67,8 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('Enter');
 
             await assertHTML(page, html`
-            <p dir="ltr">
-                <a href="https://example.com" rel="noreferrer" dir="ltr">
+            <p>
+                <a href="https://example.com" rel="noreferrer">
                     <span data-lexical-text="true">test</span>
                 </a>
             </p>`);
@@ -83,7 +83,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press(`Control+Shift+K`);
 
-            await assertHTML(page, html`<p dir="ltr"><code spellcheck="false" data-lexical-text="true"><span>test</span></code></p>`);
+            await assertHTML(page, html`<p><code spellcheck="false" data-lexical-text="true"><span>test</span></code></p>`);
         });
 
         test('highlight', async function () {
@@ -95,7 +95,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press(`${ctrlOrCmd(page)}+Alt+H`);
 
-            await assertHTML(page, html`<p dir="ltr"><mark data-lexical-text="true"><span>test</span></mark></p>`);
+            await assertHTML(page, html`<p><mark data-lexical-text="true"><span>test</span></mark></p>`);
         });
     });
 
@@ -108,7 +108,7 @@ test.describe('Editor keyboard shortcuts', async () => {
         await page.keyboard.press('Control+q');
 
         await assertHTML(page, html`
-            <blockquote dir="ltr">
+            <blockquote>
                 <span data-lexical-text="true">test</span>
             </blockquote>
         `);
@@ -117,7 +117,7 @@ test.describe('Editor keyboard shortcuts', async () => {
         await page.keyboard.press('Control+q');
 
         await assertHTML(page, html`
-            <aside dir="ltr">
+            <aside>
                 <span data-lexical-text="true">test</span>
             </aside>
         `);
@@ -126,7 +126,7 @@ test.describe('Editor keyboard shortcuts', async () => {
         await page.keyboard.press('Control+q');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">test</span></p>
+            <p><span data-lexical-text="true">test</span></p>
         `);
     });
 
@@ -138,44 +138,44 @@ test.describe('Editor keyboard shortcuts', async () => {
         await page.keyboard.press(`Control+Alt+1`);
 
         await assertHTML(page, html`
-            <h1 dir="ltr"><span data-lexical-text="true">test</span></h1>
+            <h1><span data-lexical-text="true">test</span></h1>
         `);
 
         await page.keyboard.press(`Control+Alt+2`);
 
         await assertHTML(page, html`
-            <h2 dir="ltr"><span data-lexical-text="true">test</span></h2>
+            <h2><span data-lexical-text="true">test</span></h2>
         `);
 
         await page.keyboard.press(`Control+Alt+3`);
 
         await assertHTML(page, html`
-            <h3 dir="ltr"><span data-lexical-text="true">test</span></h3>
+            <h3><span data-lexical-text="true">test</span></h3>
         `);
 
         await page.keyboard.press(`Control+Alt+4`);
 
         await assertHTML(page, html`
-            <h4 dir="ltr"><span data-lexical-text="true">test</span></h4>
+            <h4><span data-lexical-text="true">test</span></h4>
         `);
 
         await page.keyboard.press(`Control+Alt+5`);
 
         await assertHTML(page, html`
-            <h5 dir="ltr"><span data-lexical-text="true">test</span></h5>
+            <h5><span data-lexical-text="true">test</span></h5>
         `);
 
         await page.keyboard.press(`Control+Alt+6`);
 
         await assertHTML(page, html`
-            <h6 dir="ltr"><span data-lexical-text="true">test</span></h6>
+            <h6><span data-lexical-text="true">test</span></h6>
         `);
 
         // higher levels are ignored
         await page.keyboard.press(`Control+Alt+7`);
 
         await assertHTML(page, html`
-            <h6 dir="ltr"><span data-lexical-text="true">test</span></h6>
+            <h6><span data-lexical-text="true">test</span></h6>
         `);
     });
 
@@ -187,14 +187,14 @@ test.describe('Editor keyboard shortcuts', async () => {
 
         await assertHTML(page, html`
             <ul>
-                <li value="1" dir="ltr"><span data-lexical-text="true">test</span></li>
+                <li value="1"><span data-lexical-text="true">test</span></li>
             </ul>
         `);
 
         await page.keyboard.press('Control+l');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">test</span></p>
+            <p><span data-lexical-text="true">test</span></p>
         `);
     });
 
@@ -206,14 +206,14 @@ test.describe('Editor keyboard shortcuts', async () => {
 
         await assertHTML(page, html`
             <ol>
-                <li value="1" dir="ltr"><span data-lexical-text="true">test</span></li>
+                <li value="1"><span data-lexical-text="true">test</span></li>
             </ol>
         `);
 
         await page.keyboard.press('Control+l');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">test</span></p>
+            <p><span data-lexical-text="true">test</span></p>
         `);
     });
     test.describe('typing ` over a selection', function () {
@@ -228,7 +228,7 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('`');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">hello</span>
                     <code spellcheck="false" data-lexical-text="true"><span>world</span></code>
                 </p>
@@ -244,7 +244,7 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('`');
             await page.keyboard.press('`');
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">hello world</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">hello world</span></p>`);
             expect(await getSelectedText()).toEqual('world');
         });
 
@@ -267,11 +267,11 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             expect(backtickHTML).toEqual(shortcutHTML);
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">first</span>
                     <code spellcheck="false" data-lexical-text="true"><span>para</span></code>
                 </p>
-                <p dir="ltr">
+                <p>
                     <code spellcheck="false" data-lexical-text="true"><span>second para</span></code>
                 </p>
             `);
@@ -285,13 +285,13 @@ test.describe('Editor keyboard shortcuts', async () => {
             await page.keyboard.press('`');
             await page.keyboard.press(`${ctrlOrCmd(page)}+z`);
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">hello world</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">hello world</span></p>`);
             expect(await getSelectedText()).toEqual('world');
 
             await page.keyboard.press(`${ctrlOrCmd(page)}+Shift+z`);
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">hello</span>
                     <code spellcheck="false" data-lexical-text="true"><span>world</span></code>
                 </p>
@@ -304,7 +304,7 @@ test.describe('Editor keyboard shortcuts', async () => {
 
             await page.keyboard.press('`');
 
-            await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">hello\`</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">hello\`</span></p>`);
         });
 
         test('leaves the code card editor alone', async function () {

@@ -153,13 +153,12 @@ function DragDropPastePlugin() {
     React.useEffect(() => {
         return editor.registerCommand(
             DRAG_DROP_PASTE,
-            async (files) => {
-                try {
-                    editor.focus();
-                    return await handleFileUpload(files);
-                } catch (error) {
+            (files) => {
+                editor.focus();
+                handleFileUpload(files).catch((error) => {
                     console.error(error);
-                }
+                });
+                return true;
             },
             COMMAND_PRIORITY_LOW
         );

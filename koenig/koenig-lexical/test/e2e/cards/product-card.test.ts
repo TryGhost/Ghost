@@ -28,7 +28,7 @@ test.describe('Product card', async () => {
                     type: 'product',
                     productImageSrc: '/content/images/2022/11/koenig-lexical.jpg',
                     productTitle: '<span>This is <em>title</em></span>',
-                    productDescription: '<p dir="ltr"><span>Description</span></p>',
+                    productDescription: '<p><span>Description</span></p>',
                     productUrl: 'https://google.com/',
                     productButton: 'Button',
                     productButtonEnabled: true,
@@ -66,8 +66,8 @@ test.describe('Product card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                             aria-autocomplete="none"
-                                            aria-readonly="true">
-                                            <p dir="ltr">
+                                            role="textbox" aria-readonly="true">
+                                            <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
                                             </p>
@@ -91,8 +91,8 @@ test.describe('Product card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr"><span data-lexical-text="true">Description</span></p>
+                                        role="textbox" aria-readonly="true">
+                                        <p><span data-lexical-text="true">Description</span></p>
                                     </div>
                                 </div>
                             </div>
@@ -403,7 +403,7 @@ test.describe('Product card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                         >
-                                            <p dir="ltr"><span data-lexical-text="true">Title</span></p>
+                                            <p><span data-lexical-text="true">Title</span></p>
                                         </div>
                                     </div>
                                 </div>
@@ -418,7 +418,7 @@ test.describe('Product card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                     >
-                                        <p dir="ltr"><span data-lexical-text="true">Description</span></p>
+                                        <p><span data-lexical-text="true">Description</span></p>
                                     </div>
                                 </div>
                             </div>
@@ -546,7 +546,7 @@ test.describe('Product card', async () => {
                     type: 'product',
                     productImageSrc: '/content/images/2022/11/koenig-lexical.jpg',
                     productTitle: '<span>This is <em>title</em></span><br /><span>Second line</span>',
-                    productDescription: '<p dir="ltr"><span>Description</span><br /><span>Moar description</span></p>',
+                    productDescription: '<p><span>Description</span><br /><span>Moar description</span></p>',
                     productUrl: 'https://google.com/',
                     productButton: 'Button',
                     productButtonEnabled: true,
@@ -584,8 +584,8 @@ test.describe('Product card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                             aria-autocomplete="none"
-                                            aria-readonly="true">
-                                            <p dir="ltr">
+                                            role="textbox" aria-readonly="true">
+                                            <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
                                                 <br />
@@ -611,8 +611,8 @@ test.describe('Product card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        role="textbox" aria-readonly="true">
+                                        <p>
                                             <span data-lexical-text="true">Description</span>
                                             <br />
                                             <span data-lexical-text="true">Moar description</span>
@@ -637,7 +637,7 @@ test.describe('Product card', async () => {
                     type: 'product',
                     productImageSrc: '/content/images/2022/11/koenig-lexical.jpg',
                     productTitle: '<p class="optional"><span>This is <em>title</em></span><br /><span>Second line</span></p>',
-                    productDescription: '<p dir="ltr"><span>Description</span><br /><span>Moar description</span></p>',
+                    productDescription: '<p><span>Description</span><br /><span>Moar description</span></p>',
                     productUrl: 'https://google.com/',
                     productButton: 'Button',
                     productButtonEnabled: true,
@@ -675,8 +675,8 @@ test.describe('Product card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                             aria-autocomplete="none"
-                                            aria-readonly="true">
-                                            <p dir="ltr">
+                                            role="textbox" aria-readonly="true">
+                                            <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
                                                 <br />
@@ -702,8 +702,8 @@ test.describe('Product card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        role="textbox" aria-readonly="true">
+                                        <p>
                                             <span data-lexical-text="true">Description</span>
                                             <br />
                                             <span data-lexical-text="true">Moar description</span>
@@ -767,7 +767,7 @@ test.describe('Product card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                         >
-                                            <p dir="ltr">
+                                            <p>
                                                 <span data-lexical-text="true">Test title</span>
                                                 <br />
                                                 <span data-lexical-text="true">Second line of title</span>
@@ -786,7 +786,7 @@ test.describe('Product card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                     >
-                                        <p dir="ltr"><span data-lexical-text="true">Test description</span>
+                                        <p><span data-lexical-text="true">Test description</span>
                                             <br />
                                             <span data-lexical-text="true">Second line of description</span>
                                         </p>

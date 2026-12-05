@@ -24,7 +24,7 @@ test.describe('Callout Card', async () => {
             root: {
                 children: [{
                     type: 'callout',
-                    calloutText: '<p dir="ltr"><span>Hello World</span></p>',
+                    calloutText: '<p><span>Hello World</span></p>',
                     calloutEmoji: '😚',
                     backgroundColor: 'blue'
                 }],
@@ -51,9 +51,9 @@ test.describe('Callout Card', async () => {
                                     spellcheck="true"
                                     data-lexical-editor="true"
                                     aria-autocomplete="none"
-                                    aria-readonly="true"
+                                    role="textbox" aria-readonly="true"
                                 >
-                                    <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+                                    <p><span data-lexical-text="true">Hello World</span></p>
                                 </div>
                             </div>
                         </div>
@@ -218,8 +218,8 @@ test.describe('Callout Card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        role="textbox" aria-readonly="true">
+                                        <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
                                     </div>
@@ -253,8 +253,8 @@ test.describe('Callout Card', async () => {
                                         spellcheck="true"
                                         data-lexical-editor="true"
                                         aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        role="textbox" aria-readonly="true">
+                                        <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
                                     </div>
@@ -356,9 +356,9 @@ test.describe('Callout Card', async () => {
                                     spellcheck="true"
                                     data-lexical-editor="true"
                                     aria-autocomplete="none"
-                                    aria-readonly="true"
+                                    role="textbox" aria-readonly="true"
                                 >
-                                    <p dir="ltr"><span data-lexical-text="true">Hello world</span></p>
+                                    <p><span data-lexical-text="true">Hello world</span></p>
                                 </div>
                             </div>
                         </div>

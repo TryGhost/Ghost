@@ -75,8 +75,8 @@ test.describe('Header card V1', async () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">hello world</span></p>
+                            role="textbox" aria-readonly="true">
+                            <p><span data-lexical-text="true">hello world</span></p>
                         </div>
                         </div>
                     </div>
@@ -87,8 +87,8 @@ test.describe('Header card V1', async () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">hello sub</span></p>
+                            role="textbox" aria-readonly="true">
+                            <p><span data-lexical-text="true">hello sub</span></p>
                         </div>
                         </div>
                     </div>
@@ -744,8 +744,8 @@ test.describe('Header card V2', () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">Hello world</span>
+                            role="textbox" aria-readonly="true">
+                            <p><span data-lexical-text="true">Hello world</span>
                             <br />
                             <span data-lexical-text="true">This is second line</span>
                             </p>
@@ -757,8 +757,8 @@ test.describe('Header card V2', () => {
                             spellcheck="true"
                             data-lexical-editor="true"
                             aria-autocomplete="none"
-                            aria-readonly="true">
-                            <p dir="ltr"><span data-lexical-text="true">Hello subheader</span>
+                            role="textbox" aria-readonly="true">
+                            <p><span data-lexical-text="true">Hello subheader</span>
                             <br />
                             <span data-lexical-text="true">This is second subheader</span>
                             </p>

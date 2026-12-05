@@ -83,7 +83,7 @@ test.describe('TK Plugin', async function () {
             await page.keyboard.type('First---TK Second---TK---Third TK---Last');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">First</span>
                     <span data-kg-tk="true" data-lexical-text="true">—TK</span>
                     <span data-lexical-text="true">Second</span>

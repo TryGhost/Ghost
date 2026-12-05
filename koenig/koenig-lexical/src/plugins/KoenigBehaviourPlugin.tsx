@@ -522,7 +522,12 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             ),
             editor.registerCommand(
                 KEY_DOWN_COMMAND,
-                (event) => {
+                (event, dispatchingEditor) => {
+                    // a card's editor runs its own copy of this plugin for its key presses
+                    if (dispatchingEditor !== editor) {
+                        return false;
+                    }
+
                     // Avoid processing custom commands when inside a card's editor.
                     // This also prevents Lexical calling event.preventDefault on
                     // cut/copy/paste events letting the browser/inner editors do their thing
@@ -1008,7 +1013,12 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             // keyboard shortcuts; every branch checks its own modifier keys
             editor.registerCommand(
                 KEY_DOWN_COMMAND,
-                (event) => {
+                (event, dispatchingEditor) => {
+                    // a card's editor runs its own copy of this plugin for its key presses
+                    if (dispatchingEditor !== editor) {
+                        return false;
+                    }
+
                     const {altKey, ctrlKey, metaKey, shiftKey, code, key} = event;
                     const isArrowUp = key === 'ArrowUp' || event.keyCode === 38;
                     const isArrowDown = key === 'ArrowDown' || event.keyCode === 40;

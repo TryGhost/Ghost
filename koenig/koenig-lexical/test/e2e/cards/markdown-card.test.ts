@@ -295,7 +295,7 @@ test.describe('Markdown card', async () => {
                 <div data-kg-card-editing="true" data-kg-card-selected="true" data-kg-card="markdown">
                 </div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+            <p><span data-lexical-text="true">Testing</span></p>
         `, {ignoreCardContents: true});
     });
 

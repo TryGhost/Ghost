@@ -79,7 +79,7 @@ test.describe('Embed card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                         >
-                                            <p dir="ltr">
+                                            <p>
                                                 <span data-lexical-text="true">This is a</span>
                                                 <em data-lexical-text="true">caption</em>
                                             </p>
@@ -338,7 +338,7 @@ test.describe('Embed card', async () => {
 
             await assertHTML(page, html`
                 <p>
-                    <a href="https://ghost.org/should-convert-to-link" dir="ltr">
+                    <a href="https://ghost.org/should-convert-to-link">
                         <span data-lexical-text="true">https://ghost.org/should-convert-to-link</span>
                     </a>
                 </p>
@@ -463,7 +463,7 @@ test.describe('Embed card', async () => {
                                             spellcheck="true"
                                             data-lexical-editor="true"
                                         >
-                                            <p dir="ltr">
+                                            <p>
                                                 <span data-lexical-text="true">test caption</span>
                                             </p>
                                         </div>

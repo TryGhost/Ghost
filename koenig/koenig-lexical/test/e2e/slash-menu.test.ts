@@ -107,7 +107,7 @@ test.describe('Slash menu', async () => {
         test('closes on click outside menu', async function () {
             await focusEditor(page);
             await page.keyboard.type('/');
-            await page.click('body');
+            await page.click('body', {position: {x: 5, y: 5}});
 
             await expect(page.locator('[data-kg-slash-menu]')).not.toBeVisible();
         });
@@ -124,7 +124,7 @@ test.describe('Slash menu', async () => {
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.type('/');
-            await page.click('body');
+            await page.click('body', {position: {x: 5, y: 5}});
             await page.click('[data-lexical-editor] > p:nth-of-type(2)');
 
             await expect(page.locator('[data-kg-slash-menu]')).not.toBeVisible();
@@ -141,7 +141,7 @@ test.describe('Slash menu', async () => {
             await page.keyboard.type('words');
             await assertHTML(page, html`
                 <p><br /></p>
-                <p dir="ltr"><span data-lexical-text="true">/words</span></p>
+                <p><span data-lexical-text="true">/words</span></p>
             `);
         });
     });
@@ -257,7 +257,7 @@ test.describe('Slash menu', async () => {
             await insertCard(page, {cardName: 'divider'});
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"><hr /></div>
                 </div>
@@ -326,7 +326,7 @@ test.describe('Slash menu', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="true" data-kg-card-selected="true" data-kg-card="callout"></div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
             `, {ignoreCardContents: true});
         });
 

@@ -20,19 +20,19 @@ test.describe('Renders horizontal line rule', async () => {
         test('renders with text and space on either side', async function () {
             await focusEditor(page);
             await page.keyboard.type('text--- ');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text— </span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text— </span></p>`);
         });
 
         test('renders with text and text on either side', async function () {
             await focusEditor(page);
             await page.keyboard.type('text---text');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text—text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text—text</span></p>`);
         });
 
         test('renders with space and space on either side', async function () {
             await focusEditor(page);
             await page.keyboard.type('text --- ');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text — </span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text — </span></p>`);
         });
 
         test('renders in the middle of text', async function () {
@@ -44,7 +44,7 @@ test.describe('Renders horizontal line rule', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.type('---');
             
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text—text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text—text</span></p>`);
         });
     });
 
@@ -52,13 +52,13 @@ test.describe('Renders horizontal line rule', async () => {
         test('renders with text and space on either side', async function () {
             await focusEditor(page);
             await page.keyboard.type('text-- ');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text– </span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text– </span></p>`);
         });
 
         test('renders with space and space on either side', async function () {
             await focusEditor(page);
             await page.keyboard.type('text -- ');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text – </span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text – </span></p>`);
         });
 
         test('does render in the middle of text with space', async function () {
@@ -69,7 +69,7 @@ test.describe('Renders horizontal line rule', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.type('-- ');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text– text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text– text</span></p>`);
         });
 
         test('does not render in the middle of text without space', async function () {
@@ -80,7 +80,7 @@ test.describe('Renders horizontal line rule', async () => {
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.press('ArrowLeft');
             await page.keyboard.type('--');
-            await assertHTML(page, html`<p dir=\"ltr\"><span data-lexical-text=\"true\">text--text</span></p>`);
+            await assertHTML(page, html`<p><span data-lexical-text="true">text--text</span></p>`);
         });
     });
 });

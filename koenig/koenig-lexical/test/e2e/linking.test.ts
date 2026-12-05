@@ -81,7 +81,7 @@ test.describe('Linking', async () => {
 
             await assertHTML(page, html`
                 <p>
-                    <span dir="ltr">
+                    <span>
                         <svg></svg>
                         <span data-lexical-text="true">‌</span>
                         <span data-placeholder="" data-lexical-text="true">Emo</span>
@@ -198,7 +198,7 @@ test.describe('Linking', async () => {
 
             await assertHTML(page, html`
                 <p>
-                    <span dir="ltr">
+                    <span>
                         <svg></svg>
                         <span data-lexical-text="true">‌</span>
                         <span data-placeholder="" data-lexical-text="true">https://ghost.org</span>

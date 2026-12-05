@@ -66,7 +66,7 @@ test.describe('Node transforms', async () => {
             editor.setEditorState(editorState);
         });
         await assertHTML(page, html`
-            <p></p>
+            <p dir="ltr"></p>
             <p dir="ltr"><span data-lexical-text="true">Hello Fintech Friends,</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
@@ -134,8 +134,8 @@ test.describe('Node transforms', async () => {
         });
         await assertHTML(page, html`
             <p dir="ltr"><span data-lexical-text="true">Hello Fintech Friends,</span></p>
-            <p></p>
-            <p><br /></p>
+            <p dir="ltr"></p>
+            <p dir="ltr"><br /></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                 </div>
@@ -148,12 +148,12 @@ test.describe('Node transforms', async () => {
         await focusEditor(page);
         await pasteHtml(page, '<blockquote>Before<hr>After</blockquote>');
         await assertHTML(page, html`
-            <blockquote dir="ltr"><span data-lexical-text="true">Before</span></blockquote>
+            <blockquote><span data-lexical-text="true">Before</span></blockquote>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                 </div>
             </div>
-            <blockquote dir="ltr"><span data-lexical-text="true">After</span></blockquote>
+            <blockquote><span data-lexical-text="true">After</span></blockquote>
         `, {ignoreCardContents: true});
     });
 });

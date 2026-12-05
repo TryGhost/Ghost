@@ -192,18 +192,18 @@ catalog:
   knex-migrator: 6.4.2
   # Lexical needs every lexical and @lexical/* package at the same version, so
   # bump this group together.
-  lexical: 0.29.0
-  '@lexical/clipboard': 0.29.0
-  '@lexical/headless': 0.29.0
-  '@lexical/html': 0.29.0
-  '@lexical/link': 0.29.0
-  '@lexical/list': 0.29.0
-  '@lexical/markdown': 0.29.0
-  '@lexical/react': 0.29.0
-  '@lexical/rich-text': 0.29.0
-  '@lexical/selection': 0.29.0
-  '@lexical/text': 0.29.0
-  '@lexical/utils': 0.29.0
+  lexical: 0.38.2
+  '@lexical/clipboard': 0.38.2
+  '@lexical/headless': 0.38.2
+  '@lexical/html': 0.38.2
+  '@lexical/link': 0.38.2
+  '@lexical/list': 0.38.2
+  '@lexical/markdown': 0.38.2
+  '@lexical/react': 0.38.2
+  '@lexical/rich-text': 0.38.2
+  '@lexical/selection': 0.38.2
+  '@lexical/text': 0.38.2
+  '@lexical/utils': 0.38.2
   libphonenumber-js: 1.13.15
   lodash: 4.18.1
   lru-cache: 11.5.3
@@ -335,6 +335,11 @@ overrides:
   '@tryghost/kg-default-cards': 'workspace:*'
   # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
   '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'
+  # @lexical/headless only imports happy-dom from its `/dom` entry, which Koenig
+  # doesn't use. Without this, happy-dom ships with Ghost, and vitest resolves it
+  # as an optional peer, which splits vitest into two copies and breaks the
+  # browser command types Admin's acceptance tests declare
+  '@lexical/headless>happy-dom': '-'
   # consolidate 0.15 pulls in a bunch of legacy dependencies that ultimately
   # make their way into the Ghost docker image, forcing a 1.x upgrade trims
   # the final dependency list
@@ -372,7 +377,7 @@ packageExtensions:
   '@doist/react-interpolate@^2.2.1':
     dependencies:
       '@babel/runtime': ^7.26.10
-  '@lexical/react@0.29.0':
+  '@lexical/react@0.38.2':
     peerDependencies:
       '@types/react': '*'
       yjs: '*'

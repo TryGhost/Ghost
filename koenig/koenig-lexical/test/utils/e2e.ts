@@ -79,7 +79,8 @@ export async function assertHTML(
         ignoreCardToolbarContents = false,
         ignoreDragDropAttrs = true,
         ignoreDataTestId = true,
-        ignoreCardCaptionContents = false
+        ignoreCardCaptionContents = false,
+        ignoreAutoDirection = true
     } = {}
 ) {
     const actualHtml = await page.$eval(selector, e => e.innerHTML);
@@ -93,7 +94,8 @@ export async function assertHTML(
         ignoreCardToolbarContents,
         ignoreDragDropAttrs,
         ignoreDataTestId,
-        ignoreCardCaptionContents
+        ignoreCardCaptionContents,
+        ignoreAutoDirection
     });
     const expected = prettifyHTML(expectedHtml.replace(/\n/gm, ''), {
         ignoreClasses,
@@ -105,7 +107,8 @@ export async function assertHTML(
         ignoreCardToolbarContents,
         ignoreDragDropAttrs,
         ignoreDataTestId,
-        ignoreCardCaptionContents
+        ignoreCardCaptionContents,
+        ignoreAutoDirection
     });
     expect(actual).toEqual(expected);
 }
@@ -162,6 +165,12 @@ export function prettifyHTML(string, options = {}) {
 
     if (options.ignoreInlineStyles) {
         output = output.replace(/\sstyle="([^"]*)"/g, '');
+    }
+
+    // Lexical renders every top-level block whose direction isn't set with
+    // dir="auto", so the browser works out each block's direction
+    if (options.ignoreAutoDirection) {
+        output = output.replace(/\sdir="auto"/g, '');
     }
 
     return prettier

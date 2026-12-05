@@ -6,56 +6,56 @@ const HEADLINE_TRANSFORMS = [{
     html: html`<h1><br /></h1>`
 }, {
     text: '# Test',
-    html: html`<h1 dir="ltr"><span data-lexical-text="true">Test</span></h1>`
+    html: html`<h1><span data-lexical-text="true">Test</span></h1>`
 }, {
     text: '## Test',
-    html: html`<h2 dir="ltr"><span data-lexical-text="true">Test</span></h2>`
+    html: html`<h2><span data-lexical-text="true">Test</span></h2>`
 }, {
     text: '### Test',
-    html: html`<h3 dir="ltr"><span data-lexical-text="true">Test</span></h3>`
+    html: html`<h3><span data-lexical-text="true">Test</span></h3>`
 }, {
     text: '#### Test',
-    html: html`<h4 dir="ltr"><span data-lexical-text="true">Test</span></h4>`
+    html: html`<h4><span data-lexical-text="true">Test</span></h4>`
 }, {
     text: '##### Test',
-    html: html`<h5 dir="ltr"><span data-lexical-text="true">Test</span></h5>`
+    html: html`<h5><span data-lexical-text="true">Test</span></h5>`
 }, {
     text: '###### Test',
-    html: html`<h6 dir="ltr"><span data-lexical-text="true">Test</span></h6>`
+    html: html`<h6><span data-lexical-text="true">Test</span></h6>`
 }, {
     text: '####### Test',
-    html: html`<p dir="ltr"><span data-lexical-text="true">####### Test</span></p>`
+    html: html`<p><span data-lexical-text="true">####### Test</span></p>`
 }];
 
 const EMPHASIS_TRANSFORMS = [{
     text: '**This is bold text**',
-    html: html`<p dir="ltr"><strong data-lexical-text="true">This is bold text</strong></p>`
+    html: html`<p><strong data-lexical-text="true">This is bold text</strong></p>`
 }, {
     text: '__This is bold text__',
-    html: html`<p dir="ltr"><strong data-lexical-text="true">This is bold text</strong></p>`
+    html: html`<p><strong data-lexical-text="true">This is bold text</strong></p>`
 }, {
     text: '*This is italic text*',
-    html: html`<p dir="ltr"><em class="italic" data-lexical-text="true">This is italic text</em></p>`
+    html: html`<p><em class="italic" data-lexical-text="true">This is italic text</em></p>`
 }, {
     text: '_This is italic text_',
-    html: html`<p dir="ltr"><em class="italic" data-lexical-text="true">This is italic text</em></p>`
+    html: html`<p><em class="italic" data-lexical-text="true">This is italic text</em></p>`
 }, {
     text: '~~Strikethrough~~',
-    html: html`<p dir="ltr"><span class="line-through" data-lexical-text="true">Strikethrough</span></p>`
+    html: html`<p><span class="line-through" data-lexical-text="true">Strikethrough</span></p>`
 }];
 
 const SPECIAL_MARKUP_TRANSFORMS = [{
     text: '~~strikethrough~~',
-    html: html`<p dir="ltr"><span class="line-through" data-lexical-text="true">strikethrough</span></p>`
+    html: html`<p><span class="line-through" data-lexical-text="true">strikethrough</span></p>`
 }, {
     text: '`code`',
-    html: html`<p dir="ltr"><code spellcheck="false" data-lexical-text="true"><span>code</span></code></p>`
+    html: html`<p><code spellcheck="false" data-lexical-text="true"><span>code</span></code></p>`
 }, {
     text: '^superscript^',
-    html: html`<p dir="ltr"><sup data-lexical-text="true"><span>superscript</span></sup></p>`
+    html: html`<p><sup data-lexical-text="true"><span>superscript</span></sup></p>`
 }, {
     text: '~subscript~',
-    html: html`<p dir="ltr"><sub data-lexical-text="true"><span>subscript</span></sub></p>`
+    html: html`<p><sub data-lexical-text="true"><span>subscript</span></sub></p>`
 }];
 
 test.describe('Markdown', async () => {
@@ -134,7 +134,7 @@ test.describe('Markdown', async () => {
                 await pasteText(page, testCase.text);
                 await assertHTML(page, testCase.html);
                 await page.keyboard.press('Backspace');
-                await assertHTML(page, html`<p dir="ltr"><span data-lexical-text="true">${testCase.text.slice(0,-1)}</span></p>`);
+                await assertHTML(page, html`<p><span data-lexical-text="true">${testCase.text.slice(0,-1)}</span></p>`);
             });
         });
     });

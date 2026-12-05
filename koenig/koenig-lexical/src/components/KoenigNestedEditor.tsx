@@ -2,6 +2,7 @@ import KoenigNestedEditorPlugin from '../plugins/KoenigNestedEditorPlugin.jsx';
 import {BASIC_TRANSFORMERS, KoenigComposableEditor, KoenigNestedComposer, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
 import {EmojiPickerPlugin} from '../plugins/EmojiPickerPlugin.jsx';
 import {ListItemNode, ListNode} from '@lexical/list';
+import {ListPlugin} from '@lexical/react/LexicalListPlugin';
 
 const Placeholder = ({text = 'Type here', className = ''}) => {
     // Note: we use line-clamp-1, instead of truncate because truncate adds 'white-space: nowrap', which often breaks overflows of parents in some cards
@@ -33,7 +34,8 @@ const KoenigNestedEditor = ({
     // The card created this editor with the nodes it allows, so offer the list
     // shortcuts only where lists can exist. KoenigNestedEditorPlugin, not
     // Lexical, decides when the editor is editable (skipEditableListener).
-    const markdownTransformers = customMarkdownTransformers ?? (initialEditor.hasNodes([ListNode, ListItemNode]) ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS);
+    const hasLists = initialEditor.hasNodes([ListNode, ListItemNode]);
+    const markdownTransformers = customMarkdownTransformers ?? (hasLists ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS);
 
     return (
         <KoenigNestedComposer
@@ -53,6 +55,9 @@ const KoenigNestedEditor = ({
                 useDefaultClasses={useDefaultClasses}
             >
                 {singleParagraph && <RestrictContentPlugin paragraphs={1} />}
+
+                {/* the main editor's list handlers only act on the main editor's lists */}
+                {hasLists && <ListPlugin />}
 
                 {children}
 

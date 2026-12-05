@@ -39,7 +39,7 @@ export function EmojiPickerPlugin() {
     const [editor] = useLexicalComposerContext();
     const isEditable = useIsDocumentEditable();
     const [queryString, setQueryString] = React.useState(null);
-    const [searchResults, setSearchResults] = React.useState(null);
+    const [searchResults, setSearchResults] = React.useState([]);
 
     const checkForTriggerMatch = useTypeaheadTriggerMatch(':', {minLength: 1});
 
@@ -60,26 +60,17 @@ export function EmojiPickerPlugin() {
         return mergeRegister(
             editor.registerCommand(
                 KEY_DOWN_COMMAND,
-                async (event) => {
-                    if (!queryString) {
+                (event) => {
+                    if (!queryString || event.key !== ':' || cursorInInlineCodeBlock()) {
                         return false;
                     }
-                    if (event.key === ':') {
-                        if (cursorInInlineCodeBlock() === true) {
-                            return false;
-                        }
-                        const emojis = await SearchIndex.search(queryString);
-                        if (emojis.length === 0) {
-                            return;
-                        }
-                        const emojiMatch = emojis?.[0].id === queryString; // only look for exact match
-                        if (emojiMatch) {
-                            handleCompletionInsertion(emojis[0]);
-                            event.preventDefault();
-                            return true;
-                        }
+                    const emoji = emojiData.emojis[queryString];
+                    if (!emoji) {
+                        return false;
                     }
-                    return false;
+                    event.preventDefault();
+                    handleCompletionInsertion(emoji);
+                    return true;
                 },
                 COMMAND_PRIORITY_HIGH
             ),
@@ -96,7 +87,7 @@ export function EmojiPickerPlugin() {
 
             const currentNode = selection.anchor.getNode();
             // need to replace the last text matching the :test: pattern with a single emoji
-            const shortcodeLength = emoji.id.length + 1; // +1 for the end colon
+            const shortcodeLength = emoji.id.length + 1; // +1 for the opening colon
             const textNode = currentNode.spliceText(selection.anchor.offset - shortcodeLength, shortcodeLength, emoji.skins[0].native, true);
             textNode.setFormat(selection.format);
 
@@ -106,7 +97,7 @@ export function EmojiPickerPlugin() {
 
     React.useEffect(() => {
         if (!queryString) {
-            setSearchResults(null);
+            setSearchResults([]);
             return;
         }
 
@@ -119,7 +110,7 @@ export function EmojiPickerPlugin() {
             } else {
                 filteredEmojis = await SearchIndex.search(queryString);
             }
-            setSearchResults(filteredEmojis);
+            setSearchResults(filteredEmojis ?? []);
         }
 
         searchEmojis();
@@ -152,7 +143,7 @@ export function EmojiPickerPlugin() {
     React.useEffect(() => {
         const handleKeyDown = (event) => {
             if (event.key === 'Escape') {
-                setSearchResults(null);
+                setSearchResults([]);
             }
         };
         document.addEventListener('keydown', handleKeyDown);
@@ -181,7 +172,7 @@ export function EmojiPickerPlugin() {
                 anchorElementRef,
                 {selectedIndex, selectOptionAndCleanUp, setHighlightedIndex}
             ) => {
-                if (anchorElementRef.current === null || !searchResults || searchResults.length === 0) {
+                if (anchorElementRef.current === null || searchResults.length === 0) {
                     return null;
                 }
                 return (

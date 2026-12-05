@@ -28,10 +28,6 @@ export class CallToActionNode extends BaseCallToActionNode {
         isHidden: () => false
     };
 
-    static getType() {
-        return 'call-to-action';
-    }
-
     getIcon() {
         return EmailCtaCardIcon;
     }

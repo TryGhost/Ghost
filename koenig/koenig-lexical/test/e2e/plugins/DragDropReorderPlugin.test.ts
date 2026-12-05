@@ -48,7 +48,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -68,7 +68,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
     });
 
@@ -98,7 +98,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
@@ -121,7 +121,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <p><br /></p>
         `, {ignoreCardContents: true});
     });
@@ -155,7 +155,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -172,7 +172,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
@@ -207,7 +207,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -221,7 +221,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const indicator = await page.locator('#koenig-drag-drop-indicator');

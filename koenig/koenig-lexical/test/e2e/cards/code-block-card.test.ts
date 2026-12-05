@@ -51,7 +51,7 @@ test.describe('Code Block card', async () => {
                                         role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true">
-                                        <p dir="ltr">
+                                        <p>
                                             <span data-lexical-text="true">A code block</span>
                                         </p>
                                     </div>
@@ -195,7 +195,7 @@ test.describe('Code Block card', async () => {
                                         role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true">
-                                        <p dir="ltr">
+                                        <p>
                                             <span data-lexical-text="true">My caption</span>
                                         </p>
                                     </div>
@@ -242,7 +242,7 @@ test.describe('Code Block card', async () => {
                                         role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true">
-                                        <p dir="ltr">
+                                        <p>
                                             <span data-lexical-text="true">My caption</span>
                                         </p>
                                     </div>

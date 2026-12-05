@@ -27,10 +27,10 @@ test.describe('List behaviour', async () => {
 
             // sanity check - contents are as we expect
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Paragraph</span></p>
+                <p><span data-lexical-text="true">Paragraph</span></p>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
-                    <li value="2" dir="ltr"><span data-lexical-text="true">second li</span></li>
+                    <li value="1"><span data-lexical-text="true">first li</span></li>
+                    <li value="2"><span data-lexical-text="true">second li</span></li>
                 </ul>
             `);
 
@@ -54,10 +54,10 @@ test.describe('List behaviour', async () => {
 
             // first list item converted to a paragraph
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Paragraph</span></p>
-                <p dir="ltr"><span data-lexical-text="true">first li</span></p>
+                <p><span data-lexical-text="true">Paragraph</span></p>
+                <p><span data-lexical-text="true">first li</span></p>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">second li</span></li>
+                    <li value="1"><span data-lexical-text="true">second li</span></li>
                 </ul>
             `);
 
@@ -73,9 +73,9 @@ test.describe('List behaviour', async () => {
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Paragraphfirst li</span></p>
+                <p><span data-lexical-text="true">Paragraphfirst li</span></p>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">second li</span></li>
+                    <li value="1"><span data-lexical-text="true">second li</span></li>
                 </ul>
             `);
         });
@@ -94,8 +94,8 @@ test.describe('List behaviour', async () => {
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"><hr /></div>
                 </div>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
-                    <li value="2" dir="ltr"><span data-lexical-text="true">second li</span></li>
+                    <li value="1"><span data-lexical-text="true">first li</span></li>
+                    <li value="2"><span data-lexical-text="true">second li</span></li>
                 </ul>
             `);
 
@@ -122,9 +122,9 @@ test.describe('List behaviour', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"><hr /></div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">first li</span></p>
+                <p><span data-lexical-text="true">first li</span></p>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">second li</span></li>
+                    <li value="1"><span data-lexical-text="true">second li</span></li>
                 </ul>
             `);
         });
@@ -157,11 +157,11 @@ test.describe('List behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
+                    <li value="1"><span data-lexical-text="true">first li</span></li>
                 </ul>
-                <p dir="ltr"><span data-lexical-text="true">second li</span></p>
+                <p><span data-lexical-text="true">second li</span></p>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">third li</span></li>
+                    <li value="1"><span data-lexical-text="true">third li</span></li>
                 </ul>
             `);
 
@@ -182,7 +182,7 @@ test.describe('List behaviour', async () => {
 
             // sanity check
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
                 <ul>
                     <li value="1"><br /></li>
                 </ul>
@@ -192,7 +192,7 @@ test.describe('List behaviour', async () => {
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
                 <p><br /></p>
             `);
 
@@ -214,7 +214,7 @@ test.describe('List behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
+                    <li value="1"><span data-lexical-text="true">first li</span></li>
                 </ul>
                 <p><br /></p>
             `);
@@ -233,7 +233,7 @@ test.describe('List behaviour', async () => {
                 <ul data-koenig-dnd-droppable="true">
                     <li value="1" class="!list-none">
                         <ul>
-                            <li value="1" dir="ltr">
+                            <li value="1">
                                 <span data-lexical-text="true">list item</span>
                             </li>
                         </ul>
@@ -255,7 +255,7 @@ test.describe('List behaviour', async () => {
                 <ul data-koenig-dnd-droppable="true">
                     <li value="1" class="!list-none">
                         <ul>
-                            <li value="1" dir="ltr">
+                            <li value="1">
                                 <span data-lexical-text="true">list item</span>
                             </li>
                         </ul>
@@ -290,8 +290,8 @@ test.describe('List behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">one</span></li>
-                    <li value="2" dir="ltr"><span data-lexical-text="true">two</span></li>
+                    <li value="1"><span data-lexical-text="true">one</span></li>
+                    <li value="2"><span data-lexical-text="true">two</span></li>
                 </ul>
             `);
         });
@@ -309,10 +309,10 @@ test.describe('List behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">ul one</span></li>
+                    <li value="1"><span data-lexical-text="true">ul one</span></li>
                 </ul>
                 <ol>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">ol one</span></li>
+                    <li value="1"><span data-lexical-text="true">ol one</span></li>
                 </ol>
             `);
         });
@@ -333,9 +333,9 @@ test.describe('List behaviour', async () => {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
+                    <li value="1"><span data-lexical-text="true">first li</span></li>
                 </ul>
-                <p dir="ltr"><span data-lexical-text="true">Xsecond li</span></p>
+                <p><span data-lexical-text="true">Xsecond li</span></p>
             `);
         });
     });

@@ -17,10 +17,6 @@ export class ButtonNode extends BaseButtonNode {
         shortcut: '/button'
     };
 
-    static getType() {
-        return 'button';
-    }
-
     getIcon() {
         return ButtonCardIcon;
     }
