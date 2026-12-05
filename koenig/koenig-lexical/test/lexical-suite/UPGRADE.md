@@ -1,9 +1,7 @@
-# Lexical 0.13.1 → 0.53.0 upgrade
+# Lexical 0.13.1 → 0.54.0 upgrade
 
 Koenig and the four `kg-*` packages that depend on Lexical now run on Lexical
-0.53.0. 0.53.0 is the newest release that pnpm's `minimumReleaseAge` (3 days)
-allows. 0.54.0 becomes installable on 5 December 2026 at 16:48 UTC; see
-[Outstanding](#outstanding).
+0.54.0, the latest release.
 
 This document summarises the upgrade. `UPGRADE-NOTES.md`, next to this file,
 has the detail for each step: every code change and why, every test that
@@ -41,24 +39,24 @@ we ported Lexical's own editing tests into Koenig.
   - Ghost's unit tests, type checks and database tests that touch Lexical;
   - Admin's editor tests and editor acceptance tests.
 
-The upgrade went through ten steps: 0.14.5, 0.17.1, 0.22.0, 0.25.0, 0.29.0,
-0.38.2, 0.45.0, 0.49.0, 0.51.0 and 0.53.0. Each step ended green before the
-next began. The release notes between steps are summarised in
+The upgrade went through eleven steps: 0.14.5, 0.17.1, 0.22.0, 0.25.0, 0.29.0,
+0.38.2, 0.45.0, 0.49.0, 0.51.0, 0.53.0 and 0.54.0. Each step ended green
+before the next began. The release notes between steps are summarised in
 `UPGRADE-NOTES.md`.
 
 ### Firefox and timings
 
-The steps above ran in Chrome only. Koenig's full acceptance suite was then
-run in Firefox at 0.13.1 and at 0.53.0, and no test that passed at 0.13.1
-failed at 0.53.0.
+The steps up to 0.53.0 ran in Chrome only. Koenig's full acceptance suite was
+then run in Firefox at 0.13.1 and at 0.53.0, and no test that passed at 0.13.1
+failed at 0.53.0. The 0.54.0 step ran the Firefox project too.
 
 `pnpm test:acceptance:firefox` now runs a `firefox` project in Playwright's
 Firefox. It skips 72 tests in Firefox only: 64 fail there at 0.13.1 too, and
 eight need Chrome. Neither `pnpm test:acceptance` nor CI runs the project.
 
-On a 10-core Mac, the Lexical suite takes 102 s, of which the 50 ms pause
-between actions costs about 20 s. The default acceptance run takes 154 s, and
-the Firefox run takes 89 s. `UPGRADE-NOTES.md` has the detail.
+On a 10-core Mac at 0.53.0, the Lexical suite took 102 s, of which the 50 ms
+pause between actions cost about 20 s. The default acceptance run took 154 s,
+and the Firefox run 89 s. `UPGRADE-NOTES.md` has the detail.
 
 ## What changed in Koenig
 
@@ -108,6 +106,10 @@ the Firefox run takes 89 s. `UPGRADE-NOTES.md` has the detail.
   convert it, as they did on 0.13.1.
 - **The block cursor** that Lexical shows before a card is styled
   (`kg-block-cursor`), so the caret is visible there.
+- **Typing with a captioned card selected** still types into its caption.
+  From 0.54 Lexical types into a paragraph after a selected card, so the
+  caption takes the key in a key-down command listener that runs before
+  Lexical's.
 - **The HTML renderer** uses `editor.read` and renders parsed state without
   setting it. It still rejects documents it can't render.
 
@@ -132,6 +134,8 @@ tests.
 - Backspace sometimes left an emptied @-link search open.
 - Ctrl+L or Ctrl+Alt+L on a list with several items merged them into one
   paragraph. `KoenigBehaviourPlugin` reused one paragraph node for every item.
+- Typing with a divider or other card selected lost the text, or in Chrome
+  typed it backwards at the start of the post. Lexical 0.54 fixes this.
 
 ## Behaviour changes to know about
 
@@ -146,12 +150,22 @@ updated to match.
   doesn't mark the post as changed, because its comparison editor makes the
   same change.
 - **Card text.** A trailing line break in card text now shows on the site.
+  Each block's saved direction follows the browser's `dir="auto"` rule from
+  0.54, so text that starts with an emoji takes the direction of its first
+  letter.
 - **Headings and lists:**
   - Heading tags above h6 load as h2.
-  - `<li>` elements keep their `value`; 0.54 changes this.
+  - From 0.54, an `<li>` in the editor has a `value` only where its number
+    differs from the list's own count. Saved and rendered HTML keep every
+    `value`.
+- **Typing with a card selected** types into a new paragraph after the card,
+  or into the empty paragraph after it (0.54).
+- **HTML conversion** keeps the spaces around `<strike>`, `<font>` and
+  similar elements (0.54).
 - **Read-only editors:**
-  - From 0.53, read-only card editors lose their ARIA textbox attributes
-    (#9270).
+  - Read-only card editors have no `role="textbox"`, `aria-readonly` or
+    `aria-autocomplete` (0.53, #9270). Screen readers don't announce them as
+    text boxes.
   - The main editor keeps focus while read-only.
 - **Markdown shortcut undo** now matches Lexical. The team had marked the old
   grouping, where undo also removed the characters typed before the shortcut,
@@ -194,13 +208,17 @@ updated to match.
 10. **Code cards in Playwright's Firefox.** A code card made with ``` stays out
     of edit mode there, though Firefox 161 opens it. Fixing the bugs above
     could cover this case too.
+11. **Typing with a card selected** starts a paragraph of its own after the
+    card, as Lexical 0.54 does. Koenig could join the text to the next
+    paragraph instead.
+12. **Admin's status flickers when opening an old post with a header card.**
+    The status shows "Draft" for a moment, and Admin's test of it fails about
+    half the time at 0.53.0 and 0.54.0. The header card picks its text colour
+    from its background image as it mounts, and Admin's visible and hidden
+    editors finish at different times. Nothing is saved.
 
 ### Known issues
 
-- **Typing with a divider card selected at the end of the document loses the
-  text** in Chrome and Firefox. Lexical 0.54 fixes the case with a card at the
-  start (#9845), but probably not the case with a card at the end.
-  card-behaviour's test is marked `test.fail`.
 - **"Copy + paste link by selecting its (partial) content"** pastes nothing in
   Koenig. The cause wasn't found, and 0.29 did the same.
 - **"toggle format at the start of paragraph"** fails in Koenig and passes in
@@ -228,20 +246,20 @@ updated to match.
 
   They fail now and then at 0.13.1 too.
 
-### Lexical 0.54.0
+### After 0.54.0
 
-0.54.0 becomes installable on 5 December 2026 at 16:48 UTC. The step is small,
-and `UPGRADE-NOTES.md`'s last Outstanding section lists what it needs:
+Nothing from 0.54.0 is left. Lexical error #68, which an abandoned Ghost PR
+(TryGhost/Ghost#31151) patched, can't happen at 0.54: Lexical rewrote the code
+that raised it.
 
-- the fix for typing after a selected card (#9845);
-- whitespace and Word-span changes in HTML import (#9744, #9919);
-- update rollback when `onError` throws (#9509);
-- `<li value>` (#9958) and the `dir="auto"` rule (#9942);
-- syncing the suite to v0.54.0.
+These follow-ups would build on the upgrade:
 
-Lexical error #68, which an abandoned Ghost PR (TryGhost/Ghost#31151) patched,
-can't be reproduced at 0.51 or 0.53. The code path behind it stopped being used
-around 0.29.
+- Move the editors to Lexical's extension API, which replaces the deprecated
+  `LexicalComposer`.
+- Give Koenig's small custom nodes `$config` schemas.
+- Convert HTML and render on the server with `HeadlessExtension` instead of a
+  JSDOM per call.
+- Drop the CommonJS builds of the Koenig packages.
 
 ### Test coverage limits
 
