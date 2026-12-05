@@ -30,14 +30,24 @@ describe('generateNestedEditorHtml', function () {
         expect(htmlFor('<p dir="rtl">Hello</p>')).toEqual('<p dir="rtl"><span style="white-space: pre-wrap;">Hello</span></p>');
     });
 
-    // From Lexical 0.46 the editor marks the line breaks it adds to keep empty
-    // blocks selectable with data-lexical-managed-linebreak; saved HTML must
-    // not carry them
+    // The editor marks the line breaks it adds to keep empty blocks selectable,
+    // and from Lexical 0.50 HTML export adds one after a block's trailing line
+    // break, all with data-lexical-managed-linebreak; saved HTML must not carry
+    // the attribute
     it('saves line breaks and empty paragraphs as plain <br>s', function () {
         expect(htmlFor('<p>One<br>Two</p><p><br></p><p>Three</p>')).toEqual(
             '<p dir="ltr"><span style="white-space: pre-wrap;">One</span><br><span style="white-space: pre-wrap;">Two</span></p>' +
             '<p><br></p>' +
             '<p dir="ltr"><span style="white-space: pre-wrap;">Three</span></p>'
         );
+    });
+
+    // A <br> that ends a block doesn't render, so Lexical exports a second one
+    // after a trailing line break, and its HTML import drops the last <br> again
+    it('saves a trailing line break with the <br> that makes it render', function () {
+        expect(htmlFor('<p>One<br><br></p>')).toEqual(
+            '<p dir="ltr"><span style="white-space: pre-wrap;">One</span><br><br></p>'
+        );
+        expect(htmlFor('<p>One<br><br></p>')).toEqual(htmlFor(htmlFor('<p>One<br><br></p>')));
     });
 });

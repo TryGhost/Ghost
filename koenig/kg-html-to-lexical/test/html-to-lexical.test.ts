@@ -17,8 +17,11 @@ interface NodeJSON extends SerializedElementNode<NodeJSON> {
   [key: string]: unknown;
 }
 
+// compare the JSON that gets stored, which drops keys whose value is undefined
 function htmlToLexical(html: string, opts?: typeof options): SerializedEditorState<NodeJSON> {
-  return converter.htmlToLexical(html, opts) as SerializedEditorState<NodeJSON>;
+  return JSON.parse(
+    JSON.stringify(converter.htmlToLexical(html, opts)),
+  ) as SerializedEditorState<NodeJSON>;
 }
 
 describe('HTMLtoLexical', function () {

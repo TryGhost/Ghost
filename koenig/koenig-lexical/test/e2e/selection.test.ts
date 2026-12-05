@@ -165,6 +165,43 @@ test.describe('Selection behaviour', async () => {
             `);
         });
 
+        // Wiping the document leaves the empty paragraph a new document starts
+        // with, whatever block came first, so the next text typed isn't a
+        // heading, quote or list item (from Lexical 0.50, facebook/lexical#8884)
+        const firstBlocks = [
+            {name: 'heading', shortcut: '# '},
+            {name: 'quote', shortcut: '> '},
+            {name: 'list', shortcut: '- '}
+        ];
+        const wipeKeys = [
+            {name: 'Backspace', press: async () => page.keyboard.press('Backspace')},
+            {name: 'Delete', press: async () => page.keyboard.press('Delete')},
+            {name: 'cut', press: async () => page.keyboard.press(`${ctrlOrCmd(page)}+x`)}
+        ];
+        for (const firstBlock of firstBlocks) {
+            for (const wipeKey of wipeKeys) {
+                test(`${wipeKey.name} leaves an empty paragraph when the document starts with a ${firstBlock.name}`, async function () {
+                    await focusEditor(page);
+                    await page.keyboard.type(`${firstBlock.shortcut}First`);
+                    await page.keyboard.press('Enter');
+                    await page.keyboard.press('Enter');
+                    await page.keyboard.type('Second');
+
+                    await page.keyboard.press(`${ctrlOrCmd(page)}+a`);
+                    await wipeKey.press();
+
+                    await assertHTML(page, html`
+                        <p><br /></p>
+                    `);
+
+                    await page.keyboard.type('Typed');
+                    await assertHTML(page, html`
+                        <p><span data-lexical-text="true">Typed</span></p>
+                    `);
+                });
+            }
+        }
+
         // // not sure why this is returning 0 for the focus offset.. this test DOES work, but offset should be 3
         // // TODO: may be related to why we don't see text selection while first and last nodes are cards/decorators?
         // //  if we spy on window.selection() we can see that the selection is correct (offset = 3), just not in the test

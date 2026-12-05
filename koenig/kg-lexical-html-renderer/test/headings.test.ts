@@ -1,4 +1,4 @@
-import {ExtendedHeadingNode} from '@tryghost/kg-default-nodes';
+import {DEFAULT_NODES, ExtendedHeadingNode} from '@tryghost/kg-default-nodes';
 import {shouldRender} from './utils/index.js';
 
 describe('Headings', function () {
@@ -23,13 +23,17 @@ describe('Headings', function () {
         output: `<h1 id="heading-1">Heading 1</h1><h2 id="heading-2">Heading 2</h2><h3 id="heading-3">Heading 3</h3><h4 id="heading-4">Heading 4</h4><h5 id="heading-5">Heading 5</h5><h6 id="heading-6">Heading 6</h6>`
     }));
 
+    // Lexical loads a tag other than h1-h6 as h1; Koenig's heading node, which
+    // Ghost registers with the rest of Koenig's nodes, loads it as h2
     it('renders an invalid heading tag as h2', shouldRender({
+        options: {nodes: DEFAULT_NODES},
         input: `{"root":{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"Title","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"heading","version":1,"tag":"heading"}],"direction":"ltr","format":"","indent":0,"type":"root","version":1}}`,
         output: `<h2 id="title">Title</h2>`
     }));
 
-    it('keeps a heading tag above h6', shouldRender({
+    it('renders a heading tag above h6 as h2', shouldRender({
+        options: {nodes: DEFAULT_NODES},
         input: `{"root":{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"Title","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"heading","version":1,"tag":"h7"}],"direction":"ltr","format":"","indent":0,"type":"root","version":1}}`,
-        output: `<h7 id="title">Title</h7>`
+        output: `<h2 id="title">Title</h2>`
     }));
 });

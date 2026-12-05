@@ -125,9 +125,12 @@ describe('Importer 1.0', function () {
             '<h1 id="this-is-my-post-content">This is my post content.</h1>',
           );
           assert.equal(posts[0].mobiledoc, null);
-          assert.equal(
-            posts[0].lexical,
-            '{"root":{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"This is my post content.","type":"extended-text","version":1}],"direction":null,"format":"","indent":0,"type":"extended-heading","version":1,"tag":"h1"}],"direction":null,"format":"","indent":0,"type":"root","version":1}}',
+          // the stored JSON's key order is no part of the document
+          assert.deepEqual(
+            JSON.parse(posts[0].lexical),
+            JSON.parse(
+              '{"root":{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"This is my post content.","type":"extended-text","version":1}],"direction":null,"format":"","indent":0,"type":"extended-heading","version":1,"tag":"h1"}],"direction":null,"format":"","indent":0,"type":"root","version":1}}',
+            ),
           );
         });
     });

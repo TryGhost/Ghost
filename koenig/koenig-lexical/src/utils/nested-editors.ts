@@ -76,6 +76,11 @@ export function populateNestedEditor(node, editorProperty, html) {
 // left-to-right site (and left-to-right text the other way on a right-to-left
 // one). Each top-level block is saved with the direction of its text instead,
 // as Lexical did itself up to 0.34.
+//
+// Lexical adds a second <br> after a block's trailing line break, because a
+// <br> that ends a block doesn't render, and marks it as its own with
+// data-lexical-managed-linebreak. The <br> is saved so the break shows on the
+// site as in the editor; the marker is editor-only and is left out.
 export function generateNestedEditorHtml(editor: LexicalEditor, editorState: EditorState = editor.getEditorState()): string {
     return editorState.read(() => {
         const container = $generateDOMFromNodes(document.createElement('div'), null, editor);
@@ -84,6 +89,9 @@ export function generateNestedEditorHtml(editor: LexicalEditor, editorState: Edi
             if (direction && !block.hasAttribute('dir')) {
                 block.setAttribute('dir', direction);
             }
+        }
+        for (const lineBreak of container.querySelectorAll('[data-lexical-managed-linebreak]')) {
+            lineBreak.removeAttribute('data-lexical-managed-linebreak');
         }
         return container.innerHTML;
     }, {editor});

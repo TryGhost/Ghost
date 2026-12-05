@@ -1,8 +1,9 @@
 import {$createCodeBlockNode, $isCodeBlockNode, CodeBlockNode} from '../nodes/CodeBlockNode';
+import {$createHeadingNode, $isQuoteNode} from '@lexical/rich-text';
 import {$createHorizontalRuleNode, $isHorizontalRuleNode, HorizontalRuleNode} from '../nodes/HorizontalRuleNode';
 import {$createNodeSelection, $setSelection} from 'lexical';
 import {
-    HEADING,
+    HEADING as LEXICAL_HEADING,
     ORDERED_LIST,
     QUOTE,
     TEXT_FORMAT_TRANSFORMERS,
@@ -10,6 +11,24 @@ import {
     UNORDERED_LIST
 } from '@lexical/markdown';
 import {MarkdownShortcutPlugin as LexicalMarkdownShortcutPlugin} from '@lexical/react/LexicalMarkdownShortcutPlugin';
+import type {ElementTransformer} from '@lexical/markdown';
+import type {HeadingTagType} from '@lexical/rich-text';
+
+// Typing "# " at the start of a quote turns the quote into a heading. From 0.50
+// Lexical's heading shortcut leaves a quote alone, so the quote isn't lost
+// (facebook/lexical#7407), but in Koenig a quote is a block type like a heading.
+export const HEADING: ElementTransformer = {
+    ...LEXICAL_HEADING,
+    replace: (parentNode, children, match, isImport) => {
+        if (isImport || !$isQuoteNode(parentNode)) {
+            return LEXICAL_HEADING.replace(parentNode, children, match, isImport);
+        }
+        const heading = $createHeadingNode(`h${match[1].length}` as HeadingTagType);
+        heading.append(...children);
+        parentNode.replace(heading);
+        heading.select(0, 0);
+    }
+};
 
 export const HR = {
     dependencies: [HorizontalRuleNode],

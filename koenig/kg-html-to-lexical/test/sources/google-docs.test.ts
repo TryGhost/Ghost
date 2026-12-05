@@ -29,6 +29,11 @@ export function html(strings: TemplateStringsArray, ...params: unknown[]) {
   return output;
 }
 
+// compare the JSON that gets stored, which drops keys whose value is undefined
+function htmlToLexical(input: string) {
+  return JSON.parse(JSON.stringify(converter.htmlToLexical(input, options)));
+}
+
 function googleHtml(input: string, type: keyof typeof wrapperMap): string {
   const { tag, style } = wrapperMap[type];
 
@@ -41,7 +46,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: normal; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Plain</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -81,7 +86,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 700; font-style: normal; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Bold</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -121,7 +126,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: italic; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Italic</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -161,7 +166,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 700; font-style: italic; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Bold+Italic</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -201,7 +206,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: normal; font-variant: normal; text-decoration: underline; -webkit-text-decoration-skip: none; text-decoration-skip-ink: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Underline</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -241,7 +246,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: italic; font-variant: normal; text-decoration: underline; -webkit-text-decoration-skip: none; text-decoration-skip-ink: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Italic+Underline</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -300,7 +305,7 @@ describe('HTMLtoLexical: Google Docs', function () {
             </b>
         `;
 
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -387,7 +392,6 @@ describe('HTMLtoLexical: Google Docs', function () {
           {
             children: [
               {
-                checked: undefined,
                 children: [
                   {
                     detail: 0,
@@ -407,7 +411,6 @@ describe('HTMLtoLexical: Google Docs', function () {
                 value: 1,
               },
               {
-                checked: undefined,
                 children: [
                   {
                     detail: 0,

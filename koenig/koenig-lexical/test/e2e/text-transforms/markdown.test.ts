@@ -78,7 +78,7 @@ test.describe('Markdown', async () => {
         await pasteText(page, '![Image](https://octodex.github.com/images/minion.png)');
 
         await expect(await page.getByTestId('image-card-populated')).toBeVisible();
-        await expect(await page.locator('img')).toHaveAttribute('src', 'https://octodex.github.com/images/minion.png');
+        await expect(await page.locator('[data-kg-card="image"] img')).toHaveAttribute('src', 'https://octodex.github.com/images/minion.png');
     });
 
     test('converts markdown link to html', async function () {

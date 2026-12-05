@@ -1,6 +1,8 @@
 import {HeadingNode} from '@lexical/rich-text';
 import type {HeadingTagType, SerializedHeadingNode} from '@lexical/rich-text';
-import type {DOMConversion, DOMConversionMap} from 'lexical';
+import type {DOMConversion, DOMConversionMap, LexicalUpdateJSON} from 'lexical';
+
+const HEADING_TAGS: readonly string[] = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
 // Since the HeadingNode is foundational to Lexical rich-text, only using a
 // custom HeadingNode is undesirable as it means every package would need to
@@ -33,6 +35,14 @@ export class ExtendedHeadingNode extends HeadingNode {
 
     static importJSON(serializedNode: SerializedHeadingNode): ExtendedHeadingNode {
         return new ExtendedHeadingNode().updateFromJSON(serializedNode);
+    }
+
+    // Lexical loads a tag other than h1-h6 as h1. Ghost renders a heading with
+    // an unknown tag as h2, so it loads as one too. Stored `heading` nodes reach
+    // this through the node replacement.
+    updateFromJSON(serializedNode: LexicalUpdateJSON<SerializedHeadingNode>): this {
+        const tag = HEADING_TAGS.includes(serializedNode.tag) ? serializedNode.tag : 'h2';
+        return super.updateFromJSON({...serializedNode, tag});
     }
 
     exportJSON() {

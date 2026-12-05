@@ -92,7 +92,8 @@ export async function assertHTML(
         ignoreDataTestId = true,
         ignoreCardCaptionContents = false,
         ignoreAutoDirection = true,
-        ignoreManagedLineBreaks = true
+        ignoreManagedLineBreaks = true,
+        ignoreDecoratorBoundaryAnchors = true
     } = {}
 ) {
     const actualHtml = await page.$eval(selector, e => e.innerHTML);
@@ -108,7 +109,8 @@ export async function assertHTML(
         ignoreDataTestId,
         ignoreCardCaptionContents,
         ignoreAutoDirection,
-        ignoreManagedLineBreaks
+        ignoreManagedLineBreaks,
+        ignoreDecoratorBoundaryAnchors
     });
     const expected = prettifyHTML(expectedHtml.replace(/\n/gm, ''), {
         ignoreClasses,
@@ -122,7 +124,8 @@ export async function assertHTML(
         ignoreDataTestId,
         ignoreCardCaptionContents,
         ignoreAutoDirection,
-        ignoreManagedLineBreaks
+        ignoreManagedLineBreaks,
+        ignoreDecoratorBoundaryAnchors
     });
     expect(actual).toEqual(expected);
 }
@@ -193,6 +196,13 @@ export function prettifyHTML(string, options = {}) {
         output = output.replace(/\sdata-lexical-managed-linebreak="true"/g, '');
     }
 
+    // From Lexical 0.50 the editor puts a zero-size <img> outside a card that
+    // is the first or last block, so browsers keep painting a selection that
+    // ends next to it (facebook/lexical#8922). It is no part of the document.
+    if (options.ignoreDecoratorBoundaryAnchors) {
+        output = output.replace(/<img (?:[^>]+ )?data-lexical-decorator-boundary="true"(?: [^>]+)?>/g, '');
+    }
+
     return prettier
         .format(output, {
             attributeGroups: ['$DEFAULT', '^data-'],
@@ -236,6 +246,14 @@ export async function assertSelection(page, expected) {
     const selection = await page.evaluate(() => {
         const rootElement = document.querySelector('div[contenteditable="true"]');
 
+        // Lexical's decorator boundary anchors (see prettifyHTML) take a place
+        // among the DOM's children but are no part of the document, so paths
+        // and element offsets don't count them
+        const anchorsBefore = (parent, index) => Array.from(parent.childNodes)
+            .slice(0, index)
+            .filter(child => child.nodeType === Node.ELEMENT_NODE && child.hasAttribute('data-lexical-decorator-boundary'))
+            .length;
+
         const getPathFromNode = (node) => {
             const path = [];
             if (node === rootElement) {
@@ -246,18 +264,23 @@ export async function assertSelection(page, expected) {
                 if (parent === null || node === rootElement) {
                     break;
                 }
-                path.push(Array.from(parent.childNodes).indexOf(node));
+                const index = Array.from(parent.childNodes).indexOf(node);
+                path.push(index - anchorsBefore(parent, index));
                 node = parent;
             }
             return path.reverse();
         };
 
+        const getOffset = (node, offset) => {
+            return node && node.nodeType === Node.ELEMENT_NODE ? offset - anchorsBefore(node, offset) : offset;
+        };
+
         const {anchorNode, anchorOffset, focusNode, focusOffset} = window.getSelection();
 
         return {
-            anchorOffset,
+            anchorOffset: getOffset(anchorNode, anchorOffset),
             anchorPath: getPathFromNode(anchorNode),
-            focusOffset,
+            focusOffset: getOffset(focusNode, focusOffset),
             focusPath: getPathFromNode(focusNode)
         };
     }, expected);
@@ -309,8 +332,9 @@ export async function assertRootChildren(page, expectedState) {
     const state = await getEditorStateJSON(page);
     const actualState = JSON.stringify(JSON.parse(state).root.children);
 
-    const actual = prettifyJSON(actualState);
-    const expected = prettifyJSON(expectedState);
+    // key order is no part of the document, and Lexical changes it between versions
+    const actual = JSON.parse(prettifyJSON(actualState));
+    const expected = JSON.parse(prettifyJSON(expectedState));
 
     expect(actual).toEqual(expected);
 }

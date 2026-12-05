@@ -119,7 +119,7 @@ test.describe('Image card', async () => {
         });
 
         await expect(await page.getByTestId('image-card-populated')).toBeVisible();
-        await expect(page.locator('img')).toHaveAttribute('src', /blob:/);
+        await expect(page.locator('[data-kg-card="image"] img')).toHaveAttribute('src', /blob:/);
     });
 
     test('renders image card node', async function () {

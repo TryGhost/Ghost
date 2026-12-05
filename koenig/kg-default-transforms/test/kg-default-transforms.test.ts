@@ -257,10 +257,7 @@ describe('Default transforms', function () {
             direction: 'ltr',
             format: '',
             indent: 0,
-            // Lexical 0.49 loads a stored `heading` as Lexical's own HeadingNode,
-            // without the registered replacement; 0.50 applies it again
-            // (facebook/lexical#9061), and this goes back to `extended-heading`
-            type: 'heading',
+            type: 'extended-heading',
             version: 1,
             tag: 'h1',
           },

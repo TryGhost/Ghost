@@ -15,6 +15,12 @@ function preventDefault(event) {
     event.preventDefault();
 }
 
+// Every top-level block is a drop target. From Lexical 0.50 the editor also
+// puts a zero-size <img data-lexical-decorator-boundary> outside a card that is
+// the first or last block, so browsers keep painting a selection that ends next
+// to it; that is no block.
+const BLOCK_SELECTOR = ':scope > :not([data-lexical-decorator-boundary])';
+
 // The top-level node a drop target element belongs to. Lexical resolves the
 // root element itself to the root node, which can't take a sibling.
 function $getDroppableNode(element) {
@@ -99,7 +105,7 @@ function useDragDropReorder(editor) {
     });
 
     const getDropIndicatorPosition = React.useRef((draggableInfo, droppableElem, position) => {
-        const droppables = Array.from(editor.getRootElement().querySelectorAll(':scope > *'));
+        const droppables = Array.from(editor.getRootElement().querySelectorAll(BLOCK_SELECTOR));
         const droppableIndex = droppables.indexOf(droppableElem);
         const draggableIndex = droppables.indexOf(draggableInfo.element);
 
@@ -140,7 +146,7 @@ function useDragDropReorder(editor) {
             return false;
         }
 
-        const droppables = Array.from(editor.getRootElement().querySelectorAll(':scope > *'));
+        const droppables = Array.from(editor.getRootElement().querySelectorAll(BLOCK_SELECTOR));
         const draggableIndex = droppables.indexOf(draggableInfo.element);
 
         if (isCardDropAllowed(draggableIndex, draggableInfo.insertIndex)) {
@@ -217,7 +223,7 @@ function useDragDropReorder(editor) {
 
         cardContainer.current = koenig.dragDropHandler.registerContainer(editor.getRootElement(), {
             draggableSelector: ':scope > div', // cards
-            droppableSelector: ':scope > *', // all block elements
+            droppableSelector: BLOCK_SELECTOR,
             onDragStart: onDragStart.current,
             onDragEnd: onDragEnd.current,
             getDraggableInfo: getDraggableInfo.current,

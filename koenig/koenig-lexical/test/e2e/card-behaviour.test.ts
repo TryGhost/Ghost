@@ -578,6 +578,7 @@ test.describe('Card behaviour', async () => {
             const textLocator = await page.locator('[data-lexical-editor] > p');
             const pRect = await textLocator.boundingBox();
             await page.mouse.click(pRect.x + 1, pRect.y + pRect.height - 5);
+            await waitForSelectionRead(page);
 
             await assertSelection(page, {
                 anchorOffset: 220,
@@ -825,6 +826,7 @@ test.describe('Card behaviour', async () => {
             // place the caret at the end of the first line
             const firstLine = await page.locator('[data-lexical-editor] > p span').nth(0).boundingBox();
             await page.mouse.click(firstLine.x + firstLine.width - 1, firstLine.y + firstLine.height / 2);
+            await waitForSelectionRead(page);
             await assertSelection(page, {
                 anchorOffset: 10,
                 anchorPath: [0, 0, 0],
