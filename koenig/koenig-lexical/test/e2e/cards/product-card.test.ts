@@ -65,8 +65,7 @@ test.describe('Product card', async () => {
                                             contenteditable="false"
                                             spellcheck="true"
                                             data-lexical-editor="true"
-                                            aria-autocomplete="none"
-                                            role="textbox" aria-readonly="true" tabindex="-1">
+                                            tabindex="-1">
                                             <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
@@ -90,8 +89,7 @@ test.describe('Product card', async () => {
                                         contenteditable="false"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        role="textbox" aria-readonly="true" tabindex="-1">
+                                        tabindex="-1">
                                         <p><span data-lexical-text="true">Description</span></p>
                                     </div>
                                 </div>
@@ -583,8 +581,7 @@ test.describe('Product card', async () => {
                                             contenteditable="false"
                                             spellcheck="true"
                                             data-lexical-editor="true"
-                                            aria-autocomplete="none"
-                                            role="textbox" aria-readonly="true" tabindex="-1">
+                                            tabindex="-1">
                                             <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
@@ -610,8 +607,7 @@ test.describe('Product card', async () => {
                                         contenteditable="false"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        role="textbox" aria-readonly="true" tabindex="-1">
+                                        tabindex="-1">
                                         <p>
                                             <span data-lexical-text="true">Description</span>
                                             <br />
@@ -674,8 +670,7 @@ test.describe('Product card', async () => {
                                             contenteditable="false"
                                             spellcheck="true"
                                             data-lexical-editor="true"
-                                            aria-autocomplete="none"
-                                            role="textbox" aria-readonly="true" tabindex="-1">
+                                            tabindex="-1">
                                             <p>
                                                 <span data-lexical-text="true">This is</span>
                                                 <em data-lexical-text="true">title</em>
@@ -701,8 +696,7 @@ test.describe('Product card', async () => {
                                         contenteditable="false"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        role="textbox" aria-readonly="true" tabindex="-1">
+                                        tabindex="-1">
                                         <p>
                                             <span data-lexical-text="true">Description</span>
                                             <br />

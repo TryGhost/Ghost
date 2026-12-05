@@ -53,8 +53,7 @@ test.describe('Toggle card', async () => {
                                                 contenteditable="false"
                                                 spellcheck="true"
                                                 data-lexical-editor="true"
-                                                aria-autocomplete="none"
-                                                role="textbox" aria-readonly="true" tabindex="-1"
+                                                tabindex="-1"
                                             >
                                                 <p><em data-lexical-text="true">Heading</em></p>
                                             </div>
@@ -73,8 +72,7 @@ test.describe('Toggle card', async () => {
                                             contenteditable="false"
                                             spellcheck="true"
                                             data-lexical-editor="true"
-                                            aria-autocomplete="none"
-                                            role="textbox" aria-readonly="true" tabindex="-1"
+                                            tabindex="-1"
                                         >
                                             <p><span data-lexical-text="true">Content</span></p>
                                         </div>

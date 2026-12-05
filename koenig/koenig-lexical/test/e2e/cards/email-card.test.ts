@@ -62,7 +62,7 @@ test.describe('Email card', async () => {
                 <div>
                     <div>
                         <div data-kg="editor">
-                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                 <p>
                                     <span data-lexical-text="true">A paragraph</span>
                                 </p>

@@ -8,15 +8,11 @@ async function setEditable(page, editable) {
     }, editable);
 }
 
-// waits for React to have rendered the change, which Lexical's own attribute shows
+// waits for React to have rendered the change, which ContentEditable's contenteditable attribute shows
 async function setEditableAndRender(page, editable) {
     await setEditable(page, editable);
     const root = page.locator('[data-lexical-editor]').first();
-    if (editable) {
-        await expect(root).not.toHaveAttribute('aria-readonly', 'true');
-    } else {
-        await expect(root).toHaveAttribute('aria-readonly', 'true');
-    }
+    await expect(root).toHaveAttribute('contenteditable', editable ? 'true' : 'false');
 }
 
 // the tab stays busy after the change, so the key arrives before React has rendered it. Modifiers

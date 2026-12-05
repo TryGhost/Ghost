@@ -74,7 +74,7 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
@@ -119,7 +119,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
@@ -166,7 +166,7 @@ test.describe('Email card', async () => {
                         <div
                             class="koenig-lexical kg-inherit-styles w-full bg-transparent whitespace-normal font-body text-body text-grey-900 dark:text-grey-200 text-center mx-auto [&amp;:has(.placeholder)]:w-fit [&amp;:has(.placeholder)]:text-left">
                             <div data-kg="editor">
-                                <div class="kg-prose" contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div class="kg-prose" contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
@@ -212,7 +212,7 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
@@ -537,7 +537,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p>
                                         <span data-lexical-text="true">testing </span>
                                         <code spellcheck="false" data-lexical-text="true">
@@ -572,7 +572,7 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                     <p>
                                         <span data-lexical-text="true">testing {this</span>
                                     </p>

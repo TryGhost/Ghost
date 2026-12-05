@@ -67,7 +67,7 @@ test.describe('Call To Action Card', async () => {
                 <div>
                     <div data-koenig-dnd-disabled="true" data-testid="cta-card-content-editor">
                         <div data-kg="editor">
-                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" role="textbox" aria-readonly="true" tabindex="-1">
+                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
                                 <p>
                                     <span data-lexical-text="true">This is a new CTA Card.</span>
                                 </p>

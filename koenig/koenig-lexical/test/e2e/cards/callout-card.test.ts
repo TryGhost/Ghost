@@ -50,8 +50,7 @@ test.describe('Callout Card', async () => {
                                     contenteditable="false"
                                     spellcheck="true"
                                     data-lexical-editor="true"
-                                    aria-autocomplete="none"
-                                    role="textbox" aria-readonly="true" tabindex="-1"
+                                    tabindex="-1"
                                 >
                                     <p><span data-lexical-text="true">Hello World</span></p>
                                 </div>
@@ -217,8 +216,7 @@ test.describe('Callout Card', async () => {
                                         contenteditable="false"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        role="textbox" aria-readonly="true" tabindex="-1">
+                                        tabindex="-1">
                                         <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
@@ -252,8 +250,7 @@ test.describe('Callout Card', async () => {
                                         contenteditable="false"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        role="textbox" aria-readonly="true" tabindex="-1">
+                                        tabindex="-1">
                                         <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
@@ -355,8 +352,7 @@ test.describe('Callout Card', async () => {
                                     contenteditable="false"
                                     spellcheck="true"
                                     data-lexical-editor="true"
-                                    aria-autocomplete="none"
-                                    role="textbox" aria-readonly="true" tabindex="-1"
+                                    tabindex="-1"
                                 >
                                     <p><span data-lexical-text="true">Hello world</span></p>
                                 </div>
