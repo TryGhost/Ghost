@@ -113,8 +113,8 @@ describes:
 - when you or a worker are stuck on a design decision that the issue, the
   repository docs and your director's earlier decisions do not settle.
 
-In the brief, give the head commit you checked in section 4, and your
-director's decisions that apply in their own words.
+In every brief, give your director's decisions that apply, in their own words.
+In the brief for a PR, give the head commit you checked in section 4.
 
 Act on the verdict:
 
