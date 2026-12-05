@@ -3803,7 +3803,8 @@ services:
           - core/server/services/machine-payments/stripe/stripe-client-options.ts
           - core/server/services/machine-payments/stripe/deposit-address-store.ts
           - core/server/models/settings.js
-          - core/server/data/schema/default-settings/default-settings.json
+          - core/server/data/schema/settings/groups/core.ts
+          - core/server/data/schema/settings/groups/site.ts
           - core/server/api/endpoints/utils/serializers/input/settings.js
         tests:
           - test/unit/server/services/machine-payments/service.test.ts

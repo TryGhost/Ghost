@@ -1,5 +1,4 @@
-// Allowed values for the announcement settings. default-settings.json can't import these,
-// so a unit test keeps its announcement_background isIn list in sync.
+// Allowed values for the announcement settings
 
 export const ANNOUNCEMENT_VISIBILITY = {
   VISITORS: 'visitors',
