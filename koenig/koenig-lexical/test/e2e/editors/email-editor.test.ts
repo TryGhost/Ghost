@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard, moveToLineStart, pasteText, selectBackwards} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, getEditorState, html, initialize, insertCard, moveToLineStart, pasteText, selectBackwards} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 
@@ -198,6 +198,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
         });
 
         test('image card hides width controls when only one width is configured', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.fileChooser);
             const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
             await focusEditor(page);

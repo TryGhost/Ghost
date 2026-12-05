@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import {
+    FIREFOX_FAILURES,
     assertHTML,
     assertRootChildren,
     createDataTransfer,
@@ -9,6 +10,7 @@ import {
     dragMouse,
     enterUntilScrolled,
     expectUnchangedScrollPosition,
+    fixmeInFirefox,
     focusEditor,
     getEditorStateJSON,
     html,
@@ -928,6 +930,7 @@ test.describe('Image card', async () => {
     });
 
     test('can select caption text without scrolling', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
         // Type in some text, so that we can scroll
         await focusEditor(page);
         await enterUntilScrolled(page);
@@ -985,6 +988,7 @@ test.describe('Image card', async () => {
     });
 
     test('can select caption text and make it italic', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
         // Type in some text, so that we can scroll
         await focusEditor(page);
         await enterUntilScrolled(page);
@@ -1027,6 +1031,7 @@ test.describe('Image card', async () => {
     });
 
     test('does not remove text when pressing ENTER in the middle of a caption', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
         // Type in some text, so that we can scroll
         await focusEditor(page);
         await enterUntilScrolled(page);
@@ -1145,6 +1150,7 @@ test.describe('Image card', async () => {
         });
 
         test('can delete node and undo without losing caption', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.notInvestigated);
             await page.click('.koenig-lexical');
             await page.keyboard.press('ArrowUp');
             await page.waitForSelector('[data-kg-card="image"][data-kg-card-selected="true"]');

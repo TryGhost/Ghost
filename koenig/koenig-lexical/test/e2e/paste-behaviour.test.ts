@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteLexical, pasteText, selectBackwards} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteLexical, pasteText, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -221,6 +221,7 @@ test.describe('Paste behaviour', async () => {
         });
 
         test('pasted over selection from mid-heading into paragraph splits like mid-heading paste', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
             await focusEditor(page);
             await page.keyboard.type('## Heading');
             await page.keyboard.press('Enter');

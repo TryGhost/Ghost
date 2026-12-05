@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, focusEditor, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertEmailCard(page) {
@@ -404,6 +404,7 @@ test.describe('Email card', async () => {
     });
 
     test('renders in display mode when unfocused', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -419,6 +420,7 @@ test.describe('Email card', async () => {
     });
 
     test('renders an action toolbar', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -437,6 +439,7 @@ test.describe('Email card', async () => {
     });
 
     test('is removed when left empty', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 

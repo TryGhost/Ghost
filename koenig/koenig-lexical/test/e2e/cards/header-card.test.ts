@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, focusEditor, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectNamedColor, selectTitledColor} from '../../utils/color-select-helper';
@@ -133,6 +133,7 @@ test.describe('Header card V1', async () => {
     });
 
     test('can edit sub header via arrow keys', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await createHeaderCard({page});
 
         await page.keyboard.type('Hello');
@@ -443,6 +444,7 @@ test.describe('Header card V2', () => {
     });
 
     test('can edit sub header via arrow keys', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await createHeaderCard({page, version: 2});
 
         await page.keyboard.type('Hello');

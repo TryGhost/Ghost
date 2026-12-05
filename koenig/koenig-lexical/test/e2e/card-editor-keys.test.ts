@@ -1,4 +1,4 @@
-import {ctrlOrCmd, focusEditor, initialize, insertCard, moveToLineStart} from '../utils/e2e';
+import {FIREFOX_FAILURES, ctrlOrCmd, fixmeInFirefox, focusEditor, initialize, insertCard, moveToLineStart} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 // Keys pressed in a card's own editors, such as a callout's text or a code
@@ -244,6 +244,7 @@ test.describe('Keys in card editors', async () => {
 
     test.describe('code card caption', function () {
         test.beforeEach(async () => {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await page.keyboard.type('```js ', {delay: 10});
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
             await page.keyboard.type('code', {delay: 10});

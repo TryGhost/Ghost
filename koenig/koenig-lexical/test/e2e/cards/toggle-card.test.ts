@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertToggleCard(page) {
@@ -186,6 +186,7 @@ test.describe('Toggle card', async () => {
     });
 
     test('renders in display mode when unfocused', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertToggleCard(page);
 
@@ -218,6 +219,7 @@ test.describe('Toggle card', async () => {
     });
 
     test('is removed when left empty', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertToggleCard(page);
 

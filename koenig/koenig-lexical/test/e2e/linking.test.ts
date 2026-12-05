@@ -1,4 +1,4 @@
-import {assertHTML, focusEditor, html, initialize, pasteText} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, html, initialize, pasteText, skipInFirefox} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Linking', async () => {
@@ -29,6 +29,7 @@ test.describe('Linking', async () => {
 
     test.describe('with @-link', function () {
         test('displays default links with no query', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
             await page.keyboard.type('@');
 
@@ -75,6 +76,7 @@ test.describe('Linking', async () => {
         });
 
         test('can search for links', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
             await page.keyboard.type('@');
             await page.keyboard.type('Emo');
@@ -109,6 +111,7 @@ test.describe('Linking', async () => {
         });
 
         test('has custom no result options', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
             await page.keyboard.type('@');
             await page.keyboard.type('Unknown page');
@@ -123,6 +126,7 @@ test.describe('Linking', async () => {
         });
 
         test('removes at-linking when backspacing', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
             await page.keyboard.type('@');
             await page.keyboard.type('AB');
@@ -154,6 +158,7 @@ test.describe('Linking', async () => {
         });
 
         test('creates a bookmark when at-linking from a line', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
 
             await page.keyboard.type('@');
@@ -191,6 +196,7 @@ test.describe('Linking', async () => {
         });
 
         test('searches for text composed with an input method', async function () {
+            skipInFirefox('Composes text through the Chrome DevTools Protocol, which only Chromium has');
             await focusEditor(page);
             await page.keyboard.type('@');
             const cdp = await page.context().newCDPSession(page);
@@ -213,6 +219,7 @@ test.describe('Linking', async () => {
         });
 
         test('can paste into at-link node', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.atLink);
             await focusEditor(page);
             await page.keyboard.type('@');
             await pasteText(page, 'https://ghost.org');

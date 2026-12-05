@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Emoji Picker Plugin', async function () {
@@ -230,6 +230,7 @@ test.describe('Emoji Picker Plugin', async function () {
     // Lexical keeps the closed menu's anchor element in the page, so this
     // checks that card editors don't take it for an open menu
     test('Enter leaves a caption after the emoji menu was used in it', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
 
         await page.keyboard.type('```js ', {delay: 10});

@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {E2E_PORT} from '../../../playwright.config';
 import {EMBED_RENDERER_MAX_HEIGHT, EMBED_RENDERER_TIMEOUT} from '../../../src/utils/embed-renderer';
-import {assertHTML, createSnippet, focusEditor, html, initialize, isMac, pasteText} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac, pasteText} from '../../utils/e2e';
 import {chromium, expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 
@@ -176,6 +176,7 @@ test.describe('Embed card', async () => {
         });
 
         test('renders the embed when the renderer answers after the timeout', async function ({browser}) {
+            fixmeInFirefox(FIREFOX_FAILURES.notInvestigated);
             // its own page, so the fake clock doesn't leak into other tests
             const slowPage = await browser.newPage();
             const reported: string[] = [];

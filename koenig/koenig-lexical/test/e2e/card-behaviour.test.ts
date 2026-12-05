@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertSelection, ctrlOrCmd, fixmeInFirefox, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
@@ -144,6 +144,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking outside the editor and then on a card focuses the editor', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.keyboard.type('import React from "react"');
@@ -172,6 +173,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking on another card when a card is in edit mode selected new card and switches old card to display mode', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```python ');
             await page.waitForSelector('[data-kg-card="codeblock"] [contenteditable="true"]');
@@ -248,6 +250,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking below the editor focuses the editor if last node is a card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -275,6 +278,7 @@ test.describe('Card behaviour', async () => {
 
         //test.fixme('lazy click puts card in edit mode');
         test('clicking in the space between cards selects the card under it', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('---');
             await page.keyboard.type('```javascript ');
@@ -564,6 +568,7 @@ test.describe('Card behaviour', async () => {
 
         // selects the card once caret reaches top of paragraph
         test('moving through paragraph to card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
             await focusEditor(page);
             await page.keyboard.type('---');
             await expect(await page.locator('[data-kg-card="horizontalrule"]')).toBeVisible();
@@ -1353,6 +1358,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('at start of formatted text in paragraph before card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.notInvestigated);
             await focusEditor(page);
             await page.keyboard.type('Before ');
             await page.keyboard.press(`${ctrlOrCmd(page)}+i`);
@@ -1544,6 +1550,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit-mode card selected', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('``` ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -1610,6 +1617,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('``` ');
             await page.waitForSelector('[data-kg-card="codeblock"]');
@@ -1634,6 +1642,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty before existing content', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.type('Testing');
@@ -1661,6 +1670,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty before another card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.type('---');
@@ -1934,6 +1944,7 @@ test.describe('Card behaviour', async () => {
         // we had a bug where the caption would steal focus when typing in any
         // other card, resulting in the typed text being inserted into the caption
         test('do not steal focus when not selected', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
             await focusEditor(page);
             await page.keyboard.type('/image https://example.com/image.jpg');
             await page.waitForSelector('[data-kg-card-menu-item="Image"][data-kg-cardmenu-selected="true"]');
@@ -1957,6 +1968,7 @@ test.describe('Card behaviour', async () => {
 
     test.describe('inner editors', function () {
         test('can use the delete key to remove text', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
             await focusEditor(page);
             await page.keyboard.type('/image https://example.com/image.jpg');
             await page.waitForSelector('[data-kg-card-menu-item="Image"][data-kg-cardmenu-selected="true"]');

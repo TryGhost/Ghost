@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, focusEditor, html, initialize} from '../../utils/e2e';
+import {assertHTML, assertSelection, focusEditor, html, initialize, skipInFirefox} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('TK Plugin', async function () {
@@ -198,6 +198,10 @@ test.describe('TK Plugin', async function () {
     }
 
     test.describe('input methods', async function () {
+        test.beforeEach(() => {
+            skipInFirefox('Composes text through the Chrome DevTools Protocol, which only Chromium has');
+        });
+
         test('keeps a TK highlighted when text is composed after it', async function () {
             await focusEditor(page);
             await page.keyboard.type('Hello TK ');

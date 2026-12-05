@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, selectBackwards} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Editor keyboard shortcuts', async () => {
@@ -308,6 +308,7 @@ test.describe('Editor keyboard shortcuts', async () => {
         });
 
         test('leaves the code card editor alone', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -320,6 +321,7 @@ test.describe('Editor keyboard shortcuts', async () => {
         });
 
         test('formats code card captions as inline code', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');

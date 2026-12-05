@@ -3,7 +3,7 @@ import jsdom from 'jsdom';
 import prettier from '@prettier/sync';
 import startCase from 'lodash/startCase.js';
 import {E2E_PORT} from '../../playwright.config';
-import {expect} from '@playwright/test';
+import {expect, test} from '@playwright/test';
 
 const {JSDOM} = jsdom;
 const browserCtrlOrCmdMap = new WeakMap();
@@ -449,6 +449,30 @@ export async function moveToLineStart(page) {
     const firefoxOnMac = isMac() && page.context().browser()?.browserType().name() === 'firefox';
     await page.keyboard.press(firefoxOnMac ? 'Meta+ArrowLeft' : 'Home');
 }
+
+// The Firefox project (`pnpm test:acceptance:firefox`) runs every test that
+// isn't for Chrome. A test that can't run in Firefox calls skipInFirefox, and
+// one that fails there calls fixmeInFirefox, each with the reason, so the run
+// stays green and each mark names something to fix.
+export function skipInFirefox(reason: string) {
+    test.skip(test.info().project.name === 'firefox', reason);
+}
+
+export function fixmeInFirefox(reason: string) {
+    test.fixme(test.info().project.name === 'firefox', reason);
+}
+
+// Why tests fail in Firefox. Each reason fails tests in Firefox at Lexical
+// 0.13.1 too, before the upgrade.
+export const FIREFOX_FAILURES = {
+    codeCardShortcut: 'Playwright’s Firefox leaves a code card made with ``` out of edit mode, so its code editor never opens. Firefox 161 run through the moz-firefox channel opens it.',
+    captionFocus: 'In Playwright’s Firefox the caption of a new image card takes focus a moment late, so the first character typed is lost.',
+    arrowsLeaveCardEditor: 'In Firefox, ArrowUp and ArrowDown at the edge of a card’s editor or a paragraph don’t move between the card and the text around it.',
+    atLink: 'In Firefox, typing @ doesn’t start a link search: AtLinkPlugin reads the editor state on the browser’s input event, and in Firefox Lexical hasn’t read the typed @ into the state by then.',
+    mouseDrag: 'In Firefox, the mouse drags these tests make select or drop somewhere other than where Chrome does.',
+    fileChooser: 'In Playwright’s Firefox, clicking the image card’s placeholder doesn’t open a file chooser.',
+    notInvestigated: 'Fails in Firefox at Lexical 0.13.1 too. The cause hasn’t been investigated.'
+};
 
 export function ctrlOrCmd(page) {
     if (!page) {

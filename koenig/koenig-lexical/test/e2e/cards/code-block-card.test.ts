@@ -1,4 +1,4 @@
-import {assertHTML, ctrlOrCmd, focusEditor, html, initialize, pasteText, selectBackwards} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, pasteText, selectBackwards} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Code Block card', async () => {
@@ -66,6 +66,7 @@ test.describe('Code Block card', async () => {
 
     test.describe('shortcuts', () => {
         test('renders with ``` + space', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('``` ');
 
@@ -78,6 +79,7 @@ test.describe('Code Block card', async () => {
         });
 
         test('renders with ```lang + space', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
 
@@ -90,6 +92,7 @@ test.describe('Code Block card', async () => {
         });
 
         test('renders with ``` + enter', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```');
             await page.keyboard.press('Enter');
@@ -103,6 +106,7 @@ test.describe('Code Block card', async () => {
         });
 
         test('renders with ```lang + enter', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript');
             await page.keyboard.press('Enter');
@@ -117,6 +121,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('renders with ``` + tab', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```');
         await page.keyboard.press('Tab');
@@ -130,6 +135,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('renders with ```lang + tab', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript');
         await page.keyboard.press('Tab');
@@ -143,6 +149,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('it hides the language input when typing in the code editor and shows it when the mouse moves', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript ');
         await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -166,6 +173,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('can undo/redo without losing caption', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript ');
         await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -210,6 +218,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('can undo/redo content in code editor', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript ');
         await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -257,6 +266,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('goes into display mode when losing focus', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript ');
         await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -278,6 +288,7 @@ test.describe('Code Block card', async () => {
     });
 
     test('can cut text', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript');
         await page.keyboard.press('Enter');

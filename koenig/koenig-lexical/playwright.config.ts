@@ -78,7 +78,18 @@ export default defineConfig({
             timeout: 60000,
             testDir: './test/lexical-suite/upstream',
             testMatch: /.*\.spec\.mjs/
-        }
+        },
+        // Playwright's Firefox, run on its own by `pnpm test:acceptance:firefox`
+        // because it adds as much time as the chromium project. Tests that
+        // fail in Firefox say why with fixmeInFirefox.
+        ...(process.env.KOENIG_TEST_FIREFOX ? [{
+            name: 'firefox',
+            use: {
+                ...devices['Desktop Firefox'],
+                launchOptions: {slowMo: parseInt(process.env.PLAYWRIGHT_SLOWMO) || 0}
+            },
+            testIgnore: /.*chrome.test.ts/
+        }] : [])
     ],
 
     /* Run local dev server before starting the tests */

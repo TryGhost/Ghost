@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {ctrlOrCmd, dragMouse, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards} from '../utils/e2e';
+import {FIREFOX_FAILURES, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, grantClipboardPermissions, initialize, insertCard, selectBackwards, skipInFirefox} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function setEditable(page, editable) {
@@ -263,6 +263,7 @@ test.describe('Read-only and back', () => {
     });
 
     test('a key pressed before the change reaches the screen does not change the text', async ({page}) => {
+        skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('Some text');
@@ -276,6 +277,7 @@ test.describe('Read-only and back', () => {
     });
 
     test('a key pressed before the change reaches the screen does not change a card being edited', async ({page}) => {
+        skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
         await initialize({page});
         await focusEditor(page);
         const card = await insertCard(page, {cardName: 'callout'});
@@ -293,6 +295,7 @@ test.describe('Read-only and back', () => {
 
     for (const key of ['KeyZ', 'Backspace']) {
         test(`a shortcut with ${key} pressed before the change reaches the screen does not change a code card being edited`, async ({page}) => {
+            skipInFirefox('Firefox renders the change to read-only before it handles the key, so the key can’t arrive first');
             await initialize({page});
             await focusEditor(page);
             const card = await insertCard(page, {cardName: 'html'});
@@ -568,6 +571,7 @@ test.describe('Read-only document', () => {
     });
 
     test('closes the link search results that were open, so nothing is picked from them', async ({page}) => {
+        fixmeInFirefox(FIREFOX_FAILURES.atLink);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('First paragraph');
@@ -592,6 +596,7 @@ test.describe('Read-only document', () => {
     });
 
     test('does not offer link search results again by itself once editable, only when the search is typed in', async ({page}) => {
+        fixmeInFirefox(FIREFOX_FAILURES.atLink);
         await initialize({page});
         await focusEditor(page);
         await page.keyboard.type('First paragraph');

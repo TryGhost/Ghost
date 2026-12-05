@@ -38,6 +38,7 @@
     "test:acceptance:report": "PLAYWRIGHT_HTML_REPORT=true pnpm test:acceptance",
     "test:acceptance:quiet": "pnpm test:acceptance --reporter=line",
     "test:lexical-suite": "pnpm test:acceptance --project=lexical-suite --reporter=line",
+    "test:acceptance:firefox": "KOENIG_TEST_FIREFOX=true pnpm test:acceptance --project=firefox",
     "test:slowmo": "TIMEOUT=100000 PLAYWRIGHT_SLOWMO=100 pnpm test:acceptance:headed",
     "pretest:watch": "pnpm pretest",
     "posttest": "pnpm lint",

@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, dragMouse, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, dragMouse, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -21,6 +21,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
     });
 
     test('can drag and drop a card between two other nodes', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);
@@ -127,6 +128,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
     });
 
     test('can drag and drop a card at the bottom of the editor', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);
@@ -180,6 +182,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
     });
 
     test('can display placeholder element while hovering between nodes', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);

@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, dragMouse, focusEditor, html, initialize, insertCard} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertSelection, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Selection behaviour', async () => {
@@ -17,6 +17,7 @@ test.describe('Selection behaviour', async () => {
     });
 
     test('can create range selection covering a card', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         await focusEditor(page);
         await page.keyboard.type('First paragraph');
         await page.keyboard.press('Enter');

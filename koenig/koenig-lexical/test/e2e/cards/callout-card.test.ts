@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {selectNamedColor} from '../../utils/color-select-helper';
 
@@ -166,6 +166,7 @@ test.describe('Callout Card', async () => {
     });
 
     test('has edit toolbar', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertCard(page, {cardName: 'callout'});
 
@@ -182,6 +183,7 @@ test.describe('Callout Card', async () => {
     });
 
     test('can toggle edit', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertCard(page, {cardName: 'callout'});
 
