@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.25.0",
+    "lexicalTag": "v0.29.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -39,6 +39,8 @@
         "regression/399-open-line.spec.mjs",
         "regression/5251-paste-into-inline-element.spec.mjs",
         "regression/5583-select-list-followed-by-element-node.spec.mjs",
-        "regression/7163-graphemes.spec.mjs"
+        "regression/7163-graphemes.spec.mjs",
+        "regression/7246-delete-character-backward-list.spec.mjs",
+        "regression/7319-delete-character-backward-nodeselection.spec.mjs"
     ]
 }

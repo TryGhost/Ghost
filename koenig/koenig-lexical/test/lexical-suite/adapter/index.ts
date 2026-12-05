@@ -180,13 +180,31 @@ export async function assertHTML(
     expectedHtml: string,
     _expectedHtmlFrameRight?: string,
     options: PrettifyOptions = {},
-    actualHtmlModificationsCallback = (actualHtml: string) => actualHtml
+    actualHtmlModificationsCallback: (actualHtml: string) => string | Promise<string> = actualHtml => actualHtml
 ) {
     const expected = prettifyHTML(expectedHtml, options);
     await expect(async () => {
         const actualHtml = await page.locator(EDITOR_SELECTOR).first().innerHTML();
-        expect(actualHtmlModificationsCallback(prettifyHTML(actualHtml, options))).toEqual(expected);
+        expect(await actualHtmlModificationsCallback(prettifyHTML(actualHtml, options))).toEqual(expected);
     }).toPass({intervals: [100, 250, 500], timeout: 5000});
+}
+
+// As upstream: table tests expect the playground's scrolling wrapper. Koenig
+// has no tables, so these tests stop at the action that inserts one.
+export async function assertTableHTML(
+    page: Page,
+    expectedHtml: string,
+    expectedHtmlFrameRight?: string,
+    options: PrettifyOptions = {},
+    ...args: [((actualHtml: string) => string | Promise<string>)?]
+) {
+    await assertHTML(
+        page,
+        IS_TABLE_HORIZONTAL_SCROLL ? wrapTableHtml(expectedHtml, options) : expectedHtml,
+        IS_TABLE_HORIZONTAL_SCROLL && expectedHtmlFrameRight !== undefined ? wrapTableHtml(expectedHtmlFrameRight, options) : expectedHtmlFrameRight,
+        options,
+        ...args
+    );
 }
 
 async function waitForSelectionRead(page: Page) {
@@ -352,10 +370,7 @@ export async function dragMouse(
     page: Page,
     fromBoundingBox: BoundingBox,
     toBoundingBox: BoundingBox,
-    positionStart = 'middle',
-    positionEnd = 'middle',
-    mouseUp = true,
-    slow = false
+    {positionStart = 'middle', positionEnd = 'middle', mouseDown = true, mouseUp = true, slow = false} = {}
 ) {
     const point = (box: BoundingBox, position: string) => {
         if (position === 'middle') {
@@ -369,7 +384,9 @@ export async function dragMouse(
     const [fromX, fromY] = point(fromBoundingBox, positionStart);
     const [toX, toY] = point(toBoundingBox, positionEnd);
     await page.mouse.move(fromX, fromY);
-    await page.mouse.down();
+    if (mouseDown) {
+        await page.mouse.down();
+    }
     // Several move events, as a person dragging slowly would make.
     await page.mouse.move(toX, toY, {steps: slow ? 10 : 1});
     if (mouseUp) {
@@ -724,3 +741,4 @@ export const deleteTableColumns = unsupported('deleteTableColumns');
 export const deleteTable = unsupported('deleteTable');
 export const dragDraggableMenuTo = unsupported('dragDraggableMenuTo');
 export const clickTableCellActiveButton = unsupported('clickTableCellActiveButton');
+export const toggleRowHeader = unsupported('toggleRowHeader');
