@@ -70,8 +70,10 @@ has reached.
 
 When a worker reports back, treat its report as a claim to check, not as
 evidence. If the worker is blocked before opening a PR, comment on the Linear
-issue with the blocker and the worker session link, and ask your director to
-decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
+issue with the blocker and the worker session link. Put a design decision to a
+[council](#5-convene-a-council), and ask your director to decide any other
+blocker. Once a PR exists, confirm each item yourself on GitHub and in the
+issue:
 
 - Confirm the PR meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified).
@@ -85,6 +87,9 @@ decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
   describes.
 - For high-risk PRs (migrations, hosting behaviour, payments), confirm there is
   a clear list of what your director should check.
+- When the items above hold, [convene a council](#5-convene-a-council) for the
+  final review, and act on its verdict before you report the PR as ready to
+  merge.
 - Comment on the Linear issue with a short summary, the PR link and the worker
   session link.
 - Report what still needs a decision from your director.
@@ -94,7 +99,62 @@ its issue is closed or abandoned. Keep it open until then: send follow-ups such
 as rebases, review fixes and your director's decisions to the worker that
 already has the context.
 
-## 5. Improve the guidance
+## 5. Convene a council
+
+A council is two reviewer sessions on models from different providers, started
+for one question and archived when it is answered. Two models do not share each
+other's blind spots. Convene one:
+
+- for the final review of every PR, once it passes your own checks in section 4
+  and before you report it as ready to merge;
+- when you or a worker are stuck on a design decision that the issue, the
+  repository docs and your director's earlier decisions do not settle.
+
+Start a new pair every time, including to review a PR again after changes. A
+reviewer kept for a second question drifts back to the first, and a long
+session of attempts to get code past a check can be refused by a model
+provider's safety checks. The record carries what the next pair needs.
+
+Give both reviewers the same brief:
+
+- the question: the PR and its head commit with the issue verbatim, or the
+  design decision with the options already considered;
+- your director's decisions that apply, in their own words, and what is already
+  settled and not open;
+- no verdict of your own: a reviewer told that the change works hands that
+  verdict back;
+- what blocks: a finding blocks only when the change breaks the issue or a
+  repository or director rule, has a defect the reviewer can show, or has docs
+  or a description that say something untrue of the code. Everything else is a
+  suggestion;
+- reviewers only read: they do not push, comment on GitHub or Linear, or start
+  sessions;
+- the exchange: each reviewer writes its findings in its own section of one
+  shared record before reading the other's. They then have three messages each
+  to agree. One named reviewer records the verdict, the other confirms it, and
+  the named reviewer reports it to you;
+- findings in plain terms: what the reviewer changed and which check caught it
+  or did not, with scratch code and commands kept in its own session;
+- "If the other reviewer has not answered ten minutes after your message,
+  report to the orchestrator instead of waiting."
+
+The verdict on a PR is Ready, Changes needed or Not agreed. On a design
+decision it is a recommendation or Not agreed.
+
+- **Ready:** report the PR to your director as ready to merge, with the record.
+- **Changes needed:** send the blocking findings to the worker, check the fix
+  as in section 4, then convene a new pair on the new head. After three
+  councils on one PR, take what remains to your director instead.
+- **A recommendation:** follow it, and tell your director what was decided and
+  why. A change to an issue still needs their approval.
+- **Not agreed:** take both positions to your director with your own
+  recommendation.
+
+If no verdict arrives, read both sessions rather than assuming progress, and
+replace a reviewer that has stopped with a new session on another model.
+Archive both sessions once the verdict is recorded.
+
+## 6. Improve the guidance
 
 When a worker fails, gets stuck, guesses, or a reviewer edits or rejects its PR,
 ask what was missing:
