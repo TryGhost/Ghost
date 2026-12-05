@@ -29,5 +29,20 @@ export default {
     'HorizontalRule › Will add a horizontal rule and split a TextNode across 2 ListItemNode if the caret is in an empty ListItemNode, moving selection to the start of the new ListItemNode (#6849)': {
         difference: 'Uses the playground action "insertHorizontalRule", which the adapter can\'t reproduce: Koenig\'s "---" shortcut needs the caret in an empty paragraph or at the end of one.',
         initialCheck: 'not-applicable'
+    },
+    'HorizontalRule › ArrowUp navigates through consecutive decorators': {
+        difference: 'ArrowUp from a selected divider card selects the card above at once, so the next ArrowUp leaves the cards.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig\'s divider is a card, and KoenigBehaviourPlugin selects the previous card on ArrowUp from a selected card (card-behaviour "when selected card is after card"). The playground stops on a caret between the two rules first. New in Lexical 0.47. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run.'
+    },
+    'HorizontalRule › Clicking between consecutive block decorators creates selection (#6775)': {
+        difference: 'A click between two divider cards selects a card instead of placing a caret.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig selects the card under a click in the space between cards (card-behaviour "clicking in the space between cards selects the card under it"). New in Lexical 0.49. Koenig passes 0 of 3 runs at 0.49.0; the playground at 0.49.0 wasn\'t run.'
+    },
+    'HorizontalRule › ArrowDown from block cursor between shadow root and decorator selects the decorator': {
+        difference: 'The test inserts a collapsible.',
+        initialCheck: 'not-applicable',
+        evidence: 'The adapter throws UnsupportedPlaygroundAction for insertCollapsible. New in Lexical 0.47.'
     }
 } satisfies Expectations;

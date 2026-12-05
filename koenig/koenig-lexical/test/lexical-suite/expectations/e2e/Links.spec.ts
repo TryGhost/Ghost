@@ -34,5 +34,30 @@ export default {
     'Links › Can add, edit and remove links on multiple selected images': {
         difference: 'Uses the playground action "insertSampleImage", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
+    },
+    'Links › Inserting text either side of links › Inserting text before links › Start-of-paragraph links › Can insert text before a start-of-paragraph link, via pasting Lexical text': {
+        difference: 'The pasted x is missing.',
+        initialCheck: 'harness',
+        evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
+    },
+    'Links › Inserting text either side of links › Inserting text before links › End-of-paragraph links › Can insert text before an end-of-paragraph link, via pasting Lexical text': {
+        difference: 'The pasted x is missing.',
+        initialCheck: 'harness',
+        evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
+    },
+    'Links › Inserting text either side of links › Inserting text after links › Start-of-paragraph links › Can insert text after a start-of-paragraph link, via pasting Lexical text': {
+        difference: 'The pasted x is missing.',
+        initialCheck: 'harness',
+        evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
+    },
+    'Links › Inserting text either side of links › Inserting text after links › Mid-paragraph links › Can insert text after a mid-paragraph link, via pasting Lexical text': {
+        difference: 'The pasted x is missing.',
+        initialCheck: 'harness',
+        evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
+    },
+    'Links › Inserting text either side of links › Inserting text after links › End-of-paragraph links › Can insert text after an end-of-paragraph link, via pasting Lexical text': {
+        difference: 'The pasted x is missing.',
+        initialCheck: 'harness',
+        evidence: 'The test pastes Lexical\'s clipboard format in the playground\'s namespace, and Lexical only reads its own format from an editor with the same namespace, which Koenig\'s ("KoenigEditor") isn\'t. Upstream skipped it until 0.49. Koenig passes 0 of 3 runs at 0.49.0.'
     }
 } satisfies Expectations;

@@ -147,5 +147,10 @@ export default {
     'Selection › Arrow keys navigate into/out of collapsible content in all browsers (#8348)': {
         difference: 'Uses the playground action "insertCollapsible", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
+    },
+    'Selection › Can insert inline element within text and put selection after it': {
+        difference: 'The test clicks a playground link.',
+        initialCheck: 'not-applicable',
+        evidence: 'The adapter throws UnsupportedPlaygroundAction for clicks on the playground\'s own UI. Changed in Lexical 0.49.'
     }
 } satisfies Expectations;
