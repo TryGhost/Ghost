@@ -14,9 +14,8 @@ export default {
         evidence: 'Koenig renders horizontal rules as its horizontalrule card (kg-default-nodes). Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
     },
     'HTML CopyAndPaste › Paste top level element in the middle of paragraph': {
-        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
-        flaky: true
+        difference: 'The pasted <hr> becomes Koenig\'s divider card, whose DOM wraps the hr.',
+        initialCheck: 'likely-intentional',
+        evidence: 'Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3. At 0.38.2: Lexical\'s playground passes it, so it is no longer a Lexical failure. Koenig\'s HorizontalRuleNode is a card (kg-default-nodes). Koenig passes 0 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

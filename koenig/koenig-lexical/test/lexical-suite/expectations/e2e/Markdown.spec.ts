@@ -74,12 +74,6 @@ export default {
         difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
         initialCheck: 'not-applicable'
     },
-    'Markdown › can undo/redo nested transformations': {
-        difference: 'Undo straight after a markdown shortcut also removes the characters typed before it, instead of leaving them as plain text.',
-        initialCheck: 'likely-koenig-bug',
-        verdict: 'intentional',
-        evidence: 'Koenig uses Lexical\'s own MarkdownShortcutPlugin and HistoryPlugin. With a 1.2 s pause before the space, Koenig\'s undo leaves the typed "#" as the playground does, so Koenig puts the shortcut in the same undo step as the typing before it. Cause not found yet. Koenig passes 0 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 3 of 3.'
-    },
     'Markdown › can convert markdown text into rich text': {
         difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
         initialCheck: 'not-applicable'
@@ -103,6 +97,14 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Markdown › can convert "10:20:30:smile:" shortcut': {
+        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
+        initialCheck: 'not-applicable'
+    },
+    'Markdown › keep list marker on its own items': {
+        difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
+        initialCheck: 'not-applicable'
+    },
+    'Markdown › keep list marker on its own items with copy/paste': {
         difference: 'Uses the playground action ".action-button .markdown", which the adapter can\'t reproduce: playground UI.',
         initialCheck: 'not-applicable'
     }

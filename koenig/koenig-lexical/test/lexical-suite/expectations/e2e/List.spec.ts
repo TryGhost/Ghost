@@ -2,16 +2,12 @@ import type {Expectations} from '../../adapter/expectations.ts';
 
 export default {
     'Nested List › Can create a list and partially copy some content out of it': {
-        difference: 'Fails in Lexical 0.29.0 itself in current Chrome.',
-        initialCheck: 'lexical-bug',
-        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3. At 0.22.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3. At 0.25.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3. At 0.29.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3.',
+        difference: 'Fails when the test presses keys faster than Chrome reports each caret move to Lexical.',
+        initialCheck: 'harness',
+        evidence: 'Koenig passes 1 of 5 runs; Lexical\'s own 0.13.1 playground in Chrome 158 passes 0 of 3, failing the same two ways: the caret moves before Enter are ignored, or the copied text is empty. At 0.17.1: Koenig passes 0 of 3 runs; Lexical\'s own 0.17.1 playground in Chrome 158 passes 0 of 3. At 0.22.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.22.0 playground in Chrome 158 passes 0 of 3. At 0.25.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 0 of 3. At 0.29.0: Koenig passes 0 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 0 of 3. At 0.38.2: Lexical\'s playground passes it, so it is no longer a Lexical failure. Koenig passes 2 of 2 runs when Playwright waits 25 ms between actions (PLAYWRIGHT_SLOWMO=25), so a key press arrives before Lexical has read the caret move before it, as for "Can delete block elements" at 0.25.0. A person\'s next key comes after Chrome reports the move. Koenig passes 0 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3.',
         flaky: true
     },
     'Nested List › Should outdent if indented when the backspace key is pressed': {
-        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
-        initialCheck: 'not-applicable'
-    },
-    'Nested List › Can indent/outdent mutliple list nodes in a list with multiple levels of indentation': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
     },
@@ -20,11 +16,6 @@ export default {
         initialCheck: 'not-applicable'
     },
     'Nested List › Can create a list and then toggle it back to original state.': {
-        difference: 'Turning a list of several items back into paragraphs with Ctrl+L merges every item into one paragraph, instead of making a paragraph of each item.',
-        initialCheck: 'likely-koenig-bug',
-        evidence: 'KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs.'
-    },
-    'Nested List › Can create mutliple bullet lists and then toggle off the list.': {
         difference: 'Turning a list of several items back into paragraphs with Ctrl+L merges every item into one paragraph, instead of making a paragraph of each item.',
         initialCheck: 'likely-koenig-bug',
         evidence: 'KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs.'
@@ -82,7 +73,7 @@ export default {
     'Nested List › Can create a list containing inline blocks and then toggle it back to original state.': {
         difference: 'In some full suite runs the floating toolbar never appears for the text selected with Shift+ArrowLeft, so the link can\'t be made.',
         initialCheck: 'likely-koenig-bug',
-        evidence: 'The toolbar shows once Lexical has read a range selection, so Lexical never read this one, the same stale-selection symptom as the lexical-bug tests. Koenig passes 3 of 3 runs with --repeat-each and 5 of 5 alone, but failed 2 of 5 full runs at 0.22.0 (1 in 7 and then 2 of 3 at 0.17.1); Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10. At 0.29.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10.',
+        evidence: 'The toolbar shows once Lexical has read a range selection, so Lexical never read this one, the same stale-selection symptom as the lexical-bug tests. Koenig passes 3 of 3 runs with --repeat-each and 5 of 5 alone, but failed 2 of 5 full runs at 0.22.0 (1 in 7 and then 2 of 3 at 0.17.1); Lexical\'s own 0.22.0 playground in Chrome 158 passes 3 of 3. At 0.25.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10. At 0.29.0: Koenig passes 3 of 3 runs; Lexical\'s own 0.29.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10. At 0.38.2: Koenig passes 3 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 10 of 10.',
         flaky: true
     },
     'Nested List › new list item should preserve format from previous list item even after new list item is indented': {
@@ -94,5 +85,18 @@ export default {
         difference: 'The typed URL stays plain text instead of becoming a link.',
         initialCheck: 'likely-intentional',
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. Backspace at the start of a list item that starts with a link turns it into a paragraph in Koenig too (backspace-behaviour acceptance test). New in Lexical 0.25.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 0 of 10.'
+    },
+    'Nested List › Should outdent if indented when the backspace key is pressed only at the front': {
+        difference: 'Uses the playground action "insertDateTime", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Nested List › Can indent/outdent multiple list nodes in a list with multiple levels of indentation': {
+        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
+    },
+    'Nested List › Can create multiple bullet lists and then toggle off the list.': {
+        difference: 'Turning a list of several items back into paragraphs with Ctrl+L merges every item into one paragraph, instead of making a paragraph of each item.',
+        initialCheck: 'likely-koenig-bug',
+        evidence: 'KoenigBehaviourPlugin\'s Ctrl+L handler passes "() => pNode" to $setBlocksType, so every selected list item is replaced by the same paragraph node. Koenig\'s own format-shortcuts test only removes a one-item list. Koenig passes 0 of 5 runs. Renamed from "Can create mutliple bullet lists and then toggle off the list." in 0.38.2. Koenig passes 0 of 3 runs; Lexical\'s own 0.38.2 playground in Chrome 158 passes 3 of 3.'
     }
 } satisfies Expectations;

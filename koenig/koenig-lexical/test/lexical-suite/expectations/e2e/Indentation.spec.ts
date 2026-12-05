@@ -20,5 +20,9 @@ export default {
     'Identation › Can only indent until the max depth a list with nested lists': {
         difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
+    },
+    'Identation › Cannot have negative indents (#7410)': {
+        difference: 'Uses the playground action "selectFromAlignDropdown", which the adapter can\'t reproduce: Koenig has no equivalent.',
+        initialCheck: 'not-applicable'
     }
 } satisfies Expectations;
