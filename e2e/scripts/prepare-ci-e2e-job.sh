@@ -41,8 +41,10 @@ fi
 
 # The Apps tests' fixture app loads the app SDK as built from the checkout. The shards install
 # only the E2E package's dependencies, which leave out Nx, so pnpm builds the SDK and the
-# packages it depends on, in order.
-run_bg "app-sdk" pnpm --filter '@tryghost/app-sdk...' run build
+# packages it depends on, in order. CI builds it in an earlier step, before listing tests.
+if [[ "${GHOST_E2E_APP_SDK_BUILT:-false}" != "true" ]]; then
+    run_bg "app-sdk" pnpm --filter '@tryghost/app-sdk...' run build
+fi
 
 if [[ "$SKIP_IMAGE_BUILD" == "true" ]]; then
     echo "Using prebuilt E2E image; skipping the Docker image build."

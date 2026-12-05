@@ -2452,6 +2452,13 @@ jobs:
           install-args: --filter @tryghost/e2e...
           store-cache: 'false'
 
+      # Test files import the app SDK's build output, so listing them needs it. The shards
+      # install only the E2E package's dependencies, which leave out Nx.
+      - name: Build app SDK
+        run: |
+          pnpm --filter '@tryghost/app-sdk...' run build
+          echo "GHOST_E2E_APP_SDK_BUILT=true" >> "$GITHUB_ENV"
+
       # Splits the main project by recorded file duration rather than test count;
       # falls back to an estimate from test counts until main has recorded timings.
       - name: Plan shard test files
