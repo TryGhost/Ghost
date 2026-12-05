@@ -1051,12 +1051,14 @@ jobs:
       fail-fast: false
       matrix:
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
+        # Separate jobs so the two suites run in parallel rather than back to back.
+        suite: [e2e, integration]
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented — the others cover the same
-      # code, and a second leg would collide on the e2e-coverage artifact name.
+      # code, and a second leg would collide on the coverage artifact name.
       COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Acceptance tests (Node ${{ matrix.node }}, mysql8)
+    name: Acceptance tests (${{ matrix.suite }}, Node ${{ matrix.node }}, mysql8)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
@@ -1083,15 +1085,8 @@ jobs:
             echo "database__connection__password=root"
           } >> "$GITHUB_ENV"
 
-      - name: E2E tests
-        run: |
-          if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:e2e
-          else
-            pnpm nx run ghost:test:e2e
-          fi
-
       - name: Start VersityGW for integration tests
+        if: matrix.suite == 'integration'
         run: |
           docker run -d --rm --name versitygw \
             -p 9000:9000 \
@@ -1113,12 +1108,14 @@ jobs:
           docker logs versitygw
           exit 1
 
-      - name: Integration tests
+      - name: Run ${{ matrix.suite }} tests
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:integration
+            pnpm nx run "ghost:test:ci:$SUITE"
           else
-            pnpm nx run ghost:test:integration
+            pnpm nx run "ghost:test:$SUITE"
           fi
 
       - name: Check for unexpected file changes
@@ -1133,10 +1130,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.COVERAGE_ENABLED == 'true'
         with:
-          name: e2e-coverage
-          path: |
-            ghost/coverage-e2e/cobertura-coverage.xml
-            ghost/coverage-integration/cobertura-coverage.xml
+          name: acceptance-coverage-${{ matrix.suite }}
+          path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -2735,7 +2730,7 @@ jobs:
         if: contains(needs.job_acceptance-tests.result, 'success')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: e2e-coverage
+          pattern: acceptance-coverage-*
           path: ghost
 
       - name: Upload E2E test coverage
@@ -2743,7 +2738,7 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: e2e-tests
-          files: ghost/coverage-e2e/cobertura-coverage.xml,ghost/coverage-integration/cobertura-coverage.xml
+          files: ghost/acceptance-coverage-e2e/cobertura-coverage.xml,ghost/acceptance-coverage-integration/cobertura-coverage.xml
           disable_search: true
 
       # Its own flag, so a failed better-auth run carries its last report
