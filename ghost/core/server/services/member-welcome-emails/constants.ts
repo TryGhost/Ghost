@@ -17,7 +17,6 @@ const AUTOMATION_EMAIL_TAG = 'automation-email';
 
 const MESSAGES = {
   NO_MEMBER_WELCOME_EMAIL: 'No member welcome email found',
-  INVALID_LEXICAL_STRUCTURE: 'Member welcome email has invalid content structure',
   MISSING_EMAIL_CONTENT: 'Email content is required to send a test email',
   MISSING_EMAIL_SUBJECT: 'Email subject is required to send a test email',
   MISSING_RECIPIENT_EMAIL: 'Cannot send welcome email: no recipient email address available',

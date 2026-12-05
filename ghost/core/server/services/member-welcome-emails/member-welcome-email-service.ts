@@ -9,7 +9,7 @@ import {
 } from '../../lib/mailgun/mailgun-recipient-variables';
 import { buildRecipientMessageId } from '../../lib/mailgun/mailgun-recipient-message-id';
 import type { EmailAddressService, EmailAddressType } from '../email-address/email-address-service';
-import type { MemberWelcomeEmailRenderer } from './member-welcome-email-renderer';
+import type { AutomatedEmailRenderer } from '../../lib/email-rendering/automated-email-renderer';
 import {
   AUTOMATION_EMAIL_TAG,
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
@@ -123,7 +123,7 @@ type Dependencies = {
     ) => Promise<unknown>;
     getBatchSize: () => number;
   };
-  renderer: MemberWelcomeEmailRenderer;
+  renderer: AutomatedEmailRenderer;
   verifyEmailTemplate: (options: { url: string; email: string }) => string;
   singleUseTokenProvider: unknown;
 };
@@ -196,7 +196,7 @@ export class MemberWelcomeEmailService {
   #settingsHelpers: Dependencies['settingsHelpers'];
   #transactionalMailer: Dependencies['transactionalMailer'];
   #bulkMailer: Dependencies['bulkMailer'];
-  #renderer: MemberWelcomeEmailRenderer;
+  #renderer: AutomatedEmailRenderer;
   #magicLinkService: MagicLinkService;
   #memberWelcomeEmails: Record<string, WelcomeEmail | null> = { free: null, paid: null };
   #defaultNewsletterSenderOptions: SenderOptions | null = null;

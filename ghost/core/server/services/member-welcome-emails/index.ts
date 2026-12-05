@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { AutomatedEmailRenderer } from '../../lib/email-rendering/automated-email-renderer';
 import { readFileSync } from 'node:fs';
 import { createTemplateLoader } from './email-template-files';
 import { defineService } from '../../../support/define-service';
@@ -30,7 +31,6 @@ export default defineService('Member welcome emails', () => {
   const { registerHelpers } = require('../email-service/helpers/register-helpers');
   const verifyEmailTemplate = require('../newsletters/emails/verify-email');
   const SingleUseTokenProvider = require('../members/single-use-token-provider');
-  const { MemberWelcomeEmailRenderer } = require('./member-welcome-email-renderer');
   const {
     MemberWelcomeEmailService,
   }: typeof import('./member-welcome-email-service') = require('./member-welcome-email-service');
@@ -43,7 +43,7 @@ export default defineService('Member welcome emails', () => {
 
   const i18n = i18nLib(settingsCache.get('locale') || 'en', 'ghost');
 
-  const renderer = new MemberWelcomeEmailRenderer({
+  const renderer = new AutomatedEmailRenderer({
     t: i18n.t,
     dir: i18n.dir.bind(i18n),
     labs,
