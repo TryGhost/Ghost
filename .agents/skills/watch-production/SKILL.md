@@ -114,8 +114,10 @@ On each run:
 
    Match a candidate only against the pull requests whose period it falls in.
 
-4. **Match each candidate against the tracked work**, using its stack trace,
-   culprit and message, and for Admin the failing request. A candidate
+4. **Match each candidate against the tracked work**, using the issue's stack
+   trace, culprit and message, and for Admin the failing request. Take this
+   evidence from the event that started the candidate when you know which it
+   is, and otherwise from the issue's latest event. A candidate
    started in the builds of one event: the issue's first event, or for a
    regression the event that reopened the issue. A pull request can match a
    candidate only when the one build the suspected change runs in contains
@@ -127,7 +129,8 @@ On each run:
    out, because Sentry can receive an event long after it happened. Read what
    the record gives instead: its `version`, when it has one, is the reopening
    event's `release`. A build the record does not give is unknown, and the
-   record's time stands in for the event's.
+   record's time stands in for the event's. With no `version` either, count
+   every pull request that merged before the record's time.
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
@@ -147,14 +150,15 @@ On each run:
      affected, the builds it started in, which of them are unknown, any Admin
      event showing that a server build of that version containing the pull
      request ran, whether the issue is new or regressed, its status now, the
-     pull request and issue it may come from, the evidence, and whether you
+     pull request and issue it may come from, the evidence and the event it
+     came from, and whether you
      think the next step is a revert, a fix, or nothing because it is
      unrelated.
-   - Report an issue against a pull request once, unless the issue has
-     regressed again since that report. As soon as you send a report, write
-     one line in your own session naming the issue, the pull request and the
-     time. Before you send one, look for that line in every earlier run,
-     including runs that did not complete.
+   - Report a candidate against a pull request once. As soon as you send a
+     report, write one line in your own session naming the issue, the pull
+     request and the candidate: the first event, or the regression by its
+     record's time. Before you send one, look for that candidate's line in
+     every earlier run, including runs that did not complete.
    - When nothing matched, send them nothing.
    - When you could not complete the check, for example because Sentry or
      GitHub could not be reached, tell them what failed and what you had
