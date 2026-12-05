@@ -1403,3 +1403,243 @@ removed when left empty" flake.
   content") pastes nothing in Koenig; cause not found.
 - **Multiplayer** has no automated test. The check above used a relay
   written for it, since `y-websocket` 3 no longer ships a server.
+
+## 0.38.2 → 0.45.0
+
+Lexical 0.39 to 0.45 save an element's `textFormat` and `textStyle` only when
+the element has no text of its own, but always for paragraphs (0.39), import
+`dir` from HTML (0.44), delegate a nested editor's commands to an updating
+parent asynchronously (0.43), call `$setTextContent`, which needs an active
+editor, when exporting text to HTML (0.45), keep a block's type when
+Backspace at its start removes an empty block before it (0.45), move the
+selection with nodes moved between parents (0.45), and move triple-click
+normalisation and the removal of empty inline elements out of the core into
+extensions (0.45).
+
+### Dependencies
+
+- The `lexical` catalog group is at 0.45.0, and `pnpm why lexical` shows a
+  single copy. The group gained `@lexical/extension`, which koenig-lexical
+  now uses.
+- `@lexical/react` 0.45.0 declares `yjs` as an optional peer
+  (facebook/lexical#8366), so the package extension now only adds its
+  undeclared `@types/react` peer.
+- `@lexical/headless` 0.45.0 still depends on `happy-dom`, so the override
+  that removes it stays.
+
+### Code changes
+
+- **Card HTML needs an active editor (Lexical change).** From 0.45 a text
+  node's `exportDOM` sets its text through `$setTextContent`, which reads the
+  active editor. Every card read its editors' HTML with
+  `getEditorState().read()` and no editor, which then threw "Unable to find
+  an active editor", so saving any card with a card editor failed. Cards and
+  `HtmlOutputPlugin` now get the HTML from one function,
+  `generateNestedEditorHtml`, which reads with `{editor}` as Lexical's docs
+  require. The product, toggle, signup, header and call to action unit tests
+  failed without it.
+- **Right-to-left text in cards.** Lexical stopped working out a block's
+  direction at 0.35, and since then card editors saved their HTML without
+  `dir`: Arabic typed into a callout was saved as `<p dir="rtl">` up to
+  0.29.0 and as `<p>` at 0.38.2, so on a left-to-right site it was laid out
+  left to right. `generateNestedEditorHtml` now writes the direction of each
+  top-level block's text, from Lexical's own `getTextDirection`, unless the
+  block already has one. That is the HTML Koenig on 0.13.1 saved once a card
+  had been edited (the stored callout in the 0.13.1 corpus has
+  `<p dir="ltr">`); 0.13.1 dropped it again when a card's HTML was rewritten
+  on opening, and Koenig now keeps it. An explicit direction rather than
+  `dir="auto"` because email clients support `dir="rtl"` more widely. Cards
+  that save only the inline content of their first block, such as image
+  captions and header and signup titles, never kept a direction and still
+  don't. A unit test (`test/unit/utils/nested-editors.test.ts`) and a
+  nested-editors acceptance test cover it; the acceptance test fails without
+  the change.
+- **Triple click (Lexical change).** From 0.45 the core no longer trims a
+  triple-click selection that runs into the start of the next block
+  (facebook/lexical#8520). Lexical moved it into
+  `NormalizeTripleClickSelectionExtension`, which `RichTextExtension`
+  includes but `registerRichText`, and so `RichTextPlugin`, doesn't, though
+  the changelog says it does; Lexical's main branch is the same. In Koenig a
+  triple click selected the next block's start, so typing over a
+  triple-clicked paragraph merged the next paragraph into it. Koenig's main
+  editor and card editors are now built with `buildEditorFromExtensions`
+  and that extension (`KOENIG_EDITOR_EXTENSIONS`), and `KoenigComposer`
+  provides the editor to its plugins through `LexicalComposerContext`, as
+  `LexicalComposer` did. Every plugin stays as it was, including
+  `RichTextPlugin`; moving to `RichTextExtension` would also bring
+  `NormalizeInlineElementsExtension` (see below) and is left for the
+  extension migration after 0.54. Two new selection acceptance tests type
+  over a triple-clicked paragraph in the main editor and in a toggle's
+  content; both fail without the extension. The suite's "Can adjust triple
+  click selection paragraph" and "… linebreak" tests failed at 0.45.0
+  without it.
+- **Paragraph `textFormat` (0.39, facebook/lexical#7971).** An element
+  saves `textFormat` and `textStyle` only when it has no text node children,
+  except a paragraph, which always saves them, copied from its first text
+  node. A paragraph whose first text is bold saves `"textFormat": 1`. The
+  stored documents test in `kg-lexical-html-renderer` now treats a
+  paragraph's copy of its first text node's format and style as derived,
+  like the defaults; 0.13.1 ignores both keys on load.
+- **`dir` imported from HTML (0.44, facebook/lexical#8412).** Paragraphs,
+  headings and list items take their direction from a `dir` attribute.
+  Google Docs writes `dir="ltr"` on every block, so pasted or converted
+  Google Docs content now saves `"direction": "ltr"`.
+  `kg-html-to-lexical`'s Google Docs tests and the Google Docs paste test
+  expect it. The main renderer ignores `direction`, and Admin's change
+  detector already ignores it.
+- **Test environment.** The at-link search node unit tests set
+  `global.Node` beside `document` and `window`, because Lexical 0.45's
+  `$setTextContent` reads it.
+
+### Survey items checked, no change needed
+
+- **Backspace at the start of a block (facebook/lexical#8493).** Koenig's
+  Backspace handler still converts quotes, asides and top-level list items
+  itself; headings fall through to Lexical, which now keeps the heading and
+  removes an empty paragraph before it. The `backspace-behaviour` and
+  `list-behaviour` acceptance tests pass, and so does Lexical's new
+  "removes only the empty previous paragraph and preserves heading" test.
+- **Selection following moved nodes (facebook/lexical#8501).** The aside's
+  `collapseAtStart`, the list item branch of Koenig's Backspace handler and
+  the denest transform all move nodes; the backspace, list and
+  node-transforms acceptance tests, which check the caret afterwards, pass.
+- **Empty inline elements (facebook/lexical#8497).** Only
+  `RichTextExtension` registers `NormalizeInlineElementsExtension`;
+  `registerRichText` doesn't, so Koenig's @-link node, which holds a
+  zero-width non-joiner and the search node, and empty links during link
+  editing are untouched. The @-link and linking acceptance tests pass. A
+  move to `RichTextExtension` would need the @-link node to keep its
+  content, as it does today, or the extension to be disabled.
+- **Nested editor delegation (0.43, facebook/lexical#8308).** A command a
+  card editor dispatches while the main editor is in an update now reaches
+  the main editor in a later update. The listeners stage 6 changed compare
+  the dispatching editor, which Lexical still passes. All 17
+  `card-editor-keys` tests pass.
+- **`data-lexical-indent`.** 0.45 exports an indented block with a
+  `data-lexical-indent` attribute beside its padding. Koenig's card editors
+  have no indentation, so card HTML only gets it for indented pasted
+  content.
+
+### Timing-dependent suite tests
+
+At 0.38.2 51 suite tests were `harness`, flaky: they pressed keys before
+Chrome had reported the caret move before them, and Lexical's playground
+passed them while Koenig didn't.
+
+- **Profiling.** A probe (types a sentence, then presses ArrowLeft,
+  Shift+ArrowLeft, ArrowLeft and Backspace, and a letter, 15 times each)
+  timed the listeners on each event in Koenig's demo and Lexical's 0.45.0
+  playground. Koenig's keydown listeners take about 0.3 ms (playground
+  1.3 ms), its `selectionchange` listeners about 0.4 ms (playground 21 ms,
+  mostly its toolbar), and no timer, message or animation frame task ran
+  between a key and its `selectionchange` in either. In both, Backspace's
+  keydown arrived before the `selectionchange` of the ArrowLeft just before
+  it. So Koenig does no slow work that delays Lexical; Chrome reports the
+  move after the next key when Playwright sends keys back to back.
+- **The playground fails too now.** Run as before, with no pause between
+  actions, Lexical's own 0.45.0 playground failed 214 of 1311 runs (47 tests
+  every time, 19 sometimes) with the same stale caret. Lexical has run its
+  own tests with Playwright's `slowMo: 50` since 0.43 (facebook/lexical#8248),
+  so with its own settings it passes all of them.
+- **Change.** The `lexical-suite` project now waits 50 ms between actions
+  as Lexical's config does (`playwright.config.ts`; `PLAYWRIGHT_SLOWMO`
+  overrides it) and its tests time out after 60 seconds. All 51 timing
+  entries pass 3 of 3 in the comparison run and 10 of 10 alone, and are
+  removed. The adapter's wait in `assertSelection` stays.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.45.0's tests. Every spec path still exists.
+  `TextDragDrop.spec.mjs`, new upstream, tests dragging text within a
+  paragraph and is added. ComponentPicker, EquationNode and HTML test
+  playground features, and regression #8153 runs only in WebKit; they stay
+  out.
+- The adapter gained 0.45's helper changes: an `ignoreDir` option for
+  `prettifyHTML`, `assertHTML` and `wrapTableHtml` (which moves a table's
+  `dir` to its wrapper as upstream now does), `dragMouse`'s `offsetEnd`,
+  date pill formats in `getExpectedDateTimeHtml`, `resizeTableCell` as an
+  unsupported action, and the `hasNestedTables`, `hasFitNestedTables` and
+  `shouldDisableFocusOnClickChecklist` fixtures, which Koenig ignores.
+  Upstream dropped `LEGACY_EVENTS`; the adapter still exports it as `false`.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig
+and Lexical's own 0.45.0 playground with the same specs, both with the 50 ms
+pause and in Chrome 158; also once without the pause, as at 0.38.2. Every
+listed test that passed 3 of 3 was run 10 more times alone.
+
+- Removed 51 entries that pass 10 of 10 alone: the 49 `harness` timing
+  entries above and two `likely-koenig-bug`, flaky entries with the same
+  cause, "Nested List › Can create a list containing inline blocks and then
+  toggle it back to original state" and "Selection › toggle format at the
+  start of paragraph to a different format persists the format".
+- Added 12 entries for tests that are new in 0.45.0:
+  - `likely-intentional`: four AutoLinks tests (no AutoLinkPlugin), the
+    right-aligned list paste (Koenig removes list item alignment), and both
+    TextDragDrop tests (Koenig's `DragDropPastePlugin` inserts dropped HTML
+    at the selection, not where it is dropped).
+  - `not-applicable`: the IME typeahead menu, two checklist tests and the
+    collapsible navigation test, which use playground actions the adapter
+    throws `UnsupportedPlaygroundAction` for.
+  - `harness`: "Pressing Enter scrolls new caret above the on-screen
+    keyboard". Lexical 0.45 compares the caret with the visual viewport only
+    when the page itself scrolls, and Koenig's demo scrolls the editor in an
+    element of its own.
+- Recorded this stage's counts on the three remaining flaky entries. With
+  the pause all three fail every run. Without it, "Copy + paste link by
+  selecting its (partial) content" passed 3 of 3 in the comparison run, as
+  it passed full runs before; its cause is still not found.
+
+Counts by initial check, before → after: likely-intentional 78 → 85,
+likely-koenig-bug 7 → 5, harness 64 → 16, not-applicable 109 → 113;
+258 → 219 entries.
+
+### Admin
+
+- Admin's change tracker compares a post with what a hidden Koenig instance
+  saves after loading it, and `clients/admin/src/editor/engine/__fixtures__`
+  records that for a set of old documents. Two of them hold card HTML, which
+  now has `dir="ltr"` on each paragraph; their recorded states were updated.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 24 tests |
+| kg-lexical-html-renderer unit and types | pass, 116 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 43 tests |
+| koenig-lexical unit (with typecheck) | pass, 227 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1278 passed with 2 known flaky failures (email card "is removed when left empty", emoji picker "emojis retain text formatting on menu insert"), then 1280 passed; 160 skipped |
+| Lexical suite | 304 passed, 133 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests (after updating two fixtures, see Admin) |
+
+### Outstanding
+
+- **`dir` in card HTML.** Every card paragraph with letters now saves a
+  direction, `dir="ltr"` for most posts, and opening a post rewrites its
+  cards' HTML with it. This is what Koenig saved for edited cards up to
+  0.29, but it is a change to stored content that every post with a card
+  will show on its next save.
+- **Captions and titles** that cards save without their paragraph (image
+  captions, header, signup and product titles, toggle headings) have no
+  direction. Their renderers would need `dir="auto"` or the saved direction
+  on the element that holds them.
+- **Extension migration.** `KoenigComposer` and card editors are now built
+  from extensions but still register rich text, lists, links and history
+  through the React plugins. Lexical adds behaviour only to extensions now
+  (triple click, empty inline elements, click after the last block), so each
+  later stage should check the changelog for more of it.
+- **Mobile on-screen keyboard.** Lexical 0.45 keeps the caret above an
+  on-screen keyboard only when the page itself scrolls. Admin scrolls the
+  editor inside an element, so on a phone the caret can still end up under
+  the keyboard after Enter.
+- **Dragging text inside the editor** does nothing in Koenig, because
+  `DragDropPastePlugin` inserts dropped HTML at the selection, which is the
+  dragged text. That predates the upgrade; Lexical's new TextDragDrop tests
+  only show it.
+- **Partial link copy** ("Copy + paste link by selecting its (partial)
+  content") still pastes nothing in Koenig; cause not found.
