@@ -133,7 +133,20 @@ Convene at most three councils on one PR, whatever their verdicts. After the
 third, take what remains to your director, and say which head was last
 reviewed.
 
-## 6. Improve the guidance
+## 6. Watch production
+
+Once the first PR from the project merges, start one watcher session as the
+[`watch-production`](../watch-production/SKILL.md) skill describes. Name the
+Linear project as the source of its tracked pull requests, and yourself as the
+session it reports to.
+
+When the watcher reports a match, check it yourself, then take it to your
+director with a proposed next step. A revert or a fix is new work, so it needs
+their approval like any other.
+
+Archive the watcher and clear its schedule when the project ends.
+
+## 7. Improve the guidance
 
 When a worker fails, gets stuck, guesses, or a reviewer edits or rejects its PR,
 ask what was missing:
