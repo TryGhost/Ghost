@@ -15,7 +15,7 @@ import {
 import { deferred } from '@/utils/deferred';
 import { memberDetailScreen as detail } from './member-detail.screen';
 
-const flags = { automations: true, automationsLeadMagnets: true };
+const flags = { automations: true };
 const dialog = () => page.getByRole('dialog', { name: 'Save changes?' });
 const confirm = () => dialog().getByRole('button', { name: 'Save', exact: true });
 
@@ -195,20 +195,17 @@ describe('Member label automation confirmation', () => {
     await expect.element(dialog()).not.toBeInTheDocument();
   });
 
-  it.each(['automations', 'automationsLeadMagnets'] as const)(
-    'saves matching labels without automation requests when %s is off',
-    async (disabledFlag) => {
-      const { m, save, enrollments } = setup();
-      const browse = fakeAdminEndpoint('GET', '/automations/', { automations: [] });
-      await renderAdminApp(`/members/${m.id}`, { labs: { ...flags, [disabledFlag]: false } });
-      await pick('VIP');
-      await requestSave();
-      await expect.poll(() => save.requests.length).toBe(1);
-      expect(browse.requests).toHaveLength(0);
-      expect(enrollments.requests).toHaveLength(0);
-      await expect.element(dialog()).not.toBeInTheDocument();
-    },
-  );
+  it('saves matching labels without automation requests when automations are off', async () => {
+    const { m, save, enrollments } = setup();
+    const browse = fakeAdminEndpoint('GET', '/automations/', { automations: [] });
+    await renderAdminApp(`/members/${m.id}`, { labs: { automations: false } });
+    await pick('VIP');
+    await requestSave();
+    await expect.poll(() => save.requests.length).toBe(1);
+    expect(browse.requests).toHaveLength(0);
+    expect(enrollments.requests).toHaveLength(0);
+    await expect.element(dialog()).not.toBeInTheDocument();
+  });
 
   it('retains confirmation and draft after a failed save, then retries', async () => {
     const { m } = setup();
