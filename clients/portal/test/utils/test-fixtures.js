@@ -184,7 +184,7 @@ export const site = {
       ...baseSingleTierSite,
       portal_plans: ['free'],
       paid_members_enabled: false,
-      newsletters: newsletters,
+      newsletters,
     },
     membersInviteOnly: {
       ...baseSingleTierSite,
@@ -370,7 +370,7 @@ export const member = {
     ],
   }),
   subbedToNewsletter: getMemberData({
-    newsletters: newsletters,
+    newsletters,
     enable_comment_notifications: true,
   }),
 };
@@ -379,7 +379,7 @@ export const memberWithNewsletter = {
   uuid: member.free.uuid,
   email: member.free.email,
   name: member.free.name,
-  newsletters: newsletters,
+  newsletters,
   enable_comment_notifications: true,
   status: 'free',
 };

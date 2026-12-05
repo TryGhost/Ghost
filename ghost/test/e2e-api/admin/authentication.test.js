@@ -191,7 +191,7 @@ describe('Authentication API', function () {
       const resetToken = security.tokens.resetToken.generateHash({
         expires: moment().add(1, 'days').valueOf(),
         email: ownerUser.email,
-        dbHash: dbHash,
+        dbHash,
         passwordHash: await passwordHashOf(user),
       });
       const encodedToken = security.url.encodeBase64(resetToken);
@@ -206,7 +206,7 @@ describe('Authentication API', function () {
           password_reset: [
             {
               token: encodedToken,
-              newPassword: newPassword,
+              newPassword,
               ne2Password: newPassword,
             },
           ],

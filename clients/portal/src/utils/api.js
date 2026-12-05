@@ -657,7 +657,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       const body = {
         priceId: offerId ? null : plan,
         offerId,
-        identity: identity,
+        identity,
         metadata: metadataObj,
         successUrl,
         cancelUrl,
@@ -918,7 +918,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          identity: identity,
+          identity,
           subscription_id: subscriptionId,
           successUrl,
           cancelUrl,
@@ -965,7 +965,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          identity: identity,
+          identity,
           subscription_id: subscriptionId,
           returnUrl,
         }),
@@ -1011,7 +1011,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         smart_cancel: smartCancel,
         cancel_at_period_end: cancelAtPeriodEnd,
         cancellation_reason: cancellationReason,
-        identity: identity,
+        identity,
         priceId: planId,
         // The member's answers to what the new tier requires, by port, saved with the change.
         answers: answers && Object.keys(answers).length > 0 ? answers : undefined,

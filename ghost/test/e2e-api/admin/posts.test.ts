@@ -1093,7 +1093,7 @@ describe('Posts API', function () {
       const postData = {
         title: 'Test Post',
         status: 'published',
-        mobiledoc: mobiledoc,
+        mobiledoc,
         lexical: null,
       };
 
@@ -1217,7 +1217,7 @@ describe('Posts API', function () {
       const postData = {
         title: 'Integration Auth Test Post',
         status: 'published',
-        lexical: lexical,
+        lexical,
         mobiledoc: null,
       };
 

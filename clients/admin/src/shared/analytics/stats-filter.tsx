@@ -203,7 +203,7 @@ const useTinybirdFilterOptions = (
       site_uuid: statsConfig?.id || '',
       date_from: formatQueryDate(startDate),
       date_to: formatQueryDate(endDate),
-      timezone: timezone,
+      timezone,
       member_status: getAudienceQueryParam(audience),
       limit: '50',
     };

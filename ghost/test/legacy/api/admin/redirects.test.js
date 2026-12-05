@@ -31,7 +31,7 @@ describe('Redirects API', function () {
         return startGhost({
           frontend: true,
           redirectsFile: false,
-          contentFolder: contentFolder,
+          contentFolder,
         })
           .then(() => {
             return request.get('/my-old-blog-post/').expect(404);

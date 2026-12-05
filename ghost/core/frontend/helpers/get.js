@@ -387,8 +387,8 @@ function renderResponse(response, resource, options, data) {
 
   // Call the main template function
   const rendered = options.fn(templateResponse, {
-    data: data,
-    blockParams: blockParams,
+    data,
+    blockParams,
   });
 
   if (degraded) {
@@ -428,7 +428,7 @@ module.exports = async function get(resource, options) {
   if (!RESOURCES[resource]) {
     data.error = tpl(messages.invalidResource, { resource });
     logging.warn(data.error);
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   }
 
   const controllerName = RESOURCES[resource].alias;
@@ -493,7 +493,7 @@ module.exports = async function get(resource, options) {
     }
     logging.error(error, { helper: 'get', resource, filter: apiOptions.filter });
     data.error = error.message;
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   } finally {
     if (config.get('optimization:getHelper:notify:threshold')) {
       const totalMs = Date.now() - start;

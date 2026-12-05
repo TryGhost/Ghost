@@ -18,7 +18,7 @@ export const nodeAssertMethods: CreateRule = {
         if (node.parent?.type !== 'MemberExpression') {
           // Report invalid usage of assert()
           context.report({
-            node: node,
+            node,
             messageId: 'requireMethod',
           });
         }

@@ -21,8 +21,8 @@ const Flag: React.FC<FlagProps> = ({
   fallback,
 }) => {
   const sizeStyle = {
-    width: width,
-    height: height,
+    width,
+    height,
   };
 
   const code = countryCode ? countryCode.toUpperCase() : '';
@@ -48,7 +48,7 @@ const Flag: React.FC<FlagProps> = ({
         <FlagIcon
           className="absolute w-auto max-w-none rounded-[2px]"
           style={{
-            height: height,
+            height,
           }}
         />
       ) : (

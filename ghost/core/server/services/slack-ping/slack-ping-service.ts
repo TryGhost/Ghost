@@ -194,7 +194,7 @@ export class SlackPingService {
           attachments: [
             {
               fallback: 'Sorry, content cannot be shown.',
-              title: title,
+              title,
               title_link: message,
               author_name: blogTitle,
               image_url: post
@@ -248,7 +248,7 @@ export class SlackPingService {
       }).catch((err: Error) => {
         this.logging.error(
           new errors.InternalServerError({
-            err: err,
+            err,
             context: tpl(messages.requestFailedError, { service: 'slack' }),
             help: tpl(messages.requestFailedHelp, { url: 'https://docs.ghost.org/' }),
           }),

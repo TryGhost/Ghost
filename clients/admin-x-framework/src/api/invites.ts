@@ -50,7 +50,7 @@ export const useAddInvite = createMutation<InvitesResponseType, AddInvitePayload
   body: ({ email, roleId }) => ({
     invites: [
       {
-        email: email,
+        email,
         role_id: roleId,
         expires: null,
         status: null,

@@ -16,7 +16,7 @@ templates.execute = function execute(name, context, data) {
 
   if (partial === undefined) {
     throw new errors.IncorrectUsageError({
-      message: tpl(messages.templateNotFound, { name: name }),
+      message: tpl(messages.templateNotFound, { name }),
     });
   }
 

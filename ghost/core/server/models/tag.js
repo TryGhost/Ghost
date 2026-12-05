@@ -124,7 +124,7 @@ const Tag = ghostBookshelf.Model.extend(
         return ghostBookshelf.Model.generateSlug(Tag, this.get('slug') || this.get('name'), {
           transacting: options.transacting,
         }).then(function then(slug) {
-          self.set({ slug: slug });
+          self.set({ slug });
         });
       }
     },

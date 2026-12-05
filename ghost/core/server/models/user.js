@@ -305,7 +305,7 @@ const User = ghostBookshelf.Model.extend(
               transacting: options.transacting,
               shortSlug: !self.get('slug'),
             }).then(function then(slug) {
-              self.set({ slug: slug });
+              self.set({ slug });
             });
           })(),
         );
@@ -532,7 +532,7 @@ const User = ghostBookshelf.Model.extend(
       if (status === 'active') {
         query.query('whereIn', 'status', activeStates);
       } else if (status !== 'all') {
-        query.query('where', { status: status });
+        query.query('where', { status });
       }
 
       return query.fetch(options);
@@ -1345,8 +1345,8 @@ const User = ghostBookshelf.Model.extend(
           }
         });
     },
-    activeStates: activeStates,
-    inactiveStates: inactiveStates,
+    activeStates,
+    inactiveStates,
   },
 );
 

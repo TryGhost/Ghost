@@ -558,7 +558,7 @@ function createPermanentFailedEvent({
       url: 'https://se.api.mailgun.net/v3/domains/example.org/messages/eyJwI...',
       key: 'eyJwI...',
     },
-    recipient: recipient,
+    recipient,
     'recipient-domain': 'mailgun.com',
     campaigns: [],
     tags: [],

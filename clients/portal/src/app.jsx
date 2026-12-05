@@ -602,7 +602,7 @@ export default class App extends React.Component {
           stripe_product_id: 'dummy_stripe_product',
           active: 1,
           nickname: 'Monthly',
-          currency: currency,
+          currency,
           amount: monthlyPrice,
           type: 'recurring',
           interval: 'month',
@@ -613,7 +613,7 @@ export default class App extends React.Component {
           stripe_product_id: 'dummy_stripe_product',
           active: 1,
           nickname: 'Yearly',
-          currency: currency,
+          currency,
           amount: yearlyPrice,
           type: 'recurring',
           interval: 'year',
@@ -1008,7 +1008,7 @@ export default class App extends React.Component {
               const email = member.email;
               const uid = member.uuid;
               if (window.$FPROM) {
-                window.$FPROM.trackSignup({ email: email, uid: uid });
+                window.$FPROM.trackSignup({ email, uid });
               } else {
                 const _fprom = window._fprom || [];
                 window._fprom = _fprom;
@@ -1179,7 +1179,7 @@ export default class App extends React.Component {
     if (getPriceIdFromPageQuery({ site, pageQuery })) {
       priceId = getPriceIdFromPageQuery({ site, pageQuery });
     }
-    const queryPrice = getQueryPrice({ site: site, priceId });
+    const queryPrice = getQueryPrice({ site, priceId });
     if (pageQuery && pageQuery !== 'free') {
       removePortalLinkFromUrl();
       const plan = queryPrice?.id || priceId;
@@ -1242,7 +1242,7 @@ export default class App extends React.Component {
       const [, pageQuery] = path.match(customPricesSignupRegex);
       return {
         page: 'signup',
-        pageQuery: pageQuery,
+        pageQuery,
       };
     } else if (path === 'signup/free') {
       return {

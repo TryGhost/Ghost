@@ -382,7 +382,7 @@ class ImportManager {
     } catch (err) {
       this.logging.error(
         new errors.InternalServerError({
-          err: err,
+          err,
           context: tpl(messages.couldNotCleanUpFile.error),
           help: tpl(messages.couldNotCleanUpFile.context),
         }),
