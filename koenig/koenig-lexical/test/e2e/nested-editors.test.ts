@@ -307,3 +307,35 @@ test.describe('Clearing nested editors', async () => {
         await expect.poll(() => cardField('image', 'caption')).toContain('Again');
     });
 });
+
+test.describe('Text direction in nested editors', async () => {
+    let page: Page;
+
+    test.beforeAll(async ({browser}) => {
+        page = await browser.newPage();
+    });
+
+    test.afterAll(async () => {
+        await page.close();
+    });
+
+    const calloutText = () => page.evaluate(() => {
+        const card = window.lexicalEditor.getEditorState().toJSON().root.children.find(child => child.type === 'callout');
+        return card.calloutText;
+    });
+
+    // The editor lets the browser lay each block out by its text, so the saved
+    // HTML must say which way each block runs for the site to do the same
+    test('saves each paragraph of a callout with the direction of its text', async function () {
+        await initialize({page});
+        await focusEditor(page);
+        await insertCard(page, {cardName: 'callout'});
+        await expect(calloutEditor(page)).toBeFocused();
+        await page.keyboard.type('مرحبا بالعالم');
+        await expect.poll(calloutText).toBe('<p dir="rtl"><span style="white-space: pre-wrap;">مرحبا بالعالم</span></p>');
+
+        await page.keyboard.press(`${ctrlOrCmd(page)}+A`);
+        await page.keyboard.type('Hello');
+        await expect.poll(calloutText).toBe('<p dir="ltr"><span style="white-space: pre-wrap;">Hello</span></p>');
+    });
+});

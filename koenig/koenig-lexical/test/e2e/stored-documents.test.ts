@@ -16,16 +16,22 @@ const documents = fs.readdirSync(savedDir).map(file => path.basename(file, '.sav
 
 // The editor sets an element's text format and style from its first text node,
 // so they aren't content. Admin's change detector ignores them for the same reason.
-function withoutTextFormat(node: unknown): unknown {
+// Card editors save each block of their HTML with its text direction, which
+// Koenig on 0.13.1 dropped when it rewrote a card's HTML on opening
+// (`generateNestedEditorHtml`), so card HTML is compared without `dir`.
+function withoutInferredFields(node: unknown): unknown {
     if (Array.isArray(node)) {
-        return node.map(withoutTextFormat);
+        return node.map(withoutInferredFields);
+    }
+    if (typeof node === 'string') {
+        return node.replace(/ dir="(ltr|rtl)"/g, '');
     }
     if (node === null || typeof node !== 'object') {
         return node;
     }
     return Object.fromEntries(Object.entries(node)
         .filter(([key]) => key !== 'textFormat' && key !== 'textStyle')
-        .map(([key, value]) => [key, withoutTextFormat(value)]));
+        .map(([key, value]) => [key, withoutInferredFields(value)]));
 }
 
 test.describe('Documents stored by Lexical 0.13.1', async () => {
@@ -48,8 +54,8 @@ test.describe('Documents stored by Lexical 0.13.1', async () => {
 
             await expect.poll(async () => {
                 const editorState = await page.evaluate(() => window.lexicalEditor.getEditorState().toJSON());
-                return withoutTextFormat(editorState);
-            }).toEqual(withoutTextFormat(saved));
+                return withoutInferredFields(editorState);
+            }).toEqual(withoutInferredFields(saved));
         });
     }
 });

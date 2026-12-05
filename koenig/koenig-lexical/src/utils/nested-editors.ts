@@ -1,10 +1,10 @@
 import generateEditorState from './generateEditorState';
-import {$generateHtmlFromNodes} from '@lexical/html';
+import {$generateDOMFromNodes} from '@lexical/html';
 import {KOENIG_EDITOR_EXTENSIONS} from './editor-extensions';
 import {KOENIG_EDITOR_NAMESPACE} from './constants';
 import {MINIMAL_NODES} from '../index.js';
 import {buildEditorFromExtensions} from '@lexical/extension';
-import {defineExtension} from 'lexical';
+import {defineExtension, getTextDirection} from 'lexical';
 import type {EditorState, LexicalEditor} from 'lexical';
 
 const BLANK_EDITOR_STATE = JSON.stringify({
@@ -70,8 +70,21 @@ export function populateNestedEditor(node, editorProperty, html) {
     node[`${editorProperty}InitialState`] = editorState;
 }
 
-// Cards save the content of their nested editors as HTML. Lexical exports
-// text only with its editor active, so the state is read with that editor.
+// Cards save the content of their nested editors as HTML. The editor leaves a
+// block's text direction to the browser and Lexical exports none, so without a
+// `dir` a card's right-to-left text would be laid out left to right on a
+// left-to-right site (and left-to-right text the other way on a right-to-left
+// one). Each top-level block is saved with the direction of its text instead,
+// as Lexical did itself up to 0.34.
 export function generateNestedEditorHtml(editor: LexicalEditor, editorState: EditorState = editor.getEditorState()): string {
-    return editorState.read(() => $generateHtmlFromNodes(editor, null), {editor});
+    return editorState.read(() => {
+        const container = $generateDOMFromNodes(document.createElement('div'), null, editor);
+        for (const block of container.children) {
+            const direction = getTextDirection(block.textContent ?? '');
+            if (direction && !block.hasAttribute('dir')) {
+                block.setAttribute('dir', direction);
+            }
+        }
+        return container.innerHTML;
+    }, {editor});
 }

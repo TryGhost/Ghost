@@ -1,0 +1,32 @@
+import {createNestedEditor, generateNestedEditorHtml, populateNestedEditor} from '../../../src/utils/nested-editors';
+
+function htmlFor(html: string) {
+    const node: Record<string, unknown> = {__editor: createNestedEditor()};
+    populateNestedEditor(node, '__editor', html);
+    return generateNestedEditorHtml(node.__editor as ReturnType<typeof createNestedEditor>);
+}
+
+describe('generateNestedEditorHtml', function () {
+    it('saves right-to-left text with dir="rtl"', function () {
+        expect(htmlFor('<p>مرحبا بالعالم</p>')).toEqual('<p dir="rtl"><span style="white-space: pre-wrap;">مرحبا بالعالم</span></p>');
+    });
+
+    it('saves left-to-right text with dir="ltr"', function () {
+        expect(htmlFor('<p>Hello world</p>')).toEqual('<p dir="ltr"><span style="white-space: pre-wrap;">Hello world</span></p>');
+    });
+
+    it('takes each block\'s direction from its first strong character', function () {
+        expect(htmlFor('<p>123 שלום world</p><p>Hello עולם</p>')).toEqual(
+            '<p dir="rtl"><span style="white-space: pre-wrap;">123 שלום world</span></p>' +
+            '<p dir="ltr"><span style="white-space: pre-wrap;">Hello עולם</span></p>'
+        );
+    });
+
+    it('leaves blocks without letters without a direction', function () {
+        expect(htmlFor('<p>123</p>')).toEqual('<p><span style="white-space: pre-wrap;">123</span></p>');
+    });
+
+    it('keeps a direction the block already has', function () {
+        expect(htmlFor('<p dir="rtl">Hello</p>')).toEqual('<p dir="rtl"><span style="white-space: pre-wrap;">Hello</span></p>');
+    });
+});
