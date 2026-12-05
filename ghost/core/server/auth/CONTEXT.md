@@ -122,7 +122,8 @@ _Avoid_: model, record
 A staff user, whether they signed in or used a staff access token.
 
 **Integration principal**:
-An integration, identified by an Admin API token or a Content API key.
+An integration, identified by an Admin API token or a Content API key. In
+development, a request can ask for `godMode`, which the principal then carries.
 
 **App principal**:
 An app acting on the site, for a staff user or on its own. It names the app's
@@ -197,13 +198,23 @@ _Avoid_: admin, superuser
 A permission key or wildcard that limits what a principal may do. Scopes
 only narrow what is granted, except for an app acting on its own, whose scopes
 are also its grant. Either way, a scoped principal never does more than its
-scopes allow.
-_Avoid_: permission, grant
+scopes allow, on an Admin API route or in any other check.
+_Avoid_: permission, grant, caller kind
+
+**Method scopes**:
+The scopes a principal has from its method, before any of its own. A staff
+access token comes with every permission key but three, an integration's
+Admin API key with the integration scopes, and an app with the scopes an app
+can be approved for. A staff user's own session comes with none. The method
+alone doesn't decide them: an app's come from its kind, whatever its method,
+and development god mode lifts an integration's Admin API key's. A principal's
+own scopes narrow them, in god mode too.
+_Avoid_: allowlist, blocklist, caller kind
 
 **Scoped**:
-A principal that has scopes. A principal without any is limited only by what
-it is granted. An app is always scoped, so an app with missing scopes is
-allowed nothing.
+A principal that has scopes, from its method or its own. A principal without
+any is limited only by what it is granted. An app is always scoped, so an app
+with missing scopes is allowed nothing.
 _Avoid_: restricted, limited
 
 **Wildcard**:
@@ -212,8 +223,9 @@ type. Nothing else is a wildcard.
 _Avoid_: glob, pattern
 
 **Capabilities**:
-The two sets worked out for a principal: the permission keys it is granted,
-and the permission keys its scopes allow.
+What is worked out for a principal: the permission keys it is granted, and
+which permission keys its scopes allow, which are its method scopes narrowed by
+its own.
 _Avoid_: permissions, abilities
 
 ### Decisions
@@ -280,9 +292,11 @@ _Avoid_: system context, admin context
 - How members sign in is in the
   [authentication guide](../../../../docs/codebase/authentication.md). A member
   is never a principal on the Admin API.
-- `authorizeAdminApi` only refuses an Admin API request with no staff user or
-  API key, or from an app with no staff user to act for. It doesn't authorize:
-  what the request may do is the policy's decision.
+- `accessRefusal` only refuses an Admin API request by what its route
+  declares and the principal's scopes: one with no staff user or API key, from
+  an app with no staff user to act for, from an app on an `anonymous` route,
+  or from a principal whose scopes don't allow a permission key the route
+  needs. What the request may do beyond that is the policy's decision.
 - The Admin API accepts the `Bearer` scheme only for app tokens. No other
   credential here is sent with it.
 - Scopes narrower than a permission aren't built yet. They will have names of

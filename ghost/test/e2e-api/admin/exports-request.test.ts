@@ -285,9 +285,8 @@ describe('Exports API: export requests', function () {
       await agent.useZapierAdminAPIKey();
     });
 
-    // The exports segment is deliberately absent from the integration
-    // token allowlist in admin/middleware.js - this is a staff-session
-    // only action, and a later allowlist edit must not expose it.
+    // Integration keys don't hold `db:export_site`, the finer scope the exports routes need, so
+    // the export stays with staff users. Adding the scope to their keys would expose it.
     it('Cannot request an export', async function () {
       configureExportHost();
 

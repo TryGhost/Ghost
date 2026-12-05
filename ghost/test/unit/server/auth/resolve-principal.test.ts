@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { NextFunction, Request, Response } from 'express';
+import sinon from 'sinon';
 import type { ApiKey, Principal, Session, User } from '../../../../core/server/auth/principal';
 import { apiKeyView, applyPrincipal, userView } from '../../../../core/server/auth/principal';
 import {
@@ -282,6 +283,41 @@ describe('resolvePrincipal', function () {
       });
       assert.equal(req.user, null);
       assert.equal(req.api_key, apiKey);
+    });
+
+    describe('god mode', function () {
+      const godMode = { user: null, query: { god_mode: 'true' } } as Partial<TestRequest>;
+      const inGodMode = async (
+        handler: Parameters<typeof run>[0],
+        req: Partial<TestRequest>,
+      ): Promise<boolean> => {
+        const { auth } = (await run(handler, req)).req;
+        return Boolean(auth && 'godMode' in auth && auth.godMode);
+      };
+
+      afterEach(function () {
+        sinon.restore();
+      });
+
+      it('marks an integration key’s principal only in development', async function () {
+        const req = { ...godMode, api_key: integrationKey('admin') };
+        assert.equal(await inGodMode(setup().adminApi, req), false);
+
+        sinon.stub(process.env, 'NODE_ENV').value('development');
+        assert.equal(await inGodMode(setup().adminApi, req), true);
+        assert.equal(await inGodMode(legacyAdminApi, req), true);
+        assert.equal(await inGodMode(setup().adminApiWithUrl, req), true);
+        assert.equal(await inGodMode(setup().adminApi, { ...req, query: {} }), false);
+      });
+
+      // Neither has integration scopes to lift
+      it('never marks a staff access token or a Content API key', async function () {
+        sinon.stub(process.env, 'NODE_ENV').value('development');
+        const staff = { ...godMode, api_key: staffKey, user: owner };
+        assert.equal(await inGodMode(setup().adminApi, staff), false);
+        const content = { ...godMode, api_key: integrationKey('content') };
+        assert.equal(await inGodMode(setup().contentApi, content), false);
+      });
     });
 
     it('resolves a URL token the same way, with no cookie fallback', async function () {

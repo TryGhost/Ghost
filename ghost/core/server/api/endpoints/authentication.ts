@@ -156,7 +156,8 @@ const controller = {
     validation: {
       docName: 'password_reset',
     },
-    permissions: true,
+    // Anyone may ask for a reset email: the route is public, and no permission names this
+    permissions: false,
     options: ['email'],
     async query(frame: GenerateResetTokenFrame) {
       await auth.setup.assertSetupCompleted(true)();

@@ -5,7 +5,6 @@ import { agentProvider, configUtils, fixtureManager } from '../../utils/e2e-fram
 
 // Required, not imported, so these are the module instances Ghost uses at runtime.
 const { UpgradeAdapterError } = require('@tryghost/adapter-base-upgrade');
-const jwt = require('jsonwebtoken');
 const adapterManager = require('../../../core/server/services/adapter-manager').default;
 const db = require('../../../core/server/data/db');
 const spamPrevention = require('../../../core/server/web/shared/middleware/api/spam-prevention');
@@ -256,7 +255,12 @@ describe('Upgrades API', function () {
     assert.equal(lookup.body.errors[0].code, 'UPGRADE_UNAVAILABLE');
   });
 
-  it('shares an IP budget across all upgrade routes, enforced before authentication', async function () {
+  it('shares an IP budget across all upgrade routes', async function () {
+    useAdapter({
+      getStatus: async () => status,
+      getJob: async () => ({ id, state: 'unknown' }),
+      createRequest: async () => job,
+    });
     configUtils.set('spam:upgrade_api_block', {
       freeRetries: routes.length - 1,
       minWait: 60000,
@@ -265,28 +269,45 @@ describe('Upgrades API', function () {
     });
     spamPrevention.reset();
     const clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
-    const anonymous = (method: Method, path: string, ip: string) =>
-      agent[method](path)
-        .header('Authorization', 'Ghost not-a-token')
-        .header('X-Forwarded-For', ip);
+    const from = (ip: string, method: Method, path: string) => {
+      const request = agent[method](path).header('X-Forwarded-For', ip);
+      return method === 'post' ? request.body({ upgrades: [input] }) : request;
+    };
+
+    await from('203.0.113.1', 'get', 'upgrades/').expectStatus(200);
+    await from('203.0.113.1', 'post', 'upgrades/').expectStatus(202);
+    await from('203.0.113.1', 'get', `upgrades/${id}/`).expectStatus(200);
 
     for (const [method, path] of routes) {
-      await anonymous(method, path, '203.0.113.1').expectStatus(400);
+      await from('203.0.113.1', method, path).expectStatus(429);
     }
 
-    const decode = sinon.spy(jwt, 'decode');
-    for (const [method, path] of routes) {
-      await anonymous(method, path, '203.0.113.1').expectStatus(429);
-    }
-    sinon.assert.notCalled(decode);
-
-    await anonymous('get', 'upgrades/', '203.0.113.2').expectStatus(400);
-    sinon.assert.calledOnce(decode);
+    await from('203.0.113.2', 'get', 'upgrades/').expectStatus(200);
 
     // Polling resumes in the next window rather than after a full idle minute.
     clock.tick(60001);
-    await anonymous('get', 'upgrades/', '203.0.113.1').expectStatus(400);
-    sinon.assert.calledTwice(decode);
+    await from('203.0.113.1', 'get', 'upgrades/').expectStatus(200);
+  });
+
+  // The limit is for callers the routes allow: anyone else is refused before it counts them
+  it('refuses a caller it can’t authenticate without spending the IP budget', async function () {
+    useAdapter({ getStatus: async () => status });
+    configUtils.set('spam:upgrade_api_block', {
+      freeRetries: routes.length - 1,
+      minWait: 60000,
+      maxWait: 60000,
+      lifetime: 60,
+    });
+    spamPrevention.reset();
+
+    for (const [method, path] of [...routes, ...routes]) {
+      await agent[method](path)
+        .header('Authorization', 'Ghost not-a-token')
+        .header('X-Forwarded-For', '203.0.113.1')
+        .expectStatus(400);
+    }
+
+    await agent.get('upgrades/').header('X-Forwarded-For', '203.0.113.1').expectStatus(200);
   });
 
   it('limits POSTs per staff user without blocking polling', async function () {
