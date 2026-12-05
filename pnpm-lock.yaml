@@ -240,38 +240,38 @@ catalogs:
       specifier: 2.1.9
       version: 2.1.9
     '@lexical/clipboard':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/headless':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/html':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/link':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/list':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/markdown':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/react':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/rich-text':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/selection':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/text':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@lexical/utils':
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     '@octokit/core':
       specifier: 7.0.8
       version: 7.0.8
@@ -690,8 +690,8 @@ catalogs:
       specifier: 6.44.2
       version: 6.44.2
     lexical:
-      specifier: 0.25.0
-      version: 0.25.0
+      specifier: 0.29.0
+      version: 0.29.0
     libphonenumber-js:
       specifier: 1.13.15
       version: 1.13.15
@@ -911,7 +911,7 @@ overrides:
   qs: 6.16.1
   readdir-glob: ^4.0.0
 
-packageExtensionsChecksum: sha256-4E/4B+4w/h394ncPzsFm+nlaGpdXCQyiV0MEtXouwUw=
+packageExtensionsChecksum: sha256-6JhCXqpTwc0HRZDmMDRbHKxz/0DF27VV1bDLv6na18E=
 
 pnpmfileChecksum: sha256-AwKRiqAiiyw7mhu7r5HOhmmr0OlIegIp2REd/wgTGuM=
 
@@ -3134,16 +3134,16 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/rich-text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/selection':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/utils':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@tryghost/color-utils':
         specifier: 'catalog:'
         version: 0.2.24
@@ -3161,7 +3161,7 @@ importers:
         version: 4.5.0
       lexical:
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
@@ -3174,10 +3174,10 @@ importers:
         version: 9.39.5
       '@lexical/headless':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/html':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@types/jsdom':
         specifier: 'catalog:'
         version: 30.0.0
@@ -3222,29 +3222,29 @@ importers:
     dependencies:
       '@lexical/list':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/rich-text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/utils':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
       lexical:
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
         version: 9.39.5
       '@lexical/headless':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/link':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -3268,22 +3268,22 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/headless':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/html':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/link':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/list':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/rich-text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
@@ -3295,7 +3295,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3326,19 +3326,19 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/headless':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/link':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/list':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/rich-text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
@@ -3353,7 +3353,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3609,37 +3609,37 @@ importers:
         version: 8.1.0(storybook@10.6.6(@types/react@18.3.31)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@lexical/clipboard':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/headless':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/html':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/link':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/list':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/markdown':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/react':
         specifier: 'catalog:'
-        version: 0.25.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)
+        version: 0.29.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)
       '@lexical/rich-text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/selection':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/text':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lexical/utils':
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -3780,7 +3780,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 'catalog:'
-        version: 0.25.0
+        version: 0.29.0
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
@@ -6323,56 +6323,56 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lexical/clipboard@0.25.0':
-    resolution: {integrity: sha512-z0Dx6fDSLfbfK/LsfjkFbOTO87kHXQ6FNi8eCvVHtMLnME91kHTaotIalEdlS69Hw6032AThnEqeN5rAB24BlQ==}
+  '@lexical/clipboard@0.29.0':
+    resolution: {integrity: sha512-llxZosYCwH13p2GfPfhAinukdvAZYxWuwf5md107X80hsE8TQJj25unjqTwRKQ+w/wD+hpmBMziU8+K/WTitWQ==}
 
-  '@lexical/code@0.25.0':
-    resolution: {integrity: sha512-jTUFIYbbsud4qdLV+zAYj1UhzC2LiKSly5uprsJgTvBwdZppexcNOiHFvH1kEODVXVSLgU6WCg0XROPB+fXh9A==}
+  '@lexical/code@0.29.0':
+    resolution: {integrity: sha512-yKGzoKpyIO39Xf7OKLPpoCE5V8mTDCM3l3CDHZR3X1gM/VZQzf4jAiO3b06y9YkQ2fM8kqwchYu87wGvs8/iIQ==}
 
-  '@lexical/devtools-core@0.25.0':
-    resolution: {integrity: sha512-DJl5reXPdohZulAfemZCzhkglJfSJnQbu7bAtBMhUx0U0t51YOycCqXcKeXwNge74h3T3aG4/N4fPV50Cq1izA==}
+  '@lexical/devtools-core@0.29.0':
+    resolution: {integrity: sha512-uUq0m9ql/7mthp7Ho1vnG7Id6imQ5kD5mxUhX2lmgHretS+yAHGsGsGiPIVHdPWeVmUb2n4IVDJ+cJbUsUjQJw==}
     peerDependencies:
       react: '>=17.x'
       react-dom: '>=17.x'
 
-  '@lexical/dragon@0.25.0':
-    resolution: {integrity: sha512-mMMX2clk8nQHZEgPuVlTOPYMCH0Kg4EevJ4dg6q5sGJzkHjXerooGm+PYfLEcOk7SQC0YOhvW7gkM/UQYYHHWA==}
+  '@lexical/dragon@0.29.0':
+    resolution: {integrity: sha512-Zaky2jd/Pp1blAZqPeGNdyhxnVL4lwVjbWPxhfS1gbW4Q5CBQ3aD3B0T4ljiKfmRNJm004LJ9q7KjhlRbREvZA==}
 
-  '@lexical/hashtag@0.25.0':
-    resolution: {integrity: sha512-di9pcBeCS/hx5z4EudOp7J6m4bNVqxVzm4J/15D4WDz6Jen3dh2Jha0N2pmFuHbOiuLyPAhYAV4PacFi5+ne+w==}
+  '@lexical/hashtag@0.29.0':
+    resolution: {integrity: sha512-fa7s0Yi2RKz/GvgT5XU9fborx6VPU3VtvvEPaIXgyd6zXZRiOhD9rGypwB3oj4fMK1ndx2dX0m7SwhMJo48D8w==}
 
-  '@lexical/headless@0.25.0':
-    resolution: {integrity: sha512-V+gqPPscNMnp7DHn3pWRozXHP7FFMjGLaJs+kQAPm6ZD+TfTmcEbj98zhxgCwgZONrhf/n4hBY+WHSPPG3hH1g==}
+  '@lexical/headless@0.29.0':
+    resolution: {integrity: sha512-p2UrGZeb6Mu60OH50IrL1eNxut546VQzs8f72/CvVlvohFqfp62jHGmMbXrLvzMjXtBC9UkERlZDbntI82BnzQ==}
 
-  '@lexical/history@0.25.0':
-    resolution: {integrity: sha512-mUkXhVZDbgUYkpjFLcMDSOorOVeX/l2eV2wxnju9hjodGenEfVK1yWv1A2siCiG0K9y8o1Eksa4F7zf3ZlXRuA==}
+  '@lexical/history@0.29.0':
+    resolution: {integrity: sha512-OrCwZycp/yaq63mw511NutkwAB+W6WSchG1xTxlLh6nbc8jnbvKhCf4CGbnrvlhD7hTuzxJ8FI9/2M/2zv/mNQ==}
 
-  '@lexical/html@0.25.0':
-    resolution: {integrity: sha512-bjO5RbMpyFw4H6kCgYcdAlxzhoF1tjtRZ1w0MxSHReLg9wqNaeg4uNwdW+uVMbxRv+cYqaO0To66qMAcND6tiQ==}
+  '@lexical/html@0.29.0':
+    resolution: {integrity: sha512-+jV6ijppOpxpUGeXkGssXJbsAmFALfeLrgbM0xuZbxZ7RgYZ+5Atn00WjSno7+JV5EOuRkYmCNtS1tiHtXMY1g==}
 
-  '@lexical/link@0.25.0':
-    resolution: {integrity: sha512-epFwgLWfmYgtXgI1n7oJJ3ana48qTm+WHEAYnFK7mxXEV6V93j5hm3MJgAJL4Lut/iHkrBXhT9PVMwkg75ImRQ==}
+  '@lexical/link@0.29.0':
+    resolution: {integrity: sha512-wGbKRF0x/6ZQHuCfr8m8qD1J0R1kFmWINBG2A1hUXPDf7UY5qm/nS2oKNDGpjiDMGwkVZ7n7WfzeBGO+KRe/Lg==}
 
-  '@lexical/list@0.25.0':
-    resolution: {integrity: sha512-hAEcNuE9WxDHJGUcwkTN+4sGn1/j5/wBqkuaYrBrhf7vCHeKUAu7er7T7Gdfj1HPfjqZm6YxdqFF4LYqejwuRg==}
+  '@lexical/list@0.29.0':
+    resolution: {integrity: sha512-sWiof+i2ff8rL7KxJ3dxHLwyJfX423e1EVLmAdQEOPhyZJiNbeLTSNhNGsZ8FjFoBwvTTEDwuQZm3iT3hliKOg==}
 
-  '@lexical/mark@0.25.0':
-    resolution: {integrity: sha512-J3T35abTjvri5rq+3P/exWdB6uHTQDmAi3gy1PkHSGLODhfKypo1gZdFY80QZmxcR9yewhMr9d9o5YwRsfZqSw==}
+  '@lexical/mark@0.29.0':
+    resolution: {integrity: sha512-UB3x6pyUdpZHRqF4tiajLnC1+Umvt7x8Rkkdi29aNNvzIWniVwGkBOlmvFus7x+4dOV1D1fydwiP4m38nGgLDw==}
 
-  '@lexical/markdown@0.25.0':
-    resolution: {integrity: sha512-KHj/AdjJIzCYtWRPyb8LjPo19gqGuLHu5Q3S2+n1OgCEwhpemPFHQPGk8AGd21jyF4h2psAe7d7ikMQj81wOrw==}
+  '@lexical/markdown@0.29.0':
+    resolution: {integrity: sha512-4Od8WoDoviv9DxJZVgrIORTIAzyoGOpztbGbIBXguGmwvy7NnHQDh9fZYIYRrdI1Awp1VVGdJ3ku/7KTgSOoRw==}
 
-  '@lexical/offset@0.25.0':
-    resolution: {integrity: sha512-3qcqMb07OyA174nB/ghWCj6fgGSPlqjYNzJ75xuvg1n8S3RpobDarin2iEEUb/n74wA4w5fwufJPe/Nu0NRJ/g==}
+  '@lexical/offset@0.29.0':
+    resolution: {integrity: sha512-VyD2Ff3rBJpo++Fxvi3MNYmDELa+9nA0EgXqGRNb3MvRehRjHbaDbymtLMMHIwvbkF5lnra+ubStcTRQmoQxXw==}
 
-  '@lexical/overflow@0.25.0':
-    resolution: {integrity: sha512-TEgn3HMx1pNI3VwlPcmFo29H+yLKvuX+zNlvdGwQh6tHHvw7DEyJ7iAuK74V4UZZT2bWcOr0ZArBYSDV/9bZtQ==}
+  '@lexical/overflow@0.29.0':
+    resolution: {integrity: sha512-IzH3M652Ej2gB2sK65N3yTgyiQAa3I3tqKbSnBRiXu/+isxHoCy/qRr9/kL63uy7zhGvgV+EYsoffQCawIFt8Q==}
 
-  '@lexical/plain-text@0.25.0':
-    resolution: {integrity: sha512-k0SG0mmsF/pKsvMMSnilysfu22NqapaNtJHtF3QPvOv8ryDuILm9HgwD8svALVvR9BI8PeCSspnoVKEELwVzCw==}
+  '@lexical/plain-text@0.29.0':
+    resolution: {integrity: sha512-F5C3meDb2HmO0NmKJBVRkjmX9PNln6O1jXU/APJuSFBdvfcIWSY58ncHR4zy2M5LF1Q5PQMWyIay9p+SqOtY5A==}
 
-  '@lexical/react@0.25.0':
-    resolution: {integrity: sha512-cdrwfNyknAwbFyO+3vUDjRADJ/3yckVeUKrZSQN32/71kdIas4OXYDYbPNdsUVEiIvicTkQJof8naG+cj9LtTQ==}
+  '@lexical/react@0.29.0':
+    resolution: {integrity: sha512-YMlnljW/jxmwSzsRv5UPatfOoMZXqxFmRIEltTUIQfrOFdqn+ssUtCpjE6xRD1oxD6KpSIekakzLs+y/8+7CuQ==}
     peerDependencies:
       '@types/react': '*'
       react: '>=17.x'
@@ -6384,23 +6384,23 @@ packages:
       yjs:
         optional: true
 
-  '@lexical/rich-text@0.25.0':
-    resolution: {integrity: sha512-cNQeqKtJGnAp1ndRlohGoWcEE59WS17bfjMmPbbHbWUSlvFMIsa/7GopauW4KyuEjFkNNhDVEB21r1zDX97unA==}
+  '@lexical/rich-text@0.29.0':
+    resolution: {integrity: sha512-fSKgXGxJUOWo7dwSTUYFVBNNk4pPN8norsZfdmKM1kGDS1/GKuVzlzHLKZ7rQb8RLD5a43p4ifEL+28P+q0Qqg==}
 
-  '@lexical/selection@0.25.0':
-    resolution: {integrity: sha512-zbUflzM5bAER5JyDXNbaw4s9w5kp8Y2oYqpplkZhMXj8Ri3CUE5bQgt4vH6XbyKVl4hsJlVcZ3qmw3HJAcnWNQ==}
+  '@lexical/selection@0.29.0':
+    resolution: {integrity: sha512-lX9CRrXgKte65cozTHFXwUJ2fvZD92OEtos+YU+U40GJjf3NdheGeKDxDfOpF4AXrYRSszY7E0CzmIvuEs0p4A==}
 
-  '@lexical/table@0.25.0':
-    resolution: {integrity: sha512-gWOvqyz1eGv504fxH7r0hZACYgxEldr5GlzS2GoII3S1OjGhEOjBkM5JNMzATFaxvfdUkL2ywbmBfhk5hI/spg==}
+  '@lexical/table@0.29.0':
+    resolution: {integrity: sha512-Jdj32kBDeJh/0dGaZB14JggnEIS956/cN7grnLr7cmhhVzDicvLMBENSXQVEJAQVcSIU4G9EvxC7GJZ9VgqDnA==}
 
-  '@lexical/text@0.25.0':
-    resolution: {integrity: sha512-u5WtmkbYYMePRQGAMFKqtbq4JhEMtSFwPYvtbS/5WUoYBf55IE+0kQA3meMK9MqBsxWil6TTekWOnKYmoLXv4w==}
+  '@lexical/text@0.29.0':
+    resolution: {integrity: sha512-QnNGr6ickTLk76o3PdxJjPwt//dpuh8idVfR73WdCIoAwkhiEPUxxTZERoMsudXj6O/lJ+/HhI61wVjLckYr3A==}
 
-  '@lexical/utils@0.25.0':
-    resolution: {integrity: sha512-LAB/5OniVCDFMWh8zuKejqU4blAP5CEIpPXBtevbHROtbz3fqo/xqcHK3bGGP9w1UKYH0S6n+MA8Uv9hdVzf7w==}
+  '@lexical/utils@0.29.0':
+    resolution: {integrity: sha512-y2hhWQDjcXdplsAaQMuZx6ht9u1I4BV5NynA+WKoQ3h8vKxzeDnpCxVOK/zxU1R5dhM/nilnFu7uhvrSeEn+TQ==}
 
-  '@lexical/yjs@0.25.0':
-    resolution: {integrity: sha512-fRXLfwt7Qp897GqRnzQ5Ew+kWaFmdixRtD3BhGoMh8/KfvccbFeL7M4d29KbQe+jOWljlpO57X1sKBZ/OWNjJw==}
+  '@lexical/yjs@0.29.0':
+    resolution: {integrity: sha512-6IXWWlGkVJEzWP/+LcuKYJ9jmcFp8k7TT/jmz4V5gBD9Ut3swOGsIA/sQCtB9y7jad10csaDVmFdFzGNWKVH9A==}
     peerDependencies:
       yjs: '>=13.5.22'
 
@@ -13027,8 +13027,8 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  lexical@0.25.0:
-    resolution: {integrity: sha512-yZNfC+3Df/qGAbGD1Lsh+dkG0COJKGuDlT1e/t0qS9F1jaKvoz7Fm0tACQ3eRTbOYncJiaJveLiT9GADac2hrA==}
+  lexical@0.29.0:
+    resolution: {integrity: sha512-eoBHUEn0LmExKeK6x2cFKU0FPaMk2Bc5HgiCzTiv5ymKtwWw7LeKcxaNPmLxRRdQpcWV1IMKjayAbw7Lt/Gu7w==}
 
   lib0@0.2.117:
     resolution: {integrity: sha512-DeXj9X5xDCjgKLU/7RR+/HQEVzuuEUiwldwOGsHK/sfAfELGWEyTcf0x+uOvCvK3O2zPmZePXWL85vtia6GyZw==}
@@ -18365,116 +18365,114 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lexical/clipboard@0.25.0':
+  '@lexical/clipboard@0.29.0':
     dependencies:
-      '@lexical/html': 0.25.0
-      '@lexical/list': 0.25.0
-      '@lexical/selection': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/html': 0.29.0
+      '@lexical/list': 0.29.0
+      '@lexical/selection': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/code@0.25.0':
+  '@lexical/code@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
       prismjs: 1.30.0
 
-  '@lexical/devtools-core@0.25.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@lexical/devtools-core@0.29.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
-      '@lexical/html': 0.25.0
-      '@lexical/link': 0.25.0
-      '@lexical/mark': 0.25.0
-      '@lexical/table': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/html': 0.29.0
+      '@lexical/link': 0.29.0
+      '@lexical/mark': 0.29.0
+      '@lexical/table': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@lexical/dragon@0.25.0':
+  '@lexical/dragon@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/hashtag@0.25.0':
+  '@lexical/hashtag@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/headless@0.25.0':
+  '@lexical/headless@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/history@0.25.0':
+  '@lexical/history@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/html@0.25.0':
+  '@lexical/html@0.29.0':
     dependencies:
-      '@lexical/selection': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/selection': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/link@0.25.0':
+  '@lexical/link@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/list@0.25.0':
+  '@lexical/list@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/selection': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/mark@0.25.0':
+  '@lexical/mark@0.29.0':
     dependencies:
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/markdown@0.25.0':
+  '@lexical/markdown@0.29.0':
     dependencies:
-      '@lexical/code': 0.25.0
-      '@lexical/link': 0.25.0
-      '@lexical/list': 0.25.0
-      '@lexical/rich-text': 0.25.0
-      '@lexical/text': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/code': 0.29.0
+      '@lexical/link': 0.29.0
+      '@lexical/list': 0.29.0
+      '@lexical/rich-text': 0.29.0
+      '@lexical/text': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/offset@0.25.0':
+  '@lexical/offset@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/overflow@0.25.0':
+  '@lexical/overflow@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/plain-text@0.25.0':
+  '@lexical/plain-text@0.29.0':
     dependencies:
-      '@lexical/clipboard': 0.25.0
-      '@lexical/selection': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/clipboard': 0.29.0
+      '@lexical/selection': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/react@0.25.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)':
+  '@lexical/react@0.29.0(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)':
     dependencies:
-      '@lexical/clipboard': 0.25.0
-      '@lexical/code': 0.25.0
-      '@lexical/devtools-core': 0.25.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@lexical/dragon': 0.25.0
-      '@lexical/hashtag': 0.25.0
-      '@lexical/history': 0.25.0
-      '@lexical/link': 0.25.0
-      '@lexical/list': 0.25.0
-      '@lexical/mark': 0.25.0
-      '@lexical/markdown': 0.25.0
-      '@lexical/overflow': 0.25.0
-      '@lexical/plain-text': 0.25.0
-      '@lexical/rich-text': 0.25.0
-      '@lexical/selection': 0.25.0
-      '@lexical/table': 0.25.0
-      '@lexical/text': 0.25.0
-      '@lexical/utils': 0.25.0
-      '@lexical/yjs': 0.25.0(yjs@13.6.33)
-      lexical: 0.25.0
+      '@lexical/devtools-core': 0.29.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@lexical/dragon': 0.29.0
+      '@lexical/hashtag': 0.29.0
+      '@lexical/history': 0.29.0
+      '@lexical/link': 0.29.0
+      '@lexical/list': 0.29.0
+      '@lexical/mark': 0.29.0
+      '@lexical/markdown': 0.29.0
+      '@lexical/overflow': 0.29.0
+      '@lexical/plain-text': 0.29.0
+      '@lexical/rich-text': 0.29.0
+      '@lexical/table': 0.29.0
+      '@lexical/text': 0.29.0
+      '@lexical/utils': 0.29.0
+      '@lexical/yjs': 0.29.0(yjs@13.6.33)
+      lexical: 0.29.0
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       react-error-boundary: 3.1.4(@types/react@18.3.31)(react@18.3.1)
@@ -18482,39 +18480,39 @@ snapshots:
       '@types/react': 18.3.31
       yjs: 13.6.33
 
-  '@lexical/rich-text@0.25.0':
+  '@lexical/rich-text@0.29.0':
     dependencies:
-      '@lexical/clipboard': 0.25.0
-      '@lexical/selection': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/clipboard': 0.29.0
+      '@lexical/selection': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/selection@0.25.0':
+  '@lexical/selection@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/table@0.25.0':
+  '@lexical/table@0.29.0':
     dependencies:
-      '@lexical/clipboard': 0.25.0
-      '@lexical/utils': 0.25.0
-      lexical: 0.25.0
+      '@lexical/clipboard': 0.29.0
+      '@lexical/utils': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/text@0.25.0':
+  '@lexical/text@0.29.0':
     dependencies:
-      lexical: 0.25.0
+      lexical: 0.29.0
 
-  '@lexical/utils@0.25.0':
+  '@lexical/utils@0.29.0':
     dependencies:
-      '@lexical/list': 0.25.0
-      '@lexical/selection': 0.25.0
-      '@lexical/table': 0.25.0
-      lexical: 0.25.0
+      '@lexical/list': 0.29.0
+      '@lexical/selection': 0.29.0
+      '@lexical/table': 0.29.0
+      lexical: 0.29.0
 
-  '@lexical/yjs@0.25.0(yjs@13.6.33)':
+  '@lexical/yjs@0.29.0(yjs@13.6.33)':
     dependencies:
-      '@lexical/offset': 0.25.0
-      '@lexical/selection': 0.25.0
-      lexical: 0.25.0
+      '@lexical/offset': 0.29.0
+      '@lexical/selection': 0.29.0
+      lexical: 0.29.0
       yjs: 13.6.33
 
   '@lezer/common@1.5.2': {}
@@ -25586,7 +25584,7 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  lexical@0.25.0: {}
+  lexical@0.29.0: {}
 
   lib0@0.2.117:
     dependencies:

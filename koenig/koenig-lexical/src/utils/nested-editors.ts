@@ -23,11 +23,18 @@ const BLANK_EDITOR_STATE = JSON.stringify({
     }
 });
 
+// A nested editor allows only the nodes it is given. It shares the main editor's
+// namespace, because Lexical pastes its own clipboard format only between
+// editors with the same namespace
+export function createNestedEditor(nodes = MINIMAL_NODES) {
+    return createEditor({namespace: KOENIG_EDITOR_NAMESPACE, nodes});
+}
+
 export function setupNestedEditor(node, editorProperty, {editor, initialEditorState = BLANK_EDITOR_STATE, nodes = MINIMAL_NODES} = {}) {
     if (editor) {
         node[editorProperty] = editor;
     } else {
-        node[editorProperty] = createEditor({namespace: KOENIG_EDITOR_NAMESPACE, nodes});
+        node[editorProperty] = createNestedEditor(nodes);
 
         // set up a blank document with a paragraph otherwise the editor won't receive focus
         const editorState = node[editorProperty].parseEditorState(initialEditorState);

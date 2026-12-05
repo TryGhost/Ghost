@@ -318,7 +318,7 @@ test.describe('Header card V1', async () => {
         await page.keyboard.type('Hello ');
 
         // Change size to medium
-        await page.getByLabel('M').click();
+        await page.locator('[aria-label="M"]').click();
 
         // Continue editing the subheader
         await page.keyboard.type('world');

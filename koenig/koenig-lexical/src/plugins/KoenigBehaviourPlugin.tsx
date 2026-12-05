@@ -26,6 +26,7 @@ import {
     CLICK_COMMAND,
     COMMAND_PRIORITY_LOW,
     CUT_COMMAND,
+    DELETE_CHARACTER_COMMAND,
     DELETE_LINE_COMMAND,
     FORMAT_TEXT_COMMAND,
     INSERT_PARAGRAPH_COMMAND,
@@ -1136,13 +1137,8 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return true;
                     }
 
-                    // delete selected card if we have one
-                    if (!isNested && selectedCardKey) {
-                        event.preventDefault();
-                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: 'backward'});
-                        return true;
-                    }
-
+                    // a selected card is deleted by the DELETE_CHARACTER_COMMAND
+                    // handler below, which Lexical dispatches for it
                     const selection = $getSelection();
 
                     if ($isRangeSelection(selection)) {
@@ -1177,16 +1173,12 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
 
                             const blockAtStart = atStartOfElement ? $getBlockStartingWith(anchorNode) : null;
 
-                            // convert populated top level list items to paragraphs when cursor is at beginning
-                            if ($isListItemNode(blockAtStart)) {
-                                const listItemNode = blockAtStart;
-                                if (listItemNode.getIndent() === 0) {
-                                    event.preventDefault();
-                                    const paragraphNode = $createParagraphNode();
-                                    paragraphNode.append(...listItemNode.getChildren());
-                                    listItemNode.replace(paragraphNode);
-                                    return true;
-                                }
+                            // convert populated top level list items to paragraphs when cursor is at beginning,
+                            // splitting the list around them
+                            if ($isListItemNode(blockAtStart) && blockAtStart.getIndent() === 0) {
+                                event.preventDefault();
+                                blockAtStart.replace($createParagraphNode(), true);
+                                return true;
                             }
 
                             // convert to paragraph if backspace is at start of the quote/aside block
@@ -1258,13 +1250,6 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return true;
                     }
 
-                    // delete selected card if we have one
-                    if (!isNested && selectedCardKey) {
-                        event.preventDefault();
-                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: 'forward'});
-                        return true;
-                    }
-
                     // handle card selection around card boundaries
                     const selection = $getSelection();
                     if ($isRangeSelection(selection)) {
@@ -1305,6 +1290,21 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         }
                     }
 
+                    return false;
+                },
+                COMMAND_PRIORITY_LOW
+            ),
+            // Lexical deletes a node selection with DELETE_CHARACTER_COMMAND, whichever
+            // key asked for it: Backspace, Delete, and Ctrl+H or Ctrl+D on macOS.
+            // Card editors pass their commands on to this editor, so a delete in a
+            // card that is being edited reaches here too and must not delete the card
+            editor.registerCommand(
+                DELETE_CHARACTER_COMMAND,
+                (isBackward, dispatchingEditor) => {
+                    if (dispatchingEditor === editor && !isNested && selectedCardKey) {
+                        editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: isBackward ? 'backward' : 'forward'});
+                        return true;
+                    }
                     return false;
                 },
                 COMMAND_PRIORITY_LOW

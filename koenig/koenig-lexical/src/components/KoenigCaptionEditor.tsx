@@ -2,7 +2,7 @@ import CardContext from '../context/CardContext.jsx';
 import React, {useCallback, useContext} from 'react';
 import {BLUR_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, FOCUS_COMMAND, KEY_ARROW_DOWN_COMMAND, KEY_ARROW_UP_COMMAND, KEY_ENTER_COMMAND} from 'lexical';
 import {EmojiPickerPlugin} from '../plugins/EmojiPickerPlugin.jsx';
-import {KoenigComposableEditor, KoenigNestedComposer, MINIMAL_NODES, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
+import {KoenigComposableEditor, KoenigNestedComposer, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
 import {mergeRegister} from '@lexical/utils';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
@@ -126,7 +126,6 @@ const KoenigCaptionEditor = ({paragraphs = 1, captionEditor, captionEditorInitia
         <KoenigNestedComposer
             initialEditor={captionEditor}
             initialEditorState={captionEditorInitialState}
-            initialNodes={MINIMAL_NODES}
         >
             <KoenigComposableEditor
                 className={className}

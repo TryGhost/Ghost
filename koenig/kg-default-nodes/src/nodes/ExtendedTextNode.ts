@@ -48,10 +48,6 @@ export class ExtendedTextNode extends TextNode {
             this.__mode === 0
         );
     }
-
-    isInline() {
-        return true;
-    }
 }
 
 export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};

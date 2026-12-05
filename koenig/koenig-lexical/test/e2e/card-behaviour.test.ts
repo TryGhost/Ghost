@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, pasteText} from '../utils/e2e';
+import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
@@ -1412,6 +1412,42 @@ test.describe('Card behaviour', async () => {
                 </p>
             `);
         });
+    });
+
+    // Lexical deletes a selected node itself for any key that reaches its delete handling,
+    // so each key must reach Koenig's card deletion, which keeps the caret beside the card
+    test.describe('delete keys with a selected card', function () {
+        const backwardKeys = ['Backspace', 'Shift+Backspace'];
+        const forwardKeys = ['Delete'];
+        if (isMac()) {
+            backwardKeys.push('Control+Backspace', 'Control+KeyH', 'Meta+Backspace');
+            forwardKeys.push('Control+Delete', 'Control+KeyD', 'Meta+Delete');
+        } else {
+            forwardKeys.push('Shift+Delete');
+        }
+
+        for (const [keys, direction] of [[backwardKeys, 'backward'], [forwardKeys, 'forward']] as const) {
+            for (const key of keys) {
+                test(`${key} deletes the card and keeps the caret ${direction === 'backward' ? 'before' : 'after'} it`, async function () {
+                    await focusEditor(page);
+                    await page.keyboard.type('Before');
+                    await page.keyboard.press('Enter');
+                    await page.keyboard.type('---');
+                    await page.keyboard.type('After');
+                    await page.click('hr');
+                    await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+                    await page.keyboard.press(key);
+                    await page.keyboard.type('X');
+
+                    const expected = direction === 'backward' ? ['BeforeX', 'After'] : ['Before', 'XAfter'];
+                    await assertHTML(page, html`
+                        <p dir="ltr"><span data-lexical-text="true">${expected[0]}</span></p>
+                        <p dir="ltr"><span data-lexical-text="true">${expected[1]}</span></p>
+                    `);
+                });
+            }
+        }
     });
 
     test.describe('CMD+ENTER', function () {

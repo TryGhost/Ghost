@@ -192,18 +192,18 @@ catalog:
   knex-migrator: 6.4.2
   # Lexical needs every lexical and @lexical/* package at the same version, so
   # bump this group together.
-  lexical: 0.25.0
-  '@lexical/clipboard': 0.25.0
-  '@lexical/headless': 0.25.0
-  '@lexical/html': 0.25.0
-  '@lexical/link': 0.25.0
-  '@lexical/list': 0.25.0
-  '@lexical/markdown': 0.25.0
-  '@lexical/react': 0.25.0
-  '@lexical/rich-text': 0.25.0
-  '@lexical/selection': 0.25.0
-  '@lexical/text': 0.25.0
-  '@lexical/utils': 0.25.0
+  lexical: 0.29.0
+  '@lexical/clipboard': 0.29.0
+  '@lexical/headless': 0.29.0
+  '@lexical/html': 0.29.0
+  '@lexical/link': 0.29.0
+  '@lexical/list': 0.29.0
+  '@lexical/markdown': 0.29.0
+  '@lexical/react': 0.29.0
+  '@lexical/rich-text': 0.29.0
+  '@lexical/selection': 0.29.0
+  '@lexical/text': 0.29.0
+  '@lexical/utils': 0.29.0
   libphonenumber-js: 1.13.15
   lodash: 4.18.1
   lru-cache: 11.5.3
@@ -372,7 +372,7 @@ packageExtensions:
   '@doist/react-interpolate@^2.2.1':
     dependencies:
       '@babel/runtime': ^7.26.10
-  '@lexical/react@0.25.0':
+  '@lexical/react@0.29.0':
     peerDependencies:
       '@types/react': '*'
       yjs: '*'

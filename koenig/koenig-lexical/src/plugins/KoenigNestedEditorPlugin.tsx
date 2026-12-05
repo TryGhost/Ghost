@@ -10,6 +10,7 @@ import {
 } from 'lexical';
 import {getParentEditor} from '../utils/lexical-internals';
 import {mergeRegister} from '@lexical/utils';
+import {useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext.js';
 
 function KoenigNestedEditorPlugin({
@@ -26,16 +27,15 @@ function KoenigNestedEditorPlugin({
     // editor's editable state changes so we need to re-focus on re-render
     const [shouldFocus, setShouldFocus] = React.useState(autoFocus);
 
-    // Sync the nested editor's editable state with the parent card's editing
-    // state synchronously (before browser paint). Without this, the nested
-    // editor can briefly be contenteditable="true" during decorator mount
-    // (e.g. after undo restores a card), causing the browser to fire
-    // selectionchange events that interfere with the parent editor's selection.
+    // The editor is editable while the document is and, inside a card, while
+    // the card is being edited. Set it before the browser paints, or a card
+    // editor mounting after undo is briefly contenteditable and the browser's
+    // selectionchange events disturb the main editor's selection.
+    const isDocumentEditable = useIsDocumentEditable();
     React.useLayoutEffect(() => {
-        if (parentCardNodeKey !== undefined) {
-            editor.setEditable(!!isParentCardEditing);
-        }
-    }, [editor, isParentCardEditing, parentCardNodeKey]);
+        const isCardEditing = parentCardNodeKey === undefined || !!isParentCardEditing;
+        editor.setEditable(isDocumentEditable && isCardEditing);
+    }, [editor, isDocumentEditable, isParentCardEditing, parentCardNodeKey]);
 
     React.useEffect(() => {
         // prevent nested editor getting focus when its card isn't being edited

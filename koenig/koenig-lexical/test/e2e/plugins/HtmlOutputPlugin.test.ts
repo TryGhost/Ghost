@@ -34,7 +34,7 @@ test.describe('Html Output Plugin', async function () {
         await focusEditor(page);
 
         // check that default content renders to html
-        await expect(page.getByTestId('html-output')).toHaveText('<p dir="ltr"><span style="white-space: pre-wrap;">check </span><a href="https://ghost.org/changelog/markdown/"><span style="white-space: pre-wrap;">ghost.org/changelog/markdown/</span></a></p>');
+        await expect(page.getByTestId('html-output')).toHaveText('<p dir="ltr"><span style="white-space: pre-wrap;">check </span><a href="https://ghost.org/changelog/markdown/" dir="ltr"><span style="white-space: pre-wrap;">ghost.org/changelog/markdown/</span></a></p>');
 
         // remove content
         await page.keyboard.press(`${ctrl}+KeyA`);
@@ -57,6 +57,6 @@ test.describe('Html Output Plugin', async function () {
         `);
 
         // check that link renders to html
-        await expect(page.getByTestId('html-output')).toHaveText('<p dir="ltr"><a href="https://ghost.org/changelog/markdown/"><span style="white-space: pre-wrap;">ghost.org/changelog/markdown/</span></a></p>');
+        await expect(page.getByTestId('html-output')).toHaveText('<p dir="ltr"><a href="https://ghost.org/changelog/markdown/" dir="ltr"><span style="white-space: pre-wrap;">ghost.org/changelog/markdown/</span></a></p>');
     });
 });

@@ -27,36 +27,6 @@ export function useIsDocumentEditable(): boolean {
     return React.useSyncExternalStore(subscribe, () => topLevel.isEditable());
 }
 
-// Lexical copies the top-level flag to every nested editor when it changes, so a card puts its
-// editors back to its edit mode, or a closed card would be typable once editable again
-export function useEditModeAfterReadOnly(isEditing: boolean, ...editors: LexicalEditor[]): void {
-    const [editor] = useLexicalComposerContext();
-    const topLevel = topLevelEditor(editor);
-    const latest = React.useRef({isEditing, editors});
-
-    React.useLayoutEffect(() => {
-        latest.current = {isEditing, editors};
-    });
-
-    React.useEffect(() => {
-        return topLevel.registerEditableListener((isEditable) => {
-            if (!isEditable) {
-                return;
-            }
-
-            // once every listener has run, Lexical's own among them
-            queueMicrotask(() => {
-                if (!topLevel.isEditable()) {
-                    return;
-                }
-                for (const nested of latest.current.editors) {
-                    nested.setEditable(latest.current.isEditing);
-                }
-            });
-        });
-    }, [topLevel]);
-}
-
 // state in a card that only a later mousedown would close, such as an open
 // picker or name field, or it would be back once the editor is editable again
 export function useResetWhenReadOnly(reset: () => void): void {

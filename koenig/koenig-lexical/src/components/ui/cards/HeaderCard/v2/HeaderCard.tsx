@@ -458,7 +458,6 @@ export function HeaderCard({alignment,
                             hiddenFormats={['bold']}
                             initialEditor={headerTextEditor}
                             initialEditorState={headerTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (alignment === 'center') && 'text-center',
@@ -486,7 +485,6 @@ export function HeaderCard({alignment,
                             hasSettingsPanel={true}
                             initialEditor={subheaderTextEditor}
                             initialEditorState={subheaderTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-medium !leading-snug !tracking-tight opacity-60',
                                 (alignment === 'center') && 'text-center',

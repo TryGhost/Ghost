@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, focusEditor, html, initialize} from '../utils/e2e';
+import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, html, initialize, pasteHtml} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('List behaviour', async () => {
@@ -315,6 +315,78 @@ test.describe('List behaviour', async () => {
                     <li value="1" dir="ltr"><span data-lexical-text="true">ol one</span></li>
                 </ol>
             `);
+        });
+
+        test('at beginning of populated last list item', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('- first li');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('second li');
+            for (let i = 0; i < 'second li'.length; i++) {
+                await page.keyboard.press('ArrowLeft');
+            }
+            // Wait for selection to be registered in Chrome for Testing
+            await page.waitForTimeout(50);
+
+            await page.keyboard.press('Backspace');
+            await page.keyboard.type('X');
+
+            await assertHTML(page, html`
+                <ul>
+                    <li value="1" dir="ltr"><span data-lexical-text="true">first li</span></li>
+                </ul>
+                <p dir="ltr"><span data-lexical-text="true">Xsecond li</span></p>
+            `);
+        });
+    });
+
+    // Koenig styles list markers with its own CSS. Lexical can style a marker
+    // from its item's text style, which Koenig's text never has
+    test.describe('markers', function () {
+        async function markerStyle(nth) {
+            return page.locator('[data-lexical-editor] li').nth(nth).evaluate((li) => {
+                const marker = getComputedStyle(li, '::marker');
+                return {style: li.getAttribute('style'), color: marker.color, fontWeight: marker.fontWeight, fontSize: marker.fontSize, fontStyle: marker.fontStyle};
+            });
+        }
+
+        test('look the same whatever format the item text has', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('- plain');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press(`${ctrlOrCmd(page)}+B`);
+            await page.keyboard.press(`${ctrlOrCmd(page)}+I`);
+            await page.keyboard.type('formatted');
+
+            const plain = await markerStyle(0);
+            expect(plain.style).toBeNull();
+            expect(await markerStyle(1)).toEqual(plain);
+        });
+
+        test('take no style from pasted text', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('- plain');
+            await page.keyboard.press('Enter');
+            await pasteHtml(page, '<ul><li><span style="color: rgb(255, 0, 0); font-size: 30px; font-weight: 700">styled</span></li></ul>');
+            await expect(page.locator('[data-lexical-editor] li')).toHaveCount(2);
+
+            const plain = await markerStyle(0);
+            expect(plain.style).toBeNull();
+            expect(await markerStyle(1)).toEqual(plain);
+            await expect(page.locator('[data-lexical-editor] li [style*="color"]')).toHaveCount(0);
+        });
+
+        test('are hidden on items that only hold a nested list', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('- one');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Tab');
+            await page.keyboard.type('nested');
+
+            const wrapper = page.locator('[data-lexical-editor] > ul > li').nth(1);
+            await expect(wrapper.locator(':scope > ul')).toHaveCount(1);
+            expect(await wrapper.evaluate(li => getComputedStyle(li).listStyleType)).toBe('none');
+            expect(await page.locator('[data-lexical-editor] > ul > li').nth(0).evaluate(li => getComputedStyle(li).listStyleType)).not.toBe('none');
         });
     });
 });

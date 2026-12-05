@@ -270,7 +270,6 @@ export function SignupCard({alignment,
                             hiddenFormats={['bold']}
                             initialEditor={headerTextEditor}
                             initialEditorState={headerTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (alignment === 'center') && 'text-center',
@@ -298,7 +297,6 @@ export function SignupCard({alignment,
                             hasSettingsPanel={true}
                             initialEditor={subheaderTextEditor}
                             initialEditorState={subheaderTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-medium !leading-snug !tracking-tight opacity-60',
                                 (alignment === 'center') && 'text-center',
@@ -342,7 +340,6 @@ export function SignupCard({alignment,
                             hasSettingsPanel={true}
                             initialEditor={disclaimerTextEditor}
                             initialEditorState={disclaimerTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={`opacity-60 !leading-snug !font-normal !text-[1.6rem] !tracking-tight`}
                             placeholderText={disclaimerPlaceholder}
                             singleParagraph={true}

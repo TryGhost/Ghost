@@ -7,16 +7,16 @@ import {CollaborationPlugin} from '@lexical/react/LexicalCollaborationPlugin';
 import {LexicalNestedComposer} from '@lexical/react/LexicalNestedComposer';
 import {useCollaborationContext} from '@lexical/react/LexicalCollaborationContext';
 
-const KoenigNestedComposer = ({initialEditor, initialEditorState, initialNodes, initialTheme, skipCollabChecks, children} = {}) => {
+const KoenigNestedComposer = ({initialEditor, initialEditorState, initialTheme, skipCollabChecks, skipEditableListener, children} = {}) => {
     const {isCollabActive} = useCollaborationContext();
     const {createWebsocketProvider, onWordCountChangeRef, onSelectionWordCountChangeRef} = React.useContext(KoenigComposerContext);
 
     return (
         <LexicalNestedComposer
             initialEditor={initialEditor}
-            initialNodes={initialNodes}
             initialTheme={initialTheme}
             skipCollabChecks={skipCollabChecks}
+            skipEditableListener={skipEditableListener}
         >
             {isCollabActive ? (
                 <CollaborationPlugin
