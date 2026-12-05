@@ -2163,3 +2163,239 @@ emojis back to back without spaces".
   its checks missed. They should be part of every later step's checks.
 - **Keys before Chrome reports a click or caret move** still change what
   Koenig does; the waits in tests stand for a person's pace.
+
+## 0.51.0 → 0.53.0
+
+Lexical 0.52 and 0.53 run `SELECTION_CHANGE_COMMAND` before reconciliation
+(0.52), read the browser's caret on the keydown of an arrow key, Backspace,
+Delete, Enter or Tab instead of waiting for `selectionchange` (#9283), keep a
+composed `TextNode` subclass instead of replacing it (#9291), drop `role` and
+the other text box ARIA attributes from a read-only `ContentEditable`
+(#9270), and remove `getCommonAncestor` and the deprecated type arguments of
+node traversal (#9238, #9479).
+
+This step was meant to end at 0.54.0, the latest release. Lexical 0.54.0 was
+published on 2 December 2026, and the repository's `minimumReleaseAge` of three
+days keeps it out of installs until 5 December 16:48 UTC, so this step stops
+at 0.53.0. The items that only 0.54 provides are listed under Outstanding.
+
+### Dependencies
+
+- The `lexical` catalog group, `@lexical/extension` included, is at 0.53.0,
+  and `pnpm why lexical` shows a single copy.
+- `@lexical/react` 0.53.0 still uses React's types without declaring them, so
+  its package extension stays, keyed to 0.53.0. Checked: without it the
+  install and every type check pass, but `@lexical/react`'s types silently
+  become `any` (assigning `ContentEditable` to a `number` compiles), because
+  `@types/react` isn't linked beside `@lexical/react`. `@lexical/headless`
+  still depends on `happy-dom`, so the override that removes it stays.
+
+### Code changes
+
+- **List shortcuts at the start of a quote.** "- " and "1. " at the start of
+  a quote turn it into a list again, as they did on 0.13.1 and as "# " already
+  turns it into a heading. `MarkdownShortcutPlugin` wraps Lexical's
+  `HEADING`, `UNORDERED_LIST` and `ORDERED_LIST` transformers the same way:
+  in a quote, the wrapper swaps the quote for a paragraph and lets Lexical's
+  transformer convert that, so a list shortcut in a quote after a list of the
+  same type joins it, as for a paragraph. The 0.51 heading wrapper, which
+  built the heading itself, now uses the same wrapper. New tests in
+  `text-transforms/lists.test.ts` and `headings.test.ts`; the three list
+  tests fail without the change. Changeset: `quote-list-shortcuts.md`.
+- **Block cursor.** Lexical shows its block cursor, and makes the caret
+  transparent, when the caret is on the root before a card; from 0.50 it does
+  so before any card. Koenig's theme had no `blockCursor` class, so the caret
+  vanished there. The theme now gives it `kg-block-cursor`, drawn like the
+  caret: a 1px line in the text colour, 1.2em high, blinking once a second,
+  in the space before the card. Two `selection.test.ts` tests put the caret
+  before a card after a paragraph and before a card that starts the document,
+  and check the line's class, colour, width, animation and position, and
+  that typing there adds a paragraph and removes the cursor; both fail
+  without the class. Changeset: `block-cursor.md`.
+
+### Behaviour changes accepted in tests
+
+- **Read-only card editors (#9270).** A read-only content-editable no longer
+  has `role="textbox"`, `aria-readonly` or `aria-autocomplete`; 37 lines of
+  expected card HTML lost them. The read-only tests waited for
+  `aria-readonly` to know React had rendered a change of the editable flag;
+  they now wait for `contenteditable`.
+
+### Survey items checked
+
+- **DOM reads in selection-driven updates (0.52).** Koenig registers no
+  `SELECTION_CHANGE_COMMAND` listener. Its floating toolbars and plus button
+  read the DOM in update listeners, which still run after reconciliation.
+- **Read-only ARIA (0.53).** See above. Admin's editor tests find the body
+  with `getByRole('textbox')`, which matches the editable main editor, and
+  pass.
+- **IME undo (0.53, #9291).** Composing into an `ExtendedTextNode` keeps the
+  node, so undo after typing with an input method no longer needs an extra
+  step. The two History IME `lexical-bug` entries pass 3 of 3 in the
+  comparison run and 10 of 10 alone, and are removed.
+- **Lexical error #68.** It can't be reproduced at 0.51.0 or 0.53.0. The
+  abandoned Ghost pull request that patched it (a pnpm patch of Lexical
+  0.13.1, none of which is in this branch) reproduced it with a selection from
+  a list item's text to the root offset after the list. That selection, with
+  a paragraph and a divider card after the list, replaces the text without
+  an error at 0.51.0 in a headless editor with Koenig's nodes. The error is
+  raised by `LexicalNode.getNodesBetween`, which `RangeSelection.getNodes`
+  stopped calling in 0.26 to 0.29, and which neither Lexical nor Koenig calls
+  at 0.51 or 0.53. 0.54 rewrites `getNodesBetween` without the invariant, so
+  no regression test was added.
+- **kg-html-to-lexical, update rollback and typing after a selected card**
+  change only at 0.54 (see Outstanding). The kg-html-to-lexical tests, the
+  renderer's error tests and the card-behaviour tests pass at 0.53.0.
+
+### Earlier workarounds checked
+
+- **Waits for Chrome to report a caret move.** 0.53 reads the browser's caret
+  on the keydown of the keys that act on it (#9283), so a key pressed before
+  `selectionchange` acts on the moved caret. The waits Koenig's own tests
+  added for this are gone: `waitForSelectionRead` in five card-behaviour
+  tests, the email editor's list test and the three drag-and-drop tests, and
+  the 50 ms wait in `backspace-behaviour`. Without them those files passed 10
+  of 10 runs, and the two click tests that flaked at 0.51.0 ("moving through
+  paragraph to card" and "keeps the caret's column …") and the drag-and-drop
+  tests passed 100 of 100 each. The adapter's wait in `assertSelection`
+  stays: without it three suite tests failed once in three runs ("Can create
+  a link with some text after, insert paragraph, then backspace …", "Can
+  create a link then replace it with plain text", "Can create a list and
+  partially copy some content out of it"). So does the suite's 50 ms pause,
+  as Lexical's own config keeps it.
+- **Emoji menu priority.** Still needed: without a command priority four emoji
+  and card-editor-keys tests fail. `COMMAND_PRIORITY_HIGH` would also pass
+  them, but only because of registration order, so the menu keeps
+  `COMMAND_PRIORITY_CRITICAL`.
+- **Empty root transform.** Still needed for Admin's load report: without it
+  `koenig-post-editor.load.test.tsx` fails for the two old visibility
+  documents, as at 0.49.
+- **Managed line break strip.** Still needed: `$generateHtmlFromNodes` still
+  marks the trailing `<br>`, and the trailing line break unit test fails
+  without the strip.
+- **Triple-click extension.** `registerRichText` still doesn't include
+  `NormalizeTripleClickSelectionExtension`.
+- **`@lexical/react` package extension.** Still needed (see Dependencies).
+
+### New tests
+
+- `text-transforms/lists.test.ts` and a headings test: shortcuts at the start
+  of a populated quote.
+- `selection.test.ts`: the block cursor before a card.
+- `card-behaviour.test.ts`: typing with a selected divider card puts the text
+  at the start of the paragraph after it. It is marked `test.fail`: at 0.53.0
+  Chrome types the text backwards at the start of the document ("yxFirst")
+  and Firefox (checked through Playwright's `moz-firefox` channel) drops it.
+  It passes with a copy of 0.54's handler (facebook/lexical#9845) in place;
+  remove `test.fail` at 0.54.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.53.0's tests. Lexical moved much of its
+  playground coverage into faster unit and browser tests
+  (facebook/lexical#9322), so the suite shrank from 469 to 297 tests:
+  - `TextFormatHTMLCopyAndPaste.spec.mjs` is gone; its two tests are now a
+    browser test of the playground (`src/__tests__/browser`). It is removed
+    from `lexical-suite.json` with its expectations file.
+  - `regression/7163-graphemes.spec.mjs` is gone; grapheme deletion is now a
+    browser test of the `lexical` package. Removed.
+  - Many tests in the remaining specs were removed, among them the per-URL
+    autolink tests, the indentation limits, the markdown text format
+    shortcuts and the case format tests.
+  - New specs at 0.53 (collaboration, context menu, code block scrolling,
+    initialization) test playground features and stay out.
+- The adapter gained 0.53's helper changes: `assertCaret`,
+  `stubYouTubePlayer` and `waitForTimerTick` as upstream has them (the
+  copied `keyboardShortcuts/index.mjs` now imports `waitForTimerTick`),
+  `clearEditor` waiting a timer tick, `assertSelection` retrying for up to
+  five seconds, `dragMouse` without `slow`, and worker-scoped `isCollab`,
+  `isPlainText` and `isRichText` fixtures, so a `test.skip` callback can read
+  them before a page exists. `IS_COLLAB_Y` and `getLocalDateValue` are 0.54
+  additions and aren't needed yet.
+- The adapter's link button restores the selection after Koenig's link
+  input closes. It put a selection edge that fell between two text nodes into
+  the earlier node, so after linking a whole word the selection started at
+  the end of the text before the link. It now puts the start into the next
+  node and the end into the one before, so the selection stays in the link,
+  as the playground's does; "Can delete text up to a link and then add text
+  after", which now checks the selection after linking, passes.
+- **Control.** Lexical's 0.53.0 playground ran in `scratchpad/lexical-0530`
+  on Chrome 158 with Lexical's 50 ms pause, three runs each: it passes every
+  test in the suite.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig
+and compared with the 0.53.0 playground. Listed tests that passed were run 10
+more times alone.
+
+- Removed 86 entries for tests Lexical removed (no listed test was renamed),
+  among them two that the team had given the verdict `intentional` ("Copy +
+  paste a code block with BR" and "Copy + paste a paragraph element between
+  horizontal rules") and the three flaky entries, including "Copy + paste link
+  by selecting its (partial) content".
+- Removed the two History IME `lexical-bug` entries (see above).
+- No new entries: the one new failure was the adapter's selection after
+  linking, fixed above.
+
+Counts by initial check, before → after: likely-intentional 91 → 42,
+likely-koenig-bug 5 → 4, lexical-bug 2 → 0, harness 21 → 14, not-applicable
+125 → 96; 244 → 156 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1044 tests |
+| kg-default-transforms unit and types | pass, 25 tests |
+| kg-lexical-html-renderer unit and types | pass, 119 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 50 tests |
+| koenig-lexical unit (with typecheck) | pass, 229 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1195 passed with 2 known flaky failures (bookmark "handles URL-like inputs", email card "is removed when left empty"), then 1194 passed with those two and emoji picker "emojis retain text formatting on menu insert"; 130 skipped |
+| Lexical suite | 194 passed, 103 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Ghost database tests that mention Lexical (e2e-api, e2e-frontend, integration) | pass, 47 files, 1041 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+| Admin acceptance: editor save, leave guard, editor, post editor and boundary cards specs | pass, 140 tests |
+
+The first full run at 0.53.0 failed the 37 read-only card editor snapshots and
+the read-only tests that waited for `aria-readonly` (fixed above), the two
+History IME suite tests that now pass, and "Can delete text up to a link and
+then add text after" (fixed in the adapter).
+
+### Outstanding
+
+- **Lexical 0.54.0.** It becomes installable on 5 December 2026 at 16:48 UTC.
+  The step to 0.54.0 still has to:
+  - remove `test.fail` from card-behaviour's "types at the start of the
+    paragraph after the card" (facebook/lexical#9845). With a divider card
+    that ends the document selected, typed text is lost in Chrome and
+    Firefox at 0.53.0. 0.54's fix moves the caret on `beforeinput`, which
+    Chrome doesn't fire there, so it probably still loses the text; check it.
+  - check kg-html-to-lexical's output for the spaces 0.54 keeps around
+    `<strike>`, `<font>` and similar elements (#9744) and the formats it keeps
+    on Word for the web's nested spans (#9919), which `ExtendedTextNode`'s
+    importer reads as well;
+  - check that an update discarded when `onError` rethrows (#9509) changes
+    nothing for Ghost Core's `lexical.validate()` and the renderer;
+  - expect `<li>` elements in the editor to lose `value` where the browser's
+    count is right (#9958; about 50 expected `value` attributes in koenig-lexical's
+    tests), and Koenig's direction for card text to follow
+    `getTextDirection`'s new `dir="auto"` rule (#9942);
+  - sync the suite to v0.54.0: it adds `IS_COLLAB_Y` and
+    `getLocalDateValue` (from `utils/dateTime.mjs`), and renames five listed
+    tests (four list conversions lose a trailing space, and the #2523
+    formatting test gains a `;`);
+  - confirm that Lexical error #68 stays unreachable (see above).
+- **Lost verdicts.** Two tests the team had given the verdict `intentional`
+  left the suite with Lexical's move to unit and browser tests; their
+  behaviour (pasting a code block with `<br>`s, and a paragraph between
+  horizontal rules) is no longer checked against Koenig.
+- **Suite coverage.** The suite runs 297 of Lexical's tests, down from 469,
+  because Lexical moved them out of its playground tests. Porting Lexical's
+  browser tests (`src/__tests__/browser`) would need a different adapter,
+  since they drive an editor directly rather than the playground page.
+- **Earlier outstanding items** that this step doesn't change: heading tags
+  above h6 render as h2, the empty root transform only serves Admin's load
+  report, Lexical's ArrowUp/ArrowDown probe beside cards, read-only focus.
