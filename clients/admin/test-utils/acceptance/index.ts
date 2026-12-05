@@ -88,6 +88,7 @@ export {
   allowUnhandledRequests,
   fakeAdminEndpoint,
   fakeEndpoint,
+  fakeImage,
   fakeSitePreview,
   settleRequests,
 } from './worker';
