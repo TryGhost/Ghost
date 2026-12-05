@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { Blob } = require('node:buffer');
+const crypto = require('node:crypto');
 const path = require('path');
 const fs = require('fs-extra');
 const supertest = require('supertest');
@@ -53,6 +54,38 @@ describe('Media API', function () {
 
       media.push(new URL(res.body.media[0].url).pathname);
       media.push(new URL(res.body.media[0].thumbnail_url).pathname);
+    });
+
+    it('Logs a content hash for the video and its thumbnail', async function () {
+      const videoPath = path.join(__dirname, '/../../utils/fixtures/media/sample_640x360.mp4');
+      const thumbnailPath = path.join(__dirname, '/../../utils/fixtures/images/ghost-logo.png');
+      const sha256 = (filePath) =>
+        crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+      const infoSpy = sinon.spy(logging, 'info');
+
+      const res = await request
+        .post(localUtils.API.getApiQuery('media/upload'))
+        .set('Origin', config.get('url'))
+        .attach('file', videoPath)
+        .attach('thumbnail', thumbnailPath)
+        .expect(201);
+      const videoUrlPath = new URL(res.body.media[0].url).pathname;
+      const thumbnailUrlPath = new URL(res.body.media[0].thumbnail_url).pathname;
+      media.push(videoUrlPath);
+      media.push(thumbnailUrlPath);
+
+      const logged = (name) =>
+        infoSpy.args.map(([fields]) => fields).filter((fields) => fields?.event?.name === name);
+
+      const [video] = logged('media.upload.saved');
+      assert.equal(video.sha256, sha256(videoPath));
+      assert.equal(video.bytes, fs.statSync(videoPath).size);
+      // Local storage returns a relative URL, which the API serializer makes absolute
+      assert.equal(video.url, videoUrlPath);
+
+      const [thumbnail] = logged('media.thumbnail.saved');
+      assert.equal(thumbnail.sha256, sha256(thumbnailPath));
+      assert.equal(thumbnail.url, thumbnailUrlPath);
     });
 
     it('Can upload a WebM without a thumbnail', async function () {
