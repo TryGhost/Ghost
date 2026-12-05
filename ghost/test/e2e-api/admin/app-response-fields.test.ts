@@ -9,6 +9,8 @@ import {
   newsletters,
   pages,
   posts,
+  site,
+  slugs,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
@@ -137,6 +139,14 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     const { id } = await knex()('newsletters').first('id');
 
     newsletters.responses.read.parse(await getAs(['newsletter:read'], `newsletters/${id}/`));
+  });
+
+  it('returns a generated slug as the slug record', async function () {
+    slugs.responses.generate.parse(await getAs(['slug:generate'], 'slugs/post/a post title/'));
+  });
+
+  it('returns the site as the site record', async function () {
+    site.responses.read.parse(await getAs([], 'site/'));
   });
 
   it("returns a post's authors as public author records and its tags as Admin API tag records", async function () {

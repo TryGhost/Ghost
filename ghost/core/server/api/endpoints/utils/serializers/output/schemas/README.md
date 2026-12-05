@@ -2,11 +2,12 @@
 
 A response schema is a zod schema of what an API response holds. It is the
 API's contract for that response, and Ghost strips each response to the
-schema for its reader. Posts, pages, users, tags, tiers, newsletters and
-emails have full schemas so far, wherever one sits in a response. The user
-records are enforced for every reader, so a caller receives only the user
-fields they declare. The other records are enforced for any reader with a
-scope list, such as an app, so it receives only the fields they declare. For a reader with unlimited scopes, such as a staff
+schema for its reader. Posts, pages, users, tags, tiers, newsletters, emails,
+generated slugs and the site have full schemas so far, wherever one sits in a
+response. The user records are enforced for every reader, so a caller
+receives only the user fields they declare. The other records are enforced
+for any reader with a scope list, such as an app, so it receives only the
+fields they declare. For a reader with unlimited scopes, such as a staff
 session, a staff token, an integration key or the Content API, those records
 are report-only: the strip keeps any field missing from them and reports it,
 as [Report-only records](#report-only-records) explains.
@@ -34,8 +35,8 @@ two resources, and the Admin API's `users.record` extends the Content API's
 same pattern: the Admin API's `tags.record` extends the Content API's with
 the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
-`tiers.record` is the Content API's. Emails are returned only by the Admin
-API.
+`tiers.record` is the Content API's. Emails, generated slugs and the site are
+returned only by the Admin API, and the Members API's site is the Admin API's.
 
 A post's `record` holds only its own fields. The resources it holds, its
 authors, tags, tiers and, in the Admin API, its newsletter, email and
@@ -180,10 +181,9 @@ tell which endpoint it serves, so it stands in until each controller method
 names its own response contract. For a reader with a scope list, such as an
 app, the root is strict, so the reader receives no root key missing from it.
 For a reader with unlimited scopes it is loose and keeps every other key as the
-endpoint's serialiser left it. The root keys of the other routes apps can
-call have no record yet, so they are declared as `unknown` and returned whole:
-`site`, `slugs`, and `stats`, which holds counts keyed by post. None of them
-holds a user.
+endpoint's serialiser left it. `stats`, the root key of the post stats routes
+apps can call, has no record yet, so it is declared as `unknown` and returned
+whole. It holds counts keyed by post, and no user.
 
 A scoped reader's `meta` is a browse response's `meta`, which holds only
 pagination. Staff endpoints each add their own keys to `meta`, such as a
