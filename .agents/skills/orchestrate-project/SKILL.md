@@ -117,8 +117,8 @@ provider's safety checks. The record carries what the next pair needs.
 
 Give both reviewers the same brief:
 
-- the question: the PR and its head commit with the issue verbatim, or the
-  design decision with the options already considered;
+- the question: the PR at the head commit you checked in section 4, with the
+  issue verbatim, or the design decision with the options already considered;
 - your director's decisions that apply, in their own words, and what is already
   settled and not open;
 - no verdict of your own: a reviewer told that the change works hands that
@@ -142,15 +142,19 @@ The verdict on a PR is Ready, Changes needed or Not agreed. On a design
 decision it is a recommendation or Not agreed.
 
 - **Ready:** report the PR to your director as ready to merge, with the record,
-  if its head is still the commit the council reviewed. A head that has moved
-  since is not reviewed: check it as in section 4 and convene a new pair.
+  while its head is the commit that you checked in section 4 and that the
+  council reviewed. For any other head, do first whichever of the two is
+  missing: your checks, or a new pair's review.
 - **Changes needed:** send the blocking findings to the worker, check the fix
-  as in section 4, then convene a new pair on the new head. After three
-  councils on one PR, take what remains to your director instead.
+  as in section 4, then convene a new pair on the new head.
 - **A recommendation:** follow it, and tell your director what was decided and
   why. A change to an issue still needs their approval.
 - **Not agreed:** take both positions to your director with your own
   recommendation.
+
+Convene at most three councils on one PR, whatever their verdicts. After the
+third, take what remains to your director, and say which head was last
+reviewed.
 
 If no verdict arrives, read both sessions rather than assuming progress, and
 replace a reviewer that has stopped with a new session on another model.
