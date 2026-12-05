@@ -46,7 +46,8 @@ do not open pull requests or create or comment on issues.
 On each run:
 
 1. **List the tracked pull requests** from the source your brief names. Count
-   only merged ones. For each one you have not examined in an earlier run, get
+   only pull requests, not links to commits, and only merged ones. For each
+   one you have not examined in an earlier run, get
    its merge commit and changed files with
    `gh pr view <n> -R TryGhost/Ghost --json state,mergeCommit,files`.
 2. **Find which builds contain each tracked pull request.** Ghost's Sentry
@@ -54,16 +55,17 @@ On each run:
    project `admin` is Ghost Admin, the browser client. Production runs more
    than one server build at a time, and Admin deploys separately from the
    server, so judge each issue by the builds its events came from, not by one
-   live version.
+   live version. To see the builds, group the period's production events by
+   `release`, and Admin's also by `admin_build`.
 
    When an event names a build's commit, the build contains a pull request
    when the pull request's merge commit is an ancestor of that commit:
    `git merge-base --is-ancestor <merge commit> <build commit>`. Run
    `git fetch origin main --tags` first, and unshallow a shallow checkout, so
-   that both commits exist locally; a comparison that fails because a commit
-   is missing is a check you could not complete. A released version, such as
+   that both commits exist locally. A released version, such as
    `ghost@6.81.2`, is the build at its tag, `v6.81.2`. When an event names
-   neither, the build is unknown. An unknown build does not rule a pull
+   neither, or names a commit that is not in this repository, the build is
+   unknown. An unknown build does not rule a pull
    request out: count it as containing every pull request that merged before
    the event, in the event's version or an earlier one, going by
    `ghost/package.json` at the merge commit. A `<major>.<minor>` version
@@ -85,11 +87,15 @@ On each run:
      request shows that such a build ran. Admin reports only errors, so a
      build can run without an Admin event naming it.
 
-   Ignore events whose `release` does not start with `ghost@`.
+   Ignore issues whose events have no `release` starting with `ghost@`, such
+   as metric alerts.
 
 3. **Collect candidates.** In both projects, with `environment:production`,
    take the unresolved issues first seen in the period to check, and the
-   issues that regressed in it. Each tracked pull request has its own period:
+   issues that regressed in it. Sentry cannot search by when an issue
+   regressed: take the issues that are regressed now and were last seen in
+   the period, and find when each regressed from the gap in its events. Each
+   tracked pull request has its own period:
    - If your last completed run checked the pull request, the period starts
      when that run started. A run that could not complete the check is not a
      completed run.
@@ -136,8 +142,8 @@ On each run:
      GitHub could not be reached, tell them what failed and what you had
      checked up to that point.
    - End every completed run with one line in your own session: when the run
-     started, which tracked pull requests it checked, the newest server build
-     and Admin build you saw in production, how many candidates you checked in
-     each project, and how many matched. The next run reads from that line
+     started, which tracked pull requests it checked, the server builds that
+     production Admin events named, how many candidates you checked in each
+     project, and how many matched. The next run reads from that line
      when to start from and which pull requests a completed run has already
      checked.
