@@ -14,6 +14,7 @@ import {
     DELETE_CHARACTER_COMMAND,
     DELETE_LINE_COMMAND,
     DELETE_WORD_COMMAND,
+    FOCUS_COMMAND,
     KEY_ENTER_COMMAND
 } from 'lexical';
 import {getParentEditor} from '../utils/lexical-internals';
@@ -156,6 +157,22 @@ function KoenigNestedEditorPlugin({
                 },
                 COMMAND_PRIORITY_LOW
             )),
+            // The main editor keeps its selection, often the card itself, until
+            // Chrome reports a selection change in this editor, a frame or more
+            // after focus moves here. A caret move out of the card before that
+            // report leaves the main editor's selection where it was, so the
+            // card stays in edit mode. Clearing it now, as Lexical does on that
+            // report, lets the main editor take the next caret move as a change.
+            editor.registerCommand(
+                FOCUS_COMMAND,
+                () => {
+                    getParentEditor(editor)?.update(() => {
+                        $setSelection(null);
+                    }, {tag: 'history-merge'});
+                    return false;
+                },
+                COMMAND_PRIORITY_LOW
+            ),
             editor.registerCommand(
                 BLUR_COMMAND,
                 () => {
