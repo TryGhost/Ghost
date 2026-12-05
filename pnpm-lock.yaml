@@ -823,8 +823,8 @@ catalogs:
       specifier: 12.1.5
       version: 12.1.5
     '@types/react':
-      specifier: 17.0.93
-      version: 17.0.93
+      specifier: 17.0.94
+      version: 17.0.94
     '@types/react-dom':
       specifier: 17.0.26
       version: 17.0.26
@@ -1578,7 +1578,7 @@ importers:
         version: 6.9.1
       '@testing-library/react':
         specifier: catalog:react17
-        version: 12.1.5(@types/react@17.0.93)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
+        version: 12.1.5(@types/react@17.0.94)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
       '@tryghost/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1587,10 +1587,10 @@ importers:
         version: 0.14.1(supports-color@10.2.2)
       '@types/react':
         specifier: catalog:react17
-        version: 17.0.93
+        version: 17.0.94
       '@types/react-dom':
         specifier: catalog:react17
-        version: 17.0.26(@types/react@17.0.93)
+        version: 17.0.26(@types/react@17.0.94)
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -1657,13 +1657,13 @@ importers:
         version: link:../../tools/configs/vite-public-app
       '@sentry/react':
         specifier: 'catalog:'
-        version: 7.120.4(@types/react@17.0.93)(react@17.0.2)
+        version: 7.120.4(@types/react@17.0.94)(react@17.0.2)
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
       '@testing-library/react':
         specifier: catalog:react17
-        version: 12.1.5(@types/react@17.0.93)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
+        version: 12.1.5(@types/react@17.0.94)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)
       '@testing-library/user-event':
         specifier: 14.6.14
         version: 14.6.14(@testing-library/dom@10.4.2)
@@ -1678,10 +1678,10 @@ importers:
         version: link:../../contracts/metafield-types
       '@types/react':
         specifier: catalog:react17
-        version: 17.0.93
+        version: 17.0.94
       '@types/react-dom':
         specifier: catalog:react17
-        version: 17.0.26(@types/react@17.0.93)
+        version: 17.0.26(@types/react@17.0.94)
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -1690,7 +1690,7 @@ importers:
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
       country-flag-icons:
         specifier: 'catalog:'
-        version: 1.6.20(@types/react@17.0.93)(react@17.0.2)
+        version: 1.6.20(@types/react@17.0.94)(react@17.0.2)
       dompurify:
         specifier: 'catalog:'
         version: 3.4.18
@@ -1705,7 +1705,7 @@ importers:
         version: 17.0.2
       react-day-picker:
         specifier: 'catalog:'
-        version: 9.14.0(@types/react@17.0.93)(react@17.0.2)
+        version: 9.14.0(@types/react@17.0.94)(react@17.0.2)
       react-dom:
         specifier: catalog:react17
         version: 17.0.2(react@17.0.2)
@@ -9410,8 +9410,8 @@ packages:
   '@types/react-svg-map@2.1.4':
     resolution: {integrity: sha512-M6F/be3ecPgtOz8AubD8nYY23Q+OSJ6t1L/D6hr6fRyfykTiSv20r9sK4xnQSbWiBDFoR3rTDySp3oD1JGpjFA==}
 
-  '@types/react@17.0.93':
-    resolution: {integrity: sha512-KM4Ty/ZTLZupiYxZVAlP+InNJS3De6uBMdq0ePa6/04+eG9Y7ftnWfst1xTLQ5rwAhgHwQ4momt/O4KepdGBTw==}
+  '@types/react@17.0.94':
+    resolution: {integrity: sha512-TQlmXBtYaxrixGTQOiNFRNgG3eyj8H7St/YtrcHChMHy5WT81Rt8WMfMhXoFez3UG/YTNXckvhmAKBcmlEyOlQ==}
 
   '@types/react@18.3.31':
     resolution: {integrity: sha512-vfEqpXTvwT91yhmwdfouStN2hSKwTvyRs8qpLfADyrq/kxDw0hZM7Wk9Ug1FELj8hIby+S/+kQCSRFF32nv2Qw==}
@@ -20234,7 +20234,7 @@ snapshots:
       '@sentry/types': 7.120.4
       '@sentry/utils': 7.120.4
 
-  '@sentry/react@7.120.4(@types/react@17.0.93)(react@17.0.2)':
+  '@sentry/react@7.120.4(@types/react@17.0.94)(react@17.0.2)':
     dependencies:
       '@sentry/browser': 7.120.4
       '@sentry/core': 7.120.4
@@ -20243,7 +20243,7 @@ snapshots:
       hoist-non-react-statics: 3.3.2
       react: 17.0.2
     optionalDependencies:
-      '@types/react': 17.0.93
+      '@types/react': 17.0.94
 
   '@sentry/react@7.120.4(@types/react@18.3.31)(react@18.3.1)':
     dependencies:
@@ -20674,11 +20674,11 @@ snapshots:
       '@testing-library/dom': 10.4.2
       preact: 10.29.8
 
-  '@testing-library/react@12.1.5(@types/react@17.0.93)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)':
+  '@testing-library/react@12.1.5(@types/react@17.0.94)(react-dom@17.0.2(react@17.0.2))(react@17.0.2)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@testing-library/dom': 8.20.1
-      '@types/react-dom': 17.0.26(@types/react@17.0.93)
+      '@types/react-dom': 17.0.26(@types/react@17.0.94)
       react: 17.0.2
       react-dom: 17.0.2(react@17.0.2)
     transitivePeerDependencies:
@@ -21430,9 +21430,9 @@ snapshots:
 
   '@types/range-parser@1.2.7': {}
 
-  '@types/react-dom@17.0.26(@types/react@17.0.93)':
+  '@types/react-dom@17.0.26(@types/react@17.0.94)':
     dependencies:
-      '@types/react': 17.0.93
+      '@types/react': 17.0.94
 
   '@types/react-dom@18.3.7(@types/react@18.3.31)':
     dependencies:
@@ -21442,7 +21442,7 @@ snapshots:
     dependencies:
       '@types/react': 18.3.31
 
-  '@types/react@17.0.93':
+  '@types/react@17.0.94':
     dependencies:
       '@types/prop-types': 15.7.15
       '@types/scheduler': 0.16.8
@@ -22994,9 +22994,9 @@ snapshots:
 
   countries-and-timezones@3.11.0: {}
 
-  country-flag-icons@1.6.20(@types/react@17.0.93)(react@17.0.2):
+  country-flag-icons@1.6.20(@types/react@17.0.94)(react@17.0.2):
     optionalDependencies:
-      '@types/react': 17.0.93
+      '@types/react': 17.0.94
       react: 17.0.2
 
   country-flag-icons@1.6.20(@types/react@18.3.31)(react@18.3.1):
@@ -27842,7 +27842,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.31
 
-  react-day-picker@9.14.0(@types/react@17.0.93)(react@17.0.2):
+  react-day-picker@9.14.0(@types/react@17.0.94)(react@17.0.2):
     dependencies:
       '@date-fns/tz': 1.5.0
       '@tabby_ai/hijri-converter': 1.0.5
@@ -27850,7 +27850,7 @@ snapshots:
       date-fns-jalali: 4.1.0-0
       react: 17.0.2
     optionalDependencies:
-      '@types/react': 17.0.93
+      '@types/react': 17.0.94
 
   react-day-picker@9.14.0(@types/react@18.3.31)(react@18.3.1):
     dependencies:
