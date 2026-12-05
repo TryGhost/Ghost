@@ -141,7 +141,11 @@ On each run:
    - **Likely:** a frame or the culprit is in a file the pull request changed,
      or the issue matches a path, module or message your brief lists.
    - **Possible, server:** the issue fails in the part of Ghost the pull
-     request changed.
+     request changed. When that part runs under everything, such as boot,
+     composition or the helpers every service is defined with, the issue
+     must fail while Ghost starts, sets up a service or an adapter, or
+     writes a log. An error in a request handler that only runs on top of
+     that code is not a match.
    - **Possible, Admin, from a server change:** a failing request goes to an
      API endpoint whose server code the pull request changed. Admin stack
      traces are bundled code, so the failing request in the breadcrumbs is
