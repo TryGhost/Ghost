@@ -70,7 +70,9 @@ has reached.
 
 When a worker reports back, treat its report as a claim to check, not as
 evidence. If the worker is blocked before opening a PR, comment on the Linear
-issue with the blocker and the worker session link. Put a design decision to a
+issue with the blocker and the worker session link. When the issue, the
+repository docs or your director's earlier decisions settle it, send the worker
+that answer. Otherwise put a design decision to a
 [council](#5-convene-a-council), and ask your director to decide any other
 blocker. Once a PR exists, confirm each item yourself on GitHub and in the
 issue:
@@ -142,9 +144,9 @@ The verdict on a PR is Ready, Changes needed or Not agreed. On a design
 decision it is a recommendation or Not agreed.
 
 - **Ready:** report the PR to your director as ready to merge, with the record,
-  while its head is the commit that you checked in section 4 and that the
-  council reviewed. For any other head, do first whichever of the two is
-  missing: your checks, or a new pair's review.
+  while it is still verified and its head is the commit that you checked in
+  section 4 and that the council reviewed. For any other head, do first
+  whichever of the two is missing: your checks, or a new pair's review.
 - **Changes needed:** send the blocking findings to the worker, check the fix
   as in section 4, then convene a new pair on the new head.
 - **A recommendation:** follow it, and tell your director what was decided and
