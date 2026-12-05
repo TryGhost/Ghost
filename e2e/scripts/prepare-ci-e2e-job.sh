@@ -32,13 +32,19 @@ run_bg() {
 }
 
 # Mostly IO-bound runtime prep (image pulls + infra startup + Tinybird sync) can
-# overlap with the app/docker builds.
-run_bg "runtime-preflight" bash "$REPO_ROOT/e2e/scripts/prepare-ci-e2e-build-mode.sh"
+# overlap with the app/docker builds. CI starts it earlier with ci-e2e-preflight.sh.
+if [[ -n "${GHOST_E2E_PREFLIGHT_DIR:-}" ]]; then
+    run_bg "runtime-preflight" bash "$REPO_ROOT/e2e/scripts/ci-e2e-preflight.sh" wait
+else
+    run_bg "runtime-preflight" bash "$REPO_ROOT/e2e/scripts/prepare-ci-e2e-build-mode.sh"
+fi
 
 # The Apps tests' fixture app loads the app SDK as built from the checkout. The shards install
 # only the E2E package's dependencies, which leave out Nx, so pnpm builds the SDK and the
-# packages it depends on, in order.
-run_bg "app-sdk" pnpm --filter '@tryghost/app-sdk...' run build
+# packages it depends on, in order. CI builds it in an earlier step, before listing tests.
+if [[ "${GHOST_E2E_APP_SDK_BUILT:-false}" != "true" ]]; then
+    run_bg "app-sdk" pnpm --filter '@tryghost/app-sdk...' run build
+fi
 
 if [[ "$SKIP_IMAGE_BUILD" == "true" ]]; then
     echo "Using prebuilt E2E image; skipping the Docker image build."

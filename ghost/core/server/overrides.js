@@ -2,7 +2,7 @@ const luxon = require('luxon');
 const moment = require('moment-timezone');
 
 /**
- * force UTC
+ * Force UTC (measurement run 3)
  *   - old way: you can require moment or moment-timezone
  *   - new way: you should use Luxon - work is in progress to switch from moment.
  *

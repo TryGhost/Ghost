@@ -1051,12 +1051,14 @@ jobs:
       fail-fast: false
       matrix:
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
+        # Separate jobs so the two suites run in parallel rather than back to back.
+        suite: [e2e, integration]
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented — the others cover the same
-      # code, and a second leg would collide on the e2e-coverage artifact name.
+      # code, and a second leg would collide on the coverage artifact name.
       COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Acceptance tests (Node ${{ matrix.node }}, mysql8)
+    name: Acceptance tests (${{ matrix.suite }}, Node ${{ matrix.node }}, mysql8)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
@@ -1083,15 +1085,8 @@ jobs:
             echo "database__connection__password=root"
           } >> "$GITHUB_ENV"
 
-      - name: E2E tests
-        run: |
-          if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:e2e
-          else
-            pnpm nx run ghost:test:e2e
-          fi
-
       - name: Start VersityGW for integration tests
+        if: matrix.suite == 'integration'
         run: |
           docker run -d --rm --name versitygw \
             -p 9000:9000 \
@@ -1113,12 +1108,14 @@ jobs:
           docker logs versitygw
           exit 1
 
-      - name: Integration tests
+      - name: Run ${{ matrix.suite }} tests
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:integration
+            pnpm nx run "ghost:test:ci:$SUITE"
           else
-            pnpm nx run ghost:test:integration
+            pnpm nx run "ghost:test:$SUITE"
           fi
 
       - name: Check for unexpected file changes
@@ -1133,10 +1130,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.COVERAGE_ENABLED == 'true'
         with:
-          name: e2e-coverage
-          path: |
-            ghost/coverage-e2e/cobertura-coverage.xml
-            ghost/coverage-integration/cobertura-coverage.xml
+          name: acceptance-coverage-${{ matrix.suite }}
+          path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -1846,6 +1841,11 @@ jobs:
           fi
 
           echo "use-artifact=$USE_ARTIFACT" >> $GITHUB_OUTPUT
+          # Builds that can ship (pushes to main, release branches, tags) compile
+          # the server's workspace packages in the deploy stage instead of
+          # restoring them from the Nx Cloud remote cache. Every build of the
+          # deploy stage in this job passes the same value, so they share layers.
+          echo "nx-no-cloud=${{ github.event_name != 'pull_request' && 'true' || '' }}" >> "$GITHUB_OUTPUT"
           echo "should-push=$( [ "$USE_ARTIFACT" = "false" ] && echo "true" || echo "false" )" >> $GITHUB_OUTPUT
           echo "owner=$OWNER" >> $GITHUB_OUTPUT
           echo "image-core-name=$IMAGE_CORE_NAME" >> $GITHUB_OUTPUT
@@ -1930,14 +1930,38 @@ jobs:
             NODE_VERSION=${{ env.NODE_VERSION }}
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
             NX_BRANCH=${{ github.event.pull_request.number || github.ref_name }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
             IS_SHIPPING=${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.should-push == 'false' }}
           tags: ${{ steps.meta-full.outputs.tags }}
           labels: ${{ steps.meta-full.outputs.labels }}
-          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
+          # cache-deps holds the deps stage (whole-workspace install), written below.
+          cache-from: |
+            type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
+            type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps
           # See core image below: PRs skip cache-to; only main/tag publish cache-main, mode=min.
           cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=min', steps.strategy.outputs.image-full-name) || '' }}
+
+      # Every deps layer is already in this builder, so this only exports them.
+      # Its own ref because mode=max on cache-main would also push the build
+      # stages, which change with every commit. main only: PRs, other branches
+      # and tags never write it.
+      - name: Export dependency install cache
+        if: steps.strategy.outputs.should-push == 'true' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          BUILDKIT_PROGRESS: plain
+        with:
+          context: .
+          file: Dockerfile.production
+          target: deps
+          build-args: |
+            NODE_VERSION=${{ env.NODE_VERSION }}
+          outputs: type=cacheonly
+          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps
+          cache-to: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps,ignore-error=true
 
       - name: Build & push core image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -1952,6 +1976,7 @@ jobs:
           build-args: |
             NODE_VERSION=${{ env.NODE_VERSION }}
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.should-push == 'false' }}
           tags: ${{ steps.meta-core.outputs.tags }}
@@ -2099,6 +2124,7 @@ jobs:
             NODE_VERSION=${{ env.NODE_VERSION }}
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
             NX_BRANCH=${{ github.event.pull_request.number || github.ref_name }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
             IS_SHIPPING=${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.use-artifact == 'true' }}
@@ -2220,6 +2246,7 @@ jobs:
           target: report
           build-args: |
             NODE_VERSION=${{ env.NODE_VERSION }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
           outputs: type=local,dest=${{ runner.temp }}/image-report
           cache-from: type=registry,ref=${{ steps.strategy.outputs.image-core-name }}:cache-main
 
@@ -2431,13 +2458,18 @@ jobs:
           docker build --tag "$COMPOSE_IMAGE" --file docker/tb-cli/Dockerfile .
           docker builder prune --all --force
 
-      - name: Load Image
-        uses: ./.github/actions/load-docker-image
-        id: load
-        with:
-          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
-          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
-          artifact-name: docker-image-e2e
+      # Pulls the runner, gateway, infra and Ghost images and starts MySQL, Redis and
+      # Mailpit in the background while Node and dependencies install. Not on Analytics,
+      # where the Tinybird image's extraction slows Node setup more than the overlap saves.
+      - name: Start E2E runtime preflight
+        if: matrix.analytics != 'true'
+        env:
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+          # Forks load the image from an artifact instead
+          GHOST_E2E_PREPULL_IMAGE: ${{ needs.job_docker.outputs.use-artifact == 'false' && needs.job_docker.outputs.image-e2e-tags || '' }}
+        run: |
+          export GHOST_E2E_PREPULL_IMAGE="${GHOST_E2E_PREPULL_IMAGE%%$'\n'*}"
+          bash ./e2e/scripts/ci-e2e-preflight.sh start
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -2449,18 +2481,14 @@ jobs:
           install-args: --filter @tryghost/e2e...
           store-cache: 'false'
 
-      - name: Report Analytics runner disk usage
-        if: matrix.analytics == 'true'
+      # Test files import the app SDK's build output, so listing them needs it. The shards
+      # install only the E2E package's dependencies, which leave out Nx. Shards that don't
+      # plan build it during the prepare step.
+      - name: Build app SDK
+        if: matrix.projects == 'main' && !matrix.testFiles
         run: |
-          df -h /
-          docker system df
-
-      - name: Prepare E2E CI job
-        env:
-          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
-          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
-          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
-        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
+          pnpm --filter '@tryghost/app-sdk...' run build
+          echo "GHOST_E2E_APP_SDK_BUILT=true" >> "$GITHUB_ENV"
 
       # Splits the main project by recorded file duration rather than test count;
       # falls back to an estimate from test counts until main has recorded timings.
@@ -2482,6 +2510,27 @@ jobs:
             --shard-total "$SHARD_TOTAL" \
             --out shard-plan/tests.txt
           echo "E2E_TEST_LIST=shard-plan/tests.txt" >> "$GITHUB_ENV"
+
+      - name: Load Image
+        uses: ./.github/actions/load-docker-image
+        id: load
+        with:
+          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
+          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
+          artifact-name: docker-image-e2e
+
+      - name: Report Analytics runner disk usage
+        if: matrix.analytics == 'true'
+        run: |
+          df -h /
+          docker system df
+
+      - name: Prepare E2E CI job
+        env:
+          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
+          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
 
       # The browser runs with host networking, so Chrome sees the host side of
       # every container's veth. About 1.5s after a Ghost container starts, its
@@ -2681,7 +2730,7 @@ jobs:
         if: contains(needs.job_acceptance-tests.result, 'success')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: e2e-coverage
+          pattern: acceptance-coverage-*
           path: ghost
 
       - name: Upload E2E test coverage
@@ -2689,7 +2738,7 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: e2e-tests
-          files: ghost/coverage-e2e/cobertura-coverage.xml,ghost/coverage-integration/cobertura-coverage.xml
+          files: ghost/acceptance-coverage-e2e/cobertura-coverage.xml,ghost/acceptance-coverage-integration/cobertura-coverage.xml
           disable_search: true
 
       # Its own flag, so a failed better-auth run carries its last report
