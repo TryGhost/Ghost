@@ -45,7 +45,6 @@ export type LocalRevisionDraft = Omit<LocalRevision, 'id' | 'type' | 'revisionTi
 };
 
 type ErrorReporter = (error: unknown, context?: EditorErrorContext) => void;
-type NoticeReporter = (message: string, context?: EditorErrorContext) => void;
 
 function revisionKey(id: string, timestamp: number): string {
   return `${LOCAL_REVISION_PREFIX}-${id}-${timestamp}`;
@@ -128,7 +127,6 @@ export function writeLocalRevision(
   storage: Storage,
   revision: LocalRevision,
   onError: ErrorReporter,
-  onNotice: NoticeReporter,
 ): string | undefined {
   const key = revisionKey(revision.id, revision.revisionTimestamp);
   const value = JSON.stringify(revision);
@@ -145,14 +143,8 @@ export function writeLocalRevision(
         return undefined;
       }
       storage.removeItem(key);
-      if (evictable === null) {
-        evictable = byAge(revisionKeys(storage));
-        if (evictable.length > 0) {
-          onNotice('LocalStorage quota exceeded. Removing old revisions.', {
-            tags: { localRevisions: 'quotaExceeded' },
-          });
-        }
-      }
+      // A full store giving up old copies is routine, so it goes unreported.
+      evictable ??= byAge(revisionKeys(storage));
       const oldest = evictable.shift();
       if (oldest === undefined) {
         onError(new Error('LocalStorage quota exceeded. Unable to save revision.'), {
@@ -181,7 +173,6 @@ export interface LocalRevisionWriterOptions {
   /** Read on every write: reading `localStorage` can throw where storage is blocked. */
   storage: () => Storage;
   onError: ErrorReporter;
-  onNotice: NoticeReporter;
   now?: () => number;
   minWriteIntervalMs?: number;
 }
@@ -194,7 +185,6 @@ export function createLocalRevisionWriter({
   type,
   storage,
   onError,
-  onNotice,
   now = Date.now,
   minWriteIntervalMs = MIN_WRITE_INTERVAL_MS,
 }: LocalRevisionWriterOptions): LocalRevisionWriter {
@@ -236,7 +226,6 @@ export function createLocalRevisionWriter({
       store,
       { ...draft, id: draft.id ?? UNSAVED_POST_ID, type, revisionTimestamp: timestamp },
       onError,
-      onNotice,
     );
     if (key) {
       lastWritten = content;

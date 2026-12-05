@@ -37,7 +37,6 @@ import type { PostType } from '@/editor/card-config';
 import { createLocalRevisionWriter } from '@/editor/local-revisions';
 import {
   reportEditorError,
-  reportEditorNotice,
   reportLeaveConfirmation,
   reportSaveFailure,
 } from '@/editor/report-error';
@@ -298,7 +297,6 @@ export function useEditorSession({
         type: postType,
         storage: () => window.localStorage,
         onError: reportEditorError,
-        onNotice: reportEditorNotice,
       }),
       // Each write reaches the search-index lists as soon as it is answered, here
       // rather than in the session's acknowledgement, which a session the writer
