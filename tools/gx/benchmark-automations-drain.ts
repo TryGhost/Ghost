@@ -306,6 +306,7 @@ async function drainQueue(
       enqueueAnotherPollAt: (date) => {
         if (!nextPoll.at || date < nextPoll.at) nextPoll.at = date;
       },
+      isEmailVerificationRequired: async () => false,
     });
     if (await assertRunsHealthy(knex, automationId, expectedStepCount)) break;
     const delay = Math.max(0, Math.min(1000, (nextPoll.at?.getTime() ?? Date.now()) - Date.now()));

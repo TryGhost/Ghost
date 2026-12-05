@@ -510,6 +510,8 @@ export async function finishStepAndEnqueueNext(
 
 export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
+export const deferStep = automationsApi2.deferStep.bind(automationsApi2);
+
 export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
 export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
