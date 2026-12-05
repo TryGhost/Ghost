@@ -84,6 +84,20 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     });
   });
 
+  it('removes a field a record is missing for a reader with a scope list, and reports it for one with unlimited scopes', function () {
+    const tags = () => ({ tags: [{ id: 'tag-1', name: 'News', a_new_column: 'value' }] });
+    const reported: string[] = [];
+
+    const forAdmin = stripToSchema(tags(), responseSchema(admin), (path) => reported.push(path));
+    const forScoped = stripToSchema(tags(), responseSchema(scopedReader), (path) =>
+      assert.fail(path),
+    );
+
+    assert.deepEqual(reported, ['tags[].a_new_column']);
+    assert.equal(forAdmin.tags[0].a_new_column, 'value');
+    assert.equal(Object.hasOwn(forScoped.tags[0], 'a_new_column'), false);
+  });
+
   it('returns a reader with a scope list only the root keys it declares', function () {
     for (const reader of [app, scopedReader]) {
       const stripped = stripToSchema(
