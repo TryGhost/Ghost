@@ -1,5 +1,5 @@
 {
-    "lexicalTag": "v0.49.0",
+    "lexicalTag": "v0.51.0",
     "specs": [
         "e2e/AutoLinks.spec.mjs",
         "e2e/AutoScroll.spec.mjs",
@@ -24,6 +24,7 @@
         "e2e/Mutations.spec.mjs",
         "e2e/Navigation.spec.mjs",
         "e2e/Placeholder.spec.mjs",
+        "e2e/SelectAllDelete.spec.mjs",
         "e2e/Selection.spec.mjs",
         "e2e/Tab.spec.mjs",
         "e2e/TextDragDrop.spec.mjs",

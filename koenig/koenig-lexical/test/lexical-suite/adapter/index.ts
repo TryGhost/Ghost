@@ -184,15 +184,17 @@ type PrettifyOptions = {ignoreClasses?: boolean; ignoreInlineStyles?: boolean; i
 
 // Upstream compares the editor's HTML including the playground theme's class
 // names. Koenig uses its own theme, so classes are always ignored, as are the
-// attributes Koenig adds for drag and drop and testing. Everything else,
-// including inline styles and `dir` unless the test opts out, is compared.
+// attributes Koenig adds for drag and drop and testing, and, as upstream,
+// Lexical's decorator boundary anchors. Everything else, including inline
+// styles and `dir` unless the test opts out, is compared.
 export function prettifyHTML(string: string, {ignoreInlineStyles = false, ignoreDir = false}: PrettifyOptions = {}) {
     const withoutNewlines = string.replace(/\n/gm, '');
     return koenigPrettifyHTML(ignoreDir ? withoutNewlines.replace(/\sdir="([^"]*)"/g, '') : withoutNewlines, {
         ignoreClasses: true,
         ignoreInlineStyles,
         ignoreDragDropAttrs: true,
-        ignoreDataTestId: true
+        ignoreDataTestId: true,
+        ignoreDecoratorBoundaryAnchors: true
     });
 }
 
@@ -381,6 +383,8 @@ export async function advanceHistoryClock(_page: Page, overheadMs = 50) {
 
 // Koenig's demo has no collaboration mode.
 export async function freezeCollabUndoGrouping() {}
+export const waitForCollabFrame = unsupported('waitForCollabFrame');
+export const reloadCollabFrame = unsupported('reloadCollabFrame');
 
 // Koenig has no mentions menu.
 export const waitForTypeaheadMenuOption = unsupported('waitForTypeaheadMenuOption');
