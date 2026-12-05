@@ -94,6 +94,69 @@ describe('automations API', function () {
     });
   });
 
+  alphabeticalDescribe('finishStepAndEnqueueNext', function () {
+    const step = {
+      id: 'step',
+      locked_by: 'runner',
+      action_id: 'action',
+      automation_run_id: 'run',
+      priority: 20,
+    };
+
+    it('stops if the step is no longer locked by this runner', async function () {
+      const repository = createTestAutomationsRepository2({ updateLockedRunStep: () => false });
+
+      assert.equal(await createApi({ repository }).finishStepAndEnqueueNext(step), null);
+    });
+
+    it('finishes without enqueueing when there is no next action', async function () {
+      const repository = createTestAutomationsRepository2({
+        findNextActionRevision: () => null,
+        updateLockedRunStep: (_connection, locked, changes) => {
+          assert.deepEqual(locked, step);
+          assert.equal(changes.status, 'finished');
+          return true;
+        },
+      });
+
+      assert.equal(await createApi({ repository }).finishStepAndEnqueueNext(step), null);
+    });
+
+    it.each([
+      [{ type: 'send_email' }, null, 0],
+      [{ type: 'wait', wait_hours: 2 }, null, 2 * 3600000],
+      [{ type: 'wait', wait_hours: 2 }, 2500, 5000],
+    ] as const)(
+      'enqueues %o with multiplier %s',
+      async function (action, fakeWaitHoursMultiplier, delay) {
+        const inserted: RunStepToInsert[] = [];
+        const repository = createTestAutomationsRepository2({
+          updateLockedRunStep: () => true,
+          findNextActionRevision: () => ({
+            ...action,
+            action_id: 'next',
+            automation_action_revision_id: 'revision',
+          }),
+          insertRunSteps: (_connection, rows) => {
+            inserted.push(...rows);
+          },
+        });
+        const api = createApi({ repository, fakeWaitHoursMultiplier });
+
+        const readyAt = await api.finishStepAndEnqueueNext(step);
+
+        assert.equal(inserted.length, 1);
+        const next = inserted[0];
+        assert(next);
+        assert.equal(next.automation_action_revision_id, 'revision');
+        assert.equal(next.automation_run_id, step.automation_run_id);
+        assert.equal(next.priority, step.priority);
+        assert.deepEqual(next.ready_at, readyAt);
+        assert.equal(next.ready_at.getTime() - next.created_at.getTime(), delay);
+      },
+    );
+  });
+
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
       const memberId = ObjectId().toHexString();

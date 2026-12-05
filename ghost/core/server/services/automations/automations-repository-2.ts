@@ -104,7 +104,6 @@ type EmailRecipientClickRow = {
 };
 
 type NextActionRevisionRow = {
-  automation_id: string;
   action_id: string;
   automation_action_revision_id: string;
 } & ({ type: 'wait'; wait_hours: number } | { type: 'send_email' });
@@ -163,7 +162,18 @@ export type AutomationsRepository2<Connection> = {
           labelId: string;
         }
     >,
-  ) => Promisable<NextActionRevisionRow[]>;
+  ) => Promisable<Array<NextActionRevisionRow & { automation_id: string }>>;
+
+  /**
+   * Find the next action's latest revision.
+   *
+   * Null if no such action exists, or if the automation is inactive.
+   */
+  findNextActionRevision: (
+    connection: Connection,
+    sourceActionId: string,
+    automationRunId: string,
+  ) => Promisable<NextActionRevisionRow | null>;
 
   /** Find every automation a member has entered, regardless of run progress. */
   getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
