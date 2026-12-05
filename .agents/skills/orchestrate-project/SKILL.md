@@ -104,44 +104,19 @@ already has the context.
 ## 5. Convene a council
 
 A council is two reviewer sessions on models from different providers, started
-for one question and archived when it is answered. Two models do not share each
-other's blind spots. Convene one:
+for one question and archived when it is answered. Load the
+[`review-council`](../review-council/SKILL.md) skill and convene one as it
+describes:
 
 - for the final review of every PR, once it passes your own checks in section 4
   and before you report it as ready to merge;
 - when you or a worker are stuck on a design decision that the issue, the
   repository docs and your director's earlier decisions do not settle.
 
-Start a new pair every time, including to review a PR again after changes. A
-reviewer kept for a second question drifts back to the first, and a long
-session of attempts to get code past a check can be refused by a model
-provider's safety checks. The record carries what the next pair needs.
+In the brief, give the head commit you checked in section 4, and your
+director's decisions that apply in their own words.
 
-Give both reviewers the same brief:
-
-- the question: the PR at the head commit you checked in section 4, with the
-  issue verbatim, or the design decision with the options already considered;
-- your director's decisions that apply, in their own words, and what is already
-  settled and not open;
-- no verdict of your own: a reviewer told that the change works hands that
-  verdict back;
-- what blocks: a finding blocks only when the change breaks the issue or a
-  repository or director rule, has a defect the reviewer can show, or has docs
-  or a description that say something untrue of the code. Everything else is a
-  suggestion;
-- reviewers only read: they do not push, comment on GitHub or Linear, or start
-  sessions;
-- the exchange: each reviewer writes its findings in its own section of one
-  shared record before reading the other's. They then have three messages each
-  to agree. One named reviewer records the verdict, the other confirms it, and
-  the named reviewer reports it to you;
-- findings in plain terms: what the reviewer changed and which check caught it
-  or did not, with scratch code and commands kept in its own session;
-- "If the other reviewer has not answered ten minutes after your message,
-  report to the orchestrator instead of waiting."
-
-The verdict on a PR is Ready, Changes needed or Not agreed. On a design
-decision it is a recommendation or Not agreed.
+Act on the verdict:
 
 - **Ready:** report the PR to your director as ready to merge, with the record,
   while it is still verified and its head is the commit that you checked in
@@ -157,12 +132,6 @@ decision it is a recommendation or Not agreed.
 Convene at most three councils on one PR, whatever their verdicts. After the
 third, take what remains to your director, and say which head was last
 reviewed.
-
-Confirm that both reviewers have started on the brief before you turn to other
-work. If no verdict arrives, read both sessions rather than assuming progress,
-and replace a reviewer that has stopped with a new session on a model from a
-provider the other reviewer does not use. Archive both sessions once the
-verdict has been reported to you.
 
 ## 6. Improve the guidance
 
