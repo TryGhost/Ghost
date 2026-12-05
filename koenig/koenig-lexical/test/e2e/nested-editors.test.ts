@@ -1,5 +1,5 @@
 import {E2E_PORT} from '../../playwright.config';
-import {ctrlOrCmd, focusEditor, initialize, insertCard, paste, pasteLexical} from '../utils/e2e';
+import {ctrlOrCmd, focusEditor, initialize, insertCard, paste, pasteHtml, pasteLexical, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
@@ -66,6 +66,25 @@ test.describe('Copy and paste between the main editor and nested editors', async
         await page.close();
     });
 
+    test('pastes text copied in the main editor into a callout', async function () {
+        await initialize({page});
+        await focusEditor(page);
+        await typeFormattedText(page, 'Main ', 'bold');
+        await selectBackwards(page, 'Main bold'.length);
+
+        const clipboard = await copySelection(page);
+        expect(JSON.parse(clipboard[LEXICAL]).namespace).toBe('KoenigEditor');
+
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        await insertCard(page, {cardName: 'callout'});
+        await expect(calloutEditor(page)).toBeFocused();
+        await pasteLexical(page, clipboard[LEXICAL]);
+
+        await expect(calloutEditor(page)).toHaveText('Main bold');
+        await expect(calloutEditor(page).locator('strong')).toHaveText('bold');
+    });
+
     test('pastes text copied in a callout into the main editor', async function () {
         await initialize({page});
         await focusEditor(page);
@@ -86,6 +105,22 @@ test.describe('Copy and paste between the main editor and nested editors', async
         await expect(mainEditor(page).locator(':scope > p strong')).toHaveText('bold');
     });
 
+    test('pastes text copied in the main editor into a caption', async function () {
+        await initialize({page, uri: withContent([paragraph(text('Main '), text('bold', 1)), imageCard()])});
+        await mainEditor(page).locator(':scope > p').click();
+        await page.keyboard.press('End');
+        await selectBackwards(page, 'Main bold'.length);
+
+        const clipboard = await copySelection(page);
+        expect(JSON.parse(clipboard[LEXICAL]).namespace).toBe('KoenigEditor');
+
+        await selectCaption(page);
+        await pasteLexical(page, clipboard[LEXICAL]);
+
+        await expect(captionEditor(page)).toHaveText('Main bold');
+        await expect(captionEditor(page).locator('strong')).toHaveText('bold');
+    });
+
     test('pastes text copied in a caption into the main editor', async function () {
         await initialize({page, uri: withContent([imageCard('Caption <b>bold</b>'), paragraph(text('After'))])});
         await selectCaption(page);
@@ -100,6 +135,51 @@ test.describe('Copy and paste between the main editor and nested editors', async
 
         await expect(mainEditor(page).locator(':scope > p')).toHaveText('AfterCaption bold');
         await expect(mainEditor(page).locator(':scope > p strong')).toHaveText('bold');
+    });
+
+    test('pastes a heading copied in the main editor into a call to action', async function () {
+        await initialize({page});
+        await focusEditor(page);
+        await page.keyboard.type('## Heading');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('After');
+        await page.keyboard.press(`${ctrlOrCmd(page)}+A`);
+
+        const clipboard = await copySelection(page);
+        expect(lexicalNodeTypes(clipboard)).toContain('extended-heading');
+
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await insertCard(page, {cardName: 'call-to-action'});
+        const ctaEditor = page.locator('[data-testid="cta-card-content-editor"] [data-lexical-editor]');
+        await ctaEditor.click();
+        await expect(ctaEditor).toBeFocused();
+        await pasteLexical(page, clipboard[LEXICAL]);
+
+        await expect(ctaEditor.locator('h2')).toHaveText('Heading');
+        await expect(ctaEditor).toContainText('After');
+    });
+
+    // Word marks strikethrough and highlighted text with classes on spans,
+    // which Koenig's text node reads in every editor
+    test('keeps the formats of text pasted from Word into a callout', async function () {
+        await initialize({page});
+        await focusEditor(page);
+        await insertCard(page, {cardName: 'callout'});
+        await expect(calloutEditor(page)).toBeFocused();
+        await pasteHtml(page, '<p><span class="Strikethrough">struck</span> <span class="Highlight">marked</span></p>');
+
+        await expect(calloutEditor(page).locator('.line-through')).toHaveText('struck');
+        await expect(calloutEditor(page).locator('mark')).toHaveText('marked');
+    });
+
+    test('keeps the formats of text pasted from Word into a caption', async function () {
+        await initialize({page, uri: withContent([imageCard(), paragraph(text('After'))])});
+        await selectCaption(page);
+        await pasteHtml(page, '<p><span class="Strikethrough">struck</span> <span class="Highlight">marked</span></p>');
+
+        await expect(captionEditor(page).locator('.line-through')).toHaveText('struck');
+        await expect(captionEditor(page).locator('mark')).toHaveText('marked');
     });
 
     // a caption holds one paragraph of text and links

@@ -2,7 +2,7 @@ import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES} from '../index.js';
-import {CallToActionNode as BaseCallToActionNode} from '@tryghost/kg-default-nodes';
+import {CallToActionNode as BaseCallToActionNode, ExtendedHeadingNode, extendedHeadingNodeReplacement} from '@tryghost/kg-default-nodes';
 import {CallToActionNodeComponent} from './CallToActionNodeComponent';
 import {HeadingNode} from '@lexical/rich-text';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
@@ -40,8 +40,9 @@ export class CallToActionNode extends BaseCallToActionNode {
         super(dataset, key);
 
         // set up nested editor instances
-        // HeadingNode lets the format toolbar offer H2/H3 inside the CTA text
-        setupNestedEditor(this, '__callToActionHtmlEditor', {editor: dataset.callToActionHtmlEditor, nodes: [...BASIC_NODES, HeadingNode]});
+        // HeadingNode lets the format toolbar offer H2/H3 inside the CTA text. It is
+        // replaced as in the main editor, so headings copied there paste here
+        setupNestedEditor(this, '__callToActionHtmlEditor', {editor: dataset.callToActionHtmlEditor, nodes: [...BASIC_NODES, HeadingNode, ExtendedHeadingNode, extendedHeadingNodeReplacement]});
         setupNestedEditor(this, '__sponsorLabelHtmlEditor', {editor: dataset.sponsorLabelHtmlEditor, nodes: BASIC_NODES});
 
         // populate nested editors on initial construction
