@@ -2858,13 +2858,14 @@ jobs:
 
   # Ghost core serves CDN packages from jsDelivr version aliases
   # (`~major.minor`), which jsDelivr resolves once and caches for twelve hours.
-  # A purge moves an alias to a new release only once npm lists that release,
-  # which takes minutes, so purging from the publish job left the alias on the
-  # previous release.
+  # A purge moves an alias to a new release only once jsDelivr sees that
+  # release, which can be minutes after npm lists it, so purging from the
+  # publish job left the alias on the previous release.
   #
   # This job reconciles on every run on main: it purges each alias that serves
   # an older release than npm lists, after waiting for npm to list whatever
-  # this run published. Reconciling every alias, not only this run's releases,
+  # this run published and for the release to be old enough for jsDelivr to
+  # see it. Reconciling every alias, not only this run's releases,
   # is how a release is recovered when a later push cancels its run while this
   # job waits: a later run purges the alias. That is best effort. A run that
   # gets here before npm lists the release finds nothing to purge, and the
@@ -2903,6 +2904,11 @@ jobs:
           listed() {
             curl -fsS --retry 3 -H 'accept: application/vnd.npm.install-v1+json' \
               "https://registry.npmjs.org/${1/\//%2f}" | jq -r '.versions | keys[]'
+          }
+
+          # When npm published a version of a package, in seconds since the epoch.
+          published_at() {
+            date -d "$(curl -fsS --retry 3 "https://registry.npmjs.org/${1/\//%2f}" | jq -er --arg v "$2" '.time[$v]')" +%s
           }
 
           # The package version jsDelivr serves a URL from.
@@ -2961,6 +2967,7 @@ jobs:
               continue
             fi
 
+            ready_at=
             while read -r url; do
               # Checked again after each purge, because the check itself makes jsDelivr
               # resolve the alias, and an answer that is still the previous release
@@ -2975,6 +2982,26 @@ jobs:
                 if [ "$purges" = 2 ]; then
                   break
                 fi
+
+                # jsDelivr resolves aliases from its own view of npm, which has lagged
+                # npm by about five minutes, and a purge before it sees the release
+                # caches the previous one for twelve hours and spends the purge
+                # throttle. So purge only once the release is ten minutes old.
+                if [ -z "$ready_at" ]; then
+                  if published=$(published_at "$package" "$newest"); then
+                    ready_at=$((published + 600))
+                  else
+                    echo "::warning::npm gave no publish time for $package@$newest: purging without waiting"
+                    ready_at=0
+                  fi
+                fi
+                left=$((ready_at - $(date +%s)))
+                if (( left > 0 )); then
+                  echo "$url serves ${served:-nothing}, behind $newest, which npm published under ten minutes ago: waiting ${left}s"
+                  sleep "$left"
+                  continue
+                fi
+
                 echo "$url serves ${served:-nothing}, behind $newest: purging"
                 reply=$(curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true)
                 echo "$reply"
