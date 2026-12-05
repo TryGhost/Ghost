@@ -65,11 +65,14 @@ On each run:
    that both commits exist locally. A released version, such as
    `ghost@6.81.2`, is the build at its tag, `v6.81.2`. When an event names
    neither, or names a commit that is not in this repository, the build is
-   unknown. An unknown build does not rule a pull
-   request out: count it as containing every pull request that merged before
+   unknown. An unknown build does not rule a pull request out. An unknown
+   server build counts as containing every pull request that merged before
    the event, in the event's version or an earlier one, going by
    `ghost/package.json` at the merge commit. A `<major>.<minor>` version
-   covers every patch and `-rc` version in it.
+   covers every patch and `-rc` version in it. An unknown Admin build counts
+   as containing every pull request that merged before the event, whatever
+   the version: `release` is the server's version, and Admin deploys
+   separately.
    - **Admin events** name the Admin build when Admin is hosted apart from
      the server: `admin_build` is its commit, as
      [Admin's Sentry README](../../../clients/admin/src/sentry/README.md)
