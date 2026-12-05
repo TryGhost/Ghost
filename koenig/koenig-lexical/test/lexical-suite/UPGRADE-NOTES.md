@@ -1643,3 +1643,264 @@ likely-koenig-bug 7 → 5, harness 64 → 16, not-applicable 109 → 113;
   only show it.
 - **Partial link copy** ("Copy + paste link by selecting its (partial)
   content") still pastes nothing in Koenig; cause not found.
+
+## 0.45.0 → 0.49.0
+
+Lexical 0.46 to 0.49 make traversal methods return the base node type
+(0.46), resolve the root element to the root node in
+`$getNearestNodeFromDOMNode` (0.46), mark the line break the editor adds to an
+empty block with `data-lexical-managed-linebreak` (0.46), give a read-only
+content-editable `tabindex="-1"`, measure what Backspace and Delete remove
+from the caret Lexical last read rather than by extending the browser's
+selection (0.47), add line navigation next to block decorators (0.47), turn a
+list item into a paragraph on Backspace at its start in the list plugin
+(0.48), and move the built-in nodes to `$config()` (0.49). 0.49 also marks
+every node of a freshly parsed state dirty when the state is set, so every
+transform runs on a document as it loads.
+
+### Admin: opening an older post
+
+The 0.45.0 step made card editors save each paragraph with a `dir`, and 0.39 copies a
+paragraph's first text format into `textFormat`, so opening a post saved by
+Koenig on 0.13.1 changes its document. Admin's change tracker compares the
+visible editor with what its hidden Koenig instance saves after loading the
+same post, and the hidden instance makes the same changes, so the post is not
+marked changed. A new Admin acceptance test (`editor-save.acceptance.test.tsx`)
+opens each document of the 0.13.1 corpus in Admin's editor and checks that
+nothing is saved, the unsaved-changes prompt stays off and the status stays
+"Draft - Saved", at 0.45.0 and 0.49.0. Five of the seven documents change on
+load; with the baseline comparison turned off, those five fail. No fix was
+needed. The test helpers gained `fakeImage`, so the header card can measure its
+background image instead of rejecting a promise.
+
+### Dependencies
+
+- The `lexical` catalog group, `@lexical/extension` included, is at 0.49.0,
+  and `pnpm why lexical` shows a single copy.
+- `@lexical/react` 0.49.0 still uses React's types without declaring them, so
+  its package extension stays, keyed to 0.49.0. `@lexical/headless` still
+  depends on `happy-dom`, so the override that removes it stays.
+
+### Code changes
+
+- **HTML import for Koenig's nodes (Lexical change).** 0.49 ports the built-in
+  nodes to `$config()`, and their static `importDOM` is no longer for callers:
+  its type is optional, and it is only set once Lexical has read the class's
+  config. `ExtendedTextNode`, `ExtendedHeadingNode` and `ExtendedQuoteNode`
+  called the base class's `importDOM` to copy and patch its importers. Every
+  editor that registers a replacement also registers the class it replaces,
+  so Lexical already collects the base importers; Koenig's nodes now declare
+  only what they add. `ExtendedHeadingNode` imports Word's
+  `<p role="heading" aria-level>` and `ExtendedQuoteNode` its blockquotes, as
+  before. `ExtendedTextNode` reads a span's formats itself: Lexical only
+  applies the nearest span's formats to the text inside it, and Word puts a
+  run's formats, partly as `Strikethrough` and `Highlight` classes, on an
+  outer span around an unstyled inner one, so the importer reads a span's own
+  style and classes and its parent's. It used to patch Lexical's span
+  conversion and add the parent's bold, italic, underline and classes; it now
+  covers the same set, plus the parent's strikethrough, subscript and
+  superscript styles. New kg-html-to-lexical tests (`test/sources/word.test.ts`)
+  cover Word runs with each format and with all of them, the `Strikethrough`
+  class without a style, subscript and superscript, Word headings, and Google
+  Docs spans and titles.
+- **Rendering stored documents (Lexical change).** From 0.49 `setEditorState`
+  marks every node of a freshly parsed state dirty, so every node transform
+  runs on the document. The renderer set the parsed state on its editor to
+  run the transform that removes @-link nodes, so it also ran `ListNode`'s
+  own transform, which merges adjacent lists of the same type: the stored
+  `lists` document rendered its separate lists as one, and an ordered list
+  that starts at 3 lost its `start`. The renderer now removes @-link nodes
+  while it parses the document (`parseEditorState`'s update function and a
+  new `$removeAtLinkNodes` in kg-default-transforms), never sets the state,
+  and renders from the parsed state with `editorState.read(…, {editor})`.
+  The stored-documents test caught it.
+- **ArrowUp next to a card (Lexical change).** From 0.47 Lexical's rich text
+  ArrowUp and ArrowDown handlers check whether the caret is on the line next
+  to a block decorator by moving the browser's selection a line and back
+  (facebook/lexical#8775). That resets the column the browser keeps for line
+  moves, so ArrowUp through a paragraph after a card jumped to the start of a
+  line. Koenig already decides card selection for these keys itself; when the
+  caret moves within a block next to a card, its handlers now let the browser
+  move it. The card-behaviour test "moving through paragraph with breaks to
+  card" failed 5 of 5 without it; a new ArrowDown test, which keeps the column
+  through a paragraph before a card, failed 2 of 10 without it.
+- **`$getNearestNodeFromDOMNode` (Lexical change, 0.46).** The root element
+  now resolves to the root node. `DragDropReorderPlugin` drops cards before or
+  after the node it resolves from the root element's children; it now refuses
+  a drop whose target is the root or missing. `KoenigBehaviourPlugin`'s click
+  handler for the space above a card checks it found a card. The floating link
+  toolbar already only acts on links.
+- **List Backspace.** 0.48's list plugin turns a top-level list item into a
+  paragraph on Backspace at its start, splitting the list, and outdents a
+  nested one (facebook/lexical#8829). Koenig's Backspace handler did the
+  first itself, in two branches (an empty item and a populated one); both are
+  gone. Lexical's handler walks up through first children to the list item,
+  so a list item that starts with a link is still handled. The list,
+  backspace and card-behaviour acceptance tests and the email editor's list
+  test pass.
+- **Traversal types (0.46).** `denest.ts` assigned `getParentOrThrow()` to a
+  variable typed as the transform's node type; it is now an `ElementNode`.
+  kg-default-transforms also had two ambient `declare module
+  '@tryghost/kg-default-nodes'` files from before kg-default-nodes had types,
+  which hid its real exports; they are gone. No other package needed a change:
+  the strict packages and koenig-lexical's typecheck pass.
+
+- **Text dropped from outside the editor.** Lexical 0.49's new TextDragDrop
+  test drags plain text from an element outside the editor with a real
+  mouse drag, and Koenig dropped nothing. `DragDropPastePlugin` cancels
+  `dragover` so the caret stays put, which also stops the browser inserting a
+  drop itself, and its drop handler only inserted HTML. It now inserts plain
+  text too, at the caret, as it does HTML. This predates the upgrade. A new
+  `DragDropPastePlugin` acceptance test drags text in from outside the editor;
+  it fails without the change. Changeset: `drop-plain-text.md`.
+
+### Behaviour changes accepted in tests
+
+- **Legacy node types (Lexical bug, 0.49 only).** 0.49 builds `importJSON`
+  for the ported built-in nodes as `new Klass().updateFromJSON(json)`, which
+  skips registered node replacements, so stored `text`, `heading` and `quote`
+  nodes load as Lexical's own classes and save under the same types instead
+  of becoming `extended-text`, `extended-heading` and `extended-quote`.
+  Lexical 0.50 applies replacements on load again (facebook/lexical#9061).
+  Both renderers handle both types, and `TextNode` transforms registered with
+  `withKlass` reach both. Four tests map the old types to the new before they
+  compare, each with a note to remove it at 0.50: the stored-documents tests
+  in kg-lexical-html-renderer and koenig-lexical, Admin's after-load corpus
+  test, and kg-default-transforms' "registers all transforms", whose expected
+  heading type is `heading` for now.
+- **Transforms on load (0.49).** Setting a freshly parsed state runs every
+  node transform. In the editor that was already true of Koenig's own
+  transforms, which register after the document loads; the node-transforms
+  tests that load a paragraph holding a card through `setEditorState` no
+  longer show the stray empty paragraphs the old reconcile left in the DOM.
+- **`tabindex="-1"` on read-only editors.** Lexical gives a read-only
+  content-editable `tabindex="-1"`, so 38 lines of expected HTML gained it on
+  card editors that aren't being edited. The main editor keeps focus when the
+  document becomes read-only, so the read-only test that checks Enter can't
+  pick a link search result now moves focus away before pressing Enter.
+- **Managed line breaks (0.46).** The `<br>` that keeps an empty block
+  selectable carries `data-lexical-managed-linebreak="true"` in the editor's
+  DOM. Koenig's `assertHTML` ignores it, as it ignores `dir="auto"`; the
+  Lexical suite compares it, as upstream does. `$generateHtmlFromNodes` at
+  0.49 doesn't write it, so card HTML is unaffected: a new
+  `generateNestedEditorHtml` unit test checks that line breaks and empty
+  paragraphs are saved as plain `<br>`s, ready for 0.50, which exports a
+  managed `<br>` for empty blocks.
+- **Backspace and Delete straight after a caret move (0.47).** Lexical now
+  measures what Backspace and Delete remove from the caret it last read,
+  without extending the browser's selection (facebook/lexical#8774). Chrome
+  reports a caret move a few milliseconds after the key, so a test that
+  presses Backspace straight after arrow keys deleted at the old caret. A
+  person's next key comes later. Five card-behaviour and email editor tests
+  now wait for the move to be read (`waitForSelectionRead`, shared with the
+  suite's adapter) before deleting.
+
+### Survey items checked, no change needed
+
+- **`data-lexical-managed-linebreak` in stored HTML.** Not written by HTML
+  export at 0.49 (see above).
+- **Copying a node selection with an element (0.46).** Koenig's cards are
+  decorators, so copying a selected card is unchanged; the card copy tests
+  pass.
+- **`LexicalCommand` is invariant (0.49).** The strict packages and
+  koenig-lexical's typecheck pass without changes.
+- **IME in text entities (0.47).** Segmented text nodes switch to normal mode
+  while composing. TK nodes are normal text entities and the @-link search is
+  plain text, so neither is segmented. New acceptance tests compose text
+  after a TK, before a TK and into a TK (it ends the TK), and compose an
+  @-link search; all pass.
+- **Composing into Koenig's text (Lexical bug, 0.47 to 0.52).** When a
+  composition ends, Lexical replaces the composed node with a new `TextNode`
+  if its class is a subclass (`$cleanupComposedSubclass`). Every Koenig text
+  node is an `ExtendedTextNode`, so each composition ends by replacing the
+  node with a new one of the same text, which history records as its own
+  step: after typing with an input method, the first undo changes nothing
+  visible. Lexical 0.53 keeps the composed node (facebook/lexical#9291). The
+  suite's two History IME tests are listed as `lexical-bug` until then.
+- **Empty root.** Lexical 0.49 no longer leaves an empty root after deleting
+  a document that starts and ends with cards: the selection test passes
+  without Koenig's root transform. The transform stays for now, because
+  registering it marks the root dirty, which gives every loaded document an
+  update, and Admin's change tracker waits for that report from both editor
+  instances: without it, a post holding only cards never reports, and
+  `koenig-post-editor.load.test.tsx` fails for the old visibility documents.
+  Removing it needs Koenig to report a loaded document on purpose.
+- **Emoji menu priority and the triple-click extension** are still needed:
+  four emoji tests fail without `COMMAND_PRIORITY_CRITICAL`, and
+  `registerRichText` still doesn't normalise a triple click.
+
+### Lexical suite sync
+
+- `sync.ts` copied Lexical 0.49.0's tests. Every spec path still exists. New
+  specs about named slots (CardSlot, PullQuoteSlot, ReviewSlot,
+  SlotCollabConvergence, SlotHostArrowEscape), ruby annotations, the
+  SelectBlock extension and shadow DOM test playground features and stay out.
+- The adapter gained 0.49's helper changes: `advanceHistoryClock` (Koenig's
+  `HistoryPlugin` keeps its clock to itself, so it waits out the 1000 ms
+  merge window, as upstream's tests did before), `freezeCollabUndoGrouping`
+  as a no-op, `waitForTypeaheadMenuOption` as an unsupported action, the IME
+  helpers `imeCompose`, `HIRAGANA_SUSHI`, `HIRAGANA_MOJIA` and
+  `typeSushiMojia` as upstream has them, and `wrapTableHtml`'s second wrapper
+  element.
+- **Control.** Lexical's 0.49.0 playground wasn't run: installing the
+  playground's dependencies in the `lexical-0490` clone was refused by the
+  session's permission check. New entries give Koenig's counts and say the
+  playground wasn't run; the comparison used the 0.45.0 control.
+
+### Expectations
+
+Run with `LEXICAL_SUITE_IGNORE_EXPECTATIONS=1 --repeat-each=3` against Koenig
+and compared with the 0.45.0 playground run. No listed test passes now. Added
+15 entries for tests that fail and are new or changed in 0.46 to 0.49:
+
+- `likely-intentional`: two Unicode autolink tests (no AutoLinkPlugin), the
+  divider card ArrowUp and click-between-decorators tests (Koenig selects
+  cards itself), and "dropping inside the source range is a no-op" (Koenig
+  cancels `dragover` over text so drops go to the caret).
+- `harness`: five "via pasting Lexical text" link tests, which upstream
+  skipped until 0.49 and which paste Lexical's format in the playground's
+  namespace, as the existing mid-paragraph entry does.
+- `not-applicable`: the shadow root ArrowDown test (a collapsible) and the
+  changed inline element selection test, which clicks the playground's UI.
+- `lexical-bug`: the two History IME tests (see "Composing into Koenig's
+  text").
+
+"Native drop of text from a non-Lexical drag source inserts it" failed too and
+passes since the drop fix.
+
+Counts by initial check, before → after: likely-intentional 85 → 90,
+likely-koenig-bug 5 → 5, lexical-bug 0 → 2, harness 16 → 21, not-applicable
+113 → 115; 219 → 233 entries.
+
+### Test results
+
+| Suite | Result |
+| --- | --- |
+| kg-default-nodes unit and types | pass, 1040 tests |
+| kg-default-transforms unit and types | pass, 25 tests |
+| kg-lexical-html-renderer unit and types | pass, 116 tests (stored documents included) |
+| kg-html-to-lexical unit and types | pass, 50 tests (7 new Word and span format tests) |
+| koenig-lexical unit (with typecheck) | pass, 228 tests |
+| Lint, five packages | pass |
+| koenig-lexical acceptance (all projects) | two final runs: 1302 passed with 1 known flaky failure (email card "is removed when left empty"), then 1299 passed with 4 known flaky failures (that test, bookmark "handles URL-like inputs" twice, emoji picker "emojis retain text formatting on menu insert"); 152 skipped |
+| Lexical suite | 321 passed, 125 skipped |
+| Ghost unit (`pnpm nx run ghost:test:unit`) and `ghost:test:types` | pass, 12621 tests |
+| Admin editor tests and `@tryghost/admin:test:types` | pass, 2258 tests |
+| Admin acceptance: editor save, leave guard and editor specs | pass, 136 tests (7 new) |
+
+### Outstanding
+
+- **Legacy node types** load as Lexical's own classes until 0.50; four tests
+  map them, each marked for removal at 0.50.
+- **Undo after composing** takes an extra step until Lexical 0.53
+  (facebook/lexical#9291).
+- **Empty root transform** is no longer needed for its own purpose but gives
+  Admin its load report (see above). Removing it needs a decision on how
+  Koenig reports a loaded document.
+- **Lexical's ArrowUp/ArrowDown probe** is still in Lexical's main branch;
+  Koenig bypasses it only next to cards. Report it upstream?
+- **Control.** The 0.49.0 playground wasn't run (permission check). The new
+  entries' initial checks rest on reading Lexical's code and changelog.
+- **Read-only focus.** The main editor keeps focus while read-only
+  (`tabindex="-1"`), so keys pressed while read-only, or right after editing
+  is allowed again, reach the editor.
