@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { type ParsedFilter, parseFilter, type Transform } from '../../lib/filters';
+import { type ParsedFilter, filterError, parseFilter, type Transform } from '../../lib/filters';
 import {
   decodeOrReject,
   eachSegmentStatement,
@@ -53,7 +53,8 @@ const SegmentStatement = z.union([
 ]);
 
 const statementError = () =>
-  new errors.BadRequestError({
+  filterError(errors.BadRequestError, {
+    code: 'FILTER_SEGMENT_INVALID',
     message: 'Invalid segment filter.',
     context:
       'A filter names a segment by its slug, as in segment:<slug>, segment:[<slug>,<slug>] for any of several, or segment:[<slug>+<slug>] for all of them, and leaves segments out as in segment:-<slug> or segment:-[<slug>,<slug>].',
@@ -61,7 +62,8 @@ const statementError = () =>
   });
 
 const notFoundError = (slugs: readonly string[]) =>
-  new errors.ValidationError({
+  filterError(errors.ValidationError, {
+    code: 'FILTER_SEGMENT_NOT_FOUND',
     message: 'Segment not found.',
     context: `No segment has the slug ${slugs.join(', ')}.`,
     property: 'filter',
@@ -212,7 +214,8 @@ export const segmentStep: Transform = async (filter, { transacting }) => {
   const source = segments;
   if (!source) {
     if (namesSegment(filter)) {
-      throw new errors.BadRequestError({
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_SEGMENTS_DISABLED',
         message: 'Segments cannot be used in this filter.',
         property: 'filter',
       });

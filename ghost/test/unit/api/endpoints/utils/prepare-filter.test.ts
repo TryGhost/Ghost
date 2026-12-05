@@ -50,8 +50,14 @@ function nodeOf(value: unknown) {
 const draftsAndPublished = f.in('status', ['draft', 'published']);
 
 describe('API filter stage', function () {
-  const applied: Array<[string, Step | readonly Step[], string | undefined, string]> = [
+  const applied: Array<[string, Step | readonly Step[], unknown, string]> = [
     ['parses filter text when the method has no transforms', [], 'tag:news', 'tag:news'],
+    [
+      'reads a list of filter texts as the OR of them',
+      [],
+      ['tag:news+status:draft', 'tag:sport'],
+      '(tag:news+status:draft),tag:sport',
+    ],
     [
       'applies a list of transforms in order',
       [
@@ -122,6 +128,8 @@ describe('API filter stage', function () {
 
   const refused: Array<[string, Step | readonly Step[], unknown]> = [
     ['refuses text that does not parse', [], 'status:'],
+    ['refuses a list with an empty part', [], ['tag:news', '']],
+    ['refuses a list with a part that is not text', [], ['tag:news', { tag: 'sport' }]],
     ['refuses a filter that is neither text nor parsed', [], { status: 'draft' }],
     ['refuses a key the method never accepts', never(['password']), 'password:secret'],
     ['refuses a key outside the ones the method accepts', only(['tag']), 'status:draft'],

@@ -58,6 +58,7 @@ function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): Pa
   const rejected = statementsIn(filter).find(({ key }) => rejects(key))?.key;
   if (rejected !== undefined) {
     throw unreadableFilter(
+      'FILTER_KEY_REFUSED',
       new errors.BadRequestError({ context: `Filtering by ${rejected} is not allowed.` }),
     );
   }

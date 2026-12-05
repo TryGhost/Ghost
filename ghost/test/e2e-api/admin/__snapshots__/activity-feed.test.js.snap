@@ -22783,7 +22783,7 @@ exports[`Activity Feed API Filter splitting Can only combine type and other filt
 Object {
   "errors": Array [
     Object {
-      "code": null,
+      "code": "FILTER_UNSUPPORTED",
       "context": null,
       "details": null,
       "ghostErrorCode": null,
@@ -22801,7 +22801,7 @@ exports[`Activity Feed API Filter splitting Can only combine type and other filt
 Object {
   "access-control-allow-origin": "http://127.0.0.1:2369",
   "cache-control": "no-cache, private, no-store, must-revalidate, max-stale=0, post-check=0, pre-check=0",
-  "content-length": "315",
+  "content-length": "331",
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
@@ -22941,7 +22941,7 @@ exports[`Activity Feed API Filter splitting Cannot combine type filter with OR f
 Object {
   "errors": Array [
     Object {
-      "code": null,
+      "code": "FILTER_UNSUPPORTED",
       "context": null,
       "details": null,
       "ghostErrorCode": null,
@@ -22959,7 +22959,7 @@ exports[`Activity Feed API Filter splitting Cannot combine type filter with OR f
 Object {
   "access-control-allow-origin": "http://127.0.0.1:2369",
   "cache-control": "no-cache, private, no-store, must-revalidate, max-stale=0, post-check=0, pre-check=0",
-  "content-length": "289",
+  "content-length": "305",
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
