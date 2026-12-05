@@ -1,35 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { IncorrectUsageError } from '@tryghost/errors';
+import { createTemplateLoader } from './email-template-files';
 import { defineService } from '../../../support/define-service';
 
 const VERIFICATION_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const VERIFICATION_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
 const VERIFICATION_TOKEN_MAX_USAGE_COUNT = 7;
 
-// The renderer composes its own wrapper with the shared email partials. The loader closes over
-// this fixed map, so the renderer can read exactly these files and nothing else, and it stays
-// synchronous because the renderer registers the partials while it is constructed.
-const TEMPLATE_FILES = {
-  baseStyles: '../../lib/email-rendering/partials/base-styles.hbs',
-  contentStyles: '../../lib/email-rendering/partials/content-styles.hbs',
-  cardStyles: '../../lib/email-rendering/partials/card-styles.hbs',
-  emailWrapper: '../../lib/email-rendering/partials/email-wrapper.hbs',
-  styles: '../email-service/email-templates/partials/styles.hbs',
-  wrapper: '../../lib/email-rendering/partials/automated-email-wrapper.hbs',
-} as const;
-
-type TemplateName = keyof typeof TEMPLATE_FILES;
-
-function readTemplate(name: TemplateName): string {
-  if (!Object.hasOwn(TEMPLATE_FILES, name)) {
-    throw new IncorrectUsageError({
-      message: `Unknown member welcome email template: ${String(name)}`,
-    });
-  }
-  return readFileSync(path.join(__dirname, TEMPLATE_FILES[name]), 'utf8');
-}
+const readTemplate = createTemplateLoader((filename) => readFileSync(filename, 'utf8'));
 
 // Runs after the email address policy and link tracking are ready: the renderer tracks
 // automation links through the ready link tracking instance instead of initializing it itself.
