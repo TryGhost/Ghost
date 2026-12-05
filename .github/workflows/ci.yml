@@ -2432,8 +2432,10 @@ jobs:
           docker builder prune --all --force
 
       # Pulls the runner, gateway, infra and Ghost images and starts MySQL, Redis and
-      # Mailpit in the background while Node and dependencies install
+      # Mailpit in the background while Node and dependencies install. Not on Analytics,
+      # where the Tinybird image's extraction slows Node setup more than the overlap saves.
       - name: Start E2E runtime preflight
+        if: matrix.analytics != 'true'
         env:
           GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
           # Forks load the image from an artifact instead
@@ -2453,8 +2455,10 @@ jobs:
           store-cache: 'false'
 
       # Test files import the app SDK's build output, so listing them needs it. The shards
-      # install only the E2E package's dependencies, which leave out Nx.
+      # install only the E2E package's dependencies, which leave out Nx. Shards that don't
+      # plan build it during the prepare step.
       - name: Build app SDK
+        if: matrix.projects == 'main' && !matrix.testFiles
         run: |
           pnpm --filter '@tryghost/app-sdk...' run build
           echo "GHOST_E2E_APP_SDK_BUILT=true" >> "$GITHUB_ENV"
