@@ -20,6 +20,37 @@ test.describe('Drag Drop Paste Plugin', async function () {
         await page.close();
     });
 
+    // Playwright's mouse drives a real drag here, so the browser's own drag and
+    // drop handling runs, as it does for text dragged from another app
+    test('inserts plain text dropped from outside the editor at the caret', async function () {
+        await focusEditor(page);
+        await page.keyboard.type('Hello world');
+
+        await page.evaluate(() => {
+            const source = document.createElement('div');
+            source.id = 'external-drag-source';
+            source.textContent = 'DRAG ME';
+            source.draggable = true;
+            source.style.cssText = 'position:fixed;top:4px;left:4px;z-index:99999;padding:8px;background:white;';
+            source.addEventListener('dragstart', (event) => {
+                event.dataTransfer.setData('text/plain', ' and more');
+            });
+            document.body.appendChild(source);
+        });
+
+        const source = await page.locator('#external-drag-source').boundingBox();
+        const target = await page.locator('[data-lexical-editor]').first().boundingBox();
+        await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(source.x + 40, source.y + 40, {steps: 5});
+        await page.mouse.move(target.x + target.width / 2, target.y + 20, {steps: 15});
+        await page.mouse.up();
+
+        await assertHTML(page, html`
+            <p><span data-lexical-text="true">Hello world and more</span></p>
+        `);
+    });
+
     test('can drag and drop an image on the editor', async function () {
         await focusEditor(page);
 

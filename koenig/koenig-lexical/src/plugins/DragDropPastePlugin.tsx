@@ -122,9 +122,11 @@ function DragDropPastePlugin() {
                 return;
             }
 
-            // handle image drop from a browser window
+            // handle text and images dropped from another window or app. Drag over
+            // is cancelled above, so the browser inserts nothing itself
             const html = event.dataTransfer.getData('text/html');
-            if (html) {
+            const text = event.dataTransfer.getData('text/plain');
+            if (html || text) {
                 event.preventDefault();
 
                 editor.update(() => {
