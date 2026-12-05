@@ -62,6 +62,7 @@
     "@eslint/js": "catalog:",
     "@etchteam/storybook-addon-status": "8.1.0",
     "@lexical/clipboard": "catalog:",
+    "@lexical/extension": "catalog:",
     "@lexical/headless": "catalog:",
     "@lexical/html": "catalog:",
     "@lexical/link": "catalog:",

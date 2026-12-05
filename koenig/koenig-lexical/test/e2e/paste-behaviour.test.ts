@@ -654,25 +654,26 @@ test.describe('Paste behaviour', async () => {
             // The fixture is indented, so each list item holds whitespace around its
             // paragraph. Lexical imports that whitespace as line breaks and empty text,
             // as its own playground does. Google Docs copies HTML without the whitespace.
+            // Lexical keeps the direction Google Docs gives each block.
             await assertHTML(page, html`
-                <p>
+                <p dir="ltr">
                 <span data-lexical-text="true">
                     Start of the article. Here is the 1st paragraph, followed by two line breaks then a paragraph.
                 </span>
                 </p>
-                <p>
+                <p dir="ltr">
                 <span data-lexical-text="true">
                     Here is the 2nd paragraph, followed by a line break then a heading.
                 </span>
                 </p>
-                <h1><span data-lexical-text="true">Heading 1</span></h1>
-                <p>
+                <h1 dir="ltr"><span data-lexical-text="true">Heading 1</span></h1>
+                <p dir="ltr">
                 <span data-lexical-text="true">
                     Here is the 3rd paragraph, with a line break before and a line break after, followed by a list.
                 </span>
                 </p>
                 <ul>
-                <li value="1">
+                <li dir="ltr" value="1">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
@@ -681,7 +682,7 @@ test.describe('Paste behaviour', async () => {
                     <br />
                     <span data-lexical-text="true"></span>
                 </li>
-                <li value="2">
+                <li dir="ltr" value="2">
                     <br />
                     <span data-lexical-text="true"></span>
                     <br />
@@ -691,7 +692,7 @@ test.describe('Paste behaviour', async () => {
                     <span data-lexical-text="true"></span>
                 </li>
                 </ul>
-                <p>
+                <p dir="ltr">
                 <span data-lexical-text="true">
                     Here is the 4th paragraph, with a line break before and a divider after.
                 </span>
@@ -704,7 +705,7 @@ test.describe('Paste behaviour', async () => {
                         <hr />
                     </div>
                 </div>
-                <p>
+                <p dir="ltr">
                 <span data-lexical-text="true">
                     Here is the 5th paragraph. End of the article.
                 </span>

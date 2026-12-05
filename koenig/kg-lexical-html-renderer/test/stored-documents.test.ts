@@ -49,8 +49,18 @@ function resave(document: string) {
     return JSON.stringify(editor.parseEditorState(document).toJSON());
 }
 
-// Later Lexical versions may save keys that 0.13.1 didn't, with their default values
-const defaults: Record<string, unknown> = {textFormat: 0, textStyle: ''};
+// Later Lexical versions save an element's text format and style, which 0.13.1
+// didn't. They are either the defaults or, from 0.39, a paragraph's copy of its
+// first text node's format and style, so they add nothing to the content.
+function isDerivedTextFormat(node: Record<string, unknown>, key: string, value: unknown) {
+    if (key !== 'textFormat' && key !== 'textStyle') {
+        return false;
+    }
+    const children = Array.isArray(node.children) ? node.children as Record<string, unknown>[] : [];
+    const firstText = children.find(child => 'text' in child);
+    const derived = firstText ? firstText[key === 'textFormat' ? 'format' : 'style'] : undefined;
+    return value === (key === 'textFormat' ? 0 : '') || value === derived;
+}
 
 function normalise(node: unknown): unknown {
     if (Array.isArray(node)) {
@@ -59,8 +69,9 @@ function normalise(node: unknown): unknown {
     if (node === null || typeof node !== 'object') {
         return node;
     }
-    return Object.fromEntries(Object.entries(node)
-        .filter(([key, value]) => defaults[key] !== value)
+    const record = node as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(record)
+        .filter(([key, value]) => !isDerivedTextFormat(record, key, value))
         .map(([key, value]) => [key, normalise(value)]));
 }
 

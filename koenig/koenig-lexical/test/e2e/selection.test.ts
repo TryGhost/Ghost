@@ -1,5 +1,5 @@
-import {assertHTML, assertSelection, ctrlOrCmd, dragMouse, focusEditor, html, initialize} from '../utils/e2e';
-import {test} from '@playwright/test';
+import {assertHTML, assertSelection, ctrlOrCmd, dragMouse, focusEditor, html, initialize, insertCard} from '../utils/e2e';
+import {expect, test} from '@playwright/test';
 
 test.describe('Selection behaviour', async () => {
     let page;
@@ -60,6 +60,43 @@ test.describe('Selection behaviour', async () => {
             </div>
             <p><span data-lexical-text="true">Second paragraph</span></p>
         `);
+    });
+
+    // Chrome's triple click selects a paragraph up to the start of the next one,
+    // so typing over it would merge the next paragraph into it
+    test('typing over a triple-clicked paragraph leaves the next paragraph alone', async function () {
+        await focusEditor(page);
+        await page.keyboard.type('First paragraph');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('Second paragraph');
+
+        await page.locator('[data-kg="editor"] p').first().click({clickCount: 3});
+        // a person types after the browser has reported the selection
+        await page.waitForTimeout(100);
+        await page.keyboard.type('Replaced');
+
+        await assertHTML(page, html`
+            <p><span data-lexical-text="true">Replaced</span></p>
+            <p><span data-lexical-text="true">Second paragraph</span></p>
+        `);
+    });
+
+    test('typing over a triple-clicked paragraph in a card leaves the next paragraph alone', async function () {
+        await focusEditor(page);
+        await insertCard(page, {cardName: 'toggle'});
+        await page.keyboard.type('Heading');
+        await page.keyboard.press('Enter');
+        // the toggle's heading editor comes first, then its content editor
+        const content = page.locator('[data-kg-card="toggle"] [data-lexical-editor]').nth(1);
+        await page.keyboard.type('First paragraph');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('Second paragraph');
+
+        await content.locator('p').first().click({clickCount: 3});
+        await page.waitForTimeout(100);
+        await page.keyboard.type('Replaced');
+
+        await expect(content.locator('p')).toHaveText(['Replaced', 'Second paragraph']);
     });
 
     test.describe('select all - cmd + a', () => {

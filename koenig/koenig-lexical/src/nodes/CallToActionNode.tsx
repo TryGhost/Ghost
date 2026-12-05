@@ -1,13 +1,12 @@
 import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES} from '../index.js';
 import {CallToActionNode as BaseCallToActionNode, ExtendedHeadingNode, extendedHeadingNodeReplacement} from '@tryghost/kg-default-nodes';
 import {CallToActionNodeComponent} from './CallToActionNodeComponent';
 import {HeadingNode} from '@lexical/rich-text';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_CALL_TO_ACTION_COMMAND = createCommand();
 
@@ -68,19 +67,15 @@ export class CallToActionNode extends BaseCallToActionNode {
         // convert nested editor instance back into HTML because `text` may not
         // be automatically updated when the nested editor changes
         if (this.__callToActionHtmlEditor) {
-            this.__callToActionHtmlEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__callToActionHtmlEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
-                json.textValue = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__callToActionHtmlEditor);
+            const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
+            json.textValue = cleanedHtml;
         }
 
         if (this.__sponsorLabelHtmlEditor) {
-            this.__sponsorLabelHtmlEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__sponsorLabelHtmlEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {allowBr: false});
-                json.sponsorLabel = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__sponsorLabelHtmlEditor);
+            const cleanedHtml = cleanBasicHtml(html, {allowBr: false});
+            json.sponsorLabel = cleanedHtml;
         }
 
         return json;

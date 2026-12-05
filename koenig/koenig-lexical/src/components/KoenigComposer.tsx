@@ -5,12 +5,15 @@ import defaultTheme from '../themes/default';
 import {CollaborationPlugin} from '@lexical/react/LexicalCollaborationPlugin';
 import {DEFAULT_CONFIG} from '@tryghost/kg-default-nodes';
 import {Doc} from 'yjs';
+import {KOENIG_EDITOR_EXTENSIONS} from '../utils/editor-extensions';
 import {KOENIG_EDITOR_NAMESPACE} from '../utils/constants';
 import {KoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {LexicalCollaboration} from '@lexical/react/LexicalCollaborationContext';
-import {LexicalComposer} from '@lexical/react/LexicalComposer';
+import {LexicalComposerContext, createLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {TKContext} from '../context/TKContext';
 import {WebsocketProvider} from 'y-websocket';
+import {buildEditorFromExtensions} from '@lexical/extension';
+import {defineExtension} from 'lexical';
 
 // Catch any errors that occur during Lexical updates and log them
 // or throw them as needed. If you don't throw them, Lexical will
@@ -40,7 +43,8 @@ const KoenigComposer = ({
     multiplayerUsername,
     children
 }) => {
-    const initialConfig = React.useMemo(() => {
+    // Built once, like LexicalComposer's editor, so later prop changes are ignored
+    const composerContext = React.useMemo(() => {
         let editorState = initialEditorState;
 
         // root needs to have at least one paragraph node for the editor to work
@@ -63,12 +67,33 @@ const KoenigComposer = ({
             editorState = JSON.stringify(editorState);
         }
 
-        return Object.assign({}, defaultConfig, {
+        const editor = buildEditorFromExtensions(defineExtension({
+            name: '@tryghost/koenig-lexical/Editor',
+            ...defaultConfig,
             nodes,
-            editorState: enableMultiplayer ? null : editorState,
-            onError
+            onError,
+            // the collaboration plugin owns the content in multiplayer
+            $initialEditorState: enableMultiplayer ? null : editorState,
+            dependencies: KOENIG_EDITOR_EXTENSIONS
+        }));
+        return [editor, createLexicalComposerContext(null, defaultConfig.theme)];
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    React.useEffect(() => {
+        const [editor] = composerContext;
+        // React's Strict Mode unmounts and remounts once straight away; the
+        // editor must survive that
+        let didMount = false;
+        queueMicrotask(() => {
+            didMount = true;
         });
-    }, [enableMultiplayer, initialEditorState, nodes, onError]);
+        return () => {
+            if (didMount) {
+                editor.dispose();
+            }
+        };
+    }, [composerContext]);
 
     const editorContainerRef = React.useRef(null);
     const onWordCountChangeRef = React.useRef(null);
@@ -116,7 +141,7 @@ const KoenigComposer = ({
     // the main editor's composer; card editors share it
     return (
         <LexicalCollaboration>
-            <LexicalComposer initialConfig={initialConfig}>
+            <LexicalComposerContext.Provider value={composerContext}>
                 <KoenigComposerContext.Provider value={{
                     fileUploader,
                     editorContainerRef,
@@ -149,7 +174,7 @@ const KoenigComposer = ({
                         </TKContext>
                     </KoenigSelectedCardContext>
                 </KoenigComposerContext.Provider>
-            </LexicalComposer>
+            </LexicalComposerContext.Provider>
         </LexicalCollaboration>
     );
 };
