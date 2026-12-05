@@ -15,6 +15,8 @@ export interface BackoffOptions {
   /** What a request counts against, alongside its IP unless ignoreIP is set. */
   key?: (req: Request) => string | undefined;
   ignoreIP?: boolean;
+  /** Each wait twice the one before, rather than a Fibonacci run */
+  doubling?: boolean;
   /** The error a blocked request fails with. */
   onBlocked: (retryAfterMs: number, res: Response) => Error;
 }
@@ -35,12 +37,16 @@ export type LimiterFactory = (options: {
   duration: number;
 }) => RateLimiterAbstract;
 
-/** Waits of minWait, minWait, then each the sum of the two before, capped at maxWait. */
-export function backoffDelays(minWait: number, maxWait: number): number[] {
+/**
+ * Waits of minWait, minWait, then each the sum of the two before, capped at maxWait.
+ * With `doubling`, minWait, then each twice the one before.
+ */
+export function backoffDelays(minWait: number, maxWait: number, doubling = false): number[] {
   const delays = [minWait];
 
   while (delays[delays.length - 1]! < maxWait) {
-    delays.push(delays[delays.length - 1]! + (delays[delays.length - 2] ?? 0));
+    const last = delays[delays.length - 1]!;
+    delays.push(doubling ? last * 2 : last + (delays[delays.length - 2] ?? 0));
   }
   delays[delays.length - 1] = maxWait;
 
@@ -110,7 +116,7 @@ export class BackoffLimiter {
     // rate-limiter-flexible never expires a duration of 0, so no wait or lifetime may be 0
     const minWait = Math.max(options.minWait, 1);
     const maxWait = Math.max(options.maxWait, 1);
-    const delays = backoffDelays(minWait, maxWait);
+    const delays = backoffDelays(minWait, maxWait, options.doubling);
     // by default, just long enough to climb every wait back to back
     const lifetime = Math.max(
       options.lifetime ?? Math.ceil(delays.reduce((sum, delay) => sum + delay, 0) / 1000),

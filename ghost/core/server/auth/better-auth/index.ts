@@ -3,6 +3,8 @@ import * as security from '@tryghost/security';
 import { defineService } from '../../../support/define-service';
 import { createAuth, type GhostAuth } from './create-auth';
 import { createSignInCodeEmail } from '../emails/sign-in-code';
+import { createTwoFactorNoticeEmail } from '../emails/two-factor-notice';
+import { shouldCreateInDevelopmentTables } from '../../data/schema/in-development';
 
 export type { GhostAuth } from './create-auth';
 
@@ -18,6 +20,16 @@ export default defineService('Better Auth', async (): Promise<GhostAuth> => {
   const { t } = require('../../../shared/i18n');
   const { blogIcon } = require('../../lib/image');
   const labs = require('../../../shared/labs');
+
+  const emailDeps = {
+    mailer: new GhostMailer(),
+    t,
+    getSiteTitle: () => settingsCache.get('title'),
+    getSiteLogo: () =>
+      blogIcon.getIconUrl({ absolute: true, fallbackToDefault: false }) ||
+      'https://static.ghost.org/v4.0.0/images/ghost-orb-1.png',
+    getSiteUrl: () => urlUtils.urlFor('home', true),
+  };
 
   const auth = createAuth({
     db: knex,
@@ -45,18 +57,22 @@ export default defineService('Better Auth', async (): Promise<GhostAuth> => {
     // Only `true` turns it on, as in `auth/session`
     isStaffDeviceVerificationEnabled: () => config.get('security:staffDeviceVerification') === true,
     isEmailMfaRequired: () => settingsCache.get('require_email_mfa') === true,
-    sendDeviceVerificationCode: createSignInCodeEmail({
-      mailer: new GhostMailer(),
-      t,
-      getSiteTitle: () => settingsCache.get('title'),
-      getSiteLogo: () =>
-        blogIcon.getIconUrl({ absolute: true, fallbackToDefault: false }) ||
-        'https://static.ghost.org/v4.0.0/images/ghost-orb-1.png',
-      getSiteUrl: () => urlUtils.urlFor('home', true),
-    }),
+    sendDeviceVerificationCode: createSignInCodeEmail(emailDeps),
     getRequestOrigin: (headers) =>
       require('../session').default.getOriginOfRequest({ headers: Object.fromEntries(headers) }),
     apps: labs.isSet('apps'),
+    // `user_two_factors` is in development, so only where it exists
+    ...(shouldCreateInDevelopmentTables()
+      ? {
+          staffTwoFactor: {
+            isEnabled: () => labs.isSet('staffAuthenticatorApp'),
+            isRequired: () => settingsCache.get('require_two_factor') === true,
+            getIssuer: () => settingsCache.get('title') || 'Ghost',
+            codeLimiter: spamPrevention.userTwoFactor,
+            sendNotice: createTwoFactorNoticeEmail(emailDeps),
+          },
+        }
+      : {}),
   });
   // betterAuth() defers its setup to this promise; awaiting it fails boot, not the first request
   await auth.$context;

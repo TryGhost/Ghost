@@ -136,6 +136,12 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Staff authenticator apps',
+    description:
+      'Two-step verification for staff with an authenticator app, and a setting to require it. Needs the Better Auth engine.',
+    flag: 'staffAuthenticatorApp',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {

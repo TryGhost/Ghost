@@ -64,6 +64,7 @@ const PRIVATE_FEATURES = [
   'oauthBridge',
   'memberSegments',
   'settingsGroupedNav',
+  'staffAuthenticatorApp',
 ];
 
 // Never served, whatever sets them, and never registered again. Admin builds older than

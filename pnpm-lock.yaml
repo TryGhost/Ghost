@@ -173,6 +173,9 @@ catalogs:
     '@better-auth/test-utils':
       specifier: 1.7.25
       version: 1.7.25
+    '@better-auth/utils':
+      specifier: 0.5.1
+      version: 0.5.1
     '@breejs/later':
       specifier: 4.2.0
       version: 4.2.0
@@ -2307,6 +2310,9 @@ importers:
       '@better-auth/oauth-provider':
         specifier: 'catalog:'
         version: 1.7.25(@better-auth/core@1.7.25(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.5(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)))(jose@6.2.17)(kysely@0.29.8)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.25(@opentelemetry/api@1.9.1))(better-call@1.4.5(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)))
+      '@better-auth/utils':
+        specifier: 'catalog:'
+        version: 0.5.1
       '@breejs/later':
         specifier: 'catalog:'
         version: 4.2.0
