@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import type { GhostLogger } from '@tryghost/logging';
-import { getUnixTime } from '../../../support/clock';
+import { getUnixTime } from '#support/time';
 
 import { messages, defaultPostSlugs } from './constants';
 

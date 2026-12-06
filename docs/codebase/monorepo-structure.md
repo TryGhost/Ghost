@@ -52,7 +52,7 @@ Admin is a single React application. See
 | ----------------------------------------------------------- | --------------------------------------------------------------- |
 | [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)       | The application composition root that puts Ghost together       |
 | [`ghost/shared/`](../../ghost/shared/README.md)             | Shared modules, such as limits, which bootstrap starts          |
-| [`ghost/core/support/`](../../ghost/core/support/README.md) | Application-independent framework primitives                    |
+| [`ghost/core/support/`](../../ghost/core/support/README.md) | Legacy `defineService` helper and deprecated `moment` export    |
 | `ghost/core/server/`                                        | APIs, models, services, data access, and server startup         |
 | `ghost/core/frontend/`                                      | Theme rendering, helpers, middleware, and public assets         |
 | `ghost/core/shared/`                                        | Configuration and code shared across server boundaries          |

@@ -1234,12 +1234,13 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
     'framework/support/src/async/index.ts',
     'framework/support/build/async/index.js',
-    'ghost/core/server/lib/soonest-timer.ts',
-    'ghost/core/server/lib/auto-filling-map.ts',
+    'framework/support/src/collections/index.ts',
+    'framework/support/build/collections/index.js',
+    'framework/support/src/time/index.ts',
+    'framework/support/build/time/index.js',
     'ghost/core/server/lib/member-signup-contexts.ts',
     'ghost/core/shared/errify.ts',
     'ghost/core/shared/timing-safe-string-equal.ts',
-    'ghost/core/shared/one-at-a-time.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
     'packages/parse-email-address/src/mailbox.ts',
@@ -1252,6 +1253,8 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/shared/errify-extra.ts',
     'packages/parse-email-address/src/internal.ts',
     'framework/support/src/async/promise-pool.ts',
+    'framework/support/src/collections/auto-filling-map.ts',
+    'framework/support/src/time/clock.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { AutoFillingMap } from '../../../../core/server/lib/auto-filling-map';
+import { describe, it } from 'vitest';
+import { AutoFillingMap } from '../../src/collections/index.ts';
 
 describe('AutoFillingMap', function () {
   it('computes on first get, then returns the cached promise', async function () {

@@ -54,7 +54,7 @@ export default defineService('${className}', ({ logging }: Pick<SiteDependencies
     [`${SERVICES}/${name}/${name}-service.ts`]: `import type { GhostLogger } from '@tryghost/logging';
 
 // Import allowlisted libraries directly here; inject application instances from index.ts.
-// For example: import { getUnixTime } from '../../../support/clock';
+// For example: import { getUnixTime } from '#support/time';
 interface ${className}Deps {
   logging: GhostLogger;
 }
