@@ -106,9 +106,9 @@ catalog:
   '@tryghost/logging': 6.1.0
   '@tryghost/mg-clean-html': 0.12.7
   '@tryghost/metrics': 3.8.0
-  '@tryghost/mongo-knex': 0.13.0
-  '@tryghost/nql': 0.14.1
-  '@tryghost/nql-lang': 0.8.1
+  '@tryghost/mongo-knex': 0.13.1
+  '@tryghost/nql': 0.14.2
+  '@tryghost/nql-lang': 0.8.2
   '@tryghost/pretty-cli': 3.4.4
   '@tryghost/promise': 2.4.0
   '@tryghost/request': 4.1.0
