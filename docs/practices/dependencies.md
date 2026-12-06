@@ -121,10 +121,11 @@ Some libraries are allowed only in one form:
 
 - **Lodash:** import individual functions, such as `lodash/pick`. The whole
   `lodash` package is not allowed. Plain JavaScript is often simpler.
-- **Dates and times:** use the [Support clock](../../ghost/core/support/clock.ts).
+- **Dates and times:** use [`#support/time`](../../framework/support/README.md#time).
   Do not import Moment, Moment Timezone, Luxon or any other date library
-  elsewhere. The clock's deprecated `moment` export keeps existing date logic
-  working while it moves.
+  elsewhere. The deprecated `moment` export of
+  [`ghost/core/support/clock.ts`](../../ghost/core/support/README.md#clock)
+  keeps existing date logic working while it moves.
 - **Files, the operating system and networking:** do not import `fs`,
   `fs-extra`, `os` or `net`. Code that needs files is given a loader limited to
   those files, like `readTemplate` in the

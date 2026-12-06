@@ -20,10 +20,20 @@
       "types": "./build/async/index.d.ts",
       "default": "./build/async/index.js"
     },
+    "./collections": {
+      "source": "./src/collections/index.ts",
+      "types": "./build/collections/index.d.ts",
+      "default": "./build/collections/index.js"
+    },
     "./module": {
       "source": "./src/module/index.ts",
       "types": "./build/module/index.d.ts",
       "default": "./build/module/index.js"
+    },
+    "./time": {
+      "source": "./src/time/index.ts",
+      "types": "./build/time/index.d.ts",
+      "default": "./build/time/index.js"
     }
   },
   "scripts": {
@@ -36,7 +46,8 @@
     "lint": "pnpm run '/^lint:/'"
   },
   "dependencies": {
-    "@tryghost/errors": "catalog:"
+    "@tryghost/errors": "catalog:",
+    "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

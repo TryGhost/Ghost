@@ -42,7 +42,7 @@ const serviceDependencyAllowlist = [
   '^(node:)?path$', // Path string parsing and joining.
   '^(node:)?vm$', // Bounded script execution for caller-owned regex matching with a timeout.
   '^(node:)?(assert/strict|stream|stream/promises|buffer|timers/promises)$', // Node's in-memory primitives: assertions, streams, buffers and timers; no I/O of their own.
-  '^ghost/core/support/clock\\.ts$', // Shared clock helpers and legacy date compatibility.
+  '^ghost/core/support/clock\\.ts$', // Ghost's Moment Timezone instance, a deprecated export kept for legacy date logic.
   '^ghost/core/server/lib/db-types/date\\.ts$', // Database date codec.
   '^ghost/core/server/lib/db-types/boolean\\.ts$', // Database boolean codec.
   '^ghost/core/server/lib/db-types/json\\.ts$', // Database JSON codec.
@@ -74,15 +74,14 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
-  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
-  '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
-  '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
+  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: a concurrency-limited pool, a wrapper so a caller's calls do not overlap and a timer class the caller builds and owns.
+  '^#support/collections$|^framework/support/(src|build)/collections/index\\.(ts|js)$', // Support's collections: a Map that fills missing keys from a caller-supplied factory.
+  '^#support/time$|^framework/support/(src|build)/time/index\\.(ts|js)$', // Support's time helpers: the current Unix time and calendar dates in IANA timezones.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
   '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
-  '^ghost/core/shared/one-at-a-time\\.ts$', // Wraps a caller's function so calls do not overlap.
   '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
@@ -422,7 +421,7 @@ const serviceDependencyDecisions = {
   // owners is counted here too, without a pattern.
   importForm: [
     '^lodash$', // Import individual functions, such as lodash/isEmpty.
-    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through the Support clock, which exports moment for existing date logic.
+    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through #support/time; existing date logic uses the deprecated moment export of ghost/core/support/clock.ts.
     '^(node:)?url$', // Use the global URL; url.parse is deprecated.
     '^(node:)?(fs(/promises)?|os|net)$|^fs-extra$', // No file system, operating system or networking modules: the root passes a loader limited to what is needed.
   ],

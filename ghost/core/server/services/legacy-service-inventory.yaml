@@ -492,7 +492,7 @@ services:
         - core/server/services/automations/index.ts
         - core/server/services/automations/service.ts
         - core/server/services/automations/automations-api.ts
-        - core/server/lib/soonest-timer.ts
+        - ../framework/support/src/async/soonest-timer.ts
         - core/boot.js
       dependencies:
         complexity: complex
@@ -704,8 +704,8 @@ services:
           a 3s POST abort signal. No root shutdown cancels these requests or stops new polling.
         sources:
           - core/server/services/automations/service.ts
-          - core/server/lib/soonest-timer.ts
-          - core/shared/one-at-a-time.ts
+          - ../framework/support/src/async/soonest-timer.ts
+          - ../framework/support/src/async/one-at-a-time.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/automations/automation-member-search.ts
@@ -717,7 +717,7 @@ services:
           - package.json
         tests:
           - test/unit/server/services/automations/service.test.ts
-          - test/unit/shared/one-at-a-time.test.ts
+          - ../framework/support/test/async/one-at-a-time.test.ts
       failures:
         summary: >-
           Synchronous init failure reaches boot; later poll-level rejection is swallowed by
@@ -736,7 +736,7 @@ services:
           exactly-once delivery, crash recovery or drain completion.
         sources:
           - core/server/services/automations/service.ts
-          - core/shared/one-at-a-time.ts
+          - ../framework/support/src/async/one-at-a-time.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/automations/database-automations-repository.ts
@@ -5444,7 +5444,7 @@ services:
           - core/server/adapters/scheduling/utils.ts
           - core/server/adapters/scheduling/get-scheduler-idempotency-key.ts
           - core/server/services/internal-keys/index.ts
-          - core/server/lib/auto-filling-map.ts
+          - ../framework/support/src/collections/auto-filling-map.ts
           - core/server/auth/reset-authentication.ts
           - core/shared/url-utils.ts
           - core/shared/config/loader.ts

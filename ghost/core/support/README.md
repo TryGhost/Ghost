@@ -1,31 +1,52 @@
 # Support
 
-Support contains application-independent framework primitives. It has no
-knowledge of Ghost's features, domain models, business rules or configuration.
+This directory holds the two pieces of Ghost's original Support home that stay
+with the application. Application-independent code Ghost imports directly
+lives in [`framework/support`](../../../framework/support/README.md) and is
+imported through `#support/*`.
 
-This directory is a temporary home for `defineService`. Its location may change;
-the contract below is the one migrated services rely on.
+- [`define-service.ts`](define-service.ts) is the lifecycle helper that every
+  service root that is not a legacy service default-exports, as the
+  [services guide](../server/services/README.md) requires. A root built with
+  it keeps the running instance behind a `.service` getter, which is
+  application state, and the service checks, lint rules and `gx` generator
+  rely on its path, so it stays with the application.
+- [`clock.ts`](clock.ts) exports `moment`, Ghost's own Moment Timezone
+  instance, which [`overrides.js`](../server/overrides.js) configures at
+  startup.
 
-Application code depends on Support; Support does not depend on application
-code. Support modules may use one another and general-purpose dependencies, but
-must not import from elsewhere in the Ghost package, including `shared`.
-
-Helpers specific to a feature stay with that feature. Shared use alone does not
-make a helper part of Support.
+Code in this directory has no knowledge of Ghost's features, domain models,
+business rules or configuration. Application code depends on it; it does not
+depend on application code, including `shared`.
 
 ## Clock
 
-[`clock.ts`](clock.ts) exposes `getUnixTime()` for the current time in whole
-seconds. Services may import it directly. Its deprecated `moment` export keeps
-existing Moment Timezone operations available while services migrate; callers
-can change their import without rewriting date logic. It shares the existing
-library instance and leaves Ghost's timezone configuration unchanged.
+For the current time and calendar dates, use `#support/time`:
 
-For calendar dates and site timezones, `clock.ts` also exposes Temporal-based
-helpers that take ISO `YYYY-MM-DD` dates and IANA timezone names:
-`resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()` and
-`daysBetween()`. `startOfLocalDay()` follows the timezone's daylight saving
-rules, so a day whose midnight is skipped starts at the transition.
+```ts
+import { getUnixTime, startOfLocalDay } from '#support/time';
+```
+
+Its exports are listed in the
+[Support README](../../../framework/support/README.md#time).
+
+[`clock.ts`](clock.ts) keeps one deprecated export, `moment`, so existing
+Moment Timezone operations work while services migrate; callers can change
+their import without rewriting date logic. It is the same library instance
+Ghost uses everywhere, so it shares the UTC default timezone that Ghost sets
+at startup. Remove it when no file imports it.
+
+These services still import it:
+
+- `server/services/stats/`: `posts-stats-service.js`,
+  `members-stats-service.js`, `subscription-stats-service.js`,
+  `referrers-stats-service.js`, `mrr-stats-service.js` and
+  `utils/date-utils.js`;
+- `server/services/staff/staff-service-emails.js`;
+- `server/services/comments/`: `comments-service.js` and
+  `comments-service-emails.js`.
+
+[`clock.test.ts`](../../test/unit/support/clock.test.ts) tests the export.
 
 ## Service initialization
 

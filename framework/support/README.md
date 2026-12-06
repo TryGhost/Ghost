@@ -4,6 +4,9 @@ Application-independent code that Ghost imports and uses directly. Support holds
 no configured application instances or site-specific state, and it does not
 depend on Ghost application code or on [Foundation](../foundation/README.md).
 
+Helpers specific to a feature stay with that feature. Shared use alone does not
+make a helper part of Support.
+
 This is a framework workspace package. See the
 [framework package rules](../README.md#package-rules) for its standing
 architecture and maintenance rules.
@@ -23,16 +26,63 @@ import `@tryghost/support` by name. `ghost/package.json` maps the alias to this
 package, so Node resolves it at runtime and TypeScript resolves it through the
 same package exports.
 
-| Category | Exports                                                |
-| -------- | ------------------------------------------------------ |
-| `async`  | `promisePool()`, `validateMaxConcurrency()`            |
-| `module` | `defineModule()`; types `Module` and `ModuleLifecycle` |
+| Category      | Exports                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
+| `collections` | `AutoFillingMap`                                                                                         |
+| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
+| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
+
+### Async
 
 `promisePool(tasks, maxConcurrency)` runs promise-returning tasks with at most
 `maxConcurrency` running at once and resolves with nothing once all have
 finished. It rejects with the first task error without waiting for the other
 workers, which keep running the remaining tasks. `validateMaxConcurrency(value, name)`
 throws an `IncorrectUsageError` unless `value` is a positive safe integer.
+
+`oneAtATime(fn)` wraps an async function so at most one call runs at a time.
+A call while one is running queues one more run; further calls before that run
+starts are folded into it. Each call returns the promise of the run in progress
+when it was made. That promise resolves when that run finishes and has started
+the queued run, without waiting for the queued run, which has a promise of its
+own. Errors from `fn` are swallowed.
+
+`new SoonestTimer(fn)` runs `fn` at the soonest date passed to
+`scheduleAt(date)`; a later date than the one already scheduled is ignored. It
+chains timers for dates beyond `setTimeout`'s limit of about 24.8 days. The
+caller builds the timer and owns it, so each timer's schedule is its own.
+
+### Collections
+
+`new AutoFillingMap(compute)` is a `Map` whose `get(key)` computes and stores a
+missing value with `compute(key)` on first use, like the
+`Map.prototype.getOrInsertComputed` proposal. It is otherwise a plain `Map`
+that its creator owns: `delete()` and `clear()` invalidate entries, and
+consumers can be typed as `ReadonlyMap`.
+
+### Time
+
+The current time and calendar dates in IANA timezones. Calendar dates are ISO
+`YYYY-MM-DD` strings.
+
+- `getUnixTime()` returns the current Unix time in whole seconds.
+- `resolveTimeZone(timeZone)` returns the timezone name that `Intl` resolves,
+  or `null` when `Intl` rejects it. That fixes the case of an IANA name, such
+  as `utc` to `UTC`, and normalises a UTC offset, such as `-0330` to `-03:30`,
+  which it also accepts. It may keep a legacy alias rather than return the
+  canonical name: on Node 26 it maps `US/Eastern` to `America/New_York` but
+  keeps `Asia/Calcutta`.
+- `startOfLocalDay(date, timeZone)` returns the epoch milliseconds of the
+  date's first instant in the timezone. Where daylight saving skips midnight,
+  the day starts at the transition; where it repeats midnight, at the first.
+- `localDateOf(epochMilliseconds, timeZone)` returns an instant's calendar date
+  in the timezone.
+- `addDays(date, days)` and `daysBetween(from, to)` do calendar arithmetic.
+
+Existing Moment Timezone date logic uses the deprecated `moment` export of
+[`ghost/core/support/clock.ts`](../../ghost/core/support/README.md#clock),
+which stays with Ghost because it is Ghost's configured Moment instance.
 
 ### Module
 

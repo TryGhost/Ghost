@@ -10,10 +10,11 @@
  *
  * Errors are silently swallowed.
  *
- * The inner function returns a promise that resolves when the current
- * invocation and any queued invocation have completed. All concurrent callers
- * receive the same promise, which only resolves once all pending work is
- * finished.
+ * The inner function returns the promise of the invocation in progress when it
+ * is called. Callers during one invocation share its promise, which resolves
+ * once that invocation has finished and started any queued one, without
+ * waiting for the queued invocation. Callers during the queued invocation
+ * receive its own promise.
  */
 export const oneAtATime = (fn: () => PromiseLike<unknown>): (() => Promise<void>) => {
   let promise: null | Promise<void> = null;

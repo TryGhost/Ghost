@@ -2264,6 +2264,9 @@ importers:
       '@tryghost/errors':
         specifier: 3.4.8
         version: 3.4.8
+      temporal-polyfill:
+        specifier: 'catalog:'
+        version: 0.3.2
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*
