@@ -11,8 +11,12 @@ const labs = require('../../../core/shared/labs');
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const automationsApi: typeof import('../../../core/server/services/automations/automations-api') = require('../../../core/server/services/automations/automations-api');
 const {
-  poll,
-}: typeof import('../../../core/server/services/automations/poll') = require('../../../core/server/services/automations/poll');
+  StartAutomationsPollEvent,
+}: typeof import('../../../core/server/services/automations/events/start-automations-poll-event') = require('../../../core/server/services/automations/events/start-automations-poll-event');
+const models = require('../../../core/server/models');
+const {
+  getSignedAdminToken,
+}: typeof import('../../../core/server/adapters/scheduling/utils') = require('../../../core/server/adapters/scheduling/utils');
 const {
   automationsService,
 }: typeof import('../../../core/server/services/automations') = require('../../../core/server/services/automations');
@@ -37,7 +41,7 @@ describe('Segment-entered automation enrollment', function () {
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
-    await fixtureManager.init('newsletters', 'members:newsletters');
+    await fixtureManager.init('newsletters', 'members:newsletters', 'integrations', 'api_keys');
     await agent.loginAsOwner();
   });
 
@@ -130,6 +134,35 @@ describe('Segment-entered automation enrollment', function () {
     await DomainEvents.allSettled();
   }
 
+  // Runs due steps the way the scheduler's poll callback does, through the poll Ghost booted with.
+  async function runDueSteps() {
+    DomainEvents.dispatch(StartAutomationsPollEvent.create());
+    await DomainEvents.allSettled();
+  }
+
+  async function makeStepsDue(runId: string) {
+    await knex('automation_run_steps')
+      .where('automation_run_id', runId)
+      .update({ ready_at: new Date(Date.now() - 1000) });
+  }
+
+  async function waitForSegmentCheckJob(info: sinon.SinonSpy) {
+    await vi.waitFor(
+      () => {
+        assert.ok(
+          info
+            .getCalls()
+            .some(
+              (call) =>
+                call.args[0]?.system?.event === 'job.completed' &&
+                call.args[0]?.system?.job_type === 'segment-entered-check',
+            ),
+        );
+      },
+      { timeout: 10_000 },
+    );
+  }
+
   async function getEnrolledMembers(automation: AutomationFixture): Promise<Member[]> {
     const runs = await knex('automation_runs')
       .where('automation_id', automation.automationId)
@@ -161,20 +194,27 @@ describe('Segment-entered automation enrollment', function () {
     const member = await addMember('segment-job@example.com', [{ name: 'segment-job' }]);
 
     await getJobsService().dispatch(new SegmentEnteredCheckJob());
-    await vi.waitFor(
-      () => {
-        assert.ok(
-          info
-            .getCalls()
-            .some(
-              (call) =>
-                call.args[0]?.system?.event === 'job.completed' &&
-                call.args[0]?.system?.job_type === 'segment-entered-check',
-            ),
-        );
-      },
-      { timeout: 10_000 },
-    );
+    await waitForSegmentCheckJob(info);
+
+    assert.deepEqual(await getEnrolledMembers(automation), [member]);
+  });
+
+  it('enrolls the members of a segment when the scheduler calls the segment check', async function () {
+    const info = sinon.spy(logging, 'info');
+    const segmentId = await createSegment('Scheduler segment', 'label:[segment-scheduler]');
+    const automation = await createAutomation(segmentId);
+    const member = await addMember('segment-scheduler@example.com', [
+      { name: 'segment-scheduler' },
+    ]);
+    const schedulerKey = await models.Integration.getApiKeyBySlug('ghost-scheduler', 'admin');
+    const token = getSignedAdminToken({
+      publishedAt: new Date().toISOString(),
+      apiUrl: '/admin/',
+      key: schedulerKey,
+    });
+
+    await agent.put(`/automations/check_segments/?token=${token}`).expectStatus(204);
+    await waitForSegmentCheckJob(info);
 
     assert.deepEqual(await getEnrolledMembers(automation), [member]);
   });
@@ -223,29 +263,32 @@ describe('Segment-entered automation enrollment', function () {
       .put(`/members/${member.id}/`)
       .body({ members: [{ labels: [] }] })
       .expectStatus(200);
-    await knex('automation_run_steps')
-      .where('automation_run_id', run.id)
-      .update({ ready_at: new Date(Date.now() - 1000) });
+    await makeStepsDue(run.id);
 
-    await poll({
-      automationsApi,
-      enqueueAnotherPollAt: () => {},
-      isMemberInSegment: (memberId, triggerSegmentId) =>
-        segments.default.service.hasMember(triggerSegmentId, memberId),
-      memberWelcomeEmailService: {
-        getBatchSize: () => 1,
-        sendAutomationEmailBatch: () => {
-          throw new Error('sendAutomationEmailBatch should not be called');
-        },
-      },
-      scheduleAutomationEmailAnalyticsJob: async () => {},
-      isEmailVerificationRequired: async () => false,
-    });
+    await runDueSteps();
 
     const steps = await knex('automation_run_steps').where('automation_run_id', run.id);
     assert.deepEqual(
       steps.map((step) => step.status),
       ['member left segment'],
+    );
+  });
+
+  it('continues the run while the member stays in the segment', async function () {
+    const segmentId = await createSegment('Staying segment', 'label:[segment-staying]');
+    const automation = await createAutomation(segmentId);
+    await addMember('segment-staying@example.com', [{ name: 'segment-staying' }]);
+    await enterMembersIntoSegmentAutomations();
+    const [run] = await knex('automation_runs').where('automation_id', automation.automationId);
+    assert.ok(run);
+    await makeStepsDue(run.id);
+
+    await runDueSteps();
+
+    const steps = await knex('automation_run_steps').where('automation_run_id', run.id);
+    assert.deepEqual(
+      steps.map((step) => step.status),
+      ['finished'],
     );
   });
 });

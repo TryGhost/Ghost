@@ -712,6 +712,25 @@ describe('Automations API', function () {
       assert.deepEqual(read.automations[0], created);
     });
 
+    it('rejects more than one segment rule', async function () {
+      const { body } = await agent
+        .post('automations')
+        .body({
+          automations: [
+            {
+              ...payload,
+              trigger_rules: [...segmentRules(segmentIds[0]), ...segmentRules(segmentIds[1])],
+            },
+          ],
+        })
+        .expectStatus(422);
+      assert.equal(body.errors[0].property, 'trigger_rules');
+      assert.equal(
+        await models.Base.knex('automations').where('name', payload.name).first(),
+        undefined,
+      );
+    });
+
     it('rejects missing segments atomically on add and edit', async function () {
       const invalid = { ...payload, trigger_rules: segmentRules(ObjectId().toHexString()) };
       const { body: rejectedAdd } = await agent
