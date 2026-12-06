@@ -200,18 +200,24 @@ function PublishFlowDialog({
   // the preview over the flow, moves the selection.
   const followedDraftNewsletter = useRef(draftNewsletter);
   const { newsletters } = state;
+  const publishStarted = flow.confirmStatus === 'running' || flow.confirmStatus === 'success';
   useEffect(() => {
     if (followedDraftNewsletter.current === draftNewsletter) {
       return;
     }
     followedDraftNewsletter.current = draftNewsletter;
+    // A publish that lands clears the draft's newsletter, since the post is no
+    // longer a draft. That is not a pick: the flow keeps the one it is sending.
+    if (publishStarted) {
+      return;
+    }
     const next = draftNewsletter
       ? newsletters.find((newsletter) => newsletter.slug === draftNewsletter)
       : newsletters[0];
     if (next && next.slug !== newsletterSlug) {
       setNewsletter(next);
     }
-  }, [draftNewsletter, newsletterSlug, newsletters, setNewsletter]);
+  }, [draftNewsletter, newsletterSlug, newsletters, publishStarted, setNewsletter]);
 
   const pickNewsletter = (newsletter: NewsletterInput | null) => {
     setNewsletter(newsletter);
