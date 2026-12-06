@@ -129,10 +129,13 @@ const ProfileCard: React.FC<ProfileCardProps> = memo(
     const cardWidth = format === 'square' ? 'w-[422px]' : 'w-[316px]';
     const cardHeight = 'h-[422px]';
 
-    const bannerImageSrc =
-      isScreenshot && bannerDataUrl ? bannerDataUrl : account?.bannerImageUrl || coverImage;
-    const avatarImageSrc =
-      isScreenshot && avatarDataUrl ? avatarDataUrl : account?.avatarUrl || publicationIcon;
+    const bannerImageSrc = isScreenshot
+      ? bannerDataUrl
+      : bannerDataUrl || account?.bannerImageUrl || coverImage;
+    const avatarImageSrc = isScreenshot
+      ? avatarDataUrl
+      : avatarDataUrl || account?.avatarUrl || publicationIcon;
+    const hasAvatar = Boolean(account?.avatarUrl || publicationIcon);
 
     return (
       <div
@@ -167,7 +170,7 @@ const ProfileCard: React.FC<ProfileCardProps> = memo(
               />
             </div>
           )}
-          {avatarImageSrc && (
+          {(isScreenshot ? hasAvatar : Boolean(avatarImageSrc)) && (
             <div
               className="absolute bottom-0 left-1/2 -mb-8 -translate-x-1/2 rounded-full border-8 [&_img]:size-16! [&>div]:size-16!"
               style={{ borderColor: cardBackgroundColor }}
@@ -343,7 +346,7 @@ const Profile: React.FC<ProfileProps> = ({ account, isLoading }) => {
             scale: 2,
             logging: false,
             useCORS: true,
-            allowTaint: true,
+            allowTaint: false,
             imageTimeout: 0,
             onclone: (_document, clonedElement) => fixFirefoxTextSpacing(clonedElement),
           });
@@ -365,7 +368,18 @@ const Profile: React.FC<ProfileProps> = ({ account, isLoading }) => {
       });
 
       await navigator.clipboard.write([clipboardItem]);
-      toast.success('Image copied to clipboard');
+
+      const hasMissingImages =
+        (Boolean(account?.avatarUrl || publicationIcon) && !avatarDataUrl) ||
+        (Boolean(account?.bannerImageUrl || coverImage) && !bannerDataUrl);
+
+      if (hasMissingImages) {
+        toast.warning(
+          'Image copied with default graphics (external images restricted by host CORS)',
+        );
+      } else {
+        toast.success('Image copied to clipboard');
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to copy profile card image:', error);
