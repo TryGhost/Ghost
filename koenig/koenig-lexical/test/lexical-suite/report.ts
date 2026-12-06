@@ -16,7 +16,7 @@ for (const file of fs.readdirSync(EXPECTATIONS_DIR, {recursive: true, encoding: 
         rows.push({
             group: expected.verdict ?? `${expected.initialCheck} (not reviewed)`,
             spec: file.replace(/\.ts$/, '.mjs'),
-            test: expected.flaky ? `${test} (flaky)` : test,
+            test: [test, expected.flaky && '(flaky)', expected.platforms && `(${expected.platforms.join(', ')} only)`].filter(Boolean).join(' '),
             difference: expected.difference,
             evidence: expected.evidence ?? ''
         });

@@ -28,7 +28,9 @@ general editing behaviour.
   Koenig does instead and why. Its files mirror the spec paths in `upstream/`.
   A listed test is expected to fail, so the suite stays green, and Playwright
   reports a listed test that starts passing. Tests for features Koenig doesn't
-  have, and flaky tests, are skipped.
+  have, and flaky tests, are skipped. An entry that applies only on some
+  operating systems names them in `platforms`, such as a test whose upstream
+  helper presses different keys on macOS than on Linux and Windows.
 
 ## Which tests are included
 

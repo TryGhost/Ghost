@@ -41,6 +41,10 @@ export interface ExpectedDifference {
     verdict?: Verdict;
     // The test passes in some runs and fails in others, so it is skipped.
     flaky?: boolean;
+    // The operating systems where Koenig differs, as `process.platform` names
+    // them. On any other system the test runs as Lexical wrote it. Omitted
+    // means every system.
+    platforms?: (typeof process.platform)[];
 }
 
 // Keyed by the test's title path below the file, joined with ' › '.
@@ -66,7 +70,7 @@ export async function loadExpectations(specFile: string): Promise<Expectations> 
 
 export async function applyExpectedDifference(testInfo: TestInfo) {
     const expected = (await loadExpectations(testInfo.file))[testKey(testInfo)];
-    if (!expected) {
+    if (!expected || (expected.platforms && !expected.platforms.includes(process.platform))) {
         return;
     }
 

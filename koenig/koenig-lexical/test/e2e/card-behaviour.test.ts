@@ -1529,8 +1529,6 @@ test.describe('Card behaviour', async () => {
         if (isMac()) {
             backwardKeys.push('Control+KeyH', 'Meta+Backspace');
             forwardKeys.push('Control+KeyD', 'Meta+Delete');
-        } else {
-            forwardKeys.push('Shift+Delete');
         }
 
         for (const [keys, direction] of [[backwardKeys, 'backward'], [forwardKeys, 'forward']] as const) {
@@ -1574,6 +1572,24 @@ test.describe('Card behaviour', async () => {
                 await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
             });
         }
+
+        // Chrome on Linux and Windows treats Shift+Delete as Cut, like Ctrl+X
+        test('Shift+Delete cuts the card on Linux and Windows', async function () {
+            test.skip(isMac());
+            await focusEditor(page);
+            await page.keyboard.type('Before');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.press('Shift+Delete');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveCount(0);
+
+            await page.keyboard.press(`${ctrlOrCmd(page)}+KeyV`);
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveCount(1);
+        });
     });
 
     test.describe('CMD+ENTER', function () {

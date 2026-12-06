@@ -66,6 +66,12 @@ export default {
         initialCheck: 'likely-intentional',
         evidence: 'Koenig doesn\'t register Lexical\'s AutoLinkPlugin. Backspace at the start of a list item that starts with a link turns it into a paragraph in Koenig too (backspace-behaviour acceptance test). New in Lexical 0.25.0. Koenig passes 0 of 3 runs; Lexical\'s own 0.25.0 playground in Chrome 158 passes 3 of 3. Alone: Koenig passes 0 of 10.'
     },
+    'Nested List › Can create a list and partially copy some content out of it': {
+        difference: 'Copies 11 characters from the start of the second line of the list item instead of from the start of the item.',
+        initialCheck: 'harness',
+        evidence: 'Outside macOS, moveToEditorBeginning in keyboardShortcuts/index.mjs presses PageUp. Chrome moves the caret up by about one height of the editable element, and Koenig\'s editor is only as tall as its text, so from the last of 10 lines the caret lands on the second line. On macOS the helper presses Cmd+ArrowUp, which goes to the start, and Koenig passes. In the Linux Playwright image Koenig passes 0 of 5 runs; on macOS it passes.',
+        platforms: ['linux', 'win32']
+    },
     'Nested List › Should outdent if indented when the backspace key is pressed only at the front': {
         difference: 'Uses the playground action "insertDateTime", which the adapter can\'t reproduce: Koenig has no equivalent.',
         initialCheck: 'not-applicable'
