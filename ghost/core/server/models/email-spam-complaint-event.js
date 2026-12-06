@@ -1,22 +1,14 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
+const { joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 
 const EmailSpamComplaintEvent = ghostBookshelf.Model.extend(
   {
     tableName: 'email_spam_complaint_events',
 
     filterRelations: function filterRelations() {
-      return {
-        email: {
-          // Mongo-knex doesn't support belongsTo relations
-          tableName: 'emails',
-          tableNameAs: 'email',
-          type: 'manyToMany',
-          joinTable: 'email_spam_complaint_events',
-          joinFrom: 'id',
-          joinTo: 'email_id',
-        },
-      };
+      return joinsFor(schemaRelations.email_spam_complaint_events, ['email']);
     },
 
     email() {

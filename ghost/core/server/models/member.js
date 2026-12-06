@@ -5,7 +5,8 @@ const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
 const { mapKeyValues } = require('@tryghost/mongo-utils');
-const { alias, aliasWith, builder: f } = require('../lib/filters');
+const { alias, aliasWith, builder: f, joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 const { memberAvatarImage } = require('../services/members/member-avatar');
 const { MemberCommentingCodec } = require('../services/members/commenting');
 const { LabelAddedToMembersEvent } = require('../../shared/events/label-added-to-members-event');
@@ -204,75 +205,18 @@ const Member = ghostBookshelf.Model.extend(
     filterRelations() {
       return {
         metafields: METAFIELDS_RELATION,
-        labels: {
-          tableName: 'labels',
-          type: 'manyToMany',
-          joinTable: 'members_labels',
-          joinFrom: 'member_id',
-          joinTo: 'label_id',
-        },
-        products: {
-          tableName: 'products',
-          type: 'manyToMany',
-          joinTable: 'members_products',
-          joinFrom: 'member_id',
-          joinTo: 'product_id',
-        },
-        newsletters: {
-          tableName: 'newsletters',
-          type: 'manyToMany',
-          joinTable: 'members_newsletters',
-          joinFrom: 'member_id',
-          joinTo: 'newsletter_id',
-        },
-        subscriptions: {
-          tableName: 'members_stripe_customers_subscriptions',
-          tableNameAs: 'subscriptions',
-          type: 'manyToMany',
-          joinTable: 'members_current_subscription',
-          joinFrom: 'member_id',
-          joinTo: 'subscription_id',
-          joinToForeign: 'id',
-        },
-        signups: {
-          tableName: 'members_created_events',
-          tableNameAs: 'signups',
-          type: 'oneToOne',
-          joinFrom: 'member_id',
-        },
-        conversions: {
-          tableName: 'members_subscription_created_events',
-          tableNameAs: 'conversions',
-          type: 'oneToOne',
-          joinFrom: 'member_id',
-        },
-        clicked_links: {
-          tableName: 'redirects',
-          tableNameAs: 'clicked_links',
-          type: 'manyToMany',
-          joinTable: 'members_click_events',
-          joinFrom: 'member_id',
-          joinTo: 'redirect_id',
-        },
-        emails: {
-          tableName: 'emails',
-          tableNameAs: 'emails',
-          type: 'manyToMany',
-          joinTable: 'email_recipients',
-          joinFrom: 'member_id',
-          joinTo: 'email_id',
-        },
-        feedback: {
-          tableName: 'members_feedback',
-          tableNameAs: 'feedback',
-          type: 'oneToOne',
-          joinFrom: 'member_id',
-        },
-        offer_redemptions: {
-          tableName: 'offer_redemptions',
-          type: 'oneToOne',
-          joinFrom: 'member_id',
-        },
+        ...joinsFor(schemaRelations.members, [
+          'labels',
+          'products',
+          'newsletters',
+          'subscriptions',
+          'signups',
+          'conversions',
+          'clicked_links',
+          'emails',
+          'feedback',
+          'offer_redemptions',
+        ]),
         active_stripe_customers_count: {
           type: 'aggregate',
           aggregate: {
