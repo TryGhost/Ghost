@@ -11,7 +11,7 @@ const controller = {
 
   read: {
     headers: { cacheInvalidate: false },
-    permissions: { docName: 'products', method: 'read' },
+    permissions: { docName: 'products', method: 'read', finerScope: 'product:stripe_checkout' },
     query(): Promise<StripeCheckoutBranding> {
       return stripeCheckoutConfig.service.branding.read();
     },

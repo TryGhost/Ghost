@@ -207,8 +207,8 @@ const upgradeBlock = () =>
     { ignoreIP: true, key: (req) => (req as Request & { user: { id: string } }).user.id },
   );
 
-// Limits authentication work across all upgrade routes, before staff identity
-// is available. This is separate from the stricter per-user POST budget.
+// A budget per IP address shared across the upgrade routes, for callers that passed the route's
+// access check. This is separate from the stricter per-user POST budget.
 const upgradeApiBlock = () =>
   requestBlock('upgrade_api', 'upgrade_api_block', {
     message: messages.upgradeBlock,

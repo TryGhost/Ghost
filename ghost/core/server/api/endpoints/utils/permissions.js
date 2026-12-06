@@ -3,26 +3,12 @@ const _ = require('lodash');
 const permissions = require('../../../auth/permissions');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
+const { standardPermissionCheckOf } = require('@tryghost/api-framework');
 const { capabilityKey } = require('../../../auth/policy/capabilities');
-const { appNotAllowed } = require('../../../auth/policy/app-refusals');
 
 const messages = {
   noPermissionToCall: 'You do not have permission to {method} {docName}',
 };
-
-/**
- * The methods an app may call although they check no permission or check their own, so the
- * scopes an app was approved for can't limit them. A method is listed here only when it is safe
- * for any app, whatever its scopes; every other such method refuses apps. A controller outside
- * the pipeline has no name to list, so it runs through `pipeline()` first, which for methods
- * written as single functions adds only this check.
- *
- * - `site.read`: the site's public config, which anyone may read without signing in: its
- *   title, description, images and accent colour, but also its URL, locale, timezone, Ghost's
- *   version, the site's UUID, whether anyone can sign up, and the browser Sentry DSN and
- *   environment where those are set
- */
-const APP_UNCHECKED_ALLOWLIST = new Set(['site.read']);
 
 /** The object type a docName names in permissions, e.g. `posts` → `post` */
 const singularOf = (docName) =>
@@ -32,14 +18,39 @@ const singularOf = (docName) =>
 const actionOf = (method) => _.snakeCase(method);
 
 /**
- * The permission key the standard check asks for, such as `post:browse`.
+ * What the standard check asks of a caller, from what the pipeline hands it: the method's
+ * docName and name, or the ones its `permissions` gives in their place, and its finer scope.
  *
- * @param {{docName: string, method: string}} apiConfig - Docname & method of API ctrl, or the
- * ones its `permissions` names in their place
- * @return {string}
+ * @param {{docName: string, method: string, finerScope?: string}} apiConfig
  */
-const permissionKey = (apiConfig) =>
-  capabilityKey(singularOf(apiConfig.docName), actionOf(apiConfig.method));
+const standardCheck = (apiConfig) => {
+  const objectType = singularOf(apiConfig.docName);
+  const action = actionOf(apiConfig.method);
+  return {
+    objectType,
+    action,
+    /** The permission key, such as `post:browse` */
+    permission: capabilityKey(objectType, action),
+    finerScope: apiConfig.finerScope,
+  };
+};
+
+/**
+ * The permission the standard check asks for when the pipeline runs `controllerMethod`, with the
+ * finer scope when there is one. Undefined for a method that checks its own permissions or none,
+ * and for a controller outside the pipeline.
+ *
+ * @param {unknown} controllerMethod
+ * @return {{permission: string, finerScope?: string} | undefined}
+ */
+const standardCheckOf = (controllerMethod) => {
+  const apiConfig = standardPermissionCheckOf(controllerMethod);
+  if (!apiConfig) {
+    return undefined;
+  }
+  const { permission, finerScope } = standardCheck(apiConfig);
+  return finerScope ? { permission, finerScope } : { permission };
+};
 
 /**
  * @description Handle requests, which need authentication.
@@ -51,8 +62,7 @@ const permissionKey = (apiConfig) =>
 const nonePublicAuth = async (apiConfig, frame) => {
   debug('check admin permissions');
 
-  const singular = singularOf(apiConfig.docName);
-  const action = actionOf(apiConfig.method);
+  const { objectType, action, finerScope } = standardCheck(apiConfig);
   let permissionIdentifier = frame.options.id;
 
   // CASE: Target ctrl can override the identifier. The identifier is the unique identifier of the target resource
@@ -73,13 +83,9 @@ const nonePublicAuth = async (apiConfig, frame) => {
   }
 
   try {
-    const permissionCheck = permissions.canThis(frame.options.context)[action][singular];
+    const permissionCheck = permissions.canThis(frame.options.context)[action][objectType];
     // Scoped principals also need the route's finer scope, if it has one
-    const result = await permissionCheck(
-      permissionIdentifier,
-      unsafeAttrObject,
-      apiConfig.finerScope,
-    );
+    const result = await permissionCheck(permissionIdentifier, unsafeAttrObject, finerScope);
 
     /*
      * Allow the permissions function to return a list of excluded attributes.
@@ -144,25 +150,6 @@ module.exports = {
     return nonePublicAuth(apiConfig, frame);
   },
 
-  /**
-   * @description Refuses an app on a method whose permission check is its own or none, unless
-   * the method is on the allowlist. The scopes an app was approved for only cap the standard
-   * check, so without this an app would act on such a method as the staff user it acts for.
-   *
-   * @param {Object} apiConfig - Docname & method of target ctrl.
-   * @param {import('@tryghost/api-framework').Frame} frame
-   */
-  async handleUnchecked(apiConfig, frame) {
-    if (frame.options.context?.principal?.kind !== 'app') {
-      return;
-    }
-    if (APP_UNCHECKED_ALLOWLIST.has(`${apiConfig.docName}.${apiConfig.method}`)) {
-      return;
-    }
-    throw appNotAllowed();
-  },
-
-  APP_UNCHECKED_ALLOWLIST,
   actionOf,
-  permissionKey,
+  standardCheckOf,
 };

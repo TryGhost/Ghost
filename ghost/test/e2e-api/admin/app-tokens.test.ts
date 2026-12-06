@@ -239,7 +239,7 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
     await agent.get('tags/').header('Authorization', bearer(token)).expectStatus(403);
   });
 
-  it('refuses an app on a router mounted behind authentication, as no route there is listed for apps', async function () {
+  it('refuses an app on a route whose permission no app scope names', async function () {
     const id = await installation(['post:browse']);
     const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });
 
@@ -255,12 +255,12 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
         .get(path)
         .header('Authorization', bearer(token))
         .expectStatus(403);
-      assert.equal(body.errors[0].message, message, path);
-      assert.equal(refusedAs(body), code, path);
+      assert.equal(body.errors[0].message, 'Apps are not allowed to access this endpoint', path);
+      assert.equal(refusedAs(body), 'APP_NOT_ALLOWED', path);
     }
   });
 
-  // The gate refuses both before the route runs, as the API pipeline would: a post read in its
+  // The route's access check refuses both before the route runs, as the API pipeline would: a post read in its
   // model's own hook, and tags in the policy core.
   it('refuses an app as APP_SCOPE_REQUIRED, naming the scope it lacks', async function () {
     const id = await installation(['post:browse']);
@@ -695,8 +695,6 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
       { method: 'get', path: 'featurebase/token/' },
       { method: 'post', path: 'slack/test/' },
       { method: 'delete', path: 'session/' },
-      // Mounts a method the API doesn't have
-      { method: 'get', path: 'config/featurebase/' },
     ];
 
     for (const withCookie of [false, true]) {

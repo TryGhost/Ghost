@@ -1,33 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '../src/app-routes.ts';
-import { FETCH_METHODS } from '../src/bridge/rules.ts';
-import { APP_PERMISSION_KEYS } from '../src/scopes.ts';
-
-const ROUTES: Record<string, readonly string[]> = APP_ROUTES;
-const EVERY_ROUTE = [...Object.values(ROUTES).flat(), ...UNSCOPED_APP_ROUTES];
+import { isRoute } from '../src/is-route.ts';
 
 const ID = '5ddc9141c35e7700383b2937';
-
-// A test in Ghost compares the lists with the routes Ghost's server mounts. These tests check
-// the lists' shape.
-describe('APP_ROUTES', () => {
-  it('has an entry for every scope in the registry, and no other', () => {
-    expect(Object.keys(ROUTES).sort()).toEqual([...APP_PERMISSION_KEYS].sort());
-  });
-
-  it('writes each route as a method and a lowercase path', () => {
-    for (const route of EVERY_ROUTE) {
-      const [method, path] = route.split(' ');
-      expect(FETCH_METHODS, route).toContain(method);
-      expect(path, route).toMatch(/^(?:\/(?:[a-z_-]+|:[a-z]+))+$/);
-    }
-  });
-
-  it('lists each route once, under one scope or none', () => {
-    expect(new Set(EVERY_ROUTE).size).toBe(EVERY_ROUTE.length);
-  });
-});
 
 describe('isRoute()', () => {
   const get = (pathname: string) => ({ method: 'GET', pathname });

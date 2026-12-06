@@ -165,10 +165,11 @@ active and the staff session still exists and is verified. The approved scopes
 as they are now, whatever the token or its OAuth client say, cap the standard
 permission checks the call meets, and a call they don't cover is refused as
 `APP_SCOPE_REQUIRED`, or as `APP_NOT_ALLOWED` when no scope can grant what it
-needs. Ghost refuses an app's call to a route not listed for apps in the app
-contracts as `APP_NOT_ALLOWED`, before authenticating the token. A route whose
-check is its own or none refuses apps as `APP_NOT_ALLOWED`, unless it's safe
-for any app. Admin's bridge sends any Admin API path. A route the app's scopes
+needs. Ghost authenticates the token before anything else in the Admin API,
+and refuses an app's call as `APP_NOT_ALLOWED` wherever no route's declaration
+allows an app: a route whose permission no scope names, a route for someone
+who hasn't signed in, and anything that isn't a declared route. Only a route
+declared `public` takes any app. Admin's bridge sends any Admin API path. A route the app's scopes
 allow can still refuse the call: the staff user's role decides, as for the
 user's own request, and the bridge refuses what the server doesn't check yet
 within a route, such as script in a write. Only Admin holds the token; the app's frame never

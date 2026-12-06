@@ -13,6 +13,7 @@
     "**/test/**/fixtures/**",
     "**/__snapshots__/**",
     "**/eslint-suppressions.json",
+    "ghost/core/server/web/api/endpoints/admin/route-access.md",
     "koenig/kg-default-nodes/**",
     "koenig/kg-lexical-html-renderer/**",
     "koenig/kg-simplemde/debug/**",

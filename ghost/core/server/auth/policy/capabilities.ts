@@ -1,6 +1,7 @@
 import { permissions as permissionData } from '../permissions/permissions-data';
 import * as rolePermissions from '../permissions/role-permissions';
 import type { Principal, RoleView, Scopes } from '../principal';
+import { methodScopes } from './method-scopes';
 import { finerScopesOf } from './scopes';
 
 /** An `object_type:action` key, such as `post:edit`. */
@@ -9,8 +10,8 @@ export type Capability = `${string}:${string}`;
 export interface Capabilities {
   /** The keys the principal's roles grant, or an app's scopes when it has no user */
   granted: ReadonlySet<Capability>;
-  /** The keys its token and app scopes allow, or `unlimited` when it has neither */
-  scopes: ReadonlySet<Capability> | 'unlimited';
+  /** Whether its scopes allow a key. Every key, when it has no scopes. */
+  scopes: (key: Capability) => boolean;
 }
 
 export function capabilityKey(objectType: string, action: string): Capability {
@@ -101,26 +102,19 @@ function granted(principal: Principal): ReadonlySet<Capability> {
   }
 }
 
-// Only one scope source exists per principal today; app tokens will intersect theirs here
-function scopeLimit(principal: Principal): Capabilities['scopes'] {
-  switch (principal.kind) {
-    case 'internal':
-    case 'anonymous':
-      return 'unlimited';
-    // An app is always scoped, so missing scopes mean no access rather than none to apply
-    case 'app':
-      return toKeys(principal.scopes);
-    case 'user':
-    case 'integration':
-      return principal.scopes ? toKeys(principal.scopes) : 'unlimited';
-    // A kind this doesn't know is allowed nothing, rather than left unscoped
-    default: {
-      // Fails the type check until a new kind is handled above
-      const unhandled: never = principal;
-      void unhandled;
-      return NONE;
-    }
+/**
+ * Whether the principal's scopes allow a key: the scopes its method comes with, narrowed to the
+ * principal's own scopes when it has any.
+ */
+function scopesOf(principal: Principal): Capabilities['scopes'] {
+  const fromMethod = methodScopes(principal);
+  const own = 'scopes' in principal ? principal.scopes : undefined;
+  // An app is always scoped, so missing scopes mean no access rather than none to apply
+  if (!own && principal.kind !== 'app') {
+    return fromMethod;
   }
+  const ownKeys = toKeys(own);
+  return (key) => fromMethod(key) && ownKeys.has(key);
 }
 
 // Keyed on the principal object, which is frozen once per request
@@ -131,7 +125,7 @@ export function capabilities(principal: Principal): Capabilities {
   let result = memo.get(principal);
 
   if (!result) {
-    result = Object.freeze({ granted: granted(principal), scopes: scopeLimit(principal) });
+    result = Object.freeze({ granted: granted(principal), scopes: scopesOf(principal) });
     memo.set(principal, result);
   }
 
