@@ -19,7 +19,7 @@ import {
   getNextSegmentEnteredCheckTime,
   getSchedulerPollTime,
 } from '../../../../../core/server/services/automations/scheduler-poll-time';
-import SegmentEnteredCheckJob from '../../../../../core/server/services/automations/jobs/segment-entered-check-job';
+import { SegmentEnteredCheckJob } from '../../../../../core/server/services/automations/jobs/segment-entered-check-job';
 import { poll } from '../../../../../core/server/services/automations/poll';
 
 vi.mock('../../../../../core/server/services/automations/poll', () => ({ poll: vi.fn() }));

@@ -27,7 +27,7 @@ import SendEmailJob from '../email-service/jobs/send-email-job';
 import CheckSigningKeysJob from '../signing-keys/check-signing-keys-job';
 import type { SigningKeyService } from '../signing-keys/signing-key-service';
 import ClearExpiredAuthRowsJob from '../../auth/better-auth/clear-expired-auth-rows-job';
-import SegmentEnteredCheckJob from '../automations/jobs/segment-entered-check-job';
+import { SegmentEnteredCheckJob } from '../automations/jobs/segment-entered-check-job';
 
 // Webmention processing fetches external pages and is triggered by
 // unauthenticated requests, so webmention jobs run in their own lane where a
