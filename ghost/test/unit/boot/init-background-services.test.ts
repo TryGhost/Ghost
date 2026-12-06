@@ -28,6 +28,9 @@ function createBackgroundHarness(
     scheduleExpiredCompCleanupJob: sinon.stub().resolves(),
     runExpiredCompCleanupJob: sinon.stub().resolves(),
   };
+  const automations = {
+    automationsService: { rescheduleSegmentEnteredChecks: sinon.stub().resolves() },
+  };
   const remoteFlags = { init: sinon.stub() };
   const jobsInstance = { keepsJobsUntilSettled: () => keepsJobsUntilSettled };
   const initBackgroundServices = loadBootFunction(
@@ -43,6 +46,7 @@ function createBackgroundHarness(
       './server/services/signing-keys': { default: signingKeys },
       './server/auth/better-auth/cleanup': authCleanup,
       './server/services/stripe/jobs': stripeJobs,
+      './server/services/automations': automations,
       './server/services/jobs-service': { getInstance: () => jobsInstance },
       './server/services/activitypub': { init: activity },
       './server/services/tinybird-sync': tinybirdSync,
@@ -66,6 +70,7 @@ function createBackgroundHarness(
     signingKeys,
     authCleanup,
     stripeJobs,
+    automations,
     giftJobs,
     memberJobs,
     remoteFlags,
@@ -93,6 +98,10 @@ const isolatedSteps: [string, (boot: BackgroundHarness) => sinon.SinonStub][] = 
     (boot) => boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
   ],
   ['email analytics scheduling', (boot) => boot.emailAnalyticsJobs.scheduleRecurringJobs],
+  [
+    'segment check scheduling',
+    (boot) => boot.automations.automationsService.rescheduleSegmentEnteredChecks,
+  ],
   ['social web (ActivityPub) start', (boot) => boot.activity],
   ['Tinybird sync scheduling', (boot) => boot.tinybirdSync.scheduleJob],
   ['update check scheduling', (boot) => boot.updateCheck.scheduleJobs],
@@ -112,6 +121,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.authCleanup.scheduleClearExpiredJob,
     boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
     boot.emailAnalyticsJobs.scheduleRecurringJobs,
+    boot.automations.automationsService.rescheduleSegmentEnteredChecks,
     boot.activity,
     boot.tinybirdSync.scheduleJob,
     boot.updateCheck.scheduleJobs,
