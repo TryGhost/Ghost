@@ -72,7 +72,7 @@ describe('Automation run history from the execution', function () {
       created_at: new Date(),
     };
     await db('members').insert(member);
-    repository = createDatabaseAutomationsRepository({ knex: db, fakeWaitHoursMultiplier: null });
+    repository = createDatabaseAutomationsRepository({ knex: db });
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       fakeWaitHoursMultiplier: null,
