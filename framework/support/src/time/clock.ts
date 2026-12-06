@@ -7,7 +7,11 @@ export function getUnixTime(): number {
 
 // Calendar dates below are ISO "YYYY-MM-DD" strings.
 
-/** Returns the canonical IANA name of a timezone, or null when it is unknown. */
+/**
+ * Returns the timezone name Intl resolves, or null when Intl rejects it. Intl
+ * also accepts UTC offsets and may keep a legacy alias, so a non-null result is
+ * not always a canonical IANA name.
+ */
 export function resolveTimeZone(timeZone: string): string | null {
   try {
     return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
