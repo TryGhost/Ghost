@@ -19,8 +19,9 @@ const {
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const logging = require('@tryghost/logging');
 const { getInstance: getJobsService } = require('../../../core/server/services/jobs-service');
-const SegmentEnteredCheckJob: typeof import('../../../core/server/services/automations/jobs/segment-entered-check-job').default =
-  require('../../../core/server/services/automations/jobs/segment-entered-check-job').default;
+const {
+  SegmentEnteredCheckJob,
+}: typeof import('../../../core/server/services/automations/jobs/segment-entered-check-job') = require('../../../core/server/services/automations/jobs/segment-entered-check-job');
 
 type Member = { id: string; email: string };
 type AutomationFixture = {

@@ -128,12 +128,14 @@ describe('automations API', function () {
         }),
       });
       const manyMemberIds = Array.from({ length: 1001 }, (_, index) => `member-${index}`);
-      const members: Record<string, string[]> = {
-        'segment-1': manyMemberIds,
-        'segment-2': ['other-member'],
-      };
+      const members = new Map([
+        ['segment-1', manyMemberIds],
+        ['segment-2', ['other-member']],
+      ]);
 
-      await api.enterMembersIntoSegmentAutomations(async (segmentId) => members[segmentId] ?? []);
+      await api.enterMembersIntoSegmentAutomations(
+        async (segmentId) => members.get(segmentId) ?? [],
+      );
 
       expect(fetchAndLockMembers.mock.calls.map(([, memberIds]) => memberIds)).toEqual([
         manyMemberIds.slice(0, 1000),
@@ -159,12 +161,14 @@ describe('automations API', function () {
           insertRunSteps: noop,
         }),
       });
-      const members: Record<string, string[]> = {
-        'segment-1': ['member-1', 'member-2'],
-        'segment-2': ['member-3'],
-      };
+      const members = new Map([
+        ['segment-1', ['member-1', 'member-2']],
+        ['segment-2', ['member-3']],
+      ]);
 
-      await api.enterMembersIntoSegmentAutomations(async (segmentId) => members[segmentId] ?? []);
+      await api.enterMembersIntoSegmentAutomations(
+        async (segmentId) => members.get(segmentId) ?? [],
+      );
 
       expect(info.mock.calls).toEqual([
         ['[AUTOMATIONS] Checking 2 segments for members to enter into automations'],

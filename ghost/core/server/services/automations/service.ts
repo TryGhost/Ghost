@@ -16,7 +16,7 @@ import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
 import { getNextSegmentEnteredCheckTime, getSchedulerPollTime } from './scheduler-poll-time';
-import SegmentEnteredCheckJob from './jobs/segment-entered-check-job';
+import { SegmentEnteredCheckJob } from './jobs/segment-entered-check-job';
 import logging from '@tryghost/logging';
 import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
 // @ts-expect-error This module currently lacks type definitions.
