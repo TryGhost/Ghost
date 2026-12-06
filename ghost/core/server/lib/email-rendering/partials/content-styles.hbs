@@ -81,8 +81,8 @@ ul,
 ol,
 dl,
 blockquote {
-    margin: 0 0 1.5em 0;
-    line-height: 1.6;
+    margin: 0 0 {{contentParagraphGap}}em 0;
+    line-height: {{contentLineHeight}};
 }
 
 ol,
@@ -130,7 +130,7 @@ ol {
 li {
     margin: 0.5em 0;
     padding-left: 0.3em;
-    line-height: 1.6;
+    line-height: {{contentLineHeight}};
     color: {{#if backgroundIsDark}}#ffffff{{else}}#15212A{{/if}};
 }
 
@@ -154,7 +154,7 @@ blockquote {
     border-left: {{accentColor}} 2px solid;
     font-size: 17px;
     font-weight: 500;
-    line-height: 1.6;
+    line-height: {{contentLineHeight}};
     letter-spacing: -0.2px;
 }
 

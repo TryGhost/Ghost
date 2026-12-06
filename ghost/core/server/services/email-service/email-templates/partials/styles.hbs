@@ -25,6 +25,18 @@ img.is-dark-background {
 ------------------------------------- */
 {{>cardStyles}}
 
+{{#if hasMonoTitleFont}}
+/* System mono headings, where serif headings go */
+.title-mono h1,
+.title-mono h2,
+.title-mono h3,
+.title-mono h4,
+.title-mono h5,
+.title-mono h6 {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+
+{{/if}}
 /* Post content headings */
 .post-content-row h1,
 .post-content-row h2,
@@ -194,6 +206,13 @@ img.is-dark-background {
     letter-spacing: -0.01em;
 }
 
+{{#if hasMonoTitleFont}}
+.post-title-mono,
+.post-title-mono td {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+}
+{{/if}}
+
 .post-title-left {
     text-align: left;
 }
@@ -243,6 +262,13 @@ img.is-dark-background {
     font-size: 20px;
     font-family: Georgia, serif;
 }
+
+{{#if hasMonoTitleFont}}
+.post-excerpt-mono {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+    letter-spacing: normal;
+}
+{{/if}}
 
 .post-excerpt-left {
     text-align: left;
@@ -533,7 +559,7 @@ h3.latest-posts-header {
     max-width: 600px !important;
     font-family: Georgia, serif;
     font-size: 18px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     color: #15212A;
     padding-bottom: 20px;
     border-bottom: 1px solid {{dividerColor}};
@@ -542,11 +568,25 @@ h3.latest-posts-header {
 .post-content-sans-serif {
     max-width: 600px !important;
     font-size: 17px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     color: #15212A;
     padding-bottom: 20px;
     border-bottom: 1px solid {{dividerColor}};
 }
+
+{{#if hasMonoBodyFont}}
+/* System mono body text. The cell also has .post-content, so it gets the serif body styles with the font swapped. */
+.post-content-mono {
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+}
+
+/* Buttons keep their own font and tracking */
+.post-content-mono table.btn td {
+    letter-spacing: normal;
+}
+{{/if}}
 
 {{#if headerBackgroundColor}}
 .post-content-row > td {
@@ -865,7 +905,7 @@ a[data-flickr-embed] img {
     color: #15212A;
     {{/if}}
     font-size: 16px;
-    line-height: 1.5;
+    line-height: {{contentTextLineHeight}};
     padding: 0 24px 24px;
 }
 
@@ -905,7 +945,7 @@ a[data-flickr-embed] img {
 }
 
 .header-main {
-    border-spacing: 20px 0;
+    border-spacing: {{contentGutter}}px 0;
     width: 100%;
     max-width: 600px;
     background: #ffffff;
@@ -923,6 +963,29 @@ a[data-flickr-embed] img {
 .hide-desktop {
     display: none;
 }
+
+{{!-- Only emitted for a newsletter whose line spacing isn't today's, so other emails render exactly as before --}}
+{{#if hasCustomLineSpacing}}
+/* Line spacing only changes the post's reading text: keep today's spacing
+   for footer content, latest posts and the paywall */
+.footer > p,
+.footer > ul,
+.footer > ol,
+.footer > dl {
+    margin-bottom: 1.5em;
+}
+
+.footer p,
+.footer ul,
+.footer ol,
+.footer dl,
+.footer li,
+.footer blockquote,
+.latest-post p,
+.kg-paywall p {
+    line-height: 1.6;
+}
+{{/if}}
 
 /* -------------------------------------
     RESPONSIVE AND MOBILE FRIENDLY STYLES
@@ -952,6 +1015,19 @@ a[data-flickr-embed] img {
         font-size: 16px;
     }
 
+    {{#if hasMonoBodyFont}}
+    table.body .post-content-mono,
+    table.body .post-content-mono p,
+    table.body .post-content-mono ul,
+    table.body .post-content-mono ol,
+    table.body .post-content-mono p span,
+    table.body .post-content-mono p a,
+    table.body .post-content-mono li span,
+    table.body .post-content-mono li a {
+        font-size: 15px !important;
+    }
+    {{/if}}
+
     table.header .post-excerpt {
         font-size: 16px !important;
     }
@@ -962,7 +1038,7 @@ a[data-flickr-embed] img {
 
     table.body .kg-callout-text {
         font-size: 16px !important;
-        line-height: 1.5 !important;
+        line-height: {{contentTextLineHeight}} !important;
     }
 
     table.body pre {
@@ -972,7 +1048,7 @@ a[data-flickr-embed] img {
 
     table.body .main,
     table.header .header-main {
-        border-spacing: 10px 0 !important;
+        border-spacing: {{contentGutterMobileSpacing}}px 0 !important;
         border-left-width: 0 !important;
         border-radius: 0 !important;
         border-right-width: 0 !important;
@@ -1144,7 +1220,7 @@ a[data-flickr-embed] img {
 
     table.body blockquote {
         font-size: 16px !important;
-        line-height: 1.6;
+        line-height: {{contentLineHeight}};
         margin-bottom: 0;
     }
 

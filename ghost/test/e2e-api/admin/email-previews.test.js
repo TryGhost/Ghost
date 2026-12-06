@@ -369,6 +369,87 @@ describe('Email Preview API', function () {
           assert(!html.includes('__GHOST_URL__'));
         });
     });
+
+    it('renders a newsletter with the card layout', async function () {
+      mockManager.mockLabsEnabled('newsletterDesignOptions');
+
+      const newsletter = await models.Newsletter.add(
+        {
+          name: 'Card layout newsletter',
+          slug: 'card-layout-newsletter',
+          layout: 'card',
+          card_color: '#1f2430',
+          card_corners: 'rounded',
+          background_color: '#e8e2d6',
+          header_background_color: '#ffe9a8',
+          content_width: 'default',
+        },
+        { context: { internal: true } },
+      );
+      const post = await models.Post.add(
+        testUtils.DataGenerator.forKnex.createPost({
+          id: ObjectId().toHexString(),
+          title: 'Post in a card',
+          slug: 'post-in-a-card',
+          lexical: JSON.stringify({
+            root: {
+              children: [
+                {
+                  children: [
+                    {
+                      detail: 0,
+                      format: 0,
+                      mode: 'normal',
+                      style: '',
+                      text: 'Card body text',
+                      type: 'extended-text',
+                      version: 1,
+                    },
+                  ],
+                  direction: 'ltr',
+                  format: '',
+                  indent: 0,
+                  type: 'paragraph',
+                  version: 1,
+                },
+              ],
+              direction: 'ltr',
+              format: '',
+              indent: 0,
+              type: 'root',
+              version: 1,
+            },
+          }),
+          mobiledoc: null,
+          status: 'draft',
+          uuid: 'b6a2a3a1-6d5e-4a0e-9a59-7cbd1a7b0c11',
+          published_at: new Date(0),
+        }),
+        { context: { internal: true } },
+      );
+
+      try {
+        await agent
+          .get(`email_previews/posts/${post.id}/?newsletter=${newsletter.get('slug')}`)
+          .expectStatus(200)
+          .expect(({ body }) => {
+            const html = body.email_previews[0].html;
+
+            // The background colour is the page; the content sits on the card
+            assert.match(html, /<table[^>]*class="card-page"[^>]*bgcolor="#e8e2d6"/);
+            assert.match(html, /<table[^>]*class="card"[^>]*bgcolor="#1f2430"/);
+            // Text contrasts with the dark card, not the light page
+            assert.match(html, /<p[^>]*color: #ffffff[^>]*>Card body text<\/p>/);
+
+            testCleanedSnapshot(html, {
+              [newsletter.get('uuid')]: 'requested-newsletter-uuid',
+            });
+          });
+      } finally {
+        await models.Post.destroy({ id: post.id, context: { internal: true } });
+        await models.Newsletter.destroy({ id: newsletter.id, context: { internal: true } });
+      }
+    });
   });
 
   describe('Transistor card', function () {
