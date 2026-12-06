@@ -141,7 +141,15 @@ A person decides to promote a contract: a maintainer agrees that its shape is
 settled and that Ghost will support it for third parties on many Ghost
 versions. Record what that means for consumers in a **Compatibility** section
 of the contract's README, as `@tryghost/metafield-types` does, since npm shows
-the README. The pull request that promotes it then makes these changes:
+the README. Then run:
+
+```bash
+pnpm gx contract promote <name> [--version 0.1.0]
+```
+
+The command makes the first four changes below, refusing a contract that the
+package table does not list as pre-public, and prints the remaining steps. The
+pull request that promotes the contract contains these changes:
 
 1. In `package.json`, remove `"private": true` and set the first version, such
    as `"version": "0.1.0"`.
@@ -154,8 +162,9 @@ the README. The pull request that promotes it then makes these changes:
    records it.
 5. Run `pnpm lint:contracts`, `pnpm lint:versioning` and `pnpm change check`.
 
-These steps need a person with access to the `@tryghost` npm organisation.
-They follow npm's
+The command does not decide to promote a contract or write its Compatibility
+section. The steps below need a person with access to the `@tryghost` npm
+organisation. They follow npm's
 [trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/).
 
 1. **Create the npm package.** A trusted publisher is configured on an
