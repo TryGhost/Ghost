@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import logging from '@tryghost/logging';
 import type { Mock } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
@@ -14,7 +15,11 @@ import * as automationsApi from '../../../../../core/server/services/automations
 import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/label-added-to-members-event';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
-import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
+import {
+  getNextSegmentEnteredCheckTime,
+  getSchedulerPollTime,
+} from '../../../../../core/server/services/automations/scheduler-poll-time';
+import SegmentEnteredCheckJob from '../../../../../core/server/services/automations/jobs/segment-entered-check-job';
 import { poll } from '../../../../../core/server/services/automations/poll';
 
 vi.mock('../../../../../core/server/services/automations/poll', () => ({ poll: vi.fn() }));
@@ -28,9 +33,14 @@ vi.mock(
     ...(await importOriginal<typeof automationsApi>()),
     enterMembersIntoSegmentAutomations: vi.fn(),
     hasActiveLabelAddedTrigger: vi.fn(),
+    hasActiveSegmentEnteredTrigger: vi.fn(),
     notify: vi.fn(),
   }),
 );
+
+// The scheduler arms a flush one second past the whole second it was asked for.
+const getNextSegmentEnteredCheckFireTime = (siteUuid: string): number =>
+  Math.floor(getNextSegmentEnteredCheckTime(new Date(), siteUuid).getTime() / 1000) * 1000 + 1000;
 
 type InitOptions = Parameters<AutomationsService['init']>[0];
 type DomainEvents = InitOptions['domainEvents'];
@@ -43,6 +53,8 @@ describe('automations service', function () {
   let domainEvents: DomainEventsStub;
   let schedulerAdapter: SchedulerAdapterStub;
   let initOptions: InitOptions;
+  let jobsService: { dispatch: sinon.SinonStub };
+  let siteUuid: string;
   let segments: {
     members: Mock<InitOptions['segments']['members']>;
     hasMember: Mock<InitOptions['segments']['hasMember']>;
@@ -60,9 +72,13 @@ describe('automations service', function () {
       subscribe: sinon.stub(),
     };
     schedulerAdapter = {
+      run: sinon.stub(),
       schedule: sinon.stub(),
+      unschedule: sinon.stub(),
       register: sinon.stub(),
     };
+    jobsService = { dispatch: sinon.stub().resolves() };
+    siteUuid = randomUUID();
     segments = {
       members: vi.fn<InitOptions['segments']['members']>().mockResolvedValue({
         segment: {} as Awaited<ReturnType<InitOptions['segments']['members']>>['segment'],
@@ -74,8 +90,9 @@ describe('automations service', function () {
       domainEvents,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
+      jobsService,
       segments,
-      siteUuid: randomUUID(),
+      siteUuid,
       internalKeys,
     };
   });
@@ -204,6 +221,52 @@ describe('automations service', function () {
       }
     });
 
+    it('arms the next daily check before checking', async function () {
+      vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockResolvedValue(true);
+      automations.init(initOptions);
+
+      await automations.enterMembersIntoSegmentAutomations();
+      await flushEventLoop();
+
+      const nextCheckTime = getNextSegmentEnteredCheckFireTime(siteUuid);
+      sinon.assert.calledOnceWithExactly(
+        schedulerAdapter.schedule,
+        sinon.match({
+          time: nextCheckTime,
+          url: sinon.match(
+            (value) =>
+              typeof value === 'string' &&
+              new URL(value).pathname.endsWith('/automations/check_segments'),
+          ),
+          extra: { httpMethod: 'PUT', idempotencyKey: sinon.match.string },
+        }),
+      );
+      expect(automationsApi.enterMembersIntoSegmentAutomations).toHaveBeenCalledOnce();
+    });
+
+    it('stops arming checks once no active automation has a segment trigger', async function () {
+      vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockResolvedValue(false);
+      automations.init(initOptions);
+
+      await automations.enterMembersIntoSegmentAutomations();
+
+      sinon.assert.notCalled(schedulerAdapter.schedule);
+      expect(automationsApi.enterMembersIntoSegmentAutomations).toHaveBeenCalledOnce();
+    });
+
+    it('still checks when arming the next check fails', async function () {
+      vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockRejectedValue(
+        new Error('Database is down'),
+      );
+      const loggingError = sinon.stub(logging, 'error');
+      automations.init(initOptions);
+
+      await automations.enterMembersIntoSegmentAutomations();
+
+      sinon.assert.calledOnce(loggingError);
+      expect(automationsApi.enterMembersIntoSegmentAutomations).toHaveBeenCalledOnce();
+    });
+
     it('rejects when the check fails, so the job reports it', async function () {
       vi.mocked(automationsApi.enterMembersIntoSegmentAutomations).mockRejectedValue(
         new Error('Database is down'),
@@ -213,6 +276,50 @@ describe('automations service', function () {
       await expect(automations.enterMembersIntoSegmentAutomations()).rejects.toThrow(
         'Database is down',
       );
+    });
+  });
+
+  describe('requestSegmentEnteredCheck', function () {
+    it('fails before init', async function () {
+      await expect(automations.requestSegmentEnteredCheck()).rejects.toThrow();
+    });
+
+    it('queues a segment-entered-check job', async function () {
+      automations.init(initOptions);
+
+      await automations.requestSegmentEnteredCheck();
+
+      sinon.assert.calledOnceWithExactly(
+        jobsService.dispatch,
+        sinon.match.instanceOf(SegmentEnteredCheckJob),
+      );
+    });
+  });
+
+  describe('rescheduleSegmentEnteredChecks', function () {
+    it('arms the next check when an active automation has a segment trigger', async function () {
+      vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockResolvedValue(true);
+      automations.init(initOptions);
+
+      await automations.rescheduleSegmentEnteredChecks();
+      await flushEventLoop();
+
+      const nextCheckTime = getNextSegmentEnteredCheckFireTime(siteUuid);
+      sinon.assert.calledOnceWithExactly(
+        schedulerAdapter.schedule,
+        sinon.match({ time: nextCheckTime }),
+      );
+    });
+
+    it('arms nothing when no active automation has a segment trigger', async function () {
+      vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockResolvedValue(false);
+      automations.init(initOptions);
+
+      await automations.rescheduleSegmentEnteredChecks();
+      await flushEventLoop();
+
+      sinon.assert.notCalled(schedulerAdapter.schedule);
+      sinon.assert.notCalled(schedulerAdapter.unschedule);
     });
   });
 

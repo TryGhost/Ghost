@@ -137,6 +137,17 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         repository.hasActiveLabelAddedTrigger(connection, labelId),
       ),
 
+    /** Whether any active automation has a segment trigger, so segments need checking. */
+    hasActiveSegmentEnteredTrigger: async (): Promise<boolean> => {
+      if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
+        return false;
+      }
+      const segmentIds = await repository.withConnection(
+        async (connection) => await repository.findActiveTriggerSegmentIds(connection),
+      );
+      return segmentIds.length > 0;
+    },
+
     markStepTerminal: async (
       step: LockedRunStep,
       status: AutomationStepTerminalStatus,
