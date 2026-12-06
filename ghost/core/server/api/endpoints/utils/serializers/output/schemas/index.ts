@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { meta } from './api-contracts';
 import { postSchema } from './posts';
 import { isScoped, type Reader } from './reader';
+import { tagSchema } from './tags';
 import { userSchema } from './users';
 
 /**
@@ -19,7 +20,7 @@ export function responseSchema(reader: Reader) {
   const shape = {
     users,
     authors: users,
-    tags: unrecorded,
+    tags: z.array(tagSchema(reader)).optional(),
     posts,
     pages: posts,
     previews: posts,
