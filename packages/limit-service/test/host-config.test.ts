@@ -16,10 +16,10 @@ import type { Db, ErrorsModule, Subscription } from '../src/types.ts';
 // change any of them; the only exception is the text of a flag's or an allowlist's
 // non-text `error`, pinned in its own test.
 
-/** Five of everything: every count query this package runs answers 5. */
+/** Unless a test says otherwise, every count query this package runs answers 5. */
 const COUNT = 5;
-function fakeBuilder(): unknown {
-  const rows = Array.from({ length: COUNT }, (_, id) => ({ id }));
+function fakeBuilder(count: number): unknown {
+  const rows = Array.from({ length: count }, (_, id) => ({ id }));
   const builder: unknown = new Proxy(
     {},
     {
@@ -28,7 +28,7 @@ function fakeBuilder(): unknown {
           return (resolve: (value: unknown) => unknown) => Promise.resolve(rows).then(resolve);
         }
         if (property === 'first') {
-          return () => Promise.resolve({ count: COUNT, users: COUNT, invites: 0 });
+          return () => Promise.resolve({ count, users: count, invites: 0 });
         }
         return () => builder;
       },
@@ -36,16 +36,18 @@ function fakeBuilder(): unknown {
   );
   return builder;
 }
-const db = { knex: () => fakeBuilder() } as unknown as Db;
+function dbCounting(count: number) {
+  return { knex: () => fakeBuilder(count) } as unknown as Db;
+}
 
 const SUBSCRIPTION: Subscription = { startDate: '2026-11-15T00:00:00.000Z', interval: 'month' };
 
-function load(hostLimits: unknown, subscription?: Subscription, errorsModule: ErrorsModule = errors) {
+function load(hostLimits: unknown, subscription?: Subscription, errorsModule: ErrorsModule = errors, count = COUNT) {
   const parsed = parseHostLimits(hostLimits, { subscription });
   const service = new LimitService();
   let loadError: string | undefined;
   try {
-    service.loadLimits({ limits: parsed.limits, subscription, db, errors: errorsModule });
+    service.loadLimits({ limits: parsed.limits, subscription, db: dbCounting(count), errors: errorsModule });
   } catch (error) {
     loadError = error instanceof Error ? error.message : String(error);
   }
@@ -217,44 +219,62 @@ describe('Parsing host limits', function () {
   });
 
   describe('counted limits', function () {
-    // [max, adding a 6th is refused, 5 is already over, warning]
-    const cases: [unknown, boolean, boolean, string | undefined][] = [
-      [5, true, false, undefined],
-      [10, false, false, undefined],
-      [0, true, true, undefined],
-      ['2', true, true, 'count-coerced'],
-      ['10', false, false, 'count-coerced'],
-      [' 10 ', false, false, 'count-coerced'],
-      ['0', true, true, 'count-coerced'],
-      ['two', false, false, 'count-refused'],
-      ['5MB', false, false, 'count-refused'],
-      [[10], false, false, 'count-refused'],
-      [{}, false, false, 'count-refused'],
-      ['', true, true, 'count-refused'],
-      [null, true, true, 'count-refused'],
-      [false, true, true, 'count-refused'],
-      [true, true, true, 'count-refused'],
-      [-1, true, true, 'count-refused'],
-      [5.5, true, false, 'count-refused'],
-      ['1e1', false, false, 'count-refused'],
-      ['0x10', false, false, 'count-refused'],
+    // [max, the whole number it is enforced as (null: never blocks), warning]
+    // Each was measured on main at counts 0, 1, 4, 5, 9, 10, 15, 16, 20 and 1000; the counts
+    // below sit on both sides of every number here, so a value enforced as 10 or 16 cannot
+    // pass as one that never blocks.
+    const cases: [unknown, number | null, string | undefined][] = [
+      [5, 5, undefined],
+      [10, 10, undefined],
+      [0, 0, undefined],
+      ['2', 2, 'count-coerced'],
+      ['10', 10, 'count-coerced'],
+      [' 10 ', 10, 'count-coerced'],
+      ['0', 0, 'count-coerced'],
+      ['two', null, 'count-refused'],
+      ['5MB', null, 'count-refused'],
+      [{}, null, 'count-refused'],
+      [[1, 2], null, 'count-refused'],
+      [[10], 10, 'count-refused'],
+      [['5'], 5, 'count-refused'],
+      ['1e1', 10, 'count-refused'],
+      ['0x10', 16, 'count-refused'],
+      ['', 0, 'count-refused'],
+      [null, 0, 'count-refused'],
+      [false, 0, 'count-refused'],
+      [[], 0, 'count-refused'],
+      [true, 1, 'count-refused'],
+      [-1, -1, 'count-refused'],
+      ['-1', -1, 'count-refused'],
+      [5.5, 5.5, 'count-refused'],
+      ['5.5', 5.5, 'count-refused'],
     ];
+    const counts = [0, 1, 5, 10, 16, 20];
 
-    for (const [max, refused, over, warning] of cases) {
-      it(`staff max ${JSON.stringify(max)}`, async function () {
-        const { service, problems } = load({ staff: { max } });
-        const added = await addOne(service, 'staff');
-        assert.equal(added.refused, refused);
-        if (refused) {
-          assert.deepEqual(added.limit, max);
-        }
-        assert.equal(await service.checkIsOverLimit('staff'), over);
-        assert.deepEqual(codes(problems), warning ? [warning] : []);
-        if (warning) {
-          assert.equal(problems[0]?.question, 1);
-          assert.equal(problems[0]?.field, 'max');
-        }
-      });
+    for (const [field, name, subscription] of [
+      ['max', 'staff', undefined],
+      ['maxPeriodic', 'emails', SUBSCRIPTION],
+    ] as const) {
+      for (const [value, enforcedAs, warning] of cases) {
+        it(`${name} ${field} ${JSON.stringify(value)}`, async function () {
+          for (const count of counts) {
+            const label = `at a count of ${count}`;
+            const { service, problems } = load({ [name]: { [field]: value } }, subscription, errors, count);
+            const added = await addOne(service, name);
+            const refused = enforcedAs !== null && count + 1 > enforcedAs;
+            assert.equal(added.refused, refused, label);
+            if (refused) {
+              assert.deepEqual(added.limit, value, label);
+            }
+            assert.equal(await service.checkIsOverLimit(name), enforcedAs !== null && count > enforcedAs, label);
+            assert.deepEqual(codes(problems), warning ? [warning] : [], label);
+            if (warning) {
+              assert.equal(problems[0]?.question, 1);
+              assert.equal(problems[0]?.field, field);
+            }
+          }
+        });
+      }
     }
 
     it('reads every counted limit the same way', async function () {
@@ -621,16 +641,29 @@ describe('Parsing host limits', function () {
       }
     });
 
+    // Through Ghost's own errors, which keep a message as they are given it, so a counted
+    // limit that passed the error through as it is would fail here.
     it('shows an error that is not text as text on a counted limit, and warns without quoting it', async function () {
-      for (const [error, message] of [
-        [7, '7'],
-        [['x'], 'x'],
+      for (const [name, field, subscription] of [
+        ['staff', 'max', undefined],
+        ['emails', 'maxPeriodic', SUBSCRIPTION],
       ] as const) {
-        const { service, problems } = load({ staff: { max: 5, error } });
-        await assert.rejects(service.errorIfWouldGoOverLimit('staff'), { message });
-        assert.deepEqual(problems, [
-          { code: 'error-not-text', limit: 'staff', field: 'error', value: { type: typeof error === 'number' ? 'number' : 'array' } },
-        ]);
+        for (const [error, message] of [
+          [7, '7'],
+          [['x'], 'x'],
+        ] as const) {
+          const label = `${name} ${JSON.stringify(error)}`;
+          const { service, problems } = load({ [name]: { [field]: 5, error } }, subscription, ghostErrors);
+          const caught = await service.errorIfWouldGoOverLimit(name).catch((thrown: unknown) => thrown);
+          assert.ok(caught instanceof ghostErrors.HostLimitError, label);
+          assert.equal(typeof caught.message, 'string', label);
+          assert.equal(caught.message, message, label);
+          assert.deepEqual(
+            problems,
+            [{ code: 'error-not-text', limit: name, field: 'error', value: { type: typeof error === 'number' ? 'number' : 'array' } }],
+            label,
+          );
+        }
       }
     });
 
