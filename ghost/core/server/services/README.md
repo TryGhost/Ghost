@@ -612,7 +612,8 @@ explicit retries after failure.
 ### What `create` returns
 
 Return one instance, synchronously; the types reject a `create` that returns a
-promise. When a service is a set of objects built together, such as an API and
+promise, and `init()` rejects one at runtime, which catches a `create` typed as
+returning `any`. When a service is a set of objects built together, such as an API and
 its controller, return them as one object with a declared type, as
 [Stripe Checkout config](stripe-checkout-config/index.ts) does with
 `StripeCheckoutServices`.

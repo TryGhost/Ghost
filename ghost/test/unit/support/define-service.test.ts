@@ -165,7 +165,52 @@ describe('defineService', function () {
     sinon.assert.calledTwice(create);
   });
 
-  it('rejects every pending caller with the original error and retries without publishing a failed instance', async function () {
+  it('rejects a create typed as any that returns a promise and calls create again on a later init', async function () {
+    const instance = {};
+    // CommonJS roots return `any`, which hides a promise from the types.
+    const create = sinon
+      .stub<[], any>()
+      .onFirstCall()
+      .returns(Promise.resolve(instance))
+      .onSecondCall()
+      .returns(instance);
+    const root = defineService('Example', create);
+
+    await assert.rejects(root.init(), {
+      name: 'IncorrectUsageError',
+      message:
+        'Example create() returned a promise. create must be synchronous; await in start instead.',
+    });
+    assert.throws(() => root.service, IncorrectUsageError);
+
+    await root.init();
+    assert.equal(root.service, instance);
+    sinon.assert.calledTwice(create);
+  });
+
+  it('leaves no unhandled rejection when the promise create returned rejects', async function () {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    const start = sinon.stub();
+    const root = defineService('Example', {
+      create: (): any => Promise.reject(new Error('Construction failed')),
+      start,
+    });
+    process.on('unhandledRejection', onUnhandled);
+
+    try {
+      await assert.rejects(root.init(), IncorrectUsageError);
+      await setImmediate();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    assert.deepEqual(unhandled, []);
+    sinon.assert.notCalled(start);
+    assert.throws(() => root.service, IncorrectUsageError);
+  });
+
+  it('rejects every pending caller with the start error and publishes the same instance on retry', async function () {
     const ready = Promise.withResolvers<void>();
     const failure = new Error('Startup failed');
     const instance = {};
