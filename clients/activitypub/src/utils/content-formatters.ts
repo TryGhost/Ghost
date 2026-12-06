@@ -24,6 +24,18 @@ export function sanitizeHtml(html: string): string {
   return DOMPurify.sanitize(html);
 }
 
+/**
+ * Removes the `<p class="quote-inline">RE: …</p>` link that quoting servers
+ * (FEP-044f) add for clients that can't show quotes.
+ */
+export function removeQuoteFallback(html: string): string {
+  // Template content is inert: parsing it runs no scripts and loads nothing
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('.quote-inline').forEach((element) => element.remove());
+  return template.innerHTML;
+}
+
 // Removes any <script> unless it loads a Twitter/X embed widget from an allowed
 // host; allowed scripts keep only their src, never inline code.
 function stripDisallowedScript(element: Element): void {

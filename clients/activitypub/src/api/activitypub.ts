@@ -227,6 +227,45 @@ export function sanitizeInReplyTo(raw: unknown): InReplyTo | null {
   return parsed.success ? parsed.data : null;
 }
 
+const quoteAuthorSchema = z.object({
+  name: z.string().catch(''),
+  handle: z.string(),
+  url: z.string().catch(''),
+  avatarUrl: z.string().nullable().catch(null),
+});
+
+const quoteSchema = z.object({
+  id: z.string().min(1),
+  type: z.union([z.literal(PostType.Note), z.literal(PostType.Article)]),
+  title: z.string().nullable().catch(null),
+  excerpt: z.string().nullable().catch(null),
+  content: z.string().nullable().catch(null),
+  url: z.string().nullable().catch(null),
+  sensitive: z.boolean().catch(false),
+  contentWarning: z.string().nullable().catch(null),
+  featureImageUrl: z.string().nullable().catch(null),
+  publishedAt: z.string().nullable().catch(null),
+  attachments: z
+    .array(
+      z.object({
+        type: z.string(),
+        mediaType: z.string(),
+        name: z.string().catch(''),
+        url: z.string(),
+      }),
+    )
+    .catch([]),
+  author: quoteAuthorSchema,
+});
+
+export type Quote = z.infer<typeof quoteSchema>;
+
+/** The post this post quotes. Backends without quote support omit it; anything unusable → `null`. */
+export function sanitizeQuote(raw: unknown): Quote | null {
+  const parsed = quoteSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 function emptyAccountAliasesResponse(): AccountAliasesResponse {
   return {
     destination: {
@@ -261,7 +300,7 @@ export interface GetAccountFollowsResponse {
 
 export interface Notification {
   id: string;
-  type: 'like' | 'reply' | 'repost' | 'follow' | 'mention';
+  type: 'like' | 'reply' | 'repost' | 'follow' | 'mention' | 'quote';
   actor: {
     id: string;
     name: string;
@@ -371,6 +410,8 @@ export interface Post {
   repostedBy: Pick<Account, 'id' | 'handle' | 'avatarUrl' | 'name' | 'url' | 'followedByMe'> | null;
   /** Feed reply parent; not `Notification.inReplyTo`. `author: null` = unknown parent author. */
   inReplyTo?: InReplyTo | null;
+  /** Approved quote (FEP-044f). Missing on ActivityPub servers without quote support. */
+  quote?: Quote | null;
   metadata?: {
     ghostAuthors?: Array<{
       name: string;
@@ -589,6 +630,27 @@ export class ActivityPubAPI {
 
   async note(content: string, image?: { url: string; altText?: string }): Promise<Post> {
     const url = new URL('.ghost/activitypub/v1/actions/note', this.apiUrl);
+    const body: { content: string; image?: { url: string; altText?: string } } = { content };
+    if (image) {
+      body.image = image;
+    }
+    const response = await this.fetchJSON(url, 'POST', body);
+    return (response as { post: Post }).post;
+  }
+
+  /**
+   * Quote a post (FEP-044f). Rejects with an `ApiError` carrying
+   * `statusCode` 403 when the author doesn't allow quotes or a block applies.
+   */
+  async quote(
+    id: string,
+    content: string,
+    image?: { url: string; altText?: string },
+  ): Promise<Post> {
+    const url = new URL(
+      `.ghost/activitypub/v1/actions/quote/${encodeURIComponent(id)}`,
+      this.apiUrl,
+    );
     const body: { content: string; image?: { url: string; altText?: string } } = { content };
     if (image) {
       body.image = image;

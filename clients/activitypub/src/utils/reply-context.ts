@@ -1,8 +1,9 @@
-import { type InReplyTo, PostType } from '../api/activitypub';
+import { type InReplyTo, PostType, type Quote } from '../api/activitypub';
 import type { ObjectProperties } from '@tryghost/admin-x-framework/api/activitypub';
 
 export type ObjectWithReplyContext = ObjectProperties & {
   inReplyTo?: InReplyTo | null;
+  quote?: Quote | null;
 };
 
 export type ReplyBanner =

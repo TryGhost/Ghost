@@ -90,8 +90,9 @@ function groupNotifications(notifications: Notification[]): NotificationGroup[] 
         groupKey = `follow_${timeBucket}${sequence}`;
         break;
       case 'mention':
-        // Don't group mentions
-        groupKey = `mention_${notification.id}`;
+      case 'quote':
+        // Don't group mentions or quotes
+        groupKey = `${notification.type}_${notification.id}`;
         break;
     }
 
@@ -170,6 +171,8 @@ const NotificationGroupDescription: React.FC<NotificationGroupDescriptionProps> 
       break;
     case 'mention':
       return actorText;
+    case 'quote':
+      return <>{actorText} quoted you</>;
   }
 
   return <></>;
@@ -385,6 +388,7 @@ const Notifications: React.FC = () => {
         }
         break;
       case 'mention':
+      case 'quote':
         if (group.post) {
           navigate(`/notes/${encodeURIComponent(group.post.id)}`);
         }
@@ -567,11 +571,12 @@ const Notifications: React.FC = () => {
                                 </>
                               )}
                             </div>
-                            {/* Follow button for singular follow, reply, and mention */}
+                            {/* Follow button for singular follow, reply, mention, and quote */}
                             {group.actors.length === 1 &&
                               (group.type === 'follow' ||
                                 group.type === 'reply' ||
-                                group.type === 'mention') &&
+                                group.type === 'mention' ||
+                                group.type === 'quote') &&
                               !group.actors[0].followedByMe &&
                               group.actors[0].handle && (
                                 <FollowButton
@@ -585,16 +590,19 @@ const Notifications: React.FC = () => {
                       </div>
                       {((group.type === 'reply' && group.inReplyTo) ||
                         group.type === 'mention' ||
+                        group.type === 'quote' ||
                         (group.type === 'like' && !group.post?.name && group.post?.content) ||
                         (group.type === 'repost' && !group.post?.name && group.post?.content)) && (
                         <NotificationPostPreview
                           post={group.post}
                           variant={
-                            group.type !== 'reply' && group.type !== 'mention' ? 'inline' : 'quoted'
+                            group.type === 'like' || group.type === 'repost' ? 'inline' : 'quoted'
                           }
                         />
                       )}
-                      {((group.type === 'reply' && group.post) || group.type === 'mention') && (
+                      {((group.type === 'reply' && group.post) ||
+                        group.type === 'mention' ||
+                        group.type === 'quote') && (
                         <div className="mt-1.5">
                           <FeedItemStats
                             actor={{

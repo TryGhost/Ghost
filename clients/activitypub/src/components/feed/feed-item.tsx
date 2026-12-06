@@ -15,6 +15,7 @@ import ImageLightbox, { useLightboxImages } from '../global/image-lightbox';
 import ProfilePreviewHoverCard from '../global/profile-preview-hover-card';
 
 import FeedItemStats from './feed-item-stats';
+import QuoteCard from './quote-card';
 import clsx from 'clsx';
 import getHandle from '../../utils/get-handle';
 import getReadingTime from '../../utils/get-reading-time';
@@ -25,7 +26,12 @@ import {
 } from '../../utils/reply-context';
 import { getBlueskyVideoSources, isVideoAttachment } from '../../utils/video-attachment';
 import { handleProfileClick } from '../../utils/handle-profile-click';
-import { openLinksInNewTab, sanitizeHtml, stripHtml } from '../../utils/content-formatters';
+import {
+  openLinksInNewTab,
+  removeQuoteFallback,
+  sanitizeHtml,
+  stripHtml,
+} from '../../utils/content-formatters';
 import { renderTimestamp } from '../../utils/render-timestamp';
 import {
   useDeleteMutationForUser,
@@ -777,6 +783,12 @@ const FeedItem: React.FC<FeedItemProps> = ({
     );
   };
 
+  // Servers add an inline "RE: <link>" for clients without quote support.
+  // The quote card replaces it.
+  const noteContent = object?.quote
+    ? removeQuoteFallback(object.content || '')
+    : object?.content || '';
+
   const renderNoteContent = (options?: {
     contentClassName?: string;
     mediaClickHandler?: (url: string) => void;
@@ -799,7 +811,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
           {!isLoading ? (
             <div
               dangerouslySetInnerHTML={{
-                __html: sanitizeHtml(openLinksInNewTab(object.content || '') ?? ''),
+                __html: sanitizeHtml(openLinksInNewTab(noteContent) ?? ''),
               }}
               ref={contentRef}
               onClick={(e) => {
@@ -819,6 +831,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
           </button>
         )}
         {renderFeedMedia(mediaClickHandler)}
+        {object.quote && <QuoteCard quote={object.quote} />}
       </>
     );
   };
@@ -1232,13 +1245,14 @@ const FeedItem: React.FC<FeedItemProps> = ({
                       ) : (
                         <div
                           dangerouslySetInnerHTML={{
-                            __html: sanitizeHtml(openLinksInNewTab(object.content || '') ?? ''),
+                            __html: sanitizeHtml(openLinksInNewTab(noteContent) ?? ''),
                           }}
                           ref={contentRef}
                           className="ap-note-content break-anywhere tracking-[-0.006em] text-pretty text-gray-900 dark:text-gray-300 [&_p+p]:mt-3"
                         ></div>
                       )}
                       {object.type === 'Note' && renderFeedMedia(openLightbox)}
+                      {object.quote && <QuoteCard quote={object.quote} />}
                       {object.type === 'Article' && (
                         <Button className="mt-3 w-full" id="read-more" variant="secondary">
                           Read more
