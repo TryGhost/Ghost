@@ -1,0 +1,122 @@
+import { z } from 'zod';
+import { browseResponse, id, resourceResponse } from '../response';
+import * as authors from './authors';
+import * as tags from './tags';
+import * as tiers from './tiers';
+
+export const INCLUDES = ['authors', 'tags', 'tiers', 'sentiment'] as const;
+
+export const FORMATS = ['html', 'plaintext'] as const;
+
+/** The Content API gives a post's dates in the site's timezone. */
+const siteDatetime = z.iso.datetime({ offset: true });
+
+const text = z.string().nullable();
+
+/**
+ * A post as the Content API returns it, without the resources it holds. It has the formats the
+ * request asks for, and a member without access to it reads it with its gated content removed.
+ */
+export const record = z.strictObject({
+  id,
+  uuid: z.string(),
+  title: z.string(),
+  slug: z.string(),
+  html: text.optional(),
+  comment_id: text,
+  plaintext: z.string().optional(),
+  feature_image: text,
+  featured: z.boolean(),
+  visibility: z.enum(['public', 'members', 'paid', 'tiers']),
+  created_at: siteDatetime,
+  updated_at: siteDatetime.nullable(),
+  published_at: siteDatetime.nullable(),
+  custom_excerpt: text,
+  codeinjection_head: text,
+  codeinjection_foot: text,
+  custom_template: text,
+  canonical_url: text,
+  url: z.string(),
+  excerpt: text,
+  reading_time: z.number().int().nonnegative().optional(),
+  access: z.boolean(),
+  comments: z.boolean(),
+  og_image: text,
+  og_title: text,
+  og_description: text,
+  twitter_image: text,
+  twitter_title: text,
+  twitter_description: text,
+  meta_title: text,
+  meta_description: text,
+  email_subject: text,
+  frontmatter: text,
+  feature_image_alt: text,
+  feature_image_caption: text,
+});
+
+/** What members thought of a post: its feedback score, as a percentage. */
+export const stats = z.strictObject({ sentiment: z.number().int().nonnegative() });
+
+/** The resources a post holds, each read as the given record. */
+export const relationsOf = <
+  Author extends z.ZodType,
+  Tag extends z.ZodType,
+  Tier extends z.ZodType,
+>(records: {
+  author: Author;
+  tag: Tag;
+  tier: Tier;
+}) => ({
+  authors: z.array(records.author),
+  primary_author: records.author.nullable(),
+  tags: z.array(records.tag),
+  primary_tag: records.tag.nullable(),
+  tiers: z.array(records.tier),
+});
+
+const relations = relationsOf({
+  author: authors.record,
+  tag: tags.record,
+  tier: tiers.postTierRecord,
+});
+
+/** The fields the given `include` adds to a post or page, with its resources read as `relations`. */
+export const includedFields = (
+  include: readonly string[],
+  read: Pick<typeof relations, keyof typeof relations> = relations,
+) => ({
+  ...(include.includes('authors') && {
+    authors: read.authors,
+    primary_author: read.primary_author,
+  }),
+  ...(include.includes('tags') && { tags: read.tags, primary_tag: read.primary_tag }),
+  ...(include.includes('tiers') && { tiers: read.tiers }),
+  ...(include.includes('sentiment') && stats.shape),
+});
+
+/** The post record returned for the given `include`. */
+export const recordFor = (include: readonly string[]) => record.extend(includedFields(include));
+
+/** A post or page previewed as a member would read it, with its status and type. */
+export const previewRecord = record.extend({
+  status: z.enum(['draft', 'published', 'scheduled', 'sent']),
+  type: z.enum(['post', 'page']),
+  show_title_and_feature_image: z.boolean().optional(),
+});
+
+const responsesOf = <Item extends z.ZodType>(item: Item) => ({
+  browse: browseResponse('posts', item),
+  read: resourceResponse('posts', item),
+});
+
+export const responses = responsesOf(record);
+
+/** The response schemas for a request's parsed options. */
+export const responsesFor = (request: { include?: readonly string[] }) =>
+  responsesOf(recordFor(request.include ?? []));
+
+export type PostRecord = z.output<typeof record>;
+export type PostsBrowseResponse = z.output<typeof responses.browse>;
+/** The body of a `read` response. */
+export type PostResponse = z.output<typeof responses.read>;

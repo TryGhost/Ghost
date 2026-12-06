@@ -50,3 +50,50 @@ function merged(shape: z.ZodRawShape, added: z.ZodRawShape): z.ZodRawShape {
     }),
   );
 }
+
+// What a post gives of a resource it holds, such as a tag or tier: enough to name and link to it
+const NAMED = { id: true, name: true, slug: true } as const;
+
+/**
+ * A related record as a post holds it: its named fields come with the post, the rest of its own
+ * group with `read` on its resource, and each of its other groups with its own key.
+ */
+export function heldByPost(
+  { own, scopes }: Groups,
+  read: Capability,
+  named: Readonly<Record<string, true>> = NAMED,
+): Groups {
+  return { own: own.pick(named), scopes: { [read]: own.shape, ...scopes } };
+}
+
+/**
+ * The sets of keys that open a path in a record, such as `bio` in a user a post holds: a reader
+ * holding any one set receives the path. `[[]]` means the record's own group opens it, and `[]`
+ * that no key does.
+ */
+export function keysOpening({ own, scopes }: Groups, path: readonly string[]): Capability[][] {
+  if (holdsPath(own, path)) {
+    return [[]];
+  }
+  return Object.entries(scopes)
+    .filter(([, added]) => holdsPath(z.object(added), path))
+    .map(([key]) => keysFor(key as Capability, scopes));
+}
+
+function holdsPath(schema: z.ZodType, path: readonly string[]): boolean {
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
+    return holdsPath(schema.unwrap() as z.ZodType, path);
+  }
+  if (schema instanceof z.ZodArray) {
+    return holdsPath(schema.element as z.ZodType, path);
+  }
+  const [name, ...rest] = path;
+  if (name === undefined) {
+    return true;
+  }
+  return (
+    schema instanceof z.ZodObject &&
+    Object.hasOwn(schema.shape, name) &&
+    holdsPath(schema.shape[name], rest)
+  );
+}

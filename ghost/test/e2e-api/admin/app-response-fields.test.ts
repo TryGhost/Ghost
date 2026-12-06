@@ -1,20 +1,28 @@
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import {
   browseResponse,
   resourceResponse,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
 import {
+  emails,
   newsletters,
+  pages,
+  posts,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
-import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
+import {
+  authors,
+  tiers as contentTiers,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
+const { markdownToLexical } = require('../../utils/fixtures/data-generator');
 
 // Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
 const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
@@ -130,6 +138,74 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
 
     newsletters.responses.read.parse(await getAs(['newsletter:read'], `newsletters/${id}/`));
   });
+
+  it("returns a post's authors as public author records and its tags as Admin API tag records", async function () {
+    const body = await getAs(
+      ['post:browse', 'tag:read', 'user:read'],
+      'posts/?include=authors,authors.roles,tags&limit=all',
+    );
+
+    assert(body.posts.length > 0);
+    for (const post of body.posts) {
+      z.array(authors.record).parse(post.authors);
+      authors.record.parse(post.primary_author);
+      z.array(tags.record).parse(post.tags);
+    }
+  });
+
+  for (const [resource, contract] of [
+    ['posts', posts],
+    ['pages', pages],
+  ] as const) {
+    it(`reads ${resource} as their record declares, with every scope, and with every user in them as a public author record`, async function () {
+      await agent.loginAsOwner();
+      const { body: added } = await agent
+        .post(`${resource}/`)
+        .body({ [resource]: [{ title: 'Revised', lexical: markdownToLexical('first') }] })
+        .expectStatus(201);
+      const [{ id, updated_at: updatedAt }] = added[resource];
+      await agent
+        .put(`${resource}/${id}/?save_revision=true`)
+        .body({ [resource]: [{ lexical: markdownToLexical('second'), updated_at: updatedAt }] })
+        .expectStatus(200);
+
+      const body = await getAs(
+        [
+          'post:read',
+          'tag:read',
+          'user:read',
+          'product:read',
+          'newsletter:read',
+          'post:read_stats',
+        ],
+        `${resource}/${id}/?formats=${contract.FORMATS}&include=${contract.INCLUDES}`,
+      );
+      const author = authors.record;
+      const tier = contentTiers.postTierRecord.omit({
+        monthly_price_id: true,
+        yearly_price_id: true,
+      });
+      const record: z.ZodObject = contract.recordFor(contract.INCLUDES).extend({
+        authors: z.array(author),
+        primary_author: author,
+        tiers: z.array(tier),
+        post_revisions: z.array(
+          posts.revisionRecord.extend({ author: author.omit({ url: true }) }),
+        ),
+      });
+
+      assert(body[resource][0].post_revisions.length > 0);
+      resourceResponse(
+        resource,
+        // An app reads how a post's email went, never who it went to or what it said
+        'email' in record.shape
+          ? record.omit({ email_segment: true }).extend({
+              email: emails.emailStatus.extend(emails.emailDelivery.shape).nullable(),
+            })
+          : record,
+      ).parse(body);
+    });
+  }
 
   it('returns staff the Admin API user record', async function () {
     await agent.loginAsOwner();
