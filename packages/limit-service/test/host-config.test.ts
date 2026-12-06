@@ -418,6 +418,14 @@ describe('Parsing host limits', function () {
       ]);
     });
 
+    it('asks an allowlist object its own includes, and warns', async function () {
+      const allowlist = { length: 1, includes: (value: string) => value === 'casper' };
+      const { service, problems } = load({ customThemes: { allowlist } });
+      assert.equal(await service.checkWouldGoOverLimit('customThemes', { value: 'casper' }), false);
+      assert.equal(await service.checkWouldGoOverLimit('customThemes', { value: 'other' }), true);
+      assert.deepEqual(codes(problems), ['allowlist-refused']);
+    });
+
     it('cannot answer the sweep of every limit, as before', async function () {
       const { service } = load({ customThemes: { allowlist: ['casper'] } });
       await assert.rejects(service.checkIfAnyOverLimit(), {
@@ -556,6 +564,34 @@ describe('Parsing host limits', function () {
         assert.equal(allowlistError.message, message);
         assert.deepEqual(codes(allowlist.problems), ['error-not-text']);
       }
+    });
+
+    it('still refuses with a flag or an allowlist whose error has no text, using the default message', async function () {
+      const error = { toString: null };
+      const flag = load({ customIntegrations: { disabled: true, error } });
+      assert.equal(await flag.service.checkWouldGoOverLimit('customIntegrations'), true);
+      await assert.rejects(flag.service.errorIfWouldGoOverLimit('customIntegrations'), {
+        message: 'Your plan does not support custom integrations. Please upgrade to enable custom integrations.',
+      });
+
+      const allowlist = load({ customThemes: { allowlist: ['casper'], error } });
+      assert.equal(await allowlist.service.checkWouldGoOverLimit('customThemes', { value: 'other' }), true);
+      assert.deepEqual(codes(allowlist.problems), ['error-not-text']);
+    });
+
+    it('passes a formatter the limit as the host wrote it', async function () {
+      const seen: unknown[] = [];
+      const formatter = (value: unknown) => {
+        seen.push(value);
+        return 'f';
+      };
+      const { service } = load({
+        uploads: { max: [2], error: '{{max}}', formatter },
+        staff: { max: true, error: '{{max}}', formatter },
+      });
+      await assert.rejects(service.errorIfIsOverLimit('uploads', { currentCount: 99 }), { message: 'f' });
+      await assert.rejects(service.errorIfWouldGoOverLimit('staff'), { message: 'f' });
+      assert.deepEqual(seen, [[2], 99, true, 5]);
     });
 
     it('uses a count query the host wrote in place of Ghost\'s, and warns', async function () {

@@ -125,7 +125,7 @@ export class MaxLimit extends Limit {
       const formatter = this.formatter || formatCount;
       try {
         errorObj.message = template(toString(this.error), { interpolate })({
-          max: formatter(asCount(this.max)),
+          max: formatter(this.max),
           count: formatter(count),
           name: this.name,
         });
@@ -222,7 +222,7 @@ export class MaxPeriodicLimit extends Limit {
     if (this.error) {
       try {
         errorObj.message = template(toString(this.error), { interpolate })({
-          max: formatCount(asCount(this.maxPeriodic)),
+          max: formatCount(this.maxPeriodic),
           count: formatCount(count),
           name: this.name,
         });
@@ -282,8 +282,7 @@ export class FlagLimit extends Limit {
     const errorObj = super.generateError() as GhostErrorOptions;
 
     if (this.error) {
-      // As text, which the counted limits' template has always made of it.
-      errorObj.message = toString(this.error);
+      errorObj.message = errorText(this.error, this.fallbackMessage);
     } else {
       errorObj.message = this.fallbackMessage;
     }
@@ -333,8 +332,7 @@ export class AllowlistLimit extends Limit {
     const errorObj = super.generateError() as GhostErrorOptions;
 
     if (this.error) {
-      // As text, which the counted limits' template has always made of it.
-      errorObj.message = toString(this.error);
+      errorObj.message = errorText(this.error, this.fallbackMessage);
     } else {
       errorObj.message = this.fallbackMessage;
     }
@@ -365,17 +363,6 @@ export class AllowlistLimit extends Limit {
   }
 }
 
-/**
- * A host's limit as a count to format. Text and numbers format as they are; anything else
- * formats as the number it converts to, which is what formatting it did.
- */
-function asCount(limit: unknown): Count {
-  if (typeof limit === 'number' || typeof limit === 'string' || limit === null || limit === undefined) {
-    return limit;
-  }
-  return Number(limit);
-}
-
 /** The `length` an allowlist has, read as `.length` reads it. */
 function lengthOf(list: unknown): unknown {
   if (typeof list === 'string' || Array.isArray(list)) {
@@ -388,13 +375,34 @@ function lengthOf(list: unknown): unknown {
 }
 
 /**
- * Whether an allowlist allows a value, as `.includes()` answers: a list by its entries, a
- * string by substring. Anything else that has a length, such as an array-like object, has no
- * `.includes()` and fails every check, as it always has.
+ * The host's message as text, which the counted limits' template has always made of it.
+ * One that has no text, such as `{toString: null}`, gets the default message, as a counted
+ * limit's does, so the refusal is still raised.
+ */
+function errorText(error: unknown, fallback: string): string {
+  try {
+    return toString(error);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Whether an allowlist allows a value, as calling its `.includes()` answered: a list by its
+ * entries, a string by substring, and any other value by its own `includes` method. One
+ * without that method fails every check, as it always has.
  */
 function allows(list: unknown, value: string): boolean {
   if (typeof list === 'string' || Array.isArray(list)) {
     return list.includes(value);
+  }
+  if (
+    (typeof list === 'object' || typeof list === 'function') &&
+    list !== null &&
+    'includes' in list &&
+    typeof list.includes === 'function'
+  ) {
+    return Boolean(list.includes(value));
   }
   // A native TypeError on purpose: it is what calling the missing `.includes()` threw.
   // oxlint-disable-next-line ghost/ghost-custom/ghost-error-usage

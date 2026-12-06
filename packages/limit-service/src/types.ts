@@ -43,8 +43,11 @@ export type CurrentCountQuery = (
   periodStart?: string,
 ) => Promise<Count> | Count;
 
-/** Renders a count for a message, where the plain number is not what a reader wants. */
-export type Formatter = (count: Count) => string;
+/**
+ * Renders a count or a limit for a message, where the plain number is not what a reader
+ * wants. A host's limit reaches it as the host wrote it, which need not be a number.
+ */
+export type Formatter = (count: unknown) => string;
 
 /**
  * One limit as its host configured it, merged with what the product declares about it.
