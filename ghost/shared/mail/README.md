@@ -105,8 +105,8 @@ export default defineService(
 Code that cannot take arguments yet, such as API endpoints, serializers, the
 transactional mailer and legacy service wrappers, reads the policy with
 `getSenderPolicy()` from
-[`core/composition/mail.ts`](../../core/composition/mail.ts) when it sends or
-validates, never when its file loads. `lib/mail/ghost-mailer.js` does this:
+[`core/composition/mail.ts`](../../core/composition/mail.ts) when it sends,
+validates or is built, never when its file loads. `lib/mail/ghost-mailer.js` does this:
 
 ```js
 const { getSenderPolicy } = require('../../../composition/mail');

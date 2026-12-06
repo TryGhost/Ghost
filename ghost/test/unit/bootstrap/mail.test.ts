@@ -56,6 +56,20 @@ describe('Bootstrap mail dependencies', function () {
     assert.equal(senderPolicy.fallbackEmail, null);
   });
 
+  it("rejects a malformed address with Ghost's email validator", async function () {
+    const { senderPolicy } = (await startShared()).mail;
+
+    assert.deepEqual(senderPolicy.validate('editor@', 'replyTo'), {
+      allowed: false,
+      verificationEmailRequired: false,
+      reason: 'invalid',
+    });
+    assert.deepEqual(senderPolicy.validate('editor@first.example', 'replyTo'), {
+      allowed: true,
+      verificationEmailRequired: false,
+    });
+  });
+
   it('reads current managed-email config on every use', async function () {
     const { senderPolicy } = (await startShared()).mail;
 
