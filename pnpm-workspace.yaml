@@ -180,7 +180,7 @@ catalog:
   i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
-  jose: 6.2.17
+  jose: 6.2.19
   js-yaml: 4.3.2
   jsdom: 30.0.1
   jsonc-parser: 3.3.1
