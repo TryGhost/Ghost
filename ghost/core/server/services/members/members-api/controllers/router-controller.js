@@ -145,7 +145,7 @@ module.exports = class RouterController {
    * @param {any} deps.settingsCache
    * @param {any} deps.settingsHelpers
    * @param {any} deps.urlUtils
-   * @param {any} deps.emailAddressService
+   * @param {any} deps.senderPolicy
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
    * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
    * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
@@ -167,7 +167,7 @@ module.exports = class RouterController {
     settingsCache,
     settingsHelpers,
     urlUtils,
-    emailAddressService,
+    senderPolicy,
     giftService,
     checkouts,
     pendingCheckouts,
@@ -189,7 +189,7 @@ module.exports = class RouterController {
     this._settingsCache = settingsCache;
     this._settingsHelpers = settingsHelpers;
     this._urlUtils = urlUtils;
-    this._emailAddressService = emailAddressService;
+    this._senderPolicy = senderPolicy;
     this._giftService = giftService;
     this._checkouts = checkouts;
     this._pendingCheckouts = pendingCheckouts;
@@ -972,7 +972,7 @@ module.exports = class RouterController {
 
       const inboxLinks = await getInboxLinks({
         recipient: normalizedEmail,
-        sender: this._emailAddressService.getMembersSupportAddress(),
+        sender: this._senderPolicy.getMembersSupportAddress(),
         dnsResolver: this.#inboxLinksDnsResolver,
       });
       if (inboxLinks) {

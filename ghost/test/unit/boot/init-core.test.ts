@@ -22,15 +22,17 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     adapterManager: { init() {} },
   };
   const limits = { name: 'limit service' };
-  const startShared = sinon.stub().resolves({ limits });
+  const mail = { senderPolicy: { name: 'sender policy' } };
+  const startShared = sinon.stub().resolves({ limits, mail });
   const registerLimits = sinon.stub();
+  const registerMail = sinon.stub();
   const invites = { init: sinon.stub().resolves() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './composition': { registerLimits, registerBetterAuth },
+    './composition': { registerLimits, registerMail, registerBetterAuth },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
@@ -67,8 +69,10 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     exportRequests,
     site,
     limits,
+    mail,
     startShared,
     registerLimits,
+    registerMail,
     invites,
   };
 }
@@ -266,14 +270,17 @@ it('hands the export requests service the site dependencies boot built', async f
   sinon.assert.calledOnceWithExactly(boot.exportRequests.init, sinon.match.same(boot.site));
 });
 
-it('starts the shared modules before settings and hands limits to Core', async function () {
+it('starts the shared modules before settings and hands limits and mail to Core', async function () {
   const boot = createCoreHarness();
   await boot.init();
 
   sinon.assert.calledOnceWithExactly(boot.startShared);
   sinon.assert.callOrder(boot.startShared, boot.registerLimits, boot.settings.init);
-  // The bridge and the site dependencies hold the one limit service.
+  sinon.assert.callOrder(boot.startShared, boot.registerMail, boot.settings.init);
+  // The bridge and the site dependencies hold the one limit service and mail interface.
   sinon.assert.calledOnceWithExactly(boot.registerLimits, sinon.match.same(boot.limits));
   assert.equal(boot.site.limits, boot.limits);
+  sinon.assert.calledOnceWithExactly(boot.registerMail, sinon.match.same(boot.mail));
+  assert.equal(boot.site.mail, boot.mail);
   sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
 });

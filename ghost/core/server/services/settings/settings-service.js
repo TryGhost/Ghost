@@ -8,6 +8,7 @@ const { tracer } = require('../../lib/tracing');
 const models = require('../../models');
 const labs = require('../../../shared/labs');
 const { getLimitService } = require('../../../composition/limits');
+const { getSenderPolicy } = require('../../../composition/mail');
 const config = require('../../../shared/config');
 const adapterManager = require('../adapter-manager').default;
 const SettingsCache = require('../../../shared/settings-cache');
@@ -20,7 +21,6 @@ const urlUtils = require('../../../shared/url-utils').default;
 
 const ObjectId = require('bson-objectid').default;
 const settingsHelpers = require('../settings-helpers');
-const emailAddressService = require('../email-address');
 
 const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
@@ -61,7 +61,10 @@ const getSettingsBREADServiceInstance = () => {
       maxUsageCount: MAGIC_LINK_TOKEN_MAX_USAGE_COUNT,
     }),
     urlUtils,
-    emailAddressService,
+    // Read when a sender address is validated, like the limit service above.
+    senderPolicy: {
+      validate: (email, type) => getSenderPolicy().validate(email, type),
+    },
   });
 };
 
