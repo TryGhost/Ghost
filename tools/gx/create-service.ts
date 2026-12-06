@@ -45,8 +45,9 @@ export default defineService('${className}', ({ logging }: Pick<SiteDependencies
     // Keep settings live when they can change: getTitle: () => settingsCache.get('title'),
   });
 
-  // Complete required startup work before returning. If it can fail after acquiring
-  // resources, release those resources before rethrowing so init() can be retried.
+  // create stays synchronous. For startup work that must be awaited, or listeners and
+  // timers to release, pass { create, start, stop } instead. If construction can fail
+  // after acquiring resources, release them before rethrowing so init() can be retried.
   return service;
 });
 `,

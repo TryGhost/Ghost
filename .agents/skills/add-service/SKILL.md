@@ -85,13 +85,13 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
 - **Phase.** Most roots belong in `initServices`. `initCore` and
   `initServicesForFrontend` run earlier, for roots that the frontend or later
   phases read. Do not initialize on the first request.
-- **Order.** Initialize after everything `create` reads and before anything
-  reads `.service`. In `initServices`, a root that others read during their own
-  `create` is awaited on its own line before the `Promise.all`; independent
+- **Order.** Initialize after everything `create` and `start` read and before
+  anything reads `.service`. In `initServices`, a root that others read during
+  their own `create` is awaited on its own line before the `Promise.all`; independent
   roots go inside it; a root that reads one of those goes after it.
 - **Form.** Bind the root, then call `init()` on the binding, as the lines
   around it do. Pass it `site` when its `create` takes an argument, and nothing
-  when it takes none. Await it even when `create` is synchronous:
+  when it takes none. Await it even when the root has no `start` hook:
 
   ```js
   const deliveryReceipts = require('./server/services/delivery-receipts').default;
@@ -103,16 +103,17 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   `await require(...).default.init()`.
 
 - **Comments.** Replace the generated comment above `defineService` with what
-  `create` needs ready. Where the order matters, say why beside the call in
-  boot, as the existing comments there do.
+  `create` and `start` need ready. Where the order matters, say why beside the
+  call in boot, as the existing comments there do.
 - **Boot test.** `ghost/test/unit/boot/standard-services.test.ts` already
   checks that boot waits for the root's `init()` and that its failure fails
   boot; do not write that test again. Add a boot test only where order
   matters. The `initCore` and `initServicesForFrontend` tests fail on a root
   they do not list, so add a stub there for a root in those phases.
-- **Resources.** Finish startup work before returning the instance. Acquire
-  listeners, timers and work to drain in `start` and release them in `stop`,
-  following
+- **Resources.** `create` is synchronous and only builds the instance; the
+  types reject one that returns a promise. Do awaited startup work in `start`.
+  Acquire listeners, timers and work to drain in `start` and release them in
+  `stop`, following
   [starting and stopping](../../../ghost/core/server/services/README.md#starting-and-stopping).
   Register `root.stop()` with `ghostServer.registerCleanupTask` in boot.
 
