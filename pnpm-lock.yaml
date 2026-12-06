@@ -741,8 +741,8 @@ catalogs:
       specifier: 13.1.0
       version: 13.1.0
     semver:
-      specifier: 7.8.5
-      version: 7.8.5
+      specifier: 7.8.6
+      version: 7.8.6
     sharp:
       specifier: 0.35.5
       version: 0.35.5
@@ -1207,7 +1207,7 @@ importers:
         version: 2.2.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       sonner:
         specifier: 'catalog:'
         version: 2.0.8(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -2744,7 +2744,7 @@ importers:
         version: 2.18.2
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       simple-dom:
         specifier: 1.4.0
         version: 1.4.0
@@ -3371,8 +3371,8 @@ importers:
         specifier: 2.0.0
         version: 2.0.0
       semver:
-        specifier: 7.8.5
-        version: 7.8.5
+        specifier: 7.8.6
+        version: 7.8.6
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3502,8 +3502,8 @@ importers:
   koenig/kg-utils:
     dependencies:
       semver:
-        specifier: 7.8.5
-        version: 7.8.5
+        specifier: 7.8.6
+        version: 7.8.6
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -4747,7 +4747,7 @@ importers:
         version: 0.77.0
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       tsx:
         specifier: 'catalog:'
         version: 4.23.15
@@ -4808,7 +4808,7 @@ importers:
         version: 4.3.2
       semver:
         specifier: 'catalog:'
-        version: 7.8.5
+        version: 7.8.6
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -18683,7 +18683,7 @@ snapshots:
       ini: 4.1.3
       nopt: 7.2.1
       proc-log: 4.2.0
-      semver: 7.8.5
+      semver: 7.8.6
       walk-up-path: 3.0.1
     transitivePeerDependencies:
       - bluebird
@@ -18697,7 +18697,7 @@ snapshots:
       proc-log: 4.2.0
       promise-inflight: 1.0.1(bluebird@3.7.2)
       promise-retry: 2.0.1
-      semver: 7.8.5
+      semver: 7.8.6
       which: 4.0.0
     transitivePeerDependencies:
       - bluebird
@@ -18719,7 +18719,7 @@ snapshots:
       json-parse-even-better-errors: 3.0.2
       normalize-package-data: 6.0.2
       proc-log: 4.2.0
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - bluebird
 
@@ -21024,7 +21024,7 @@ snapshots:
       '@tryghost/http-cache-utils': 2.4.0
       '@tryghost/tpl': 2.3.22
       lodash: 4.18.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -21135,7 +21135,7 @@ snapshots:
   '@tryghost/version@2.4.0':
     dependencies:
       '@tryghost/root-utils': 2.4.0
-      semver: 7.8.5
+      semver: 7.8.6
 
   '@tryghost/webhook-mock-receiver@2.4.0(nock@14.0.17)':
     dependencies:
@@ -21617,7 +21617,7 @@ snapshots:
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@10.2.2)
       minimatch: 11.0.10
-      semver: 7.8.5
+      semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(@typescript/typescript6@6.0.2)
       typescript: '@typescript/typescript6@6.0.2'
@@ -23516,7 +23516,7 @@ snapshots:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
       minimatch: 11.0.10
-      semver: 7.8.5
+      semver: 7.8.6
     optional: true
 
   ee-argv@0.1.4: {}
@@ -23805,7 +23805,7 @@ snapshots:
   eslint-compat-utils@0.5.1(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2)):
     dependencies:
       eslint: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
-      semver: 7.8.5
+      semver: 7.8.6
 
   eslint-plugin-es-x@7.8.0(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2)):
     dependencies:
@@ -23858,7 +23858,7 @@ snapshots:
       globrex: 0.1.2
       ignore: 5.3.2
       js-yaml: 5.5.0
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       ts-declaration-location: 1.0.7(@typescript/typescript6@6.0.2)
       typescript: '@typescript/typescript6@6.0.2'
@@ -24758,7 +24758,7 @@ snapshots:
       ajv: 8.20.0
       kleur: 4.1.5
       prompts: 2.4.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@vitest/expect': 4.1.12
       jest-snapshot: 30.4.1(supports-color@10.2.2)
@@ -25187,7 +25187,7 @@ snapshots:
       '@babel/parser': 7.29.7
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-coverage: 3.2.2
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
     optional: true
@@ -25295,7 +25295,7 @@ snapshots:
       jest-message-util: 30.4.1
       jest-util: 30.4.1
       pretty-format: 30.4.1
-      semver: 7.8.5
+      semver: 7.8.6
       synckit: 0.11.13
     transitivePeerDependencies:
       - supports-color
@@ -25433,7 +25433,7 @@ snapshots:
       lodash.isstring: 4.0.1
       lodash.once: 4.1.1
       ms: 2.1.3
-      semver: 7.8.5
+      semver: 7.8.6
 
   jsx-ast-utils@3.3.5:
     dependencies:
@@ -25888,7 +25888,7 @@ snapshots:
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   make-synchronized@0.8.0(prettier@3.9.10):
     optionalDependencies:
@@ -26700,7 +26700,7 @@ snapshots:
       ignore-by-default: 1.0.1
       minimatch: 11.0.10
       pstree.remy: 1.1.8
-      semver: 7.8.5
+      semver: 7.8.6
       simple-update-notifier: 2.0.0
       supports-color: 10.2.2
       touch: 3.1.1
@@ -26718,13 +26718,13 @@ snapshots:
   normalize-package-data@6.0.2:
     dependencies:
       hosted-git-info: 7.0.2
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-package-data@8.0.0:
     dependencies:
       hosted-git-info: 9.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@3.0.0: {}
@@ -26737,7 +26737,7 @@ snapshots:
 
   npm-install-checks@6.3.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   npm-normalize-package-bin@3.0.1: {}
 
@@ -26745,7 +26745,7 @@ snapshots:
     dependencies:
       hosted-git-info: 7.0.2
       proc-log: 4.2.0
-      semver: 7.8.5
+      semver: 7.8.6
       validate-npm-package-name: 5.0.1
 
   npm-pick-manifest@9.1.0:
@@ -26753,7 +26753,7 @@ snapshots:
       npm-install-checks: 6.3.0
       npm-normalize-package-bin: 3.0.1
       npm-package-arg: 11.0.3
-      semver: 7.8.5
+      semver: 7.8.6
 
   npm-run-path@4.0.1:
     dependencies:
@@ -28563,7 +28563,7 @@ snapshots:
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5
@@ -28650,7 +28650,7 @@ snapshots:
 
   simple-update-notifier@2.0.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   sinon@22.1.0:
     dependencies:
@@ -28787,7 +28787,7 @@ snapshots:
       oxc-parser: 0.127.0
       oxc-resolver: 11.21.2
       recast: 0.23.11
-      semver: 7.8.5
+      semver: 7.8.6
       use-sync-external-store: 1.6.0(react@18.3.1)
       ws: 8.23.1
     optionalDependencies:
