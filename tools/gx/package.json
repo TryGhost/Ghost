@@ -112,6 +112,7 @@
               "@tryghost/adapter-base-upgrade",
               "@tryghost/foundation",
               "@tryghost/limit-service",
+              "@tryghost/parse-email-address",
               "@tryghost/support",
               "ghost-storage-base"
             ],
