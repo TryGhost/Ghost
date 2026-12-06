@@ -190,20 +190,5 @@ describe('The usage of a segment', function () {
 
       assert.deepEqual(await usageOf(vip.id), []);
     });
-
-    it('lists a post unscheduled in bulk, which keeps its recipients, as a draft', async function () {
-      const vip = await addSegment('VIP');
-      const scheduled = await schedule(`segment:${vip.slug}`);
-
-      await agent
-        .put(`posts/bulk/?filter=${encodeURIComponent(`id:'${scheduled.id}'`)}`)
-        .body({ bulk: { action: 'unschedule' } })
-        .expectStatus(200);
-
-      const { body } = await agent.get(`posts/${scheduled.id}/`).expectStatus(200);
-      const [draft]: Post[] = body.posts;
-      assert.equal(draft.status, 'draft');
-      assert.deepEqual(await usageOf(vip.id), [listed(draft)]);
-    });
   });
 });

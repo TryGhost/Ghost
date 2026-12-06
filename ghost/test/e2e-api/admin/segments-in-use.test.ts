@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
+import logging from '@tryghost/logging';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 
@@ -225,20 +226,36 @@ describe('Segments in use by a pending send', function () {
       assert.equal(read.posts[0].status, 'draft');
     });
 
-    it('keeps the segment in use when posts are unscheduled in bulk, which keeps their recipients', async function () {
+    it('releases the segment when posts are unscheduled in bulk, as when one is unscheduled alone', async function () {
       const vip = await addSegment('VIP');
-      const scheduled = await schedule(`segment:${vip.slug}`);
+      const alone = await schedule(`segment:${vip.slug}`, 'Alone');
+      const first = await schedule(`segment:${vip.slug}`, 'First');
+      const second = await schedule(`segment:-${vip.slug}`, 'Second');
 
+      await editPost(alone, { status: 'draft' });
       await agent
-        .put(`posts/bulk/?filter=${encodeURIComponent(`id:'${scheduled.id}'`)}`)
+        .put(`posts/bulk/?filter=${encodeURIComponent(`id:['${first.id}','${second.id}']`)}`)
         .body({ bulk: { action: 'unschedule' } })
         .expectStatus(200);
 
-      const { body } = await agent.get(`posts/${scheduled.id}/`).expectStatus(200);
-      const [draft]: Post[] = body.posts;
-      assert.equal(draft.status, 'draft');
-      assert.equal(draft.email_segment, `segment:${vip.slug}`);
-      await agent.delete(`segments/${vip.id}/`).expectStatus(422);
+      const { body } = await agent
+        .get(
+          `posts/?filter=${encodeURIComponent(`id:['${alone.id}','${first.id}','${second.id}']`)}`,
+        )
+        .expectStatus(200);
+      const states = body.posts.map(({ status, email_segment, newsletter: sentThrough }: Post) => ({
+        status,
+        email_segment,
+        newsletter: sentThrough,
+      }));
+      assert.deepEqual(states, [
+        { status: 'draft', email_segment: 'all', newsletter: null },
+        { status: 'draft', email_segment: 'all', newsletter: null },
+        { status: 'draft', email_segment: 'all', newsletter: null },
+      ]);
+      const { body: read } = await agent.get(`segments/${vip.id}/?include=usage`).expectStatus(200);
+      assert.deepEqual(read.segments[0].usage.posts, []);
+      await agent.delete(`segments/${vip.id}/`).expectStatus(204);
     });
 
     it('does not put a copy of a scheduled post in use', async function () {
@@ -309,6 +326,151 @@ describe('Segments in use by a pending send', function () {
         ],
       );
       await agent.delete(`segments/${vip.id}/`).expectStatus(422);
+    });
+  });
+
+  describe('Importing scheduled posts with the segments they name', function () {
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    const scheduledPost = (slug: string, recipients: string) => ({
+      id: new ObjectID().toHexString(),
+      title: slug,
+      slug,
+      status: 'scheduled',
+      published_at: inAnHour(),
+      newsletter_id: newsletter.id,
+      email_recipient_filter: recipients,
+    });
+
+    async function importFile(data: object): Promise<string[]> {
+      const file = path.join(directory, 'export.json');
+      await fs.writeFile(file, JSON.stringify({ db: [{ meta: { version: '6.0.0' }, data }] }));
+      const { body } = await agent.post('db/').attach('importfile', file).expectStatus(200);
+      return body.problems
+        .filter((problem: { needsAttention?: boolean }) => problem.needsAttention === true)
+        .map((problem: { message: string }) => problem.message);
+    }
+
+    async function importedPost(slug: string) {
+      const { body } = await agent.get(`posts/slug/${slug}/?include=newsletter`).expectStatus(200);
+      const post: Post = body.posts[0];
+      const bound: string[] = await db
+        .knex('posts_segments')
+        .where({ post_id: post.id })
+        .orderBy('segment_slug')
+        .pluck('segment_slug');
+      return {
+        status: post.status,
+        email_segment: post.email_segment,
+        newsletter: post.newsletter?.id ?? null,
+        bound,
+      };
+    }
+
+    async function segmentsBySlug() {
+      const { body } = await agent.get('segments/').expectStatus(200);
+      return body.segments.map(({ name, slug }: Segment) => ({ name, slug }));
+    }
+
+    const drafted = { status: 'draft', email_segment: 'all', newsletter: null, bound: [] };
+
+    it("drafts a post whose segment the import gave a new slug, and leaves the site's segment alone", async function () {
+      const vips = await addSegment('VIPs', 'label:[vip]');
+      const error = sinon.spy(logging, 'error');
+
+      const problems = await importFile({
+        segments: [{ name: 'VIPs', slug: 'vips', filter: 'label:[gold]', sort_order: 0 }],
+        posts: [scheduledPost('import-slug-clash', 'segment:vips')],
+      });
+
+      assert.deepEqual(await segmentsBySlug(), [
+        { name: 'VIPs', slug: 'vips' },
+        { name: 'VIPs (2)', slug: 'vips-2' },
+      ]);
+      assert.deepEqual(await importedPost('import-slug-clash'), drafted);
+      assert.deepEqual(problems, [
+        'Post "import-slug-clash" was imported as a draft without its email recipients, because the segment it names, vips, was imported as "VIPs (2)" under a different slug, vips-2. Choose its recipients again before scheduling it.',
+      ]);
+      assert.equal(error.callCount, 0);
+      await agent.delete(`segments/${vips.id}/`).expectStatus(204);
+    });
+
+    it("keeps a post scheduled to the file's segment when only its name is taken", async function () {
+      await addSegment('VIPs', 'label:[vip]');
+
+      const problems = await importFile({
+        segments: [{ name: 'VIPs', slug: 'gold-vips', filter: 'label:[gold]', sort_order: 0 }],
+        posts: [scheduledPost('import-name-clash', 'segment:gold-vips')],
+      });
+
+      assert.deepEqual(await segmentsBySlug(), [
+        { name: 'VIPs', slug: 'vips' },
+        { name: 'VIPs (2)', slug: 'gold-vips' },
+      ]);
+      assert.deepEqual(await importedPost('import-name-clash'), {
+        status: 'scheduled',
+        email_segment: 'segment:gold-vips',
+        newsletter: newsletter.id,
+        bound: ['gold-vips'],
+      });
+      assert.deepEqual(problems, []);
+    });
+
+    it('drafts a post that leaves out a segment the import gave a new slug', async function () {
+      await addSegment('VIPs', 'label:[vip]');
+
+      const problems = await importFile({
+        segments: [{ name: 'VIPs', slug: 'vips', filter: 'label:[gold]', sort_order: 0 }],
+        posts: [scheduledPost('import-excluded-clash', 'status:-free+segment:-vips')],
+      });
+
+      assert.deepEqual(await importedPost('import-excluded-clash'), drafted);
+      assert.deepEqual(problems, [
+        'Post "import-excluded-clash" was imported as a draft without its email recipients, because the segment it names, vips, was imported as "VIPs (2)" under a different slug, vips-2. Choose its recipients again before scheduling it.',
+      ]);
+    });
+
+    it('drafts a post that names a segment the import left out', async function () {
+      await addSegment('VIPs', 'label:[vip]');
+
+      const problems = await importFile({
+        segments: [{ name: 'Nested', slug: 'nested', filter: 'segment:vips', sort_order: 0 }],
+        posts: [scheduledPost('import-left-out', 'segment:nested')],
+      });
+
+      assert.deepEqual(await segmentsBySlug(), [{ name: 'VIPs', slug: 'vips' }]);
+      assert.deepEqual(await importedPost('import-left-out'), drafted);
+      assert.deepEqual(problems, [
+        'Post "import-left-out" was imported as a draft without its email recipients, because the segment it names, nested, could not be imported from the file. Choose its recipients again before scheduling it.',
+      ]);
+    });
+
+    it('drafts a post that names a segment neither the file nor the site has, and reports it', async function () {
+      const problems = await importFile({
+        posts: [scheduledPost('import-unknown-segment', 'segment:nobody-has-this')],
+      });
+
+      assert.deepEqual(await importedPost('import-unknown-segment'), drafted);
+      assert.deepEqual(problems, [
+        'Post "import-unknown-segment" was imported as a draft without its email recipients, because they name a segment this site does not have: nobody-has-this.',
+      ]);
+    });
+
+    it("keeps a post's recipients when nothing on the site clashes", async function () {
+      const problems = await importFile({
+        segments: [{ name: 'Gold', slug: 'gold', filter: 'label:[gold]', sort_order: 0 }],
+        posts: [scheduledPost('import-no-clash', 'segment:gold')],
+      });
+
+      assert.deepEqual(await importedPost('import-no-clash'), {
+        status: 'scheduled',
+        email_segment: 'segment:gold',
+        newsletter: newsletter.id,
+        bound: ['gold'],
+      });
+      assert.deepEqual(problems, []);
     });
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.81.0-rc.0",
+  "version": "6.81.3-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -21,6 +21,7 @@
   },
   "files": [
     "bootstrap/",
+    "shared/",
     "core/",
     "!core/built/**/*.map",
     "content/*/README.md",
@@ -73,7 +74,7 @@
     "test:e2e:slow": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --reporter=verbose",
     "test:leg:slow": "vitest run -c vitest.config.db.ts --project legacy --reporter=verbose",
     "test:types": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' 'bootstrap/**/*.ts' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
+    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' 'bootstrap/**/*.ts' 'shared/**/*.ts' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
     "lint:support": "eslint 'core/support/**/*.{js,ts}' --cache",
     "lint:shared": "eslint 'core/shared/**/*.{js,ts}' --cache",
     "lint:frontend": "eslint 'core/frontend/**/*.{js,ts}' --cache",

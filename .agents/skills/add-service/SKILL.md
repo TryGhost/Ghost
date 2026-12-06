@@ -59,6 +59,17 @@ say what the root injects, what the implementation imports directly, and how to
 handle live settings, deferred lookups and logging types. Apply them to every
 implementation file, including nested helpers.
 
+Take what bootstrap built, such as the logger or the adapter manager, from the
+argument boot passes `create`: name what the root uses as a destructured
+`Pick<SiteDependencies, ...>`, as the generated root does for `logging`, and pass
+the implementation single values. See
+[what boot hands a root](../../../ghost/core/server/services/README.md#what-boot-hands-a-root).
+Never import an accessor from `ghost/core/composition/`. Keep `create` in the root, in a
+shape the lint rule can prove runs: a function written in the call, a local
+function declaration or `const` function, or a lifecycle object written in the
+call with plain keys and no spread. Wrap an imported factory in a local
+`create` with a checked `Pick`; the services guide lists the shapes.
+
 Delete the generated example comments once the real dependencies are wired.
 Consumers read the instance through the root's `.service`. If a check rejects an
 import, fix the wiring; do not widen the allowlist to make lint pass.
@@ -75,11 +86,12 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   `create` is awaited on its own line before the `Promise.all`; independent
   roots go inside it; a root that reads one of those goes after it.
 - **Form.** Bind the root, then call `init()` on the binding, as the lines
-  around it do. Await it even when `create` is synchronous:
+  around it do. Pass it `site` when its `create` takes an argument, and nothing
+  when it takes none. Await it even when `create` is synchronous:
 
   ```js
   const deliveryReceipts = require('./server/services/delivery-receipts').default;
-  await deliveryReceipts.init();
+  await deliveryReceipts.init(site);
   ```
 
   `pnpm lint:oxlint` and `gx services verify` find the call through that

@@ -68,7 +68,8 @@ pnpm gx generate service delivery-receipts
 
 The generator creates `index.ts`, a separate `delivery-receipts-service.ts`
 implementation, and `ghost/test/unit/server/services/delivery-receipts/index.test.ts`.
-The root default-exports `defineService` and injects logging. Commented examples
+The root default-exports `defineService` and takes the logger from the
+[site dependencies](#what-boot-hands-a-root) boot passes it. Commented examples
 show where models, settings, config, DomainEvents and other service instances
 belong. Import allowlisted libraries directly in the implementation; use
 `GhostLogger` for its injected logging type.
@@ -87,8 +88,11 @@ Complete the steps printed by the command:
 
    ```js
    const deliveryReceipts = require('./server/services/delivery-receipts').default;
-   await deliveryReceipts.init();
+   await deliveryReceipts.init(site);
    ```
+
+   Pass `site` to a root whose `create` takes it, as the generated root's does.
+   A root whose `create` takes nothing is initialized with `init()`.
 
    Most roots belong in `initServices`. `initCore` and `initServicesForFrontend`
    run earlier, for roots that later phases or the frontend read. Place the call
@@ -241,6 +245,54 @@ The config's `serviceDependencyDecisions` records these for
 [`gx services report`](../../../../tools/gx/README.md#interpreting-the-reports),
 which groups every rejected dependency as an instance to inject, a wrong
 import form, one deferred to a named refactor or one with no decision yet.
+
+#### What boot hands a root
+
+Boot builds one object, `site`, from what bootstrap built, and passes it to every
+root whose `create` takes an argument. Its type is
+[`SiteDependencies`](../../site-dependencies.ts): today `logging` and
+`adapterManager`, and one key for each shared module's public interface as
+they arrive. It holds no services and no domain APIs. A root names what it uses
+as a destructured `Pick` of that type and hands its components single values,
+never the object:
+
+```ts
+export default defineService('Export Requests', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+  const config = require('../../../shared/config');
+  return new ExportRequestsService({ config, logging, request: require('@tryghost/request') });
+});
+```
+
+Using something else boot already builds changes only the root's `Pick`, not
+boot. `pnpm nx run ghost:test:types` rejects a `Pick` of a name `SiteDependencies`
+does not hold, and `ghost/service-root-shape` rejects a `create` argument of any
+other shape. `defineService` takes its argument type from `create` and `boot.js`
+is not type-checked, so the rule accepts only a `create` it can prove is the one
+that runs, and reports any other:
+
+- `create` is a function written in the `defineService` call, a function
+  declaration in the root, or a `const` in the root bound to a function
+  expression. An alias of one, a `let`, a call's result, an import or an
+  overloaded function declaration is reported.
+- A lifecycle object is written in the call, not bound to a name first, and
+  holds one `create` under a plain key. A spread, a computed key, a getter or
+  setter, or a second `create` is reported, since each could replace the
+  `create` the rule checked.
+- `create` does not read `arguments`, which would pass boot's object on
+  unchecked. Ghost's ESLint rejects `eval`, which could read them unseen.
+- Its parameter is a destructured `Pick` with no rest element, where `Pick` is
+  TypeScript's own and `SiteDependencies` is the type imported from
+  `site-dependencies`. A `Pick` or `SiteDependencies` the root declares or
+  imports from elsewhere, including a type parameter of that name, is
+  reported, since it could add keys.
+
+`SiteDependencies` is a type alias, not an interface, so no file can add a key
+to it with `declare module`; the type check rejects such an augmentation.
+
+To delegate to an imported factory, wrap it in a local `create` with a checked
+`Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>
+createExample({ logging })`. A root never imports an accessor in `ghost/core/composition/`;
+those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
 
 Require models, the database and other services inside the `create` callback
 rather than at module scope, so importing a root doesn't depend on how far boot
@@ -518,7 +570,9 @@ Catalogue every member under the service's `extras` in the inventory's
 - `destination`: the intended future owner or the interface still to be decided.
 
 The Oxlint rule `ghost/service-root-shape` enforces default initializers,
-explicit extras and the absence of other runtime exports or container mutations.
+explicit extras, a `create` that takes nothing or one destructured
+`Pick<SiteDependencies, ...>` written or declared in the root itself, and the
+absence of other runtime exports or container mutations.
 It applies to every `services/*/index.ts` and reads the legacy service inventory
 for the roots to skip, so a new root needs no registration. Deleting a legacy
 entry applies the rule to that root. The separate inventory test requires

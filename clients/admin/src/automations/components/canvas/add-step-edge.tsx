@@ -112,7 +112,9 @@ const AddStepEdge: React.FC<EdgeProps> = ({
         <PopoverContent
           ref={contentRef}
           align="center"
-          className="border-0 p-0 shadow-lg"
+          // 48px narrower than a card, so its edges line up with the content inside the card's
+          // 24px padding. The important border also replaces the popover's dark one.
+          className="w-[352px] max-w-[calc(100vw-32px)] rounded-xl border-border-default! bg-surface-elevated p-2"
           side="top"
           sideOffset={12}
           updatePositionStrategy="always"

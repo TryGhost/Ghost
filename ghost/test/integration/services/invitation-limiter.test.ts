@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import ObjectId from 'bson-objectid';
 import InvitationLimiter from '../../../core/server/services/invites/invitation-limiter';
-const { limitService, init: initLimits } = require('../../../core/server/services/limits');
 import { lastPeriodStart, type LimitConfig } from '@tryghost/limit-service';
 import { vi } from 'vitest';
+import { getLimitService } from '../../../core/composition/limits';
+import { reloadHostLimits } from '../../utils/host-limits-utils';
 
 const db = require('../../../core/server/data/db');
 const dbUtils = require('../../utils/db-utils');
@@ -14,7 +15,10 @@ const models = require('../../../core/server/models');
 const dependencies = {
   transaction: <T>(callback: (transaction: Knex.Transaction) => Promise<T>): Promise<T> =>
     models.Base.transaction(callback),
-  limitService,
+  // Read when the limiter checks: boot registers the limit service after this file loads.
+  get limitService() {
+    return getLimitService();
+  },
   Settings: models.Settings,
   getPeriodStart: () =>
     config.get('hostSettings:limits:inviteEmails:maxPeriodic') !== undefined
@@ -59,16 +63,16 @@ describe('Trial invitation admission', function () {
       },
     };
     config.set('hostSettings:limits', limits);
-    initLimits();
+    await reloadHostLimits();
     limiter = new InvitationLimiter(dependencies);
   });
 
-  afterEach(function () {
+  afterEach(async function () {
     vi.useRealTimers();
     vi.restoreAllMocks();
     config.set('hostSettings:subscription', originalSubscription);
     config.set('hostSettings:limits', originalLimits);
-    initLimits();
+    await reloadHostLimits();
   });
 
   async function prepare(email: string, transacting?: Knex.Transaction) {
@@ -87,7 +91,7 @@ describe('Trial invitation admission', function () {
 
   it('enforces the email allowance without a trial seat cap', async function () {
     config.set('hostSettings:limits', { inviteEmails: { maxPeriodic: 1 } });
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('first@example.com', (transaction) =>
       prepare('first@example.com', transaction),
     );
@@ -103,7 +107,7 @@ describe('Trial invitation admission', function () {
   it('enforces the trial seat cap without an email allowance', async function () {
     const [{ count }] = await db.knex('users').count('* as count');
     config.set('hostSettings:limits', { allStaff: { max: Number(count) + 1 } });
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('first@example.com', (transaction) =>
       prepare('first@example.com', transaction),
     );
@@ -176,7 +180,7 @@ describe('Trial invitation admission', function () {
   it('admits only fifteen concurrent email preparations even without the HTTP guard', async function () {
     limits!.allStaff.max = 50;
     config.set('hostSettings:limits', limits);
-    initLimits();
+    await reloadHostLimits();
     const results = await Promise.allSettled(
       Array.from({ length: 25 }, (_, i) => {
         const email = `person-${i}@example.com`;
@@ -195,7 +199,7 @@ describe('Trial invitation admission', function () {
 
   it('retains stored usage when the limiter is recreated', async function () {
     config.set('hostSettings:limits:inviteEmails:maxPeriodic', 1);
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('existing@example.com', (transaction) =>
       prepare('existing@example.com', transaction),
     );
@@ -211,7 +215,7 @@ describe('Trial invitation admission', function () {
     const users = await db.knex('users').count('id', { as: 'count' }).first();
     limits!.allStaff.max = Number(users.count) + 1;
     config.set('hostSettings:limits', limits);
-    initLimits();
+    await reloadHostLimits();
     const results = await Promise.allSettled(
       Array.from({ length: 5 }, (_, i) =>
         limiter.run(`person-${i}@example.com`, (transaction) =>
@@ -255,7 +259,7 @@ describe('Trial invitation admission', function () {
       prepare('person@example.com', transaction),
     );
     config.set('hostSettings:limits', undefined);
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('paid@example.com', async (transaction) =>
       assert.equal(transaction, undefined),
     );
@@ -264,7 +268,7 @@ describe('Trial invitation admission', function () {
       ...limits,
       inviteEmails: { ...limits!.inviteEmails, maxPeriodic: 1 },
     });
-    initLimits();
+    await reloadHostLimits();
     await assert.rejects(
       limiter.run('trial-again@example.com', async () => assert.fail()),
       /staff invitation emails/,
@@ -313,7 +317,7 @@ describe('Trial invitation admission', function () {
       return prepare('last@example.com', transaction);
     });
     assert.deepEqual(await savedCounter(), { periodStart: oldPeriod, count: 15 });
-    await limitService.errorIfWouldGoOverLimit('inviteEmails');
+    await getLimitService().errorIfWouldGoOverLimit('inviteEmails');
     // Reading the new period does not rewrite the saved counter.
     assert.deepEqual(await savedCounter(), { periodStart: oldPeriod, count: 15 });
     await limiter.run('new-month@example.com', (transaction) =>
@@ -331,8 +335,8 @@ describe('Trial invitation admission', function () {
       .update({
         value: JSON.stringify({ periodStart: oldPeriod, count: 15 }),
       });
-    const check = limitService.errorIfWouldGoOverLimit.bind(limitService);
-    vi.spyOn(limitService, 'errorIfWouldGoOverLimit').mockImplementationOnce(
+    const check = getLimitService().errorIfWouldGoOverLimit.bind(getLimitService());
+    vi.spyOn(getLimitService(), 'errorIfWouldGoOverLimit').mockImplementationOnce(
       async (...args: Parameters<typeof check>) => {
         try {
           return await check(...args);
@@ -354,18 +358,18 @@ describe('Trial invitation admission', function () {
 
   it('keeps usage when only the allowance changes and follows a new subscription date', async function () {
     config.set('hostSettings:limits:inviteEmails:maxPeriodic', 1);
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('first@example.com', (transaction) =>
       prepare('first@example.com', transaction),
     );
     config.set('hostSettings:limits:inviteEmails:maxPeriodic', 2);
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('second@example.com', (transaction) =>
       prepare('second@example.com', transaction),
     );
     assert.equal((await savedCounter()).count, 2);
     config.set('hostSettings:subscription:start', '2026-10-25T12:34:56Z');
-    initLimits();
+    await reloadHostLimits();
     await limiter.run('new-sub@example.com', (transaction) =>
       prepare('new-sub@example.com', transaction),
     );
@@ -378,7 +382,7 @@ describe('Trial invitation admission', function () {
     );
     config.set('hostSettings:limits', { inviteEmails: { disabled: true } });
     config.set('hostSettings:subscription', undefined);
-    initLimits();
+    await reloadHostLimits();
     for (const email of ['new@example.com', 'existing@example.com']) {
       await assert.rejects(
         limiter.run(email, () => assert.fail('Must not prepare an email')),

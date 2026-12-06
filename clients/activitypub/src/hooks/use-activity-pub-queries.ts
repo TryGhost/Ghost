@@ -144,7 +144,7 @@ function updateLikeCache(queryClient: QueryClient, id: string, liked: boolean) {
                   ...item,
                   object: {
                     ...item.object,
-                    liked: liked,
+                    liked,
                     likeCount: Math.max(
                       liked ? (item.object.likeCount || 0) + 1 : (item.object.likeCount || 0) - 1,
                       0,
@@ -228,7 +228,7 @@ function updateFollowCache(
                   ...item,
                   actor: {
                     ...item.actor,
-                    followedByMe: followedByMe,
+                    followedByMe,
                   },
                 };
               }
@@ -248,7 +248,7 @@ function updateFollowCache(
                     ...item.object,
                     attributedTo: {
                       ...item.object.attributedTo,
-                      followedByMe: followedByMe,
+                      followedByMe,
                     },
                   },
                 };
@@ -275,7 +275,7 @@ function updateFollowCache(
           ...post,
           author: {
             ...post.author,
-            followedByMe: followedByMe,
+            followedByMe,
           },
         };
       }
@@ -335,7 +335,7 @@ function updateAccountFollowsCaches(
                 if (account.handle === targetHandle) {
                   return {
                     ...account,
-                    isFollowing: isFollowing,
+                    isFollowing,
                   };
                 }
                 return account;
@@ -872,7 +872,7 @@ function updateRepostCache(queryClient: QueryClient, id: string, reposted: boole
                   ...item,
                   object: {
                     ...item.object,
-                    reposted: reposted,
+                    reposted,
                     repostCount: Math.max(
                       reposted ? item.object.repostCount + 1 : item.object.repostCount - 1,
                       0,

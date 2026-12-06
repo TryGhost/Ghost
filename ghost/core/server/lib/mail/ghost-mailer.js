@@ -108,7 +108,7 @@ function createMailError({ message, err, ignoreDefaultMessage } = { message: '' 
   const statusCode = err && err.name === 'RecipientError' ? 400 : 500;
   return new errors.EmailError({
     message: ignoreDefaultMessage ? message : fullErrorMessage,
-    err: err,
+    err,
     statusCode,
     help: helpMessage,
   });

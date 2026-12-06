@@ -29,6 +29,28 @@ mailer. An object the service shares with another part of Ghost is an instance
 too, even when its class needs nothing stateful: the redirect manager holds the
 site's redirects and is mounted by the web layer, so only the root builds it.
 
+## What boot hands Core
+
+Bootstrap builds Ghost's runtime instances, such as the logger and the adapter
+manager. Core reaches them one of two ways:
+
+- **Code that can take arguments receives them.** Boot builds one object,
+  `site`, typed `SiteDependencies` in
+  [`ghost/core/site-dependencies.ts`](../../ghost/core/site-dependencies.ts),
+  and passes it to every edge: a `defineService` root whose `create` takes an
+  argument, and later other entry points boot calls. The edge names what it
+  uses as a `Pick` of that type and passes its components single values. See
+  [what boot hands a root](../../ghost/core/server/services/README.md#what-boot-hands-a-root).
+- **Code that cannot take arguments yet reads through one bridge.** Models, API
+  validators and middleware import an accessor from `ghost/core/composition/`,
+  such as `getAdapterManager()`, and call it when they use the instance. The
+  files allowed to do so are recorded in the known-violations file. A new
+  reader fails unless an entry is added, which CODEOWNERS reviews, and the list
+  should only shrink. See
+  [the composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge).
+
+Core never imports `ghost/bootstrap/`. Bootstrap imports the types Core declares.
+
 ## Site facts and process facts
 
 Ghost is moving towards one process serving many sites, so a fact about the
@@ -139,9 +161,18 @@ type is not a runtime dependency:
 - `service-roots-in-services`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
-- `public-apps-not-field-rules`.
+- `public-apps-not-field-rules`;
+- `support-no-instances` and `foundation-composition-only`, the framework
+  rules described in
+  [`framework/README.md`](../../framework/README.md#checks);
+- `shared-modules-started-by-bootstrap` and `define-module-in-shared-roots`.
 
-Every other rule, such as `support-not-application`, covers types as well.
+Every other rule covers types as well. That includes the rules about which
+layer may depend on which, such as `framework-not-application`,
+`support-not-foundation`, `support-not-application` and `core-not-bootstrap`:
+a type import there is still a dependency in the wrong direction. A type-only
+import of `#foundation/*` still needs Foundation built to type-check, so
+`pnpm lint:framework` counts it when it checks Nx build dependencies.
 
 Mark an import that is used only for types as type-only. The compiler drops an
 ordinary import whose names are used only as types, but the scan reads the
@@ -152,6 +183,37 @@ A package that publishes type declarations and no JavaScript, such as
 type-only label. `typesOnlyPackages` in the config names these packages so the
 service rules skip them.
 
+The `composition-accessors` rule covers all of Ghost Core: no file other than
+`core/boot.js` imports `ghost/core/composition/`, except the file and accessor
+pairs recorded in `.dependency-cruiser-known-violations.json`. Outside Core,
+the test setup, `ghost/MigratorConfig.mts` and `gx repl` also register,
+because they load models without booting Ghost. `MigratorConfig.mts` registers
+only the adapter manager, because nothing `knex-migrator` runs checks a limit.
+The rule checks imports only, so it does not see code that reads the bridge's
+`globalThis` slot directly.
+
+Shared modules under `ghost/shared/` have their own rules.
+`shared-modules-receive-dependencies` lets a module import nothing under
+`ghost/` except its own files and another module's `index.ts`. Support and
+libraries are allowed, and so are Foundation types: `foundation-composition-only`
+still rejects a runtime Foundation import, so bootstrap passes in what
+Foundation builds. `shared-modules-started-by-bootstrap` lets only
+`ghost/bootstrap/` and other shared modules import a shared module at runtime.
+`shared-modules-through-index` lets code outside a module reach it only through
+its `index.ts`, for runtime and type imports alike; the module's other files
+are private.
+`define-module-in-shared-roots` lets only a module's root,
+`ghost/shared/<name>/index.ts`, import `#support/module` at runtime; other code
+may import its types.
+
 `pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, code outside services is not checked yet.
-Apply the same rules when you change it.
+Apart from specialist dependencies, composition accessors and shared modules,
+code outside services is not checked by these rules yet. Apply the same rules
+when you change it.
+
+Framework code in `framework/` has its own rules: it depends on no Ghost code,
+Support does not depend on Foundation, and only Ghost's bootstrap imports
+Foundation. The same scan checks them, including Support's stateless rule for
+the instances and I/O modules named here; see
+[`framework/README.md`](../../framework/README.md#checks) for the rules and for
+what is left to review.

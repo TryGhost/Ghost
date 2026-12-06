@@ -12,12 +12,15 @@ architecture and maintenance rules.
 - **Foundation constructs; the application composes.** A Foundation mechanism
   knows how to build a kind of runtime dependency, such as a logger, from the
   options it is given. It does not decide which ones a site uses or how they
-  are configured. Application composition, today Ghost's boot and service
-  roots, selects the mechanisms, configures them and injects the results into
-  the code that uses them.
-- **Code receives what Foundation builds; it does not reach for it.** Product
-  code and Support get constructed dependencies passed in. They do not import a
-  configured instance from Foundation.
+  are configured. Application composition, Ghost's
+  [bootstrap](../../ghost/bootstrap/README.md), selects the mechanisms,
+  configures them and injects the results into the code that uses them.
+- **Only composition imports Foundation at runtime.** Product code and
+  Support get constructed dependencies passed in. Outside `ghost/bootstrap/`
+  and the adapter validation CLI, Ghost code may import a Foundation type,
+  marked type-only, and nothing that runs; see the
+  [framework checks](../README.md#checks). Support may not import Foundation
+  at all, types included.
 - **Support does not depend on Foundation.** Code that application code can
   import and use directly belongs in [Support](../support/README.md).
   Foundation may use Support.
@@ -54,10 +57,11 @@ it with its base-class registry, search paths, module loader and a `getConfig`
 callback returning the [adapter configuration](src/adapter-manager/types.ts)
 keyed by type. The `getAdapter` return type is inferred from the base-class
 registry. Ghost's registry, search paths and configuration normalization live in
-[`ghost/core/server/services/adapter-manager`](../../ghost/core/server/services/adapter-manager/index.ts),
-which exports the configured instance and passes its own `require` as the
-loader; `ghost/bin/validate-adapters.ts` shares the same loader and registry so
-a build-time check resolves adapters exactly as the server does.
+[`ghost/bootstrap/adapters`](../../ghost/bootstrap/adapters/index.ts), whose
+`provideAdapterManager()` builds the configured instance and passes its own
+`require` as the loader; `ghost/bin/validate-adapters.ts` shares the same
+loader, search paths and registry so a build-time check resolves adapters
+exactly as the server does.
 
 - **Construction** registers base classes only. It reads no configuration and
   loads nothing.

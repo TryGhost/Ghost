@@ -16,7 +16,7 @@ const POST_ID = 'a'.repeat(24);
 const HOLDER = 'b'.repeat(24);
 const VIEWER = 'c'.repeat(24);
 const SECOND_VIEWER = 'd'.repeat(24);
-const FLAGS = { labs: { editorPresencePolling: true, editorPresence: true, editorLease: true } };
+const FLAGS = { labs: { editorPresencePolling: true, editorPresence: true, editorLeaseV2: true } };
 
 function fakeEditor(viewers: string[], occupied = true) {
   fakeEditorChrome();

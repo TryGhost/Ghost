@@ -304,7 +304,7 @@ describe('Create Stripe Checkout Session for Donations', function () {
           customer: stripeMocker.checkoutSessions[0].customer ?? null,
           customer_details: {
             name: 'Member Test',
-            email: email,
+            email,
           },
           metadata: {
             ...(stripeMocker.checkoutSessions[0].metadata ?? {}),

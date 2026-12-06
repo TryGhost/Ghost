@@ -1,19 +1,7 @@
-import { AdapterManager } from '#foundation/adapter-manager';
-import { adapterPaths } from './adapter-paths';
-import { baseClasses } from './base-classes';
-import { normalizeAdapterConfig } from './config';
-import config from '../../../shared/config';
+// Ghost's configured adapter manager is built by bootstrap and registered by
+// boot. This module keeps the Core code that looks adapters up here on that
+// manager and its cached adapters until each receives its adapters from boot
+// instead (PLA-666). Do not add new imports of this module.
+import { getAdapterManager } from '../../../composition/adapter-manager';
 
-// Ghost's configured adapter manager: Foundation's generic loading, validation
-// and instance management, composed with Ghost's adapter registry, search paths,
-// module loader and configuration. `getAdapter` resolves the active adapter and
-// its options from config on each call, so runtime config changes are always
-// reflected. Boot validates the configured adapters with `init()`.
-const adapterManager = new AdapterManager({
-  loadAdapterFromPath: require,
-  getConfig: () => normalizeAdapterConfig(config),
-  pathsToAdapters: adapterPaths,
-  baseClasses,
-});
-
-export default adapterManager;
+export default getAdapterManager();

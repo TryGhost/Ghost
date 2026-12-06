@@ -42,7 +42,7 @@ export default defineService('Editor Presence', () => {
   return new EditorPresenceService({
     store,
     metrics,
-    leaseFlag: () => labs.isSet('editorLease'),
+    leaseFlag: () => labs.isSet('editorLeaseV2'),
     retentionMs,
   });
 });

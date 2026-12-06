@@ -373,6 +373,23 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('edit', function () {
+    it('keeps a __proto__ key in the body as a plain own property', function () {
+      const frame = testFrame({
+        options: {},
+        data: JSON.parse(
+          '{"posts":[{"title":"Post","__proto__":{"id":"other-id","status":"published"}}]}',
+        ),
+      });
+
+      serializers.input.posts.edit({}, frame);
+
+      const postData = frame.data.posts[0];
+      assert.equal(Object.getPrototypeOf(postData), Object.prototype);
+      assert.equal('id' in postData, false);
+      assert.equal('status' in postData, false);
+      assert.equal(postData.title, 'Post');
+    });
+
     describe('Ensure html to lexical conversion', function () {
       it('no transformation when no html source option provided', function () {
         const apiConfig = {};
@@ -386,7 +403,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 id: 'id1',
                 html: '<p>convert me</p>',
                 mobiledoc: null,
-                lexical: lexical,
+                lexical,
               },
             ],
           },
@@ -413,7 +430,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 id: 'id1',
                 html: '',
                 mobiledoc: null,
-                lexical: lexical,
+                lexical,
               },
             ],
           },
@@ -443,7 +460,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 {
                   id: 'id1',
                   html: '<p>this is great feature</p>',
-                  lexical: lexical,
+                  lexical,
                 },
               ],
             },

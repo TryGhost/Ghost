@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-default-cards",
-  "version": "10.3.11",
+  "version": "10.3.12",
   "description": "Mobiledoc card definitions for Ghost's editor",
   "license": "MIT",
   "author": "Ghost Foundation",

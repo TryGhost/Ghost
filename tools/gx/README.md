@@ -17,6 +17,10 @@ Package generation uses `packages/_template` and the shared helpers in
 Run `pnpm install` after generating a package; custom destinations must be covered
 by the workspace globs.
 
+`pnpm gx generate contract <name>` creates a private contract at
+`contracts/<name>` from `contracts/_template`, using the same template helpers.
+See [creating a contract](../../contracts/README.md#create-a-contract).
+
 ## Development stacks
 
 Run `pnpm gx dev up`, `pnpm gx dev down`, `pnpm gx dev status` and
@@ -131,7 +135,12 @@ finish.
 
 Wait steps use one millisecond per configured hour.
 
-Email steps use configured development mail transport.
+Email steps send through the bulk Mailgun client, as in production. Without
+Mailgun configured they finish without sending, so the timing covers rendering
+but not delivery. To include delivery without sending real email, start
+[fake Mailgun](../../docs/contributing/testing-email.md) and run the benchmark with
+`DEV_COMPOSE_FILES='-f compose.dev.fake-mailgun.yaml'`. With real Mailgun
+credentials in your environment, the benchmark sends through real Mailgun.
 
 Automation and members remain in development database under `Drain benchmark
 <automation-id>` and member emails beginning `benchmark-<automation-id>-`.

@@ -23,8 +23,9 @@ class PostsImporter extends BaseImporter {
         'posts_meta',
         'products',
         'posts_products',
+        'segments',
       ],
-      requiredImportedData: ['tags', 'products', 'newsletters'],
+      requiredImportedData: ['tags', 'products', 'newsletters', 'segments'],
       requiredExistingData: ['tags', 'products', 'newsletters'],
     });
   }
@@ -256,17 +257,57 @@ class PostsImporter extends BaseImporter {
     if (sends.length === 0) {
       return;
     }
+    const imported = this.requiredImportedData.segments;
+    const renamed = new Map(
+      imported
+        .filter(
+          ({ originalSlug, slug }) =>
+            originalSlug !== undefined && originalSlug.toLowerCase() !== slug,
+        )
+        .map((segment) => [segment.originalSlug.toLowerCase(), segment]),
+    );
+    const importedSlugs = new Set(
+      imported.flatMap(({ originalSlug }) => originalSlug?.toLowerCase() ?? []),
+    );
+    const leftOut = new Set(
+      (this.requiredFromFile.segments ?? [])
+        .flatMap((row) => (typeof row?.slug === 'string' ? [row.slug.toLowerCase()] : []))
+        .filter((slug) => !importedSlugs.has(slug)),
+    );
     const stored = await segments.service.browse({}, modelOptions.transacting);
     const known = new Set(stored.map((segment) => segment.slug));
     for (const { post, slugs } of sends) {
-      const missing = slugs.filter((slug) => !known.has(slug));
+      const messages = [];
+      for (const slug of slugs) {
+        const segment = renamed.get(slug);
+        if (segment) {
+          messages.push(
+            `Post "${post.title}" was imported as a draft without its email recipients, because the segment it names, ${slug}, was imported as "${segment.name}" under a different slug, ${segment.slug}. Choose its recipients again before scheduling it.`,
+          );
+        } else if (leftOut.has(slug)) {
+          messages.push(
+            `Post "${post.title}" was imported as a draft without its email recipients, because the segment it names, ${slug}, could not be imported from the file. Choose its recipients again before scheduling it.`,
+          );
+        }
+      }
+      const missing = slugs.filter(
+        (slug) => !renamed.has(slug) && !leftOut.has(slug) && !known.has(slug),
+      );
       if (missing.length > 0) {
+        messages.push(
+          `Post "${post.title}" was imported as a draft without its email recipients, because they name a segment this site does not have: ${missing.join(', ')}.`,
+        );
+      }
+      if (messages.length > 0) {
         post.status = 'draft';
-        this.problems.push({
-          message: `Post "${post.title}" was imported as a draft without its email recipients, because they name a segment this site does not have: ${missing.join(', ')}.`,
-          help: this.modelName,
-          context: JSON.stringify(post),
-        });
+        for (const message of messages) {
+          this.problems.push({
+            message,
+            help: this.modelName,
+            context: JSON.stringify(post),
+            needsAttention: true,
+          });
+        }
       }
     }
   }
@@ -351,7 +392,7 @@ class PostsImporter extends BaseImporter {
           message: 'Entry was not imported and ignored. Detected duplicated entry.',
           help: this.modelName,
           context: JSON.stringify({
-            post: post,
+            post,
           }),
         });
 

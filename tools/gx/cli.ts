@@ -24,7 +24,7 @@ function registerCommand(command: prettyCli.CommandOptions & { flags: string }) 
 
 registerCommand({
   flags: 'generate',
-  desc: 'Generate a package, service, golden-email or migration.',
+  desc: 'Generate a package, contract, service, golden-email or migration.',
   setup(group) {
     group.command({
       flags: 'package',
@@ -37,6 +37,7 @@ registerCommand({
       },
     });
     for (const command of [
+      { flags: 'contract', desc: 'Scaffold a private contract.', file: './create-contract.ts' },
       {
         flags: 'golden-email',
         desc: 'Render the golden email.',

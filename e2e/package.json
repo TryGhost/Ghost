@@ -13,7 +13,7 @@
     "build": "pnpm test:types",
     "build:ts": "tsc --noEmit",
     "build:apps": "pnpm nx run-many --target=build --projects='tag:public-app'",
-    "build:docker": "docker build -f Dockerfile.e2e --build-arg GHOST_IMAGE=${GHOST_E2E_BASE_IMAGE:?Set GHOST_E2E_BASE_IMAGE} -t ${GHOST_E2E_IMAGE:-ghost-e2e:local} ..",
+    "build:docker": "docker build -f ../Dockerfile.production --target e2e ${GHOST_E2E_BASE_IMAGE:+--build-arg E2E_BASE=$GHOST_E2E_BASE_IMAGE} -t ${GHOST_E2E_IMAGE:-ghost-e2e:local} ..",
     "pretest": "test -n \"$CI\" || echo 'Tip: run pnpm dev or pnpm --filter @tryghost/e2e infra:up before running tests'",
     "infra:up": "bash ./scripts/infra-up.sh",
     "tinybird:sync": "node ./scripts/sync-tinybird-state.mjs",

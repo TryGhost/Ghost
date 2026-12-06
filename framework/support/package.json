@@ -19,6 +19,11 @@
       "source": "./src/async/index.ts",
       "types": "./build/async/index.d.ts",
       "default": "./build/async/index.js"
+    },
+    "./module": {
+      "source": "./src/module/index.ts",
+      "types": "./build/module/index.d.ts",
+      "default": "./build/module/index.js"
     }
   },
   "scripts": {

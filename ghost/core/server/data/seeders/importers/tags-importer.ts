@@ -40,7 +40,7 @@ class TagsImporter extends TableImporter<Tag> {
     twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: slugify(name),
       description: faker.lorem.sentence(),
       created_at: toDatabaseDate(faker.date.between({ from: threeYearsAgo, to: twoYearsAgo })),

@@ -10,7 +10,7 @@ const ghostBookshelf = require('./base');
 const config = require('../../shared/config');
 const settingsCache = require('../../shared/settings-cache');
 const labs = require('../../shared/labs');
-const { limitService } = require('../services/limits');
+const { getLimitService } = require('../../composition/limits');
 const { mobiledoc: mobiledocLib } = require('../lib/mobiledoc');
 const lexicalLib = require('../lib/lexical');
 const relations = require('./relations');
@@ -31,7 +31,6 @@ const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
   visibilityNamesSegment: 'Visibility cannot name a segment.',
   emailToSegment: 'Emails cannot be sent to a segment yet.',
-  segmentBindingsNotSupplied: 'Post segment bindings used before boot supplied them.',
   valueCannotBeBlank: 'Value in {key} cannot be blank.',
   expectedPublishedAtInFuture:
     'Date must be at least {cannotScheduleAPostBeforeInMinutes} minutes in the future.',
@@ -142,7 +141,7 @@ Post = ghostBookshelf.Model.extend(
         featured: false,
         type: 'post',
         tiers,
-        visibility: visibility,
+        visibility,
         email_recipient_filter: 'all',
         show_title_and_feature_image: true,
       };
@@ -450,11 +449,6 @@ Post = ghostBookshelf.Model.extend(
       const pending = await this.hasPendingSend(options);
       if (inserted && !pending) {
         return;
-      }
-      if (!segmentBindings) {
-        throw new errors.IncorrectUsageError({
-          message: tpl(messages.segmentBindingsNotSupplied),
-        });
       }
       const slugs = pending ? segmentSlugsIn(this.get('email_recipient_filter')) : [];
       await segmentBindings.edit(this.id, slugs, options.transacting);
@@ -991,7 +985,7 @@ Post = ghostBookshelf.Model.extend(
               // If the old slug is the same as the slug that was generated from the old title
               // then set a new slug. If it is not the same, means was set by the user
               if (prevTitleSlug === prevSlug) {
-                self.set({ slug: slug });
+                self.set({ slug });
               }
             });
           });
@@ -1006,7 +1000,7 @@ Post = ghostBookshelf.Model.extend(
               transacting: options.transacting,
               importing: options.importing,
             }).then(function then(slug) {
-              self.set({ slug: slug });
+              self.set({ slug });
             });
           }
 
@@ -1290,7 +1284,7 @@ Post = ghostBookshelf.Model.extend(
     /**
      * Throws a BadRequestError for an email recipient filter that names a segment while the
      * memberSegments flag is off. The posts service calls this before it saves a post that is
-     * given recipients, and before an email is sent.
+     * given recipients other than the ones it has.
      *
      * @param {string} emailRecipientFilter
      */
@@ -1302,6 +1296,10 @@ Post = ghostBookshelf.Model.extend(
 
     bindSegmentsWith(service) {
       segmentBindings = service;
+    },
+
+    releaseSegments(postId, transacting) {
+      return segmentBindings.destroy(postId, transacting);
     },
 
     /**
@@ -1383,7 +1381,10 @@ Post = ghostBookshelf.Model.extend(
      */
     filterData: function filterData(data) {
       const filteredData = ghostBookshelf.Model.filterData.apply(this, arguments);
-      const extraData = _.pick(data, this.prototype.relationships);
+      const extraData = _.pick(
+        data,
+        this.prototype.relationships.filter((key) => Object.hasOwn(data ?? {}, key)),
+      );
 
       _.merge(filteredData, extraData);
       return filteredData;
@@ -1565,10 +1566,10 @@ Post = ghostBookshelf.Model.extend(
       const isAdd = action === 'add';
       const isDestroy = action === 'destroy';
 
-      if (limitService.isLimited('members')) {
+      if (getLimitService().isLimited('members')) {
         // You can't publish a post if you're over your member limit
         if ((isEdit && isChanging('status') && isDraft()) || (isAdd && isPublished())) {
-          await limitService.errorIfIsOverLimit('members');
+          await getLimitService().errorIfIsOverLimit('members');
         }
       }
 

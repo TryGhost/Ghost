@@ -117,7 +117,7 @@ class VerificationTrigger {
           threshold: effectiveThreshold,
           method: source,
           throwOnTrigger: false,
-          source: source,
+          source,
         });
       }
     }
@@ -166,7 +166,7 @@ class VerificationTrigger {
   }
 
   /**
-   * Returns false if email verification is required to send an email. It also updates the verification check and might activate email verification.
+   * Returns true if email verification is required to send an email. It also updates the verification check and might activate email verification.
    * Use this when sending emails.
    *
    * @param {object} [options]

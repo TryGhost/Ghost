@@ -1,9 +1,18 @@
 const errors = require('@tryghost/errors');
 const mingo = require('mingo');
-const { splitFilter, getUsedKeys } = require('@tryghost/mongo-utils');
+const { splitFilter } = require('@tryghost/mongo-utils');
 const { default: ObjectID } = require('bson-objectid');
 const db = require('../../../../data/db');
-const { builder: f, alias, aliasWith, drop, narrow, refine } = require('../../../../lib/filters');
+const {
+  builder: f,
+  alias,
+  aliasWith,
+  drop,
+  filterError,
+  narrow,
+  refine,
+  statementsOf,
+} = require('../../../../lib/filters');
 const { memberAvatarImage } = require('../../member-avatar');
 
 function feedKeys(renames = {}) {
@@ -80,7 +89,7 @@ module.exports = class EventRepository {
     ];
 
     // Some events are not filterable by post_id
-    if (!getUsedKeys(otherFilter?.node).includes('data.post_id')) {
+    if (!statementsOf(otherFilter).some(({ key }) => key === 'data.post_id')) {
       pageActions.push(
         { type: 'newsletter_event', action: 'getNewsletterSubscriptionEvents' },
         { type: 'login_event', action: 'getLoginEvents' },
@@ -969,11 +978,10 @@ module.exports = class EventRepository {
     }
 
     const allowList = ['data.created_at', 'data.member_id', 'data.post_id', 'type', 'id'];
-    const keys = getUsedKeys(filter.node);
-
-    for (const key of keys) {
+    for (const { key } of statementsOf(filter)) {
       if (!allowList.includes(key)) {
-        throw new errors.IncorrectUsageError({
+        throw filterError(errors.IncorrectUsageError, {
+          code: 'FILTER_KEY_REFUSED',
           message: 'Cannot filter by ' + key,
         });
       }
@@ -983,7 +991,8 @@ module.exports = class EventRepository {
     try {
       split = splitFilter(filter.node, ['type']);
     } catch (e) {
-      throw new errors.IncorrectUsageError({
+      throw filterError(errors.IncorrectUsageError, {
+        code: 'FILTER_UNSUPPORTED',
         message: e.message,
       });
     }

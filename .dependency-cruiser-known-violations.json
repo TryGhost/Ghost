@@ -31,46 +31,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/adapter-paths.ts",
-    "to": "ghost/core/shared/config/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/cache-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/jobs-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/redirects-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/route-settings-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/scheduling-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/sso-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/adapter-manager/base-classes.ts",
-    "to": "packages/adapters/storage-base/src/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/content-import/csv/parse.ts",
     "to": "fs-extra"
   },
@@ -242,6 +202,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/server/adapters/storage/utils.ts"
   },
   {
@@ -293,11 +258,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/server/services/email-analytics/jobs/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/server/services/limits.ts"
   },
   {
     "rule": "service-dependencies",
@@ -573,21 +533,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/jobs-service/register-job-handlers.ts",
     "to": "ghost/core/server/services/update-check/jobs/update-check-job.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/limits.ts",
-    "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/limits.ts",
-    "to": "ghost/core/server/data/db/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/limits.ts",
-    "to": "ghost/core/shared/config/index.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1032,6 +977,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/settings/settings-service.js",
     "to": "ghost/core/server/lib/common/events.js"
   },
   {
@@ -1058,11 +1008,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
     "to": "ghost/core/server/services/email-address/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/server/services/limits.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1132,7 +1077,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/themes/installer.js",
-    "to": "ghost/core/server/services/limits.ts"
+    "to": "ghost/core/composition/limits.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1388,5 +1333,105 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/webhooks/webhook-trigger.js",
     "to": "ghost/core/shared/config/index.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/adapter-manager/index.ts",
+    "to": "ghost/core/composition/adapter-manager.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/themes.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/utils/validators/input/files.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/utils/validators/input/media.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/api-key/admin.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/api-key/content.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/data/importer/importers/data/users-importer.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/models/integration.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/models/invite.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/models/post.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/models/user.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/automations/automation-limit.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/automations/database-automations-repository.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/members-metafields/index.ts",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/settings-helpers/index.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/settings/settings-service.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/themes/installer.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/webhooks/index.js",
+    "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/web/shared/middleware/rate-limiting.ts",
+    "to": "ghost/core/composition/limits.ts"
   }
 ]

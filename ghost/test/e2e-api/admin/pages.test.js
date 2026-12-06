@@ -109,7 +109,7 @@ describe('Pages API', function () {
 
   describe('Update', function () {
     it('Refuses a save from a stale copy as before, and records the collision', async function () {
-      mockManager.mockLabsEnabled('editorLease');
+      mockManager.mockLabsEnabled('editorLeaseV2');
       const recorded = sinon.stub(metrics, 'metric');
       try {
         const { body: created } = await agent
@@ -339,7 +339,7 @@ describe('Pages API', function () {
       const pageData = {
         title: 'Test Post',
         status: 'published',
-        mobiledoc: mobiledoc,
+        mobiledoc,
         lexical: null,
       };
 

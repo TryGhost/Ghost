@@ -23,7 +23,7 @@ import { EDITOR_CONFIRM_DIALOG_LAYER } from '@/editor/layering';
 import { ErrorLine } from '@/editor/publish/components/failure-banner';
 import { reportShownAlert } from '@/editor/report-error';
 import { POST_DELETED, bannerSaveError, terminalSaveError } from './error-mapping';
-import type { ReloadOutcome } from './use-editor-session';
+import type { DocumentReloadOptions, ReloadOutcome } from './use-editor-session';
 
 const CONFLICT =
   'Someone else is editing this post. Reloading replaces what you have with their version, so copy your content first if you need it.';
@@ -37,7 +37,7 @@ export interface SessionBannersProps {
   newerVersionAvailable?: boolean;
   hasUnsavedContent: () => boolean;
   contentText: () => string;
-  onReload: () => Promise<ReloadOutcome>;
+  onReload: (options: DocumentReloadOptions) => Promise<ReloadOutcome>;
 }
 
 // Once per banner the writer reads, not per render of it.
@@ -70,15 +70,16 @@ function ConflictBanner({
   const message = halt ? halt.message : CONFLICT;
   useShownAlert(message, halt ?? error);
 
+  // Reached through the confirm when anything of the writer's is unsaved, so the discard is chosen.
   const reload = async () => {
     setConfirming(false);
     setReloading(true);
-    const outcome = await onReload();
+    const outcome = await onReload({ source: 'conflict_banner', discardUnsaved: true });
     setReloading(false);
     if (outcome === 'gone') {
       setReloadFoundDeleted(true);
     }
-    if (outcome === 'failed') {
+    if (outcome === 'failed' || outcome === 'superseded') {
       toast.error(RELOAD_FAILED);
     }
   };
@@ -161,9 +162,9 @@ function NewerVersionNotice({ onReload }: Pick<SessionBannersProps, 'onReload'>)
 
   const reload = async () => {
     setReloading(true);
-    const outcome = await onReload();
+    const outcome = await onReload({ source: 'newer_version' });
     setReloading(false);
-    if (outcome === 'gone' || outcome === 'failed') {
+    if (outcome === 'gone' || outcome === 'failed' || outcome === 'superseded') {
       toast.error(RELOAD_FAILED);
     }
   };

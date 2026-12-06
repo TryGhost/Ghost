@@ -326,7 +326,7 @@ class EmailEventProcessor {
       if (emailId && identification.email) {
         lookups.push({
           email: identification.email,
-          emailId: emailId,
+          emailId,
         });
       }
     }

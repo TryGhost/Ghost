@@ -96,7 +96,7 @@ class PostsImporter extends TableImporter<Post> {
             : null,
       uuid: faker.string.uuid(),
       comment_id: this.type === 'post' ? id : null,
-      title: title,
+      title,
       type: this.type,
       slug: `${slugify(title)}-${faker.string.numeric(3)}`,
       status,

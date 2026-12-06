@@ -1,5 +1,8 @@
 const { createModel, createModelClass, createDb, sleep } = require('./utils');
 const BatchSendingService = require('../../../../../core/server/services/email-service/batch-sending-service');
+const { emailTracking } = require('../../../../../core/server/services/email-service/tracking');
+const { tracer } = require('../../../../../core/server/lib/tracing');
+const { segmentSlugsIn } = require('../../../../../core/server/services/segments/expansion');
 const SendingService = require('../../../../../core/server/services/email-service/sending-service');
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
@@ -457,6 +460,7 @@ describe('Batch Sending Service', function () {
         emailRenderer: { getSegments },
         emailSegmenter: { getMemberFilterForSegment: () => f.eq('status', 'free') },
         onAudiencePrepared: async () => {},
+        tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
         sendingService: {
           getMaximumRecipients: () => 5,
           getTargetDeliveryWindow: () => 0,
@@ -645,6 +649,7 @@ describe('Batch Sending Service', function () {
         emailRenderer: { getSegments: async () => [null] },
         emailSegmenter: { getMemberFilterForSegment: () => f.eq('status', 'free') },
         onAudiencePrepared: async () => {},
+        tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
         sendingService: { getMaximumRecipients: () => 5 },
       });
       const email = createModel({

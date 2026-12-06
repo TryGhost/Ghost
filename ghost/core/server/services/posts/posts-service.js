@@ -8,7 +8,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const PostEmailHandler = require('./post-email-handler');
 const { afterCommit } = require('../../lib/after-commit');
 const logging = require('@tryghost/logging');
-const { builder: f, narrow, refine } = require('../../lib/filters');
+const { builder: f, filterError, narrow, refine } = require('../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid visibility filter.',
@@ -279,7 +279,7 @@ class PostsService {
       resource,
       actor: actorKind(context),
       ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
-      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      leaseFlag: Boolean(this.isSet?.('editorLeaseV2')),
       ...(Number.isFinite(behindS) ? { behindS } : {}),
       ...(Number.isFinite(sinceLastSaveS)
         ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
@@ -375,21 +375,16 @@ class PostsService {
       return updateResult;
     }
     if (data.action === 'unschedule') {
-      const updateResult = await this.#updatePosts(
-        { status: 'draft', published_at: null },
-        {
-          filter: refine(options.filter, narrow(f.eq('status', 'scheduled'))),
-          ...actionOptions,
-          actionName: 'unscheduled',
-        },
-      );
-      // makes sure `email_only` value is reverted for the unscheduled posts
-      await this.models.Post.bulkEdit(updateResult.editIds, 'posts_meta', {
-        data: { email_only: false },
-        column: 'post_id',
-        transacting: options.transacting,
-        throwErrors: true,
-      });
+      const filter = refine(options.filter, narrow(f.eq('status', 'scheduled')));
+      const postRows = await this.#findBulkPostRows({ filter, transacting: options.transacting });
+      const unschedule = (transacting) =>
+        this.#unschedulePosts(
+          postRows.map((post) => post.id),
+          { ...actionOptions, actionName: 'unscheduled', transacting },
+        );
+      const updateResult = options.transacting
+        ? await unschedule(options.transacting)
+        : await this.models.Post.transaction(unschedule);
       DomainEvents.dispatch(PostsBulkUnscheduledEvent.create(updateResult.editIds));
 
       return updateResult;
@@ -682,6 +677,47 @@ class PostsService {
     return await this.postsExporter.export(options);
   }
 
+  async #unschedulePosts(selectedIds, options) {
+    const lockedRows = await this.models.Post.lockForUpdate(selectedIds, {
+      transacting: options.transacting,
+      columns: ['id', 'status'],
+    });
+    const postIds = lockedRows.filter((row) => row.status === 'scheduled').map((row) => row.id);
+    const result = {
+      ...(await this.models.Post.bulkEdit(postIds, 'posts', {
+        ...options,
+        data: { status: 'draft', published_at: null },
+        throwErrors: true,
+      })),
+      editIds: postIds,
+    };
+    if (postIds.length === 0) {
+      return result;
+    }
+    await this.models.Post.bulkEdit(postIds, 'posts_meta', {
+      data: { email_only: false },
+      column: 'post_id',
+      transacting: options.transacting,
+      throwErrors: true,
+    });
+    const emailed = await options
+      .transacting('emails')
+      .whereIn('post_id', postIds)
+      .forUpdate()
+      .pluck('post_id');
+    const unsent = postIds.filter((id) => !emailed.includes(id));
+    if (unsent.length > 0) {
+      await options
+        .transacting('posts')
+        .whereIn('id', unsent)
+        .update({ newsletter_id: null, email_recipient_filter: 'all' });
+    }
+    for (const postId of unsent) {
+      await this.models.Post.releaseSegments(postId, options.transacting);
+    }
+    return result;
+  }
+
   async #updatePosts(data, options) {
     if (!options.transacting) {
       return await this.models.Post.transaction(async (transacting) => {
@@ -692,9 +728,7 @@ class PostsService {
       });
     }
 
-    const postRows = await this.#findBulkPostRows(options);
-
-    const editIds = postRows.map((row) => row.id);
+    const editIds = (await this.#findBulkPostRows(options)).map((row) => row.id);
 
     let tiers = undefined;
     if (data.tiers) {
@@ -765,7 +799,8 @@ class PostsService {
       return tiers;
     } catch (err) {
       return Promise.reject(
-        new BadRequestError({
+        filterError(BadRequestError, {
+          code: 'FILTER_VISIBILITY_INVALID',
           message: tpl(messages.invalidVisibilityFilter),
           context: err.message,
         }),

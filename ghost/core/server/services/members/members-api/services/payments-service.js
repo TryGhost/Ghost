@@ -126,8 +126,8 @@ class PaymentsService {
     const data = {
       metadata,
       subscriptionMetadata,
-      successUrl: successUrl,
-      cancelUrl: cancelUrl,
+      successUrl,
+      cancelUrl,
       trialDays: trialDays ?? tier.trialDays,
       coupon: coupon?.id,
       checkout: await this.checkouts.readForTier(tier.id.toHexString()),
@@ -202,11 +202,11 @@ class PaymentsService {
     const data = {
       priceId: (await this.getPriceForDonations()).id,
       metadata,
-      successUrl: successUrl,
-      cancelUrl: cancelUrl,
+      successUrl,
+      cancelUrl,
       customer,
       customerEmail: !customer && email ? email : null,
-      personalNote: personalNote,
+      personalNote,
       checkout: await this.checkouts.read(),
     };
 

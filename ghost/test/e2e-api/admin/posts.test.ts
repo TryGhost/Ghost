@@ -208,6 +208,58 @@ describe('Posts API', function () {
     }
   });
 
+  // An unpublished post's URL is built from fields that `?fields=url` leaves out
+  describe('Unpublished post URLs with fields=url', function () {
+    type Post = { id: string; uuid: string; url: string };
+
+    const fetchPost = async (path: string): Promise<Post> => {
+      const { body } = await agent.get(`posts/${path}/`).expectStatus(200);
+      return body.posts[0];
+    };
+
+    let draft: Post;
+    let emailOnly: Post;
+
+    beforeAll(async function () {
+      const sent = await models.Post.add(
+        { title: 'Sent as an email only', status: 'sent', posts_meta: { email_only: true } },
+        { context: { internal: true } },
+      );
+      draft = await fetchPost('slug/unfinished');
+      emailOnly = await fetchPost(sent.id);
+
+      assert.equal(draft.url, `${config.get('url')}/p/${draft.uuid}/`);
+      assert.equal(emailOnly.url, `${config.get('url')}/email/${emailOnly.uuid}/`);
+    });
+
+    afterAll(async function () {
+      // The export tests that follow snapshot every post
+      await agent.delete(`posts/${emailOnly.id}/`).expectStatus(204);
+    });
+
+    it('Can read a draft with its preview url', async function () {
+      const { body } = await agent.get(`posts/${draft.id}/?fields=url`).expectStatus(200);
+
+      assert.equal(body.posts[0].url, draft.url);
+      assert.equal(body.posts[0].uuid, undefined);
+    });
+
+    it('Can browse a draft with its preview url', async function () {
+      const { body } = await agent
+        .get(`posts/?fields=url&filter=id:'${draft.id}'`)
+        .expectStatus(200);
+
+      assert.deepEqual(body.posts, [{ url: draft.url }]);
+    });
+
+    it('Can read a sent email-only post with its email url', async function () {
+      const { body } = await agent.get(`posts/${emailOnly.id}/?fields=url`).expectStatus(200);
+
+      assert.equal(body.posts[0].url, emailOnly.url);
+      assert.equal(body.posts[0].uuid, undefined);
+    });
+  });
+
   describe('Export', function () {
     it('Can export', async function () {
       const { text } = await agent
@@ -490,7 +542,7 @@ describe('Posts API', function () {
 
   describe('Update', function () {
     it('Refuses a save from a stale copy as before, and records the collision', async function () {
-      mockManager.mockLabsEnabled('editorLease');
+      mockManager.mockLabsEnabled('editorLeaseV2');
       const recorded = sinon.stub(metrics, 'metric');
       try {
         const { body: created } = await agent
@@ -1041,7 +1093,7 @@ describe('Posts API', function () {
       const postData = {
         title: 'Test Post',
         status: 'published',
-        mobiledoc: mobiledoc,
+        mobiledoc,
         lexical: null,
       };
 
@@ -1165,7 +1217,7 @@ describe('Posts API', function () {
       const postData = {
         title: 'Integration Auth Test Post',
         status: 'published',
-        lexical: lexical,
+        lexical,
         mobiledoc: null,
       };
 
