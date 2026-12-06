@@ -18,7 +18,7 @@ it('says the segments could not be loaded, rather than that the segment is gone,
     { errors: [{ type: 'InternalServerError', message: 'Server error' }] },
     { status: 500 },
   );
-  await renderAdminApp('/members/segments/vips', { labs: { memberSegments: true } });
+  await renderAdminApp('/members/segments/vips');
 
   await expect.element(page.getByText('Error loading segment')).toBeVisible();
   await expect.element(page.getByText('That segment no longer exists')).not.toBeInTheDocument();
