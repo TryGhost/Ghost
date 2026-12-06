@@ -6,6 +6,7 @@ export const shouldIgnoreEvent = (event: KeyboardEvent | ClipboardEvent | InputE
     }
 
     const metaKey = 'metaKey' in event ? event.metaKey : false;
+    const ctrlKey = 'ctrlKey' in event ? event.ctrlKey : false;
     const key = 'key' in event ? event.key : undefined;
     const {target} = event;
     if (!(target instanceof Element)) {
@@ -13,11 +14,12 @@ export const shouldIgnoreEvent = (event: KeyboardEvent | ClipboardEvent | InputE
     }
 
     const isEscape = key === 'Escape';
-    const isMetaEnter = metaKey && key === 'Enter';
+    // Cmd+Enter on macOS, Ctrl+Enter elsewhere
+    const isModEnter = (metaKey || ctrlKey) && key === 'Enter';
 
     // we want to allow some keys presses to pass through as we
     // always override them to toggle card editing mode
-    if (isEscape || isMetaEnter) {
+    if (isEscape || isModEnter) {
         return false;
     }
 

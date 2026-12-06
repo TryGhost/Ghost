@@ -250,14 +250,14 @@ test.describe('Emoji Picker Plugin', async function () {
         await expect(page.locator('.koenig-lexical div[contenteditable="true"] > p').last()).toHaveText('After the card');
     });
 
-    // not sure why this test is flaky on CI...
-    test.skip('can use emojis in captions', async function () {
+    test('can use emojis in captions', async function () {
         await focusEditor(page);
 
         await page.keyboard.type('```js ', {delay: 10});
         await page.keyboard.type(`sample code`, {delay: 10});
         await page.keyboard.press(`${ctrlOrCmd(page)}+Enter`);
         await page.keyboard.type('enjoy :ta', {delay: 10});
+        await expect(page.getByTestId('emoji-menu')).toBeVisible();
         await page.keyboard.press('ArrowDown'); // make sure we test arrow key use
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowUp');
