@@ -434,6 +434,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
     'clients/admin/package.json': '{"name":"@tryghost/admin"}',
     'contracts/example/package.json': '{"name":"@tryghost/example-contract"}',
     'contracts/example/src/index.ts': 'export type Example = {};',
+    'contracts/example/test/fixture.ts': 'export const fixture = {};',
     'node_modules/@tryghost/logging/package.json': '{"name":"@tryghost/logging","main":"index.js"}',
     'node_modules/@tryghost/logging/index.js': 'module.exports = {};',
     'node_modules/@tryghost/logging/index.d.ts': 'export type Logger = {};',
@@ -455,6 +456,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
       import type { Example } from '../../../../contracts/example/src/index.ts';
       import type { Shape } from '@tryghost/example-contract';
       import '@tryghost/example-contract/structure';
+      import '../../../../contracts/example/test/fixture.ts';
       import '../../../foundation/src/index.ts';
       import '@tryghost/foundation';
       import '#foundation/logging';
@@ -482,6 +484,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
       `error framework-not-application: ${support}/forbidden.ts → contracts/example/src/index.ts`,
       `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract`,
       `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract/structure`,
+      `error framework-not-application: ${support}/forbidden.ts → contracts/example/test/fixture.ts`,
       `error framework-not-application: ${supportTest} → ghost/core/shared/config.ts`,
       `error support-not-foundation: ${support}/forbidden.ts → #foundation/logging`,
       `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,

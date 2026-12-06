@@ -1073,8 +1073,10 @@ module.exports = {
     // tests stay visible too: they must not depend on the application either.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
-        '^framework/[^/]+/coverage/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        // Contract tests stay visible, so framework-not-application sees an
+        // import of one. The contract rules check only contract source.
+        '^(framework|contracts)/[^/]+/coverage/',
         ...sourceExclusions(__dirname),
       ],
     },
