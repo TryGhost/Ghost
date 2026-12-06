@@ -1,17 +1,17 @@
 # Response schemas
 
 A response schema is a zod schema of what an API response holds. It is the
-API's contract for that response, and Ghost strips each response to the schema
-for its reader. Users, tags and tiers have full schemas so far. Posts and
-pages have a stand-in that declares only the users and tiers they hold, so a
-user or a post's tier is stripped wherever it sits in a response. The user
-records are enforced for every reader, so a caller receives only the user
-fields they declare. The other records are enforced for any reader with a
-scope list, such as an app, so it receives only the fields they declare. For a
-reader with unlimited scopes, such as a staff session, a staff token, an
-integration key or the Content API, those records are report-only: the strip
-keeps any field missing from them and reports it, as [Report-only
-records](#report-only-records) explains.
+API's contract for that response, and Ghost strips each response to the
+schema for its reader. Users, tags, tiers and newsletters have full schemas so
+far. Posts and pages have a stand-in that declares only the users and tiers
+they hold, so a user or a post's tier is stripped wherever it sits in a
+response. The user records are enforced for every reader, so a caller
+receives only the user fields they declare. The other records are enforced
+for any reader with a scope list, such as an app, so it receives only the
+fields they declare. For a reader with unlimited scopes, such as a staff
+session, a staff token, an integration key or the Content API, those records
+are report-only: the strip keeps any field missing from them and reports it,
+as [Report-only records](#report-only-records) explains.
 
 This folder has two parts:
 
@@ -34,7 +34,8 @@ API returns staff users as `authors`, and the Admin API as `users`; they are
 two resources, and the Admin API's `users.record` extends the Content API's
 `authors.record`, so a field both APIs return is written once. Tags follow the
 same pattern: the Admin API's `tags.record` extends the Content API's with
-the tag's timestamps. Both APIs return the same tier, so the Admin API's
+the tag's timestamps, and `newsletters.record` with the newsletter's sender
+details, status and design. Both APIs return the same tier, so the Admin API's
 `tiers.record` is the Content API's.
 
 A resource returned in two shapes has a record for each. A post's tiers are
@@ -42,7 +43,8 @@ the tier's stored row, so they have `tiers.postTierRecord`, with every price
 field and no benefits. A reader with a scope list, such as an app, reads them
 without their Stripe price IDs, which the tiers endpoint never returns. Fields
 that describe one aspect of a resource can be their own records, with the full
-record as their merge, so the full record can't drift from them.
+record as their merge, so the full record can't drift from them, as a
+newsletter's `memberCounts` are.
 
 A record is written from the serialisers, not from sample output: the model's
 columns and `toJSON`, the mapper, `clean.js` and every include, so it holds
@@ -95,13 +97,15 @@ export function userGroups(reader: Reader): Groups {
 
 `withScopes(reader, groups)` gives the reader the own group, extended with
 the group of each scope it holds. Where two groups add the same object, such
-as a resource's `count`, its fields are merged, never replaced. A field or
+as a newsletter's `count`, its fields are merged, never replaced. A field or
 relation in no group reaches no reader.
 
 A finer scope sits on top of its resource's read. Where a table holds both,
 the finer scope's group needs both keys. Where the table holds only the finer
 scope, as on the users endpoints, whatever gives the reader the record is its
-base.
+base. A key of another resource is not a finer scope of this one, so it adds
+its group alone: `post:read_stats` adds a newsletter's member counts without
+`newsletter:read`.
 
 Each key is asked with `holds(reader, scope)`, never the kind of caller. A
 reader with unlimited scopes holds every scope, so the groups restrict only
@@ -111,6 +115,7 @@ Content API are as before. What the groups give so far:
 | Resource   | With the route           | Scope groups                             |
 | ---------- | ------------------------ | ---------------------------------------- |
 | Staff user | the public author record | private details with `user:read_private` |
+| Newsletter | its fields               | member counts with `post:read_stats`     |
 
 No scope opens a tier's Stripe price IDs under a post, so a reader with a
 scope list never receives them; readers with unlimited scopes keep them.
@@ -126,8 +131,8 @@ app, the root is strict, so the reader receives no root key missing from it.
 For a reader with unlimited scopes it is loose and keeps every other key as the
 endpoint's serialiser left it. The root keys of the other routes apps can
 call have no record yet, so they are declared as `unknown` and returned whole:
-`newsletters`, `site`, `slugs`, and `stats`, which holds counts keyed by post.
-None of them holds a user.
+`site`, `slugs`, and `stats`, which holds counts keyed by post. None of them
+holds a user.
 
 A scoped reader's `meta` is a browse response's `meta`, which holds only
 pagination. Staff endpoints each add their own keys to `meta`, such as a

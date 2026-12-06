@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { meta } from './api-contracts';
+import { newsletterSchema } from './newsletters';
 import { postSchema } from './posts';
 import { isScoped, type Reader } from './reader';
 import { tagSchema } from './tags';
@@ -27,7 +28,7 @@ export function responseSchema(reader: Reader) {
     previews: posts,
     email_posts: posts,
     tiers: z.array(tierSchema(reader)).optional(),
-    newsletters: unrecorded,
+    newsletters: z.array(newsletterSchema(reader)).optional(),
     slugs: unrecorded,
     site: unrecorded,
     stats: unrecorded,

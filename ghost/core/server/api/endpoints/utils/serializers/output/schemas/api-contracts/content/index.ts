@@ -14,3 +14,5 @@ export type {
   TierRecordWithRequirements,
   TiersBrowseResponse,
 } from './tiers';
+export * as newsletters from './newsletters';
+export type { NewsletterRecord, NewslettersBrowseResponse } from './newsletters';
