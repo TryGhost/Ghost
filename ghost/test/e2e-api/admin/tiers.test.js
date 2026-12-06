@@ -226,6 +226,7 @@ describe('Tiers API', function () {
         tiers: Array(1).fill({
           id: matchers.anyObjectId,
           created_at: matchers.anyISODate,
+          updated_at: matchers.anyISODateTime,
           name: 'new premium tier',
           slug: 'new-premium-tier',
           monthly_price: 100,
@@ -254,6 +255,7 @@ describe('Tiers API', function () {
         tiers: Array(1).fill({
           id: matchers.anyObjectId,
           created_at: matchers.anyISODate,
+          updated_at: matchers.anyISODateTime,
           name: 'benefit test tier',
           slug: 'benefit-test-tier',
           monthly_price: 100,
@@ -283,6 +285,7 @@ describe('Tiers API', function () {
         tiers: Array(1).fill({
           id: matchers.anyObjectId,
           created_at: matchers.anyISODate,
+          updated_at: matchers.anyISODateTime,
           benefits: ['Test benefit'],
         }),
       });
@@ -291,6 +294,34 @@ describe('Tiers API', function () {
     assert(benefit.attributes.name === 'Test benefit', 'The benefit should have been updated.');
     const previousBenefit = await models.Benefit.findOne({ slug: 'test-benefit-2' });
     assert(!previousBenefit, 'The previous benefit should have been overwritten');
+  });
+
+  it('Sets updated_at when a tier is edited', async function () {
+    const tiersService = require('../../../core/server/services/tiers').default;
+    const [{ id }] = await models.Base.knex('products').where({ type: 'paid' }).limit(1);
+    const before = new Date('2020-01-01T00:00:00.000Z');
+    await models.Base.knex('products').where({ id }).update({ updated_at: before });
+    tiersService.service.repository.reload();
+
+    const {
+      body: {
+        tiers: [edited],
+      },
+    } = await agent
+      .put(`/tiers/${id}/`)
+      .body({ tiers: [{ description: 'Edited to stamp updated_at' }] })
+      .expectStatus(200);
+
+    assert.ok(new Date(edited.updated_at) > before, 'The response should carry the new date');
+    const [row] = await models.Base.knex('products').where({ id });
+    assert.ok(new Date(row.updated_at) > before, 'The database should hold the new date');
+
+    const {
+      body: {
+        tiers: [read],
+      },
+    } = await agent.get(`/tiers/${id}/`).expectStatus(200);
+    assert.equal(read.updated_at, edited.updated_at);
   });
 
   it('Can save tiers that share benefits concurrently', async function () {

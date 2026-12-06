@@ -58,12 +58,18 @@ const paidRow = productRow({
 });
 
 function fakeProductModel() {
+  // What add and edit wrote, which findOne reads back.
+  const rows = new Map<string, ReturnType<typeof productRow>>();
+  const write = async (data: Record<string, unknown>) => {
+    rows.set(data.id as string, productRow(data));
+  };
   // A function, like the Bookshelf model it replaces.
   return Object.assign(function Product() {}, {
     findAll: sinon.stub().resolves([freeRow, paidRow]),
+    findOne: sinon.stub().callsFake(async ({ id }: { id: string }) => rows.get(id)),
     generateSlug: sinon.stub().resolves('generated-slug'),
-    add: sinon.stub().resolves(),
-    edit: sinon.stub().resolves(),
+    add: sinon.stub().callsFake(write),
+    edit: sinon.stub().callsFake(write),
   });
 }
 
