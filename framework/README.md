@@ -9,9 +9,15 @@ code. It is its own architectural area with its own rules.
   runtime dependencies for injection, such as the logger.
 
 Framework code must not import from `ghost/`, `clients/` or Ghost's `#` import
-aliases. Support must not depend on Foundation; Foundation may use Support.
-Only application composition imports Foundation. See [Checks](#checks) for how
-these rules are enforced.
+aliases. It must not import a [contract](../contracts/README.md) either:
+contracts describe Ghost's boundaries, and nothing in the framework needs one.
+That part of the rule can be lifted if a real use case is found. Support must
+not depend on Foundation; Foundation may use Support. Only application
+composition imports Foundation. See [Checks](#checks) for how these rules are
+enforced.
+
+`framework/` is owned by @ErisDS, as recorded in
+[`.github/CODEOWNERS`](../.github/CODEOWNERS).
 
 ## Package rules
 
@@ -82,8 +88,8 @@ matches the resolved source or build file as well as the import specifier, so a
 relative path, a package name and an alias are all covered. The rules are in
 [`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs):
 
-- `framework-not-application`: framework code imports nothing from `ghost/` or
-  `clients/`, by path or package name, and no `#` alias.
+- `framework-not-application`: framework code imports nothing from `ghost/`,
+  `clients/` or `contracts/`, by path or package name, and no `#` alias.
 - `support-not-foundation`: Support does not import Foundation.
 - `support-no-instances`: Support source does not import logging, metrics,
   outbound HTTP, translations, or Node's file, operating system, process or

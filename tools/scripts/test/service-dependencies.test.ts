@@ -427,11 +427,13 @@ it('continues enforcing non-service boundaries in the same scan', (t) => {
   assert.match(result.stderr, /core-not-bootstrap/);
 });
 
-it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
+it('keeps framework code independent of the application and contracts, and Support independent of Foundation', (t) => {
   const support = 'framework/support/src/async';
   const supportTest = 'framework/support/test/async/forbidden.test.ts';
   const f = fixture(t, {
     'clients/admin/package.json': '{"name":"@tryghost/admin"}',
+    'contracts/example/package.json': '{"name":"@tryghost/example-contract"}',
+    'contracts/example/src/index.ts': 'export type Example = {};',
     'node_modules/@tryghost/logging/package.json': '{"name":"@tryghost/logging","main":"index.js"}',
     'node_modules/@tryghost/logging/index.js': 'module.exports = {};',
     'node_modules/@tryghost/logging/index.d.ts': 'export type Logger = {};',
@@ -450,12 +452,16 @@ it('keeps framework code independent of the application, and Support independent
       import '#support/async';
       import 'ghost/core/shared/config';
       import '@tryghost/admin/src/app';
+      import type { Example } from '../../../../contracts/example/src/index.ts';
+      import type { Shape } from '@tryghost/example-contract';
+      import '@tryghost/example-contract/structure';
       import '../../../foundation/src/index.ts';
       import '@tryghost/foundation';
       import '#foundation/logging';
       import { readFileSync } from 'node:fs';
       import '@tryghost/logging';
       export const read = readFileSync;
+      export type Types = [Example, Shape];
     `,
     // Framework tests are scanned too, and a type is application code like any other import.
     [supportTest]: "import type { Config } from '../../../../ghost/core/shared/config.ts';",
@@ -473,6 +479,9 @@ it('keeps framework code independent of the application, and Support independent
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config`,
       `error framework-not-application: ${support}/forbidden.ts → @tryghost/admin/src/app`,
+      `error framework-not-application: ${support}/forbidden.ts → contracts/example/src/index.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract/structure`,
       `error framework-not-application: ${supportTest} → ghost/core/shared/config.ts`,
       `error support-not-foundation: ${support}/forbidden.ts → #foundation/logging`,
       `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,

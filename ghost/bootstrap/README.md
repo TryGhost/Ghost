@@ -12,6 +12,10 @@ its options through, adds one `composition` object, and returns or fails
 exactly as `core/boot.js` does. Tests and tools start Ghost through `boot()`
 too; `core/boot.js` exits at its first phase when called without it.
 
+That step order is today's, not the design. Boot is meant to run in three
+phases that match the layers: framework, then shared modules, then the
+application. See [boot phases](../../docs/codebase/application-layers.md#boot-phases).
+
 ## The composition object
 
 `composition` in [`index.ts`](index.ts) holds one named function per thing
@@ -227,6 +231,43 @@ boot and service roots remain the supported path.
 - Bootstrap is not a second service lifecycle. It adds no container, string
   lookup, autowiring or generic application API: `composition` is a fixed set
   of named functions, and boot calls each one explicitly.
+
+## Exceptions to the import rules
+
+`pnpm lint:boundaries` enforces the import rules between the layers:
+bootstrap may import Foundation, Foundation imports nothing from Ghost
+(`framework-not-application`), nothing else in Ghost imports Foundation at
+runtime (`foundation-composition-only`) and Core never imports bootstrap
+(`core-not-bootstrap`). `framework-not-application` and `core-not-bootstrap`
+have no exceptions. These do, and each says when it goes:
+
+- **The adapter validation CLI imports Foundation.**
+  [`bin/validate-adapters.ts`](../bin/validate-adapters.ts) imports
+  `loadAdapterClass` from `#foundation/adapter-manager`, with bootstrap's
+  adapter search paths and base classes, to check adapters at build time
+  without starting Ghost. It is listed in `foundationComposition` in
+  `.dependency-cruiser.cjs`. Remove it from that list if bootstrap comes to
+  export the check, so the CLI imports only bootstrap.
+- **Core reads composed instances through the bridge.** Each Core file that
+  reads an instance boot registered is recorded, with the accessor it imports,
+  in `.dependency-cruiser-known-violations.json`. Remove a pair when its file
+  receives the instance as an argument; see
+  [the composition bridge](#the-composition-bridge). Among them,
+  `core/server/services/adapter-manager` goes once its callers receive their
+  adapters from boot (PLA-666); see [Adapters](#adapters).
+- **Better Auth is a shared module that still lives in Core.** The
+  shared-module rules name its `index.ts` explicitly and check it only in
+  part. Those entries go when PLA-704 moves it to `ghost/shared/`; see
+  [Better Auth](#better-auth).
+
+The [legacy logging bridge](#logging) is not an import exception, but it exists
+for the same reason and goes when no code in `ghost/` loads `@tryghost/logging`
+directly.
+
+Code the scan does not cover is not an exception either: Ghost's tests,
+`ghost/MigratorConfig.mts` and `tools/gx` call bootstrap's providers and
+register instances in the bridge, as [the composition bridge](#the-composition-bridge)
+describes. Follow the rules there by hand.
 
 ## Verify
 
