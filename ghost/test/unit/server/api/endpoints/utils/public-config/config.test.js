@@ -114,6 +114,28 @@ describe('Public-config response builders', function () {
       assert.equal(configProperties.mailgunIsConfigured, true);
     });
 
+    it('should return true for mailgunIsConfigured when Resend sends newsletters', function () {
+      configUtils.set('bulkEmail', {
+        provider: 'resend',
+        resend: { apiKey: 're_test' },
+      });
+
+      const configProperties = getConfigProperties();
+
+      assert.equal(configProperties.mailgunIsConfigured, true);
+    });
+
+    it('should return false for mailgunIsConfigured when Resend has no API key', function () {
+      configUtils.set('bulkEmail', {
+        provider: 'resend',
+        resend: {},
+      });
+
+      const configProperties = getConfigProperties();
+
+      assert.equal(configProperties.mailgunIsConfigured, false);
+    });
+
     it('should return false for mailgunIsConfigured when mailgun is not configured', function () {
       configUtils.set('bulkEmail', {});
 

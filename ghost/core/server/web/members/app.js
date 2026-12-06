@@ -15,6 +15,12 @@ const accountRoutes = require('./account');
 const commentRouter = require('../comments');
 const announcementRouter = require('../announcement');
 const corsMiddleware = require('./middleware/cors');
+const logging = require('@tryghost/logging');
+const config = require('../../../shared/config');
+const emailAnalytics = require('../../services/email-analytics');
+const {
+  ResendWebhookController,
+} = require('../../services/email-analytics/resend-webhook-controller');
 
 const parseJson = shared.middleware.parseJsonBody({ limit: '100kb' });
 
@@ -24,6 +30,12 @@ const parseJson = shared.middleware.parseJsonBody({ limit: '100kb' });
 module.exports = function setupMembersApp() {
   debug('Members App setup start');
   const membersApp = express('members');
+
+  const resendWebhookController = new ResendWebhookController({
+    config,
+    processEvents: (events) => emailAnalytics.getNewsletters().service.processPushedEvents(events),
+    logging,
+  });
 
   // Members API shouldn't be cached
   membersApp.use(shared.middleware.cacheControl('private'));
@@ -41,6 +53,11 @@ module.exports = function setupMembersApp() {
     '/webhooks/stripe',
     raw({ type: 'application/json' }),
     stripeService.webhookController.handle.bind(stripeService.webhookController),
+  );
+  membersApp.post(
+    '/webhooks/resend',
+    raw({ type: 'application/json', limit: '1mb' }),
+    resendWebhookController.handle,
   );
 
   // Initializes members specific routes as well as assigns members specific data to the req/res objects

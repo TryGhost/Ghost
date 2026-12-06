@@ -75,6 +75,10 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
   '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
+  '^ghost/core/server/lib/resend/resend-email-tags\\.ts$', // Names of the tags Resend messages carry; constants only.
+  '^ghost/core/server/lib/resend/resend-schemas\\.ts$', // Zod schemas of Resend config, API responses and webhook payloads; no I/O.
+  '^ghost/core/server/lib/resend/resend-event-mapper\\.ts$', // Maps a supplied Resend webhook payload to an email analytics event; no client, config or I/O.
+  '^ghost/core/server/lib/resend/resend-webhook-signature\\.ts$', // Svix signature check of a supplied body and headers; no client, config or I/O.
   '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
   '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
