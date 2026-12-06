@@ -1,7 +1,11 @@
 import Docker from 'dockerode';
 import baseDebug from '@tryghost/debug';
 import logging from '@tryghost/logging';
-import { E2E_BASE_DATABASE, E2E_DATABASE_PREFIX } from '@/helpers/environment/constants';
+import {
+  E2E_BASE_DATABASE,
+  E2E_DATABASE_PREFIX,
+  E2E_TEMPLATE_DATABASE,
+} from '@/helpers/environment/constants';
 import { PassThrough } from 'stream';
 import type { Container } from 'dockerode';
 
@@ -9,6 +13,9 @@ const debug = baseDebug('e2e:MySQLManager');
 
 // Every checkout's runs share the MySQL container's /tmp
 const SNAPSHOT_PATH = `/tmp/${E2E_BASE_DATABASE}.sql`;
+
+// Ends each SQL heredoc in the reset script, so it must never appear as a line of SQL
+const HEREDOC_END = 'E2E_SQL';
 
 interface ContainerWithModem extends Container {
   modem: {
@@ -20,62 +27,71 @@ interface ContainerWithModem extends Container {
   };
 }
 
+interface TemplateTable {
+  name: string;
+  autoIncrement: string | null;
+}
+
+interface ResetIdentity {
+  siteUuid: string;
+  ownerEmail: string;
+  stripe?: {
+    secretKey: string;
+    publishableKey: string;
+  };
+}
+
+function sqlString(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+function heredoc(sql: string): string {
+  return `<<'${HEREDOC_END}'\n${sql}\n${HEREDOC_END}`;
+}
+
 /**
  * Manages MySQL operations for E2E tests.
- * Handles creating snapshots, creating/restoring/dropping databases, and
- * updating database settings needed by tests.
+ * Handles the snapshot, the template database restored from it, and resetting
+ * each worker's database to the template.
  */
 export class MySQLManager {
   private readonly docker: Docker;
   private readonly containerName: string;
+  private templateTables: TemplateTable[] | null = null;
+  // Worker databases this process has restored from the snapshot, which only
+  // then may be reset by copying rows
+  private readonly restoredDatabases = new Set<string>();
 
   constructor(containerName: string = 'ghost-dev-mysql') {
     this.docker = new Docker();
     this.containerName = containerName;
   }
 
-  async setupTestDatabase(
-    databaseName: string,
-    siteUuid: string,
-    ownerEmail: string,
-    options: {
-      stripe?: {
-        secretKey: string;
-        publishableKey: string;
-      };
-    } = {},
-  ): Promise<void> {
-    debug('Setting up test database:', databaseName);
+  /**
+   * Bring a worker's database to the template's state, then give it this
+   * environment's site UUID, owner email and Stripe keys.
+   *
+   * Nothing may be connected to the database: remove the Ghost using it first.
+   * The first reset in a process, and any reset whose tables, columns or
+   * indexes differ from the template, restores the snapshot. Later resets
+   * replace every table's rows in one transaction, which avoids the DDL that
+   * dominates a restore.
+   */
+  async resetDatabase(database: string, identity: ResetIdentity): Promise<void> {
+    debug('Resetting database:', database);
     try {
-      await this.createDatabase(databaseName);
-      await this.restoreDatabaseFromSnapshot(databaseName);
-      await this.updateSiteUuid(databaseName, siteUuid);
-      await this.updateOwnerEmail(databaseName, ownerEmail);
-      if (options.stripe) {
-        await this.updateStripeSettings(
-          databaseName,
-          options.stripe.secretKey,
-          options.stripe.publishableKey,
-        );
-      }
-
-      debug('Test database setup completed:', databaseName, 'with site_uuid:', siteUuid);
+      const tables = await this.getTemplateTables();
+      const output = await this.exec(
+        this.buildResetScript(database, tables, identity, !this.restoredDatabases.has(database)),
+      );
+      this.restoredDatabases.add(database);
+      debug('Database reset:', database, 'via', output.split('\n').pop());
     } catch (error) {
-      logging.error('Failed to setup test database:', error);
+      this.restoredDatabases.delete(database);
+      logging.error('Failed to reset test database:', error);
       throw error instanceof Error
         ? error
-        : new Error(`Failed to setup test database: ${String(error)}`);
-    }
-  }
-
-  async cleanupTestDatabase(databaseName: string): Promise<void> {
-    try {
-      await this.dropDatabase(databaseName);
-
-      debug('Test database cleanup completed:', databaseName);
-    } catch (error) {
-      // Don't throw - cleanup failures shouldn't break tests
-      logging.warn('Failed to cleanup test database:', error);
+        : new Error(`Failed to reset test database: ${String(error)}`);
     }
   }
 
@@ -107,13 +123,14 @@ export class MySQLManager {
 
   /**
    * Used for cleanup of leftover databases from interrupted tests.
-   * This removes this checkout's base database and its per-test databases, named by a site UUID.
+   * This removes this checkout's base, template and worker databases, and the
+   * per-test databases named by a site UUID that earlier versions created.
    */
   async dropAllTestDatabases(): Promise<void> {
     try {
       debug('Finding all test databases to clean up...');
 
-      const query = `SELECT schema_name FROM information_schema.schemata WHERE schema_name REGEXP '^${E2E_DATABASE_PREFIX}(base|[0-9a-f]{8}(_[0-9a-f]{4}){3}_[0-9a-f]{12})$'`;
+      const query = `SELECT schema_name FROM information_schema.schemata WHERE schema_name REGEXP '^${E2E_DATABASE_PREFIX}(base|template|worker_[0-9]+|[0-9a-f]{8}(_[0-9a-f]{4}){3}_[0-9a-f]{12})$'`;
       const output = await this.exec(`mysql -uroot -proot -N -e "${query}"`);
 
       const databaseNames = this.parseDatabaseNames(output);
@@ -141,6 +158,21 @@ export class MySQLManager {
     logging.info('Database snapshot created');
   }
 
+  /**
+   * Restore the snapshot into the template database that worker databases are
+   * reset from. It comes from the snapshot rather than the base database
+   * because the global setup's Ghost keeps running against the base database.
+   */
+  async createTemplateDatabase(snapshotPath: string = SNAPSHOT_PATH): Promise<void> {
+    debug('Creating template database from snapshot:', E2E_TEMPLATE_DATABASE);
+
+    await this.dropDatabase(E2E_TEMPLATE_DATABASE);
+    await this.createDatabase(E2E_TEMPLATE_DATABASE);
+    await this.exec(`mysql -uroot -proot ${E2E_TEMPLATE_DATABASE} < ${snapshotPath}`);
+
+    debug('Template database created:', E2E_TEMPLATE_DATABASE);
+  }
+
   async deleteSnapshot(snapshotPath: string = SNAPSHOT_PATH): Promise<void> {
     try {
       debug('Deleting MySQL snapshot:', snapshotPath);
@@ -152,17 +184,6 @@ export class MySQLManager {
       // Don't throw - we want to continue with setup even if snapshot deletion fails
       debug('Failed to delete MySQL snapshot (MySQL may not be running):', error);
     }
-  }
-
-  async restoreDatabaseFromSnapshot(
-    database: string,
-    snapshotPath: string = SNAPSHOT_PATH,
-  ): Promise<void> {
-    debug('Restoring database from snapshot:', database);
-
-    await this.exec('mysql -uroot -proot ' + database + ' < ' + snapshotPath);
-
-    debug('Database restored from snapshot:', database);
   }
 
   async recreateBaseDatabase(database: string = 'ghost_testing'): Promise<void> {
@@ -195,70 +216,140 @@ export class MySQLManager {
     return databaseNames;
   }
 
-  async updateSiteUuid(database: string, siteUuid: string): Promise<void> {
-    debug('Updating site_uuid in database settings:', database, siteUuid);
+  private async getTemplateTables(): Promise<TemplateTable[]> {
+    if (this.templateTables) {
+      return this.templateTables;
+    }
 
-    const command =
-      'mysql -uroot -proot -e "UPDATE \\`' +
-      database +
-      "\\`.settings SET value='" +
-      siteUuid +
-      "' WHERE \\`key\\`='site_uuid';\"";
+    // information_schema caches AUTO_INCREMENT for a day unless told not to.
+    // Views can't be reset, and Ghost's schema has one.
+    const output = await this.exec(
+      `mysql -uroot -proot -N ${heredoc(`SET SESSION information_schema_stats_expiry = 0;
+SELECT table_name, IFNULL(auto_increment, '') FROM information_schema.tables
+WHERE table_schema = '${E2E_TEMPLATE_DATABASE}' AND table_type = 'BASE TABLE' ORDER BY table_name;`)}`,
+    );
+    const tables = output
+      .split('\n')
+      .filter((line) => line.trim())
+      .map((line) => {
+        const [name, autoIncrement] = line.split('\t');
+        return { name, autoIncrement: autoIncrement || null };
+      });
 
-    await this.exec(command);
+    if (tables.length === 0) {
+      throw new Error(`Template database ${E2E_TEMPLATE_DATABASE} has no tables`);
+    }
 
-    debug('site_uuid updated in database settings:', siteUuid);
+    this.templateTables = tables;
+    return tables;
   }
 
-  // Mailpit is shared between test databases, so each owner gets its own address.
-  async updateOwnerEmail(database: string, email: string): Promise<void> {
-    debug('Updating owner email in database:', database, email);
-
-    const command =
-      'mysql -uroot -proot -e "UPDATE \\`' +
-      database +
-      '\\`.users u JOIN \\`' +
-      database +
-      '\\`.roles_users ru ON ru.user_id = u.id JOIN \\`' +
-      database +
-      "\\`.roles r ON r.id = ru.role_id SET u.email='" +
-      email +
-      "' WHERE r.name='Owner';\"";
-
-    await this.exec(command);
-
-    debug('Owner email updated in database:', email);
-  }
-
-  async updateStripeSettings(
+  private buildResetScript(
     database: string,
-    secretKey: string,
-    publishableKey: string,
-  ): Promise<void> {
-    debug('Updating Stripe settings in database:', database);
+    tables: TemplateTable[],
+    identity: ResetIdentity,
+    restore: boolean,
+  ): string {
+    const template = E2E_TEMPLATE_DATABASE;
 
-    const escapedSecretKey = secretKey.replace(/'/g, "\\'");
-    const escapedPublishableKey = publishableKey.replace(/'/g, "\\'");
+    // A Ghost removed without closing its connections, or a reset whose
+    // process died, would otherwise hold locks on the database's rows
+    const killConnections = `SELECT DISTINCT CONCAT('KILL ', t.processlist_id, ';')
+FROM performance_schema.threads t
+WHERE t.processlist_id IS NOT NULL AND t.processlist_id <> CONNECTION_ID()
+  AND (t.processlist_db = '${database}' OR t.thread_id IN (
+    SELECT owner_thread_id FROM performance_schema.metadata_locks WHERE object_schema = '${database}'));`;
 
-    // Use INSERT ... ON DUPLICATE KEY UPDATE so this works whether or not
-    // the settings rows already exist. In dev mode the base DB is empty
-    // (only schema, no seeded rows), so a plain UPDATE would be a no-op.
-    const command =
-      'mysql -uroot -proot -e "INSERT INTO \\`' +
-      database +
-      '\\`.settings ' +
-      '(id, \\`group\\`, \\`key\\`, value, type, flags, created_at, updated_at) VALUES ' +
-      "(SUBSTRING(REPLACE(UUID(), '-', ''), 1, 24), 'members', 'stripe_secret_key', '" +
-      escapedSecretKey +
-      "', 'string', NULL, NOW(), NOW()), " +
-      "(SUBSTRING(REPLACE(UUID(), '-', ''), 1, 24), 'members', 'stripe_publishable_key', '" +
-      escapedPublishableKey +
-      "', 'string', NULL, NOW(), NOW()) " +
-      'ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW();"';
+    const difference = (view: string, columns: string) =>
+      `(SELECT COUNT(*) FROM (
+  (SELECT ${columns} FROM information_schema.${view} WHERE table_schema = '${database}')
+  EXCEPT (SELECT ${columns} FROM information_schema.${view} WHERE table_schema = '${template}')
+) a) + (SELECT COUNT(*) FROM (
+  (SELECT ${columns} FROM information_schema.${view} WHERE table_schema = '${template}')
+  EXCEPT (SELECT ${columns} FROM information_schema.${view} WHERE table_schema = '${database}')
+) b)`;
+    const schemaDrift = `SELECT ${[
+      difference('tables', 'table_name, table_type, engine, table_collation'),
+      difference(
+        'columns',
+        'table_name, column_name, ordinal_position, column_type, is_nullable, column_default, collation_name, extra, generation_expression',
+      ),
+      difference(
+        'statistics',
+        'table_name, index_name, seq_in_index, column_name, non_unique, sub_part, expression',
+      ),
+      difference('table_constraints', 'table_name, constraint_name, constraint_type'),
+    ].join('\n+ ')};`;
 
-    await this.exec(command);
+    const session = `SET SESSION sql_mode = 'NO_AUTO_VALUE_ON_ZERO', foreign_key_checks = 0,
+  transaction_isolation = 'READ-COMMITTED', innodb_lock_wait_timeout = 30, lock_wait_timeout = 30;`;
 
-    debug('Stripe settings updated in database');
+    const identityStatements = [
+      `UPDATE settings SET value = ${sqlString(identity.siteUuid)} WHERE \`key\` = 'site_uuid';`,
+      // Mailpit is shared between test databases, so each owner gets its own address.
+      `UPDATE users u JOIN roles_users ru ON ru.user_id = u.id JOIN roles r ON r.id = ru.role_id
+  SET u.email = ${sqlString(identity.ownerEmail)} WHERE r.name = 'Owner';`,
+    ];
+    if (identity.stripe) {
+      identityStatements.push(`INSERT INTO settings (id, \`group\`, \`key\`, value, type, flags, created_at, updated_at) VALUES
+  (SUBSTRING(REPLACE(UUID(), '-', ''), 1, 24), 'members', 'stripe_secret_key', ${sqlString(identity.stripe.secretKey)}, 'string', NULL, NOW(), NOW()),
+  (SUBSTRING(REPLACE(UUID(), '-', ''), 1, 24), 'members', 'stripe_publishable_key', ${sqlString(identity.stripe.publishableKey)}, 'string', NULL, NOW(), NOW())
+  ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = NOW();`);
+    }
+
+    const copyRows = tables
+      .map(
+        ({ name }) =>
+          `DELETE FROM \`${name}\`;\nINSERT INTO \`${name}\` SELECT * FROM \`${template}\`.\`${name}\`;`,
+      )
+      .join('\n');
+    // DELETE keeps a table's counter, and ALTER TABLE commits, so this follows the copy
+    const resetCounters = tables
+      .filter(({ autoIncrement }) => autoIncrement !== null)
+      .map(
+        ({ name, autoIncrement }) => `ALTER TABLE \`${name}\` AUTO_INCREMENT = ${autoIncrement};`,
+      )
+      .join('\n');
+
+    return `set -e
+m() { mysql -uroot -proot "$@"; }
+
+restore() {
+  m ${heredoc(`SET SESSION lock_wait_timeout = 30;
+DROP DATABASE IF EXISTS \`${database}\`;
+CREATE DATABASE \`${database}\`;`)}
+  m ${database} < ${SNAPSHOT_PATH}
+  m ${database} ${heredoc(`${session}
+START TRANSACTION;
+${identityStatements.join('\n')}
+COMMIT;`)}
+  echo restore
+}
+
+copy() {
+  m ${database} ${heredoc(`${session}
+START TRANSACTION;
+${copyRows}
+${identityStatements.join('\n')}
+COMMIT;
+${resetCounters}`)}
+  echo copy
+}
+
+kills=$(m -N <<'${HEREDOC_END}'
+${killConnections}
+${HEREDOC_END}
+)
+# A connection can close before its KILL runs
+[ -z "$kills" ] || echo "$kills" | m --force >/dev/null 2>&1 || true
+
+${
+  restore
+    ? 'restore'
+    : `drift=$(m -N ${heredoc(schemaDrift)}
+)
+if [ "$drift" = "0" ]; then copy; else restore; fi`
+}`;
   }
 
   private async exec(command: string) {
