@@ -230,7 +230,7 @@
     "probe-image-size": "7.4.0",
     "rate-limiter-flexible": "catalog:",
     "rss": "1.2.2",
-    "sanitize-html": "2.18.1",
+    "sanitize-html": "2.18.2",
     "semver": "catalog:",
     "simple-dom": "1.4.0",
     "snakecase-keys": "catalog:",
