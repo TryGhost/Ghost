@@ -92,7 +92,7 @@ function sourceStem(target: unknown): string | undefined {
  * `test/fixtures/`. `files` keeps it out of the published package, and a public
  * contract leaves it out of `publishConfig.exports`.
  */
-function isTestFixtureExport(entryPoint: string, entry: unknown): boolean {
+export function isTestFixtureExport(entryPoint: string, entry: unknown): boolean {
   return (
     /^\.\/test\/fixtures(?:\/|$)/.test(entryPoint) &&
     isObject(entry) &&
