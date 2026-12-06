@@ -1,5 +1,5 @@
 import {$applyNodeReplacement, TextNode} from 'lexical';
-import type {EditorConfig, SerializedTextNode, TextModeType} from 'lexical';
+import type {EditorConfig, SerializedTextNode} from 'lexical';
 
 export class TKNode extends TextNode {
     static getType() {
@@ -10,7 +10,7 @@ export class TKNode extends TextNode {
         return new TKNode(node.__text, node.__key);
     }
 
-    constructor(text: string, key?: string) {
+    constructor(text = '', key?: string) {
         super(text, key);
     }
 
@@ -23,12 +23,7 @@ export class TKNode extends TextNode {
     }
 
     static importJSON(serializedNode: SerializedTextNode): TKNode {
-        const node = new TKNode(serializedNode.text);
-        node.setFormat(serializedNode.format as number);
-        node.setDetail(serializedNode.detail as number);
-        node.setMode(serializedNode.mode as TextModeType);
-        node.setStyle(serializedNode.style);
-        return node;
+        return $createTKNode('').updateFromJSON(serializedNode);
     }
 
     exportJSON() {

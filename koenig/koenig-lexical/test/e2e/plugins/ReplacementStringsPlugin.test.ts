@@ -23,7 +23,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Hello {first_name}!');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Hello </span>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}</span></code>
                     <span data-lexical-text="true">!</span>
@@ -36,7 +36,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Hello {first_name, "there"}!');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Hello </span>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name, "there"}</span></code>
                     <span data-lexical-text="true">!</span>
@@ -49,7 +49,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Your email is {email}');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Your email is </span>
                     <code spellcheck="false" data-lexical-text="true"><span>{email}</span></code>
                 </p>
@@ -61,7 +61,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Hi {first_name}, your email is {email}');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Hi </span>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}</span></code>
                     <span data-lexical-text="true">, your email is </span>
@@ -75,7 +75,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('{first_name} is here');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}</span></code>
                     <span data-lexical-text="true"> is here</span>
                 </p>
@@ -87,7 +87,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Name: {first_name}');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Name: </span>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}</span></code>
                 </p>
@@ -99,7 +99,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('{first_name}');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}</span></code>
                 </p>
             `);
@@ -110,7 +110,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('{first_name}{last_name}');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <code spellcheck="false" data-lexical-text="true"><span>{first_name}{last_name}</span></code>
                 </p>
             `);
@@ -121,7 +121,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('This {is incomplete');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">This {is incomplete</span>
                 </p>
             `);
@@ -132,7 +132,7 @@ test.describe('ReplacementStringsPlugin', async function () {
             await page.keyboard.type('Empty {} braces');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Empty</span>
                     <code spellcheck="false" data-lexical-text="true"><span>{}</span></code>
                     <span data-lexical-text="true">braces</span>

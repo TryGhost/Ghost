@@ -1,4 +1,4 @@
-import {assertHTML, assertPosition, assertSelection, focusEditor, html, initialize, insertCard} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertPosition, assertSelection, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Plus button', async () => {
@@ -60,7 +60,7 @@ test.describe('Plus button', async () => {
             // sanity checks for expected editor state
             await assertHTML(page, html`
                 <ul>
-                    <li value="1"><br></li>
+                    <li><br></li>
                 </ul>
             `);
             await assertSelection(page, {
@@ -375,6 +375,7 @@ test.describe('Plus button', async () => {
         });
 
         test('exits a card\'s edit mode when plus button is clicked', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.press('ArrowUp');

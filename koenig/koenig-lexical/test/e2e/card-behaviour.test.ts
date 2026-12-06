@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, pasteText} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, assertSelection, ctrlOrCmd, fixmeInFirefox, focusEditor, getScrollPosition, html, initialize, insertCard, isMac, pasteText} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
@@ -8,8 +8,7 @@ test.describe('Card behaviour', async () => {
         page = await browser.newPage();
     });
 
-    test.beforeEach(async ({context}) => {
-        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    test.beforeEach(async () => {
         await initialize({page});
     });
 
@@ -145,6 +144,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking outside the editor and then on a card focuses the editor', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.keyboard.type('import React from "react"');
@@ -173,6 +173,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking on another card when a card is in edit mode selected new card and switches old card to display mode', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```python ');
             await page.waitForSelector('[data-kg-card="codeblock"] [contenteditable="true"]');
@@ -249,6 +250,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('clicking below the editor focuses the editor if last node is a card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('```javascript ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -276,6 +278,7 @@ test.describe('Card behaviour', async () => {
 
         //test.fixme('lazy click puts card in edit mode');
         test('clicking in the space between cards selects the card under it', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('---');
             await page.keyboard.type('```javascript ');
@@ -503,7 +506,7 @@ test.describe('Card behaviour', async () => {
 
             // sanity check
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">First line</span>
                     <br />
                     <span data-lexical-text="true">Second line</span>
@@ -565,6 +568,7 @@ test.describe('Card behaviour', async () => {
 
         // selects the card once caret reaches top of paragraph
         test('moving through paragraph to card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
             await focusEditor(page);
             await page.keyboard.type('---');
             await expect(await page.locator('[data-kg-card="horizontalrule"]')).toBeVisible();
@@ -621,7 +625,7 @@ test.describe('Card behaviour', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="true" data-kg-card="horizontalrule"><hr /></div>
                 </div>
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">
                         Chislic bacon flank andouille picanha turkey porchetta chuck venison shank. Beef
                         sirloin bresaola, meatball hamburger pork belly shankle. Frankfurter brisket t-bone
@@ -676,7 +680,7 @@ test.describe('Card behaviour', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="true" data-kg-card="horizontalrule"><hr /></div>
                 </div>
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">First line</span>
                     <br>
                     <br>
@@ -704,7 +708,7 @@ test.describe('Card behaviour', async () => {
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="true" data-kg-card="horizontalrule"><hr /></div>
                 </div>
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">First line</span>
                     <br />
                     <span data-lexical-text="true">Second line</span>
@@ -811,6 +815,39 @@ test.describe('Card behaviour', async () => {
             await expect(page.locator('[data-kg-card="horizontalrule"][data-kg-card-selected="true"]')).toBeVisible();
         });
 
+        test('keeps the caret\'s column moving through a paragraph before a card', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First line');
+            await page.keyboard.down('Shift');
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Enter');
+            await page.keyboard.up('Shift');
+            await page.keyboard.type('Second line after break');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+
+            // place the caret at the end of the first line
+            const firstLine = await page.locator('[data-lexical-editor] > p span').nth(0).boundingBox();
+            await page.mouse.click(firstLine.x + firstLine.width - 1, firstLine.y + firstLine.height / 2);
+            await assertSelection(page, {
+                anchorOffset: 10,
+                anchorPath: [0, 0, 0],
+                focusOffset: 10,
+                focusPath: [0, 0, 0]
+            });
+
+            await page.keyboard.press('ArrowDown');
+            await page.keyboard.press('ArrowDown');
+
+            // the caret is below where it started, not at the start of the line
+            await assertSelection(page, {
+                anchorOffset: [8, 12],
+                anchorPath: [0, 3, 0],
+                focusOffset: [8, 12],
+                focusPath: [0, 3, 0]
+            });
+        });
+
         test('with selected card at end of document', async function () {
             await focusEditor(page);
             await page.keyboard.type('---');
@@ -892,7 +929,7 @@ test.describe('Card behaviour', async () => {
             await page.click('hr');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="true" data-kg-card="horizontalrule">
                         <hr>
@@ -904,7 +941,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
                 <p><br></p>
             `);
 
@@ -956,7 +993,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
             `);
 
             await assertSelection(page, {
@@ -1024,7 +1061,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Populated paragraph after empty paragraph</span></p>
+                <p><span data-lexical-text="true">Populated paragraph after empty paragraph</span></p>
             `);
         });
 
@@ -1044,13 +1081,13 @@ test.describe('Card behaviour', async () => {
             await page.waitForTimeout(50);
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule">
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Second paragraph</span></p>
+                <p><span data-lexical-text="true">Second paragraph</span></p>
             `);
 
             // sanity check - cursor is at beginning of second paragraph
@@ -1064,8 +1101,8 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Second paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">Second paragraph</span></p>
             `);
 
             await assertSelection(page, {
@@ -1088,7 +1125,7 @@ test.describe('Card behaviour', async () => {
                     </div>
                 </div>
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">Test</span></li>
+                    <li><span data-lexical-text="true">Test</span></li>
                 </ul>
             `);
 
@@ -1104,7 +1141,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Test</span></p>
+                <p><span data-lexical-text="true">Test</span></p>
             `);
         });
 
@@ -1119,7 +1156,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <blockquote dir="ltr"><span data-lexical-text="true">Test</span></blockquote>
+                <blockquote><span data-lexical-text="true">Test</span></blockquote>
             `);
 
             await page.keyboard.press('ArrowLeft');
@@ -1134,7 +1171,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Test</span></p>
+                <p><span data-lexical-text="true">Test</span></p>
             `);
         });
 
@@ -1150,7 +1187,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <aside dir="ltr"><span data-lexical-text="true">Test</span></aside>
+                <aside><span data-lexical-text="true">Test</span></aside>
             `);
 
             await page.keyboard.press('ArrowLeft');
@@ -1165,7 +1202,7 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Test</span></p>
+                <p><span data-lexical-text="true">Test</span></p>
             `);
         });
     });
@@ -1183,13 +1220,13 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
             `);
 
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
             `);
 
             await assertSelection(page, {
@@ -1302,8 +1339,8 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Second paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">Second paragraph</span></p>
             `);
 
             await assertSelection(page, {
@@ -1316,11 +1353,12 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraphSecond paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraphSecond paragraph</span></p>
             `);
         });
 
         test('at start of formatted text in paragraph before card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.notInvestigated);
             await focusEditor(page);
             await page.keyboard.type('Before ');
             await page.keyboard.press(`${ctrlOrCmd(page)}+i`);
@@ -1331,7 +1369,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.type('---');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Before </span>
                     <em data-lexical-text="true">italic</em>
                     <span data-lexical-text="true"> after</span>
@@ -1355,7 +1393,7 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Delete');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">Before </span>
                     <em data-lexical-text="true">talic</em>
                     <span data-lexical-text="true"> after</span>
@@ -1405,12 +1443,152 @@ test.describe('Card behaviour', async () => {
                         <hr>
                     </div>
                 </div>
-                <p dir="ltr">
+                <p>
                     <br />
                     <br />
                     <span data-lexical-text="true">Some more content</span>
                 </p>
             `);
+        });
+    });
+
+    // With a card selected there is no caret, so the browser would put typed text where it likes.
+    // Lexical types it into a paragraph of its own after the card (facebook/lexical#9845, #9876,
+    // #9904), reusing an empty paragraph there.
+    test.describe('typing with a selected card', function () {
+        test('types into a new paragraph after the card', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xy</span></p>
+                <p><span data-lexical-text="true">After</span></p>
+            `, {ignoreCardContents: true});
+        });
+
+        test('types into a new paragraph after a card that ends the document', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.press('Backspace');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xy</span></p>
+            `, {ignoreCardContents: true});
+        });
+
+        test('types into the empty paragraph after the card', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('First');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            // an empty paragraph between the card and "After"
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.type('xy');
+
+            await assertHTML(page, html`
+                <p><span data-lexical-text="true">First</span></p>
+                <div data-lexical-decorator="true" contenteditable="false">
+                    <div data-kg-card="horizontalrule" data-kg-card-editing="false" data-kg-card-selected="false"></div>
+                </div>
+                <p><span data-lexical-text="true">xy</span></p>
+                <p><span data-lexical-text="true">After</span></p>
+            `, {ignoreCardContents: true});
+        });
+    });
+
+    // Lexical deletes a selected node itself for any key that reaches its delete handling,
+    // so each key must reach Koenig's card deletion, which keeps the caret beside the card
+    test.describe('delete keys with a selected card', function () {
+        const backwardKeys = ['Backspace', 'Shift+Backspace'];
+        const forwardKeys = ['Delete'];
+        if (isMac()) {
+            backwardKeys.push('Control+KeyH', 'Meta+Backspace');
+            forwardKeys.push('Control+KeyD', 'Meta+Delete');
+        }
+
+        for (const [keys, direction] of [[backwardKeys, 'backward'], [forwardKeys, 'forward']] as const) {
+            for (const key of keys) {
+                test(`${key} deletes the card and keeps the caret ${direction === 'backward' ? 'before' : 'after'} it`, async function () {
+                    await focusEditor(page);
+                    await page.keyboard.type('Before');
+                    await page.keyboard.press('Enter');
+                    await page.keyboard.type('---');
+                    await page.keyboard.type('After');
+                    await page.click('hr');
+                    await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+                    await page.keyboard.press(key);
+                    await page.keyboard.type('X');
+
+                    const expected = direction === 'backward' ? ['BeforeX', 'After'] : ['Before', 'XAfter'];
+                    await assertHTML(page, html`
+                        <p><span data-lexical-text="true">${expected[0]}</span></p>
+                        <p><span data-lexical-text="true">${expected[1]}</span></p>
+                    `);
+                });
+            }
+        }
+
+        // Lexical matches shortcut modifiers exactly, so on macOS it doesn't treat
+        // these as delete keys, and nothing deletes a selected card
+        for (const key of ['Control+Backspace', 'Control+Delete']) {
+            test(`${key} leaves the card on macOS`, async function () {
+                test.skip(!isMac());
+                await focusEditor(page);
+                await page.keyboard.type('Before');
+                await page.keyboard.press('Enter');
+                await page.keyboard.type('---');
+                await page.keyboard.type('After');
+                await page.click('hr');
+                await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+                await page.keyboard.press(key);
+
+                await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+            });
+        }
+
+        // Chrome on Linux and Windows treats Shift+Delete as Cut, like Ctrl+X
+        test('Shift+Delete cuts the card on Linux and Windows', async function () {
+            test.skip(isMac());
+            await focusEditor(page);
+            await page.keyboard.type('Before');
+            await page.keyboard.press('Enter');
+            await page.keyboard.type('---');
+            await page.keyboard.type('After');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.keyboard.press('Shift+Delete');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveCount(0);
+
+            await page.keyboard.press(`${ctrlOrCmd(page)}+KeyV`);
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveCount(1);
         });
     });
 
@@ -1430,6 +1608,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit-mode card selected', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('``` ');
             await page.waitForSelector('[data-kg-card="codeblock"] .cm-editor');
@@ -1496,6 +1675,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.type('``` ');
             await page.waitForSelector('[data-kg-card="codeblock"]');
@@ -1520,6 +1700,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty before existing content', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.type('Testing');
@@ -1534,7 +1715,7 @@ test.describe('Card behaviour', async () => {
 
             // card is removed leaving the existing paragraph
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                <p><span data-lexical-text="true">Testing</span></p>
             `);
 
             // cursor is at beginning of trailing paragraph
@@ -1547,6 +1728,7 @@ test.describe('Card behaviour', async () => {
         });
 
         test('with an edit mode card that is empty before another card', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
             await focusEditor(page);
             await page.keyboard.press('Enter');
             await page.keyboard.type('---');
@@ -1730,8 +1912,8 @@ test.describe('Card behaviour', async () => {
                         <hr />
                     </div>
                 </div>
-                <p dir="ltr"><span data-lexical-text="true">First</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Second</span></p>
+                <p><span data-lexical-text="true">First</span></p>
+                <p><span data-lexical-text="true">Second</span></p>
             `);
         });
     });
@@ -1801,8 +1983,8 @@ test.describe('Card behaviour', async () => {
             await page.keyboard.press('Meta+ArrowDown');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Second</span></p>
+                <p><span data-lexical-text="true">First</span></p>
+                <p><span data-lexical-text="true">Second</span></p>
                 <div data-lexical-decorator="true" contenteditable="false">
                     <div
                         data-kg-card-editing="false"
@@ -1820,6 +2002,7 @@ test.describe('Card behaviour', async () => {
         // we had a bug where the caption would steal focus when typing in any
         // other card, resulting in the typed text being inserted into the caption
         test('do not steal focus when not selected', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
             await focusEditor(page);
             await page.keyboard.type('/image https://example.com/image.jpg');
             await page.waitForSelector('[data-kg-card-menu-item="Image"][data-kg-cardmenu-selected="true"]');
@@ -1843,6 +2026,7 @@ test.describe('Card behaviour', async () => {
 
     test.describe('inner editors', function () {
         test('can use the delete key to remove text', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.captionFocus);
             await focusEditor(page);
             await page.keyboard.type('/image https://example.com/image.jpg');
             await page.waitForSelector('[data-kg-card-menu-item="Image"][data-kg-cardmenu-selected="true"]');

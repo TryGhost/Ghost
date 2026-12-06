@@ -2,7 +2,7 @@ import populateEditor from '../../../utils/storybook/populate-storybook-editor';
 import {BASIC_NODES, MINIMAL_NODES} from '../../../index.js';
 import {CardWrapper} from './../CardWrapper';
 import {ToggleCard} from './ToggleCard';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -38,10 +38,10 @@ const story = {
 export default story;
 
 const Template = ({display, heading, content, ...args}) => {
-    const headingEditor = createEditor({nodes: MINIMAL_NODES});
+    const headingEditor = createNestedEditor(MINIMAL_NODES);
     populateEditor({editor: headingEditor, initialHtml: `${heading}`});
 
-    const contentEditor = createEditor({nodes: BASIC_NODES});
+    const contentEditor = createNestedEditor(BASIC_NODES);
     populateEditor({editor: contentEditor, initialHtml: `${content}`});
 
     return (

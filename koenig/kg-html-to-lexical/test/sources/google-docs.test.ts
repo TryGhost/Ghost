@@ -29,6 +29,11 @@ export function html(strings: TemplateStringsArray, ...params: unknown[]) {
   return output;
 }
 
+// compare the JSON that gets stored, which drops keys whose value is undefined
+function htmlToLexical(input: string) {
+  return JSON.parse(JSON.stringify(converter.htmlToLexical(input, options)));
+}
+
 function googleHtml(input: string, type: keyof typeof wrapperMap): string {
   const { tag, style } = wrapperMap[type];
 
@@ -41,7 +46,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: normal; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Plain</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -58,9 +63,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -79,7 +86,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 700; font-style: normal; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Bold</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -96,9 +103,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 1,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -117,7 +126,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: italic; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Italic</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -134,9 +143,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 2,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -155,7 +166,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 700; font-style: italic; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Bold+Italic</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -172,9 +183,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 3,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -193,7 +206,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: normal; font-variant: normal; text-decoration: underline; -webkit-text-decoration-skip: none; text-decoration-skip-ink: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Underline</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -210,9 +223,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 8,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -231,7 +246,7 @@ describe('HTMLtoLexical: Google Docs', function () {
       '<span style="font-size: 11pt; font-family: Arial, sans-serif; color: #000000; background-color: transparent; font-weight: 400; font-style: italic; font-variant: normal; text-decoration: underline; -webkit-text-decoration-skip: none; text-decoration-skip-ink: none; vertical-align: baseline; white-space: pre; white-space: pre-wrap;">Italic+Underline</span>',
       'normal',
     );
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -248,9 +263,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 10,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -288,7 +305,7 @@ describe('HTMLtoLexical: Google Docs', function () {
             </b>
         `;
 
-    const lexical = converter.htmlToLexical(input, options);
+    const lexical = htmlToLexical(input);
 
     assert.deepEqual(lexical, {
       root: {
@@ -305,9 +322,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -323,9 +342,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -341,7 +362,7 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
             type: 'extended-heading',
@@ -360,16 +381,17 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
           {
             children: [
               {
-                checked: undefined,
                 children: [
                   {
                     detail: 0,
@@ -381,7 +403,7 @@ describe('HTMLtoLexical: Google Docs', function () {
                     version: 1,
                   },
                 ],
-                direction: null,
+                direction: 'ltr',
                 format: '',
                 indent: 0,
                 type: 'listitem',
@@ -389,7 +411,6 @@ describe('HTMLtoLexical: Google Docs', function () {
                 value: 1,
               },
               {
-                checked: undefined,
                 children: [
                   {
                     detail: 0,
@@ -401,7 +422,7 @@ describe('HTMLtoLexical: Google Docs', function () {
                     version: 1,
                   },
                 ],
-                direction: null,
+                direction: 'ltr',
                 format: '',
                 indent: 0,
                 type: 'listitem',
@@ -430,9 +451,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -452,9 +475,11 @@ describe('HTMLtoLexical: Google Docs', function () {
                 version: 1,
               },
             ],
-            direction: null,
+            direction: 'ltr',
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },
@@ -463,6 +488,8 @@ describe('HTMLtoLexical: Google Docs', function () {
             direction: null,
             format: '',
             indent: 0,
+            textFormat: 0,
+            textStyle: '',
             type: 'paragraph',
             version: 1,
           },

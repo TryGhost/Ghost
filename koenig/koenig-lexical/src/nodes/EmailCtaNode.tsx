@@ -1,13 +1,12 @@
 import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
 import {$canShowPlaceholderCurry} from '@lexical/text';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {BASIC_NODES, KoenigCardWrapper} from '../index.js';
 import {EmailCtaNode as BaseEmailCtaNode} from '@tryghost/kg-default-nodes';
 import {EmailCtaNodeComponent} from './EmailCtaNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_EMAIL_CTA_COMMAND = createCommand();
 
@@ -62,11 +61,9 @@ export class EmailCtaNode extends BaseEmailCtaNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__htmlEditor) {
-            this.__htmlEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__htmlEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {removeCodeWrappers: true, allowBr: true});
-                json.html = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__htmlEditor);
+            const cleanedHtml = cleanBasicHtml(html, {removeCodeWrappers: true, allowBr: true});
+            json.html = cleanedHtml;
         }
 
         return json;

@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, ctrlOrCmd, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertEmailCard(page) {
@@ -62,8 +62,8 @@ test.describe('Email card', async () => {
                 <div>
                     <div>
                         <div data-kg="editor">
-                            <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                <p dir="ltr">
+                            <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                <p>
                                     <span data-lexical-text="true">A paragraph</span>
                                 </p>
                             </div>
@@ -89,7 +89,7 @@ test.describe('Email card', async () => {
                     <div>
                         <div data-kg="editor">
                             <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                <p dir="ltr">
+                                <p>
                                   <span data-lexical-text="true">Hey</span>
                                   <code spellcheck="false" data-lexical-text="true">
                                     <span>{first_name, "there"}</span>
@@ -115,6 +115,7 @@ test.describe('Email card', async () => {
     });
 
     test('renders in display mode when unfocused', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -140,6 +141,7 @@ test.describe('Email card', async () => {
     });
 
     test('is removed when left empty', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -215,14 +217,14 @@ test.describe('Email card', async () => {
                         <div>
                             <div data-kg="editor">
                                 <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                    <p dir="ltr">
+                                    <p>
                                         <span data-lexical-text="true">Hey</span>
                                         <code spellcheck="false" data-lexical-text="true">
                                         <span>{first_name, "there"}</span>
                                         </code>
                                         <span data-lexical-text="true">,</span>
                                     </p>
-                                    <p dir="ltr">
+                                    <p>
                                         <span data-lexical-text="true">testing </span>
                                         <code spellcheck="false" data-lexical-text="true">
                                             <span>{this}</span>
@@ -251,14 +253,14 @@ test.describe('Email card', async () => {
                         <div>
                             <div data-kg="editor">
                                 <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                    <p dir="ltr">
+                                    <p>
                                         <span data-lexical-text="true">Hey</span>
                                         <code spellcheck="false" data-lexical-text="true">
                                         <span>{first_name, "there"}</span>
                                         </code>
                                         <span data-lexical-text="true">,</span>
                                     </p>
-                                    <p dir="ltr">
+                                    <p>
                                         <span data-lexical-text="true">testing {this</span>
                                     </p>
                                 </div>

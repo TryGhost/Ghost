@@ -4,11 +4,10 @@ import HeaderNodeComponentV1 from './header/v1/HeaderNodeComponent';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
 import {$canShowPlaceholderCurry} from '@lexical/text';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {HeaderNode as BaseHeaderNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_HEADER_COMMAND = createCommand();
 
@@ -73,19 +72,15 @@ export class HeaderNode extends BaseHeaderNode {
         const json = super.exportJSON();
 
         if (this.__headerTextEditor) {
-            this.__headerTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__headerTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.header = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__headerTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.header = cleanedHtml;
         }
 
         if (this.__subheaderTextEditor) {
-            this.__subheaderTextEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__subheaderTextEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
-                json.subheader = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
+            json.subheader = cleanedHtml;
         }
 
         return json;

@@ -22,7 +22,7 @@ export const KoenigSelectorPlugin = () => {
         return mergeRegister(
             editor.registerCommand(
                 OPEN_GIF_SELECTOR_COMMAND,
-                async (dataset) => {
+                (dataset) => {
                     const cardNode = $createImageNode({...dataset, selector: GifPlugin, isImageHidden: true});
 
                     editor.dispatchCommand(INSERT_CARD_COMMAND, {cardNode});
@@ -33,7 +33,7 @@ export const KoenigSelectorPlugin = () => {
             ),
             editor.registerCommand(
                 INSERT_FROM_GIF_COMMAND,
-                async (dataset) => {
+                (dataset) => {
                     const imageNode = $createImageNode(dataset);
 
                     const selection = $getSelection();
@@ -48,7 +48,7 @@ export const KoenigSelectorPlugin = () => {
             ),
             editor.registerCommand(
                 OPEN_UNSPLASH_SELECTOR_COMMAND,
-                async (dataset) => {
+                (dataset) => {
                     const cardNode = $createImageNode({...dataset, selector: UnsplashPlugin});
                     editor.dispatchCommand(INSERT_CARD_COMMAND, {cardNode});
 

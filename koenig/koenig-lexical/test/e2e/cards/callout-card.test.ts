@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {selectNamedColor} from '../../utils/color-select-helper';
 
@@ -24,7 +24,7 @@ test.describe('Callout Card', async () => {
             root: {
                 children: [{
                     type: 'callout',
-                    calloutText: '<p dir="ltr"><span>Hello World</span></p>',
+                    calloutText: '<p><span>Hello World</span></p>',
                     calloutEmoji: '😚',
                     backgroundColor: 'blue'
                 }],
@@ -48,13 +48,11 @@ test.describe('Callout Card', async () => {
                             <div data-kg="editor">
                                 <div
                                     contenteditable="false"
-                                    role="textbox"
                                     spellcheck="true"
                                     data-lexical-editor="true"
-                                    aria-autocomplete="none"
-                                    aria-readonly="true"
+                                    tabindex="-1"
                                 >
-                                    <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+                                    <p><span data-lexical-text="true">Hello World</span></p>
                                 </div>
                             </div>
                         </div>
@@ -168,6 +166,7 @@ test.describe('Callout Card', async () => {
     });
 
     test('has edit toolbar', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertCard(page, {cardName: 'callout'});
 
@@ -184,6 +183,7 @@ test.describe('Callout Card', async () => {
     });
 
     test('can toggle edit', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertCard(page, {cardName: 'callout'});
 
@@ -216,12 +216,10 @@ test.describe('Callout Card', async () => {
                                 <div data-kg="editor">
                                     <div
                                         contenteditable="false"
-                                        role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        tabindex="-1">
+                                        <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
                                     </div>
@@ -252,12 +250,10 @@ test.describe('Callout Card', async () => {
                                 <div data-kg="editor">
                                     <div
                                         contenteditable="false"
-                                        role="textbox"
                                         spellcheck="true"
                                         data-lexical-editor="true"
-                                        aria-autocomplete="none"
-                                        aria-readonly="true">
-                                        <p dir="ltr">
+                                        tabindex="-1">
+                                        <p>
                                             <span data-lexical-text="true">testing nesting</span>
                                         </p>
                                     </div>
@@ -356,13 +352,11 @@ test.describe('Callout Card', async () => {
                             <div data-kg="editor">
                                 <div
                                     contenteditable="false"
-                                    role="textbox"
                                     spellcheck="true"
                                     data-lexical-editor="true"
-                                    aria-autocomplete="none"
-                                    aria-readonly="true"
+                                    tabindex="-1"
                                 >
-                                    <p dir="ltr"><span data-lexical-text="true">Hello world</span></p>
+                                    <p><span data-lexical-text="true">Hello world</span></p>
                                 </div>
                             </div>
                         </div>

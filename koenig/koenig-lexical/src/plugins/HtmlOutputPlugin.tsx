@@ -1,7 +1,8 @@
 import React from 'react';
-import {$generateHtmlFromNodes, $generateNodesFromDOM} from '@lexical/html';
-import {$getRoot, $insertNodes} from 'lexical';
+import {$generateNodesFromDOM} from '@lexical/html';
+import {$getRoot, $insertNodes, type EditorState} from 'lexical';
 import {OnChangePlugin} from '@lexical/react/LexicalOnChangePlugin';
+import {generateNestedEditorHtml} from '../utils/nested-editors';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 export const HtmlOutputPlugin = ({html = '', setHtml}) => {
@@ -41,17 +42,15 @@ export const HtmlOutputPlugin = ({html = '', setHtml}) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onChange = React.useCallback(() => {
-        editor.update(() => {
-            const htmlString = $generateHtmlFromNodes(editor, null);
-            // htmlString will be an empty paragraph with line break if a caption is set and removed
-            const captionText = new DOMParser().parseFromString(htmlString, 'text/html').documentElement.textContent;
-            if (captionText) {
-                setHtml?.(htmlString);
-            } else {
-                setHtml('');
-            }
-        });
+    const onChange = React.useCallback((editorState: EditorState) => {
+        const htmlString = generateNestedEditorHtml(editor, editorState);
+        // htmlString will be an empty paragraph with line break if a caption is set and removed
+        const captionText = new DOMParser().parseFromString(htmlString, 'text/html').documentElement.textContent;
+        if (captionText) {
+            setHtml?.(htmlString);
+        } else {
+            setHtml('');
+        }
     }, [editor, setHtml]);
 
     return (
