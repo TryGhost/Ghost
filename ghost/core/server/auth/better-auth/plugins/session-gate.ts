@@ -4,6 +4,7 @@ import { ROUTES } from '../routes';
 import { allowsUnverifiedSession, recordUnverifiedSession } from './device-verification';
 import { isActiveStaffStatus } from '../../../../shared/staff-status';
 import { staffStatus } from './staff-lifecycle';
+import { allowsPendingTwoFactorSetup } from './staff-two-factor';
 
 type Ctx = Pick<GenericEndpointContext, 'context' | 'headers'>;
 
@@ -27,7 +28,8 @@ export function withoutSessionCookie(ctx: Ctx): Headers {
  * endpoint (plan §5.4). Listed first, so it runs before every other plugin's
  * hooks. A session whose user is no longer active (one that outlived a
  * suspension in the create/revoke race) is deleted; an unverified one is
- * anonymous outside device verification and sign-out. Either way the
+ * anonymous outside device verification and sign-out, or app setup when
+ * sign-in held it back for one. Either way the
  * endpoint runs without the cookie, as resolvePrincipal treats it.
  */
 export const ghostSessionGate = () =>
@@ -56,7 +58,11 @@ export const ghostSessionGate = () =>
             // An additional field Better Auth returns but doesn't type
             const { session } = found;
             const verified = 'verified' in session ? session.verified : undefined;
-            if (verified === true || allowsUnverifiedSession(ctx.path)) {
+            if (
+              verified === true ||
+              allowsUnverifiedSession(ctx.path) ||
+              (await allowsPendingTwoFactorSetup(ctx, session))
+            ) {
               return;
             }
             await recordUnverifiedSession(ctx, session);

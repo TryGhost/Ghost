@@ -89,6 +89,7 @@ const EDITABLE_SETTINGS = [
   'heading_font',
   'blocked_email_domains',
   'require_email_mfa',
+  'require_two_factor',
   'social_web',
   'explore_ping',
   'explore_ping_growth',

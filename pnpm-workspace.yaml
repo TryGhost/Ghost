@@ -52,6 +52,7 @@ catalog:
   '@better-auth/core': 1.7.25
   '@better-auth/oauth-provider': 1.7.25
   '@better-auth/test-utils': 1.7.25
+  '@better-auth/utils': 0.5.1
   '@codemirror/autocomplete': 6.20.4
   '@codemirror/commands': 6.11.2
   '@codemirror/lang-css': 6.3.1

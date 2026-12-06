@@ -31,11 +31,25 @@ function mapPermissionIncludes(frame) {
   }
 }
 
+/**
+ * `two_factor` isn't a relation: it asks for each user's two-step status,
+ * which the controller reads and the users output mapper adds.
+ */
+function mapTwoFactorInclude(frame) {
+  const withRelated = frame.options.withRelated;
+  if (!withRelated?.includes('two_factor')) {
+    return;
+  }
+  frame.twoFactorInclude = true;
+  frame.options.withRelated = withRelated.filter((relation) => relation !== 'two_factor');
+}
+
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
 
     mapPermissionIncludes(frame);
+    mapTwoFactorInclude(frame);
 
     // Staff users route through the authors router types.
     url.forceUrlColumns(frame, 'authors');
@@ -45,6 +59,7 @@ module.exports = {
     debug('read');
 
     mapPermissionIncludes(frame);
+    mapTwoFactorInclude(frame);
 
     url.forceUrlColumns(frame, 'authors');
 
@@ -57,6 +72,7 @@ module.exports = {
     debug('edit');
 
     mapPermissionIncludes(frame);
+    mapTwoFactorInclude(frame);
 
     if (frame.options.id === 'me' && frame.options.context && frame.options.context.user) {
       frame.options.id = frame.options.context.user;
