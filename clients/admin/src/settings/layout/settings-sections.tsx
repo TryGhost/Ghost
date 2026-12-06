@@ -2,6 +2,8 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 
 import AdvancedSettings from '@/settings/advanced/advanced-settings';
 import EmailSettings from '@/settings/email/email-settings';
+import { PodcastSettingsGroup } from '@/podcasts/podcast-settings-group';
+import { PODCAST_SETTINGS_KEYWORDS, useConcept } from '@/podcasts/store';
 import Emails from '@/settings/email/emails';
 import GeneralSettings from '@/settings/general/general-settings';
 import GrowthSettings from '@/settings/growth/growth-settings';
@@ -10,7 +12,9 @@ import SiteSettings from '@/settings/site/site-settings';
 import { Box, Stack } from '@tryghost/shade/primitives';
 import { useGlobalDirtyState } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
-import { SettingsSectionHeading } from '@/settings/components/searchable-section';
+import SearchableSection, {
+  SettingsSectionHeading,
+} from '@/settings/components/searchable-section';
 import { SearchableSectionTitleContext } from '@/settings/components/searchable-section-context';
 import {
   useActiveSettingsGroup,
@@ -128,6 +132,7 @@ const Settings: React.FC = () => {
   const hasAutomations = useFeatureFlag('automations');
   const grouped = useSettingsGroupedNav();
   const emailSettings = hasAutomations ? <Emails /> : <EmailSettings />;
+  const podcastConcept = useConcept();
 
   if (grouped) {
     return <GroupedSettings />;
@@ -139,6 +144,11 @@ const Settings: React.FC = () => {
       <SiteSettings />
       <MembershipSettings />
       {emailSettings}
+      {podcastConcept !== 'app' && (
+        <SearchableSection keywords={PODCAST_SETTINGS_KEYWORDS} title="Podcasts">
+          <PodcastSettingsGroup />
+        </SearchableSection>
+      )}
       <GrowthSettings />
       <AdvancedSettings />
     </Stack>

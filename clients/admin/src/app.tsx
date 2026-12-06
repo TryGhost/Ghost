@@ -4,6 +4,7 @@ import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { UnauthorizedError } from '@tryghost/admin-x-framework/errors';
 import { AdminLayout } from './layout/admin-layout';
+import { PrototypeMenu } from './podcasts/prototype-menu';
 import { BillingFrame } from './billing/api';
 import {
   AdminAlerts,
@@ -53,6 +54,7 @@ function App() {
           <Outlet />
           <BillingFrame alerts={alerts} />
           <ClientExtensionScript />
+          <PrototypeMenu />
         </AdminLayout>
       ) : bootError ? (
         <BootError error={bootError} />

@@ -18,6 +18,7 @@ import {
 import type { PublishFlowPost } from '@/editor/publish/flow-post';
 import type { PublishFlow } from '@/editor/publish/use-publish-flow';
 import type { PublishOptionsState } from '@/editor/publish/publish-options';
+import { feedSummary, usePodcastState } from '@/podcasts/store';
 
 export interface CompleteStepProps {
   post: PublishFlowPost;
@@ -68,6 +69,14 @@ export function CompleteStep({
   const { count } = useMembersCount(state.fullRecipientFilter, {
     requestOptions: EDITOR_REQUEST_OPTIONS,
   });
+  const podcast = usePodcastState();
+  const isEpisode = podcast.episodeShowId !== null && post.displayName === 'post';
+  let memberViewUrl = '/#/portal/account';
+  try {
+    memberViewUrl = `${new URL(post.url ?? '').origin}/#/portal/account`;
+  } catch {
+    // no site URL yet
+  }
   const emailOnly = captured.willOnlyEmail;
   // A schedule publishes at the chosen time; anything else just published.
   const publishedAt = captured.isScheduled
@@ -125,6 +134,33 @@ export function CompleteStep({
       ) : (
         <Stack gap="xl">
           <PostBookmark post={post} siteTitle={siteTitle} />
+          {isEpisode ? (
+            <Inline
+              align="center"
+              className="rounded-md border border-border-default p-4"
+              gap="md"
+              justify="between"
+            >
+              <Inline align="center" gap="md">
+                <LucideIcon.Podcast className="size-5 shrink-0" />
+                <Stack gap="none">
+                  <Text weight="semibold">
+                    Episode {podcast.episodeNumber} {captured.isScheduled ? 'will go' : 'is'} on{' '}
+                    {podcast.show.name}
+                  </Text>
+                  <Text size="sm" tone="secondary">
+                    {feedSummary(post.visibility, podcast.previewMinutes)}
+                  </Text>
+                </Stack>
+              </Inline>
+              <Button variant="outline" asChild>
+                <a href={memberViewUrl} rel="noreferrer" target="_blank">
+                  See member view
+                  <LucideIcon.ArrowUpRight />
+                </a>
+              </Button>
+            </Inline>
+          ) : null}
           {captured.isScheduled ? (
             <RevertToDraft onRevertToDraft={onRevertToDraft} />
           ) : (
