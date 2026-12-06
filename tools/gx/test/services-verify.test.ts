@@ -181,7 +181,7 @@ test('added allowances must match imports under both resolutions and have regres
         '^packages/typed/',
         '^packages/root/',
       ],
-      rule,
+      rules: [rule],
       cruises: [source, built],
       regressionCases: "'packages/pkg/src/index.ts' 'packages/pkg/build/esm/index.js'",
     }),
@@ -190,6 +190,20 @@ test('added allowances must match imports under both resolutions and have regres
       '^packages/typed/ matches no import from a service.',
       '^packages/root/ matches no import from a service.',
     ],
+  );
+  // A file a second rule covers counts, as the Moment importers do; the root still does not.
+  const split = [
+    { ...rule, from: { ...rule.from, pathNot: `(?:${rule.from.pathNot})|^${service}$` } },
+    { ...rule, from: { path: `(?=^${service}$)^ghost/core/server/services/(staff)/` } },
+  ];
+  assert.deepEqual(
+    allowanceProblems({
+      allowances: ['^packages/pkg/src/', '^packages/root/'],
+      rules: split,
+      cruises: [source],
+      regressionCases: "'packages/pkg/src/index.ts'",
+    }),
+    ['^packages/root/ matches no import from a service.'],
   );
   assert.equal(fixturePath('packages/pkg/src/index.ts'), 'packages/pkg/src/index.ts');
   assert.deepEqual(addedAllowances("+  'one', // why\n-  'two',\n   'three',\n"), ['one']);

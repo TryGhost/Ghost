@@ -452,7 +452,7 @@ const serviceDependencyExemptions = [
   ...typesOnlyPackages.map(npm),
   `^${servicesRoot}/$1/`,
 ];
-const serviceMomentImporterFiles = `(?:${serviceMomentImporters
+const serviceMomentImporterFiles = `^(?:${serviceMomentImporters
   .map((file) => escape(`${servicesRoot}/${file}`))
   .join('|')})$`;
 
@@ -486,7 +486,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: serviceImplementations.path,
-        pathNot: [serviceImplementations.pathNot, serviceMomentImporterFiles],
+        // One pattern, not a list: gx services verify reads it as a single RegExp.
+        pathNot: `(?:${serviceImplementations.pathNot})|${serviceMomentImporterFiles}`,
       },
       to: {
         pathNot: serviceDependencyExemptions,
@@ -501,7 +502,7 @@ module.exports = {
       comment:
         'Wire application dependencies in the root index.ts and inject them into the implementation.',
       severity: 'error',
-      from: { path: `^(?=${serviceMomentImporterFiles})${servicesRoot}/([^/]+)/` },
+      from: { path: `(?=${serviceMomentImporterFiles})^${servicesRoot}/([^/]+)/` },
       to: {
         pathNot: [...serviceDependencyExemptions, npm('moment-timezone')],
         dependencyTypesNot: ['type-only', 'type-import'],
