@@ -2,7 +2,7 @@ name: ghost-dev
 
 services:
   mysql:
-    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
     container_name: ghost-dev-mysql
     # Shared by every checkout's Ghost and DB test runs: they outgrow MySQL's default 151 connections,
     # and their binary logs, read only by replication and point-in-time recovery, would fill the volume
