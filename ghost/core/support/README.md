@@ -5,11 +5,12 @@ with the application. Application-independent code Ghost imports directly
 lives in [`framework/support`](../../../framework/support/README.md) and is
 imported through `#support/*`.
 
-- [`define-service.ts`](define-service.ts) is the legacy lifecycle helper for
-  service roots. A root built with it keeps the running instance behind a
-  `.service` getter, which is application state, and the service checks,
-  lint rules and `gx` generator rely on its path. It stays here until the
-  roots that use it move to composition; it is not a pattern for new code.
+- [`define-service.ts`](define-service.ts) is the lifecycle helper that every
+  service root that is not a legacy service default-exports, as the
+  [services guide](../server/services/README.md) requires. A root built with
+  it keeps the running instance behind a `.service` getter, which is
+  application state, and the service checks, lint rules and `gx` generator
+  rely on its path, so it stays with the application.
 - [`clock.ts`](clock.ts) exports `moment`, Ghost's own Moment Timezone
   instance, which [`overrides.js`](../server/overrides.js) configures at
   startup.

@@ -43,8 +43,10 @@ throws an `IncorrectUsageError` unless `value` is a positive safe integer.
 
 `oneAtATime(fn)` wraps an async function so at most one call runs at a time.
 A call while one is running queues one more run; further calls before that run
-starts share it. Every caller gets the same promise, which resolves once the
-running call and the queued one have finished. Errors from `fn` are swallowed.
+starts are folded into it. Each call returns the promise of the run in progress
+when it was made. That promise resolves when that run finishes and has started
+the queued run, without waiting for the queued run, which has a promise of its
+own. Errors from `fn` are swallowed.
 
 `new SoonestTimer(fn)` runs `fn` at the soonest date passed to
 `scheduleAt(date)`; a later date than the one already scheduled is ignored. It
