@@ -1,6 +1,7 @@
 const path = require('path');
 
 const adapterManager = require('../../services/adapter-manager').default;
+const { saveAndLogContentHash } = require('./utils/save-and-log-content-hash');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -16,10 +17,16 @@ const controller = {
 
       let thumbnailPath = null;
       if (frame.files.thumbnail && frame.files.thumbnail[0]) {
-        thumbnailPath = await storage.save(frame.files.thumbnail[0]);
+        const thumbnail = frame.files.thumbnail[0];
+        thumbnailPath = await saveAndLogContentHash('media.thumbnail.saved', thumbnail.path, () =>
+          storage.save(thumbnail),
+        );
       }
 
-      const filePath = await storage.save(frame.files.file[0]);
+      const file = frame.files.file[0];
+      const filePath = await saveAndLogContentHash('media.upload.saved', file.path, () =>
+        storage.save(file),
+      );
 
       return {
         filePath,
@@ -42,7 +49,9 @@ const controller = {
       // a file that matches by name would replace media this upload is not related to.
       // `save()` generates a unique filename when one already exists, so an upload
       // always creates a new file.
-      return await mediaStorage.save(frame.file, targetDir);
+      return await saveAndLogContentHash('media.thumbnail.saved', frame.file.path, () =>
+        mediaStorage.save(frame.file, targetDir),
+      );
     },
   },
 };

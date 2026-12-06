@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const path = require('path');
 const fs = require('fs-extra');
 const os = require('os');
@@ -6,6 +7,7 @@ const supertest = require('supertest');
 const sinon = require('sinon');
 const localUtils = require('./utils');
 const config = require('../../../core/shared/config');
+const logging = require('@tryghost/logging');
 const adapterManager = require('../../../core/server/services/adapter-manager').default;
 
 describe('Files API', function () {
@@ -44,6 +46,31 @@ describe('Files API', function () {
     assert.equal(res.body.files[0].ref, '934203942');
 
     files.push(new URL(res.body.files[0].url).pathname);
+  });
+
+  it('Logs a content hash for the saved file', async function () {
+    const pdfPath = path.join(__dirname, '/../../utils/fixtures/files/test.pdf');
+    const pdfContents = fs.readFileSync(pdfPath);
+    const infoSpy = sinon.spy(logging, 'info');
+
+    const res = await request
+      .post(localUtils.API.getApiQuery('files/upload'))
+      .set('Origin', config.get('url'))
+      // A separate name, so later tests still get `test.pdf`
+      .attach('file', pdfPath, { filename: 'hash.pdf' })
+      .expect(201);
+    const urlPath = new URL(res.body.files[0].url).pathname;
+    files.push(urlPath);
+
+    const events = infoSpy.args
+      .map(([fields]) => fields)
+      .filter((fields) => fields?.event?.name === 'files.upload.saved');
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0].sha256, crypto.createHash('sha256').update(pdfContents).digest('hex'));
+    assert.equal(events[0].bytes, pdfContents.length);
+    // Local storage returns a relative URL, which the API serializer makes absolute
+    assert.equal(events[0].url, urlPath);
   });
 
   it('Passes the content type to the storage adapter when uploading a PDF', async function () {
