@@ -45,7 +45,8 @@ interface ServiceRoot<Service, Dependencies> {
  * @param definition - A `create` callback that synchronously returns a ready
  * instance, or a {@link ServiceLifecycle} whose `create` builds the instance and
  * whose `start` and `stop` hooks do the awaited startup work and release it.
- * `create` must not return a promise; the types reject one. `create` may take one
+ * `create` must not return a promise; the types reject one, and init() rejects
+ * one at runtime with an IncorrectUsageError. `create` may take one
  * typed argument, which init() then requires and passes on. If `create` fails
  * after acquiring resources it must release them before throwing; defineService
  * can only clean up a failed `start`.
@@ -78,7 +79,7 @@ export function defineService<Service, Extras extends object, Dependencies = unk
   let initialization: Promise<void> | undefined;
 
   async function startService(dependencies: Dependencies): Promise<void> {
-    const { service } = (created ??= { service: lifecycle.create(dependencies) });
+    const { service } = (created ??= { service: build(dependencies) });
     try {
       await lifecycle.start?.(service);
     } catch (error) {
@@ -87,6 +88,27 @@ export function defineService<Service, Extras extends object, Dependencies = unk
     }
     ready = true;
     started = true;
+  }
+
+  function build(dependencies: Dependencies): Service {
+    const service: unknown = lifecycle.create(dependencies);
+    // The types cannot see a promise behind `any`, which CommonJS roots return,
+    // so check at runtime as defineModule does. Reading `then` does not call it.
+    if (
+      (typeof service === 'object' || typeof service === 'function') &&
+      service !== null &&
+      typeof (service as { then?: unknown }).then === 'function'
+    ) {
+      if (service instanceof Promise) {
+        // Nothing can await it any more, so do not let it reject unhandled.
+        service.catch(() => {});
+      }
+      // Like a create that throws, this publishes nothing: the next init() calls create again.
+      throw new IncorrectUsageError({
+        message: `${name} create() returned a promise. create must be synchronous; await in start instead.`,
+      });
+    }
+    return service as Service;
   }
 
   const root = {

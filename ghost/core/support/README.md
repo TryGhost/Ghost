@@ -35,7 +35,9 @@ when it is used before initialization. The `create` callback runs when `init()` 
 called, not when the service root is declared. `create` is synchronous: it
 builds and returns the instance, and work that must be awaited goes in a
 `start` hook (see [Starting and stopping](#starting-and-stopping)). The types
-reject a `create` that returns a promise.
+reject a `create` that returns a promise. They cannot see one behind `any`, so
+`init()` also rejects one at runtime with an `IncorrectUsageError` and publishes
+nothing, as when `create` throws.
 
 ### Responsibilities
 
