@@ -296,7 +296,7 @@ class EmailRenderer {
   #memberAttributionService;
   #outboundLinkTagger;
   #audienceFeedbackService;
-  #emailAddressService;
+  #senderPolicy;
   #labs;
   #models;
   #t;
@@ -320,7 +320,7 @@ class EmailRenderer {
    * @param {object} dependencies.linkTracking
    * @param {object} dependencies.memberAttributionService
    * @param {object} dependencies.audienceFeedbackService
-   * @param {object} dependencies.emailAddressService
+   * @param {object} dependencies.senderPolicy
    * @param {object} dependencies.outboundLinkTagger
    * @param {object} dependencies.labs
    * @param {{Post: object}} dependencies.models
@@ -340,7 +340,7 @@ class EmailRenderer {
     linkTracking,
     memberAttributionService,
     audienceFeedbackService,
-    emailAddressService,
+    senderPolicy,
     outboundLinkTagger,
     labs,
     models,
@@ -359,7 +359,7 @@ class EmailRenderer {
     this.#linkTracking = linkTracking;
     this.#memberAttributionService = memberAttributionService;
     this.#audienceFeedbackService = audienceFeedbackService;
-    this.#emailAddressService = emailAddressService;
+    this.#senderPolicy = senderPolicy;
     this.#outboundLinkTagger = outboundLinkTagger;
     this.#labs = labs;
     this.#models = models;
@@ -423,7 +423,7 @@ class EmailRenderer {
    */
   getFromAddress(post, newsletter, useFallbackAddress = false) {
     // Clean from address to ensure DMARC alignment
-    const addresses = this.#emailAddressService.getAddress(
+    const addresses = this.#senderPolicy.getAddress(
       {
         from: this.#getRawFromAddress(post, newsletter),
       },
@@ -446,11 +446,11 @@ class EmailRenderer {
       return this.#settingsHelpers.getMembersSupportAddress();
     }
 
-    if (replyToAddress === 'newsletter' && !this.#emailAddressService.managedEmailEnabled) {
+    if (replyToAddress === 'newsletter' && !this.#senderPolicy.managedEmailEnabled) {
       return this.getFromAddress(post, newsletter, useFallbackAddress);
     }
 
-    const addresses = this.#emailAddressService.getAddress(
+    const addresses = this.#senderPolicy.getAddress(
       {
         from: this.#getRawFromAddress(post, newsletter),
         replyTo: replyToAddress === 'newsletter' ? undefined : { address: replyToAddress },

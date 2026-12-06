@@ -8,7 +8,6 @@ const logging = require('@tryghost/logging');
 let mailer;
 const assert = require('node:assert/strict');
 const { assertExists } = require('../../../../utils/assertions');
-const emailAddress = require('../../../../../core/server/services/email-address');
 const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
 
 // Mock SMTP config
@@ -45,7 +44,6 @@ const sandbox = sinon.createSandbox();
 
 describe('Mail: Ghostmailer', function () {
   beforeAll(function () {
-    emailAddress.init();
     sinon.restore();
   });
 

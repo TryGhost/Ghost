@@ -82,7 +82,7 @@ describe('MembersAPI', function () {
       settingsHelpers: {},
       urlUtils: {},
       commentsService: {},
-      emailAddressService: {},
+      senderPolicy: {},
       giftService: {
         service: {
           redeem: giftRedeem,

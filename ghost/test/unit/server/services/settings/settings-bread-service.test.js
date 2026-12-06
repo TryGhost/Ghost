@@ -4,7 +4,7 @@ const mail = require('../../../../../core/server/lib/mail');
 const SettingsBreadService = require('../../../../../core/server/services/settings/settings-bread-service');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { mockManager } = require('../../../../utils/e2e-framework');
-const emailAddress = require('../../../../../core/server/services/email-address');
+const { getSenderPolicy } = require('../../../../../core/composition/mail');
 const configUtils = require('../../../../utils/config-utils');
 const logging = require('@tryghost/logging');
 
@@ -12,7 +12,6 @@ describe('Settings BREAD Service', function () {
   let emailMockReceiver;
 
   beforeEach(function () {
-    emailAddress.init();
     emailMockReceiver = mockManager.mockMail();
   });
 
@@ -215,7 +214,7 @@ describe('Settings BREAD Service', function () {
             return false;
           },
         },
-        emailAddressService: emailAddress,
+        senderPolicy: getSenderPolicy(),
       });
 
       const settings = await defaultSettingsManager.edit(

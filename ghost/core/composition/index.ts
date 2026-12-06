@@ -8,9 +8,10 @@
  * setup in `ghost/test/utils/`, and `ghost/MigratorConfig.mts` and
  * `tools/gx/repl.ts`, which load models without booting Ghost and so register
  * the instances those models use. Boot registers every instance, Better Auth's
- * only under `auth:engine: better-auth`. The test setup and `gx repl` register
- * the adapter manager and the limit service, and `MigratorConfig.mts` only the
- * adapter manager.
+ * only under `auth:engine: better-auth`. The test setup registers the adapter
+ * manager, the limit service and the mail policy, `gx repl` the adapter
+ * manager and the limit service, and `MigratorConfig.mts` only the adapter
+ * manager.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor should only shrink: a new one
  * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
@@ -27,6 +28,7 @@ import type { GhostAdapterManager, SiteDependencies } from '../site-dependencies
 interface Registered {
   adapterManager: GhostAdapterManager;
   limits: SiteDependencies['limits'];
+  mail: SiteDependencies['mail'];
   betterAuth: GhostAuth;
 }
 
@@ -79,6 +81,15 @@ export function registerAdapterManager(adapterManager: GhostAdapterManager): voi
  */
 export function registerLimits(limits: SiteDependencies['limits']): void {
   register('limits', limits);
+}
+
+/**
+ * Registers Ghost's mail policy. Boot calls it in the shared phase, before
+ * settings; the policy reads settings only when an email is sent or a sender
+ * address is validated.
+ */
+export function registerMail(mail: SiteDependencies['mail']): void {
+  register('mail', mail);
 }
 
 /** Registers Better Auth's instance. Boot calls it in initCore, after settings, only under `auth:engine: better-auth`. */
