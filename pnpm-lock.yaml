@@ -2770,8 +2770,8 @@ importers:
         specifier: 'catalog:'
         version: 5.7.0
       ua-parser-js:
-        specifier: 1.0.41
-        version: 1.0.41
+        specifier: 1.0.42
+        version: 1.0.42
       undici:
         specifier: 'catalog:'
         version: 8.12.3
@@ -16275,8 +16275,8 @@ packages:
   typo-js@1.3.2:
     resolution: {integrity: sha512-Z1YkJ7IIYNrFeOxAlHUercY4Q2I+PhYD/3VkWpJGy/Oqudy3bFpNcQxnv6Oa9fTSXCHPGz1eDoX1bZYm2Z891A==}
 
-  ua-parser-js@1.0.41:
-    resolution: {integrity: sha512-LbBDqdIC5s8iROCUjMbW1f5dJQTEFB1+KO9ogbvlb3nm9n4YHa5p4KTvFPWvh2Hs8gZMBuiB1/8+pdfe/tDPug==}
+  ua-parser-js@1.0.42:
+    resolution: {integrity: sha512-aJEnHmvqbgJ9BB5LNNApWxdALWqKVLqCJI5hYeDTO63gGhcHbS9dPcn77WoaFE6vkXTX/5P21yuM/G39p3r4Pg==}
     hasBin: true
 
   uc.micro@2.1.0:
@@ -29451,7 +29451,7 @@ snapshots:
 
   typo-js@1.3.2: {}
 
-  ua-parser-js@1.0.41: {}
+  ua-parser-js@1.0.42: {}
 
   uc.micro@2.1.0: {}
 
