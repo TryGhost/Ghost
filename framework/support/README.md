@@ -67,8 +67,11 @@ The current time and calendar dates in IANA timezones. Calendar dates are ISO
 `YYYY-MM-DD` strings.
 
 - `getUnixTime()` returns the current Unix time in whole seconds.
-- `resolveTimeZone(timeZone)` returns a timezone's canonical IANA name, or
-  `null` when it is unknown.
+- `resolveTimeZone(timeZone)` returns the timezone name that `Intl` resolves,
+  or `null` when `Intl` rejects it. That fixes the case of an IANA name, such
+  as `utc` to `UTC`, and normalises a UTC offset, such as `-0330` to `-03:30`,
+  which it also accepts. It does not replace a legacy alias, such as
+  `Asia/Calcutta`, with its canonical name.
 - `startOfLocalDay(date, timeZone)` returns the epoch milliseconds of the
   date's first instant in the timezone. Where daylight saving skips midnight,
   the day starts at the transition; where it repeats midnight, at the first.
