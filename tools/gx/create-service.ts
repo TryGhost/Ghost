@@ -24,7 +24,7 @@ function templates(name: string) {
     .map((part) => part[0]!.toUpperCase() + part.slice(1))
     .join('')}Service`;
   return {
-    [`${SERVICES}/${name}/index.ts`]: `import { defineService } from '../../../support/define-service';
+    [`${SERVICES}/${name}/index.ts`]: `import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import { ${className} } from './${name}-service';
 

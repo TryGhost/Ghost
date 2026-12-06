@@ -2280,6 +2280,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.5
+      '@types/sinon':
+        specifier: 'catalog:'
+        version: 22.0.2
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -2289,6 +2292,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
+      sinon:
+        specifier: 'catalog:'
+        version: 22.1.0
       type-fest:
         specifier: 'catalog:'
         version: 5.7.0

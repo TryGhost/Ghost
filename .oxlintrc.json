@@ -71,7 +71,6 @@
     {
       "files": [
         "ghost/core/server/**/*.js",
-        "ghost/core/support/**/*.js",
         "ghost/core/shared/**/*.js",
         "ghost/core/frontend/**/*.js",
         "ghost/core/*.js",
@@ -241,7 +240,7 @@
         "ghost/service-root-shape": [
           "error",
           {
-            "helperImport": "../../../support/define-service",
+            "helperImport": "#support/service",
             "siteDependenciesImport": "../../../site-dependencies"
           }
         ],

@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 
 const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;

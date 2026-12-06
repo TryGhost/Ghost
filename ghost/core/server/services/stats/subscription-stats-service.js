@@ -1,4 +1,4 @@
-const { moment } = require('../../../support/clock');
+const moment = require('moment-timezone');
 
 class SubscriptionStatsService {
   /**

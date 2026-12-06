@@ -1,6 +1,6 @@
 import { lastPeriodStart } from '@tryghost/limit-service';
 import config from '../../../shared/config';
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import { Invites } from './invites';
 import InvitationLimiter from './invitation-limiter';

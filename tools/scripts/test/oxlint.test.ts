@@ -481,7 +481,7 @@ test('reports direct allowlisted bindings and members passed to local service co
     "import {getUnixTime as now} from '#support/time';",
     "const errors = require('@tryghost/errors');",
     "const {promisify: promise} = require('node:util');",
-    "const legacy = require('../../../support/clock').moment;",
+    "const legacy = require('../../lib/after-commit').afterCommit;",
     "const {OtherService} = require('./other-service');",
     'new Service({tpl});',
     'new Service(schema);',
@@ -594,7 +594,7 @@ test('shares the dependency-cruiser allowlist, including exact local files and p
     import boolean from '../../lib/db-types/boolean';
     import json from '../../lib/db-types/json';
     import lookalike from '@tryghost/errors-extra';
-    import clock from '../../../support/clock-extra';
+    import clock from '../../lib/after-commit-extra';
     import os from 'node:os';
     new Service({errors, manifest, contracts, otherContract, objectId, boolean, json, lookalike, clock, os});
   `;
@@ -710,7 +710,7 @@ test('handles TypeScript require imports and literal dynamic imports', () => {
     const {OtherService} = await import('./other-service');
     new Service({tpl});
     new OtherService({getUnixTime});
-    new Service({clock: await import('../../../support/clock')});
+    new Service({clock: await import('../../lib/after-commit')});
   `,
     serviceRoot,
   );

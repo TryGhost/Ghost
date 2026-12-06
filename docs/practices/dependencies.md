@@ -123,9 +123,12 @@ Some libraries are allowed only in one form:
   `lodash` package is not allowed. Plain JavaScript is often simpler.
 - **Dates and times:** use [`#support/time`](../../framework/support/README.md#time).
   Do not import Moment, Moment Timezone, Luxon or any other date library
-  elsewhere. The deprecated `moment` export of
-  [`ghost/core/support/clock.ts`](../../ghost/core/support/README.md#clock)
-  keeps existing date logic working while it moves.
+  elsewhere. The only exception is `serviceMomentImporters` in the
+  [dependency-cruiser config](../../.dependency-cruiser.cjs): nine service
+  files whose existing date logic still imports Moment Timezone directly. The
+  list shrinks as that logic moves to `#support/time`. A service migration
+  that still needs Moment adds its files to that list, so the addition is
+  reviewed.
 - **Files, the operating system and networking:** do not import `fs`,
   `fs-extra`, `os` or `net`. Code that needs files is given a loader limited to
   those files, like `readTemplate` in the
@@ -170,7 +173,7 @@ type is not a runtime dependency:
 
 Every other rule covers types as well. That includes the rules about which
 layer may depend on which, such as `framework-not-application`,
-`support-not-foundation`, `support-not-application` and `core-not-bootstrap`:
+`support-not-foundation` and `core-not-bootstrap`:
 a type import there is still a dependency in the wrong direction. A type-only
 import of `#foundation/*` still needs Foundation built to type-check, so
 `pnpm lint:framework` counts it when it checks Nx build dependencies.
