@@ -63,7 +63,7 @@ async function importRow(cells: Partial<MemberImportRow>, existing?: Newsletter[
       update: record('update'),
       getCustomerIdByEmail: async () => undefined,
       linkStripeCustomer: async () => {},
-      getImportLabel: async () => null,
+      findOrCreateLabel: async (name: string) => ({ name, slug: 'import-2026-01-01' }),
     },
     tiers: {
       getDefault: async () => ({ id: 'tier_default' }),
