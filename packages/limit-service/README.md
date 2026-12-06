@@ -182,6 +182,22 @@ There's a limited amount of limits that are supported by limit service. The are 
 
 All limits can act as `flag` or `allowList` types. Only certain (`members`, `staff`) can have a `max` limit. Only `emails` currently supports the `maxPeriodic` type of limit.
 
+### Host configuration
+`hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
+its type: for each supported name, which kinds it may be, a `max` or `maxPeriodic` that is a
+whole number or its digits as text, a `disabled` that is a boolean, `'true'`, `'false'` or
+`null`, a non-empty `allowlist` of non-empty strings, and an `error` that is text or `null`.
+A periodic limit also needs a subscription whose start is ISO 8601.
+
+`parseHostLimits(hostLimits, {subscription})` reads configuration of any shape, such as
+Ghost's `hostSettings:limits`, into the `limits` that `loadLimits` takes. It never throws and,
+for now, changes nothing: each limit applies as it always has, including values outside
+`HostLimits`, and loading still stops at the first limit that cannot be set up. It returns a
+`problems` entry for every value outside `HostLimits`, with a `code`, the limit's name, the
+field, and a description of the value that quotes only numbers, booleans and short text.
+Ghost logs each one with the message `HOST_LIMIT_CONFIG_WARNING`, so production logs show
+which sites have configuration that a stricter parse would refuse or convert (PLA-703).
+
 ### Frontend usage
 In case the limit check is run without direct access to the database you can override `currentCountQuery` functions for each "max" or "maxPeriodic" type of limit. An example use case would be a frontend client running in a browser. A browser client can check the limit data through HTTP request and then provide that data to the limit service. Example code to do exactly that:
 

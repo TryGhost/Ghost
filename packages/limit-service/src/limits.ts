@@ -1,5 +1,6 @@
 import lowerCase from 'lodash/lowerCase.js';
 import template from 'lodash/template.js';
+import toString from 'lodash/toString.js';
 
 import { SUPPORTED_INTERVALS, lastPeriodStart } from './date-utils.ts';
 import type {
@@ -40,7 +41,8 @@ interface LimitDeps {
 
 export abstract class Limit {
   name: string;
-  error: string;
+  /** The host's message, as the host wrote it: only its truthiness and its text are read. */
+  error: unknown;
   helpLink?: string;
   db?: Db;
   errors: ErrorsModule;
@@ -53,7 +55,7 @@ export abstract class Limit {
     errors,
   }: {
     name: string;
-    error: string;
+    error: unknown;
     helpLink?: string;
     db?: Db;
     errors: ErrorsModule;
@@ -88,7 +90,8 @@ export abstract class Limit {
 
 export class MaxLimit extends Limit {
   currentCountQueryFn: CurrentCountQuery;
-  max: number;
+  /** As the host wrote it. Compared as `Number(max)`, and reported as written. */
+  max: unknown;
   formatter?: Formatter;
   fallbackMessage: string;
 
@@ -121,8 +124,8 @@ export class MaxLimit extends Limit {
     if (this.error) {
       const formatter = this.formatter || formatCount;
       try {
-        errorObj.message = template(this.error, { interpolate })({
-          max: formatter(this.max),
+        errorObj.message = template(toString(this.error), { interpolate })({
+          max: formatter(asCount(this.max)),
           count: formatter(count),
           name: this.name,
         });
@@ -148,7 +151,8 @@ export class MaxLimit extends Limit {
     const { max, addedCount = 1 } = options;
     const currentCount = await this.currentCountQuery(options);
 
-    if (addCount(currentCount, addedCount) > (max || this.max)) {
+    // Number() is the conversion `>` already made of a host's limit, such as "2".
+    if (addCount(currentCount, addedCount) > Number(max || this.max)) {
       throw this.generateError(currentCount);
     }
   }
@@ -156,7 +160,7 @@ export class MaxLimit extends Limit {
   async errorIfIsOverLimit(options: CheckOptions = {}): Promise<void> {
     const currentCount = options.currentCount || (await this.currentCountQuery(options));
 
-    if (Number(currentCount) > (options.max || this.max)) {
+    if (Number(currentCount) > Number(options.max || this.max)) {
       throw this.generateError(currentCount);
     }
   }
@@ -164,7 +168,8 @@ export class MaxLimit extends Limit {
 
 export class MaxPeriodicLimit extends Limit {
   currentCountQueryFn: CurrentCountQuery;
-  maxPeriodic: number;
+  /** As the host wrote it. Compared as `Number(maxPeriodic)`, and reported as written. */
+  maxPeriodic: unknown;
   interval: Interval;
   startDate: string;
   fallbackMessage: string;
@@ -216,8 +221,8 @@ export class MaxPeriodicLimit extends Limit {
 
     if (this.error) {
       try {
-        errorObj.message = template(this.error, { interpolate })({
-          max: formatCount(this.maxPeriodic),
+        errorObj.message = template(toString(this.error), { interpolate })({
+          max: formatCount(asCount(this.maxPeriodic)),
           count: formatCount(count),
           name: this.name,
         });
@@ -245,7 +250,7 @@ export class MaxPeriodicLimit extends Limit {
     const { max, addedCount = 1 } = options;
     const currentCount = await this.currentCountQuery(options);
 
-    if (addCount(currentCount, addedCount) > (max || this.maxPeriodic)) {
+    if (addCount(currentCount, addedCount) > Number(max || this.maxPeriodic)) {
       throw this.generateError(currentCount);
     }
   }
@@ -254,14 +259,15 @@ export class MaxPeriodicLimit extends Limit {
     const { max } = options;
     const currentCount = await this.currentCountQuery(options);
 
-    if (Number(currentCount) > (max || this.maxPeriodic)) {
+    if (Number(currentCount) > Number(max || this.maxPeriodic)) {
       throw this.generateError(currentCount);
     }
   }
 }
 
 export class FlagLimit extends Limit {
-  disabled?: boolean;
+  /** As the host wrote it: any truthy value disables the feature. */
+  disabled?: unknown;
   fallbackMessage: string;
 
   constructor({ name, config, helpLink, db, errors }: LimitDeps) {
@@ -276,7 +282,8 @@ export class FlagLimit extends Limit {
     const errorObj = super.generateError() as GhostErrorOptions;
 
     if (this.error) {
-      errorObj.message = this.error;
+      // As text, which the counted limits' template has always made of it.
+      errorObj.message = toString(this.error);
     } else {
       errorObj.message = this.fallbackMessage;
     }
@@ -305,13 +312,14 @@ export class FlagLimit extends Limit {
 }
 
 export class AllowlistLimit extends Limit {
-  allowlist: string[];
+  /** As the host wrote it: a list, or a string, which is matched as a substring. */
+  allowlist: unknown;
   fallbackMessage: string;
 
   constructor({ name, config, helpLink, errors }: LimitDeps) {
     super({ name, error: config.error || '', helpLink, errors });
 
-    if (!config.allowlist || !config.allowlist.length) {
+    if (!config.allowlist || !lengthOf(config.allowlist)) {
       throw new this.errors.IncorrectUsageError({
         message: 'Attempted to setup an allowlist limit without an allowlist',
       });
@@ -325,7 +333,8 @@ export class AllowlistLimit extends Limit {
     const errorObj = super.generateError() as GhostErrorOptions;
 
     if (this.error) {
-      errorObj.message = this.error;
+      // As text, which the counted limits' template has always made of it.
+      errorObj.message = toString(this.error);
     } else {
       errorObj.message = this.fallbackMessage;
     }
@@ -339,7 +348,7 @@ export class AllowlistLimit extends Limit {
         message: 'Attempted to check an allowlist limit without a value',
       });
     }
-    if (!this.allowlist.includes(metadata.value)) {
+    if (!allows(this.allowlist, metadata.value)) {
       throw this.generateError();
     }
   }
@@ -350,8 +359,44 @@ export class AllowlistLimit extends Limit {
         message: 'Attempted to check an allowlist limit without a value',
       });
     }
-    if (!this.allowlist.includes(metadata.value)) {
+    if (!allows(this.allowlist, metadata.value)) {
       throw this.generateError();
     }
   }
+}
+
+/**
+ * A host's limit as a count to format. Text and numbers format as they are; anything else
+ * formats as the number it converts to, which is what formatting it did.
+ */
+function asCount(limit: unknown): Count {
+  if (typeof limit === 'number' || typeof limit === 'string' || limit === null || limit === undefined) {
+    return limit;
+  }
+  return Number(limit);
+}
+
+/** The `length` an allowlist has, read as `.length` reads it. */
+function lengthOf(list: unknown): unknown {
+  if (typeof list === 'string' || Array.isArray(list)) {
+    return list.length;
+  }
+  if ((typeof list === 'object' || typeof list === 'function') && list !== null && 'length' in list) {
+    return list.length;
+  }
+  return undefined;
+}
+
+/**
+ * Whether an allowlist allows a value, as `.includes()` answers: a list by its entries, a
+ * string by substring. Anything else that has a length, such as an array-like object, has no
+ * `.includes()` and fails every check, as it always has.
+ */
+function allows(list: unknown, value: string): boolean {
+  if (typeof list === 'string' || Array.isArray(list)) {
+    return list.includes(value);
+  }
+  // A native TypeError on purpose: it is what calling the missing `.includes()` threw.
+  // oxlint-disable-next-line ghost/ghost-custom/ghost-error-usage
+  throw new TypeError('this.allowlist.includes is not a function');
 }

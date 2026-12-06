@@ -46,13 +46,20 @@ export type CurrentCountQuery = (
 /** Renders a count for a message, where the plain number is not what a reader wants. */
 export type Formatter = (count: Count) => string;
 
-/** One limit as its host configured it, merged with what the product declares about it. */
+/**
+ * One limit as its host configured it, merged with what the product declares about it.
+ *
+ * The host's own fields are `unknown`: each is applied as the host wrote it, with the
+ * coercions it has always had, including values outside `HostLimits`, the configuration
+ * the service accepts. `parseHostLimits` reports those values; until they are refused
+ * (PLA-703), the limits read them here.
+ */
 export interface LimitConfig {
-  max?: number;
-  maxPeriodic?: number;
-  disabled?: boolean;
-  allowlist?: string[];
-  error?: string;
+  max?: unknown;
+  maxPeriodic?: unknown;
+  disabled?: unknown;
+  allowlist?: unknown;
+  error?: unknown;
   currentCountQuery?: CurrentCountQuery;
   formatter?: Formatter;
   interval?: Interval;
@@ -77,7 +84,8 @@ export interface CheckOptions {
 export interface GhostErrorOptions {
   message?: string;
   help?: string;
-  errorDetails: { name: string; limit?: number; total?: Count };
+  // The limit as the host wrote it: a string such as "2" is reported as that string.
+  errorDetails: { name: string; limit?: unknown; total?: Count };
 }
 
 /**
