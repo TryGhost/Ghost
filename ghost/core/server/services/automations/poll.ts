@@ -6,6 +6,7 @@ import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import { MAX_ATTEMPTS, MAX_STEPS_PER_BATCH, RETRY_DELAY_MS } from './constants';
+import { getEmailHoldRecheckAt } from './util/email-hold';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
 
@@ -46,10 +47,14 @@ type MemberModel = {
 
 type PollOptions = {
   automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
-    Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent' | 'retryStep'>;
+    Pick<
+      AutomationsApi2<unknown>,
+      'deferStep' | 'markStepTerminal' | 'recordEmailSent' | 'retryStep'
+    >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
+  isEmailVerificationRequired: () => Promise<boolean>;
 };
 
 const getExpectedMemberStatus = (
@@ -191,11 +196,15 @@ const processStep = async ({
   automationsApi,
   memberWelcomeEmailService,
   scheduleAutomationEmailAnalyticsJob,
+  isEmailVerificationRequired,
   step,
 }: Readonly<
   Pick<
     PollOptions,
-    'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
+    | 'automationsApi'
+    | 'memberWelcomeEmailService'
+    | 'scheduleAutomationEmailAnalyticsJob'
+    | 'isEmailVerificationRequired'
   > & {
     step: AutomationStepToRun;
   }
@@ -291,6 +300,11 @@ const processStep = async ({
         if (!hasUpdatesAndAnnouncementsEnabled(member)) {
           await automationsApi.markStepTerminal(step, 'member unsubscribed');
           return null;
+        }
+        const recheckAt = await getEmailHoldRecheckAt(isEmailVerificationRequired);
+        if (recheckAt) {
+          const didDefer = await automationsApi.deferStep(step, recheckAt);
+          return didDefer ? recheckAt : null;
         }
         const trackClicks = Boolean(settingsCache.get('email_track_clicks'));
         const trackOpens = Boolean(settingsCache.get('email_track_opens'));
@@ -409,6 +423,7 @@ export const poll = async ({
   enqueueAnotherPollAt,
   scheduleAutomationEmailAnalyticsJob,
   memberWelcomeEmailService,
+  isEmailVerificationRequired,
 }: Readonly<PollOptions>): Promise<void> => {
   const { steps, nextStepReadyAt } = await automationsApi.fetchAndLockSteps(MAX_STEPS_PER_BATCH);
 
@@ -441,6 +456,7 @@ export const poll = async ({
           automationsApi,
           memberWelcomeEmailService,
           scheduleAutomationEmailAnalyticsJob,
+          isEmailVerificationRequired,
           step,
         });
         nextPollAt = dateMin(nextPollAt, stepNextPollAt);

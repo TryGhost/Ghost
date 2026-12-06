@@ -1618,28 +1618,35 @@ describe('database automations repository', function () {
       expect(await getStep(otherStepId)).toEqual(otherBefore);
     });
 
-    it('returns a locked step to the queue', async function () {
-      await expect(
-        repository.updateLockedRunStep(knex, step, {
+    it.each([
+      { name: 'retry', changes: {}, expectedStepAttempts: 1 },
+      { name: 'deferral', changes: { step_attempts: 0 }, expectedStepAttempts: 0 },
+    ])(
+      'returns a locked step to the queue on $name',
+      async function ({ changes, expectedStepAttempts }) {
+        await expect(
+          repository.updateLockedRunStep(knex, step, {
+            status: 'pending',
+            started_at: null,
+            finished_at: null,
+            ready_at: retryAt,
+            updated_at: changedAt,
+            ...changes,
+          }),
+        ).resolves.toBe(true);
+
+        expect(await getStep(step.id)).toEqual({
           status: 'pending',
+          locked_by: null,
+          locked_at: null,
           started_at: null,
           finished_at: null,
           ready_at: retryAt,
           updated_at: changedAt,
-        }),
-      ).resolves.toBe(true);
-
-      expect(await getStep(step.id)).toEqual({
-        status: 'pending',
-        locked_by: null,
-        locked_at: null,
-        started_at: null,
-        finished_at: null,
-        ready_at: retryAt,
-        updated_at: changedAt,
-        step_attempts: 1,
-      });
-    });
+          step_attempts: expectedStepAttempts,
+        });
+      },
+    );
 
     it.each([
       ['is no longer pending', { status: 'finished', finished_at: lockedAt }],
@@ -1655,6 +1662,7 @@ describe('database automations repository', function () {
           finished_at: null,
           ready_at: retryAt,
           updated_at: changedAt,
+          step_attempts: 0,
         }),
       ).resolves.toBe(false);
       await expect(
