@@ -17,10 +17,15 @@ vi.mock('@hooks/use-activity-pub-queries', () => ({
   useFollowMutationForUser: () => mutation,
   useUnfollowMutationForUser: () => mutation,
   usePreferencesForUser: () => ({ data: undefined }),
+  useHashtagSupportForUser: () => false,
 }));
 
 vi.mock('@src/hooks/use-navigate-with-base-path', () => ({
   useNavigateWithBasePath: () => mocks.navigate,
+}));
+
+vi.mock('@src/hooks/use-hashtag-href', () => ({
+  useHashtagHref: () => (name: string) => `#/hashtags/${name}`,
 }));
 
 vi.mock('@src/hooks/use-sensitive-media-disclosure', () => ({
