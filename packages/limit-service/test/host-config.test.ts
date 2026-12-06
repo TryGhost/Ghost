@@ -2,12 +2,14 @@ import { strict as assert } from 'node:assert';
 
 import { describe, it } from 'vitest';
 
+import ghostErrors from '@tryghost/errors';
+
 import errors from './fixtures/errors.ts';
 
 import config from '../src/config.ts';
 import { hostLimitsSchema, parseHostLimits, type HostLimitProblem } from '../src/host-config.ts';
 import { LimitService } from '../src/limit-service.ts';
-import type { Db, Subscription } from '../src/types.ts';
+import type { Db, ErrorsModule, Subscription } from '../src/types.ts';
 
 // Every expected effect below was measured on main (81f8456432) by loading the same host
 // configuration into main's own limit service, before this parse existed. Parsing must not
@@ -38,16 +40,21 @@ const db = { knex: () => fakeBuilder() } as unknown as Db;
 
 const SUBSCRIPTION: Subscription = { startDate: '2026-11-15T00:00:00.000Z', interval: 'month' };
 
-function load(hostLimits: unknown, subscription?: Subscription) {
+function load(hostLimits: unknown, subscription?: Subscription, errorsModule: ErrorsModule = errors) {
   const parsed = parseHostLimits(hostLimits, { subscription });
   const service = new LimitService();
   let loadError: string | undefined;
   try {
-    service.loadLimits({ limits: parsed.limits, subscription, db, errors });
+    service.loadLimits({ limits: parsed.limits, subscription, db, errors: errorsModule });
   } catch (error) {
     loadError = error instanceof Error ? error.message : String(error);
   }
   return { service, ...parsed, loadError };
+}
+
+/** The length a caller such as the theme installer reads off an allowlist. */
+function lengthOf(value: unknown): unknown {
+  return typeof value === 'string' || Array.isArray(value) ? value.length : undefined;
 }
 
 function codes(problems: HostLimitProblem[]): string[] {
@@ -95,6 +102,74 @@ describe('The host configuration the service accepts', function () {
       { staff: { max: 5, error: 7 } },
     ]) {
       assert.equal(hostLimitsSchema.safeParse(limits).success, false, JSON.stringify(limits));
+    }
+  });
+});
+
+describe('The schema and the reports', function () {
+  // The schema and the parse state which kinds each limit may be separately; the rules
+  // for a value, such as a count, are one schema both use. The parse must report every
+  // configuration the schema refuses, so the second pull request can enforce the schema
+  // with what the logs showed. A few reports cover what the schema does not see: how a name is spelled,
+  // the subscription, a host's count query or formatter, and what failed to load.
+  const outsideTheSchema = new Set([
+    'limit-name-respelled',
+    'periodic-without-subscription',
+    'start-not-iso',
+    'count-override',
+    'limits-not-loaded',
+  ]);
+  const accepted = new Set(['count-coerced', 'disabled-coerced']);
+
+  const values = (field: string, list: unknown[]) => list.map((value) => ({ [field]: value }));
+  const counts = [5, 0, '2', ' 10 ', 'two', '', null, false, true, -1, 5.5, '1e1', '0x10', [10], {}];
+  const disabled = [true, false, null, 'true', 'false', 0, '', 1, 'no'];
+  const allowlists = [['casper'], ['Casper'], [], null, {}, 5, 'casper', [1, 'casper'], [''], { 0: 'casper', length: 1 }];
+  const errorsText = ['Upgrade', null, '', 7, ['x'], [], {}, true];
+  const limits: unknown[] = [
+    ...['staff', 'members', 'uploads', 'inviteEmails'].flatMap((name) =>
+      [...values('max', counts), ...values('maxPeriodic', counts)].map((limit) => ({ [name]: limit })),
+    ),
+    ...values('maxPeriodic', counts).map((limit) => ({ emails: limit })),
+    ...values('max', counts).map((limit) => ({ emails: limit })),
+    ...['customIntegrations', 'limitAnalytics', 'publicSiteAccess', 'customThemes', 'emails'].flatMap((name) =>
+      [...values('disabled', disabled), ...values('max', [5]), ...values('allowlist', [['casper']])].map(
+        (limit) => ({ [name]: limit }),
+      ),
+    ),
+    ...values('allowlist', allowlists).map((limit) => ({ customThemes: limit })),
+    ...values('error', errorsText).flatMap((limit) => [
+      { staff: { max: 5, ...limit } },
+      { customIntegrations: { disabled: true, ...limit } },
+      { customThemes: { allowlist: ['casper'], ...limit } },
+    ]),
+    { staff: 5 },
+    { staff: true },
+    { staff: '5' },
+    { staff: null },
+    { staff: [] },
+    { staff: {} },
+    { staff: { max: 5, maxPeriodic: 3 } },
+    { staff: { max: 2, allowlist: ['a'] } },
+    { staff: { maxPeriodic: 3, allowlist: ['a'] } },
+    { staff: { max: 5, disabled: true } },
+    { staff: { max: 5, foo: 1 } },
+    { subdirectory: { disabled: true } },
+    'x',
+    5,
+    [{ staff: { max: 2 } }],
+  ];
+
+  it('accepts a configuration exactly when the parse reports no refusal', function () {
+    for (const hostLimits of limits) {
+      const refusals = parseHostLimits(hostLimits, { subscription: SUBSCRIPTION }).problems.filter(
+        ({ code }) => !accepted.has(code) && !outsideTheSchema.has(code),
+      );
+      assert.equal(
+        hostLimitsSchema.safeParse(hostLimits).success,
+        refusals.length === 0,
+        `${JSON.stringify(hostLimits)}: ${JSON.stringify(refusals)}`,
+      );
     }
   });
 });
@@ -284,6 +359,19 @@ describe('Parsing host limits', function () {
       assert.deepEqual(codes(max.problems), ['kind-conflict']);
     });
 
+    it('applies a periodic max on a limit that counts without a period, without a warning', async function () {
+      const { service, problems } = load({ staff: { maxPeriodic: 5 } }, SUBSCRIPTION);
+      assert.equal(service.limits.staff?.constructor.name, 'MaxPeriodicLimit');
+      assert.deepEqual(await addOne(service, 'staff'), { refused: true, limit: 5 });
+      assert.equal(await service.checkIsOverLimit('staff'), false);
+      assert.deepEqual(problems, []);
+
+      const unsubscribed = load({ staff: { maxPeriodic: 5 } });
+      assert.equal(unsubscribed.loadError, 'Attempted to setup a periodic max limit without a subscription');
+      assert.equal(unsubscribed.service.isLimited('staff'), false);
+      assert.deepEqual(codes(unsubscribed.problems), ['periodic-without-subscription']);
+    });
+
     it('ignores disabled next to a max, without a warning', async function () {
       const { service, problems } = load({ staff: { max: 5, disabled: true } });
       assert.throws(() => service.isDisabled('staff'), /does not support .isDisabled\(\)/);
@@ -395,7 +483,10 @@ describe('Parsing host limits', function () {
 
     it('keeps an allowlist written as text, whose length the theme installer reads', function () {
       const { service } = load({ customThemes: { allowlist: 'casper' } });
-      assert.equal(service.limits.customThemes && 'allowlist' in service.limits.customThemes && service.limits.customThemes.allowlist, 'casper');
+      const limit = service.limits.customThemes;
+      assert.ok(limit && 'allowlist' in limit);
+      assert.equal(limit.allowlist, 'casper');
+      assert.equal(lengthOf(limit.allowlist), 6);
     });
 
     it('rejects an empty or missing allowlist, and stops loading there', function () {
@@ -544,39 +635,44 @@ describe('Parsing host limits', function () {
     });
 
     // The one change from main: a flag or an allowlist used a non-text error as the
-    // message itself, so the API's error message was the number or the array.
+    // message itself, so the API's error message was the number or the array. These run
+    // through Ghost's own errors, which keep a message as they are given it; the test
+    // fixture's errors would turn any message into text and hide the difference.
     it('shows an error that is not text as text on a flag and an allowlist, and warns', async function () {
-      for (const [error, message] of [
-        [7, '7'],
-        [['x'], 'x'],
-      ] as const) {
-        const flag = load({ customIntegrations: { disabled: true, error } });
-        const flagError = await flag.service.errorIfWouldGoOverLimit('customIntegrations').catch((caught: unknown) => caught);
-        assert.ok(flagError instanceof Error);
-        assert.equal(flagError.message, message);
-        assert.deepEqual(codes(flag.problems), ['error-not-text']);
+      const flagDefault = 'Your plan does not support custom integrations. Please upgrade to enable custom integrations.';
+      const allowlistDefault = 'This action would exceed the custom themes limit on your current plan.';
+      // [error, flag message, allowlist message]
+      const cases: [unknown, string, string][] = [
+        [7, '7', '7'],
+        [['x'], 'x', 'x'],
+        [true, 'true', 'true'],
+        [{}, '[object Object]', '[object Object]'],
+        // Empty text leaves the message unset, so Ghost's errors use their own.
+        [[], 'The server has encountered an error.', 'The server has encountered an error.'],
+        // No text at all: the limit's own message, and the limit still refuses.
+        [{ toString: null }, flagDefault, allowlistDefault],
+      ];
 
-        const allowlist = load({ customThemes: { allowlist: ['casper'], error } });
+      for (const [error, flagMessage, allowlistMessage] of cases) {
+        const label = String(JSON.stringify(error));
+        const flag = load({ customIntegrations: { disabled: true, error } }, undefined, ghostErrors);
+        assert.equal(await flag.service.checkWouldGoOverLimit('customIntegrations'), true, label);
+        const flagError = await flag.service.errorIfWouldGoOverLimit('customIntegrations').catch((caught: unknown) => caught);
+        assert.ok(flagError instanceof ghostErrors.HostLimitError, label);
+        assert.equal(typeof flagError.message, 'string', label);
+        assert.equal(flagError.message, flagMessage, label);
+        assert.deepEqual(codes(flag.problems), ['error-not-text'], label);
+
+        const allowlist = load({ customThemes: { allowlist: ['casper'], error } }, undefined, ghostErrors);
+        assert.equal(await allowlist.service.checkWouldGoOverLimit('customThemes', { value: 'other' }), true, label);
         const allowlistError = await allowlist.service
           .errorIfWouldGoOverLimit('customThemes', { value: 'other' })
           .catch((caught: unknown) => caught);
-        assert.ok(allowlistError instanceof Error);
-        assert.equal(allowlistError.message, message);
-        assert.deepEqual(codes(allowlist.problems), ['error-not-text']);
+        assert.ok(allowlistError instanceof ghostErrors.HostLimitError, label);
+        assert.equal(typeof allowlistError.message, 'string', label);
+        assert.equal(allowlistError.message, allowlistMessage, label);
+        assert.deepEqual(codes(allowlist.problems), ['error-not-text'], label);
       }
-    });
-
-    it('still refuses with a flag or an allowlist whose error has no text, using the default message', async function () {
-      const error = { toString: null };
-      const flag = load({ customIntegrations: { disabled: true, error } });
-      assert.equal(await flag.service.checkWouldGoOverLimit('customIntegrations'), true);
-      await assert.rejects(flag.service.errorIfWouldGoOverLimit('customIntegrations'), {
-        message: 'Your plan does not support custom integrations. Please upgrade to enable custom integrations.',
-      });
-
-      const allowlist = load({ customThemes: { allowlist: ['casper'], error } });
-      assert.equal(await allowlist.service.checkWouldGoOverLimit('customThemes', { value: 'other' }), true);
-      assert.deepEqual(codes(allowlist.problems), ['error-not-text']);
     });
 
     it('passes a formatter the limit as the host wrote it', async function () {

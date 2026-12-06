@@ -39,7 +39,9 @@ module:
   `hostSettings:limits` without changing which limits apply, and each value
   outside the configuration it accepts is logged with `logging.warn` and the
   message `Host limit configuration outside the accepted rules`, with the
-  problem in `hostLimitConfig`. An `IncorrectUsageError` from the limit service is
+  problem in `hostLimitConfig`. Its `question`, where it has one, is the number
+  of the production question it answers in the proposal comment on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it). An `IncorrectUsageError` from the limit service is
   logged with `logging.warn`, so a misconfigured host still boots, followed by a
   `limits-not-loaded` report naming the limits that were not loaded. Loading stops
   at the limit that failed: the limits configured before it stay active, and

@@ -178,9 +178,9 @@ At the moment there are four different types of limits that limit service allows
 4. `allowList` - checks if provided value is defined in configured "allowlist". Example use case: "disable theme activation if it is not an official theme". To configure this limit define ` allowlist: ['VALUE_1', 'VALUE_2', 'VALUE_N']` property in the "limits" parameter.
 
 ### Supported limits
-There's a limited amount of limits that are supported by limit service. The are defined by "key" property name in the "config" module. List of currently supported limit names: `members`, `staff`, `customIntegrations`, `emails`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, and `limitSocialWeb`.
+The limits the service supports are the keys of the "config" module: `members`, `limitAutomations`, `newsletters`, `emails`, `staff`, `allStaff`, `inviteEmails`, `customIntegrations`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, `limitSocialWeb`, `limitCustomFields` and `publicSiteAccess`.
 
-All limits can act as `flag` or `allowList` types. Only certain (`members`, `staff`) can have a `max` limit. Only `emails` currently supports the `maxPeriodic` type of limit.
+Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff`, `inviteEmails` and `uploads` take either, and `emails` takes only `maxPeriodic`. `hostLimitsSchema`, below, states the same rules.
 
 ### Host configuration
 `hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
