@@ -20,6 +20,7 @@ const { Job } = require('../../../../../core/server/services/jobs-service/job');
 
 describe('register-job-handlers', function () {
   let jobsService: sinon.SinonStubbedInstance<JobsService>;
+  let automations: { enterMembersIntoSegmentAutomations: sinon.SinonStub };
   let mediaInliner: sinon.SinonStubbedInstance<ExternalMediaInliner>;
   let memberJobs: { cleanTokens: sinon.SinonStub; cleanExpiredComped: sinon.SinonStub };
   let giftService: { cleanup: sinon.SinonStub; processReminders: sinon.SinonStub };
@@ -34,7 +35,6 @@ describe('register-job-handlers', function () {
   let updateCheck: sinon.SinonStub;
   let signingKeys: { check: sinon.SinonStub };
   let authCleanup: { clearExpired: sinon.SinonStub };
-  let automations: { enterMembersIntoSegmentAutomations: sinon.SinonStub };
 
   // Handlers are looked up by their job type rather than registration order,
   // so adding a handler does not silently shift which one a test exercises.
@@ -52,6 +52,7 @@ describe('register-job-handlers', function () {
 
   beforeEach(function () {
     jobsService = sinon.createStubInstance(JobsService);
+    automations = { enterMembersIntoSegmentAutomations: sinon.stub().resolves() };
     mediaInliner = sinon.createStubInstance(ExternalMediaInliner);
     memberJobs = {
       cleanTokens: sinon.stub().resolves(0),
@@ -69,10 +70,10 @@ describe('register-job-handlers', function () {
     updateCheck = sinon.stub().resolves();
     signingKeys = { check: sinon.stub().resolves() };
     authCleanup = { clearExpired: sinon.stub().resolves() };
-    automations = { enterMembersIntoSegmentAutomations: sinon.stub().resolves() };
 
     registerJobHandlers({
       gifts: { startFetch: sinon.stub().resolves() },
+      automations,
       automationAnalytics: { startFetch: sinon.stub().resolves() },
       newsletters: { startFetch: sinon.stub().resolves() },
       jobsService,
@@ -90,7 +91,6 @@ describe('register-job-handlers', function () {
       updateCheck,
       signingKeys,
       authCleanup,
-      automations,
     });
   });
 
