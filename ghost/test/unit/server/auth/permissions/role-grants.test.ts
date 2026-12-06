@@ -306,6 +306,7 @@ const GRANTS: [string, string, string[]][] = [
   ['add', 'automation', ['Administrator', 'Admin Integration']],
   ['edit', 'automation', ['Administrator', 'Admin Integration']],
   ['poll', 'automation', ['Scheduler Integration']],
+  ['check_segments', 'automation', ['Scheduler Integration']],
   ['browse', 'email_design_setting', ['Administrator', 'Admin Integration']],
   ['read', 'email_design_setting', ['Administrator', 'Admin Integration']],
   ['edit', 'email_design_setting', ['Administrator', 'Admin Integration']],

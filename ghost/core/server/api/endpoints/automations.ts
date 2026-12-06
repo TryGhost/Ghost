@@ -4,6 +4,8 @@ import type {
 } from '../../services/automations/automations-schemas';
 import type { Controller, Frame } from '@tryghost/api-framework';
 import errors from '@tryghost/errors';
+import logging from '@tryghost/logging';
+import { automationsService } from '../../services/automations';
 import * as automationsApi from '../../services/automations/automations-api';
 import { MAX_AUTOMATIONS } from '../../services/automations/constants';
 // @ts-expect-error This module lacks type definitions.
@@ -33,6 +35,16 @@ const assertNotAddingTooManyAutomations = async (): Promise<void> => {
       message: `Cannot create more than ${MAX_AUTOMATIONS} automations.`,
     });
   }
+};
+
+// A saved automation may now have an active segment trigger, which needs a daily check.
+const scheduleNextSegmentEnteredCheck = (): void => {
+  automationsService.scheduleNextSegmentEnteredCheck().catch((err: unknown) => {
+    logging.error(
+      { event: { name: 'automations.segment_entered.schedule_failed' }, err },
+      'Failed to schedule the next segment check',
+    );
+  });
 };
 
 export const controller = {
@@ -74,7 +86,9 @@ export const controller = {
     async query(frame: AddFrame) {
       assertCanAddAutomations();
       await assertNotAddingTooManyAutomations();
-      return await automationsApi.add(frame.data);
+      const result = await automationsApi.add(frame.data);
+      scheduleNextSegmentEnteredCheck();
+      return result;
     },
   },
 
@@ -85,7 +99,9 @@ export const controller = {
     options: ['id'],
     permissions: true,
     async query(frame: EditFrame) {
-      return await automationsApi.edit(frame.options.id, frame.data);
+      const result = await automationsApi.edit(frame.options.id, frame.data);
+      scheduleNextSegmentEnteredCheck();
+      return result;
     },
   },
 
@@ -102,10 +118,25 @@ export const controller = {
       automationsApi.requestPoll();
     },
   },
+
+  checkSegments: {
+    statusCode: 204,
+    headers: {
+      cacheInvalidate: false,
+    },
+    permissions: {
+      docName: 'automations',
+      method: 'checkSegments',
+    },
+    async query() {
+      await automationsService.requestSegmentEnteredCheck();
+    },
+  },
 } satisfies Controller<{
   browse: Frame;
   read: ReadFrame;
   add: AddFrame;
   edit: EditFrame;
   poll: Frame;
+  checkSegments: Frame;
 }>;

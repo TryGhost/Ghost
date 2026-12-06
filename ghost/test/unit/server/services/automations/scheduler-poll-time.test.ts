@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
+import {
+  getNextSegmentEnteredCheckTime,
+  getSchedulerPollTime,
+} from '../../../../../core/server/services/automations/scheduler-poll-time';
 
 const addSeconds = (date: Readonly<Date>, seconds: number): Date =>
   new Date(date.getTime() + seconds * 1000);
@@ -59,6 +62,58 @@ describe('getSchedulerPollTime', function () {
     assert.notEqual(
       getSchedulerPollTime(requestedTime, siteId1).getTime(),
       getSchedulerPollTime(requestedTime, siteId2).getTime(),
+    );
+  });
+});
+
+describe('getNextSegmentEnteredCheckTime', function () {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  it('returns a time strictly after the given time, within a day', function () {
+    const siteIdentifier = crypto.randomUUID();
+
+    for (const t of everyFiveSecondsOfJanuaryFirst()) {
+      const checkTime = getNextSegmentEnteredCheckTime(t, siteIdentifier);
+      assert(checkTime > t, 'result is in the future');
+      assert(checkTime.getTime() - t.getTime() <= DAY_MS, 'result is within a day');
+    }
+  });
+
+  it('checks at the same time each day', function () {
+    const siteIdentifier = crypto.randomUUID();
+    const times = new Set<number>();
+    for (const t of everyFiveSecondsOfJanuaryFirst()) {
+      times.add(getNextSegmentEnteredCheckTime(t, siteIdentifier).getTime() % DAY_MS);
+    }
+
+    assert.equal(times.size, 1);
+  });
+
+  it('moves to the next day once a check time is reached', function () {
+    const siteIdentifier = crypto.randomUUID();
+    const checkTime = getNextSegmentEnteredCheckTime(
+      new Date('2020-04-20T17:02:00.000Z'),
+      siteIdentifier,
+    );
+
+    assert.equal(
+      getNextSegmentEnteredCheckTime(checkTime, siteIdentifier).getTime(),
+      checkTime.getTime() + DAY_MS,
+    );
+  });
+
+  it('uses different times for different sites', function () {
+    const requestedTime = new Date('2020-04-20T17:02:00.000Z');
+
+    assert.notEqual(
+      getNextSegmentEnteredCheckTime(
+        requestedTime,
+        'c56b303e-4529-417c-8372-3880994d63a9',
+      ).getTime(),
+      getNextSegmentEnteredCheckTime(
+        requestedTime,
+        'a93e268f-e8fb-4df9-bbf8-43dc3674762c',
+      ).getTime(),
     );
   });
 });
