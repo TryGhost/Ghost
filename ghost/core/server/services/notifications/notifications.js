@@ -275,7 +275,7 @@ class Notifications {
    * again and repopulate the array with correct data.
    */
   async dangerousDestroyAll() {
-    // Same default as defined in "default-settings.json"
+    // Same default as the notifications setting in settings/groups/core.ts
     const defaultValue = '[]';
 
     return this.SettingsModel.edit(

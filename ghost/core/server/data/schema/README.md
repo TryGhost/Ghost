@@ -12,14 +12,14 @@ starts with.
   newsletter. Permissions are defined in
   `core/server/auth/permissions/permissions-data.ts`; the permissions
   tables in `schema.ts` are unused until they are dropped.
-- `default-settings/default-settings.json` defines the settings a site starts
-  with, grouped by responsibility.
+- `settings/` defines every setting as a Zod field, one file per settings
+  group, and the defaults a site starts with.
 
 The initialization migrations create the tables and then use the fixture
 manager to add missing fixture records. The settings model flattens the grouped
-default-settings file and inserts settings missing from the database. Some
+default settings and inserts settings missing from the database. Some
 values, such as signing keys and secrets, are generated when the defaults are
-populated rather than stored in the JSON file.
+populated rather than written in the group files.
 
 Fixtures and default settings are different mechanisms. Fixtures create model
 records and relationships; default settings describe rows in the `settings`
@@ -42,16 +42,30 @@ When changing fixtures:
 4. Run the database integrity test documented in the
    [database migrations guide](../../../../../docs/practices/database-migrations.md).
 
-## Default settings
+## Settings
 
-The top-level keys in `default-settings/default-settings.json` become setting
-groups. Each setting has a `defaultValue` and `type`, and may also declare
-validation and flags. The settings model adds the group and key when it
-flattens the file.
+Each file in `settings/groups/` describes one settings group as Zod fields:
+the field is the setting's parsed value, `.default()` is its default, and
+`.register(settingMeta, {...})` adds its `flags`, whether Admin API clients may
+write it (`editable`), and any rule the field can't express yet.
 
-Supported setting types include `string`, `number`, `boolean`, `array`, and
-`object`. Values are stored in the database in the representation expected by
-the settings model and cache.
+```ts
+title: z.string().max(150).default('Ghost').register(settingMeta, {flags: 'PUBLIC', editable: true}),
+```
+
+`settings/index.ts` composes the groups, in the order a fresh install inserts
+them, and derives what the rest of Ghost reads from the fields:
+
+- the stored default: booleans as `'true'`/`'false'`, arrays and objects as JSON;
+- the `type` column: `string` (strings and enums), `number`, `boolean`,
+  `array` or `object`;
+- the validator.js rules the settings model runs: `.max()` becomes `isLength`,
+  `.min(1)` becomes `isEmpty: false`, an enum becomes `isIn`, and a non-null
+  boolean must be `'true'` or `'false'`;
+- the keys the Admin API may write.
+
+Signing keys, secrets and similar values default to `null`; the settings model
+generates them when it populates the defaults.
 
 The flags used by settings migrations are:
 
@@ -68,9 +82,13 @@ The `core` group is restricted to internal access. Other groups organize
 settings that are commonly read or edited together; they do not by themselves
 make a setting public.
 
+The test database starts from these defaults with the changes in
+`test/utils/test-default-settings.ts`.
+
 When adding or changing a default setting:
 
-1. Update `default-settings/default-settings.json` for new installations.
+1. Add or change the field in its `settings/groups/` file for new
+   installations. Register `editable: true` if Admin API clients may write it.
 2. Add a migration for existing installations. Use the settings migration
    utilities rather than inserting a row by hand.
 3. Update validation, API serializers, and tests when the setting's behaviour

@@ -58,6 +58,9 @@ beforeAll(async () => {
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 
+// Start the test database from the test default settings. See ./test-default-settings.ts.
+require('./test-default-settings').applyTestDefaultSettings();
+
 // Load the snapshot bridge and the mock manager here, as this setup file is
 // imported, rather than lazily inside the hooks below. Every unit test file
 // runs those hooks, so each worker loads both on its first file either way;
