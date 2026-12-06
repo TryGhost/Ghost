@@ -215,7 +215,7 @@ catalog:
   react-router: 7.18.5
   rolldown-plugin-dts: 0.27.11
   semver: 7.8.6
-  sharp: 0.35.5
+  sharp: 0.35.6
   sinon: 22.1.0
   sirv: 3.0.2
   snakecase-keys: 9.0.2
