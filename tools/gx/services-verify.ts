@@ -426,17 +426,17 @@ export function verifyService({
   const specialists = changedSpecialists(baseSpecialists, readSpecialists(config));
   if ((written.length || specialists.length) && cruises.length === 2) {
     const rules = (config?.forbidden ?? []).filter(({ name }) => name === 'service-dependencies');
-    const rule = rules[0];
     // The diff shows each entry as written, with its backslashes escaped. Specialist
-    // patterns are exempt from the service rule too, but are checked below.
-    const allowances = (rule?.to.pathNot ?? []).filter(
+    // patterns are exempt from the service rule too, but are checked below. An
+    // allowance may sit in any of the rules, so collect them all.
+    const allowances = [...new Set(rules.flatMap(({ to }) => to.pathNot))].filter(
       (pattern) => !pattern.includes('$1') && written.includes(pattern.replaceAll('\\', '\\\\')),
     );
     const regressionCases = existsSync(path.join(repository, allowanceTestPath))
       ? read(allowanceTestPath)
       : '';
     const problems = [
-      ...(rule
+      ...(rules.length
         ? allowanceProblems({ allowances, rules, cruises, regressionCases })
         : ['No service-dependencies rule in the dependency-cruiser config.']),
       ...specialistProblems({

@@ -514,6 +514,37 @@ test('an added allowance that only holds for authored source fails on built outp
   assert.equal(f.status()['allowances-accurate'], 'fail');
 });
 
+test('an allowance added only to a second service-dependencies rule is checked too', async (t) => {
+  const f = await fixture(t);
+  const allowance = '^pkg$|^packages/pkg/(src|build)/index\\.(ts|js)$';
+  const service = 'ghost/core/server/services/staff/a.ts';
+  await f.write(
+    '.dependency-cruiser.cjs',
+    [
+      `const from = ${JSON.stringify(rule.from)};`,
+      'module.exports = { forbidden: [',
+      "  { name: 'service-dependencies', from, to: { pathNot: ['^ghost/core/server/services/$1/'] } },",
+      `  { name: 'service-dependencies', from: { path: '(?=^${service}$)^ghost/core/server/services/(staff)/' }, to: { pathNot: [`,
+      `    '${allowance.replaceAll('\\', '\\\\')}',`,
+      "    '^ghost/core/server/services/$1/',",
+      '  ] } },',
+      '] };',
+      '',
+    ].join('\n'),
+  );
+  await f.write(
+    'tools/scripts/test/service-dependencies.test.ts',
+    "'packages/pkg/src/index.ts' 'packages/pkg/build/index.js'",
+  );
+  f.commit('allowance');
+  f.cruises.source = cruise([[service, 'pkg', 'packages/pkg/src/index.ts']]);
+  f.cruises.built = cruise([[service, 'pkg', 'packages/pkg/build/index.js']]);
+  assert.equal(f.status()['allowances-accurate'], 'pass');
+  f.cruises.source = empty;
+  f.cruises.built = empty;
+  assert.equal(f.status()['allowances-accurate'], 'fail');
+});
+
 test('a specialist owner added since the base is checked against the scan', async (t) => {
   const f = await fixture(t);
   const config = (owners: string[]) =>
