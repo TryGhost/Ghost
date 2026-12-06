@@ -152,9 +152,13 @@ describe('automations poll', function () {
   let scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
   let options: PollOptionsStubs;
   let settingsCacheGet: sinon.SinonStub;
+  let clock: sinon.SinonFakeTimers;
 
   beforeEach(function () {
-    sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), shouldAdvanceTime: true });
+    clock = sinon.useFakeTimers({
+      now: new Date('2026-01-01T12:00:00.000Z'),
+      toFake: ['Date'],
+    });
 
     automationsApi = {
       fetchAndLockSteps: fake<AutomationsApi['fetchAndLockSteps']>().resolves({
@@ -191,6 +195,7 @@ describe('automations poll', function () {
   });
 
   afterEach(function () {
+    clock.restore();
     sinon.restore();
   });
 
@@ -243,6 +248,23 @@ describe('automations poll', function () {
       options.enqueueAnotherPollAt,
       sinon.match((date) => date instanceof Date && date >= beforePoll && date <= afterPoll),
     );
+  });
+
+  it('requests a wake-up when the batch is full', async function () {
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: Array.from({ length: MAX_STEPS_PER_BATCH }, () => buildWaitStep()),
+      nextStepReadyAt: null,
+    });
+    const { promise, resolve: registered } = Promise.withResolvers<void>();
+    options.enqueueAnotherPollAt.onFirstCall().returns(promise);
+
+    await poll(options);
+
+    sinon.assert.calledWith(
+      options.enqueueAnotherPollAt,
+      sinon.match((date) => Math.abs(date.getTime() - Date.now() - 15 * 60 * 1000) < 2000),
+    );
+    registered();
   });
 
   it('marks the step failed without sending when max attempts are exceeded', async function () {

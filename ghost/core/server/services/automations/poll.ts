@@ -5,7 +5,13 @@ import type { AutomationStepToRun, AutomationsRepository } from './automations-r
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
-import { MAX_ATTEMPTS, MAX_STEPS_PER_BATCH, RETRY_DELAY_MS } from './constants';
+import { fireAndForget } from '../../../shared/fire-and-forget';
+import {
+  DRAIN_WAKE_UP_DELAY_MS,
+  MAX_ATTEMPTS,
+  MAX_STEPS_PER_BATCH,
+  RETRY_DELAY_MS,
+} from './constants';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
 
@@ -404,6 +410,12 @@ const dateMin = (a: Date | null, b: Date | null): Date | null => {
   return a < b ? a : b;
 };
 
+const enqueuePollToKeepServerAliveDuringDrain = async (
+  enqueueAnotherPollAt: PollOptions['enqueueAnotherPollAt'],
+): Promise<void> => {
+  await enqueueAnotherPollAt(new Date(Date.now() + DRAIN_WAKE_UP_DELAY_MS));
+};
+
 export const poll = async ({
   automationsApi,
   enqueueAnotherPollAt,
@@ -431,6 +443,7 @@ export const poll = async ({
   // - unnecessary polls do not impact correctness. At worst, they are a waste
   // - it would add complexity
   if (steps.length >= MAX_STEPS_PER_BATCH) {
+    fireAndForget(() => enqueuePollToKeepServerAliveDuringDrain(enqueueAnotherPollAt));
     nextPollAt = dateMin(nextPollAt, new Date());
   }
 
