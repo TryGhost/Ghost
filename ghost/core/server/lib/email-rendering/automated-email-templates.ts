@@ -5,12 +5,12 @@ import { IncorrectUsageError } from '@tryghost/errors';
 // this fixed map, so the renderer can read exactly these files and nothing else, and it stays
 // synchronous because the renderer registers the partials while it is constructed.
 const TEMPLATE_FILES = {
-  baseStyles: '../../lib/email-rendering/partials/base-styles.hbs',
-  contentStyles: '../../lib/email-rendering/partials/content-styles.hbs',
-  cardStyles: '../../lib/email-rendering/partials/card-styles.hbs',
-  emailWrapper: '../../lib/email-rendering/partials/email-wrapper.hbs',
-  styles: '../email-service/email-templates/partials/styles.hbs',
-  wrapper: '../../lib/email-rendering/partials/automated-email-wrapper.hbs',
+  baseStyles: './partials/base-styles.hbs',
+  contentStyles: './partials/content-styles.hbs',
+  cardStyles: './partials/card-styles.hbs',
+  emailWrapper: './partials/email-wrapper.hbs',
+  styles: '../../services/email-service/email-templates/partials/styles.hbs',
+  wrapper: './partials/automated-email-wrapper.hbs',
 } as const;
 
 type TemplateName = keyof typeof TEMPLATE_FILES;
