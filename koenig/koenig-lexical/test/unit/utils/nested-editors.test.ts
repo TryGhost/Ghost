@@ -60,4 +60,13 @@ describe('generateNestedEditorHtml', function () {
         );
         expect(htmlFor('<p>One<br><br></p>')).toEqual(htmlFor(htmlFor('<p>One<br><br></p>')));
     });
+
+    // Lexical reads text-transform into case formats that Koenig's editors
+    // can't show or remove, and its HTML export writes them back out, so a
+    // pasted case format would change how the site shows the card's text
+    it('saves pasted text without a text-transform the editor can\'t show', function () {
+        expect(htmlFor('<p><strong style="text-transform: uppercase">Bold upper</strong> and <span style="text-transform: capitalize">plain</span></p>')).toEqual(
+            '<p dir="ltr"><b><strong style="white-space: pre-wrap;">Bold upper</strong></b><span style="white-space: pre-wrap;"> and plain</span></p>'
+        );
+    });
 });

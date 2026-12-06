@@ -576,6 +576,23 @@ test.describe('Paste behaviour', async () => {
             `, {ignoreClasses: false, ignoreInlineStyles: false});
         });
 
+        // Lexical reads text-transform into uppercase, lowercase and capitalize
+        // formats, which the editor neither shows nor offers a way to remove
+        test('text-transform is not kept as a format on paste', async function () {
+            await focusEditor(page);
+            await pasteHtml(page, '<p><strong style="text-transform: uppercase">Bold upper</strong> <span style="text-transform: lowercase">Plain</span></p>');
+
+            await assertHTML(page, html`
+                <p>
+                    <strong data-lexical-text="true">Bold upper</strong>
+                    <span data-lexical-text="true">Plain</span>
+                </p>
+            `, {ignoreClasses: false, ignoreInlineStyles: false});
+
+            const formats = await page.evaluate(() => window.lexicalEditor.getEditorState().toJSON().root.children[0].children.map(child => [child.text, child.format]));
+            expect(formats).toEqual([['Bold upper', 1], [' Plain', 0]]);
+        });
+
         test('text format styles are not copied over on paste', async function () {
             await focusEditor(page);
             await pasteHtml(page, '<p style="color: red"><span style="color: red">Testing</span></p>');

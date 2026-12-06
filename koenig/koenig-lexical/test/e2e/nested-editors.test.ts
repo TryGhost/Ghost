@@ -341,3 +341,33 @@ test.describe('Text direction in nested editors', async () => {
         await expect.poll(calloutText).toBe('<p dir="ltr"><span style="white-space: pre-wrap;">Hello</span></p>');
     });
 });
+
+test.describe('Pasting formats into nested editors', async () => {
+    let page: Page;
+
+    test.beforeAll(async ({browser}) => {
+        page = await browser.newPage();
+    });
+
+    test.afterAll(async () => {
+        await page.close();
+    });
+
+    const calloutText = () => page.evaluate(() => {
+        const card = window.lexicalEditor.getEditorState().toJSON().root.children.find(child => child.type === 'callout');
+        return card.calloutText;
+    });
+
+    // Lexical saves case formats as text-transform. The card editor doesn't
+    // show them, so the site would show the text differently from the editor
+    test('saves pasted text in a callout without text-transform', async function () {
+        await initialize({page});
+        await focusEditor(page);
+        await insertCard(page, {cardName: 'callout'});
+        await expect(calloutEditor(page)).toBeFocused();
+        await pasteHtml(page, '<p><strong style="text-transform: uppercase">Bold upper</strong></p>');
+
+        await expect(calloutEditor(page).locator('strong')).toHaveText('Bold upper');
+        await expect.poll(calloutText).toBe('<p dir="ltr"><b><strong style="white-space: pre-wrap;">Bold upper</strong></b></p>');
+    });
+});

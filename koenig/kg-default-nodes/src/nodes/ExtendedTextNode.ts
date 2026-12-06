@@ -1,5 +1,5 @@
-import {$isTextNode, TextNode} from 'lexical';
-import type {DOMConversionMap, DOMConversionOutput, LexicalNode, SerializedTextNode, TextFormatType} from 'lexical';
+import {$isTextNode, TEXT_TYPE_TO_FORMAT, TextNode} from 'lexical';
+import type {DOMConversionFn, DOMConversionMap, DOMConversionOutput, LexicalNode, SerializedTextNode, TextFormatType} from 'lexical';
 
 // Since the TextNode is foundational to all Lexical packages, including the
 // plain text use case. Handling any rich text logic is undesirable. This creates
@@ -22,12 +22,25 @@ export class ExtendedTextNode extends TextNode {
     }
 
     static importDOM(): DOMConversionMap {
-        return {
+        const conversions: DOMConversionMap = {
             span: () => ({
                 conversion: convertSpanElement,
                 priority: 1 as const
             })
         };
+        for (const tag of TEXT_FORMAT_ELEMENTS) {
+            conversions[tag] = (element: HTMLElement) => {
+                const lexicalConversion = TextNode.importDOM?.()?.[tag]?.(element);
+                if (!lexicalConversion) {
+                    return null;
+                }
+                return {
+                    conversion: withoutCaseFormats(lexicalConversion.conversion),
+                    priority: 1 as const
+                };
+            };
+        }
+        return conversions;
     }
 
     static importJSON(serializedNode: SerializedTextNode): ExtendedTextNode {
@@ -49,6 +62,39 @@ export class ExtendedTextNode extends TextNode {
 }
 
 export const extendedTextNodeReplacement = {replace: TextNode, with: (node: TextNode) => new ExtendedTextNode(node.__text), withKlass: ExtendedTextNode};
+
+// Lexical reads text-transform into uppercase, lowercase and capitalize
+// formats. Koenig's editors don't show these case formats and have no control
+// or shortcut to remove one, so the only way to fix the text would be to retype
+// it. HTML import and paste drop them.
+const CASE_FORMATS = (['uppercase', 'lowercase', 'capitalize'] satisfies TextFormatType[])
+    .reduce((mask, format) => mask | TEXT_TYPE_TO_FORMAT[format], 0);
+
+// The inline elements Lexical's own text node reads formats from, other than
+// spans, which Koenig converts itself
+const TEXT_FORMAT_ELEMENTS = ['b', 'code', 'em', 'i', 'mark', 's', 'strong', 'sub', 'sup', 'u'];
+
+// Runs Lexical's conversion for a text format element, then clears the case
+// formats from the text inside it
+function withoutCaseFormats(conversion: DOMConversionFn): DOMConversionFn {
+    return (element: HTMLElement) => {
+        const output = conversion(element);
+        const forChild = output?.forChild;
+        if (!output || !forChild) {
+            return output;
+        }
+        return {
+            ...output,
+            forChild: (lexicalNode, parentLexicalNode) => {
+                const node = forChild(lexicalNode, parentLexicalNode);
+                if ($isTextNode(node) && (node.getFormat() & CASE_FORMATS)) {
+                    node.setFormat(node.getFormat() & ~CASE_FORMATS);
+                }
+                return node;
+            }
+        };
+    };
+}
 
 // Lexical reads a span's formats from its style only. Word also marks
 // strikethrough and highlighted runs with classes, and puts formats such as a

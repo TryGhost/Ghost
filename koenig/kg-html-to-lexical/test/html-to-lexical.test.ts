@@ -1299,6 +1299,49 @@ describe('HTMLtoLexical', function () {
     });
   });
 
+  describe('Text formats', function () {
+    const formats = (lexical: SerializedEditorState<NodeJSON>) =>
+      lexical.root.children[0].children.map((child) => [child.text, child.format]);
+
+    it('keeps the formats other than case formats', function () {
+      const lexical = htmlToLexical(
+        '<p><strong>bold</strong><em>italic</em><u>underline</u><s>strike</s><code>code</code><sub>sub</sub><sup>sup</sup><mark>highlight</mark></p>',
+        options,
+      );
+
+      assert.deepEqual(formats(lexical), [
+        ['bold', 1],
+        ['italic', 2],
+        ['underline', 8],
+        ['strike', 4],
+        ['code', 16],
+        ['sub', 32],
+        ['sup', 64],
+        ['highlight', 128],
+      ]);
+    });
+
+    // Lexical reads text-transform into uppercase, lowercase and capitalize
+    // formats, which Koenig has no way to show or remove
+    it('drops case formats from text-transform', function () {
+      const lexical = htmlToLexical(
+        '<p><strong style="text-transform: uppercase">Bold upper</strong> <em style="text-transform: lowercase">Italic</em> <b style="text-transform: capitalize">b</b> <mark style="text-transform: uppercase">mark</mark> <span style="text-transform: uppercase">span</span></p>',
+        options,
+      );
+
+      assert.deepEqual(formats(lexical), [
+        ['Bold upper', 1],
+        [' ', 0],
+        ['Italic', 2],
+        [' ', 0],
+        ['b', 1],
+        [' ', 0],
+        ['mark', 128],
+        [' span', 0],
+      ]);
+    });
+  });
+
   describe('BRs', function () {
     it('inside top-level text', function () {
       const html = `Before <br> After`;
