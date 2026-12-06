@@ -301,6 +301,8 @@ async function drainQueue(
     const nextPoll = { at: null as Date | null };
     await poll({
       automationsApi,
+      // The benchmark's automation has a free signup trigger, so no run asks about segments.
+      isMemberInSegment: async () => true,
       memberWelcomeEmailService: welcomeEmails.service,
       scheduleAutomationEmailAnalyticsJob: async () => {},
       enqueueAnotherPollAt: (date) => {
