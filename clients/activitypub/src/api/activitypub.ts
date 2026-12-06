@@ -527,13 +527,19 @@ export class ActivityPubAPI {
   }
 
   async follow(username: string): Promise<Actor> {
-    const url = new URL(`.ghost/activitypub/v1/actions/follow/${username}`, this.apiUrl);
+    const url = new URL(
+      `.ghost/activitypub/v1/actions/follow/${encodeURIComponent(username)}`,
+      this.apiUrl,
+    );
     const json = await this.fetchJSON(url, 'POST');
     return json as Actor;
   }
 
   async unfollow(username: string): Promise<Actor> {
-    const url = new URL(`.ghost/activitypub/v1/actions/unfollow/${username}`, this.apiUrl);
+    const url = new URL(
+      `.ghost/activitypub/v1/actions/unfollow/${encodeURIComponent(username)}`,
+      this.apiUrl,
+    );
     const json = await this.fetchJSON(url, 'POST');
     return json as Actor;
   }
@@ -638,7 +644,7 @@ export class ActivityPubAPI {
   }
 
   async getAccount(handle: string): Promise<GetAccountResponse> {
-    const url = new URL(`.ghost/activitypub/v1/account/${handle}`, this.apiUrl);
+    const url = new URL(`.ghost/activitypub/v1/account/${encodeURIComponent(handle)}`, this.apiUrl);
     const json = await this.fetchJSON(url);
     const account = json as GetAccountResponse;
 
@@ -656,7 +662,10 @@ export class ActivityPubAPI {
     type: AccountFollowsType,
     next?: string,
   ): Promise<GetAccountFollowsResponse> {
-    const url = new URL(`.ghost/activitypub/v1/account/${handle}/follows/${type}`, this.apiUrl);
+    const url = new URL(
+      `.ghost/activitypub/v1/account/${encodeURIComponent(handle)}/follows/${type}`,
+      this.apiUrl,
+    );
     if (next) {
       url.searchParams.set('next', next);
     }
@@ -751,7 +760,7 @@ export class ActivityPubAPI {
   }
 
   async getDiscoveryFeed(topic: string, next?: string): Promise<PaginatedPostsResponse> {
-    const endpoint = `.ghost/activitypub/v1/feed/discover/${topic}`;
+    const endpoint = `.ghost/activitypub/v1/feed/discover/${encodeURIComponent(topic)}`;
     return this.getPaginatedPosts(endpoint, next);
   }
 
@@ -759,7 +768,7 @@ export class ActivityPubAPI {
     topic: string,
     next?: string,
   ): Promise<PaginatedExploreAccountsResponse> {
-    const endpoint = `.ghost/activitypub/v1/explore/${topic}`;
+    const endpoint = `.ghost/activitypub/v1/explore/${encodeURIComponent(topic)}`;
     return this.getPaginatedExploreAccounts(endpoint, next);
   }
 
@@ -783,11 +792,17 @@ export class ActivityPubAPI {
   }
 
   async getPostsByAccount(handle: string, next?: string): Promise<PaginatedPostsResponse> {
-    return this.getPaginatedPosts(`.ghost/activitypub/v1/posts/${handle}`, next);
+    return this.getPaginatedPosts(
+      `.ghost/activitypub/v1/posts/${encodeURIComponent(handle)}`,
+      next,
+    );
   }
 
   async getRepliesByAccount(handle: string, next?: string): Promise<PaginatedPostsResponse> {
-    return this.getPaginatedPosts(`.ghost/activitypub/v1/posts/${handle}/replies`, next);
+    return this.getPaginatedPosts(
+      `.ghost/activitypub/v1/posts/${encodeURIComponent(handle)}/replies`,
+      next,
+    );
   }
 
   async getPostsLikedByAccount(next?: string): Promise<PaginatedPostsResponse> {
