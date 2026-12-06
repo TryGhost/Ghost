@@ -289,16 +289,18 @@ describe('Parsing host limits', function () {
       for (const [max, refused, warning] of [
         [5000000, true, []],
         ['5000000', true, ['count-coerced']],
+        [[5000000], true, ['count-refused']],
+        ['5e6', true, ['count-refused']],
         ['5MB', false, ['count-refused']],
       ] as const) {
         const { service, problems } = load({ uploads: { max } });
-        const check = service.errorIfIsOverLimit('uploads', { currentCount: 6000000 });
+        const check = service.errorIfIsOverLimit('uploads', { currentCount: 5000001 });
         if (refused) {
           await assert.rejects(check, errors.HostLimitError);
         } else {
           await check;
         }
-        await service.errorIfIsOverLimit('uploads', { currentCount: 1000 });
+        await service.errorIfIsOverLimit('uploads', { currentCount: 5000000 });
         assert.deepEqual(codes(problems), warning);
       }
     });
