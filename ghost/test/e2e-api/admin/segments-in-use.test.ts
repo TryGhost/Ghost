@@ -128,6 +128,17 @@ describe('Segments in use by a pending send', function () {
       assert.equal(body.errors[0].code, 'SEGMENT_IN_USE');
     });
 
+    it('is refused while a scheduled post names the segment inside nested and negated groups', async function () {
+      const vip = await addSegment('VIP');
+      const founders = await addSegment('Founders', 'label:[founder]');
+      await schedule(`status:free+(label:press,segment:${founders.slug},-(segment:${vip.slug}))`);
+
+      for (const segment of [vip, founders]) {
+        const { body } = await agent.delete(`segments/${segment.id}/`).expectStatus(422);
+        assert.equal(body.errors[0].code, 'SEGMENT_IN_USE');
+      }
+    });
+
     it('works once the post is returned to a draft', async function () {
       const vip = await addSegment('VIP');
       const scheduled = await schedule(`segment:${vip.slug}`);
