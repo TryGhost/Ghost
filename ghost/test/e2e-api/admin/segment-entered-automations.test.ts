@@ -13,6 +13,9 @@ const automationsApi: typeof import('../../../core/server/services/automations/a
 const {
   poll,
 }: typeof import('../../../core/server/services/automations/poll') = require('../../../core/server/services/automations/poll');
+const {
+  automationsService,
+}: typeof import('../../../core/server/services/automations') = require('../../../core/server/services/automations');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const logging = require('@tryghost/logging');
 const { getInstance: getJobsService } = require('../../../core/server/services/jobs-service');
@@ -173,6 +176,17 @@ describe('Segment-entered automation enrollment', function () {
     );
 
     assert.deepEqual(await getEnrolledMembers(automation), [member]);
+  });
+
+  it('arms the next daily segment check when an automation is saved', async function () {
+    const scheduleNextCheck = sinon
+      .stub(automationsService, 'scheduleNextSegmentEnteredCheck')
+      .resolves();
+    const segmentId = await createSegment('Scheduled segment', 'label:[segment-scheduled]');
+
+    await createAutomation(segmentId);
+
+    sinon.assert.calledOnce(scheduleNextCheck);
   });
 
   it('does not enroll members in inactive automations', async function () {

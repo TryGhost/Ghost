@@ -40,6 +40,10 @@ const {
     '../../../core/server/services/automations/events/start-automations-poll-event',
   );
 
+// Native instance must match the one the server's CommonJS modules use.
+const { automationsService }: typeof import('../../../core/server/services/automations') =
+  createRequire(__filename)('../../../core/server/services/automations');
+
 type AutomationAction = {
   id: string;
   type: string;
@@ -2518,6 +2522,75 @@ describe('Automations API', function () {
         dispatchStub,
         sinon.match.instanceOf(StartAutomationsPollEvent),
       );
+    });
+  });
+
+  describe('checkSegments', function () {
+    let requestStub: sinon.SinonStub;
+
+    beforeEach(function () {
+      requestStub = sinon.stub(automationsService, 'requestSegmentEnteredCheck').resolves();
+    });
+
+    it('does not check segments when request lacks a token', async function () {
+      await agent
+        .put('automations/check_segments/')
+        .expectStatus(401)
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        })
+        .matchBodySnapshot({
+          errors: [
+            {
+              id: anyErrorId,
+              message: 'Invalid token: No token found in URL',
+            },
+          ],
+        });
+
+      sinon.assert.notCalled(requestStub);
+    });
+
+    it('does not check segments when request token is invalid', async function () {
+      const invalidSchedulerToken = getSignedAdminToken({
+        publishedAt: new Date().toISOString(),
+        apiUrl: '/members/',
+        key: schedulerKey,
+      });
+
+      await agent
+        .put(`automations/check_segments/?token=${invalidSchedulerToken}`)
+        .expectStatus(401)
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        })
+        .matchBodySnapshot({
+          errors: [
+            {
+              id: anyErrorId,
+            },
+          ],
+        });
+
+      sinon.assert.notCalled(requestStub);
+    });
+
+    it('queues a segment check with a valid scheduler integration token', async function () {
+      await agent
+        .put(`automations/check_segments/?token=${schedulerToken}`)
+        .expectStatus(204)
+        .expectEmptyBody()
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        });
+
+      sinon.assert.calledOnce(requestStub);
     });
   });
 });
