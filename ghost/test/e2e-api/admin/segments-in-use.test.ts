@@ -119,6 +119,21 @@ describe('Segments in use by a pending send', function () {
       assert.equal(await segmentExists(vip.id), true);
     });
 
+    it('is refused to an Admin integration while a scheduled post names the segment', async function () {
+      const vip = await addSegment('VIP');
+      await schedule(`segment:${vip.slug}`);
+      await agent.useZapierAdminAPIKey();
+
+      try {
+        const { body } = await agent.delete(`segments/${vip.id}/`).expectStatus(422);
+
+        assert.equal(body.errors[0].code, 'SEGMENT_IN_USE');
+        assert.equal(await segmentExists(vip.id), true);
+      } finally {
+        await agent.loginAsOwner();
+      }
+    });
+
     it('is refused while a scheduled post leaves the segment out', async function () {
       const vip = await addSegment('VIP');
       await schedule(`segment:-${vip.slug}`);

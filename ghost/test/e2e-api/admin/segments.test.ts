@@ -1471,12 +1471,48 @@ describe('Segments Admin API', function () {
       assert.deepEqual(await browse(), []);
     });
 
+    it('lets an Admin integration add, edit, reorder and remove segments', async function () {
+      await agent.useZapierAdminAPIKey();
+
+      const vip = await add('VIP', 'label:vip');
+      const gold = await add('Gold', 'label:gold');
+      await rename(vip.id, 'Platinum');
+      assert.equal((await edit(vip.id, { filter: 'label:platinum' })).filter, 'label:platinum');
+      await reorder([gold.id, vip.id]).expectStatus(200);
+      assert.deepEqual(
+        (await browse()).map((segment) => segment.name),
+        ['Gold', 'Platinum'],
+      );
+      await agent.delete(`segments/${vip.id}/`).expectStatus(204);
+      await agent.delete(`segments/${gold.id}/`).expectStatus(204);
+      assert.deepEqual(await browse(), []);
+    });
+
+    it('holds an Admin integration to the same rules', async function () {
+      await add('VIP', 'label:vip');
+      await agent.useZapierAdminAPIKey();
+
+      assert.deepEqual(await addError({ name: 'vip', filter: 'label:gold' }), NAME_TAKEN);
+      await reorder([]).expectStatus(422);
+    });
+
+    it('records the Admin integration as the actor of its changes', async function () {
+      const zapier = await models.Base.knex('integrations').where({ slug: 'zapier' }).first('id');
+      await agent.useZapierAdminAPIKey();
+
+      const { id } = await add('VIP', 'label:vip');
+
+      assert.deepEqual(
+        await models.Base.knex('actions')
+          .where({ resource_type: 'segment', resource_id: id })
+          .select('event', 'actor_type', 'actor_id'),
+        [{ event: 'added', actor_type: 'integration', actor_id: zapier.id }],
+      );
+    });
+
     it.each([
       ['an editor', (a: AdminAgent) => a.loginAsEditor()],
       ['an author', (a: AdminAgent) => a.loginAsAuthor()],
-      // Integration API keys can read settings but not change them, so the same holds for
-      // segments.
-      ['an Admin integration', (a: AdminAgent) => a.useZapierAdminAPIKey()],
     ])(
       'lets %s list segments and who changed them but not change them',
       async function (_role, signIn) {
