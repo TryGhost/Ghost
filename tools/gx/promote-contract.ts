@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import semver from 'semver';
+import { z } from 'zod';
 
 import { isTestFixtureExport } from '../scripts/ci/check-contracts.ts';
 import { ROOT_DIR } from '../scripts/lib/constants.ts';
@@ -28,7 +29,13 @@ Options:
   --version <semver>   First public version. Default: ${DEFAULT_VERSION}.
   -h, --help           Show this help.`;
 
-type Manifest = Record<string, unknown> & { exports?: Record<string, unknown> };
+// The fields promotion reads; every other field passes through unchanged.
+const ManifestSchema = z.looseObject({
+  name: z.string(),
+  private: z.unknown().optional(),
+  exports: z.record(z.string(), z.unknown()),
+  publishConfig: z.looseObject({}).optional(),
+});
 
 /**
  * Promotes contracts/<name> under `rootDir`: removes `private`, sets the first
@@ -58,15 +65,19 @@ export function promoteContract({
   if (!existsSync(manifestPath)) {
     throw new Error(`${directory}/package.json does not exist.`);
   }
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
+  const raw: object = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const parsed = ManifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      `${directory}/package.json needs a string name and an exports object: ${z.prettifyError(parsed.error)}`,
+    );
+  }
+  const manifest = parsed.data;
   if (manifest.name !== `@tryghost/${name}`) {
     throw new Error(`${directory}/package.json must be named @tryghost/${name}.`);
   }
   if (manifest.private !== true) {
     throw new Error(`@tryghost/${name} is already public.`);
-  }
-  if (typeof manifest.exports !== 'object' || manifest.exports === null) {
-    throw new Error(`${directory}/package.json has no exports to publish.`);
   }
 
   // The package table records which contracts are meant to be published.
@@ -88,16 +99,18 @@ export function promoteContract({
     { cwd: rootDir, input: lines.join('\n'), encoding: 'utf8' },
   );
 
-  // Rebuild the manifest in its existing key order, with publishConfig after exports.
-  const promoted: Manifest = {};
-  for (const [key, value] of Object.entries(manifest)) {
+  // Rebuild the manifest in its original key order (Zod's output puts the
+  // schema's keys first), with publishConfig after exports.
+  const promoted: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) {
+    const value = manifest[key];
     if (key === 'private' || key === 'publishConfig') {
       continue;
     }
     promoted[key] = key === 'version' ? version : value;
     if (key === 'exports') {
       promoted.publishConfig = {
-        ...(manifest.publishConfig as object | undefined),
+        ...manifest.publishConfig,
         exports: Object.fromEntries(
           Object.entries(manifest.exports).filter(
             ([entryPoint, entry]) => !isTestFixtureExport(entryPoint, entry),

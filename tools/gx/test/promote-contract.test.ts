@@ -137,6 +137,17 @@ test('refuses a contract that is not pre-public, without changing anything', () 
   assert.equal(read(root, manifestPath), before.manifest);
 
   writeFileSync(path.join(root, 'contracts/README.md'), before.readme);
+  // Exports that are not an object of entry points.
+  writeFileSync(
+    path.join(root, manifestPath),
+    JSON.stringify({ ...JSON.parse(before.manifest), exports: [] }),
+  );
+  assert.throws(
+    () => promoteContract({ name: 'example-shapes', rootDir: root }),
+    /needs a string name and an exports object/,
+  );
+  assert.equal(read(root, 'contracts/README.md'), before.readme);
+  writeFileSync(path.join(root, manifestPath), before.manifest);
   assert.throws(
     () => promoteContract({ name: 'example-shapes', version: '1.x', rootDir: root }),
     /Invalid version "1.x"/,
