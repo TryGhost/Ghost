@@ -68,10 +68,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@lexical/clipboard": "catalog:",
     "@lexical/rich-text": "catalog:",
-    "@lexical/selection": "catalog:",
-    "@lexical/utils": "catalog:",
     "@tryghost/color-utils": "catalog:",
     "@tryghost/kg-clean-basic-html": "workspace:~",
     "@tryghost/kg-markdown-html-renderer": "workspace:~",

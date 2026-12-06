@@ -23,7 +23,7 @@ for (const file of fs.readdirSync(EXPECTATIONS_DIR, {recursive: true, encoding: 
     }
 }
 
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = (text: string) => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 console.log(`# Koenig differences from Lexical ${version}'s tests\n`);
 for (const group of [...new Set(rows.map(row => row.group))].sort()) {
     const groupRows = rows.filter(row => row.group === group);

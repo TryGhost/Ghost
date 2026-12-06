@@ -3139,16 +3139,7 @@ importers:
 
   koenig/kg-default-nodes:
     dependencies:
-      '@lexical/clipboard':
-        specifier: 'catalog:'
-        version: 0.54.0(@typescript/typescript6@6.0.2)
       '@lexical/rich-text':
-        specifier: 'catalog:'
-        version: 0.54.0(@typescript/typescript6@6.0.2)
-      '@lexical/selection':
-        specifier: 'catalog:'
-        version: 0.54.0(@typescript/typescript6@6.0.2)
-      '@lexical/utils':
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
       '@tryghost/color-utils':
@@ -3331,9 +3322,6 @@ importers:
 
   koenig/kg-lexical-html-renderer:
     dependencies:
-      '@lexical/clipboard':
-        specifier: 'catalog:'
-        version: 0.54.0(@typescript/typescript6@6.0.2)
       '@lexical/headless':
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
