@@ -257,6 +257,13 @@ These follow-ups would build on the upgrade:
 - Move the editors to Lexical's extension API, which replaces the deprecated
   `LexicalComposer`.
 - Give Koenig's small custom nodes `$config` schemas.
+- Replace `ExtendedTextNode`, `ExtendedHeadingNode` and `ExtendedQuoteNode`
+  with import rules on Lexical's `DOMImportExtension` (added in 0.45, stable
+  from 0.54) and `ClipboardDOMImportExtension`. The extended nodes exist only
+  to parse HTML pasted from Word and Google Docs; rules and DOM preprocessing
+  do that without node replacements. Stored posts use the `extended-*` types,
+  so loading must keep accepting them, and `kg-html-to-lexical` and the
+  renderer should move to the same rules.
 - Convert HTML and render on the server with `HeadlessExtension` instead of a
   JSDOM per call.
 - Drop the CommonJS builds of the Koenig packages.
