@@ -192,19 +192,9 @@ only the adapter manager, because nothing `knex-migrator` runs checks a limit.
 The rule checks imports only, so it does not see code that reads the bridge's
 `globalThis` slot directly.
 
-Shared modules under `ghost/shared/` have their own rules.
-`shared-modules-receive-dependencies` lets a module import nothing under
-`ghost/` except its own files and another module's `index.ts`. Support and
-libraries are allowed, and so are Foundation types: `foundation-composition-only`
-still rejects a runtime Foundation import, so bootstrap passes in what
-Foundation builds. `shared-modules-started-by-bootstrap` lets only
-`ghost/bootstrap/` and other shared modules import a shared module at runtime.
-`shared-modules-through-index` lets code outside a module reach it only through
-its `index.ts`, for runtime and type imports alike; the module's other files
-are private.
-`define-module-in-shared-roots` lets only a module's root,
-`ghost/shared/<name>/index.ts`, import `#support/module` at runtime; other code
-may import its types.
+Shared modules under `ghost/shared/` have their own rules. The
+[application layers guide](../codebase/application-layers.md#checked-rules-and-review-judgments)
+states them and says which rule checks each.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
 Apart from specialist dependencies, composition accessors and shared modules,

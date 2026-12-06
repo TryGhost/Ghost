@@ -84,6 +84,9 @@ service.
   in an existing service. New standalone services use TypeScript; keep CommonJS
   only at existing `require()` boundaries. Boot owns service initialization;
   do not initialize on the first request.
+  A Ghost-specific capability that several product areas need and none owns
+  may be a shared module, not a service: decide with the
+  [application layers guide](docs/codebase/application-layers.md).
   Before writing a record's relations or link tables outside `Model.edit`,
   read [row locking](docs/codebase/database.md#row-locking).
   Before adding an import, check the

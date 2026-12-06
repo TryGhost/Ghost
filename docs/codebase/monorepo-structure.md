@@ -48,23 +48,25 @@ Admin is a single React application. See
 
 `ghost/` is the main `ghost` package. The most common paths are:
 
-| Path                                                          | Contains                                                        |
-| ------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)         | The application composition root that puts Ghost together       |
-| [`ghost/shared/limits/`](../../ghost/shared/limits/README.md) | Ghost's limits policy, a shared module bootstrap starts         |
-| [`ghost/core/support/`](../../ghost/core/support/README.md)   | Application-independent framework primitives                    |
-| `ghost/core/server/`                                          | APIs, models, services, data access, and server startup         |
-| `ghost/core/frontend/`                                        | Theme rendering, helpers, middleware, and public assets         |
-| `ghost/core/shared/`                                          | Configuration and code shared across server boundaries          |
-| `ghost/content/`                                              | Default themes, adapters, settings, images, and runtime content |
-| `ghost/test/`                                                 | Unit, integration, and server E2E tests                         |
+| Path                                                        | Contains                                                        |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| [`ghost/bootstrap/`](../../ghost/bootstrap/README.md)       | The application composition root that puts Ghost together       |
+| [`ghost/shared/`](../../ghost/shared/README.md)             | Shared modules, such as limits, which bootstrap starts          |
+| [`ghost/core/support/`](../../ghost/core/support/README.md) | Application-independent framework primitives                    |
+| `ghost/core/server/`                                        | APIs, models, services, data access, and server startup         |
+| `ghost/core/frontend/`                                      | Theme rendering, helpers, middleware, and public assets         |
+| `ghost/core/shared/`                                        | Configuration and code shared across server boundaries          |
+| `ghost/content/`                                            | Default themes, adapters, settings, images, and runtime content |
+| `ghost/test/`                                               | Unit, integration, and server E2E tests                         |
 
 Built Admin assets are copied into `ghost/core/built/admin/` for the Ghost
 release. Treat `built/`, `build/`, `dist/`, and `umd/` as generated output unless
 a nearby README says otherwise.
 
 For conventions used when adding a Ghost Core service, see the
-[services README](../../ghost/core/server/services/README.md).
+[services README](../../ghost/core/server/services/README.md). The
+[application layers guide](application-layers.md) says which layer code belongs
+in, including when a capability is a shared module rather than a service.
 
 The [authentication subsystem](../../ghost/core/server/auth/README.md) lives in
 `ghost/core/server/auth/`. It keeps the existing authentication middleware,
