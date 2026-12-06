@@ -447,10 +447,14 @@ const FAILING_CASES: Record<
   'private-flag-missing': {
     manifest: modified(privateManifest, (m) => delete m.private),
     errors: [
-      'public, so version must be semver (found "private")',
+      'public, so version must be canonical semver, such as 0.1.0 (found "private")',
       'public, so publishConfig.exports must mirror exports, in the same order, without test-fixture exports',
       'lint:versioning: published, but its version "private" is not semver',
     ],
+  },
+  'public-loose-version': {
+    manifest: modified(publicManifest, (m) => (m.version = 'v0.1.0')),
+    errors: ['public, so version must be canonical semver, such as 0.1.0 (found "v0.1.0")'],
   },
   'public-missing-publish-exports': {
     manifest: modified(publicManifest, (m) => delete m.publishConfig.exports['./structure']),

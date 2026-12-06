@@ -29,9 +29,13 @@ Options:
   --version <semver>   First public version. Default: ${DEFAULT_VERSION}.
   -h, --help           Show this help.`;
 
+/** A bad name or version, as opposed to a contract that cannot be promoted. */
+export class ArgumentError extends Error {}
+
 // The fields promotion reads; every other field passes through unchanged.
 const ManifestSchema = z.looseObject({
   name: z.string(),
+  version: z.string(),
   private: z.unknown().optional(),
   exports: z.record(z.string(), z.unknown()),
   publishConfig: z.looseObject({}).optional(),
@@ -54,10 +58,13 @@ export function promoteContract({
   rootDir: string;
 }): { hasCompatibility: boolean } {
   if (!isValidPackageName(name)) {
-    throw new Error(`Invalid contract name "${name}". Use the unscoped kebab-case name.`);
+    throw new ArgumentError(`Invalid contract name "${name}". Use the unscoped kebab-case name.`);
   }
-  if (!semver.valid(version)) {
-    throw new Error(`Invalid version "${version}". Use a semver version such as 0.1.0.`);
+  // semver.valid also accepts "v0.1.0" and " 0.1.0 ", returning the canonical form.
+  if (semver.valid(version) !== version) {
+    throw new ArgumentError(
+      `Invalid version "${version}". Use a canonical semver version such as 0.1.0.`,
+    );
   }
 
   const directory = `contracts/${name}`;
@@ -69,7 +76,7 @@ export function promoteContract({
   const parsed = ManifestSchema.safeParse(raw);
   if (!parsed.success) {
     throw new Error(
-      `${directory}/package.json needs a string name and an exports object: ${z.prettifyError(parsed.error)}`,
+      `${directory}/package.json needs a string name and version and an exports object: ${z.prettifyError(parsed.error)}`,
     );
   }
   const manifest = parsed.data;
@@ -80,9 +87,17 @@ export function promoteContract({
     throw new Error(`@tryghost/${name} is already public.`);
   }
 
+  // npm shows the contract's README; promotion asks for a Compatibility section in it.
+  const contractReadmePath = join(rootDir, directory, 'README.md');
+  if (!existsSync(contractReadmePath)) {
+    throw new Error(`${directory}/README.md does not exist. npm shows it, so add one first.`);
+  }
+  const hasCompatibility = /^## Compatibility$/m.test(readFileSync(contractReadmePath, 'utf8'));
+
   // The package table records which contracts are meant to be published.
   const readmePath = join(rootDir, CONTRACTS_README);
-  const lines = readFileSync(readmePath, 'utf8').split('\n');
+  const originalReadme = readFileSync(readmePath, 'utf8');
+  const lines = originalReadme.split('\n');
   const row = lines.findIndex((line) => line.startsWith(`| [\`${name}\`](${name}) `));
   const cells = row === -1 ? [] : lines[row]!.split('|');
   const status = cells[2]?.trim();
@@ -120,6 +135,9 @@ export function promoteContract({
     }
   }
 
+  // pnpm change reads the promoted manifest from disk, so write it first, and
+  // put both files back if the changeset cannot be recorded.
+  const originalManifest = readFileSync(manifestPath, 'utf8');
   writeFileSync(manifestPath, `${JSON.stringify(promoted, null, 2)}\n`);
   writeFileSync(readmePath, readme);
 
@@ -130,16 +148,14 @@ export function promoteContract({
     { cwd: rootDir, stdio: 'inherit' },
   );
   if (change.status !== 0) {
+    writeFileSync(manifestPath, originalManifest);
+    writeFileSync(readmePath, originalReadme);
     throw new Error(
-      `Updated ${directory}/package.json and ${CONTRACTS_README}, but pnpm change failed. Record the changeset with:\n  pnpm change --bump none --summary "${summary}" @tryghost/${name}`,
+      `pnpm change could not record the changeset${change.error ? ` (${change.error.message})` : ''}, so ${directory}/package.json and ${CONTRACTS_README} were put back. Fix the cause and run the command again.`,
     );
   }
 
-  return {
-    hasCompatibility: /^## Compatibility$/m.test(
-      readFileSync(join(rootDir, directory, 'README.md'), 'utf8'),
-    ),
-  };
+  return { hasCompatibility };
 }
 
 function steps(name: string, version: string, hasCompatibility: boolean) {
@@ -177,17 +193,24 @@ See ${CONTRACTS_README}#promote-a-pre-public-contract.
 }
 
 if (import.meta.main) {
-  const fail = (message: string): never => {
-    process.stderr.write(`\n\x1b[31m${message}\x1b[0m\n\n${USAGE}\n`);
+  // Argument errors show the usage; a refused promotion shows only its reason.
+  const fail = (message: string, usage = true): never => {
+    process.stderr.write(`\n\x1b[31m${message}\x1b[0m\n${usage ? `\n${USAGE}\n` : '\n'}`);
     process.exit(1);
   };
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
-      version: { type: 'string', default: DEFAULT_VERSION },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-  });
+  const { values, positionals } = (() => {
+    try {
+      return parseArgs({
+        allowPositionals: true,
+        options: {
+          version: { type: 'string', default: DEFAULT_VERSION },
+          help: { type: 'boolean', short: 'h', default: false },
+        },
+      });
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+  })();
   if (values.help) {
     process.stdout.write(`${USAGE}\n`);
     process.exit(0);
@@ -204,6 +227,6 @@ if (import.meta.main) {
     });
     process.stdout.write(steps(name, values.version, hasCompatibility));
   } catch (error) {
-    fail((error as Error).message);
+    fail((error as Error).message, error instanceof ArgumentError);
   }
 }

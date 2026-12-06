@@ -372,8 +372,14 @@ class ContractCheck {
 
   checkPublicRules(publishable: Set<string>) {
     const { manifest } = this;
-    if (typeof manifest.version !== 'string' || !semver.valid(manifest.version)) {
-      this.error(`public, so version must be semver (found ${JSON.stringify(manifest.version)})`);
+    // Canonical form only: semver.valid also accepts "v0.1.0" and " 0.1.0 ".
+    if (
+      typeof manifest.version !== 'string' ||
+      semver.valid(manifest.version) !== manifest.version
+    ) {
+      this.error(
+        `public, so version must be canonical semver, such as 0.1.0 (found ${JSON.stringify(manifest.version)})`,
+      );
     }
 
     if (isObject(manifest.exports)) {

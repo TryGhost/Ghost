@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,9 +12,10 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { promoteContract } from '../promote-contract.ts';
+import { ArgumentError, promoteContract } from '../promote-contract.ts';
 import { checkContracts } from '../../scripts/ci/check-contracts.ts';
 import { applyPackageTemplateTokens } from '../../scripts/lib/package-template.ts';
 
@@ -120,40 +122,105 @@ test('promotes a pre-public contract to one that passes the public rules', async
   );
 });
 
-test('refuses a contract that is not pre-public, without changing anything', () => {
+const MANIFEST = 'contracts/example-shapes/package.json';
+
+function editManifest(root: string, change: (manifest: Record<string, unknown>) => void) {
+  const manifest = JSON.parse(read(root, MANIFEST));
+  change(manifest);
+  writeFileSync(path.join(root, MANIFEST), JSON.stringify(manifest));
+}
+
+/** Every file promotion writes, so a refusal can be shown to change none of them. */
+function snapshot(root: string) {
+  const changesets = path.join(root, '.changeset');
+  return {
+    manifest: read(root, MANIFEST),
+    readme: read(root, 'contracts/README.md'),
+    changesets: existsSync(changesets) ? readdirSync(changesets) : [],
+  };
+}
+
+const REFUSALS: Record<
+  string,
+  { setup?: (root: string) => void; version?: string; error: RegExp | typeof ArgumentError }
+> = {
+  'a contract the package table does not list as pre-public': {
+    setup: (root) =>
+      writeFileSync(
+        path.join(root, 'contracts/README.md'),
+        read(root, 'contracts/README.md').replace('| Pre-public |', '| Private    |'),
+      ),
+    error: /must list example-shapes as Pre-public .*found "Private"/,
+  },
+  'array exports': {
+    setup: (root) => editManifest(root, (m) => (m.exports = [])),
+    error: /needs a string name and version and an exports object/,
+  },
+  'a manifest without a version': {
+    setup: (root) => editManifest(root, (m) => delete m.version),
+    error: /needs a string name and version and an exports object/,
+  },
+  'a contract without a README': {
+    setup: (root) => rmSync(path.join(root, 'contracts/example-shapes/README.md')),
+    error: /contracts\/example-shapes\/README.md does not exist/,
+  },
+  'a version that is not semver': { version: '1.x', error: ArgumentError },
+  // semver.valid accepts these and returns 0.1.0, so a truthiness check lets them through.
+  'a version with a v prefix': { version: 'v0.1.0', error: ArgumentError },
+  'a version with spaces': { version: ' 0.1.0 ', error: ArgumentError },
+  'a version with build metadata': { version: '0.1.0+build', error: ArgumentError },
+};
+
+for (const [description, { setup, version, error }] of Object.entries(REFUSALS)) {
+  test(`refuses ${description}, without changing anything`, () => {
+    const root = fixture();
+    setup?.(root);
+    const before = snapshot(root);
+    assert.throws(() => promoteContract({ name: 'example-shapes', version, rootDir: root }), error);
+    assert.deepEqual(snapshot(root), before);
+  });
+}
+
+test('refuses a contract that is already public', () => {
   const root = fixture();
-  const manifestPath = 'contracts/example-shapes/package.json';
-  const before = { manifest: read(root, manifestPath), readme: read(root, 'contracts/README.md') };
-
-  // A private contract the package table does not mark pre-public.
-  writeFileSync(
-    path.join(root, 'contracts/README.md'),
-    before.readme.replace('| Pre-public |', '| Private    |'),
-  );
-  assert.throws(
-    () => promoteContract({ name: 'example-shapes', rootDir: root }),
-    /must list example-shapes as Pre-public .*found "Private"/,
-  );
-  assert.equal(read(root, manifestPath), before.manifest);
-
-  writeFileSync(path.join(root, 'contracts/README.md'), before.readme);
-  // Exports that are not an object of entry points.
-  const arrayExports = JSON.stringify({ ...JSON.parse(before.manifest), exports: [] });
-  writeFileSync(path.join(root, manifestPath), arrayExports);
-  assert.throws(
-    () => promoteContract({ name: 'example-shapes', rootDir: root }),
-    /needs a string name and an exports object/,
-  );
-  assert.equal(read(root, manifestPath), arrayExports);
-  assert.equal(read(root, 'contracts/README.md'), before.readme);
-  writeFileSync(path.join(root, manifestPath), before.manifest);
-  assert.throws(
-    () => promoteContract({ name: 'example-shapes', version: '1.x', rootDir: root }),
-    /Invalid version "1.x"/,
-  );
   promoteContract({ name: 'example-shapes', version: '1.0.0', rootDir: root });
-  const promoted = read(root, manifestPath);
+  const before = snapshot(root);
   assert.throws(() => promoteContract({ name: 'example-shapes', rootDir: root }), /already public/);
-  assert.equal(read(root, manifestPath), promoted);
-  assert.equal(readdirSync(path.join(root, '.changeset')).length, 1);
+  assert.deepEqual(snapshot(root), before);
+});
+
+test('puts the manifest and package table back when pnpm change fails', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  // Without pnpm on PATH, the changeset cannot be recorded.
+  const { PATH } = process.env;
+  process.env.PATH = '';
+  try {
+    assert.throws(
+      () => promoteContract({ name: 'example-shapes', rootDir: root }),
+      /pnpm change could not record the changeset.*were put back/,
+    );
+  } finally {
+    process.env.PATH = PATH;
+  }
+  assert.deepEqual(snapshot(root), before);
+  // Nothing is left half done, so the command can run again.
+  promoteContract({ name: 'example-shapes', rootDir: root });
+  assert.equal(JSON.parse(read(root, MANIFEST)).version, '0.1.0');
+});
+
+test('shows the usage for an argument error, and only the reason for a refusal', () => {
+  const command = fileURLToPath(new URL('../promote-contract.ts', import.meta.url));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [command, ...args], { encoding: 'utf8' });
+  for (const args of [['--unknown'], ['example', '--version', 'v0.1.0'], []]) {
+    const result = run(...args);
+    assert.equal(result.status, 1, args.join(' '));
+    assert.match(result.stderr, /Usage: pnpm gx contract promote/, args.join(' '));
+  }
+  // A refusal in the real checkout, which has no such contract.
+  const refused = run('no-such-contract');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /contracts\/no-such-contract\/package.json does not exist/);
+  assert.doesNotMatch(refused.stderr, /Usage:/);
 });
