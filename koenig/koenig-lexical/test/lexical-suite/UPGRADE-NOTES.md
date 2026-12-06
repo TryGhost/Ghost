@@ -2558,6 +2558,17 @@ installed 0.54.0 on 5 December 2026 at 16:52 UTC without any exclusion.
   formats, and its comment now names the case it still covers. New
   kg-html-to-lexical tests cover three nested spans and a span's formats not
   reaching the next span.
+- **Case formats (since 0.22).** Lexical's HTML import reads `text-transform`
+  on `<strong>`, `<em>`, `<b>` and the other inline format elements into
+  uppercase, lowercase and capitalize formats. Koenig has no theme class,
+  toolbar button or shortcut for them, and card text saves them back as
+  `text-transform`, so pasted card text could show in a different case on the
+  site than in the editor. `ExtendedTextNode` now wraps Lexical's conversions
+  for those elements and drops the three case formats, which covers paste,
+  card editors and kg-html-to-lexical. Stored documents keep any case formats
+  when they load. New tests: a kg-html-to-lexical test, a
+  `generateNestedEditorHtml` unit test, a paste acceptance test and a callout
+  paste test in `nested-editors.test.ts`.
 
 ### Behaviour changes accepted in tests
 

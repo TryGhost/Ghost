@@ -147,6 +147,12 @@ tests.
   for anything but the current text are ignored.
 - Picking an emoji from the menu straight after typing could leave part of the
   `:shortcode` in the text. The menu now replaces the shortcode as typed.
+- Text pasted with a `text-transform` style, such as
+  `<strong style="text-transform: uppercase">`, kept an uppercase, lowercase
+  or capitalize format from Lexical 0.22. The editor doesn't show these
+  formats and has no way to remove them, and card text saved them, so the site
+  showed "BOLD UPPER" where the card showed "Bold upper". Paste and HTML
+  import now drop the three case formats.
 
 ## Behaviour changes to know about
 
