@@ -138,14 +138,13 @@ test('refuses a contract that is not pre-public, without changing anything', () 
 
   writeFileSync(path.join(root, 'contracts/README.md'), before.readme);
   // Exports that are not an object of entry points.
-  writeFileSync(
-    path.join(root, manifestPath),
-    JSON.stringify({ ...JSON.parse(before.manifest), exports: [] }),
-  );
+  const arrayExports = JSON.stringify({ ...JSON.parse(before.manifest), exports: [] });
+  writeFileSync(path.join(root, manifestPath), arrayExports);
   assert.throws(
     () => promoteContract({ name: 'example-shapes', rootDir: root }),
     /needs a string name and an exports object/,
   );
+  assert.equal(read(root, manifestPath), arrayExports);
   assert.equal(read(root, 'contracts/README.md'), before.readme);
   writeFileSync(path.join(root, manifestPath), before.manifest);
   assert.throws(
