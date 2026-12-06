@@ -2,7 +2,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const models = require('../../models');
-const emailAddressService = require('../../services/email-address');
+const { getSenderPolicy } = require('../../../composition/mail');
 const {
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
 } = require('../../services/member-welcome-emails/constants');
@@ -73,8 +73,7 @@ const controller = {
           message: 'The slug field cannot be modified.',
         });
       }
-      emailAddressService.init();
-      validateEmailSenderFields(emailAddressService.service, data);
+      validateEmailSenderFields(getSenderPolicy(), data);
 
       const defaultDesign = await resolveDefaultDesign(frame.options);
 

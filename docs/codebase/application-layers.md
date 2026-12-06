@@ -250,6 +250,7 @@ these phases fully yet.
   readers is open.
 - **Where authentication and mail belong.** Each needs splitting by the
   questions above, between framework mechanisms, bootstrap wiring and a shared
-  module.
+  module. Mail's sender policy is the [mail](../../ghost/shared/mail/README.md)
+  shared module; where the rest of mail, such as delivery, belongs is open.
 - **Whether framework and shared modules stay separate.** The framework serves
   only Ghost, so the line between them is fuzzy. Keep them separate for now.

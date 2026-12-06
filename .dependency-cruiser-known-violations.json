@@ -91,26 +91,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-address/email-address-service-wrapper.js",
-    "to": "ghost/core/server/services/settings-helpers/index.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-address/email-address-service-wrapper.js",
-    "to": "ghost/core/shared/config/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-address/email-address-service-wrapper.js",
-    "to": "ghost/core/shared/labs.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-address/email-address-service.ts",
-    "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-analytics/email-analytics-service-wrapper.ts",
     "to": "@tryghost/logging"
   },
@@ -207,6 +187,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/server/adapters/storage/utils.ts"
   },
   {
@@ -248,11 +233,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/server/services/audience-feedback/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/server/services/email-address/index.js"
   },
   {
     "rule": "service-dependencies",
@@ -982,6 +962,11 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "service-dependencies",
+    "from": "ghost/core/server/services/settings/settings-service.js",
     "to": "ghost/core/server/lib/common/events.js"
   },
   {
@@ -1003,11 +988,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
     "to": "ghost/core/server/services/adapter-manager/index.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/server/services/email-address/index.js"
   },
   {
     "rule": "service-dependencies",
@@ -1463,5 +1443,40 @@
     "rule": "composition-accessors",
     "from": "ghost/core/server/web/shared/middleware/rate-limiting.ts",
     "to": "ghost/core/composition/limits.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/automated-email-design.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/automated-emails.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/utils/serializers/output/mappers/newsletters.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/lib/mail/ghost-mailer.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/members/api.js",
+    "to": "ghost/core/composition/mail.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/services/settings/settings-service.js",
+    "to": "ghost/core/composition/mail.ts"
   }
 ]
