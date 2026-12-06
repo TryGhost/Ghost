@@ -40,6 +40,10 @@ const {
     '../../../core/server/services/automations/events/start-automations-poll-event',
   );
 
+// Native instance must match the one the server's CommonJS modules use.
+const { automationsService }: typeof import('../../../core/server/services/automations') =
+  createRequire(__filename)('../../../core/server/services/automations');
+
 type AutomationAction = {
   id: string;
   type: string;
@@ -227,11 +231,33 @@ describe('Automations API', function () {
     const labelRules = (label_id: string) => [
       { trigger_type: 'label_added', label_id, scope: null, product_id: null, direction: null },
     ];
+    const segmentIds = [ObjectId().toHexString(), ObjectId().toHexString()];
+    const segmentRules = (segment_id: string) => [
+      {
+        trigger_type: 'segment_entered',
+        segment_id,
+        scope: null,
+        product_id: null,
+        direction: null,
+      },
+    ];
 
     beforeEach(async function () {
       mockManager.mockLabsEnabled('automations');
+      mockManager.mockLabsEnabled('automationsSegments');
       await models.Base.knex('labels').insert(
         labelIds.map((id) => ({ id, name: id, slug: id, created_at: new Date() })),
+      );
+      await models.Base.knex('segments').insert(
+        segmentIds.map((id, index) => ({
+          id,
+          name: id,
+          slug: `segment-${id}`,
+          filter: 'status:free',
+          sort_order: index,
+          created_at: new Date(),
+          updated_at: new Date(),
+        })),
       );
       await models.Base.knex('products').insert(
         tierIds.map((id) => ({
@@ -265,6 +291,7 @@ describe('Automations API', function () {
       await models.Base.knex('automations').whereNull('slug').delete();
       await models.Base.knex('products').whereIn('id', tierIds).delete();
       await models.Base.knex('labels').whereIn('id', labelIds).delete();
+      await models.Base.knex('segments').whereIn('id', segmentIds).delete();
     });
 
     for (const role of ['Owner', 'Admin'] satisfies ('Owner' | 'Admin')[]) {
@@ -468,6 +495,34 @@ describe('Automations API', function () {
       assert.deepEqual(replaced.automations[0].trigger_rules, payload.trigger_rules);
     });
 
+    it('adds, replaces, and reads segment rules', async function () {
+      const { body } = await agent
+        .post('automations')
+        .body({
+          automations: [{ ...payload, trigger_rules: segmentRules(segmentIds[0]) }],
+        })
+        .expectStatus(201);
+      const created = body.automations[0];
+      assert.deepEqual(created.trigger_rules, segmentRules(segmentIds[0]));
+
+      const { body: edited } = await agent
+        .put(`automations/${created.id}`)
+        .body({
+          automations: [{ ...payload, trigger_rules: segmentRules(segmentIds[1]) }],
+        })
+        .expectStatus(200);
+      assert.deepEqual(edited.automations[0].trigger_rules, segmentRules(segmentIds[1]));
+      const savedRules = await models.Base.knex('automation_trigger_rules').where(
+        'automation_id',
+        created.id,
+      );
+      assert.equal(savedRules.length, 1);
+      assert.equal(savedRules[0].segment_id, segmentIds[1]);
+
+      const { body: read } = await agent.get(`automations/${created.id}`).expectStatus(200);
+      assert.deepEqual(read.automations[0], edited.automations[0]);
+    });
+
     it('trims name and description before saving', async function () {
       const { body } = await agent
         .post('automations')
@@ -655,6 +710,58 @@ describe('Automations API', function () {
       assert.equal(rejectedEdit.errors[0].property, 'trigger_rules');
       const { body: read } = await agent.get(`automations/${created.id}`).expectStatus(200);
       assert.deepEqual(read.automations[0], created);
+    });
+
+    it('rejects missing segments atomically on add and edit', async function () {
+      const invalid = { ...payload, trigger_rules: segmentRules(ObjectId().toHexString()) };
+      const { body: rejectedAdd } = await agent
+        .post('automations')
+        .body({ automations: [invalid] })
+        .expectStatus(422);
+      assert.equal(rejectedAdd.errors[0].property, 'trigger_rules');
+      assert.equal(
+        await models.Base.knex('automations').where('name', payload.name).first(),
+        undefined,
+      );
+
+      const { body } = await agent
+        .post('automations')
+        .body({ automations: [payload] })
+        .expectStatus(201);
+      const created = body.automations[0];
+      const { body: rejectedEdit } = await agent
+        .put(`automations/${created.id}`)
+        .body({ automations: [{ ...invalid, name: 'Rejected edit' }] })
+        .expectStatus(422);
+      assert.equal(rejectedEdit.errors[0].property, 'trigger_rules');
+      const { body: read } = await agent.get(`automations/${created.id}`).expectStatus(200);
+      assert.deepEqual(read.automations[0], created);
+    });
+
+    it('rejects "segment entered" triggers when automationsSegments is disabled', async function () {
+      const request = { ...payload, trigger_rules: segmentRules(segmentIds[0]) };
+      const { body } = await agent
+        .post('automations')
+        .body({ automations: [request] })
+        .expectStatus(201);
+
+      mockManager.mockLabsDisabled('automationsSegments');
+      for (const response of [
+        await agent
+          .post('automations')
+          .body({ automations: [request] })
+          .expectStatus(422),
+        await agent
+          .put(`automations/${body.automations[0].id}`)
+          .body({ automations: [request] })
+          .expectStatus(422),
+      ]) {
+        assert.equal(response.body.errors[0].property, 'trigger_rules');
+        assert.equal(
+          response.body.errors[0].context,
+          'Segment entered triggers require automationsSegments to be enabled.',
+        );
+      }
     });
 
     it('rejects "label added" triggers when automationsLeadMagnets is disabled', async function () {
@@ -2415,6 +2522,75 @@ describe('Automations API', function () {
         dispatchStub,
         sinon.match.instanceOf(StartAutomationsPollEvent),
       );
+    });
+  });
+
+  describe('checkSegments', function () {
+    let requestStub: sinon.SinonStub;
+
+    beforeEach(function () {
+      requestStub = sinon.stub(automationsService, 'requestSegmentEnteredCheck').resolves();
+    });
+
+    it('does not check segments when request lacks a token', async function () {
+      await agent
+        .put('automations/check_segments/')
+        .expectStatus(401)
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        })
+        .matchBodySnapshot({
+          errors: [
+            {
+              id: anyErrorId,
+              message: 'Invalid token: No token found in URL',
+            },
+          ],
+        });
+
+      sinon.assert.notCalled(requestStub);
+    });
+
+    it('does not check segments when request token is invalid', async function () {
+      const invalidSchedulerToken = getSignedAdminToken({
+        publishedAt: new Date().toISOString(),
+        apiUrl: '/members/',
+        key: schedulerKey,
+      });
+
+      await agent
+        .put(`automations/check_segments/?token=${invalidSchedulerToken}`)
+        .expectStatus(401)
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        })
+        .matchBodySnapshot({
+          errors: [
+            {
+              id: anyErrorId,
+            },
+          ],
+        });
+
+      sinon.assert.notCalled(requestStub);
+    });
+
+    it('queues a segment check with a valid scheduler integration token', async function () {
+      await agent
+        .put(`automations/check_segments/?token=${schedulerToken}`)
+        .expectStatus(204)
+        .expectEmptyBody()
+        .expect(cacheInvalidateHeaderNotSet())
+        .matchHeaderSnapshot({
+          'content-version': anyContentVersion,
+          etag: anyEtag,
+        });
+
+      sinon.assert.calledOnce(requestStub);
     });
   });
 });

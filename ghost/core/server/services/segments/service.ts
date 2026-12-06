@@ -31,6 +31,7 @@ import {
   SegmentId,
   type SegmentInclusion,
   type SegmentListInclusion,
+  SegmentUsageAutomation,
   SegmentUsagePost,
   type SegmentSlug,
 } from './models';
@@ -89,6 +90,11 @@ interface SegmentsServiceDeps {
   /** Called with each change a command makes, inside the command's transaction. */
   onSegmentUpdated: OnSegmentUpdated;
   resolveMembersFilter: ResolveMembersFilter;
+  /**
+   * Called first when a segment is deleted, inside the command's transaction, so that what refers
+   * to the segment can let go of it or reject the deletion.
+   */
+  beforeSegmentDeleted: (trx: Knex.Transaction, id: string) => Promise<void>;
 }
 
 const TABLE = 'segments';
@@ -146,25 +152,52 @@ const soonestFirst = (a: SegmentUsagePost, b: SegmentUsagePost) =>
   (a.published_at?.getTime() ?? Infinity) - (b.published_at?.getTime() ?? Infinity) ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+const byName = (a: SegmentUsageAutomation, b: SegmentUsageAutomation) =>
+  a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** A JSON array of `object` over the rows of a query, as text on both databases. */
+const jsonArray = (db: Knex, object: string) =>
+  DatabaseInfo.isMySQL(db)
+    ? `CAST(JSON_ARRAYAGG(${object}) AS CHAR)`
+    : `JSON_GROUP_ARRAY(${object})`;
+
+/**
+ * What stops a segment being deleted, as a read includes it: one column of JSON for the posts
+ * bound to it, and one for the active automations it triggers, which are the ones a deletion is
+ * rejected for.
+ */
 const usage = {
   select(query: Knex.QueryBuilder, db: Knex) {
     const post = `JSON_OBJECT('id', posts.id, 'title', posts.title, 'status', posts.status, 'published_at', posts.published_at)`;
-    const posts = DatabaseInfo.isMySQL(db)
-      ? `CAST(JSON_ARRAYAGG(${post}) AS CHAR)`
-      : `JSON_GROUP_ARRAY(${post})`;
+    const automation = `JSON_OBJECT('id', automations.id, 'name', automations.name)`;
     query.select(
       db('posts_segments')
         .join('posts', 'posts.id', 'posts_segments.post_id')
         .where('posts_segments.segment_slug', db.ref(`${TABLE}.slug`))
-        .select(db.raw(posts))
+        .select(db.raw(jsonArray(db, post)))
         .as('usage'),
+      db('automations')
+        .where('automations.status', 'active')
+        .whereIn(
+          'automations.id',
+          db('automation_trigger_rules')
+            .where('automation_trigger_rules.segment_id', db.ref(`${TABLE}.id`))
+            .select('automation_trigger_rules.automation_id'),
+        )
+        .select(db.raw(jsonArray(db, automation)))
+        .as('usage_automations'),
     );
   },
-  field: DbJson(z.array(SegmentUsagePost.extend({ published_at: DbDateText.nullable() })), {
+  posts: DbJson(z.array(SegmentUsagePost.extend({ published_at: DbDateText.nullable() })), {
     message: "A segment's usage is not JSON.",
   })
     .nullable()
-    .transform((posts) => ({ posts: (posts ?? []).sort(soonestFirst) })),
+    .transform((posts) => (posts ?? []).sort(soonestFirst)),
+  automations: DbJson(z.array(SegmentUsageAutomation), {
+    message: "A segment's usage is not JSON.",
+  })
+    .nullable()
+    .transform((automations) => (automations ?? []).sort(byName)),
 };
 
 /**
@@ -181,7 +214,15 @@ const INCLUSIONS = { history, usage } satisfies Record<
  * them.
  */
 const DbSegments = z.array(
-  DbSegment.extend({ history: history.field.optional(), usage: usage.field.optional() }),
+  DbSegment.extend({
+    history: history.field.optional(),
+    usage: usage.posts.optional(),
+    usage_automations: usage.automations.optional(),
+  }).transform(({ usage: posts, usage_automations: automations, ...segment }): SegmentData =>
+    posts === undefined
+      ? segment
+      : { ...segment, usage: { posts, automations: automations ?? [] } },
+  ),
 );
 
 /** Members' ids, as the reads of a segment's members pluck them. */
@@ -229,13 +270,21 @@ export class SegmentsService {
   private readonly tracking: Pick<SegmentsTracking, 'change'>;
   private readonly onSegmentUpdated: OnSegmentUpdated;
   private readonly resolveMembersFilter: ResolveMembersFilter;
+  private readonly beforeSegmentDeleted: SegmentsServiceDeps['beforeSegmentDeleted'];
   private readonly rows = sortable(TABLE);
 
-  constructor({ knex, tracking, onSegmentUpdated, resolveMembersFilter }: SegmentsServiceDeps) {
+  constructor({
+    knex,
+    tracking,
+    onSegmentUpdated,
+    resolveMembersFilter,
+    beforeSegmentDeleted,
+  }: SegmentsServiceDeps) {
     this.knex = knex;
     this.tracking = tracking;
     this.onSegmentUpdated = onSegmentUpdated;
     this.resolveMembersFilter = resolveMembersFilter;
+    this.beforeSegmentDeleted = beforeSegmentDeleted;
   }
 
   /** The segments `criteria` selects, in order: every segment without any criteria. */
@@ -423,11 +472,13 @@ export class SegmentsService {
 
   /**
    * Deletes the segment with `id`, and returns it. Fails with a NotFoundError when there's no
-   * such segment, and with a ValidationError when a post's pending send names it.
+   * such segment, and with a ValidationError when a post's pending send names it or an active
+   * automation is triggered by it.
    */
   destroy(context: RequestContext, id: string, executor: Knex = this.knex): Promise<SegmentData> {
     return this.tracking.change('delete', () =>
       ensureTransaction(executor, async (trx) => {
+        await this.beforeSegmentDeleted(trx, id);
         const segment = (await this.lock(id, trx)) ?? notFound();
         try {
           await trx(TABLE).where('id', segment.id).del();

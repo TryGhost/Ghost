@@ -357,6 +357,11 @@ module.exports = function apiRoutes() {
     http(api.automationEmailPreviews.sendTestEmail),
   );
   router.put('/automations/poll', mw.authAdminApiWithUrl, http(api.automations.poll));
+  router.put(
+    '/automations/check_segments',
+    mw.authAdminApiWithUrl,
+    http(api.automations.checkSegments),
+  );
   router.post('/automations', mw.authAdminApi, http(api.automations.add));
   router.put('/automations/:id', mw.authAdminApi, http(api.automations.edit));
 

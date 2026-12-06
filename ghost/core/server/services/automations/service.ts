@@ -2,16 +2,21 @@ import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
 import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
+import type { SegmentsService } from '../segments/service';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 import { oneAtATime } from '../../../shared/one-at-a-time';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
+import type { SchedulingAdapter } from '../../adapters/scheduling/error-capture';
+import { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
+import type { JobsService } from '../jobs-service/jobs-service';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
 import { SoonestTimer } from '../../lib/soonest-timer';
 import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
-import { getSchedulerPollTime } from './scheduler-poll-time';
+import { getNextSegmentEnteredCheckTime, getSchedulerPollTime } from './scheduler-poll-time';
+import { SegmentEnteredCheckJob } from './jobs/segment-entered-check-job';
 import logging from '@tryghost/logging';
 import { LabelAddedToMembersEvent } from '../../../shared/events/label-added-to-members-event';
 // @ts-expect-error This module currently lacks type definitions.
@@ -25,7 +30,9 @@ type AutomationsServiceOptions = {
   apiUrl: string;
   domainEvents: Pick<typeof DomainEvents, 'dispatch' | 'subscribe'>;
   internalKeys: InternalKeys;
-  schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
+  jobsService: Pick<JobsService, 'dispatch'>;
+  schedulerAdapter: SchedulerAdapter & Pick<SchedulingAdapter, 'dedupesByIdempotencyKey'>;
+  segments: Pick<SegmentsService, 'members' | 'hasMember'>;
   siteUuid: unknown;
 };
 
@@ -57,12 +64,18 @@ const recordSuccessfulPoll = (cache: Set<number>, time: number): void => {
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
   #pollsScheduledAtCache = new Set<number>();
+  #segments: undefined | AutomationsServiceOptions['segments'];
+  #jobsService: undefined | AutomationsServiceOptions['jobsService'];
+  #segmentEnteredCheckScheduler: undefined | SignedFlushScheduler;
+  #getNextSegmentEnteredCheckTime: undefined | (() => Date);
 
   init({
     domainEvents,
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    jobsService,
+    segments,
     siteUuid,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
@@ -140,6 +153,7 @@ export class AutomationsService {
       oneAtATime(() =>
         poll({
           automationsApi,
+          isMemberInSegment: (memberId, segmentId) => segments.hasMember(segmentId, memberId),
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
@@ -178,9 +192,73 @@ export class AutomationsService {
 
     schedulerAdapter.register(this);
 
+    // Segment checks run once a day. The scheduler wakes the site for each check, and each check
+    // arms the next one while any active automation has a segment trigger.
+    const getNextCheckTime = () => getNextSegmentEnteredCheckTime(new Date(), siteIdentifier);
+    this.#segmentEnteredCheckScheduler = new SignedFlushScheduler({
+      apiUrl,
+      adapter: schedulerAdapter,
+      internalKeys,
+      endpoint: ['automations', 'check_segments'],
+      name: 'segment_entered_check',
+      findScheduledTimes: async () =>
+        (await automationsApi.hasActiveSegmentEnteredTrigger())
+          ? [getNextCheckTime().getTime()]
+          : [],
+    });
+    this.#getNextSegmentEnteredCheckTime = getNextCheckTime;
+
     enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
+    this.#jobsService = jobsService;
+    this.#segments = segments;
+  }
+
+  /** Queues a segment check. The scheduler calls this through the Admin API. */
+  async requestSegmentEnteredCheck(): Promise<void> {
+    assert(this.#jobsService, 'Automations service must be initialized before checking segments');
+    await this.#jobsService.dispatch(new SegmentEnteredCheckJob());
+  }
+
+  /** Arms the next daily segment check, if any active automation has a segment trigger. */
+  async scheduleNextSegmentEnteredCheck(): Promise<void> {
+    const scheduler = this.#segmentEnteredCheckScheduler;
+    const getNextCheckTime = this.#getNextSegmentEnteredCheckTime;
+    assert(scheduler && getNextCheckTime, 'Automations service must be initialized first');
+    if (await automationsApi.hasActiveSegmentEnteredTrigger()) {
+      await scheduler.scheduleAt(getNextCheckTime().getTime());
+    }
+  }
+
+  /**
+   * Re-arms the next segment check at boot. Unlike other scheduler consumers, this runs whatever
+   * the adapter, so a site whose wake-up was lost gets a new one the next time it starts. It
+   * schedules at most one job, which a persistent adapter recognises as the one it already holds.
+   */
+  async rescheduleSegmentEnteredChecks(): Promise<void> {
+    assert(this.#segmentEnteredCheckScheduler, 'Automations service must be initialized first');
+    await this.#segmentEnteredCheckScheduler.rescheduleAll();
+  }
+
+  /** Enters the members of each segment with an active automation into it. Run by a job. */
+  async enterMembersIntoSegmentAutomations(): Promise<void> {
+    const segments = this.#segments;
+    assert(segments, 'Automations service must be initialized before checking segments');
+
+    // Arm the next check first, so a failed check doesn't stop the daily checks.
+    try {
+      await this.scheduleNextSegmentEnteredCheck();
+    } catch (err) {
+      logging.error(
+        { event: { name: 'automations.segment_entered.schedule_failed' }, err },
+        'Failed to schedule the next segment check',
+      );
+    }
+
+    await automationsApi.enterMembersIntoSegmentAutomations(
+      async (segmentId) => (await segments.members(segmentId)).memberIds,
+    );
   }
 
   /**

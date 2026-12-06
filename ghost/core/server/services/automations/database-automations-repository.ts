@@ -669,6 +669,7 @@ function getRunHistoryStatus(steps: AutomationRunHistoryStep[]): AutomationRunHi
       case 'member changed status':
       case 'member changed tier':
       case 'member label removed':
+      case 'member left segment':
       case 'member unsubscribed':
         if (status !== 'in_progress') {
           status = 'exited_early';
@@ -970,6 +971,7 @@ async function getRulesByAutomation(
       'product_id',
       'direction',
       'label_id',
+      'segment_id',
     )
     .whereIn('automation_id', automationIds);
   for (const rule of rules) {
@@ -1567,7 +1569,7 @@ function requireAutomation(automation: AutomationRow | null, id: string): Automa
 async function loadTriggerRules(trx: Knex.Transaction, automationId: string) {
   return (
     await trx('automation_trigger_rules')
-      .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id')
+      .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id', 'segment_id')
       .where('automation_id', automationId)
       .orderBy(['product_id', 'direction'])
   ).map((rule) => automationTriggerRuleDefinitionSchema.parse(rule));
@@ -1739,6 +1741,18 @@ function buildPagination(total: number) {
   };
 }
 
+async function lockTriggerReference(
+  trx: Knex.Transaction,
+  table: 'labels' | 'segments',
+  id: string | null,
+  message: string,
+): Promise<void> {
+  const row = await trx(table).select('id').where('id', id).forUpdate().first();
+  if (!row) {
+    throw new errors.ValidationError({ message, property: 'trigger_rules' });
+  }
+}
+
 async function validateTriggerReferences(
   trx: Knex.Transaction,
   rules: readonly AutomationTriggerRuleDefinition[],
@@ -1749,20 +1763,12 @@ async function validateTriggerReferences(
       case 'paid_subscription_started':
       case 'paid_subscription_changed':
         break;
-      case 'label_added': {
-        const label = await trx('labels')
-          .select('id')
-          .where('id', rule.label_id)
-          .forUpdate()
-          .first();
-        if (!label) {
-          throw new errors.ValidationError({
-            message: 'Trigger label must exist.',
-            property: 'trigger_rules',
-          });
-        }
+      case 'label_added':
+        await lockTriggerReference(trx, 'labels', rule.label_id, 'Trigger label must exist.');
         break;
-      }
+      case 'segment_entered':
+        await lockTriggerReference(trx, 'segments', rule.segment_id, 'Trigger segment must exist.');
+        break;
       default: {
         const _exhaustive: never = rule;
         throw new errors.InternalServerError({

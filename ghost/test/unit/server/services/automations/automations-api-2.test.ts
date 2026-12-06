@@ -1,5 +1,6 @@
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
+import logging from '@tryghost/logging';
 import { noop } from 'lodash';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
@@ -18,14 +19,18 @@ import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
 type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
 
 describe('automations API', function () {
+  afterEach(function () {
+    vi.restoreAllMocks();
+  });
+
   const createTestDomainEvents = () => ({
     dispatch: () => {
       throw new Error('domainEvents.dispatch should not be called');
     },
   });
-  const createFakeLabs = (isAutomationsEnabled: boolean, isLeadMagnetsEnabled = true) => ({
-    isSet: (flag: 'automations' | 'automationsLeadMagnets') =>
-      flag === 'automations' ? isAutomationsEnabled : isLeadMagnetsEnabled,
+  type Flag = 'automations' | 'automationsLeadMagnets' | 'automationsSegments';
+  const createFakeLabs = (...disabled: Flag[]) => ({
+    isSet: (flag: Flag) => !disabled.includes(flag),
   });
   const createApi = (
     overrides: Partial<
@@ -35,7 +40,7 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
-      labs: createFakeLabs(true),
+      labs: createFakeLabs(),
       repository: createTestAutomationsRepository2(),
       ...overrides,
     });
@@ -94,6 +99,112 @@ describe('automations API', function () {
     });
   });
 
+  alphabeticalDescribe('enterMembersIntoSegmentAutomations', function () {
+    it.each([
+      ['automations', createFakeLabs('automations')],
+      ['automationsSegments', createFakeLabs('automationsSegments')],
+    ])('does nothing if the %s flag is disabled', async function (_flag, labs) {
+      const getMemberIdsInSegment = vi.fn();
+      const api = createApi({ labs });
+
+      await api.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+
+      expect(getMemberIdsInSegment).not.toHaveBeenCalled();
+    });
+
+    it('notifies about the members of each segment that has an active automation, in batches of 1000', async function () {
+      const findFirstActionRevisions = vi.fn().mockReturnValue([]);
+      const fetchAndLockMembers = vi.fn((_connection: unknown, memberIds: Iterable<string>) =>
+        [...memberIds].map((id) => ({ id, email: `${id}@example.com` })),
+      );
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers,
+          findActiveTriggerSegmentIds: () => ['segment-1', 'segment-2'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions,
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+      const manyMemberIds = Array.from({ length: 1001 }, (_, index) => `member-${index}`);
+      const members = new Map([
+        ['segment-1', manyMemberIds],
+        ['segment-2', ['other-member']],
+      ]);
+
+      await api.enterMembersIntoSegmentAutomations(
+        async (segmentId) => members.get(segmentId) ?? [],
+      );
+
+      expect(fetchAndLockMembers.mock.calls.map(([, memberIds]) => memberIds)).toEqual([
+        manyMemberIds.slice(0, 1000),
+        manyMemberIds.slice(1000),
+        ['other-member'],
+      ]);
+      expect(findFirstActionRevisions.mock.calls.map(([, options]) => options)).toEqual([
+        { eventName: 'segment_entered', segmentId: 'segment-1' },
+        { eventName: 'segment_entered', segmentId: 'segment-1' },
+        { eventName: 'segment_entered', segmentId: 'segment-2' },
+      ]);
+    });
+
+    it('logs when a check starts and finishes', async function () {
+      const info = vi.spyOn(logging, 'info').mockImplementation(noop);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers: () => [],
+          findActiveTriggerSegmentIds: () => ['segment-1', 'segment-2'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions: () => [],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+      const members = new Map([
+        ['segment-1', ['member-1', 'member-2']],
+        ['segment-2', ['member-3']],
+      ]);
+
+      await api.enterMembersIntoSegmentAutomations(
+        async (segmentId) => members.get(segmentId) ?? [],
+      );
+
+      expect(info.mock.calls).toEqual([
+        ['[AUTOMATIONS] Checking 2 segments for members to enter into automations'],
+        [
+          expect.stringMatching(
+            /^\[AUTOMATIONS\] Checked 2 segments with 3 members for automations in \d+ms$/,
+          ),
+        ],
+      ]);
+    });
+
+    it('moves on to the next segment when one fails', async function () {
+      const fetchAndLockMembers = vi.fn(() => []);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers,
+          findActiveTriggerSegmentIds: () => ['broken', 'working'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions: () => [],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+
+      await api.enterMembersIntoSegmentAutomations(async (segmentId) => {
+        if (segmentId === 'broken') {
+          throw new Error('Segment filter is invalid');
+        }
+        return ['member'];
+      });
+
+      expect(fetchAndLockMembers).toHaveBeenCalledOnce();
+      expect(fetchAndLockMembers).toHaveBeenCalledWith(expect.anything(), ['member']);
+    });
+  });
+
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
       const memberId = ObjectId().toHexString();
@@ -104,7 +215,10 @@ describe('automations API', function () {
           return automationIds;
         },
       });
-      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+      const api = createApi({
+        repository,
+        labs: createFakeLabs('automations', 'automationsLeadMagnets'),
+      });
 
       assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });
@@ -233,7 +347,7 @@ describe('automations API', function () {
     it('does nothing if the labs flag is disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(false),
+        labs: createFakeLabs('automations'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -259,7 +373,7 @@ describe('automations API', function () {
     it('ignores label additions before opening a transaction when lead magnets are disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -275,10 +389,71 @@ describe('automations API', function () {
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
     });
 
+    it('ignores segment entries before opening a transaction when segments are disabled', async function () {
+      const withTransaction = vi.fn();
+      const api = createApi({
+        labs: createFakeLabs('automationsSegments'),
+        repository: { ...repository, withTransaction },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: ['member'],
+      });
+
+      expect(withTransaction).not.toHaveBeenCalled();
+      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('enrolls members who entered a segment', async function () {
+      const members = [
+        { id: 'member-1', email: 'first@example.com' },
+        { id: 'member-2', email: 'second@example.com' },
+      ];
+      const action = createFirstAction();
+      firstActions = [action];
+      const findFirstActionRevisions = vi.fn(() => firstActions);
+      const api = createApi({
+        repository: {
+          ...repository,
+          fetchAndLockMembers: () => members,
+          findFirstActionRevisions,
+        },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: members.map(({ id }) => id),
+      });
+
+      expect(findFirstActionRevisions).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+      });
+      expect(runs).toEqual(
+        members.map((member) => ({
+          id: expect.any(String),
+          automation_id: action.automation_id,
+          member_id: member.id,
+          member_email: member.email,
+          created_at: now,
+          updated_at: now,
+        })),
+      );
+      expect(steps).toHaveLength(2);
+      expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
+        expect.any(StartAutomationsPollEvent),
+      );
+    });
+
     it('still processes membership events when only lead magnets are disabled', async function () {
       const withTransaction = vi.fn().mockResolvedValue(false);
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
       });
 
@@ -544,6 +719,25 @@ describe('automations API', function () {
       },
     );
 
+    it('enrolls segment members with low priority', async function () {
+      firstActions = [createFirstAction()];
+      const api = createApi({
+        repository: {
+          ...repository,
+          fetchAndLockMembers: () => [{ id: 'member-1', email: 'first@example.com' }],
+        },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: ['member-1'],
+      });
+
+      expect(steps.map(({ priority }) => priority)).toEqual([20]);
+    });
+
     it('does nothing for an empty label event', async function () {
       const withTransaction = vi.fn(() => {
         throw new Error('withTransaction should not be called');
@@ -643,6 +837,33 @@ describe('automations API', function () {
       expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
         expect.any(StartAutomationsPollEvent),
       );
+    });
+
+    it('logs members who already ran an automation once per call, not once per member', async function () {
+      const info = vi.spyOn(logging, 'info').mockImplementation(noop);
+      const entered = createFirstAction();
+      const available = createFirstAction();
+      const memberIds = ['member-1', 'member-2', 'member-3'];
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers: (_connection, ids) =>
+            [...ids].map((id) => ({ id, email: `${id}@example.com` })),
+          findAutomationMemberEnrollments: () =>
+            memberIds.map((member_id) => ({ automation_id: entered.automation_id, member_id })),
+          findFirstActionRevisions: () => [entered, available],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+        domainEvents,
+      });
+
+      await api.notify({ eventName: 'label_added', labelId: 'label-1', memberIds, isBulk: true });
+
+      expect(info.mock.calls).toEqual([
+        [
+          'Skipping 3 automation enrollments because the members have already run those automations',
+        ],
+      ]);
     });
 
     it('skips "paid subscription changed" automations when the member has already entered that automation', async function () {

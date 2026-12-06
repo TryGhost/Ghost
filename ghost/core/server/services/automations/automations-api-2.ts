@@ -2,6 +2,7 @@ import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
+import { chunk } from 'lodash';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '../../lib/auto-filling-map';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
@@ -15,7 +16,11 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
-import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+  SEGMENT_ENTERED_BATCH_SIZE,
+} from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -72,7 +77,51 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       return active && updated;
     });
 
-  return {
+  const api = {
+    enterMembersIntoSegmentAutomations: async (
+      getMemberIdsInSegment: (segmentId: string) => Promise<readonly string[]>,
+    ): Promise<void> => {
+      if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
+        return;
+      }
+
+      const startedAt = Date.now();
+      const segmentIds = await repository.withConnection(
+        async (connection) => await repository.findActiveTriggerSegmentIds(connection),
+      );
+      logging.info(
+        `[AUTOMATIONS] Checking ${segmentIds.length} segments for members to enter into automations`,
+      );
+
+      let memberCount = 0;
+      for (const segmentId of segmentIds) {
+        try {
+          const memberIds = await getMemberIdsInSegment(segmentId);
+          memberCount += memberIds.length;
+          // TODO: `chunk` holds every batch in memory at once. For large segments, we'll want to
+          // enter members in batches without materializing them all.
+          for (const batch of chunk(memberIds, SEGMENT_ENTERED_BATCH_SIZE)) {
+            await api.notify({ eventName: 'segment_entered', segmentId, memberIds: batch });
+          }
+        } catch (err) {
+          logging.error(
+            {
+              err,
+              system: {
+                event: 'automations.segment_entered.segment_failed',
+                segment_id: segmentId,
+              },
+            },
+            `[AUTOMATIONS] Failed to enter members of segment ${segmentId} into automations`,
+          );
+        }
+      }
+
+      logging.info(
+        `[AUTOMATIONS] Checked ${segmentIds.length} segments with ${memberCount} members for automations in ${Date.now() - startedAt}ms`,
+      );
+    },
+
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
         async (connection) => await repository.getMemberEnrollments(connection, memberId),
@@ -87,6 +136,17 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       repository.withConnection(async (connection) =>
         repository.hasActiveLabelAddedTrigger(connection, labelId),
       ),
+
+    /** Whether any active automation has a segment trigger, so segments need checking. */
+    hasActiveSegmentEnteredTrigger: async (): Promise<boolean> => {
+      if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
+        return false;
+      }
+      const segmentIds = await repository.withConnection(
+        async (connection) => await repository.findActiveTriggerSegmentIds(connection),
+      );
+      return segmentIds.length > 0;
+    },
 
     markStepTerminal: async (
       step: LockedRunStep,
@@ -126,6 +186,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
             labelId: string;
             memberIds: string[];
             isBulk: boolean;
+          }
+        | {
+            eventName: 'segment_entered';
+            segmentId: string;
+            memberIds: string[];
           }
       >,
     ): Promise<void> => {
@@ -192,6 +257,14 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           }
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, labelId: event.labelId };
+          break;
+        case 'segment_entered':
+          if (!labs.isSet('automationsSegments')) {
+            return;
+          }
+          priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
+          ({ memberIds } = event);
+          findFirstActionOptions = { eventName, segmentId: event.segmentId };
           break;
         default: {
           const _exhaustive: never = eventName;
@@ -405,6 +478,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       });
     },
   };
+
+  return api;
 };
 
 export type AutomationsApi2<RepositoryTransaction> = ReturnType<

@@ -567,6 +567,9 @@ describe('New automation', () => {
         name: 'Triggered when a member enters this segment:',
       });
       await expect.element(picker).toHaveTextContent('Select a segment...');
+      await expect
+        .element(picker)
+        .toHaveAccessibleDescription('Segment membership is checked every 24 hours.');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
@@ -627,6 +630,40 @@ describe('New automation', () => {
       });
     });
   }
+
+  it('names the selected segment in the stop conditions', async () => {
+    fakeAutomations([]);
+    const locals = segmentFixture({
+      id: '64b6f7b7c8f1a2b3c4d5e6f9',
+      name: 'Hollywood locals',
+      filter: 'geolocation:~Hollywood',
+    });
+    fakeAdminEndpoint('GET', '/segments/', { segments: [locals] });
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await button('Show automation sidebar').click();
+    await expect
+      .element(
+        page.getByText('Members stop early if they unsubscribe or leave the segment.', {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: locals.name, exact: true }).click();
+    await expect
+      .element(
+        page.getByText(
+          `Members stop early if they unsubscribe or leave the ${locals.name} segment.`,
+          { exact: true },
+        ),
+      )
+      .toBeVisible();
+  });
 
   it('focuses the label picker without opening it when its label is clicked', async () => {
     fakeAutomations([]);
