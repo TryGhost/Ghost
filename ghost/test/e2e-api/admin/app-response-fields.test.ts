@@ -3,7 +3,10 @@ import {
   browseResponse,
   resourceResponse,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts';
-import { tags } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import {
+  tags,
+  tiers,
+} from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
 import { authors } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
@@ -75,6 +78,40 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     const body = await getAs(['tag:browse'], 'tags/?include=count.posts');
 
     tags.responsesFor({ include: ['count.posts'] }).browse.parse(body);
+  });
+
+  it('returns tiers as the tier record', async function () {
+    const body = await getAs(['product:browse'], 'tiers/?include=requirements');
+
+    assert(body.tiers.length > 1);
+    tiers.responsesFor({ include: ['requirements'] }).browse.parse(body);
+  });
+
+  it('reads a tier by id as the tier record', async function () {
+    const { id } = await knex()('products').where({ type: 'paid' }).first('id');
+
+    tiers.responses.read.parse(await getAs(['product:read'], `tiers/${id}/`));
+  });
+
+  it("returns a post's tiers without their Stripe price IDs", async function () {
+    await agent.loginAsOwner();
+    const { body: paid } = await agent.get('tiers/?filter=type:paid&limit=1').expectStatus(200);
+    const { body: added } = await agent
+      .post('posts/')
+      .body({
+        posts: [{ title: 'Tiered', visibility: 'tiers', tiers: [{ id: paid.tiers[0].id }] }],
+      })
+      .expectStatus(201);
+
+    const body = await getAs(
+      ['post:read', 'product:read'],
+      `posts/${added.posts[0].id}/?include=tiers`,
+    );
+
+    assert.equal(body.posts[0].tiers.length, 1);
+    for (const tier of body.posts[0].tiers) {
+      assert(!('monthly_price_id' in tier) && !('yearly_price_id' in tier));
+    }
   });
 
   it('returns staff the Admin API user record', async function () {
