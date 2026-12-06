@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
-import type { LimitService, Subscription } from '@tryghost/limit-service';
+import { HOST_LIMIT_CONFIG_WARNING, parseHostLimits } from '@tryghost/limit-service';
+import type { HostLimitProblem, LimitService, Subscription } from '@tryghost/limit-service';
 import type { Logger } from '#foundation/logging';
 
 type LoadLimitsOptions = Parameters<LimitService['loadLimits']>[0];
@@ -9,8 +10,8 @@ export interface LimitsDependencies {
   /**
    * Ghost's config. Only `hostSettings:*` keys are read, on each start. Their
    * values are unchecked host configuration: the billing settings are checked
-   * before use, the subscription start is made a string, and the limits pass
-   * through as set.
+   * before use, the subscription start is made a string, and the limit service
+   * parses the limits.
    */
   readonly config: { get(key: string): unknown };
   /** The database the limit service counts usage in. Starting does not query it. */
@@ -48,24 +49,30 @@ export function loadHostLimits(
     };
   }
 
-  // Each limit's own configuration is passed through as the host set it,
-  // unchecked. The limit service acts on values its type does not allow: a
-  // string `max` such as "2" is enforced and reported as "2", `disabled:
-  // "false"` disables the feature, and an entry that is not an object becomes
-  // a flag limit. Validating or converting them here would change which limits
-  // apply, so this cast stays until the limit service declares what host
-  // configuration it accepts (PLA-703). It rejects some invalid limits, such as a
-  // periodic limit without a subscription, with an IncorrectUsageError.
-  const hostLimits = config.get('hostSettings:limits');
-  const limits = (
-    hostLimits !== null && typeof hostLimits === 'object' ? hostLimits : {}
-  ) as LoadLimitsOptions['limits'];
+  // The limit service parses the host's limits. Each still applies as the host
+  // set it, including values outside the configuration the service accepts,
+  // until PLA-703 refuses those. Each such value is logged on every start, with
+  // one message, so production logs show which sites have one.
+  const { limits, names, problems } = parseHostLimits(config.get('hostSettings:limits'), {
+    subscription,
+  });
+  for (const problem of problems) {
+    logging.warn({ hostLimitConfig: problem }, HOST_LIMIT_CONFIG_WARNING);
+  }
 
   try {
     limitService.loadLimits({ limits, subscription, db, helpLink, errors });
   } catch (error) {
     if (error instanceof errors.IncorrectUsageError) {
       logging.warn(error);
+      // Loading stops at the limit that failed, so it and the ones after it
+      // are not applied.
+      const notLoaded: HostLimitProblem = {
+        code: 'limits-not-loaded',
+        question: 7,
+        limits: names.filter((name) => !limitService.isLimited(name)),
+      };
+      logging.warn({ hostLimitConfig: notLoaded }, HOST_LIMIT_CONFIG_WARNING);
     } else {
       throw error;
     }

@@ -38,6 +38,7 @@ describe('Bootstrap shared phase', function () {
 
     await startShared();
 
-    sinon.assert.calledOnce(warn);
+    // The limit service's rejection, alongside the reports of the configuration that caused it.
+    assert.equal(warn.getCalls().filter((call) => call.args[0] instanceof Error).length, 1);
   });
 });
