@@ -2786,7 +2786,7 @@ describe('Members API', function () {
           Math.floor(beforeNow / 1000) * 1000 + 60 * 60 * 24 * 31 * 1000,
         ),
         mrr: assert_mrr,
-        offer_id: offer_id,
+        offer_id,
       });
 
       // Check whether the offer attribute is passed correctly in the response when fetching a single member
@@ -2850,7 +2850,7 @@ describe('Members API', function () {
         plan_interval: interval,
         plan_currency: 'usd',
         mrr: 0,
-        offer_id: offer_id,
+        offer_id,
       });
 
       await assertMemberEvents({

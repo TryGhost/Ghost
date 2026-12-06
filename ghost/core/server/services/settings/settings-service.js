@@ -7,7 +7,7 @@ const logging = require('@tryghost/logging');
 const { tracer } = require('../../lib/tracing');
 const models = require('../../models');
 const labs = require('../../../shared/labs');
-const { limitService: limits } = require('../limits');
+const { getLimitService } = require('../../../composition/limits');
 const config = require('../../../shared/config');
 const adapterManager = require('../adapter-manager').default;
 const SettingsCache = require('../../../shared/settings-cache');
@@ -46,7 +46,13 @@ const getSettingsBREADServiceInstance = () => {
     SettingsModel: models.Settings,
     settingsCache: SettingsCache,
     labsService: labs,
-    limitsService: limits,
+    // API endpoints build this when they load, before boot registers the limit
+    // service, so each check reads it then.
+    limitsService: {
+      isDisabled: (limitName) => getLimitService().isDisabled(limitName),
+      errorIfWouldGoOverLimit: (limitName, metadata) =>
+        getLimitService().errorIfWouldGoOverLimit(limitName, metadata),
+    },
     mail,
     singleUseTokenProvider: new SingleUseTokenProvider({
       SingleUseTokenModel: models.SingleUseToken,
@@ -55,7 +61,7 @@ const getSettingsBREADServiceInstance = () => {
       maxUsageCount: MAGIC_LINK_TOKEN_MAX_USAGE_COUNT,
     }),
     urlUtils,
-    emailAddressService: emailAddressService,
+    emailAddressService,
   });
 };
 
@@ -132,7 +138,7 @@ module.exports = {
    * @private
    */
   async enforcePublicSiteAccessLimit() {
-    if (!limits.isDisabled('publicSiteAccess')) {
+    if (!getLimitService().isDisabled('publicSiteAccess')) {
       return;
     }
 

@@ -300,18 +300,18 @@ class LocalStorageBase extends StorageBase {
           }
 
           if (err.statusCode === 400) {
-            return next(new errors.BadRequestError({ err: err }));
+            return next(new errors.BadRequestError({ err }));
           }
 
           if (err.statusCode === 403) {
-            return next(new errors.NoPermissionError({ err: err }));
+            return next(new errors.NoPermissionError({ err }));
           }
 
           if (err.name === 'RangeNotSatisfiableError') {
             return next(new errors.RangeNotSatisfiableError({ err }));
           }
 
-          return next(new errors.InternalServerError({ err: err }));
+          return next(new errors.InternalServerError({ err }));
         }
 
         next();
@@ -357,21 +357,21 @@ class LocalStorageBase extends StorageBase {
 
     if (code === 'ENOENT' || code === 'ENOTDIR') {
       return new errors.NotFoundError({
-        err: err,
+        err,
         message: tpl(this.errorMessages.notFoundWithRef, { file: filePath }),
       });
     }
 
     if (code === 'ENAMETOOLONG') {
-      return new errors.BadRequestError({ err: err });
+      return new errors.BadRequestError({ err });
     }
 
     if (code === 'EACCES') {
-      return new errors.NoPermissionError({ err: err });
+      return new errors.NoPermissionError({ err });
     }
 
     return new errors.InternalServerError({
-      err: err,
+      err,
       message: tpl(this.errorMessages.cannotRead, { file: filePath }),
     });
   }

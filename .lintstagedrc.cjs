@@ -67,7 +67,16 @@ function expandPattern(pattern) {
   return candidates;
 }
 
-const WORKSPACES = new Set(loadWorkspacePatterns().flatMap(expandPattern));
+const WORKSPACE_PATTERNS = loadWorkspacePatterns();
+// `!` patterns exclude a directory, such as a template, from the workspace.
+const EXCLUDED = new Set(
+  WORKSPACE_PATTERNS.filter((p) => p.startsWith('!')).map((p) => p.slice(1)),
+);
+const WORKSPACES = new Set(
+  WORKSPACE_PATTERNS.filter((p) => !p.startsWith('!'))
+    .flatMap(expandPattern)
+    .filter((workspace) => !EXCLUDED.has(workspace)),
+);
 
 function findWorkspace(file) {
   let dir = path.dirname(path.resolve(file));
@@ -146,7 +155,8 @@ module.exports = {
   },
   'ghost/core/{server,support,shared,frontend}/**/*.{js,ts}': (files) =>
     buildBoundaryCommand(files),
-  'ghost/bootstrap/**/*.ts': (files) => buildBoundaryCommand(files),
+  'ghost/{bootstrap,bin}/**/*.ts': (files) => buildBoundaryCommand(files),
+  'ghost/shared/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'contracts/*/src/**/*.ts': (files) => buildBoundaryCommand(files),
   'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
@@ -157,6 +167,11 @@ module.exports = {
   '{**/AGENTS.md,tools/scripts/ci/check-agent-guidance.ts}': () => 'pnpm lint:agent-guidance',
   '{.agents/skills/**,.claude/skills/**,tools/scripts/ci/check-agent-skill-links.ts}': () =>
     'pnpm lint:agent-skills',
+  '{framework/**,ghost/package.json,tools/scripts/ci/check-framework.ts}': () =>
+    'pnpm lint:framework',
   '{package.json,pnpm-workspace.yaml,packages/**/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
     () => 'pnpm lint:packages',
+  // The same paths as the contract-standards filter in CI.
+  '{contracts/**,package.json,pnpm-workspace.yaml,tools/scripts/lib/**,tools/scripts/ci/check-contracts.ts,tools/scripts/ci/check-versioning-ignore.ts,tools/scripts/test/check-contracts.test.ts}':
+    () => 'pnpm lint:contracts',
 };

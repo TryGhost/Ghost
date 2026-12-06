@@ -36,7 +36,7 @@ class Registry {
    * @param {string} route
    */
   setRoute(routerName, route) {
-    this.routes.push({ route: route, from: routerName });
+    this.routes.push({ route, from: routerName });
   }
 
   /**

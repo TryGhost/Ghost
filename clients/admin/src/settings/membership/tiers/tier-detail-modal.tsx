@@ -266,8 +266,8 @@ const TierDetailModalContent: React.FC<{ tier?: Tier }> = ({ tier }) => {
       const okLabel = tier.active ? 'Archive' : 'Reactivate';
       confirm({
         title: promptTitle,
-        prompt: prompt,
-        okLabel: okLabel,
+        prompt,
+        okLabel,
         cancelLabel: 'Cancel',
         okVariant: tier.active ? 'destructive' : 'default',
         onOk: (confirmModal) => {

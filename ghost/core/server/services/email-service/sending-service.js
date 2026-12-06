@@ -184,7 +184,7 @@ class SendingService {
         html: emailBody.html,
         plaintext: emailBody.plaintext,
         recipients,
-        emailId: emailId,
+        emailId,
         replacementDefinitions: emailBody.replacements,
         domainOverride: options.useFallbackAddress
           ? this.#emailAddressService.fallbackDomain

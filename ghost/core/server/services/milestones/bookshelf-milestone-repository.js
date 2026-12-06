@@ -138,7 +138,7 @@ module.exports = class BookshelfMilestoneRepository {
   async getByARR(value, currency = 'usd') {
     // find a milestone of the ARR type by a given value
     const milestone = await this.#MilestoneModel.findOne(
-      { type: 'arr', currency: currency, value: value },
+      { type: 'arr', currency, value },
       { require: false },
     );
 
@@ -156,7 +156,7 @@ module.exports = class BookshelfMilestoneRepository {
   async getByCount(value) {
     // find a milestone of the members type by a given value
     const milestone = await this.#MilestoneModel.findOne(
-      { type: 'members', value: value },
+      { type: 'members', value },
       { require: false },
     );
 

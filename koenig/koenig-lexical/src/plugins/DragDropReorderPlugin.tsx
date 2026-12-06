@@ -134,7 +134,7 @@ function useDragDropReorder(editor) {
                 position: position.match(/top/) ? 'top' : 'bottom',
                 beforeElems,
                 afterElems,
-                insertIndex: insertIndex
+                insertIndex
             };
         }
 

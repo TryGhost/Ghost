@@ -319,10 +319,10 @@ function populateLexicalNodeWithMarkers(
 function createTextNode(text: string, format: number): LexicalNode {
   return {
     detail: 0,
-    format: format,
+    format,
     mode: 'normal',
     style: '',
-    text: text,
+    text,
     type: 'text',
     version: 1,
   };

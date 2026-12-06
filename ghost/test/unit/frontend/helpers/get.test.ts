@@ -138,13 +138,13 @@ describe('{{#get}} helper', function () {
         return {
           browse: sinon
             .stub()
-            .resolves({ posts: [{ feature_image_caption: '<a href="#">A link</a>' }], meta: meta }),
+            .resolves({ posts: [{ feature_image_caption: '<a href="#">A link</a>' }], meta }),
         };
       });
     });
 
     it('converts html strings to SafeString', async function () {
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       sinon.assert.called(fn);
       const args = fn.firstCall.args[0];
       assert(args && typeof args === 'object');
@@ -162,13 +162,13 @@ describe('{{#get}} helper', function () {
 
       sinon.stub(api, 'authorsPublic').get(() => {
         return {
-          browse: sinon.stub().resolves({ authors: [], meta: meta }),
+          browse: sinon.stub().resolves({ authors: [], meta }),
         };
       });
     });
 
     it('browse authors', async function () {
-      await get.call({}, 'authors', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'authors', { hash: {}, data: locals, fn, inverse });
       sinon.assert.called(fn);
       const args = fn.firstCall.args[0];
       assert(args && typeof args === 'object');
@@ -186,13 +186,13 @@ describe('{{#get}} helper', function () {
 
       sinon.stub(api, 'newslettersPublic').get(() => {
         return {
-          browse: sinon.stub().resolves({ newsletters: [], meta: meta }),
+          browse: sinon.stub().resolves({ newsletters: [], meta }),
         };
       });
     });
 
     it('browse newsletters', async function () {
-      await get.call({}, 'newsletters', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'newsletters', { hash: {}, data: locals, fn, inverse });
       sinon.assert.called(fn);
       const args = fn.firstCall.args[0];
       assert(args && typeof args === 'object');
@@ -204,7 +204,7 @@ describe('{{#get}} helper', function () {
 
   describe('general error handling', function () {
     it('should return an error for an unknown resource', async function () {
-      await get.call({}, 'magic', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'magic', { hash: {}, data: locals, fn, inverse });
       sinon.assert.notCalled(fn);
       sinon.assert.calledOnce(inverse);
       const args = inverse.firstCall.args[1];
@@ -220,8 +220,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { slug: 'thing!' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       sinon.assert.notCalled(fn);
       sinon.assert.calledOnce(inverse);
@@ -271,8 +271,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { fields: 'title,slug' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].fields, 'title,slug,url');
     });
@@ -286,8 +286,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'tags', {
         hash: { fields: 'name,slug' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(tagBrowseStub.firstCall.args[0].fields, 'name,slug,url');
     });
@@ -296,14 +296,14 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { fields: 'title,url' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].fields, 'title,url');
     });
 
     it('does not add a fields option when none was given', async function () {
-      await get.call(resource, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call(resource, 'posts', { hash: {}, data: locals, fn, inverse });
       assert.equal(browseStub.firstCall.args[0].fields, undefined);
     });
 
@@ -311,8 +311,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'tags:[{{post.tags}}]' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -326,8 +326,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'author:{{post.author}}' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -341,8 +341,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'id:-{{post.id}}' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -356,8 +356,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'tags:{{post.tags.[0].slug}}' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -371,8 +371,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: "published_at:<='{{post.published_at}}'" },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -386,8 +386,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'id:{{post.thing}}' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -401,8 +401,8 @@ describe('{{#get}} helper', function () {
       await get.call(resource, 'posts', {
         hash: { filter: 'slug:{{@globalProp.foo}}' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert(Array.isArray(browseStub.firstCall.args));
       assert.equal(browseStub.firstCall.args.length, 1);
@@ -510,8 +510,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { limit: 'all' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].limit, 100);
     });
@@ -523,21 +523,21 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { limit: 'all' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].limit, 'all');
     });
 
     it('caps numeric limits exceeding maxLimit', async function () {
       locals = { root: { _locals: {} } };
-      await get.call({}, 'posts', { hash: { limit: 150 }, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: { limit: 150 }, data: locals, fn, inverse });
       assert.equal(browseStub.firstCall.args[0].limit, 100);
     });
 
     it('leaves numeric limits below maxLimit unchanged', async function () {
       locals = { root: { _locals: {} } };
-      await get.call({}, 'posts', { hash: { limit: 50 }, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: { limit: 50 }, data: locals, fn, inverse });
       assert.equal(browseStub.firstCall.args[0].limit, 50);
     });
 
@@ -548,8 +548,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { limit: 'all' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].limit, 50);
     });
@@ -559,8 +559,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { limit: 'invalid' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       assert.equal(browseStub.firstCall.args[0].limit, 100);
     });
@@ -583,7 +583,7 @@ describe('{{#get}} helper', function () {
 
     it('should pass the member context', async function () {
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       assert.equal(browseStub.firstCall.args[0].context.member, member);
     });
   });
@@ -609,7 +609,7 @@ describe('{{#get}} helper', function () {
     it('should log a warning if it hits the notify threshold', async function () {
       configUtils.set('optimization:getHelper:notify:threshold', 1);
 
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
 
       // A log message will be output
       sinon.assert.calledOnce(logging.warn);
@@ -631,8 +631,8 @@ describe('{{#get}} helper', function () {
         const resultPromise = get.call({}, 'posts', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         // 2 > threshold (1), < stub's 5 — fires only the helper's timer.
         await clock.tickAsync(2);
@@ -661,8 +661,8 @@ describe('{{#get}} helper', function () {
         const resultPromise = get.call({}, 'posts', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         await clock.tickAsync(2);
         const result = await resultPromise;
@@ -679,9 +679,7 @@ describe('{{#get}} helper', function () {
     const meta = { pagination: {} };
 
     beforeEach(function () {
-      browseStub = sinon
-        .stub()
-        .resolves({ posts: [{ id: 'post1', title: 'Test Post' }], meta: meta });
+      browseStub = sinon.stub().resolves({ posts: [{ id: 'post1', title: 'Test Post' }], meta });
       sinon.stub(api, 'postsPublic').get(() => {
         return {
           browse: browseStub,
@@ -701,16 +699,16 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Second call with same query
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should make two API calls since deduplication is disabled
@@ -724,16 +722,16 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Second call with same query
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should only make one API call
@@ -749,16 +747,16 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Second call with different filter
       await get.call({}, 'posts', {
         hash: { filter: 'featured:false' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should make two API calls for different queries
@@ -775,8 +773,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: localsA,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Call with member B (same query but different member)
@@ -788,8 +786,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: localsB,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should make two API calls because member context is different
@@ -801,22 +799,22 @@ describe('{{#get}} helper', function () {
 
       // Set up stub to fail first, then succeed
       browseStub.onFirstCall().rejects(new Error('API Error'));
-      browseStub.onSecondCall().resolves({ posts: [{ id: 'post1' }], meta: meta });
+      browseStub.onSecondCall().resolves({ posts: [{ id: 'post1' }], meta });
 
       // First call - should fail
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Second call with same query - should retry since first failed
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should make two API calls because first one failed
@@ -831,8 +829,8 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       sinon.assert.calledOnce(browseStub);
@@ -846,16 +844,16 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true', limit: 5 },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Second call with equivalent params in different insertion order
       await get.call({}, 'posts', {
         hash: { limit: 5, filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Should only make one API call
@@ -877,14 +875,14 @@ describe('{{#get}} helper', function () {
       const firstCall = get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       const secondCall = get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       // Verify deduplication while both calls are in-flight.
@@ -894,7 +892,7 @@ describe('{{#get}} helper', function () {
       if (!resolveBrowse) {
         throw new Error('Expected browse resolver to be set');
       }
-      resolveBrowse({ posts: [{ id: 'post1' }], meta: meta });
+      resolveBrowse({ posts: [{ id: 'post1' }], meta });
       await Promise.all([firstCall, secondCall]);
 
       // Should only make one API call even for concurrent requests
@@ -909,15 +907,15 @@ describe('{{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       await get.call({}, 'posts', {
         hash: { filter: 'featured:true' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
 
       sinon.assert.calledOnce(browseStub);

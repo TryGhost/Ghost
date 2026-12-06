@@ -88,7 +88,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     query(frame) {
       return postsService.browsePosts(restrictAdminApiQueryOptions(frame.options));
@@ -172,7 +172,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     query(frame) {
       return postsService.readPost(frame);
@@ -196,7 +196,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const model = await models.Post.add(frame.data.posts[0], frame.options);
@@ -242,7 +242,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const model = await postsService.editPost(frame, {
@@ -327,7 +327,7 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs: unsafeAttrs,
+      unsafeAttrs,
     },
     async query(frame) {
       const post = await models.Post.findOne(

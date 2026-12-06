@@ -8,6 +8,7 @@ const {
   alias,
   aliasWith,
   drop,
+  filterError,
   narrow,
   refine,
   statementsOf,
@@ -979,7 +980,8 @@ module.exports = class EventRepository {
     const allowList = ['data.created_at', 'data.member_id', 'data.post_id', 'type', 'id'];
     for (const { key } of statementsOf(filter)) {
       if (!allowList.includes(key)) {
-        throw new errors.IncorrectUsageError({
+        throw filterError(errors.IncorrectUsageError, {
+          code: 'FILTER_KEY_REFUSED',
           message: 'Cannot filter by ' + key,
         });
       }
@@ -989,7 +991,8 @@ module.exports = class EventRepository {
     try {
       split = splitFilter(filter.node, ['type']);
     } catch (e) {
-      throw new errors.IncorrectUsageError({
+      throw filterError(errors.IncorrectUsageError, {
+        code: 'FILTER_UNSUPPORTED',
         message: e.message,
       });
     }

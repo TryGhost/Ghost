@@ -273,7 +273,7 @@ function createApiInstance(config) {
       },
     },
     offersAPI: offersService.api,
-    labsService: labsService,
+    labsService,
     newslettersService: newsletters.service,
     memberAttributionService: memberAttributionService.service,
     emailSuppressionList,

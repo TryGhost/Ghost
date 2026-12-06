@@ -156,7 +156,7 @@ export class MailPit implements EmailClient {
     method: string = 'GET',
   ): Promise<Response> {
     debug(`${callType} through ${endpoint}`);
-    const response = await fetch(`${this.apiUrl}/${endpoint}`, { method: method });
+    const response = await fetch(`${this.apiUrl}/${endpoint}`, { method });
     if (!response.ok) {
       throw new Error(`Failed to ${callType}: ${response.statusText}`);
     }

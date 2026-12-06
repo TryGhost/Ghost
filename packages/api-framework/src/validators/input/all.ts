@@ -52,7 +52,7 @@ const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) 
         new ValidationError({
           message: tpl(messages.validationFailed, {
             validationName: 'FieldIsRequired',
-            key: key,
+            key,
           }),
         }),
       );
@@ -98,7 +98,7 @@ const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) 
             new ValidationError({
               message: tpl(messages.validationFailed, {
                 validationName: 'AllowedValues',
-                key: key,
+                key,
               }),
             }),
           );

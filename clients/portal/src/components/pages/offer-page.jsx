@@ -551,7 +551,7 @@ export default class OfferPage extends React.Component {
         <p className="footnote" data-testid="offer-message">
           {t('Try free for {amount} days, then {originalPrice}.', {
             amount: offer.amount,
-            originalPrice: originalPrice,
+            originalPrice,
           })}{' '}
           <span className="gh-portal-cancel">{t('Cancel anytime.')}</span>
         </p>

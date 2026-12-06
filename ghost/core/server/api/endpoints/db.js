@@ -75,7 +75,7 @@ const controller = {
       try {
         return exporter.doExport({ include: frame.options.withRelated });
       } catch (err) {
-        throw new errors.InternalServerError({ err: err });
+        throw new errors.InternalServerError({ err });
       }
     },
   },
@@ -105,7 +105,7 @@ const controller = {
 
       return importer.getInstance().importFromFile(frame.file, {
         user: {
-          email: email,
+          email,
         },
         importTag,
       });

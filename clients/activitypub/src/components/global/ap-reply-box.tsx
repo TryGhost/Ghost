@@ -51,7 +51,7 @@ const APReplyBox: React.FC<APTextAreaProps> = ({
         <NewNoteModal
           open={showReplyModal}
           replyTo={{
-            object: object,
+            object,
             actor: object.attributedTo as ActorProperties,
           }}
           onOpenChange={(open) => {

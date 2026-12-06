@@ -419,7 +419,7 @@ export async function dragMouse(
         toY += toBoundingBox.height;
     }
 
-    await page.mouse.move(toX, toY, {steps: steps});
+    await page.mouse.move(toX, toY, {steps});
 
     if (hover > 0) {
         await page.waitForTimeout(hover);

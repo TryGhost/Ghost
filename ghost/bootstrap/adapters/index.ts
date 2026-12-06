@@ -1,12 +1,16 @@
 import type { AdapterManager } from '#foundation/adapter-manager';
 import type { ConfigInstance } from '../../core/shared/config/loader';
+import type { GhostAdapterManager } from '../../core/site-dependencies';
 import type * as BaseClassesModule from './base-classes';
 import { buildAdapterPaths } from './adapter-paths';
 import { normalizeAdapterConfig } from './config';
 
-type GhostAdapterManager = AdapterManager<typeof BaseClassesModule.baseClasses>;
-
-let adapterManager: GhostAdapterManager | undefined;
+// The manager lives on globalThis, which each worker thread has its own of,
+// under a Symbol.for key, so that a source and a compiled copy of this module
+// in one thread return the same manager. Boot registers it in Core's bridge,
+// which rejects a second one.
+const managerKey = Symbol.for('ghost/bootstrap/adapters:manager');
+type ManagerSlot = { [managerKey]?: GhostAdapterManager };
 
 /**
  * Returns Ghost's configured adapter manager: Foundation's generic loading,
@@ -19,7 +23,8 @@ let adapterManager: GhostAdapterManager | undefined;
  * configured adapters with `init()`.
  */
 export function provideAdapterManager(): GhostAdapterManager {
-  if (!adapterManager) {
+  const slot = globalThis as ManagerSlot;
+  if (!slot[managerKey]) {
     // Required on call, so importing bootstrap loads no config and no adapter
     // base packages, some of which load @tryghost/logging on import.
     const {
@@ -27,7 +32,7 @@ export function provideAdapterManager(): GhostAdapterManager {
     }: { AdapterManager: typeof AdapterManager } = require('#foundation/adapter-manager');
     const { baseClasses }: typeof BaseClassesModule = require('./base-classes');
     const config: ConfigInstance = require('../../core/shared/config');
-    adapterManager = new Manager({
+    slot[managerKey] = new Manager({
       // Adapters are required from here, inside the ghost package, so a bare
       // name resolves through Ghost's own node_modules.
       loadAdapterFromPath: require,
@@ -36,5 +41,5 @@ export function provideAdapterManager(): GhostAdapterManager {
       baseClasses,
     });
   }
-  return adapterManager;
+  return slot[managerKey];
 }

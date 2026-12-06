@@ -372,7 +372,7 @@ class DockerAnalyticsManager {
 
     const sessionId = this.generateUuid();
     userSessionData.push({
-      sessionId: sessionId,
+      sessionId,
       startTime: timestamp,
     });
 
@@ -502,11 +502,11 @@ class DockerAnalyticsManager {
       'user-agent': this.randomChoice(this.userAgents),
       locale: this.randomChoice(this.locales),
       location: this.weightedChoice(this.locationWeights),
-      referrer: referrer,
+      referrer,
       pathname: content.pathname,
-      href: href,
+      href,
       meta: {
-        referrerSource: referrerSource,
+        referrerSource,
       },
     };
 
@@ -519,7 +519,7 @@ class DockerAnalyticsManager {
       session_id: sessionId,
       action: 'page_hit',
       version: '1',
-      payload: payload,
+      payload,
     };
   }
 
@@ -634,11 +634,11 @@ class DockerAnalyticsManager {
         post_uuid: content.post_uuid,
         post_type: content.post_type,
         'user-agent': userAgent,
-        locale: locale,
-        location: location,
+        locale,
+        location,
         referrer: i === 0 ? referrer : '', // Only first page has external referrer
         pathname: content.pathname,
-        href: href,
+        href,
         meta: {
           referrerSource: i === 0 ? referrerSource : '',
         },
@@ -654,7 +654,7 @@ class DockerAnalyticsManager {
         session_id: sessionId,
         action: 'page_hit',
         version: '1',
-        payload: payload,
+        payload,
       });
     }
 

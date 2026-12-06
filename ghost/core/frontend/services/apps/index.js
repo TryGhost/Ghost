@@ -19,7 +19,7 @@ module.exports = {
     return Promise.all(appPromises).catch(function (err) {
       logging.error(
         new errors.InternalServerError({
-          err: err,
+          err,
           context: tpl(messages.appWillNotBeLoadedError),
           help: tpl(messages.appWillNotBeLoadedHelp),
         }),

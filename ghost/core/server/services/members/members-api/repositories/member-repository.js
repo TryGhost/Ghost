@@ -715,7 +715,7 @@ module.exports = class MemberRepository {
         MemberSubscribeEvent.create(
           {
             memberId: member.id,
-            source: source,
+            source,
           },
           eventData.created_at,
         ),
@@ -1094,7 +1094,7 @@ module.exports = class MemberRepository {
         MemberSubscribeEvent.create(
           {
             memberId: member.id,
-            source: source,
+            source,
           },
           member.updated_at,
         ),
@@ -1771,7 +1771,7 @@ module.exports = class MemberRepository {
             tierId: ghostProduct?.get('id'),
             memberId: memberModel.id,
             subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
-            offerId: offerId,
+            offerId,
             batchId: options.batch_id,
           });
           this.dispatchEvent(subscriptionActivatedEvent, options);
@@ -1838,8 +1838,8 @@ module.exports = class MemberRepository {
         tierId: ghostProduct?.get('id'),
         memberId: memberModel.id,
         subscriptionId: subscriptionToRecord.get('id'),
-        offerId: offerId,
-        attribution: attribution,
+        offerId,
+        attribution,
         batchId: options.batch_id,
       });
 
@@ -1862,7 +1862,7 @@ module.exports = class MemberRepository {
         await this.recordOfferRedemption(
           {
             memberId: memberModel.id,
-            offerId: offerId,
+            offerId,
             subscriptionId: subscriptionToRecord.get('id'),
           },
           options,
@@ -1875,8 +1875,8 @@ module.exports = class MemberRepository {
           tierId: ghostProduct?.get('id'),
           memberId: memberModel.id,
           subscriptionId: subscriptionToRecord.get('id'),
-          offerId: offerId,
-          attribution: attribution,
+          offerId,
+          attribution,
           batchId: options.batch_id,
         });
         this.dispatchEvent(subscriptionActivatedEvent, options);
@@ -2008,13 +2008,13 @@ module.exports = class MemberRepository {
       });
       // Edit member with updated products assoicated
       updatedMember = await this._Member.edit(
-        { status: status, products: memberProducts },
+        { status, products: memberProducts },
         { ...options, id: data.id },
       );
     } catch (e) {
       logging.error(`Failed to update member - ${data.id} - with related products`);
       logging.error(e);
-      updatedMember = await this._Member.edit({ status: status }, { ...options, id: data.id });
+      updatedMember = await this._Member.edit({ status }, { ...options, id: data.id });
       // The relation edit may have failed partially; report saved access, not the proposed tiers.
       memberProducts = (await updatedMember.related('products').fetch(options)).toJSON();
     }
@@ -2827,7 +2827,7 @@ module.exports = class MemberRepository {
           );
           await this.linkSubscription(
             {
-              id: id,
+              id,
               subscription: updatedSubscription,
             },
             options,

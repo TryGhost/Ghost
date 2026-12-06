@@ -137,12 +137,25 @@ export default class PostScheduling {
 
     for (const resourceType of Object.keys(scheduledResources) as ScheduledResource[]) {
       for (const model of scheduledResources[resourceType]) {
-        if (!skipUnschedule) {
-          const staleJob = this.#normalize({ model, key: unscheduleKey, resourceType });
-          fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
+        // One bad row (e.g. NULL published_at) must not abort boot.
+        try {
+          if (!skipUnschedule) {
+            const staleJob = this.#normalize({ model, key: unscheduleKey, resourceType });
+            fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
+          }
+          const job = this.#normalize({ model, key: currentKey, resourceType });
+          fireAndForget(() => this.#adapter.schedule(job));
+        } catch (err) {
+          logging.error(
+            {
+              event: { name: 'post-scheduling.reschedule-all.error' },
+              err,
+              resource: resourceType,
+              id: model.get('id'),
+            },
+            'Failed to reschedule resource',
+          );
         }
-        const job = this.#normalize({ model, key: currentKey, resourceType });
-        fireAndForget(() => this.#adapter.schedule(job));
       }
     }
   }

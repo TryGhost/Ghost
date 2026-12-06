@@ -40,7 +40,7 @@ export function parseEmbedNode(EmbedNode: new (data: Record<string, unknown>) =>
                                 return null;
                             }
 
-                            const payload: Record<string, unknown> = {url: url};
+                            const payload: Record<string, unknown> = {url};
 
                             // append caption, remove element from blockquote
                             payload.caption = readCaptionFromElement(domNode);

@@ -37,6 +37,9 @@ const LOCKED: ReadonlySet<LeaseState> = new Set([
   'outdated',
 ]);
 
+/** Locked behind a holder, or taking the lease from one. */
+const HELD: ReadonlySet<LeaseState> = new Set(['own_tab', 'other', 'taking']);
+
 export function leaseState(enabled: boolean, lease: LeaseStatus, edit: EditLease): LeaseState {
   if (!enabled) {
     return 'off';
@@ -76,6 +79,27 @@ function flushResult(completion: SaveCompletion): string {
 
 function othersBucket(others: number): string {
   return others < 2 ? String(others) : '2+';
+}
+
+/** The last poll's answer, as a tag: `none` before any, `0` when nothing answered. */
+function pollStatusTag(status: number | null): string {
+  if (status === null) {
+    return 'none';
+  }
+  if (status >= 500) {
+    return '5xx';
+  }
+  if (status >= 200 && status < 300) {
+    return '2xx';
+  }
+  return [0, 403, 404, 422, 429].includes(status) ? String(status) : 'other';
+}
+
+function failuresBucket(failures: number): string {
+  if (failures < 2) {
+    return String(failures);
+  }
+  return failures < 5 ? '2-4' : '5+';
 }
 
 export interface LeaseSnapshot {
@@ -150,6 +174,12 @@ export class LeaseTelemetry implements LeaseObserver {
   private consecutiveFailures = 0;
   private refusedKeys = 0;
   private refusedReason: LeaseState | null = null;
+  /** A lost race is discarding typing; its revert effect runs before the snapshot of the same commit. */
+  private raceDiscarding = false;
+  /** The unsaved work was typed, at least in part, while this tab held the lease. */
+  private heldWhileUnsaved = false;
+  /** Unsaved work already reported locked; one report until the tab has nothing unsaved. */
+  private unsavedLockReported = false;
   private readonly counts = {
     takeovers: 0,
     losses: 0,
@@ -157,6 +187,7 @@ export class LeaseTelemetry implements LeaseObserver {
     reload_discards: 0,
     outdated: 0,
     fail_opens: 0,
+    unsaved_locks: 0,
   };
 
   constructor(
@@ -249,6 +280,10 @@ export class LeaseTelemetry implements LeaseObserver {
       lease_fail_open: reason,
       was_holding: state === 'mine',
       was_locked: state !== undefined && LOCKED.has(state),
+      last_poll_status: pollStatusTag(this.lastPollStatus),
+      consecutive_failures: failuresBucket(this.consecutiveFailures),
+      // An editor opened in a hidden page does not poll until shown, so its first answer can only time out.
+      page_hidden: document.visibilityState === 'hidden',
       sample_rate: rate,
     });
   }
@@ -275,6 +310,7 @@ export class LeaseTelemetry implements LeaseObserver {
     dirtyMs: number,
     lengths: DiscardedLengths,
   ): (reverted: boolean) => void {
+    this.raceDiscarding = true;
     return (reverted) => {
       if (reverted) {
         this.reportRaceRevert(event, dirtyMs, lengths);
@@ -311,6 +347,14 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     const previous = this.snapshot;
     this.snapshot = next;
+    const raceDiscarding = this.raceDiscarding;
+    this.raceDiscarding = false;
+    if (!next.dirty) {
+      this.heldWhileUnsaved = false;
+      this.unsavedLockReported = false;
+    } else if (next.state === 'mine') {
+      this.heldWhileUnsaved = true;
+    }
     const now = this.now();
     if (!previous) {
       this.stateSince = now;
@@ -346,6 +390,8 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     if (next.lost && !this.lossReported) {
       this.lossReported = true;
+      // The loss reports this unsaved work; a later lock of it is the same episode.
+      this.unsavedLockReported ||= next.dirty;
       this.counts.losses += 1;
       // An earlier loss whose flush is still out is sent as it stands.
       this.reportLoss();
@@ -361,6 +407,9 @@ export class LeaseTelemetry implements LeaseObserver {
         },
         flush: null,
       };
+    }
+    if (!next.lost && next.dirty && (next.state === 'own_tab' || next.state === 'other')) {
+      this.lockedUnsaved(previous.state, next.state, raceDiscarding);
     }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
@@ -442,6 +491,23 @@ export class LeaseTelemetry implements LeaseObserver {
       others_present: undefined,
     });
     Sentry.setContext('lease', null);
+  }
+
+  /** Unsaved work kept behind a holder's lock without a loss; a lost race that discards it reports that instead. */
+  private lockedUnsaved(from: LeaseState, to: LeaseState, raceDiscarding: boolean): void {
+    if (raceDiscarding || this.unsavedLockReported || HELD.has(from) || from === 'outdated') {
+      return;
+    }
+    this.unsavedLockReported = true;
+    const facts = this.facts();
+    this.counts.unsaved_locks += 1;
+    this.message('Editor lease locked unsaved work', 'warning', {
+      lease_event: 'locked_unsaved',
+      lease_state: from,
+      own_tab: to === 'own_tab',
+      held_lease: this.heldWhileUnsaved,
+      ...documentTags(facts),
+    });
   }
 
   private tookOver(waitMs: number, heard: boolean, result: 'mine' | 'outdated'): void {
@@ -553,10 +619,10 @@ export function useLeaseTelemetrySnapshot(
   useEffect(() => {
     telemetry.measureWith(lengths, facts);
   });
-  const { state, polling, heard, lost, dirty, others } = snapshot;
+  const { state, polling, heard, lost, dirty, others, outdatedBy } = snapshot;
   useEffect(() => {
-    telemetry.update({ state, polling, heard, lost, dirty, others });
-  }, [telemetry, state, polling, heard, lost, dirty, others]);
+    telemetry.update({ state, polling, heard, lost, dirty, others, outdatedBy });
+  }, [telemetry, state, polling, heard, lost, dirty, others, outdatedBy]);
 
   const locked = LOCKED.has(state);
   useEffect(() => {

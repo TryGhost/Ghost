@@ -820,7 +820,7 @@ async function getTables(transaction: Knex = db.knex): Promise<string[]> {
     return _.map(response[0], (entry) => _.values(entry)[0]);
   }
 
-  return Promise.reject(tpl(messages.noSupportForDatabase, { client: client }));
+  return Promise.reject(tpl(messages.noSupportForDatabase, { client }));
 }
 
 /**
@@ -837,7 +837,7 @@ async function getIndexes(table: string, transaction: Knex = db.knex): Promise<s
     return _.flatten(_.map(response[0], 'Key_name'));
   }
 
-  return Promise.reject(tpl(messages.noSupportForDatabase, { client: client }));
+  return Promise.reject(tpl(messages.noSupportForDatabase, { client }));
 }
 
 /**

@@ -22,7 +22,7 @@ export function trackEvent(eventName: string, props: Record<string, AnalyticsPro
       // eslint-disable-next-line @typescript-eslint/no-explicit-any, prefer-rest-params
       ((window.plausible as any).q = (window.plausible as any).q || []).push(arguments as unknown);
     };
-  window.plausible!(eventName, { props: props });
+  window.plausible!(eventName, { props });
 }
 
 interface TrackedFilter {

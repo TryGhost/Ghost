@@ -51,30 +51,38 @@ called, not when the service root is declared.
   initialize its own service root.
 - **Consumers** use `.service` after initialization. Reading it earlier throws.
 
-### Foundation dependencies
+### Dependencies
 
-A service root cannot declare its own dependencies. `create` may take only
-`FoundationDependencies`, which lists what
-[Foundation](../../../framework/foundation/README.md) provides and boot hands
-in. Today that is `logging`. A service builds or requires everything else
-itself, such as config or a request client. Adding to `FoundationDependencies`
-means adding a Foundation mechanism, not a service-specific dependency, and a
-`create` that asks for anything else fails to type-check.
+A service root's `create` may take one argument: what boot hands it. Support
+cannot import application code, so `defineService` does not know that type. It
+takes the type `create` declares on its parameter, and `init()` then requires an
+argument of that type and passes it to `create`. A root whose `create` takes
+nothing is initialized with `init()`. Only the call that runs `create` uses the
+argument.
 
-`init()` takes the Foundation dependencies as an optional argument. Boot passes
-them to roots whose `create` reads them; roots that ignore them are initialized
-with `init()` as before. Only the call that runs `create` uses them:
+In Ghost Core, that argument is a destructured `Pick` of
+[`SiteDependencies`](../site-dependencies.ts), the object boot builds from what
+bootstrap built, and boot passes the same `site` object to every root that
+takes one. A root passes its components single values, not the object, and
+builds or requires everything else itself, such as config or a request client:
 
 ```ts
-export default defineService('Example', ({ logging }: FoundationDependencies) => {
+export default defineService('Example', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const config = require('../../../shared/config');
   return new ExampleService({ config, logging });
 });
 ```
 
 ```js
-await example.init({ logging });
+await example.init(site);
 ```
+
+The type check rejects a `Pick` of a name `SiteDependencies` does not hold, and
+the `ghost/service-root-shape` lint rule rejects a `create` argument of any
+other shape, and any `create` it cannot prove is the one that runs, such as an
+imported factory or a lifecycle object with a spread. The
+[services guide](../server/services/README.md#what-boot-hands-a-root) lists the
+shapes a root may use and describes what `SiteDependencies` holds.
 
 ### Readiness and retries
 
