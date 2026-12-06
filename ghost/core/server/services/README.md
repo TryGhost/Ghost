@@ -108,8 +108,10 @@ Complete the steps printed by the command:
    as for Mentions before Recommendations. The `initCore` and
    `initServicesForFrontend` tests reject a root they do not list, so a root in
    those phases needs a stub there.
-4. Await required startup work before returning the instance. If the service
-   owns listeners, timers or work to drain, acquire and release them in
+4. Keep `create` synchronous: it builds and returns the instance. Put startup
+   work that must finish before callers use the service in a `start` hook, which
+   `init()` awaits. If the service owns listeners, timers or work to drain,
+   acquire and release them in
    [`start` and `stop` hooks](#starting-and-stopping).
 5. Extend the starter test with behavior, dependency timing, and failure/retry
    coverage. If the root declares extras, [catalogue them](#standard-root-contract).
@@ -600,16 +602,19 @@ runs each phase: for every standard service it holds `init()` pending and checks
 the phase waits, then checks a failed `init()` fails the phase. Neither can tell
 whether the order between services is right; that needs its own boot test.
 
-With `defineService`, the service author supplies a `create` callback that constructs and returns a
-ready instance. Boot awaits the root's `init()`; consumers then read `.service`.
+With `defineService`, the service author supplies a synchronous `create` that
+builds and returns the instance. In the callback form that instance is ready
+once `create` returns. With `{ create, start }`, `init()` resolves once `start`
+has finished. Boot awaits the root's `init()`; consumers then read `.service`.
 The Support guide describes the full contract, including concurrent calls and
 explicit retries after failure.
 
 ### What `create` returns
 
-Return one ready instance. When a service is a set of objects built together,
-such as an API and its controller, return them as one object with a declared
-type, as [Stripe Checkout config](stripe-checkout-config/index.ts) does with
+Return one instance, synchronously; the types reject a `create` that returns a
+promise. When a service is a set of objects built together, such as an API and
+its controller, return them as one object with a declared type, as
+[Stripe Checkout config](stripe-checkout-config/index.ts) does with
 `StripeCheckoutServices`.
 
 `.service` returns that same object for the life of the process, and consumers
@@ -622,19 +627,20 @@ module variable with its own guard.
 
 ### Startup work and boot order
 
-Await any work callers rely on before `init()` resolves. A step that follows
-construction can go in a `start` hook, which `init()` also awaits:
+Work callers rely on before `init()` resolves goes in a `start` hook, which
+`init()` awaits; `create` cannot await anything:
 [signing keys](signing-keys/index.ts) applies a due key rotation there
 (`check()`), so its `create` only constructs the service. `start` runs again on
 an `init()` that follows a `stop()`, so the step must be safe to repeat. Data a
 service reads can load on first use instead, as [tiers](tiers/index.ts) loads
 its tiers, so building it reads nothing.
 
-Initialize a root after everything its `create` callback reads. Say what it
-needs in a comment above `defineService` and keep that order in `boot.js`. For
-example, recommendations reads the Mentions root during `create`, so boot
-initializes Mentions first. Roots that don't depend on each other can start
-together.
+Initialize a root after everything its `create` callback and `start` hook
+read. Say what it needs in a comment above `defineService` and keep that order
+in `boot.js`. For example, recommendations reads the Mentions root during
+`create`, so boot initializes Mentions first, and signing keys' `start` reads
+settings, so boot initializes it after settings. Roots that don't depend on
+each other can start together.
 
 ### Starting and stopping
 

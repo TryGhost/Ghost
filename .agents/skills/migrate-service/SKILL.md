@@ -127,15 +127,17 @@ when existing tests protect it.
 ## 4. Make the smallest initializer change
 
 - Create a TypeScript top-level `index.ts` default-exporting `defineService`
-  from Support. Return one fully ready instance from its factory, or one
-  typed object when several objects are built together.
+  from Support. Its `create` returns one instance synchronously, or one typed
+  object when several objects are built together; the types reject a `create`
+  that returns a promise. Move startup work the old initializer awaited into a
+  `start` hook, which `init()` awaits.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
 - Use optional `extras` only for justified transitional concerns. Catalogue each
   helper's purpose, callers, timing, dependencies, failure policy and destination.
   Extras are not automatic lifecycle hooks or a substitute for readiness.
 - Boot calls and **awaits** `init()` in the appropriate phase, even for a
-  synchronous factory. Initialize before eager consumers read `.service`.
+  root without a `start` hook. Initialize before eager consumers read `.service`.
   Importing a root early is fine; evaluating its guarded getter early is not.
 - Adapt every production consumer. Retain CommonJS `.default` at existing
   boundaries; do not convert boot wholesale or add a wrapper solely for it.

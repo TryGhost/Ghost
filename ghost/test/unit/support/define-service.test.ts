@@ -87,12 +87,52 @@ describe('defineService', function () {
     assert.equal(root.extras, extras);
   });
 
-  it('shares pending initialization and publishes only the ready instance', async function () {
-    const ready = Promise.withResolvers<object>();
-    const create = sinon.stub().returns(ready.promise);
-    const root = defineService('Example', create);
-    const startup = root.init();
+  it('rejects an asynchronous create in both forms', function () {
+    const check = (flag: boolean) => {
+      // @ts-expect-error create must be synchronous; await in start instead.
+      defineService('Example', async () => ({}));
+      defineService('Example', {
+        // @ts-expect-error The lifecycle form follows the same rule.
+        create: async () => ({}),
+      });
+      // @ts-expect-error A create that returns a promise without async is still asynchronous.
+      defineService('Example', () => Promise.resolve({}));
+      defineService('Example', {
+        // @ts-expect-error A union that includes a promise is too.
+        create: () => (flag ? { value: 1 } : Promise.resolve({ value: 1 })),
+      });
+      defineService(
+        'Example',
+        // @ts-expect-error Extras do not change the rule.
+        async () => ({}),
+        { isAvailable: () => true },
+      );
+
+      // A service may hold a promise, as long as it is not one; start can await it.
+      const holdsPromise = defineService('Example', {
+        create: () => ({ ready: Promise.resolve() }),
+        start: async (service) => {
+          await service.ready;
+        },
+      });
+      expectTypeOf(holdsPromise.service).toEqualTypeOf<{ ready: Promise<void> }>();
+      // A synchronous union and a wide hook parameter are fine.
+      const union = defineService('Example', {
+        create: () => (flag ? { value: 1 } : null),
+        stop: (_service: object | null) => {},
+      });
+      expectTypeOf(union.service).toEqualTypeOf<{ value: number } | null>();
+    };
+    // Only the types are under test; nothing here runs.
+    assert.equal(typeof check, 'function');
+  });
+
+  it('shares one pending initialization between callers', async function () {
+    const ready = Promise.withResolvers<void>();
     const instance = {};
+    const create = sinon.stub<[], object>().returns(instance);
+    const root = defineService('Example', { create, start: () => ready.promise });
+    const startup = root.init();
     let finished = false;
     const completion = startup.then(() => {
       finished = true;
@@ -100,12 +140,12 @@ describe('defineService', function () {
 
     try {
       assert.equal(root.init(), startup);
-      await Promise.resolve();
+      await setImmediate();
       sinon.assert.calledOnce(create);
       assert.equal(finished, false);
       assert.throws(() => root.service, IncorrectUsageError);
     } finally {
-      ready.resolve(instance);
+      ready.resolve();
       await Promise.allSettled([startup, completion]);
     }
     await startup;
@@ -126,16 +166,15 @@ describe('defineService', function () {
   });
 
   it('rejects every pending caller with the original error and retries without publishing a failed instance', async function () {
-    const ready = Promise.withResolvers<object>();
+    const ready = Promise.withResolvers<void>();
     const failure = new Error('Startup failed');
     const instance = {};
-    const create = sinon
-      .stub()
+    const create = sinon.stub<[], object>().returns(instance);
+    const start = sinon
+      .stub<[object], Promise<void> | undefined>()
       .onFirstCall()
-      .returns(ready.promise)
-      .onSecondCall()
-      .returns(instance);
-    const root = defineService('Example', create);
+      .returns(ready.promise);
+    const root = defineService('Example', { create, start });
     const first = root.init();
     const second = root.init();
     const failures = Promise.all([
@@ -148,7 +187,8 @@ describe('defineService', function () {
     assert.throws(() => root.service, IncorrectUsageError);
     await root.init();
     assert.equal(root.service, instance);
-    sinon.assert.calledTwice(create);
+    sinon.assert.calledOnce(create);
+    sinon.assert.calledTwice(start);
   });
 
   describe('lifecycle hooks', function () {
