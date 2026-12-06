@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import semver from 'semver';
 import { z } from 'zod';
 
-import { isTestFixtureExport } from '../scripts/ci/check-contracts.ts';
+import { isTestFixtureExport } from '../scripts/lib/contract-exports.ts';
 import { ROOT_DIR } from '../scripts/lib/constants.ts';
 import { isValidPackageName } from '../scripts/lib/package-template.ts';
 

@@ -5,6 +5,7 @@ import semver from 'semver';
 import ts from 'typescript';
 
 import { ROOT_DIR, PRIVATE_PACKAGE_VERSION } from '../lib/constants.ts';
+import { isTestFixtureExport } from '../lib/contract-exports.ts';
 import { applyPackageTemplateTokens, isValidPackageName } from '../lib/package-template.ts';
 import {
   getPublishablePackages,
@@ -84,23 +85,6 @@ function sourceStem(target: unknown): string | undefined {
   return stem === undefined || stem.split('/').includes('..') || stem.includes('*')
     ? undefined
     : stem;
-}
-
-/**
- * A test-fixture export: served from source to consumers' tests, with only the
- * `source` and `types` conditions, both pointing at the same file under
- * `test/fixtures/`. `files` keeps it out of the published package, and a public
- * contract leaves it out of `publishConfig.exports`.
- */
-export function isTestFixtureExport(entryPoint: string, entry: unknown): boolean {
-  return (
-    /^\.\/test\/fixtures(?:\/|$)/.test(entryPoint) &&
-    isObject(entry) &&
-    sameKeys(entry, ['source', 'types']) &&
-    typeof entry.source === 'string' &&
-    entry.source === entry.types &&
-    /^\.\/test\/fixtures\/(?:(?!\.\.\/)[^*])+\.ts$/.test(entry.source)
-  );
 }
 
 class ContractCheck {
