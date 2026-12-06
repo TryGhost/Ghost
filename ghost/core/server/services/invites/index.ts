@@ -1,11 +1,11 @@
 import { lastPeriodStart } from '@tryghost/limit-service';
 import config from '../../../shared/config';
 import { defineService } from '../../../support/define-service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { Invites } from './invites';
 import InvitationLimiter from './invitation-limiter';
 
-export default defineService('Invites', () => {
-  const { limitService }: typeof import('../limits') = require('../limits');
+export default defineService('Invites', ({ limits }: Pick<SiteDependencies, 'limits'>) => {
   const settingsCache = require('../../../shared/settings-cache');
   const settingsHelpers = require('../settings-helpers');
   const mailService = require('../../lib/mail');
@@ -22,7 +22,7 @@ export default defineService('Invites', () => {
     logging,
     invitationLimiter: new InvitationLimiter({
       transaction: (callback) => models.Base.transaction(callback),
-      limitService,
+      limitService: limits,
       Settings: models.Settings,
       getPeriodStart: () =>
         config.get('hostSettings:limits:inviteEmails:maxPeriodic') !== undefined

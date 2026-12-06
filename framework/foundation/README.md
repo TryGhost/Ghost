@@ -15,11 +15,12 @@ architecture and maintenance rules.
   are configured. Application composition, Ghost's
   [bootstrap](../../ghost/bootstrap/README.md), selects the mechanisms,
   configures them and injects the results into the code that uses them.
-- **Only composition imports Foundation.** Product code and Support get
-  constructed dependencies passed in. Outside `ghost/bootstrap/` and the
-  adapter validation CLI, Ghost code does not import Foundation, not even a
-  type, unless its own public contract names one and it is listed in
-  `foundationTypeContracts`; see the [framework checks](../README.md#checks).
+- **Only composition imports Foundation at runtime.** Product code and
+  Support get constructed dependencies passed in. Outside `ghost/bootstrap/`
+  and the adapter validation CLI, Ghost code may import a Foundation type,
+  marked type-only, and nothing that runs; see the
+  [framework checks](../README.md#checks). Support may not import Foundation
+  at all, types included.
 - **Support does not depend on Foundation.** Code that application code can
   import and use directly belongs in [Support](../support/README.md).
   Foundation may use Support.

@@ -139,13 +139,6 @@ const foundation = '^#foundation(/|$)|^@tryghost/foundation($|/)|^framework/foun
 // it to build them. Bootstrap is Ghost's composition, and the adapter
 // validation CLI shares its adapter loader. Ghost's own tests are not scanned.
 const foundationComposition = ['^ghost/bootstrap/', '^ghost/bin/validate-adapters\\.ts$'];
-// Files outside composition that name a Foundation type in their own public
-// contract. They may import the type and nothing else from Foundation. Keep
-// each file named individually and explain additions here.
-const foundationTypeContracts = [
-  // defineService hands each service root the Logger type its create callback receives.
-  '^ghost/core/support/define-service\\.ts$',
-];
 
 // Packages that publish type declarations and no JavaScript. The scan resolves
 // an import the way Node would, so it cannot resolve these, and an unresolved
@@ -543,34 +536,39 @@ module.exports = {
       comment:
         'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
       severity: 'error',
-      from: {
-        path: '^ghost/core/',
-        // The one exception: Core's adapter-manager service root re-exports the
-        // manager bootstrap composes, so the Core code that still looks adapters
-        // up there keeps the same instance and cache. Remove this when those
-        // consumers receive their adapters from bootstrap instead (PLA-666).
-        pathNot: '^ghost/core/server/services/adapter-manager/index\\.ts$',
-      },
+      from: { path: '^ghost/core/' },
       to: { path: '^ghost/bootstrap/' },
     },
+    // Core code that cannot take arguments yet reads what boot registered
+    // through an accessor in ghost/core/composition/, one file per instance.
+    // Every file that does is recorded against each accessor it imports in
+    // .dependency-cruiser-known-violations.json. A file that starts reading an
+    // instance, or another one, is a new pair and fails unless an entry is
+    // added; CODEOWNERS makes that addition an explicit review. The list
+    // should only shrink.
+    {
+      name: 'composition-accessors',
+      comment:
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+      severity: 'error',
+      from: {
+        path: '^ghost/core/',
+        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/composition/'],
+      },
+      to: { path: '^ghost/core/composition/' },
+    },
     // Foundation constructs runtime dependencies and application composition
-    // imports it to build them. Everything else receives what composition builds.
-    // Types are imports too: only the files in foundationTypeContracts may
-    // import a Foundation type outside composition, and only the type.
+    // imports it to build them. Everything else receives what composition
+    // builds. A type builds nothing, so type-only imports are allowed anywhere;
+    // an import used only for types must be marked type-only to pass. It still
+    // needs Foundation built to type-check, which pnpm lint:framework's Nx
+    // check enforces.
     {
       name: 'foundation-composition-only',
       comment:
-        "Only Ghost's composition in ghost/bootstrap/ and the adapter validation CLI import Foundation, type-only imports included. Receive what bootstrap builds instead. A type that a file's own public contract names needs a reviewed entry in foundationTypeContracts.",
+        "Only Ghost's composition in ghost/bootstrap/ and the adapter validation CLI import Foundation at runtime. Receive what bootstrap builds instead. Importing a Foundation type is allowed: mark the import type-only.",
       severity: 'error',
-      from: { pathNot: ['^framework/', ...foundationComposition, ...foundationTypeContracts] },
-      to: { path: foundation },
-    },
-    {
-      name: 'foundation-type-contracts-types-only',
-      comment:
-        'A file in foundationTypeContracts may import a Foundation type for its public contract, and nothing that runs. Mark the import type-only, or receive the value from composition.',
-      severity: 'error',
-      from: { path: foundationTypeContracts },
+      from: { pathNot: ['^framework/', ...foundationComposition] },
       to: { path: foundation, dependencyTypesNot: ['type-only', 'type-import'] },
     },
     // Within bootstrap, Foundation's adapter manager is composed in one place:
@@ -597,6 +595,62 @@ module.exports = {
       to: {
         path: '^framework/|^@tryghost/(support|foundation)($|/)',
         dependencyTypesNot: ['aliased-subpath-import'],
+      },
+    },
+    // ============================================================
+    // ghost/shared/ — shared modules, which bootstrap starts
+    // ============================================================
+    // A shared module receives Ghost's runtime instances from bootstrap. It may
+    // import Support, Foundation, libraries and another shared module's
+    // index.ts, but nothing that builds or composes Ghost: Core, which also
+    // holds the domains, and bootstrap.
+    {
+      name: 'shared-modules-receive-dependencies',
+      comment:
+        "A shared module receives config, the database, the logger and the like from bootstrap, which starts it. It must not import ghost/core/ (including its services and domains) or ghost/bootstrap/, and reaches another shared module only through that module's index.ts.",
+      severity: 'error',
+      from: { path: '^ghost/shared/([^/]+)/' },
+      to: {
+        path: '^ghost/',
+        pathNot: ['^ghost/shared/$1/', '^ghost/shared/[^/]+/index\\.ts$'],
+      },
+    },
+    // Only bootstrap, and other shared modules, import a shared module at
+    // runtime. Everything else receives its public interface from boot, and
+    // may import its types.
+    {
+      name: 'shared-modules-started-by-bootstrap',
+      comment:
+        "Only ghost/bootstrap/ and other shared modules import a shared module at runtime. Receive the module's public interface from boot instead, or import its types with `import type`.",
+      severity: 'error',
+      from: { path: '^ghost/', pathNot: '^ghost/(bootstrap|shared)/' },
+      to: {
+        path: '^ghost/shared/',
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // A shared module's index.ts is its public interface; the rest of the
+    // folder is private, to runtime and type imports alike.
+    {
+      name: 'shared-modules-through-index',
+      comment:
+        "Code outside a shared module reaches it only through its index.ts, its public interface. The module's other files are private; export what you need from index.ts instead.",
+      severity: 'error',
+      from: { pathNot: '^ghost/shared/' },
+      to: {
+        path: '^ghost/shared/[^/]+/',
+        pathNot: '^ghost/shared/[^/]+/index\\.ts$',
+      },
+    },
+    {
+      name: 'define-module-in-shared-roots',
+      comment:
+        "Only a shared module's root, ghost/shared/<name>/index.ts, calls defineModule. Ghost's services use defineService. Importing its types is allowed: mark the import type-only.",
+      severity: 'error',
+      from: { path: '^ghost/', pathNot: '^ghost/shared/[^/]+/index\\.ts$' },
+      to: {
+        path: '^#support/module$|^@tryghost/support/module$|^framework/support/(src|build)/module/',
+        dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
     // ============================================================

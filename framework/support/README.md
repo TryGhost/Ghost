@@ -42,9 +42,10 @@ throws an `IncorrectUsageError` unless `value` is a positive safe integer.
 ```ts
 import { defineModule } from '#support/module';
 
-export const limits = defineModule('Limits', {
-  create: (dependencies: LimitsDependencies) => new LimitService(),
-  start: (limitService, dependencies) => loadHostLimits(limitService, dependencies),
+export const limits = defineModule<LimitsDependencies, LimitService>('Limits', {
+  create: () => new LimitService(),
+  start: (limitService: LimitService, dependencies: LimitsDependencies) =>
+    loadHostLimits(limitService, dependencies),
 });
 
 // Whoever starts the module holds the API and passes it on.
@@ -58,7 +59,11 @@ const limitService = await limits.start({ config, db, logging });
   annotate the return type of a `create` built on an untyped library. The API
   may hold a promise, such as a readiness promise that `start` awaits. A
   JavaScript `create` that returns a promise-like value throws an
-  `IncorrectUsageError` at runtime. Put asynchronous work in `start`.
+  `IncorrectUsageError` at runtime. The compile-time check sees only the API
+  type: explicit type arguments that erase it, such as
+  `defineModule<Dependencies, object>(…)`, still compile with an `async`
+  `create`, and only that runtime check rejects it. Put asynchronous work in
+  `start`.
 - `start(api, dependencies)` does the startup work, such as loading state,
   subscribing and scheduling. It may be asynchronous. Its parameters take their
   types from `create`; a wider annotation is allowed but does not change them.
@@ -82,7 +87,11 @@ const limitService = await limits.start({ config, db, logging });
   its own module's `start()` or `stop()`: that waits for itself and never
   settles.
 - `start()` takes the dependencies `create` declares, and no argument when
-  `create` declares none.
+  `create` declares none. A module whose `create` takes no dependencies but
+  whose `start` needs some, as limits does, must pass both type arguments,
+  `defineModule<Dependencies, Api>(…)`. Without them the dependencies are
+  inferred from `create` as `unknown`, and the `start` hook fails to compile
+  with a TS2322 error that does not say why.
 
 The result has no `.service` or `.instance` getter. Code that needs the module
 receives the API from whoever started it, not by importing the module.

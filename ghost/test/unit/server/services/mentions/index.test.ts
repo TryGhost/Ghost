@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import { IncorrectUsageError } from '@tryghost/errors';
 import createKnex from 'knex';
 import sinon from 'sinon';
+import ObjectID from 'bson-objectid';
+import DomainEvents from '@tryghost/domain-events';
+// @ts-expect-error This module lacks type definitions.
+import models from '../../../../../core/server/models';
+import InMemoryJobsBackend from '../../../../../core/server/adapters/jobs/InMemoryJobsBackend';
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads at init.
-const ObjectID = require('bson-objectid').default;
-const DomainEvents = require('@tryghost/domain-events');
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
-const models = require('../../../../../core/server/models');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const urlService = require('../../../../../core/server/services/url');
 const oembedRoot = require('../../../../../core/server/services/oembed').default;
 const OEMBED_PATH = require.resolve('../../../../../core/server/services/oembed');
 const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
-const InMemoryJobsBackend =
-  require('../../../../../core/server/adapters/jobs/InMemoryJobsBackend').default;
 const MentionController = require('../../../../../core/server/services/mentions/mention-controller');
 const WebmentionMetadata = require('../../../../../core/server/services/mentions/webmention-metadata');
 const MentionsAPI = require('../../../../../core/server/services/mentions/mentions-api');
