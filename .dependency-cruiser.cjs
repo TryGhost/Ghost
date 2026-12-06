@@ -12,11 +12,6 @@ const serviceImplementations = {
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
-// The service checks apply to the services directory only, so a defineService
-// root anywhere else gets none of them. Each root listed here is a reviewed
-// exception until the checks can follow a service to another home.
-const serviceRootsElsewhere = ['^ghost/core/server/auth/better-auth/index\\.ts$'];
-
 // Explicit code-library and contract allowances, not application instances.
 // Keep each package or file named individually and explain additions here.
 const serviceDependencyAllowlist = [
@@ -506,15 +501,11 @@ module.exports = {
     {
       name: 'service-roots-in-services',
       comment:
-        'A defineService root belongs in server/services/<name>/index.ts, where the service checks apply. A root elsewhere needs a reviewed entry in serviceRootsElsewhere.',
+        'A defineService root belongs in server/services/<name>/index.ts, where the service checks apply.',
       severity: 'error',
       from: {
         path: '^ghost/core/',
-        pathNot: [
-          `^${servicesRoot}/[^/]+/index\\.ts$`,
-          '^ghost/core/support/',
-          ...serviceRootsElsewhere,
-        ],
+        pathNot: [`^${servicesRoot}/[^/]+/index\\.ts$`, '^ghost/core/support/'],
       },
       to: {
         path: '^ghost/core/support/define-service\\.ts$',
@@ -625,7 +616,12 @@ module.exports = {
       severity: 'error',
       from: { path: '^ghost/', pathNot: '^ghost/(bootstrap|shared)/' },
       to: {
-        path: '^ghost/shared/',
+        path: [
+          '^ghost/shared/',
+          // Better Auth's module root, a shared module still in Core. PLA-704
+          // moves it to ghost/shared/better-auth/, which the line above covers.
+          '^ghost/core/server/auth/better-auth/index\\.ts$',
+        ],
         dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
@@ -647,7 +643,15 @@ module.exports = {
       comment:
         "Only a shared module's root, ghost/shared/<name>/index.ts, calls defineModule. Ghost's services use defineService. Importing its types is allowed: mark the import type-only.",
       severity: 'error',
-      from: { path: '^ghost/', pathNot: '^ghost/shared/[^/]+/index\\.ts$' },
+      from: {
+        path: '^ghost/',
+        pathNot: [
+          '^ghost/shared/[^/]+/index\\.ts$',
+          // Better Auth is a shared module still in Core. PLA-704 removes this
+          // exception when it moves the directory to ghost/shared/better-auth/.
+          '^ghost/core/server/auth/better-auth/index\\.ts$',
+        ],
+      },
       to: {
         path: '^#support/module$|^@tryghost/support/module$|^framework/support/(src|build)/module/',
         dependencyTypesNot: ['type-only', 'type-import'],

@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
 import type { GhostAuth } from './create-auth';
+import { getBetterAuth } from '../../../composition/better-auth';
 
 type AuthContext = Awaited<GhostAuth['$context']>;
 
@@ -78,10 +79,8 @@ let stripeConnectState: StripeConnectState | undefined;
 /** Better Auth loads only under its engine, so callers check it first */
 export default function getStripeConnectState(): StripeConnectState {
   if (!stripeConnectState) {
-    const betterAuth = require('./index').default;
-
     stripeConnectState = createStripeConnectState({
-      getContext: () => betterAuth.service.$context,
+      getContext: () => getBetterAuth().$context,
     });
   }
   return stripeConnectState;
