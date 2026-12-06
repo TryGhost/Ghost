@@ -118,7 +118,7 @@ describe('oneAtATime', function () {
     await eventLoop();
   });
 
-  it('returns a promise that resolves when all work is done', async function () {
+  it('gives callers during a run one promise, which resolves when that run ends', async function () {
     const first = withResolvers<void>();
     const fn = vi.fn().mockResolvedValue(undefined).mockReturnValueOnce(first.promise);
     const run = oneAtATime(fn);

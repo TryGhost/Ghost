@@ -478,7 +478,7 @@ test('reports direct allowlisted bindings and members passed to local service co
     "import tpl from '@tryghost/tpl';",
     "import {z as schema} from 'zod';",
     "import * as crypto from 'node:crypto';",
-    "import {getUnixTime as now} from '../../../support/clock.js';",
+    "import {getUnixTime as now} from '#support/time';",
     "const errors = require('@tryghost/errors');",
     "const {promisify: promise} = require('node:util');",
     "const legacy = require('../../../support/clock').moment;",
@@ -531,7 +531,7 @@ test('allows local library use, computed values, injected application dependenci
     import OtherService from '../other/service';
     import errors from '@tryghost/errors';
     import {z} from 'zod';
-    import {getUnixTime} from '../../../support/clock';
+    import {getUnixTime} from '#support/time';
     import tpl from '@tryghost/tpl';
     import logging from '@tryghost/logging';
     const schema = z.object({url: z.string()});
@@ -706,7 +706,7 @@ test('handles TypeScript require imports and literal dynamic imports', () => {
     `
     import Service = require('./service');
     import tpl = require('@tryghost/tpl');
-    const {getUnixTime} = await import('../../../support/clock');
+    const {getUnixTime} = await import('#support/time');
     const {OtherService} = await import('./other-service');
     new Service({tpl});
     new OtherService({getUnixTime});

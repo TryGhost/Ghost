@@ -36,6 +36,18 @@ their import without rewriting date logic. It is the same library instance
 Ghost uses everywhere, so it shares the UTC default timezone that Ghost sets
 at startup. Remove it when no file imports it.
 
+These services still import it:
+
+- `server/services/stats/`: `posts-stats-service.js`,
+  `members-stats-service.js`, `subscription-stats-service.js`,
+  `referrers-stats-service.js`, `mrr-stats-service.js` and
+  `utils/date-utils.js`;
+- `server/services/staff/staff-service-emails.js`;
+- `server/services/comments/`: `comments-service.js` and
+  `comments-service-emails.js`.
+
+[`clock.test.ts`](../../test/unit/support/clock.test.ts) tests the export.
+
 ## Service initialization
 
 [`defineService(name, create)`](define-service.ts) gives a service root `init()`,
