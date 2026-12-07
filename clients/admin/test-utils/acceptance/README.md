@@ -2,9 +2,10 @@
 
 Full-app tests: the **real admin app** (the same provider stack as `src/main.tsx`) booted in a **real Chromium** instance via Vitest Browser Mode, against a **fake Ghost Admin API** — a simplified working implementation served in-browser through MSW, the same test-double family as e2e's fake-stripe-server and fake-mailgun-server. The shell's boot chrome (settings/config/site/me, sidebar members count, active theme, the ghost.org changelog feed) is handled by default — specs never mention it.
 
-CI uploads `admin-acceptance-results-<shard>` artifacts containing Vitest's JSON
-report at `clients/admin/test-results/acceptance-<shard>.json`, for both passing and failing
-runs. Each shard's GitHub Actions summary shows test counts, elapsed suite time,
+CI uploads Vitest's JSON report at
+`clients/admin/test-results/acceptance-<shard>.json` for both passing and failing
+runs: in the `app-acceptance-reports` artifact when the suites run on Nx Cloud
+workers, and in `admin-acceptance-results-<shard>` artifacts on GitHub runners. Each shard's GitHub Actions summary shows test counts, elapsed suite time,
 failed tests, and the slowest files and tests. Use the JSON report's suite
 start/end times and assertion durations to compare shard work, identify slow
 journeys, and investigate timeouts. A failure alone does not prove flakiness;
