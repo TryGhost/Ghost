@@ -435,7 +435,10 @@ const processWaitSteps = async (
     steps.map((step) =>
       runStep(step, async () => {
         const member = await checkStep(automationsApi, step);
-        return member ? finishStep(automationsApi, step) : null;
+        if (!member) {
+          return null;
+        }
+        return await finishStep(automationsApi, step);
       }),
     ),
   );
