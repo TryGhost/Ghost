@@ -30,7 +30,9 @@ const embed = '<iframe src="https://partner.transistor.fm/ghost/embed/%7Buuid%7D
 
 describe('Public post response cache member isolation', function () {
   beforeAll(async function () {
-    await require('../../../../../core/server/services/posts-public').default.init();
+    await require('../../../../../core/server/services/posts-public').default.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   // Pages does not cache responses today, but its read key shares the helper

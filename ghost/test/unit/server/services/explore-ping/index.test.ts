@@ -67,7 +67,9 @@ describe('explore-ping root', function () {
     sandbox.stub(PostStats.prototype, 'getFirstPublishedPostDate').resolves(null);
     totalMembers = sandbox.stub(members.stats, 'getTotalMembers').resolves(7);
     // Boot awaits Stats before Explore; the root passes its ready aggregate.
-    await statsRoot.init();
+    await statsRoot.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
     sandbox.stub(statsRoot.service, 'api').value(null);
     info = sandbox.stub(logging, 'info');
     warn = sandbox.stub(logging, 'warn');

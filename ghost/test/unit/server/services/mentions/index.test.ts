@@ -71,7 +71,9 @@ describe('Mentions service root', function () {
 
   // Boot initializes oEmbed before this root reads it.
   beforeAll(async function () {
-    await oembedRoot.init();
+    await oembedRoot.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   afterAll(async function () {
@@ -384,7 +386,9 @@ describe('Mentions service root', function () {
       assert.throws(() => root.service, IncorrectUsageError);
       assert.equal(ownedListenerCount(), 0);
 
-      await require(OEMBED_PATH).default.init();
+      await require(OEMBED_PATH).default.init({
+        adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+      });
       await root.init();
 
       assert.ok(root.service.sendingService instanceof MentionSendingService);
