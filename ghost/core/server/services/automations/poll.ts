@@ -499,8 +499,9 @@ const recordEmailSent = async (
 };
 
 /**
- * Records and finishes a sent step, or retries a step that wasn't sent. Resolves to the earliest
- * time the step next needs a poll.
+ * If an email sent successfully, record that. If the email didn't succeed, mark the step failed.
+ *
+ * Returns the next time we should poll for this step.
  */
 const settleEmailStep = async (
   automationsApi: PollOptions['automationsApi'],
@@ -668,6 +669,7 @@ const processEmailSteps = async ({
   > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
   const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps);
+
   const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
 
   if (sent.sentWithMailgun) {
