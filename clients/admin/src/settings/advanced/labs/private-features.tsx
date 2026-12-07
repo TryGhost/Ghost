@@ -20,11 +20,6 @@ const features: Feature[] = [
     flag: 'automations',
   },
   {
-    title: 'Automations lead magnets',
-    description: '"Label added" automation trigger.',
-    flag: 'automationsLeadMagnets',
-  },
-  {
     title: 'Automations segments',
     description: 'Use member segments in automations.',
     flag: 'automationsSegments',
