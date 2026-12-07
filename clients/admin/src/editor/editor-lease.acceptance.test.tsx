@@ -417,6 +417,31 @@ describe('Post editor lease', () => {
       await expect.element(editorScreen.titleInput()).toHaveFocus();
     });
 
+    it('opens the avatar card from a tap, not from the touch passing over it', async () => {
+      fakePublishedPost();
+      alex();
+      fakeLease().state.other = OTHER_USER;
+      await open();
+      await expect.element(avatar()).toBeVisible();
+      const target = avatar().element();
+      for (const type of ['pointerover', 'pointerdown', 'pointerup', 'pointerout']) {
+        target.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true }),
+        );
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      expect(card().query()).toBeNull();
+
+      await avatar().click();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+      await card().getByRole('button', { name: 'Take over', exact: true }).click();
+      await expect.element(takeoverDialog()).toBeVisible();
+    });
+
     it('says why when the writer types', async () => {
       fakePublishedPost();
       alex();
