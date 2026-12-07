@@ -45,6 +45,15 @@ type EmailSend = {
   member: { email: string; name: string | null; uuid: string };
 };
 
+/** What happened to one send: why it wasn't sent, or what to record about it. */
+type Delivery = { emailSend: EmailSend } & (
+  | { sent: false; err: unknown }
+  | {
+      sent: true;
+      record: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
+    }
+);
+
 type MemberModel = {
   get(key: 'name'): string | null;
   get(key: 'email' | 'status' | 'uuid'): string;
@@ -63,6 +72,30 @@ type PollOptions = {
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
+};
+
+const groupByStepType = (
+  steps: readonly AutomationStepToRun[],
+): { waits: WaitStep[]; emails: SendEmailStep[] } => {
+  const waits: WaitStep[] = [];
+  const emails: SendEmailStep[] = [];
+  for (const step of steps) {
+    switch (step.type) {
+      case 'wait':
+        waits.push(step);
+        break;
+      case 'send_email':
+        emails.push(step);
+        break;
+      default: {
+        const _exhaustive: never = step;
+        throw new errors.InternalServerError({
+          message: `Unexpected automation step ${_exhaustive}`,
+        });
+      }
+    }
+  }
+  return { waits, emails };
 };
 
 const getExpectedMemberStatus = (
@@ -136,153 +169,6 @@ const doesMemberMatchTriggerRuleScope = (
 };
 
 /**
- * Does this user have automation emails enabled?
- *
- * Should only be called if the `newsletters` relation is loaded.
- */
-const hasUpdatesAndAnnouncementsEnabled = (member: MemberModel): boolean => {
-  const preference = member.get('enable_updates_and_announcements');
-
-  if (preference !== null) {
-    return preference;
-  }
-
-  const isSubscribedToAnyNewsletters = member.related('newsletters').models.length > 0;
-  return isSubscribedToAnyNewsletters;
-};
-
-const markMaxAttemptsExceeded = async (
-  automationsApi: PollOptions['automationsApi'],
-  step: AutomationStepToRun,
-): Promise<void> => {
-  await automationsApi.markStepTerminal(step, 'failed');
-  logging.warn(
-    {
-      system: {
-        event: 'automations.poll.max_attempts',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Step ${step.id} exceeded max attempts`,
-  );
-};
-
-const handleStepExecutionFailure = async ({
-  automationsApi,
-  err,
-  step,
-}: Readonly<{
-  automationsApi: PollOptions['automationsApi'];
-  err: unknown;
-  step: AutomationStepToRun;
-}>): Promise<Date | null> => {
-  logging.error(
-    {
-      err: getMailgunError(err),
-      system: {
-        event: 'automations.poll.step_execution_failed',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
-  );
-
-  if (step.step_attempts < MAX_ATTEMPTS) {
-    const retryAt = new Date(Date.now() + RETRY_DELAY_MS);
-    const didRetry = await automationsApi.retryStep(step, retryAt);
-    if (didRetry) {
-      return retryAt;
-    }
-  } else {
-    await markMaxAttemptsExceeded(automationsApi, step);
-  }
-
-  return null;
-};
-
-/**
- * Chunk email sends into batches. Each batch corresponds to one Mailgun call.
- */
-const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
-  const batchesByRevision = new AutoFillingMap<
-    string,
-    { sends: EmailSend[]; addresses: Set<string> }[]
-  >(() => []);
-
-  for (const send of sends) {
-    const address = send.member.email.toLowerCase();
-
-    const revisionId = send.step.automation_action_revision_id;
-    const batches = batchesByRevision.get(revisionId);
-
-    let batch = batches.find((b) => b.sends.length < batchSize && !b.addresses.has(address));
-    if (!batch) {
-      batch = { sends: [], addresses: new Set() };
-      batches.push(batch);
-    }
-
-    batch.sends.push(send);
-    batch.addresses.add(address);
-  }
-
-  return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
-};
-
-const recordEmailSent = async (
-  automationsApi: PollOptions['automationsApi'],
-  { step, memberId, member }: EmailSend,
-  options: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>,
-): Promise<void> => {
-  try {
-    await automationsApi.recordEmailSent({
-      automationActionRevisionId: step.automation_action_revision_id,
-      automationRunStepId: step.id,
-      memberEmail: member.email,
-      memberId,
-      memberName: member.name,
-      memberUuid: member.uuid,
-      ...options,
-    });
-  } catch (err) {
-    logging.error(
-      {
-        err,
-        system: {
-          event: 'automations.poll.recipient_persistence_failed',
-          member_id: memberId,
-          step_id: step.id,
-        },
-      },
-      `[AUTOMATIONS] Failed to record automated email recipient for step ${step.id}`,
-    );
-  }
-};
-
-const groupByStepType = (
-  steps: readonly AutomationStepToRun[],
-): { waits: WaitStep[]; emails: SendEmailStep[] } => {
-  const waits: WaitStep[] = [];
-  const emails: SendEmailStep[] = [];
-  for (const step of steps) {
-    switch (step.type) {
-      case 'wait':
-        waits.push(step);
-        break;
-      case 'send_email':
-        emails.push(step);
-        break;
-      default: {
-        const _exhaustive: never = step;
-        throw new errors.InternalServerError({
-          message: `Unexpected automation step ${_exhaustive}`,
-        });
-      }
-    }
-  }
-  return { waits, emails };
-};
-
-/**
  * Runs part of a step's processing. That part retries or fails the step itself when something goes
  * wrong, so an error that still reaches here, such as a failed retry, is only logged, and the step
  * stays locked until its lock goes stale.
@@ -303,30 +189,6 @@ const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Pro
     );
     return null;
   }
-};
-
-const finishStep = async (
-  automationsApi: PollOptions['automationsApi'],
-  step: AutomationStepToRun,
-): Promise<Date | null> => {
-  let nextReadyAt: Date | null;
-  try {
-    nextReadyAt = await automationsApi.finishStepAndEnqueueNext(step);
-  } catch (err) {
-    return await handleStepExecutionFailure({ automationsApi, err, step });
-  }
-
-  logging.info(
-    {
-      system: {
-        event: 'automations.poll.step_completed',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Completed automation step ${step.id}`,
-  );
-
-  return nextReadyAt;
 };
 
 /**
@@ -424,6 +286,30 @@ const checkStep = async (
   return member;
 };
 
+const finishStep = async (
+  automationsApi: PollOptions['automationsApi'],
+  step: AutomationStepToRun,
+): Promise<Date | null> => {
+  let nextReadyAt: Date | null;
+  try {
+    nextReadyAt = await automationsApi.finishStepAndEnqueueNext(step);
+  } catch (err) {
+    return await handleStepExecutionFailure({ automationsApi, err, step });
+  }
+
+  logging.info(
+    {
+      system: {
+        event: 'automations.poll.step_completed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Completed automation step ${step.id}`,
+  );
+
+  return nextReadyAt;
+};
+
 /**
  * Runs wait steps.
  *
@@ -445,6 +331,55 @@ const processWaitSteps = async (
     ),
   );
   return dateMin(...nextReadyAts);
+};
+
+/**
+ * Does this user have automation emails enabled?
+ *
+ * Should only be called if the `newsletters` relation is loaded.
+ */
+const hasUpdatesAndAnnouncementsEnabled = (member: MemberModel): boolean => {
+  const preference = member.get('enable_updates_and_announcements');
+
+  if (preference !== null) {
+    return preference;
+  }
+
+  const isSubscribedToAnyNewsletters = member.related('newsletters').models.length > 0;
+  return isSubscribedToAnyNewsletters;
+};
+
+const handleStepExecutionFailure = async ({
+  automationsApi,
+  err,
+  step,
+}: Readonly<{
+  automationsApi: PollOptions['automationsApi'];
+  err: unknown;
+  step: AutomationStepToRun;
+}>): Promise<Date | null> => {
+  logging.error(
+    {
+      err: getMailgunError(err),
+      system: {
+        event: 'automations.poll.step_execution_failed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
+  );
+
+  if (step.step_attempts < MAX_ATTEMPTS) {
+    const retryAt = new Date(Date.now() + RETRY_DELAY_MS);
+    const didRetry = await automationsApi.retryStep(step, retryAt);
+    if (didRetry) {
+      return retryAt;
+    }
+  } else {
+    await markMaxAttemptsExceeded(automationsApi, step);
+  }
+
+  return null;
 };
 
 /**
@@ -489,14 +424,94 @@ const prepareEmailSend = async (
   }
 };
 
-/** What happened to one send: why it wasn't sent, or what to record about it. */
-type Delivery = { emailSend: EmailSend } & (
-  | { sent: false; err: unknown }
-  | {
-      sent: true;
-      record: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
+const markMaxAttemptsExceeded = async (
+  automationsApi: PollOptions['automationsApi'],
+  step: AutomationStepToRun,
+): Promise<void> => {
+  await automationsApi.markStepTerminal(step, 'failed');
+  logging.warn(
+    {
+      system: {
+        event: 'automations.poll.max_attempts',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Step ${step.id} exceeded max attempts`,
+  );
+};
+
+const recordEmailSent = async (
+  automationsApi: PollOptions['automationsApi'],
+  { step, memberId, member }: EmailSend,
+  options: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>,
+): Promise<void> => {
+  try {
+    await automationsApi.recordEmailSent({
+      automationActionRevisionId: step.automation_action_revision_id,
+      automationRunStepId: step.id,
+      memberEmail: member.email,
+      memberId,
+      memberName: member.name,
+      memberUuid: member.uuid,
+      ...options,
+    });
+  } catch (err) {
+    logging.error(
+      {
+        err,
+        system: {
+          event: 'automations.poll.recipient_persistence_failed',
+          member_id: memberId,
+          step_id: step.id,
+        },
+      },
+      `[AUTOMATIONS] Failed to record automated email recipient for step ${step.id}`,
+    );
+  }
+};
+
+/**
+ * Records and finishes a sent step, or retries a step that wasn't sent. Resolves to the earliest
+ * time the step next needs a poll.
+ */
+const settleEmailStep = async (
+  automationsApi: PollOptions['automationsApi'],
+  delivery: Delivery,
+): Promise<Date | null> => {
+  const { step } = delivery.emailSend;
+  if (!delivery.sent) {
+    return await handleStepExecutionFailure({ automationsApi, err: delivery.err, step });
+  }
+  await recordEmailSent(automationsApi, delivery.emailSend, delivery.record);
+  return await finishStep(automationsApi, step);
+};
+/**
+ * Chunk email sends into batches. Each batch corresponds to one Mailgun call.
+ */
+const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
+  const batchesByRevision = new AutoFillingMap<
+    string,
+    { sends: EmailSend[]; addresses: Set<string> }[]
+  >(() => []);
+
+  for (const send of sends) {
+    const address = send.member.email.toLowerCase();
+
+    const revisionId = send.step.automation_action_revision_id;
+    const batches = batchesByRevision.get(revisionId);
+
+    let batch = batches.find((b) => b.sends.length < batchSize && !b.addresses.has(address));
+    if (!batch) {
+      batch = { sends: [], addresses: new Set() };
+      batches.push(batch);
     }
-);
+
+    batch.sends.push(send);
+    batch.addresses.add(address);
+  }
+
+  return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
+};
 
 /** Sends a batch in one call. Resolves to each of its sends' deliveries. */
 const deliverBatch = async (
@@ -542,22 +557,6 @@ const deliverBatch = async (
     };
     return { emailSend, sent: true, record };
   });
-};
-
-/**
- * Records and finishes a sent step, or retries a step that wasn't sent. Resolves to the earliest
- * time the step next needs a poll.
- */
-const settleEmailStep = async (
-  automationsApi: PollOptions['automationsApi'],
-  delivery: Delivery,
-): Promise<Date | null> => {
-  const { step } = delivery.emailSend;
-  if (!delivery.sent) {
-    return await handleStepExecutionFailure({ automationsApi, err: delivery.err, step });
-  }
-  await recordEmailSent(automationsApi, delivery.emailSend, delivery.record);
-  return await finishStep(automationsApi, step);
 };
 
 /** Send emails and record that their steps are finished. */
