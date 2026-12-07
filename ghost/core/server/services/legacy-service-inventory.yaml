@@ -8532,7 +8532,7 @@ services:
           Members exports the retained trigger and closes over it for inline/deferred imports.
           Import bookkeeping checks thresholds after row writes. Member-add HTTP calls check
           before adding and disables welcome mail when required. EmailService retains the
-          trigger and checks with newsletterSend true before sending. MemberCreatedEvent
+          trigger and checks with emailSend true before sending. MemberCreatedEvent
           reaches the bound API/admin handler after member signup-event persistence; transactional
           dispatch waits for commit. HTTP tests cover real member creation, intercepted signed
           webhook requests and newsletter blocking;

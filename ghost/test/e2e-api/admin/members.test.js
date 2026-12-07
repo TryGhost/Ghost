@@ -4520,7 +4520,7 @@ describe('Members API', function () {
 
       assert.equal(
         await membersService.verificationTrigger.checkVerificationRequired({
-          newsletterSend: true,
+          emailSend: true,
         }),
         false,
         'Two removed recipients should be within the threshold',
