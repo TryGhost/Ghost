@@ -27,7 +27,6 @@ describe('Member automation enrollments API', function () {
   beforeEach(async function () {
     await setupAutomationsFixture();
     mockManager.mockLabsEnabled('automations');
-    mockManager.mockLabsEnabled('automationsLeadMagnets');
     automationIds = (await db('automations').select('id')).map(({ id }: { id: string }) => id);
     memberId = newId();
     await db('members').insert({
@@ -69,9 +68,8 @@ describe('Member automation enrollments API', function () {
     }
   });
 
-  it('allowed reading recorded enrollments when Labs flags were disabled', async function () {
+  it('allowed reading recorded enrollments when automations are disabled', async function () {
     mockManager.mockLabsDisabled('automations');
-    mockManager.mockLabsDisabled('automationsLeadMagnets');
     const { body } = await agent
       .get(`members/${memberId}/automation-enrollments`)
       .expectStatus(200);

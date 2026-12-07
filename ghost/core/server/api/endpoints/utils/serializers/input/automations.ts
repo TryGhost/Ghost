@@ -1,7 +1,5 @@
 import type { Frame } from '@tryghost/api-framework';
 import errors from '@tryghost/errors';
-// @ts-expect-error This module lacks type definitions.
-import labs from '../../../../../../shared/labs';
 import {
   type AddAutomationData,
   addAutomationDataSchema,
@@ -61,28 +59,14 @@ function parseEditAutomation(data: unknown): EditAutomationData {
   return result.data;
 }
 
-function validateTriggerFlags(data: Pick<EditAutomationData, 'trigger_rules'>) {
-  if (
-    !labs.isSet('automationsLeadMagnets') &&
-    data.trigger_rules?.some((rule) => rule.trigger_type === 'label_added')
-  ) {
-    throw new errors.ValidationError({
-      message: 'Label added triggers require automationsLeadMagnets to be enabled.',
-      property: 'trigger_rules',
-    });
-  }
-}
-
 export function add(_apiConfig: unknown, frame: Frame) {
   const automations = frame.data.automations;
   const data = parseAddAutomation(Array.isArray(automations) ? automations[0] : undefined);
-  validateTriggerFlags(data);
   frame.data = data;
 }
 
 export function edit(_apiConfig: unknown, frame: Frame) {
   const automations = frame.data.automations;
   const data = parseEditAutomation(Array.isArray(automations) ? automations[0] : undefined);
-  validateTriggerFlags(data);
   frame.data = data;
 }

@@ -30,7 +30,6 @@ describe('Deleting automation trigger labels', function () {
   beforeEach(async function () {
     await setupAutomationsFixture();
     mockManager.mockLabsEnabled('automations');
-    mockManager.mockLabsEnabled('automationsLeadMagnets');
     labelId = newId();
     replacementId = newId();
     memberId = newId();
