@@ -52,6 +52,63 @@ and removes its temporary draft post. Output paths resolve from your current
 directory.
 
 The command lives in `tools/gx`; its golden-post fixture remains under Ghost tests.
+To test the email in every design option across email clients, use the
+[email test kit](#email-test-kit) instead.
+
+## Email test kit
+
+Run `pnpm email:test-kit` (or `pnpm gx generate email-test-kit`) with the local
+Ghost running (`pnpm dev:up`). It needs no arguments and no API key. It renders
+its own post ([`post.json`](lib/email-test-kit/post.json): long text, every
+heading level, lists, links and every card) as eleven newsletter emails, one per
+theme, and replaces
+the git-ignored `email-test-kit/` folder at the repository root with:
+
+- `01-default.html` to `09-card-dark-free.html`, one file per design theme;
+- `10-short-footer.html`, a post of three short paragraphs with every footer
+  part switched on, for checking the footer;
+- `11-current-default.html`, the site's default newsletter as it is set up when
+  the kit runs;
+- `GUIDE.md`, which says what each file changes, what to look at, which clients
+  to check and which quirks to ignore;
+- `email-test-kit.zip`, holding the HTML files and the guide, for uploading to
+  Parcel.
+
+Pass `--golden-post` to render the golden post from Ghost's tests
+(`ghost/test/utils/fixtures/email-service/golden-post.json`) instead: every card
+with very little text, so each email fits in a testing service's inbox preview,
+whose height is limited. The guide says when the kit was made this way. The
+`short-footer` file keeps its own short post either way.
+
+Pass a theme ID, such as `pnpm gx generate email-test-kit card-light` or
+`current-default`, to
+rewrite only that file; the guide and zip are left as they were. An unknown ID
+lists the valid ones. On macOS the folder opens in Finder afterwards unless the
+output is not a terminal or `--no-open` is passed.
+
+The command runs with the checkout's development environment, finds the local
+Ghost from it and reads an Admin API key Ghost already has from its database.
+It renders with its own archived newsletter, `email-test-kit`, which it creates
+on first use and reapplies each theme to; it changes no other newsletter and no
+site setting. After applying a theme it reads the newsletter back and stops,
+naming the option, if Ghost didn't keep a setting. The `current-default` theme
+instead renders with the newsletter the preview uses when none is named, the
+first active one in newsletter order, and only reads it: the guide lists its name
+and how its settings differ from a new newsletter's. All themes render for a paid
+member except `card-dark-free`, which renders for a free one: the temporary post is paid-only, so
+the free version stops at the post's paywall card. The `short-footer` theme
+renders a second, short temporary post. The temporary posts are always deleted.
+
+Email testing services can't reach a local Ghost, so the kit uses fixed public
+images for the header and feature images and swaps any other image pointing at
+the local site, such as the site icon, latest-post thumbnails or a header image
+uploaded to the default newsletter, for a public one.
+
+The themes live in `lib/email-test-kit/themes.ts`, apart from the command's
+argument handling. Apart from `current-default`, whose settings come from the
+site, they between them use every allowed value of every newsletter design
+setting. `test/email-test-kit.test.ts` fails when a setting or value in
+Ghost's schema is not covered, so add new design settings to a theme.
 
 ## Database migration generator
 

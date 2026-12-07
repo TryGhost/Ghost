@@ -17,6 +17,7 @@
     "@tryghost/errors": "catalog:",
     "@tryghost/logging": "catalog:",
     "@tryghost/pretty-cli": "catalog:",
+    "@tryghost/zip": "catalog:",
     "bson-objectid": "catalog:",
     "chalk": "catalog:",
     "cli-progress": "catalog:",

@@ -27,6 +27,7 @@
     "dev:gc": "node tools/gx/dev-gc.ts",
     "fix": "pnpm store prune && node tools/scripts/clean.ts && pnpm install",
     "create-package": "pnpm gx generate package",
+    "email:test-kit": "pnpm gx generate email-test-kit",
     "knex-migrator": "cd ghost && pnpm exec node ../tools/scripts/with-ghost-dev-env.ts env NODE_OPTIONS='--conditions=source --import=tsx' knex-migrator",
     "bootstrap": "pnpm install && bash tools/scripts/init-submodules.sh && (test \"$(git config --local blame.ignoreRevsFile)\" = .git-blame-ignore-revs || git config --local blame.ignoreRevsFile .git-blame-ignore-revs)",
     "migrate:db": "cd ghost && pnpm exec node ../tools/scripts/with-ghost-dev-env.ts env NODE_OPTIONS='--conditions=source --import=tsx' knex-migrator migrate",
