@@ -909,8 +909,8 @@ describe('automations poll', function () {
     sinon.assert.callOrder(
       memberWelcomeEmailService.sendAutomationEmailBatch,
       automationsApi.recordEmailSent,
-      scheduleAutomationEmailAnalyticsJob,
       automationsApi.finishStepAndEnqueueNext,
+      scheduleAutomationEmailAnalyticsJob,
     );
   });
 
@@ -956,6 +956,17 @@ describe('automations poll', function () {
         trackOpens: false,
       }),
     );
+  });
+
+  it('schedules the email analytics job once per poll', async function () {
+    const steps = [buildEmailStep(), buildEmailStep(), buildEmailStep()];
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+    memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
+
+    await poll(options);
+
+    sinon.assert.calledThrice(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledOnce(scheduleAutomationEmailAnalyticsJob);
   });
 
   it('does not schedule email analytics when the send has no Mailgun message ID', async function () {
