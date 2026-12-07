@@ -29,6 +29,9 @@ renderer would import the workspace `kg-default-nodes`, which is on the current
 Lexical, and fail. Bundled, nothing in it resolves a Koenig package name at
 runtime.
 
+In development Ghost resolves the `source` export instead, which loads
+`src/index.ts` and the npm copies directly, so `pnpm dev` needs no build.
+
 Admin's editor needs no bundle of its own: the published `koenig-lexical` is
 already one file that imports only React. Admin aliases it as
 `@tryghost/koenig-lexical-legacy`.

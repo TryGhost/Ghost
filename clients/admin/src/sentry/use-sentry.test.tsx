@@ -44,6 +44,7 @@ vi.mock('@tryghost/admin-x-framework/api/config', () => ({
   useBrowseConfig: (options: { enabled?: boolean }) => ({ data: config(options) }),
 }));
 vi.mock('@/routes', () => ({ useRoutePattern: routePattern }));
+vi.mock('@/settings/components/koenig-loader', () => ({ loadedKoenigVersion: () => undefined }));
 
 const DSN = 'https://public@o0.ingest.sentry.io/1';
 const MASK = 'data-sentry-automations-mask';

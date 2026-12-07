@@ -127,7 +127,9 @@ render with Koenig on Lexical 0.13.1, installed from npm under aliases:
 - Ghost renders with [kg-lexical-legacy](./kg-lexical-legacy), which bundles
   the published server packages. Its README explains why it's a bundle.
 
-Content saved by either editor opens and renders in the other. Remove the
+Admin picks its editor once per page load, so a flag change applies on the next
+reload. Ghost's test config pins the flag on, so Core's tests run the current
+packages. Content saved by either editor opens and renders in the other. Remove the
 aliases, the bundle and the flag once the upgrade is generally available.
 
 ### npm publishing (external consumers)

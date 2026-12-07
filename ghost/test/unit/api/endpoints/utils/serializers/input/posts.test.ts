@@ -5,7 +5,6 @@ import serializers from '../../../../../../../core/server/api/endpoints/utils/se
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
 import { tables } from '../../../../../../../core/server/data/schema';
-const labs = require('../../../../../../../core/shared/labs');
 const postsSchema = tables.posts;
 
 type FrameOutput = {
@@ -392,11 +391,6 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
     });
 
     describe('Ensure html to lexical conversion', function () {
-      // The expected documents are what Koenig on the current Lexical converts
-      beforeEach(function () {
-        sinon.stub(labs, 'isSet').withArgs('lexicalUpgrade').returns(true);
-      });
-
       it('no transformation when no html source option provided', function () {
         const apiConfig = {};
         const lexical =

@@ -27,6 +27,11 @@ function expectedLabsObject(obj) {
 }
 
 describe('Labs Service', function () {
+  // The testing config pins some flags on; these tests start from none
+  beforeEach(function () {
+    configUtils.set('labs', {});
+  });
+
   afterEach(async function () {
     sinon.restore();
     await configUtils.restore();

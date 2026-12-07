@@ -1,5 +1,4 @@
 import React, { Suspense, useCallback, useMemo, useRef } from 'react';
-import type { ComponentType } from 'react';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 import { focusKoenigEditorOnBottomClick, useFramework } from '@tryghost/admin-x-framework';
@@ -13,6 +12,7 @@ import {
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useEmailLinkSuggestions } from './use-link-suggestions';
 import { useFocusContext } from '@tryghost/shade/app';
+import { loadKoenig, useKoenigRelease } from '@/settings/components/koenig-loader';
 
 export interface EmailEditorProps {
   initialLexical: string;
@@ -29,9 +29,8 @@ const fileUploader = {
   fileTypes: koenigFileUploadTypes,
 };
 
-// @tryghost/koenig-lexical ships no type declarations, so its runtime module
-// resolves as `any`. Declare just the EmailEditor surface we use so the lazy
-// component keeps its props under Admin's stricter type-checking.
+// @tryghost/koenig-lexical ships no type declarations. Declare just the EmailEditor
+// surface we use so its props stay checked under Admin's stricter type-checking.
 interface KoenigEmailEditorProps {
   cardConfig?: unknown;
   className?: string;
@@ -43,13 +42,11 @@ interface KoenigEmailEditorProps {
   onChange?: (state: unknown) => void;
 }
 
-// Lazy-load the editor as its own chunk; the ESM import lets Vite dedupe React.
-const EmailEditorComponent = React.lazy(async () => {
-  const module = (await import('@tryghost/koenig-lexical')) as {
-    EmailEditor: ComponentType<KoenigEmailEditorProps>;
-  };
-  return { default: module.EmailEditor };
-});
+// Suspends until the Koenig build the `lexicalUpgrade` flag picks has loaded, like Admin's other editors
+const EmailEditorComponent: React.FC<KoenigEmailEditorProps> = (props) => {
+  const { EmailEditor: KoenigEmailEditor } = loadKoenig(useKoenigRelease()).read();
+  return <KoenigEmailEditor {...props} />;
+};
 
 // Inline fallback if the editor chunk fails to load — kept lightweight so a
 // failure shows inside the modal rather than replacing the whole view.

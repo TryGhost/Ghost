@@ -56,7 +56,8 @@ let loadedVersion: string | undefined;
 
 const fetchKoenig = async (release: KoenigRelease): Promise<KoenigLexicalModule> => {
   const koenig = (await fetchKoenigLexical(release)) as KoenigLexicalModule;
-  loadedVersion = koenig.version;
+  // Both copies carry the version main last published, so error reports mark the legacy one
+  loadedVersion = release === 'legacy' ? `${koenig.version}+legacy` : koenig.version;
   return koenig;
 };
 
@@ -112,14 +113,20 @@ export function loadedKoenigVersion(): string | undefined {
   return loadedVersion;
 }
 
-/** The Koenig build the `lexicalUpgrade` flag picks; undefined until the config has loaded. */
+// Swapping Koenig under an open editor remounts it from the post as loaded, losing edits,
+// so the first release a page picks stays until it reloads.
+let pickedRelease: KoenigRelease | undefined;
+
+const pickRelease = (upgraded: boolean): KoenigRelease => {
+  pickedRelease ??= upgraded ? 'current' : 'legacy';
+  return pickedRelease;
+};
+
+/** The Koenig build the `lexicalUpgrade` flag picks for this page load; undefined until the config has loaded. */
 export function useLoadedKoenigRelease(): KoenigRelease | undefined {
   const { data: config } = useBrowseConfig({ refetchOnMount: false });
   const upgraded = useFeatureFlag('lexicalUpgrade');
-  if (!config) {
-    return undefined;
-  }
-  return upgraded ? 'current' : 'legacy';
+  return config ? pickRelease(upgraded) : undefined;
 }
 
 /** The Koenig build an editor mounts. Editors render once the config has loaded. */

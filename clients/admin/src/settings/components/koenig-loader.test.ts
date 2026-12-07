@@ -1,9 +1,17 @@
+import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorResource } from './koenig-loader';
 
 const fetchKoenigLexical = vi.hoisted(() => vi.fn<(release: string) => Promise<unknown>>());
+const config = vi.hoisted(() => ({ loaded: true, upgraded: false }));
 
 vi.mock('@/utils/fetch-koenig-lexical', () => ({ fetchKoenigLexical }));
+vi.mock('@tryghost/admin-x-framework/api/config', () => ({
+  useBrowseConfig: () => ({ data: config.loaded ? { config: {} } : undefined }),
+}));
+vi.mock('@tryghost/admin-x-framework/hooks', () => ({
+  useFeatureFlag: () => config.upgraded,
+}));
 
 const importLoader = () => import('./koenig-loader');
 
@@ -94,6 +102,46 @@ describe('loadKoenig releases', () => {
     expect(currentResource.read()).toBe(current);
     expect(loadKoenig('legacy')).toBe(legacyResource);
     expect(fetchKoenigLexical.mock.calls).toEqual([['legacy'], ['current']]);
+  });
+
+  it('marks the legacy release in the version error reports carry', async () => {
+    fetchKoenigLexical.mockResolvedValue({ KoenigComposer: () => null, version: '2.5.0' });
+
+    const { loadedKoenigVersion, preloadKoenig } = await importLoader();
+    await preloadKoenig('legacy');
+
+    expect(loadedKoenigVersion()).toBe('2.5.0+legacy');
+  });
+});
+
+describe('useLoadedKoenigRelease', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    config.loaded = true;
+    config.upgraded = false;
+  });
+
+  it('picks the release once the config has loaded', async () => {
+    config.loaded = false;
+    const { useLoadedKoenigRelease } = await importLoader();
+    const { result, rerender } = renderHook(() => useLoadedKoenigRelease());
+    expect(result.current).toBeUndefined();
+
+    config.loaded = true;
+    config.upgraded = true;
+    rerender();
+    expect(result.current).toBe('current');
+  });
+
+  it('keeps the release a page picked when the flag changes', async () => {
+    const { useLoadedKoenigRelease } = await importLoader();
+    const { result, rerender } = renderHook(() => useLoadedKoenigRelease());
+    expect(result.current).toBe('legacy');
+
+    config.upgraded = true;
+    rerender();
+    expect(result.current).toBe('legacy');
+    expect(renderHook(() => useLoadedKoenigRelease()).result.current).toBe('legacy');
   });
 });
 

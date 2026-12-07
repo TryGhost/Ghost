@@ -7,9 +7,13 @@
   "files": [
     "build"
   ],
+  "type": "module",
   "main": "build/index.cjs",
   "exports": {
-    ".": "./build/index.cjs"
+    ".": {
+      "source": "./src/index.ts",
+      "default": "./build/index.cjs"
+    }
   },
   "scripts": {
     "build": "node build.ts"
