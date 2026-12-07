@@ -586,6 +586,13 @@ h3.latest-posts-header {
 .post-content-mono table.btn td {
     letter-spacing: normal;
 }
+
+/* Mono numbers are wider, so lists get more indent to keep "1." and "10." inside the text
+   edge, as they are in the other fonts. Bullet lists match so list text stays aligned. */
+.post-content-mono ol,
+.post-content-mono ul {
+    padding-left: 2.1em;
+}
 {{/if}}
 
 {{#if headerBackgroundColor}}
