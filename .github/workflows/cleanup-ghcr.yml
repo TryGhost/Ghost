@@ -133,8 +133,8 @@ jobs:
               continue
             fi
 
-            # Keep versions with 'latest', 'main', 'cache-main' or 'nightly' tags
-            if echo "$tags" | grep -qE '(^|,)(latest|main|cache-main|nightly)(,|$)'; then
+            # Keep versions with 'latest', 'main', 'cache-main', 'cache-deps' or 'nightly' tags
+            if echo "$tags" | grep -qE '(^|,)(latest|main|cache-main|cache-deps|nightly)(,|$)'; then
               keep=$((keep + 1))
               continue
             fi

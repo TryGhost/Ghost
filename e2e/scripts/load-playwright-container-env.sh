@@ -10,7 +10,13 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 cd "$REPO_ROOT"
 
-PLAYWRIGHT_VERSION="$(cd e2e && node -p "require('@playwright/test/package.json').version")"
+# CI starts pulling before dependencies install; the default catalog pins the same version
+if [[ "${CI:-}" == "true" && ! -f e2e/node_modules/@playwright/test/package.json ]]; then
+    PLAYWRIGHT_VERSION="$(awk '/^catalog:/ { in_catalog = 1; next } /^[^ ]/ { in_catalog = 0 }
+        in_catalog && /^  .@playwright\/test.:/ { print $2; exit }' pnpm-workspace.yaml | tr -d "'\"")"
+else
+    PLAYWRIGHT_VERSION="$(cd e2e && node -p "require('@playwright/test/package.json').version")"
+fi
 
 # Prefer the slim, Chromium-only runner image published to GHCR by
 # .github/workflows/e2e-runner-image.yml; fall back to the upstream all-browser

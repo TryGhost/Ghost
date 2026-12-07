@@ -13,8 +13,6 @@
       "ignoreDependencies": [
         "lint-staged",
         "secretlint",
-        "@secretlint/secretlint-rule-pattern",
-        "@secretlint/secretlint-rule-preset-recommend",
         "markdownlint-cli2",
         "remark-cli",
         "remark-validate-links"
