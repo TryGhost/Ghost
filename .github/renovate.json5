@@ -304,6 +304,15 @@
       groupName: 'Express',
       matchPackageNames: ['express', '@types/express'],
     },
+    // Express 5 is measurably slower for Ghost's routing, so we stay on 4.
+    // Disabled rather than capped so the dashboard stops offering it; 4.x
+    // patches and minors still flow through the group above.
+    {
+      description: 'Stay on Express 4: no Express or @types/express majors',
+      matchPackageNames: ['express', '@types/express'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
     {
       description: 'jest runtime + its type defs bump together',
       groupName: 'jest',
@@ -334,6 +343,45 @@
     {
       groupName: 'NQL packages',
       matchPackageNames: ['@tryghost/nql', '@tryghost/nql-lang'],
+    },
+
+    // Only the machine payments service uses these, and they move together:
+    // the x402 packages share a release line, @x402/hono needs our hono, and
+    // the `mppx>ox` override keeps mppx on viem's copy of ox, so bumping any
+    // one alone can split the copies apart. Matched by depName so the
+    // override (depName `mppx>ox`) joins the group.
+    {
+      description: 'Machine payments dependencies bump together',
+      groupName: 'Machine payments',
+      matchDepNames: ['mppx', 'mppx>ox', 'hono', '@x402/**'],
+    },
+
+    // Lexical publishes every package at one version and they must match, so
+    // one PR instead of one per package.
+    {
+      description: 'Lexical packages bump together',
+      groupName: 'Lexical',
+      matchPackageNames: ['lexical', '@lexical/**'],
+    },
+
+    // ESLint, its parsers and plugins are tightly coupled (plugins declare
+    // peer ranges on eslint and typescript-eslint), and they only affect
+    // linting, so one PR per update type. eslint-plugin-storybook stays with
+    // the storybook monorepo it is versioned with. This comes before the
+    // tailwind3 catalog rule below, so the tailwind3 lane's
+    // eslint-plugin-tailwindcss stays in that catalog's PR.
+    {
+      description: 'Lint stack bumps together',
+      groupName: 'Lint stack',
+      matchPackageNames: [
+        'eslint',
+        '@eslint/**',
+        'eslint-plugin-*',
+        '!eslint-plugin-storybook',
+        'typescript-eslint',
+        '@typescript-eslint/**',
+        'globals',
+      ],
     },
 
     // Split the broad shared TryGhost group into smaller logical lanes so
