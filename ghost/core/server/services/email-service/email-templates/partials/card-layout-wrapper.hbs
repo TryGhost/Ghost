@@ -10,7 +10,8 @@
 
     Outlook on Windows gets a 600px table with the card colour, on the page colour,
     and square corners. It ignores border spacing, so the text's side margins are
-    cell padding there, and the renderer narrows wide images to fit between them.
+    cell padding there, and the renderer narrows wide images and video previews to
+    fit between them.
 --}}
 <!doctype html>
 <html lang="{{site.locale}}" dir="{{site.direction}}">
@@ -54,7 +55,8 @@
                         <tr>
                             <td class="card-content{{#unless headerImage}} card-content-top{{/unless}}">
                                 {{!-- Outlook on Windows ignores the border spacing that gives the text its side
-                                      margins, so it gets them as cell padding. The renderer narrows images to fit. --}}
+                                      margins, so it gets them as cell padding. The renderer narrows images and
+                                      video previews to fit. --}}
                                 <!--[if mso]>
                                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
                                     <tr>

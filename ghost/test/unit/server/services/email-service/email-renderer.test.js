@@ -3555,7 +3555,10 @@ describe('Email renderer', function () {
           labsEnabled = { newsletterDesignOptions: true };
           renderedPost =
             '<img class="kg-image" src="https://example.com/wide.jpg" width="600" height="400">' +
-            '<img class="kg-image" src="https://example.com/small.jpg" width="64" height="64">';
+            '<img class="kg-image" src="https://example.com/small.jpg" width="64" height="64">' +
+            // The Outlook-only preview a video card draws
+            '<!--[if vml]><v:group coordsize="600,338" coordorigin="0,0" style="width:600px;height:338px;">' +
+            '<v:rect style="position:absolute;width:600;height:338;"></v:rect></v:group><![endif]-->';
           const $ = await render({
             ...cardLayout,
             content_width: 'medium',
@@ -3578,17 +3581,70 @@ describe('Email renderer', function () {
           assert.equal(small.attr('width'), '64');
           assert.equal(small.attr('height'), '64');
 
+          // The video preview shrinks as a whole; its shapes keep the 600px coordinate space
+          assert.match(
+            $.html(),
+            /<v:group coordsize="600,338" coordorigin="0,0" style="width:512px;height:288px;">/,
+          );
+
           // The header image sits outside the margins
           assert.equal($('.card-header-image img').attr('width'), '600');
         });
 
-        it('leaves image sizes alone in the flat layout', async function () {
+        it('moves the side padding of call to action cards onto their cells, where Outlook keeps it inside the card', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost =
+            '<table class="kg-card kg-cta-card kg-cta-bg-grey kg-cta-immersive kg-cta-has-img"><tbody>' +
+            '<tr><td class="kg-cta-sponsor-label">Sponsored</td></tr>' +
+            '<tr><td class="kg-cta-content"><img class="kg-cta-image" src="https://example.com/cta.jpg" width="560" height="373"></td></tr>' +
+            '</tbody></table>' +
+            '<table class="kg-card kg-cta-card kg-cta-bg-none"><tbody><tr><td class="kg-cta-content">No background</td></tr></tbody></table>';
+          const $ = await render({ ...cardLayout, content_width: 'medium' });
+
+          const [withBackground, withoutBackground] = $('table.kg-cta-card')
+            .toArray()
+            .map((el) => $(el));
+          assert.match(withBackground.attr('style'), /padding: 0;/);
+          assert.doesNotMatch(withBackground.attr('style'), /padding: 0 24px;/);
+          for (const cell of withBackground
+            .find('td.kg-cta-sponsor-label, td.kg-cta-content')
+            .toArray()) {
+            assert.match($(cell).attr('style'), /padding-left: 24px; padding-right: 24px;$/);
+          }
+
+          // 512px between the margins, less the card's 24px on each side
+          const image = $('img.kg-cta-image');
+          assert.equal(image.attr('width'), '464');
+          assert.equal(image.attr('height'), '309');
+
+          // Cards without a background have no side padding to move
+          assert.doesNotMatch(withoutBackground.find('td').attr('style') ?? '', /padding-left/);
+        });
+
+        it("fits images inside cards between the card's own padding and borders", async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost =
+            '<table class="kg-product-card" style="border: 1px solid #e0e7eb;"><tr>' +
+            '<td style="padding: 20px;"><img src="https://example.com/product.jpg" width="600" height="600"></td>' +
+            '</tr></table>';
+          const $ = await render({ ...cardLayout, content_width: 'medium' });
+
+          // 512px between the margins, less 20px padding and a 1px border on each side
+          const image = $('img[src="https://example.com/product.jpg"]');
+          assert.equal(image.attr('width'), '470');
+          assert.equal(image.attr('height'), '470');
+        });
+
+        it('leaves image and video preview sizes alone in the flat layout', async function () {
           labsEnabled = { newsletterDesignOptions: true };
           renderedPost =
             '<img class="kg-image" src="https://example.com/wide.jpg" width="600" height="400">';
+          renderedPost +=
+            '<!--[if vml]><v:group coordsize="600,338" style="width:600px;height:338px;"></v:group><![endif]-->';
           const $ = await render({ ...cardLayout, layout: 'flat', content_width: 'medium' });
 
           assert.equal($('img[src="https://example.com/wide.jpg"]').attr('width'), '600');
+          assert.match($.html(), /style="width:600px;height:338px;"/);
           assert.doesNotMatch($.html(), /padding: 0 44px;/);
         });
       });

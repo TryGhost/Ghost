@@ -223,6 +223,61 @@ function escapeRegExp(string) {
 }
 
 /**
+ * The left and right padding and borders an inline style adds, in px. Values in
+ * other units count as 0.
+ * @param {string} [style]
+ * @returns {number}
+ */
+function getHorizontalInset(style = '') {
+  const px = (value = '') => {
+    const match = /^(\d*\.?\d+)px$/.exec(value);
+    return match ? Number(match[1]) : 0;
+  };
+  // The [top, right, bottom, left] of a 1-4 value shorthand
+  const sides = (value) => {
+    const [top, right = top, bottom = top, left = right] = value.split(/\s+/);
+    return [top, right, bottom, left];
+  };
+  const borderWidth = (value) =>
+    /^(none|0)\b/.test(value) ? 0 : px(value.split(/\s+/).find((part) => px(part) > 0));
+
+  const inset = { paddingLeft: 0, paddingRight: 0, borderLeft: 0, borderRight: 0 };
+  for (const declaration of style.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon === -1) {
+      continue;
+    }
+    const property = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration
+      .slice(colon + 1)
+      .replace('!important', '')
+      .trim();
+
+    if (property === 'padding') {
+      const [, right, , left] = sides(value);
+      inset.paddingLeft = px(left);
+      inset.paddingRight = px(right);
+    } else if (property === 'padding-left') {
+      inset.paddingLeft = px(value);
+    } else if (property === 'padding-right') {
+      inset.paddingRight = px(value);
+    } else if (property === 'border') {
+      inset.borderLeft = inset.borderRight = borderWidth(value);
+    } else if (property === 'border-left') {
+      inset.borderLeft = borderWidth(value);
+    } else if (property === 'border-right') {
+      inset.borderRight = borderWidth(value);
+    } else if (property === 'border-width') {
+      const [, right, , left] = sides(value);
+      inset.borderLeft = px(left);
+      inset.borderRight = px(right);
+    }
+  }
+
+  return inset.paddingLeft + inset.paddingRight + inset.borderLeft + inset.borderRight;
+}
+
+/**
  * Wrap `cheerio.load` with lazy loading.
  *
  * @param {Parameters<typeof cheerio.load>[0]} html
@@ -787,12 +842,10 @@ class EmailRenderer {
       });
     }
 
-    if (templateData.hasCardLayout) {
-      this.#fitImagesInOutlookCard($, templateData.contentGutter);
-    }
-
     // Convert DOM back to HTML
-    html = $.html(); // () Fix for vscode syntax highlighter
+    html = templateData.hasCardLayout
+      ? this.#fitMediaInOutlookCard($, templateData.contentGutter)
+      : $.html(); // () Fix for vscode syntax highlighter
 
     // Personalize the entire name row after CSS inlining so an absent name also
     // removes its label and markup, including in clients that discard stylesheets.
@@ -1257,16 +1310,48 @@ class EmailRenderer {
   }
 
   /**
-   * Outlook on Windows sizes images by their width and height attributes and
-   * ignores max-width. In the card layout it pads the text to its side margins,
-   * so images wider than the space between them would stretch the card. Every
-   * other client sizes images with CSS and ignores the attributes. The header
-   * image sits outside the margins and keeps its full width.
+   * Outlook on Windows ignores max-width and border spacing. In the card layout
+   * it pads the text to its side margins instead, so anything with a fixed
+   * width wider than the space between them would stretch the card, and the
+   * text with it:
+   * - Images, which Outlook sizes by their width and height attributes. Every
+   *   other client sizes them with CSS. An image inside a card also loses the
+   *   card's side padding and borders. The header image sits outside the
+   *   margins and keeps its full width.
+   * - Call to action cards with a background. Their side padding is on the
+   *   table, which Outlook adds outside its 100% width. It moves to the
+   *   table's cells, which looks the same everywhere else.
+   * - The Outlook-only VML previews of video and embed cards, drawn 600px wide.
    * @param {ReturnType<typeof cheerioLoad>} $
    * @param {number} contentGutter
+   * @returns {string} the email's HTML
    */
-  #fitImagesInOutlookCard($, contentGutter) {
+  #fitMediaInOutlookCard($, contentGutter) {
     const maxWidth = 600 - contentGutter * 2;
+    const scaledHeight = (width, height, newWidth) => Math.round(height * (newWidth / width));
+
+    $('table.kg-cta-card').each((i, elem) => {
+      const table = $(elem);
+      const style = table.attr('style') ?? '';
+      const padding = style.match(/(^|;)\s*padding: 0 (\d+)px;/);
+      if (!padding) {
+        return;
+      }
+
+      const side = padding[2];
+      table.attr('style', style.replace(padding[0], `${padding[1]} padding: 0;`));
+      table
+        .children('tr')
+        .add(table.children('tbody').children('tr'))
+        .children('td')
+        .each((j, cell) => {
+          const td = $(cell);
+          td.attr(
+            'style',
+            `${td.attr('style') ?? ''} padding-left: ${side}px; padding-right: ${side}px;`.trim(),
+          );
+        });
+    });
 
     $('img').each((i, elem) => {
       const img = $(elem);
@@ -1274,17 +1359,36 @@ class EmailRenderer {
         return;
       }
 
+      // Styles are inlined by now, so each container's side padding and borders are in its style
+      const inset = img
+        .parentsUntil('td.card-content')
+        .toArray()
+        .reduce((sum, parent) => sum + getHorizontalInset($(parent).attr('style')), 0);
+      const limit = maxWidth - inset;
       const width = Number(img.attr('width'));
-      if (!Number.isFinite(width) || width <= maxWidth) {
+      if (!Number.isFinite(width) || width <= limit) {
         return;
       }
 
-      img.attr('width', String(maxWidth));
       const height = Number(img.attr('height'));
       if (Number.isFinite(height) && height > 0) {
-        img.attr('height', String(Math.round(height * (maxWidth / width))));
+        img.attr('height', String(scaledHeight(width, height, limit)));
       }
+      img.attr('width', String(limit));
     });
+
+    // The VML sits in conditional comments, out of reach of the DOM. Its shapes
+    // are laid out in the group's coordinate space, so resizing the group
+    // scales them with it.
+    return $.html().replace(
+      /(<v:group\b[^>]*\bstyle="width:)(\d+)px;height:(\d+)px;/g,
+      (match, start, width, height) => {
+        if (Number(width) <= maxWidth) {
+          return match;
+        }
+        return `${start}${maxWidth}px;height:${scaledHeight(Number(width), Number(height), maxWidth)}px;`;
+      },
+    );
   }
 
   /**
