@@ -38,7 +38,11 @@ export function describeSettings(settings: DesignSettings): string[] {
 // The site's default newsletter as it was when the kit was made.
 export type SiteDefaultNewsletter = { name: string; settings: DesignSettings };
 
-export function buildGuide(themes: Theme[] = THEMES, siteDefault?: SiteDefaultNewsletter): string {
+export function buildGuide(
+  themes: Theme[] = THEMES,
+  siteDefault?: SiteDefaultNewsletter,
+  goldenPost = false,
+): string {
   const coverage = themes.filter((theme) => !theme.siteDefault);
   const lines = [
     '# Email test kit',
@@ -48,6 +52,14 @@ export function buildGuide(themes: Theme[] = THEMES, siteDefault?: SiteDefaultNe
     'email client shows up in at least one of them.',
     ...(coverage.length < themes.length
       ? ["The last one shows the site's default newsletter as it is set up now."]
+      : []),
+    ...(goldenPost
+      ? [
+          '',
+          'This kit was made with the golden post: every card with very little text, so the whole',
+          'email fits in an inbox preview. Line spacing, fonts and link styles have little text to',
+          'show on; make the kit without `--golden-post` to check those.',
+        ]
       : []),
     '',
     '## How to use it',

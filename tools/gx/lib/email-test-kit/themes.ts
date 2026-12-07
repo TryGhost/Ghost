@@ -38,6 +38,10 @@ export const PUBLIC_IMAGES = {
   siteIcon: 'https://static.ghost.org/v2.0.0/images/ghost.png',
   avatar: 'https://static.ghost.org/v4.0.0/images/ghost-user.png',
   thumbnail: 'https://static.ghost.org/v4.0.0/images/feature-image.jpg',
+  // Stands in for the golden post's Wikimedia picture, which Wikimedia doesn't
+  // serve to email testing services.
+  postImage:
+    'https://images.unsplash.com/photo-1570042225831-d98fa7577f1e?q=80&w=2000&auto=format&fit=crop',
 } as const;
 
 // A fresh newsletter's design settings, as Ghost's schema defines them.

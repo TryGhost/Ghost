@@ -22,7 +22,11 @@ had running exactly as it is.
 
 ## 2. Build the kit
 
-Run `pnpm email:test-kit`. It opens the folder when it finishes. Give the
+Run `pnpm email:test-kit`. It opens the folder when it finishes. If the person
+says the emails are too tall for their testing service's preview, run
+`pnpm email:test-kit --golden-post` instead: it renders a much shorter post
+with every card, and is less useful for judging text. Use the same flag when
+you re-render a single file later. Give the
 person the zip's full path, `<repository root>/email-test-kit/email-test-kit.zip`,
 and ask them to upload it and tell you when the emails are there.
 

@@ -23,6 +23,14 @@ export const ZIP_FILE = 'email-test-kit.zip';
 // The kit's own post: long text, every heading level, lists, links and every card.
 const POST_PATH = fileURLToPath(new URL('./post.json', import.meta.url));
 
+// The golden post from Ghost's tests: every card with very little text, so the whole
+// email fits in a testing service's inbox preview, which has a limited height.
+const GOLDEN_POST_PATH = fileURLToPath(
+  new URL('../../../../ghost/test/utils/fixtures/email-service/golden-post.json', import.meta.url),
+);
+
+export type PostKind = 'long' | 'golden' | 'short';
+
 // A problem the person running the kit can act on. Its message is printed as is.
 export class EmailTestKitFailure extends Error {}
 
@@ -221,8 +229,24 @@ const SHORT_POST = {
   },
 };
 
-async function createPost(api: AdminApi, short: boolean): Promise<string> {
-  const post: unknown = short ? SHORT_POST : JSON.parse(await fs.readFile(POST_PATH, 'utf8'));
+async function readPost(kind: PostKind): Promise<unknown> {
+  if (kind === 'short') {
+    return SHORT_POST;
+  }
+  if (kind === 'golden') {
+    return JSON.parse(
+      (await fs.readFile(GOLDEN_POST_PATH, 'utf8')).replace(
+        /https:\/\/upload\.wikimedia\.org\/[^"\\\s]+/g,
+        PUBLIC_IMAGES.postImage,
+      ),
+    );
+  }
+  return JSON.parse(await fs.readFile(POST_PATH, 'utf8'));
+}
+
+async function createPost(api: AdminApi, kind: PostKind): Promise<string> {
+  const short = kind === 'short';
+  const post = await readPost(kind);
   return idOf(
     first(
       await api('POST', 'posts/', {
@@ -303,18 +327,21 @@ export type EmailTestKitResult = {
 
 // Renders the themes against a running Ghost and writes them to `outputDir`. With every
 // theme the folder is replaced and gets the guide and the zip; with some, only their
-// files are rewritten. The temporary posts are always deleted.
+// files are rewritten. `goldenPost` renders the golden post from Ghost's tests in
+// place of the kit's long one. The temporary posts are always deleted.
 export async function generateEmailTestKit({
   api,
   siteUrl,
   outputDir,
   themes = THEMES,
+  goldenPost = false,
   onProgress = () => {},
 }: {
   api: AdminApi;
   siteUrl: string;
   outputDir: string;
   themes?: Theme[];
+  goldenPost?: boolean;
   onProgress?: (theme: Theme) => void;
 }): Promise<EmailTestKitResult> {
   const newsletterId = themes.some((theme) => !theme.siteDefault)
@@ -323,15 +350,15 @@ export async function generateEmailTestKit({
   const siteDefault = themes.some((theme) => theme.siteDefault)
     ? await findSiteDefaultNewsletter(api)
     : undefined;
-  // One temporary post per length the themes ask for, made when first needed.
-  const postIds = new Map<boolean, string>();
+  // One temporary post per kind the themes ask for, made when first needed.
+  const postIds = new Map<PostKind, string>();
   const rendered: { theme: Theme; html: string }[] = [];
   try {
     for (const theme of themes) {
       onProgress(theme);
-      const short = theme.shortPost === true;
-      const postId = postIds.get(short) ?? (await createPost(api, short));
-      postIds.set(short, postId);
+      const kind: PostKind = theme.shortPost ? 'short' : goldenPost ? 'golden' : 'long';
+      const postId = postIds.get(kind) ?? (await createPost(api, kind));
+      postIds.set(kind, postId);
       if (!theme.siteDefault) {
         assert(newsletterId);
         await applySettings(api, newsletterId, theme, themeSettings(theme));
@@ -359,7 +386,11 @@ export async function generateEmailTestKit({
     files.push(theme.file);
   }
   if (complete) {
-    await fs.writeFile(path.join(outputDir, GUIDE_FILE), buildGuide(themes, siteDefault), 'utf8');
+    await fs.writeFile(
+      path.join(outputDir, GUIDE_FILE),
+      buildGuide(themes, siteDefault, goldenPost),
+      'utf8',
+    );
     await zip.compress(outputDir, path.join(outputDir, ZIP_FILE), {
       glob: `{*.html,${GUIDE_FILE}}`,
     });

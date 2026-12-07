@@ -20,13 +20,15 @@ const OUTPUT_DIR = fileURLToPath(new URL('../../email-test-kit/', import.meta.ur
 const NOT_RUNNING = 'Ghost isn’t running. Start it with `pnpm dev:up` and try again.';
 
 function usage() {
-  console.log(`Usage: pnpm gx generate email-test-kit [theme] [--no-open]
+  console.log(`Usage: pnpm gx generate email-test-kit [theme] [--golden-post] [--no-open]
 
 Renders the kit's post as ${THEMES.length} newsletter emails, one per design theme,
 and writes them, a guide and a zip to email-test-kit/ for uploading to Parcel.
 
-  theme      Rewrite only this theme's file. One of: ${THEMES.map((theme) => theme.id).join(', ')}
-  --no-open  Don't open the folder in Finder afterwards
+  theme          Rewrite only this theme's file. One of: ${THEMES.map((theme) => theme.id).join(', ')}
+  --golden-post  Render the short golden post from Ghost's tests instead of the kit's
+                 long post, so each email fits in an inbox preview
+  --no-open      Don't open the folder in Finder afterwards
 
 Needs the local Ghost running (pnpm dev:up).`);
 }
@@ -90,7 +92,8 @@ async function main() {
     return;
   }
   const noOpen = args.includes('--no-open');
-  const positional = args.filter((arg) => arg !== '--no-open');
+  const goldenPost = args.includes('--golden-post');
+  const positional = args.filter((arg) => arg !== '--no-open' && arg !== '--golden-post');
   const unknownFlag = positional.find((arg) => arg.startsWith('-'));
   if (unknownFlag || positional.length > 1) {
     usage();
@@ -116,6 +119,7 @@ async function main() {
     siteUrl,
     outputDir: OUTPUT_DIR,
     ...(theme ? { themes: [theme] } : {}),
+    goldenPost,
     onProgress: (item) => console.log(`Rendering ${item.file}`),
   });
 

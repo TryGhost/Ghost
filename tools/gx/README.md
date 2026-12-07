@@ -74,6 +74,12 @@ the git-ignored `email-test-kit/` folder at the repository root with:
 - `email-test-kit.zip`, holding the HTML files and the guide, for uploading to
   Parcel.
 
+Pass `--golden-post` to render the golden post from Ghost's tests
+(`ghost/test/utils/fixtures/email-service/golden-post.json`) instead: every card
+with very little text, so each email fits in a testing service's inbox preview,
+whose height is limited. The guide says when the kit was made this way. The
+`short-footer` file keeps its own short post either way.
+
 Pass a theme ID, such as `pnpm gx generate email-test-kit card-light` or
 `current-default`, to
 rewrite only that file; the guide and zip are left as they were. An unknown ID
