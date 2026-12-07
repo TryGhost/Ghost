@@ -74,6 +74,18 @@ describe('MailgunClient', function () {
   });
 
   describe('getBatchSize', function () {
+    it.each([0, Number.MAX_SAFE_INTEGER + 1, NaN])(
+      'rejects batch size %s during construction',
+      function (batchSize) {
+        sinon.stub(config, 'get').withArgs('bulkEmail').returns({ batchSize });
+
+        assert.throws(
+          () => new MailgunClient({ config, settings }),
+          /bulkEmail:batchSize must be a positive integer/,
+        );
+      },
+    );
+
     it('reads the batch size from config if available', function () {
       const configStub = sinon.stub(config, 'get');
       configStub.withArgs('bulkEmail').returns({
