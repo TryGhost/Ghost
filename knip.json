@@ -48,9 +48,6 @@
     "packages/app-sdk": {
       "ignoreDependencies": ["zod"]
     },
-    "tools/configs/oxlint": {
-      "entry": ["plugin.ts", "local-plugin.ts", "filenames-plugin.ts"]
-    },
     "tools/gx": {
       "entry": ["*.ts"],
       "ignoreDependencies": ["@internal/cfg-oxlint", "@internal/scripts"]
