@@ -172,7 +172,8 @@ type is not a runtime dependency:
 - `support-no-instances` and `foundation-composition-only`, the framework
   rules described in
   [`framework/README.md`](../../framework/README.md#checks);
-- `shared-modules-started-by-bootstrap` and `define-module-in-shared-roots`.
+- `shared-modules-started-by-bootstrap`, `shared-modules-no-runtime-cycles` and
+  `define-module-in-shared-roots`.
 
 Every other rule covers types as well. That includes the rules about which
 layer may depend on which, such as `framework-not-application`,

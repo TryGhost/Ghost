@@ -674,6 +674,35 @@ module.exports = {
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
     },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
+    },
+    // Runtime imports between shared modules, and between the files of one,
+    // must not form a cycle. Type-only imports are left out: they run nothing.
+    // Core's own cycles are not checked. dependency-cruiser records one cycle
+    // for each import, so a runtime cycle is missed only when every import in
+    // it records a different cycle that passes through a type-only import.
+    {
+      name: 'shared-modules-no-runtime-cycles',
+      comment:
+        'Runtime imports in ghost/shared/ must not form a cycle. Move what both sides need into one of them, or have one receive it from bootstrap.',
+      severity: 'error',
+      from: { path: '^ghost/shared/' },
+      to: {
+        path: '^ghost/shared/',
+        circular: true,
+        dependencyTypesNot: ['type-only', 'type-import'],
+        viaOnly: { path: '^ghost/shared/', dependencyTypesNot: ['type-only', 'type-import'] },
+      },
+    },
     {
       name: 'define-module-in-shared-roots',
       comment:

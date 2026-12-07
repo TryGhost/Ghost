@@ -2088,6 +2088,56 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   assert.equal(clean.status, 0, clean.stderr);
 });
 
+it('keeps clients from importing shared modules or bootstrap, types included, and lets them import contracts', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {}; export type Limit = {};',
+    'ghost/bootstrap/index.ts': 'export type Options = {};',
+    'contracts/limits/src/index.ts': 'export type Limit = {};',
+    'clients/admin/src/runtime.ts': "import '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/typed.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/boot.ts':
+      "import type { Options } from '../../../ghost/bootstrap/index.ts';",
+    'clients/admin/src/contract.ts':
+      "import type { Limit } from '../../../contracts/limits/src/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
+      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
+      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
+    ].sort(),
+  );
+  for (const file of ['runtime', 'typed', 'boot']) {
+    rmSync(path.join(f.root, `clients/admin/src/${file}.ts`));
+  }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('rejects runtime import cycles between shared modules and allows one closed by a type-only import', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': "import '../mail/index.ts'; export const limits = {};",
+    'ghost/shared/mail/index.ts': "import '../limits/index.ts'; export const mail = {};",
+    // Closed by a type-only import, so nothing runs in a cycle.
+    'ghost/shared/flags/index.ts':
+      "import '../labs/index.ts'; export const flags = {}; export type Flag = {};",
+    'ghost/shared/labs/index.ts': "import type { Flag } from '../flags/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  // dependency-cruiser reports each cycle once, from its first module.
+  assert.deepEqual(result.stderr.trim().split('\n'), [
+    'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts → ghost/shared/mail/index.ts',
+  ]);
+  f.write('ghost/shared/mail/index.ts', "import type {} from '../limits/index.ts';");
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
 it('lets only a shared module root call defineModule, and any file import its types', (t) => {
   const support = 'framework/support';
   const f = fixture(t, {

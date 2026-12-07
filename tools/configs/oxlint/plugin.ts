@@ -8,6 +8,7 @@ import { noNativeError } from './rules/no-native-error.ts';
 import { noRealLoggerInjection } from './rules/no-real-logger-injection.ts';
 import { preferCanonicalTypes } from './rules/prefer-canonical-types.ts';
 import { serviceRootShape } from './rules/service-root-shape.ts';
+import { sharedModuleEntry } from './rules/shared-module-entry.ts';
 import { sharedModuleShape } from './rules/shared-module-shape.ts';
 import { stopFrontendAgents } from './rules/stop-frontend-agents.ts';
 import { ghostErrorUsage } from './rules/ghost-error-usage.ts';
@@ -30,6 +31,7 @@ const plugin: Plugin = {
     'ghost-custom/no-native-error': noNativeError,
     'prefer-canonical-types': preferCanonicalTypes,
     'service-root-shape': serviceRootShape,
+    'shared-module-entry': sharedModuleEntry,
     'shared-module-shape': sharedModuleShape,
     'ghost-custom/ghost-error-usage': ghostErrorUsage,
     'ghost-custom/ghost-tpl-usage': ghostTplUsage,

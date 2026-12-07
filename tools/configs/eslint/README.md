@@ -115,6 +115,12 @@ type-only `satisfies` or `as` after the call is allowed, and so are type
 exports. Its implementation is `../oxlint/rules/shared-module-shape.ts`; see
 [`defineModule`](../../../framework/support/README.md#module).
 
+The Oxlint-only `ghost/shared-module-entry` rule runs on every file in a shared
+module folder, `ghost/shared/<name>/`, and reports each one when the folder has
+no `index.ts`, so no module escapes `ghost/shared-module-shape`. Its
+implementation is `../oxlint/rules/shared-module-entry.ts`, and its tests are in
+`test/shared-module-shape.test.ts`.
+
 The Oxlint-only `ghost/no-injected-service-libraries` rule checks all TypeScript
 service roots for allowlisted libraries passed into local constructors. It
 reuses the service dependency policy in `.dependency-cruiser.cjs`; see the
