@@ -14,7 +14,9 @@ const MYSQL2_IN_STACK = /node_modules[\\/]mysql2[\\/]/;
  * mysql2 marks every connection failure `fatal`, including socket errors such
  * as ECONNREFUSED that it forwards with only node:net frames in their stack.
  * The error handler wraps those as UNEXPECTED_ERROR, so their code comes back
- * from the system errno the wrapper keeps.
+ * from what the wrapper keeps: the first error of a refusal to every address
+ * of a host (an AggregateError), or else the system errno. Node names a failed
+ * DNS lookup ENOTFOUND, but its errno is libuv's EAI_NONAME or EAI_NODATA.
  *
  * @param {unknown} exception
  * @returns {string | null}
@@ -23,7 +25,7 @@ const getDatabaseErrorCode = function (exception) {
   if (typeof exception !== 'object' || exception === null) {
     return null;
   }
-  /** @type {{sql?: unknown, stack?: unknown, fatal?: unknown, sqlErrorCode?: unknown, code?: unknown, errno?: unknown}} */
+  /** @type {{sql?: unknown, stack?: unknown, fatal?: unknown, sqlErrorCode?: unknown, code?: unknown, errno?: unknown, errors?: unknown}} */
   const error = exception;
   const fromMysql2 =
     error.fatal === true || (typeof error.stack === 'string' && MYSQL2_IN_STACK.test(error.stack));
@@ -36,9 +38,15 @@ const getDatabaseErrorCode = function (exception) {
   if (typeof error.code === 'string' && error.code !== 'UNEXPECTED_ERROR') {
     return error.code;
   }
-  return typeof error.errno === 'number' && error.errno < 0
-    ? getSystemErrorName(error.errno)
-    : null;
+  const firstCode = Array.isArray(error.errors) ? error.errors[0]?.code : undefined;
+  if (typeof firstCode === 'string') {
+    return firstCode;
+  }
+  if (typeof error.errno !== 'number' || error.errno >= 0) {
+    return null;
+  }
+  const name = getSystemErrorName(error.errno);
+  return name === 'EAI_NONAME' || name === 'EAI_NODATA' ? 'ENOTFOUND' : name;
 };
 
 /**

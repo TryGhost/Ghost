@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { constants } from 'node:os';
 import { createRequire } from 'node:module';
+import { getSystemErrorMap } from 'node:util';
 import * as Sentry from '@sentry/node';
 import * as errors from '@tryghost/errors';
 import errorHandler from '@tryghost/mw-error-handler';
@@ -348,6 +349,55 @@ describe('sentry', function () {
         const event = send(handled);
 
         assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+      });
+
+      // Socket and DNS errors as mysql2 forwards them: marked fatal, with only
+      // Node's own frames in their stack
+      const socketError = <T extends Error>(error: T, props: Record<string, unknown>) => {
+        Object.assign(error, props, { fatal: true });
+        error.stack = `${error.name}: ${error.message}\n    at internalConnectMultiple (node:net:1139:18)`;
+        return error;
+      };
+      const throughErrorHandler = (error: Error) => {
+        let handled: unknown;
+        errorHandler.prepareError(error, {}, { statusCode: 200 }, (err: unknown) => {
+          handled = err;
+        });
+        return handled;
+      };
+
+      it('names a refused connection to every address of a host the same, raw or wrapped', function () {
+        const refusal = (address: string) =>
+          Object.assign(new Error(`connect ECONNREFUSED ${address}:3306`), {
+            code: 'ECONNREFUSED',
+            errno: -constants.errno.ECONNREFUSED,
+            syscall: 'connect',
+          });
+        // Node's AggregateError takes its code from the first error, and has no errno
+        const makeError = () =>
+          socketError(new AggregateError([refusal('::1'), refusal('127.0.0.1')]), {
+            code: 'ECONNREFUSED',
+          });
+
+        for (const event of [send(makeError()), send(throughErrorHandler(makeError()))]) {
+          assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+        }
+      });
+
+      it('names a failed DNS lookup the same, raw or wrapped', function () {
+        const [eaiNoname] = [...getSystemErrorMap()].find(([, [name]]) => name === 'EAI_NONAME')!;
+        // Node names it ENOTFOUND, but keeps libuv's errno for EAI_NONAME
+        const makeError = () =>
+          socketError(new Error('getaddrinfo ENOTFOUND db.internal'), {
+            code: 'ENOTFOUND',
+            errno: eaiNoname,
+            syscall: 'getaddrinfo',
+            hostname: 'db.internal',
+          });
+
+        for (const event of [send(makeError()), send(throughErrorHandler(makeError()))]) {
+          assert.deepEqual(event.fingerprint, ['database-error', 'ENOTFOUND']);
+        }
       });
 
       it('leaves the same code from outside the database alone', function () {
