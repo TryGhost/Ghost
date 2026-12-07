@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { BetterAuthPlugin } from 'better-auth';
 import type { Knex } from 'knex';
 import {
   createAuth,
@@ -32,6 +33,8 @@ function deps({
     secret: 'a'.repeat(64),
     sessionMaxAgeMs: SESSION_MAX_AGE_MS,
     urlUtils: {
+      getSiteUrl: () => siteUrl,
+      getAdminUrl: () => adminUrl,
       getAdminOrigin: () => new URL(adminUrl ?? siteUrl).origin,
       getSubdir: () => subdir,
       isSSL: (url) => url.startsWith('https://'),
@@ -119,7 +122,7 @@ describe('createAuth', function () {
         deps({ siteUrl: 'http://example.com/', adminUrl: 'https://admin.example.com/' }),
       ).$context
     ).authCookies.sessionToken;
-    assert.equal(httpsAdmin.name, '__Secure-ghost-admin-api-session');
+    assert.equal(httpsAdmin.name, '__Host-ghost-admin-api-session');
     assert.equal(httpsAdmin.attributes.secure, true);
     assert.equal(httpsAdmin.attributes.sameSite, 'none');
 
@@ -132,6 +135,89 @@ describe('createAuth', function () {
     assert.equal(httpAdmin.name, 'ghost-admin-api-session');
     assert.equal(httpAdmin.attributes.secure, false);
     assert.equal(httpAdmin.attributes.sameSite, 'lax');
+  });
+
+  it('prefixes the cookies with __Host- on a separate HTTPS admin host without subdirectories', async function () {
+    const { authCookies, createAuthCookie } = await createAuth(
+      deps({ siteUrl: 'https://example.com/', adminUrl: 'https://admin.example.com/' }),
+    ).$context;
+
+    const session = authCookies.sessionToken;
+    assert.equal(session.name, '__Host-ghost-admin-api-session');
+    assert.equal(session.attributes.path, '/');
+    assert.equal(session.attributes.secure, true);
+    assert.equal(session.attributes.domain, undefined);
+    assert.equal(session.attributes.sameSite, 'none');
+    assert.equal(session.attributes.httpOnly, true);
+
+    const device = createAuthCookie('device_trust');
+    assert.equal(device.name, '__Host-ghost-admin-device');
+    assert.equal(device.attributes.path, '/');
+    assert.equal(device.attributes.secure, true);
+    assert.equal(device.attributes.domain, undefined);
+
+    const dontRemember = authCookies.dontRememberToken;
+    assert.equal(dontRemember.name, '__Host-better-auth.dont_remember');
+    assert.equal(dontRemember.attributes.path, '/');
+    assert.equal(dontRemember.attributes.secure, true);
+    assert.equal(dontRemember.attributes.domain, undefined);
+  });
+
+  it('keeps __Secure- cookies under /ghost when __Host- would reach the site', async function () {
+    const cases = [
+      // The admin shares the site's host
+      { siteUrl: 'https://example.com/' },
+      { siteUrl: 'https://example.com/', adminUrl: 'https://example.com/' },
+      // Cookies ignore the port, so a port-only difference shares them
+      { siteUrl: 'https://example.com/', adminUrl: 'https://example.com:8443/' },
+      // Ghost mounts at the site's subdirectory on the admin host too
+      { siteUrl: 'https://example.com/blog/', adminUrl: 'https://admin.example.com/blog/' },
+      // An admin URL path means a proxy serves Ghost under a prefix on that host
+      { siteUrl: 'https://example.com/', adminUrl: 'https://admin.example.com/admin/' },
+    ];
+
+    for (const urls of cases) {
+      const session = (await createAuth(deps(urls)).$context).authCookies.sessionToken;
+      assert.equal(session.name, '__Secure-ghost-admin-api-session', JSON.stringify(urls));
+      assert.notEqual(session.attributes.path, '/', JSON.stringify(urls));
+      assert.equal(session.attributes.secure, true, JSON.stringify(urls));
+    }
+  });
+
+  it('never prefixes the cookies with __Host- on an HTTP admin URL', async function () {
+    const session = (
+      await createAuth(
+        deps({ siteUrl: 'http://example.com/', adminUrl: 'http://admin.example.com/' }),
+      ).$context
+    ).authCookies.sessionToken;
+
+    assert.equal(session.name, 'ghost-admin-api-session');
+    assert.equal(session.attributes.secure, false);
+  });
+
+  it('expires the HTTPS prefix not in use, which a URL change leaves behind', async function () {
+    const staleCookies = async (urls: { siteUrl?: string; adminUrl?: string }) => {
+      const { options } = await createAuth(deps(urls)).$context;
+      const plugins: BetterAuthPlugin[] = options.plugins ?? [];
+      return plugins.find(({ id }) => id === 'ghost-stale-cookies')?.options?.stale;
+    };
+
+    assert.deepEqual(
+      await staleCookies({
+        siteUrl: 'https://example.com/',
+        adminUrl: 'https://admin.example.com/',
+      }),
+      [
+        { name: '__Secure-ghost-admin-api-session', path: '/ghost' },
+        { name: '__Secure-ghost-admin-device', path: '/ghost' },
+      ],
+    );
+    assert.deepEqual(await staleCookies({ siteUrl: 'https://example.com/' }), [
+      { name: '__Host-ghost-admin-api-session', path: '/' },
+      { name: '__Host-ghost-admin-device', path: '/' },
+    ]);
+    // Neither prefix can be set over HTTP
+    assert.deepEqual(await staleCookies({ siteUrl: 'http://localhost:2368/' }), []);
   });
 
   it('expires sessions after admin:sessionMaxAgeMs without refreshing them', async function () {
