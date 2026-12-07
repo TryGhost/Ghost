@@ -87,7 +87,6 @@ interface ColorButtonProps {
     name: string;
     color?: string;
     selectedName?: string;
-    [key: string]: unknown;
 }
 
 export function ColorButton({onClick, label, name, color, selectedName}: ColorButtonProps) {
