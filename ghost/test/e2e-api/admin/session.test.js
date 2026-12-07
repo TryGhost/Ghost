@@ -7,6 +7,14 @@ const {
 } = require('../../utils/e2e-framework');
 const { mockMail, assert, restore } = require('../../utils/e2e-framework-mock-manager');
 const { anyContentVersion, anyEtag, stringMatching, anyUuid } = matchers;
+const nodeAssert = require('node:assert/strict');
+const { knex } = require('../../../core/server/data/db');
+
+// The staff session ids the configured auth engine stores
+const storedSessionIds = () =>
+  configUtils.config.get('auth:engine') === 'better-auth'
+    ? knex('user_sessions').pluck('id')
+    : knex('sessions').pluck('session_id');
 
 describe('Sessions API', function () {
   let agent;
@@ -201,6 +209,29 @@ describe('Sessions API', function () {
         })
         .expectStatus(200)
         .expectEmptyBody();
+    });
+
+    it('issues one verified session for overlapping verifications of one code', async function () {
+      const owner = await fixtureManager.get('users', 0);
+      await agent
+        .post('session/')
+        .body({ grant_type: 'password', username: owner.email, password: owner.password })
+        .expectStatus(403);
+      const token = assert
+        .sentEmail({ subject: /[0-9]{6} is your Ghost sign in verification code/ })
+        .subject.match(/[0-9]{6}/)[0];
+      const [pending] = await storedSessionIds();
+
+      const responses = await Promise.all([
+        agent.put('session/verify').body({ token }),
+        agent.put('session/verify').body({ token }),
+      ]);
+
+      const statuses = responses.map((response) => response.statusCode).sort();
+      nodeAssert.deepEqual(statuses, [200, 401]);
+      const sessions = await storedSessionIds();
+      nodeAssert.equal(sessions.length, 1);
+      nodeAssert.notEqual(sessions[0], pending);
     });
 
     it('caps a challenge across IPs and sign-in, and allows a resent code', async function () {

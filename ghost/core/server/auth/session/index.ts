@@ -84,6 +84,11 @@ const sessionService = createSessionService({
       });
     }
   },
+  // An atomic delete, unlike the store's, which treats a missing row as deleted
+  async consumeSession(sessionId: string) {
+    const { knex } = require('../../data/db');
+    return (await knex('sessions').where({ session_id: sessionId }).del()) > 0;
+  },
   getOriginOfRequest,
   getSession: expressSession.getSession,
   findUserById({ id }: { id: string }) {

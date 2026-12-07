@@ -5,7 +5,7 @@ import type urlUtilsInstance from '../../../shared/url-utils';
 import { createSignInCodeEmail } from '../emails/sign-in-code';
 import * as totp from '../totp';
 
-const { BadRequestError } = errors;
+const { BadRequestError, UnauthorizedError } = errors;
 const AUTH_CODE_VALIDITY_MS = 5 * 60 * 1000;
 const AUTH_CODE_CHALLENGE_BYTES = 16;
 
@@ -19,6 +19,8 @@ type SessionUser = Pick<User, 'id'>;
 
 export interface Session {
   regenerate(cb: (err?: unknown) => void): void;
+  /** express-session's id for the stored session */
+  readonly id?: string;
   user_id?: string;
   origin?: string;
   user_agent?: string;
@@ -46,6 +48,8 @@ export interface SessionServiceDeps {
   limitVerificationEmailForUser: (userId: string) => Promise<void>;
   resetVerificationEmailForUser: (userId: string) => Promise<unknown>;
   consumeAuthCodeAttempt: (challenge: string) => Promise<void>;
+  /** Deletes a stored session; false if it was already gone */
+  consumeSession: (sessionId: string) => Promise<boolean>;
 }
 
 type SessionOptions = {
@@ -87,6 +91,7 @@ export default function createSessionService({
   limitVerificationEmailForUser,
   resetVerificationEmailForUser,
   consumeAuthCodeAttempt,
+  consumeSession,
   t,
 }: SessionServiceDeps): SessionService {
   // Await the reset so the next sign-in starts with a fresh email budget.
@@ -98,6 +103,13 @@ export default function createSessionService({
       // best-effort. Don't block sign-in on a limiter reset failure
     }
   }
+  // express-session swaps in a new, empty session under a new id
+  function regenerateSession(req: Req) {
+    return new Promise<void>((resolve, reject) => {
+      req.session.regenerate((err) => (err ? reject(err) : resolve()));
+    });
+  }
+
   function createAuthCodeChallenge() {
     return crypto.randomBytes(AUTH_CODE_CHALLENGE_BYTES).toString('hex');
   }
@@ -137,13 +149,9 @@ export default function createSessionService({
     // The challenge survives session regeneration. Its shared, atomic budget also
     // covers concurrent requests and requests from different IP addresses.
     await consumeAuthCodeAttempt(session.auth_code_challenge);
-    const verified = totp.verify(session.user_id, token, secret, session.auth_code_challenge);
-
-    if (verified) {
-      invalidateAuthCodeChallenge(session);
-    }
-
-    return verified;
+    // The challenge goes with the pending session, which verifySession consumes. Left
+    // unchanged, a session revoked meanwhile isn't saved back at the end of the request
+    return totp.verify(session.user_id, token, secret, session.auth_code_challenge);
   }
 
   // Reject any request whose origin isn't the admin site. This check is
@@ -246,15 +254,7 @@ export default function createSessionService({
     } = previousSession;
 
     // Ensure a new session is always created
-    await new Promise<void>((resolve, reject) => {
-      req.session.regenerate((err) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        resolve();
-      });
-    });
+    await regenerateSession(req);
 
     const session = req.session;
     session.user_id = previousUserId;
@@ -277,9 +277,14 @@ export default function createSessionService({
     });
   }
 
+  // Already a new session, so it is marked verified in place
   async function createVerifiedSessionForUser(req: Req, res: Res, user: SessionUser) {
     await createSessionForUser(req, res, user);
-    await verifySession(req, res);
+    const session = req.session;
+    session.verified = true;
+    session.verified_user_id = session.user_id;
+    invalidateAuthCodeChallenge(session);
+    await clearVerificationEmailLimit(session.user_id as string);
   }
 
   async function assignVerifiedUserToSession({
@@ -318,15 +323,7 @@ export default function createSessionService({
     user: SessionUser;
     ip?: string;
   }) {
-    await new Promise<void>((resolve, reject) => {
-      req.session.regenerate((err) => {
-        if (err) {
-          reject(err);
-          return;
-        }
-        resolve();
-      });
-    });
+    await regenerateSession(req);
     await assignVerifiedUserToSession({
       session: req.session,
       user,
@@ -405,11 +402,23 @@ export default function createSessionService({
   }
 
   async function verifySession(req: Req, res: Res) {
-    const session = await getSession(req, res);
+    const pending = await getSession(req, res);
+    const { user_id: userId, origin, user_agent: userAgent, ip } = pending;
+    // The cutoff: a session revoked, or verified by another request, since it was
+    // read gets no verified replacement
+    if (!pending.id || !(await consumeSession(pending.id))) {
+      throw new UnauthorizedError({ message: 'Session no longer valid.' });
+    }
+    // A new session id, so a pending id someone else holds never becomes verified
+    await regenerateSession(req);
+    const session = req.session;
+    session.user_id = userId;
+    session.origin = origin;
+    session.user_agent = userAgent;
+    session.ip = ip;
     session.verified = true;
-    session.verified_user_id = session.user_id;
-    invalidateAuthCodeChallenge(session);
-    await clearVerificationEmailLimit(session.user_id as string);
+    session.verified_user_id = userId;
+    await clearVerificationEmailLimit(userId as string);
   }
 
   async function isVerifiedSession(req: Req, res: Res) {
