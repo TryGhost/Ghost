@@ -87,6 +87,7 @@ describe('API filter stage', function () {
       'status:published',
     ],
     ['defaults empty filter text', defaultTo(f.eq('status', 'published')), '', 'status:published'],
+    ['defaults an empty list', defaultTo(f.eq('status', 'published')), [], 'status:published'],
     [
       'keeps the caller statement over a default on the same key',
       defaultTo(f.eq('status', 'published')),

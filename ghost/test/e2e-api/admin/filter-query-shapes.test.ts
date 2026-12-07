@@ -72,7 +72,7 @@ describe('Admin API filter query shapes', function () {
         [
           'a repeated filter with an empty part',
           () => filter(`slug:${slugs[0]}`, ''),
-          'FILTER_NOT_TEXT',
+          'FILTER_SYNTAX',
         ],
         [
           'a filter given as an object',
