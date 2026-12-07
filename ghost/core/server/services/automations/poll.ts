@@ -389,12 +389,16 @@ const handleStepExecutionFailure = async ({
 const prepareEmailSend = async (
   automationsApi: PollOptions['automationsApi'],
   step: SendEmailStep,
-  member: MemberModel,
 ): Promise<
   | { emailSend: null; retryAt: null }
   | { emailSend: EmailSend; retryAt: null }
   | { emailSend: null; retryAt: Date }
 > => {
+  const member = await checkStep(automationsApi, step);
+  if (!member) {
+    return { emailSend: null, retryAt: null };
+  }
+
   assert(step.member_id, `Checked step ${step.id} has no member`);
 
   try {
@@ -645,11 +649,7 @@ const processEmailSteps = async ({
   await Promise.all(
     steps.map((step) =>
       runStep(step, async () => {
-        const member = await checkStep(automationsApi, step);
-        if (!member) {
-          return;
-        }
-        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step, member);
+        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
         if (retryAt) {
           retryAts.push(retryAt);
         }
