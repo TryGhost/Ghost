@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import type React from 'react';
 
 export interface ButtonProps {
     color?: 'white' | 'grey' | 'black' | 'accent';
@@ -13,7 +14,8 @@ export interface ButtonProps {
     type?: 'button' | 'submit' | 'reset';
     disabled?: boolean;
     target?: string;
-    [key: string]: unknown;
+    onClick?: React.MouseEventHandler<HTMLAnchorElement | HTMLButtonElement>;
+    style?: React.CSSProperties;
 }
 
 export function Button({
@@ -32,11 +34,11 @@ export function Button({
     ...other
 }: ButtonProps) {
     const Tag = href ? 'a' : 'button';
-    const props: Record<string, unknown> = {
-        type: href ? null : type,
-        href: href || null,
-        rel: target === '_blank' ? 'noopener noreferrer' : null,
-        target: target || null,
+    const props = {
+        type: href ? undefined : type,
+        href: href || undefined,
+        rel: target === '_blank' ? 'noopener noreferrer' : undefined,
+        target: target || undefined,
         ...other
     };
 
