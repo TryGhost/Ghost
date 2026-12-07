@@ -3,7 +3,6 @@ import chalk from 'chalk';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 import prettyCli from '@tryghost/pretty-cli';
-// @ts-expect-error This module lacks type definitions.
 import inquirer from 'inquirer';
 // @ts-expect-error This module lacks type definitions.
 import progress from 'cli-progress';
