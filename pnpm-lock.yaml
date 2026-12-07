@@ -376,8 +376,8 @@ catalogs:
       specifier: 3.8.0
       version: 3.8.0
     '@tryghost/mg-clean-html':
-      specifier: 0.12.7
-      version: 0.12.7
+      specifier: 0.13.8
+      version: 0.13.8
     '@tryghost/mongo-knex':
       specifier: 0.13.1
       version: 0.13.1
@@ -2446,7 +2446,7 @@ importers:
         version: 3.8.0(supports-color@10.2.2)
       '@tryghost/mg-clean-html':
         specifier: 'catalog:'
-        version: 0.12.7
+        version: 0.13.8
       '@tryghost/mongo-knex':
         specifier: 'catalog:'
         version: 0.13.1(supports-color@10.2.2)
@@ -8996,11 +8996,11 @@ packages:
   '@tryghost/metrics@3.8.0':
     resolution: {integrity: sha512-QORjylKYizLDMZXn3xQJxWp8NpmQOSUp9np6ik85ihK8N0Ymt4vHMwDO/OuZkdtxRfJw7da7SzozYaBIczXYtA==}
 
-  '@tryghost/mg-clean-html@0.12.7':
-    resolution: {integrity: sha512-J1D6NIOtWSDdzDLVQ5M+jcHJsFw7iKx3mz/QIywzDujr6a4WImhyQVRszEuTVumLgK511S1K0JEi5t/9NfDV7w==}
+  '@tryghost/mg-clean-html@0.13.8':
+    resolution: {integrity: sha512-bwZiz9nCuK1mqVziLbFNGmHMmQaKKSjnuE0fzRTZf3M9hKgGd6glaHihI/XjUpxWY6r//2t1aK0yFLqNbl4emQ==}
 
-  '@tryghost/mg-utils@0.11.7':
-    resolution: {integrity: sha512-05bGyDIc5qeLkvQHL6bnxgiXQAc+2nHC6kfFRn8FCrhP314+Ehq4uV1h/TriCfj6OA9P3WF5By8oZbaSO5wECQ==}
+  '@tryghost/mg-utils@0.12.8':
+    resolution: {integrity: sha512-NGdy/leHA5PK8Dp+oR1ZQQIblYn0cl2yaGhzquMwTniQi1Kkyl8NKd5pa/S5iI2xrX+jAR8nMlVwgOmXlE8i4Q==}
 
   '@tryghost/mongo-knex@0.13.1':
     resolution: {integrity: sha512-uSj14ye4wn0RjKtxcI8/gDECjK8cbRD7YxUl4+OP1GyyzhrUcGPpZcthW3tAQ7TUFS6r+03mjStw5Jrx7Yy2kA==}
@@ -10913,9 +10913,6 @@ packages:
   csso@5.0.5:
     resolution: {integrity: sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ==}
     engines: {node: ^10 || ^12.20.0 || ^14.13.0 || >=15.0.0, npm: '>=7.0.0'}
-
-  cssom@0.5.0:
-    resolution: {integrity: sha512-iKuQcq+NdHqlAcwUY0o/HL69XQrUaQdMjmStJ8JFmUaiiQErlhrmuigkg/CU4E2J0IyUKUrMAgl36TvN67MqTw==}
 
   cssomnom@0.1.12:
     resolution: {integrity: sha512-nlsLjRxRN2RPomw3r+e+oD3KQBbEbKK0+oBUATbodf5N38FlOMg/5nqV0CdClNvpVsjFLikD63H6dgKTgeuuUg==}
@@ -12957,15 +12954,6 @@ packages:
   lines-and-columns@2.0.3:
     resolution: {integrity: sha512-cNOjgCnLB+FnvWWtyRTzmB3POJ+cXxTA81LoW7u8JdmhfXzriropYwpjShnz1QLLWsQwY7nIxoDmcPTwphDK9w==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
-
-  linkedom@0.18.13:
-    resolution: {integrity: sha512-ES/o9qotMpzpN2MHs+Iq/JcVoOj8Fa5wiQYrTdFpvAnwXL0g66XHHUc9WUMk6nAlBtGsFQ24ne+SYnvnaQ2FSw==}
-    engines: {node: '>=16'}
-    peerDependencies:
-      canvas: '>= 2'
-    peerDependenciesMeta:
-      canvas:
-        optional: true
 
   linkedom@0.18.15:
     resolution: {integrity: sha512-o0w7eD/SvoCao+pUi6dzocCLuMR11g4Tv/et0W2OUzwWmUcewntSzyl+Ua/K+0yKym0Y/Mav3nFAaI5Av5jvZg==}
@@ -20481,19 +20469,20 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tryghost/mg-clean-html@0.12.7':
+  '@tryghost/mg-clean-html@0.13.8':
     dependencies:
-      '@tryghost/mg-utils': 0.11.7
+      '@tryghost/mg-utils': 0.12.8
       escape-string-regexp: 5.0.0
       style-to-object: 2.0.2
     transitivePeerDependencies:
       - canvas
 
-  '@tryghost/mg-utils@0.11.7':
+  '@tryghost/mg-utils@0.12.8':
     dependencies:
       '@tryghost/kg-default-cards': link:koenig/kg-default-cards
       fast-xml-parser: 5.12.1
-      linkedom: 0.18.13
+      linkedom: 0.18.15
+      saxes: 6.0.0
     transitivePeerDependencies:
       - canvas
 
@@ -22563,8 +22552,6 @@ snapshots:
   csso@5.0.5:
     dependencies:
       css-tree: 2.2.1
-
-  cssom@0.5.0: {}
 
   cssomnom@0.1.12: {}
 
@@ -24914,14 +24901,6 @@ snapshots:
   lines-and-columns@1.2.4: {}
 
   lines-and-columns@2.0.3: {}
-
-  linkedom@0.18.13:
-    dependencies:
-      css-select: 7.0.0
-      cssom: 0.5.0
-      html-escaper: 3.0.3
-      htmlparser2: 10.1.0
-      uhyphen: 0.2.0
 
   linkedom@0.18.15:
     dependencies:

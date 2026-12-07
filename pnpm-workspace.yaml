@@ -106,7 +106,7 @@ catalog:
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.111
   '@tryghost/logging': 6.1.0
-  '@tryghost/mg-clean-html': 0.12.7
+  '@tryghost/mg-clean-html': 0.13.8
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
   '@tryghost/nql': 0.14.2
