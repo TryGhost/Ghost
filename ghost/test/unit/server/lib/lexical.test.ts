@@ -15,7 +15,7 @@ describe.each([
     const isSet = labs.isSet;
     sinon
       .stub(labs, 'isSet')
-      .callsFake((flag: string) => (flag === 'lexicalUpgrade' ? upgraded : isSet(flag)));
+      .callsFake((flag: unknown) => (flag === 'lexicalUpgrade' ? upgraded : isSet(flag as string)));
   });
 
   afterEach(function () {
