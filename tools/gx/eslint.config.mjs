@@ -6,6 +6,7 @@ const cliRules = {
 };
 
 export default [
+  { ignores: ['.gx-benchmark-*/'] },
   ...nodeLibConfig({
     srcGlobs: ['dev-*.ts', 'lib/**/*.ts'],
     testGlobs: ['test/dev*.test.ts'],
