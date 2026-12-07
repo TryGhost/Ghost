@@ -3565,10 +3565,14 @@ describe('Email renderer', function () {
             header_image: 'https://example.com/header.png',
           });
 
-          assert.match(
-            $('td.card-content').html(),
-            /^\s*<!--\[if mso\]>\s*<table[^>]*>\s*<tr>\s*<td style="padding: 0 44px;">/,
-          );
+          // Inside the header and the body, so their colours still fill the card
+          for (const container of ['table.header td.container', 'table.body td.container']) {
+            assert.match(
+              $(container).first().html(),
+              /^\s*<!--\[if mso\]><table[^>]*><tr><td style="padding: 0 44px;"><!\[endif\]-->/,
+              container,
+            );
+          }
 
           // 600px less 44px on each side
           const wide = $('img[src="https://example.com/wide.jpg"]');
