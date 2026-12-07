@@ -18,6 +18,13 @@ module.exports = class MailgunClient {
   constructor({ config, settings }) {
     this.#config = config;
     this.#settings = settings;
+
+    const batchSize = this.getBatchSize();
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1) {
+      throw new errors.IncorrectUsageError({
+        message: 'bulkEmail:batchSize must be a positive integer',
+      });
+    }
   }
 
   /**
