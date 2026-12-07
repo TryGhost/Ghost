@@ -7,6 +7,7 @@ import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
+import { dateMin } from './util/date-min';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
 
@@ -649,10 +650,6 @@ const processEmailSteps = async ({
 
   return dateMin(...retryAts, ...sent.nextReadyAts);
 };
-
-/** The earliest of the given dates, or `null` if there are none. */
-const dateMin = (...dates: readonly (Date | null)[]): Date | null =>
-  dates.reduce<Date | null>((min, date) => (date && (!min || date < min) ? date : min), null);
 
 export const poll = async ({
   automationsApi,
