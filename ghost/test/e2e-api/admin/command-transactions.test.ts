@@ -821,5 +821,26 @@ describe('Commands and transactions', function () {
       );
       assert.deepEqual(metrics.tracked('segments.add')[0].labels, {});
     });
+
+    it('rolls the segment back when writing History through the booted EventBus fails', async function () {
+      const recordedBefore = await recordedCount();
+      await knex.raw(`
+        CREATE TRIGGER fail_segment_action
+        BEFORE INSERT ON actions FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'segment action write failed'
+      `);
+
+      try {
+        await assert.rejects(
+          segments.default.service.add(context, newSegment()),
+          /segment action write failed/,
+        );
+      } finally {
+        await knex.raw('DROP TRIGGER fail_segment_action');
+      }
+
+      assert.deepEqual(await segments.default.service.browse(), []);
+      assert.equal(await recordedCount(), recordedBefore);
+    });
   });
 });

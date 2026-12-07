@@ -282,6 +282,8 @@ test('generated output passes real lint, boundary and inventory checks with no r
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
     'ghost/core/site-dependencies.ts',
+    // GhostEventBus names the request context type.
+    'ghost/core/shared/request-context.ts',
     // SiteDependencies names the limits and mail modules' types.
     'ghost/shared/limits/index.ts',
     'ghost/shared/limits/load-host-limits.ts',

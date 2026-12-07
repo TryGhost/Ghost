@@ -17,9 +17,11 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const site: Record<string, unknown> = {
     logging: { name: 'boot logger' },
     adapterManager: { init() {} },
+    eventBus,
   };
   const limits = { name: 'limit service' };
   const mail = { senderPolicy: { name: 'sender policy' } };
@@ -27,6 +29,10 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const registerLimits = sinon.stub();
   const registerMail = sinon.stub();
   const invites = { init: sinon.stub().resolves() };
+  const registerInInitCore = sinon.stub();
+  class MockActionLog {}
+  const recordSegmentHistory = sinon.stub();
+  const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
@@ -46,6 +52,9 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     './server/services/invites': { default: invites },
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
+    './register-event-subscribers': { registerInInitCore },
+    './server/lib/action-log/action-log': { ActionLog: MockActionLog },
+    './server/lib/action-log/segments': { recordSegmentChanges },
   });
   return {
     init: (): Promise<void> =>
@@ -74,6 +83,9 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     registerLimits,
     registerMail,
     invites,
+    registerInInitCore,
+    recordSegmentHistory,
+    eventBus,
   };
 }
 
@@ -283,4 +295,25 @@ it('starts the shared modules before settings and hands limits and mail to Core'
   sinon.assert.calledOnceWithExactly(boot.registerMail, sinon.match.same(boot.mail));
   assert.equal(boot.site.mail, boot.mail);
   sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
+});
+
+it('registers core event subscribers after core services initialize', async function () {
+  const boot = createCoreHarness();
+  const stripeReady = Promise.withResolvers<void>();
+  boot.stripeCheckoutConfig.init.returns(stripeReady.promise);
+  const started = boot.init();
+
+  try {
+    await setImmediate();
+    sinon.assert.calledOnce(boot.stripeCheckoutConfig.init);
+    sinon.assert.notCalled(boot.registerInInitCore);
+  } finally {
+    stripeReady.resolve();
+  }
+  await started;
+
+  sinon.assert.calledOnceWithExactly(boot.registerInInitCore, {
+    eventBus: sinon.match.same(boot.eventBus),
+    recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
+  });
 });
