@@ -4,7 +4,20 @@ import jsdom from 'jsdom';
 // @ts-expect-error This module lacks type definitions.
 import lexicalLib from '../../../../core/server/lib/lexical';
 
-describe('lib/lexical', function () {
+const labs = require('../../../../core/shared/labs');
+
+// Sites run either copy of Koenig while the Lexical upgrade rolls out
+describe.each([
+  { koenig: 'on the current Lexical', upgraded: true },
+  { koenig: 'on Lexical 0.13', upgraded: false },
+])('lib/lexical with Koenig $koenig', function ({ upgraded }) {
+  beforeEach(function () {
+    const isSet = labs.isSet;
+    sinon
+      .stub(labs, 'isSet')
+      .callsFake((flag: string) => (flag === 'lexicalUpgrade' ? upgraded : isSet(flag)));
+  });
+
   afterEach(function () {
     sinon.restore();
   });

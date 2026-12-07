@@ -42,9 +42,6 @@
         "#foundation/*": ["../framework/foundation/src/*/index.ts"]
       }
     },
-    "koenig/kg-lexical-legacy": {
-      "ignoreDependencies": ["jsdom"]
-    },
     "koenig/koenig-lexical": {
       "ignoreDependencies": ["@storybook/react", "prettier-plugin-organize-attributes"]
     },

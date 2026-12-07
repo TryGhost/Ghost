@@ -7,6 +7,8 @@
  */
 export const labsDefaults: Record<string, boolean> = {
   selfServeArchives: true,
+  // On, as in Ghost's test config, so tests run the editor the Lexical upgrade ships
+  lexicalUpgrade: true,
   superEditors: false,
   editorExcerpt: false,
   additionalPaymentMethods: false,

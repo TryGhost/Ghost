@@ -68,8 +68,9 @@ Two modes:
   no Ghost required.
 - **Integrated** — `pnpm dev:lexical` from the monorepo root starts the full
   Ghost dev environment plus a rebuild watcher for the editor (and
-  kg-default-nodes / kg-default-transforms). Ghost Admin loads your local
-  editor build; changes appear after the few seconds it takes to rebuild.
+  kg-default-nodes / kg-default-transforms), with the `lexicalUpgrade` flag
+  pinned on. Ghost Admin loads your local editor build; changes appear after
+  the few seconds it takes to rebuild.
 
 See [koenig-lexical/README.md](./koenig-lexical/README.md) for card-specific
 setup (Klipy API key for the gif card, CORS notes for bookmark/embed cards)

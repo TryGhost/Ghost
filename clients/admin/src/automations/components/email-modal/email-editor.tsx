@@ -12,7 +12,11 @@ import {
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useEmailLinkSuggestions } from './use-link-suggestions';
 import { useFocusContext } from '@tryghost/shade/app';
-import { loadKoenig, useKoenigRelease } from '@/settings/components/koenig-loader';
+import {
+  type KoenigRelease,
+  loadKoenig,
+  useLoadedKoenigRelease,
+} from '@/settings/components/koenig-loader';
 
 export interface EmailEditorProps {
   initialLexical: string;
@@ -42,9 +46,21 @@ interface KoenigEmailEditorProps {
   onChange?: (state: unknown) => void;
 }
 
-// Suspends until the Koenig build the `lexicalUpgrade` flag picks has loaded, like Admin's other editors
+// Waits for the config, then suspends until the Koenig build the `lexicalUpgrade` flag picks
+// has loaded, so the editor never mounts one build and remounts with the other
 const EmailEditorComponent: React.FC<KoenigEmailEditorProps> = (props) => {
-  const { EmailEditor: KoenigEmailEditor } = loadKoenig(useKoenigRelease()).read();
+  const release = useLoadedKoenigRelease();
+  if (!release) {
+    return <LoadingIndicator size="lg" />;
+  }
+  return <KoenigEmailEditorLoader release={release} {...props} />;
+};
+
+const KoenigEmailEditorLoader: React.FC<KoenigEmailEditorProps & { release: KoenigRelease }> = ({
+  release,
+  ...props
+}) => {
+  const { EmailEditor: KoenigEmailEditor } = loadKoenig(release).read();
   return <KoenigEmailEditor {...props} />;
 };
 
