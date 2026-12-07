@@ -2060,32 +2060,9 @@ jobs:
           load: ${{ steps.strategy.outputs.should-push == 'false' }}
           tags: ${{ steps.meta-full.outputs.tags }}
           labels: ${{ steps.meta-full.outputs.labels }}
-          # cache-deps holds the deps stage (whole-workspace install), written below.
-          cache-from: |
-            type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
-            type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps
+          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
           # See core image below: PRs skip cache-to; only main/tag publish cache-main, mode=min.
           cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=min', steps.strategy.outputs.image-full-name) || '' }}
-
-      # Every deps layer is already in this builder, so this only exports them.
-      # Its own ref because mode=max on cache-main would also push the build
-      # stages, which change with every commit. main only: PRs, other branches
-      # and tags never write it.
-      - name: Export dependency install cache
-        if: steps.strategy.outputs.should-push == 'true' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        env:
-          BUILDKIT_PROGRESS: plain
-        with:
-          context: .
-          file: Dockerfile.production
-          target: deps
-          build-args: |
-            NODE_VERSION=${{ env.NODE_VERSION }}
-          outputs: type=cacheonly
-          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps
-          cache-to: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-deps,ignore-error=true
 
       - name: Build & push core image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
