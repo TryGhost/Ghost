@@ -28,7 +28,10 @@ An event is either transactional or not, and its definition says which.
 
 Use `emit` when nothing a subscriber does has to be saved with the change.
 Pass `transacting` when the emitter is inside a transaction, so subscribers
-never hear about a change that was rolled back.
+never hear about a change that was rolled back. The exception is
+`trx.rollback()` called without an error, which Knex resolves as if the
+transaction had committed, so subscribers still hear about the change. Roll
+back by throwing from the transaction, or with `trx.rollback(error)`.
 
 Use `emitInTransaction` when a subscriber's write must commit or roll back
 with the emitter's. The emitter awaits it, and an error from a subscriber is

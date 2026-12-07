@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import ts from 'typescript';
@@ -418,6 +418,16 @@ export function scanSourceText(
   }
   pass1b(sourceFile);
 
+  // A later property overrides an earlier one, and a spread can set any property, so the
+  // value that counts is the last one written, and a spread after it makes it unknown.
+  function isOptionNamed(prop: ts.ObjectLiteralElementLike, option: string): boolean {
+    return (
+      (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) &&
+      (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
+      prop.name.text === option
+    );
+  }
+
   function extractDefineEventName(call: ts.CallExpression): string | null {
     const firstArg = call.arguments[0];
     if (!firstArg) {
@@ -427,19 +437,21 @@ export function scanSourceText(
     if (!ts.isObjectLiteralExpression(unwrapped)) {
       return null;
     }
+    let name: string | null = null;
     for (const prop of unwrapped.properties) {
-      if (
-        ts.isPropertyAssignment(prop) &&
-        ((ts.isIdentifier(prop.name) && prop.name.text === 'name') ||
-          (ts.isStringLiteral(prop.name) && prop.name.text === 'name'))
-      ) {
-        const init = unwrapTypeAndParenExpressions(prop.initializer);
-        if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
-          return init.text;
-        }
+      if (ts.isSpreadAssignment(prop)) {
+        name = null;
+      } else if (isOptionNamed(prop, 'name')) {
+        const init = ts.isPropertyAssignment(prop)
+          ? unwrapTypeAndParenExpressions(prop.initializer)
+          : null;
+        name =
+          init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))
+            ? init.text
+            : null;
       }
     }
-    return null;
+    return name;
   }
 
   function extractDefineEventTransactional(call: ts.CallExpression): boolean | null {
@@ -451,26 +463,24 @@ export function scanSourceText(
     if (!ts.isObjectLiteralExpression(unwrapped)) {
       return null;
     }
+    let transactional: boolean | null = false;
     for (const prop of unwrapped.properties) {
-      if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'transactional') {
-        return null;
-      }
-      if (
-        ts.isPropertyAssignment(prop) &&
-        ((ts.isIdentifier(prop.name) && prop.name.text === 'transactional') ||
-          (ts.isStringLiteral(prop.name) && prop.name.text === 'transactional'))
-      ) {
-        const init = unwrapTypeAndParenExpressions(prop.initializer);
-        if (init.kind === ts.SyntaxKind.TrueKeyword) {
-          return true;
+      if (ts.isSpreadAssignment(prop)) {
+        transactional = null;
+      } else if (isOptionNamed(prop, 'transactional')) {
+        const init = ts.isPropertyAssignment(prop)
+          ? unwrapTypeAndParenExpressions(prop.initializer)
+          : null;
+        if (init?.kind === ts.SyntaxKind.TrueKeyword) {
+          transactional = true;
+        } else if (init?.kind === ts.SyntaxKind.FalseKeyword) {
+          transactional = false;
+        } else {
+          transactional = null;
         }
-        if (init.kind === ts.SyntaxKind.FalseKeyword) {
-          return false;
-        }
-        return null;
       }
     }
-    return false;
+    return transactional;
   }
 
   // Pass 2: call sites
@@ -598,9 +608,12 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(fullPath);
+      } else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+        sourceFiles.push(fullPath);
       } else if (
-        (entry.name.endsWith('.js') || entry.name.endsWith('.ts')) &&
-        !entry.name.endsWith('.d.ts')
+        entry.name.endsWith('.js') &&
+        // `build:tsc` writes a `.js` beside each `.ts`; scan the source once.
+        !existsSync(path.join(dir, `${entry.name.slice(0, -'.js'.length)}.ts`))
       ) {
         sourceFiles.push(fullPath);
       }
