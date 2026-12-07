@@ -10,8 +10,11 @@ const SITE = 'http://127.0.0.1:1';
 type Message = Record<string, unknown> & { type: string };
 
 const frames: HTMLIFrameElement[] = [];
+let listeners = new AbortController();
 afterEach(() => {
   frames.splice(0).forEach((frame) => frame.remove());
+  listeners.abort();
+  listeners = new AbortController();
 });
 
 function load(
@@ -20,17 +23,25 @@ function load(
     interactive?: boolean;
     pagePath?: string;
     adminOrigin?: string;
+    sandbox?: string;
   } = {},
 ) {
   const messages: Message[] = [];
   const frame = document.createElement('iframe');
   frames.push(frame);
-  window.addEventListener('message', (event) => {
-    const data = event.data as Message | null;
-    if (event.source === frame.contentWindow && data?.[PREVIEW_MESSAGE_KEY] === 1) {
-      messages.push(data);
-    }
-  });
+  window.addEventListener(
+    'message',
+    (event) => {
+      const data = event.data as Message | null;
+      if (event.source === frame.contentWindow && data?.[PREVIEW_MESSAGE_KEY] === 1) {
+        messages.push(data);
+      }
+    },
+    { signal: listeners.signal },
+  );
+  if (options.sandbox !== undefined) {
+    frame.setAttribute('sandbox', options.sandbox);
+  }
   frame.srcdoc = preparePreviewDocument(html, {
     pageUrl: `${SITE}${options.pagePath ?? '/about/'}`,
     adminOrigin: options.adminOrigin ?? location.origin,
@@ -78,6 +89,17 @@ describe('the preview helper', () => {
     });
   });
 
+  it('counts a file that failed, was removed and tried again only as the one left', async () => {
+    const { loaded } = load(`<!doctype html><html><head>
+      <link rel="stylesheet" href="/assets/retried.css?attempt=1" onerror="this.remove()">
+      <link rel="stylesheet" href="/assets/retried.css?attempt=2" onerror="this.remove()">
+      <link rel="stylesheet" href="/assets/retried.css?attempt=3">
+      </head><body></body></html>`);
+
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    expect(loaded()).toMatchObject({ stylesheets: 1, failedStylesheets: 1 });
+  });
+
   it("follows links as the page's own base resolves them, SVG links and links to the top too", async () => {
     const { frame, messages, loaded } = load(
       `<!doctype html><html><head><base href="/blog/"></head><body>
@@ -101,6 +123,33 @@ describe('the preview helper', () => {
         messages.filter((message) => message.type === 'navigate').map((message) => message.url),
       )
       .toEqual([`${SITE}/blog/post/`, `${SITE}/top/`, `${SITE}/svg/`]);
+  });
+
+  it('follows SVG links written with xlink:href, and links inside a shadow root', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <svg><a id="xlink" xlink:href="/xlink/"><rect width="10" height="10"></rect></a></svg>
+        <div id="host"></div>
+        <script>
+          document.getElementById('host').attachShadow({mode: 'open'}).innerHTML =
+            '<a href="/shadow/"><span id="shadow-label">Shadow</span></a>';
+        </script>
+      </body></html>`,
+      { interactive: true },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    click(frame, 'xlink');
+    frame
+      .contentDocument!.getElementById('host')!
+      .shadowRoot!.getElementById('shadow-label')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
+
+    await expect
+      .poll(() =>
+        messages.filter((message) => message.type === 'navigate').map((message) => message.url),
+      )
+      .toEqual([`${SITE}/xlink/`, `${SITE}/shadow/`]);
   });
 
   it("follows a link whose click the page's own script cancels", async () => {
@@ -204,7 +253,10 @@ describe('the preview helper', () => {
       `<!doctype html><html><body>
         <a id="signup" href="#/portal/signup">Sign up</a>
         <button id="signin" data-portal="signin"><span id="signin-label">Sign in</span></button>
+        <div id="host"></div>
         <script>
+          document.getElementById('host').attachShadow({mode: 'open'}).innerHTML =
+            '<button data-portal="account"><span id="account-label">Account</span></button>';
           document.addEventListener('click', function () { window.portalClicks = (window.portalClicks || 0) + 1; });
         </script>
       </body></html>`,
@@ -214,6 +266,10 @@ describe('the preview helper', () => {
 
     click(frame, 'signup');
     click(frame, 'signin-label');
+    frame
+      .contentDocument!.getElementById('host')!
+      .shadowRoot!.getElementById('account-label')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
     await wait(100);
 
     expect(frame.contentWindow!.location.hash).toBe('');
@@ -221,6 +277,50 @@ describe('the preview helper', () => {
       (frame.contentWindow as Window & { portalClicks?: number }).portalClicks,
     ).toBeUndefined();
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
+  });
+
+  it('gives a page whose storage the browser blocks storage that works as the real one does', async () => {
+    // A sandboxed frame without its own origin can't use the browser's storage
+    const { messages } = load(
+      `<!doctype html><html><body>
+        <script>
+          var storage = window.localStorage;
+          storage.theme = 'dark';
+          storage.setItem('', 'empty');
+          storage.setItem('count', 1);
+          var result = {
+            theme: storage.getItem('theme'),
+            count: storage.count,
+            keys: Object.keys(storage),
+            emptyKey: storage.key(1),
+            length: storage.length,
+            has: 'theme' in storage,
+          };
+          delete storage.theme;
+          storage.removeItem('count');
+          result.afterRemoving = [storage.getItem('theme'), storage.length];
+          storage.clear();
+          result.afterClearing = Object.keys(storage);
+          result['${PREVIEW_MESSAGE_KEY}'] = 1;
+          result.type = 'storage';
+          parent.postMessage(result, '*');
+        </script>
+      </body></html>`,
+      { sandbox: 'allow-scripts' },
+    );
+
+    await expect
+      .poll(() => messages.find((message) => message.type === 'storage'))
+      .toMatchObject({
+        theme: 'dark',
+        count: '1',
+        keys: ['theme', '', 'count'],
+        emptyKey: '',
+        length: 3,
+        has: true,
+        afterRemoving: [null, 1],
+        afterClearing: [],
+      });
   });
 
   it("takes commands only from Admin's window, on Admin's origin", async () => {

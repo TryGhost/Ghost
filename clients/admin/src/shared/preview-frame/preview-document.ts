@@ -43,10 +43,10 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             window[name].getItem('');
             return;
         } catch (e) {}
-        var items = {};
-        var storage = {
+        var items = Object.create(null);
+        var methods = {
             getItem: function (key) {
-                return Object.prototype.hasOwnProperty.call(items, String(key)) ? items[String(key)] : null;
+                return String(key) in items ? items[String(key)] : null;
             },
             setItem: function (key, value) {
                 items[String(key)] = String(value);
@@ -55,15 +55,35 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
                 delete items[String(key)];
             },
             clear: function () {
-                items = {};
+                Object.keys(items).forEach(function (key) {
+                    delete items[key];
+                });
             },
             key: function (index) {
-                return Object.keys(items)[index] || null;
+                var key = Object.keys(items)[index];
+                return key === undefined ? null : key;
             },
             get length() {
                 return Object.keys(items).length;
             }
         };
+        // Items are properties too, as on the real storage
+        var storage = new Proxy(items, {
+            get: function (target, key) {
+                return key in methods ? methods[key] : target[key];
+            },
+            set: function (target, key, value) {
+                methods.setItem(key, value);
+                return true;
+            },
+            deleteProperty: function (target, key) {
+                methods.removeItem(key);
+                return true;
+            },
+            has: function (target, key) {
+                return key in methods || key in target;
+            }
+        });
         try {
             Object.defineProperty(window, name, {configurable: true, enumerable: true, get: function () {
                 return storage;
@@ -125,21 +145,18 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         }
         return !element.hasAttribute('nomodule') && (type === '' || /^(?:(?:text|application)\\/(?:x-)?(?:java|ecma)script|text\\/javascript1\\.[0-5]|text\\/(?:jscript|livescript))$/.test(type));
     }
-    var failed = {stylesheets: 0, scripts: 0};
+    // Only the elements still in the page at load count, so a file that was removed and tried
+    // again counts once
+    var failed = new WeakSet();
     window.addEventListener('error', function (event) {
-        var target = event.target;
-        if (!(target instanceof Element)) {
-            return;
-        }
-        if (isStylesheet(target)) {
-            failed.stylesheets += 1;
-        }
-        if (isScript(target)) {
-            failed.scripts += 1;
+        if (event.target && event.target.nodeType === 1) {
+            failed.add(event.target);
         }
     }, true);
-    function count(selector, test) {
-        return Array.prototype.filter.call(document.querySelectorAll(selector), test).length;
+    function count(selector, test, onlyFailed) {
+        return Array.prototype.filter.call(document.querySelectorAll(selector), function (element) {
+            return test(element) && (!onlyFailed || failed.has(element));
+        }).length;
     }
 
     // Firefox can fire load before the frame has its size, when there's nothing to scroll yet.
@@ -159,9 +176,9 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         }
         post('loaded', {
             stylesheets: count('link', isStylesheet),
-            failedStylesheets: failed.stylesheets,
+            failedStylesheets: count('link', isStylesheet, true),
             scripts: count('script', isScript),
-            failedScripts: failed.scripts
+            failedScripts: count('script', isScript, true)
         });
     });
 
@@ -194,10 +211,33 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     function withoutHash(url) {
         return url.href.replace(/#.*$/, '');
     }
+    var XLINK = 'http://www.w3.org/1999/xlink';
+    // An SVG link may give its address as xlink:href
+    function linkHref(element) {
+        if (element.hasAttribute('href')) {
+            return element.getAttribute('href');
+        }
+        return element.localName === 'a' ? element.getAttributeNS(XLINK, 'href') : null;
+    }
+    // Along the event's path rather than from its target, which is the shadow host for a click
+    // inside a shadow root
+    function eventPath(event) {
+        return event.composedPath().filter(function (node) {
+            return node.nodeType === 1;
+        });
+    }
+    function findLink(path) {
+        for (var i = 0; i < path.length; i++) {
+            if ((path[i].localName === 'a' || path[i].localName === 'area') && linkHref(path[i]) !== null) {
+                return path[i];
+            }
+        }
+        return null;
+    }
     // Against the document's base, as the browser resolves it
     function linkUrl(link) {
         try {
-            return new URL(link.getAttribute('href'), document.baseURI);
+            return new URL(linkHref(link), document.baseURI);
         } catch (e) {
             return null;
         }
@@ -215,8 +255,10 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         return !target || target === '_self' || target === '_top' || target === '_parent';
     }
     // Portal's triggers: an element marked for Portal, or a link to one of its routes on the page
-    function isPortalTrigger(target, link) {
-        if (target.closest('[data-portal]')) {
+    function isPortalTrigger(path, link) {
+        if (path.some(function (element) {
+            return element.hasAttribute('data-portal');
+        })) {
             return true;
         }
         if (!link || link.localName !== 'a') {
@@ -229,12 +271,9 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // Ahead of the page's own handlers, so a link is followed even when the theme's own script
     // cancels its click
     window.addEventListener('click', function (event) {
-        var target = event.target instanceof Element ? event.target : null;
-        if (!target) {
-            return;
-        }
-        var link = target.closest('a[href], area[href]');
-        var portal = isPortalTrigger(target, link);
+        var path = eventPath(event);
+        var link = findLink(path);
+        var portal = isPortalTrigger(path, link);
         if (!link && !portal) {
             return;
         }
@@ -277,7 +316,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // A middle click asks for a tab of its own too. Some browsers would take this frame to the
     // link instead, which the frame can't do, so the helper opens the tab itself.
     window.addEventListener('auxclick', function (event) {
-        var link = event.target instanceof Element ? event.target.closest('a[href], area[href]') : null;
+        var link = findLink(eventPath(event));
         if (!options.interactive || event.button !== 1 || !link || !opensHere(link)) {
             return;
         }
@@ -442,8 +481,12 @@ export function getPreviewableUrl(value: unknown, siteUrl: string): string | nul
   }
 
   const sitePath = site.pathname.endsWith('/') ? site.pathname : `${site.pathname}/`;
-  const path =
-    url.pathname.endsWith('/') || url.pathname.includes('.') ? url.pathname : `${url.pathname}/`;
+  let path = url.pathname;
+  if (`${path}/` === sitePath) {
+    path = sitePath;
+  } else if (!path.endsWith('/') && !path.includes('.')) {
+    path = `${path}/`;
+  }
   if (!path.startsWith(sitePath)) {
     return null;
   }
