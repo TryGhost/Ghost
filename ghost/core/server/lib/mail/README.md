@@ -12,5 +12,5 @@ use the delivery formatter because their interfaces already return delivery
 strings. This is a compatibility bridge: retain their escaping, checkmark removal
 and cached string values during extraction. As those interfaces accept structured
 mailboxes, move formatting to the transactional and bulk delivery adapters and
-remove these earlier calls. The `email-address` service still owns sender policy
-and its lifecycle; the mail adapters own provider compatibility.
+remove these earlier calls. The [mail shared module](../../../../shared/mail/README.md)
+owns sender policy; the mail adapters own provider compatibility.

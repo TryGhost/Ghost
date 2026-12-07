@@ -90,6 +90,7 @@
         "{workspaceRoot}/ghost/test/tsconfig.json",
         "{workspaceRoot}/ghost/core/site-dependencies.ts",
         "{workspaceRoot}/ghost/shared/limits/**/*",
+        "{workspaceRoot}/ghost/shared/mail/**/*",
         "{workspaceRoot}/framework/support/src/**/*",
         "{workspaceRoot}/framework/foundation/src/**/*",
         "{workspaceRoot}/ghost/core/server/services/README.md",
@@ -110,6 +111,7 @@
               "@tryghost/adapter-base-upgrade",
               "@tryghost/foundation",
               "@tryghost/limit-service",
+              "@tryghost/parse-email-address",
               "@tryghost/support",
               "ghost-storage-base"
             ],

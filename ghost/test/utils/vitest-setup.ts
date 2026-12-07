@@ -47,12 +47,15 @@ require('../../core/composition').registerAdapterManager(composition.provideAdap
 
 // Start the shared modules and register their interfaces in Core's bridge, as
 // boot's shared phase does, before each test file's own hooks, so code that
-// checks a limit gets the limit service boot would register. Starting is
-// asynchronous, so it runs in a hook; Core reads the bridge when it checks a
-// limit, not when it loads. Each later start, and each boot, loads the host's
-// limits again into the same limit service.
+// checks a limit or sends an email gets the instances boot would register.
+// Starting is asynchronous, so it runs in a hook; Core reads the bridge when it
+// uses an instance, not when it loads. Each later start, and each boot, loads
+// the host's limits again into the same limit service and returns the same
+// sender policy.
 beforeAll(async () => {
-  require('../../core/composition').registerLimits((await composition.startShared()).limits);
+  const { limits, mail } = await composition.startShared();
+  require('../../core/composition').registerLimits(limits);
+  require('../../core/composition').registerMail(mail);
 });
 
 // Tests swap url config at runtime, so url-utils must read it live.

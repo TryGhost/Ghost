@@ -1245,7 +1245,7 @@ describe('Batch Sending Service', function () {
           sendingService: new SendingService({
             emailProvider: provider,
             emailRenderer: renderer,
-            emailAddressService: {},
+            senderPolicy: {},
           }),
           BEFORE_RETRY_CONFIG: { maxRetries: 1, sleep: 0 },
           MAILGUN_API_RETRY_CONFIG: { maxRetries: 1, sleep: 0 },

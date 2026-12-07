@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { startShared } from '../../../bootstrap/shared';
+import { getSenderPolicy } from '../../../core/composition/mail';
 
-const config = require('../../../../../core/shared/config');
-const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
-const EmailAddressServiceWrapper = require('../../../../../core/server/services/email-address/email-address-service-wrapper');
-const EmailRenderer = require('../../../../../core/server/services/email-service/email-renderer');
-const SendingService = require('../../../../../core/server/services/email-service/sending-service');
+const config = require('../../../core/shared/config');
+const settingsHelpers = require('../../../core/server/services/settings-helpers');
+const EmailRenderer = require('../../../core/server/services/email-service/email-renderer');
+const SendingService = require('../../../core/server/services/email-service/sending-service');
 
 // How consumers choose addresses from these values is covered by the
-// EmailAddressService, EmailRenderer and SendingService tests. This file covers
-// the wrapper: it builds one service whose dependencies are read on every use.
-describe('EmailAddressServiceWrapper', function () {
+// SenderPolicy, EmailRenderer and SendingService tests. This file covers what
+// bootstrap passes the mail module: getters over Ghost's config and settings
+// helpers, read on every use.
+describe('Bootstrap mail dependencies', function () {
   const sandbox = sinon.createSandbox();
   let getConfig: sinon.SinonStub;
   let getDefaultEmail: sinon.SinonStub;
@@ -34,34 +36,42 @@ describe('EmailAddressServiceWrapper', function () {
     sandbox.restore();
   });
 
-  it('constructs the service once and keeps it on repeated init', function () {
-    const wrapper = new EmailAddressServiceWrapper();
-    assert.equal(wrapper.service, undefined);
+  it('returns one sender policy, the one Core reads through the bridge, and reads no settings or managed-email config to start', async function () {
+    // The test setup started the shared phase and registered it, as boot does.
+    const { mail } = await startShared();
 
-    wrapper.init();
-    const service = wrapper.service;
-    assert.ok(service);
-
-    getConfig.withArgs('hostSettings:managedEmail:enabled').returns(true);
-    wrapper.init();
-
-    assert.equal(wrapper.service, service);
+    assert.equal((await startShared()).mail, mail);
+    assert.equal(getSenderPolicy(), mail.senderPolicy);
+    sinon.assert.notCalled(getDefaultEmail);
+    sinon.assert.notCalled(getMembersSupportAddress);
+    sinon.assert.neverCalledWith(getConfig, sinon.match(/^hostSettings:managedEmail:/));
   });
 
-  it('reports missing managed-email config as disabled with no domains or fallback address', function () {
-    const wrapper = new EmailAddressServiceWrapper();
-    wrapper.init();
+  it('reports missing managed-email config as disabled with no domains or fallback address', async function () {
+    const { senderPolicy } = (await startShared()).mail;
 
-    assert.equal(wrapper.service.managedEmailEnabled, false);
-    assert.equal(wrapper.service.sendingDomain, null);
-    assert.equal(wrapper.service.fallbackDomain, null);
-    assert.equal(wrapper.service.fallbackEmail, null);
+    assert.equal(senderPolicy.managedEmailEnabled, false);
+    assert.equal(senderPolicy.sendingDomain, null);
+    assert.equal(senderPolicy.fallbackDomain, null);
+    assert.equal(senderPolicy.fallbackEmail, null);
   });
 
-  it('reads current managed-email config on every use', function () {
-    const wrapper = new EmailAddressServiceWrapper();
-    wrapper.init();
-    const service = wrapper.service;
+  it("rejects a malformed address with Ghost's email validator", async function () {
+    const { senderPolicy } = (await startShared()).mail;
+
+    assert.deepEqual(senderPolicy.validate('editor@', 'replyTo'), {
+      allowed: false,
+      verificationEmailRequired: false,
+      reason: 'invalid',
+    });
+    assert.deepEqual(senderPolicy.validate('editor@first.example', 'replyTo'), {
+      allowed: true,
+      verificationEmailRequired: false,
+    });
+  });
+
+  it('reads current managed-email config on every use', async function () {
+    const { senderPolicy } = (await startShared()).mail;
 
     getConfig.withArgs('hostSettings:managedEmail:enabled').returns(true);
     getConfig.withArgs('hostSettings:managedEmail:sendingDomain').returns('first.example');
@@ -70,10 +80,10 @@ describe('EmailAddressServiceWrapper', function () {
       .withArgs('hostSettings:managedEmail:fallbackAddress')
       .returns('"Fallback" <first@fallback.example>');
 
-    assert.equal(service.managedEmailEnabled, true);
-    assert.equal(service.sendingDomain, 'first.example');
-    assert.equal(service.fallbackDomain, 'fallback.example');
-    assert.deepEqual(service.fallbackEmail, {
+    assert.equal(senderPolicy.managedEmailEnabled, true);
+    assert.equal(senderPolicy.sendingDomain, 'first.example');
+    assert.equal(senderPolicy.fallbackDomain, 'fallback.example');
+    assert.deepEqual(senderPolicy.fallbackEmail, {
       address: 'first@fallback.example',
       name: 'Fallback',
     });
@@ -85,43 +95,40 @@ describe('EmailAddressServiceWrapper', function () {
       .withArgs('hostSettings:managedEmail:fallbackAddress')
       .returns('second@changed.example');
 
-    assert.equal(service.managedEmailEnabled, false);
-    assert.equal(service.sendingDomain, 'second.example');
-    assert.equal(service.fallbackDomain, 'changed.example');
-    assert.equal(service.fallbackEmail?.address, 'second@changed.example');
-    assert.equal(wrapper.service, service);
+    assert.equal(senderPolicy.managedEmailEnabled, false);
+    assert.equal(senderPolicy.sendingDomain, 'second.example');
+    assert.equal(senderPolicy.fallbackDomain, 'changed.example');
+    assert.equal(senderPolicy.fallbackEmail?.address, 'second@changed.example');
   });
 
-  it('reads the default and members support addresses from settings helpers on every use', function () {
-    const wrapper = new EmailAddressServiceWrapper();
-    wrapper.init();
-    const service = wrapper.service;
+  it('reads the default and members support addresses from settings helpers on every use', async function () {
+    const { senderPolicy } = (await startShared()).mail;
 
-    assert.deepEqual(service.defaultFromEmail, { address: 'noreply@first.example', name: 'First' });
-    assert.equal(service.getMembersSupportAddress(), 'support@first.example');
+    assert.deepEqual(senderPolicy.defaultFromEmail, {
+      address: 'noreply@first.example',
+      name: 'First',
+    });
+    assert.equal(senderPolicy.getMembersSupportAddress(), 'support@first.example');
 
     getDefaultEmail.returns({ address: 'noreply@second.example', name: 'Second' });
     getMembersSupportAddress.returns('support@second.example');
 
-    assert.deepEqual(service.defaultFromEmail, {
+    assert.deepEqual(senderPolicy.defaultFromEmail, {
       address: 'noreply@second.example',
       name: 'Second',
     });
-    assert.equal(service.getMembersSupportAddress(), 'support@second.example');
-    assert.equal(wrapper.service, service);
+    assert.equal(senderPolicy.getMembersSupportAddress(), 'support@second.example');
   });
 
   it('keeps newsletter rendering and delivery on the same policy with live fallback settings', async function () {
-    const wrapper = new EmailAddressServiceWrapper();
-    wrapper.init();
-    const policy = wrapper.service;
+    const policy = (await startShared()).mail.senderPolicy;
     getConfig.withArgs('hostSettings:managedEmail:enabled').returns(true);
     getConfig.withArgs('hostSettings:managedEmail:fallbackDomain').returns('first.example');
     getConfig.withArgs('hostSettings:managedEmail:fallbackAddress').returns('first@first.example');
     const renderer = new EmailRenderer({
       settingsCache: { get: () => 'Site' },
       settingsHelpers: { getNoReplyAddress: () => 'noreply@first.example' },
-      emailAddressService: policy,
+      senderPolicy: policy,
     });
     sandbox.stub(renderer, 'renderBody').resolves({
       html: '<p>Hello</p>',
@@ -133,7 +140,7 @@ describe('EmailAddressServiceWrapper', function () {
     const sender = new SendingService({
       emailRenderer: renderer,
       emailProvider: { send },
-      emailAddressService: policy,
+      senderPolicy: policy,
     });
     const fields: Record<string, string> = {
       sender_name: 'Newsletter',
@@ -156,10 +163,10 @@ describe('EmailAddressServiceWrapper', function () {
     getConfig
       .withArgs('hostSettings:managedEmail:fallbackAddress')
       .returns('second@second.example');
-    wrapper.init();
+    await startShared();
     await sender.send(message, { useFallbackAddress: true });
 
-    assert.equal(wrapper.service, policy);
+    assert.equal((await startShared()).mail.senderPolicy, policy);
     assert.equal(send.secondCall.args[0].from, '"Newsletter" <second@second.example>');
     assert.equal(send.secondCall.args[0].replyTo, '"Newsletter" <editor@newsletter.example>');
     assert.equal(send.secondCall.args[0].domainOverride, 'second.example');
