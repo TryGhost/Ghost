@@ -309,20 +309,20 @@ catalogs:
       specifier: 5.4.1
       version: 5.4.1
     '@storybook/addon-docs':
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     '@storybook/addon-links':
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     '@storybook/preact-vite':
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     '@storybook/react':
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     '@storybook/react-vite':
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     '@tailwindcss/postcss':
       specifier: 4.3.3
       version: 4.3.3
@@ -570,8 +570,8 @@ catalogs:
       specifier: 0.5.8
       version: 0.5.8
     eslint-plugin-storybook:
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     eslint-plugin-tailwindcss:
       specifier: 4.4.0
       version: 4.4.0
@@ -762,8 +762,8 @@ catalogs:
       specifier: 2.0.8
       version: 2.0.8
     storybook:
-      specifier: 10.6.6
-      version: 10.6.6
+      specifier: 10.6.10
+      version: 10.6.10
     stylelint:
       specifier: 18.0.0
       version: 18.0.0
@@ -1850,13 +1850,13 @@ importers:
         version: link:../../tools/configs/eslint-react
       '@storybook/addon-docs':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/addon-links':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/react-vite':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.3
@@ -1907,7 +1907,7 @@ importers:
         version: 4.0.1(supports-color@10.2.2)
       storybook:
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.3
@@ -1950,13 +1950,13 @@ importers:
         version: 1.65.2
       '@storybook/addon-docs':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/addon-links':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/preact-vite':
         specifier: 'catalog:'
-        version: 10.6.6(preact@10.29.8)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+        version: 10.6.10(preact@10.29.8)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
       '@tryghost/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1980,7 +1980,7 @@ importers:
         version: 16.2.0(postcss@8.5.32)
       storybook:
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       tailwindcss:
         specifier: catalog:tailwind3
         version: 3.4.19(tsx@4.23.15)(yaml@2.9.0)
@@ -3576,7 +3576,7 @@ importers:
         version: 9.39.5
       '@etchteam/storybook-addon-status':
         specifier: 8.1.0
-        version: 8.1.0(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 8.1.0(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@lexical/clipboard':
         specifier: 0.13.1
         version: 0.13.1(lexical@0.13.1)
@@ -3624,16 +3624,16 @@ importers:
         version: 0.6.1(prettier@3.9.10)
       '@storybook/addon-docs':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/addon-links':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 10.6.10(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@storybook/react':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)
       '@storybook/react-vite':
         specifier: 'catalog:'
-        version: 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+        version: 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2
@@ -3723,7 +3723,7 @@ importers:
         version: 7.1.1(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
       eslint-plugin-storybook:
         specifier: 'catalog:'
-        version: 10.6.6(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 10.6.10(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
       eslint-plugin-tailwindcss:
         specifier: catalog:tailwind3
         version: 3.18.3(tailwindcss@3.4.19(tsx@4.23.15)(yaml@2.9.0))
@@ -3792,7 +3792,7 @@ importers:
         version: 2.0.6(react@18.3.1)
       storybook:
         specifier: 'catalog:'
-        version: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       stylelint:
         specifier: 'catalog:'
         version: 18.0.0
@@ -4636,7 +4636,7 @@ importers:
         version: 0.5.8(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))
       eslint-plugin-storybook:
         specifier: 'catalog:'
-        version: 10.6.6(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 10.6.10(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
       eslint-plugin-tailwindcss:
         specifier: 'catalog:'
         version: 4.4.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(tailwindcss@4.3.3)
@@ -8557,31 +8557,31 @@ packages:
   '@standard-schema/utils@0.3.0':
     resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
 
-  '@storybook/addon-docs@10.6.6':
-    resolution: {integrity: sha512-yflMNPrxk+QNuH0dPFgUk+AhVOa+Cz48bKz3/72eFDB8viWS9R0mQVBvKUxTIHOSUyDbaRyQiIeaL/pCvwW2jg==}
+  '@storybook/addon-docs@10.6.10':
+    resolution: {integrity: sha512-gz4RJ4Db2JL4QuaeEeFSCtOUOKSdwXYcDqZstdBpOhaTf2QA2F1D6K0dLhfhsRhANkqyLXEQY8FF16AW/F26Jg==}
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
     peerDependenciesMeta:
       '@types/react':
         optional: true
 
-  '@storybook/addon-links@10.6.6':
-    resolution: {integrity: sha512-WyFPmi01exHGHgqyqbnU2WpSNaJOCLOr0kFR7zBM+DwyFcUmgr8b6CwNpu8Mv+WmYdKMGxX6rlOVF/tDhCpOaA==}
+  '@storybook/addon-links@10.6.10':
+    resolution: {integrity: sha512-2klfcLQ5GcHJTLz501INxFOmY4JXvE5DhvBWBaWGVHnU2QcgqvhvanesEpfrL1fthOAyqi33sOjkqFnnAQNOoA==}
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
     peerDependenciesMeta:
       '@types/react':
         optional: true
       react:
         optional: true
 
-  '@storybook/builder-vite@10.6.6':
-    resolution: {integrity: sha512-DIA992qGuPZpTZqupWuhw3upWc6Qphm0tQFfSnCpgr5Nlvhe0C5Mth9eYz7CUpy49szJ6eOgQ2V8ktKtKaXyNA==}
+  '@storybook/builder-vite@10.6.10':
+    resolution: {integrity: sha512-5FfqL6PR1pqn6rW/4o9OGjKppfIR56QfDfChvoQcm3Ib2TjSCFM3ZhNZRpFHygFi1gCUb8tXBDdM/PNioRpXQQ==}
     peerDependencies:
-      storybook: ^10.6.6
+      storybook: ^10.6.10
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
 
   '@storybook/global@5.0.0':
@@ -8593,53 +8593,53 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@storybook/preact-vite@10.6.6':
-    resolution: {integrity: sha512-NZK5oSV6AlDnPDJMaZT3MQfT2JC9I1TgdYqpVjQnRsWgcXG2Y+50v29+Pj6E86UCRdM/Le9KbkPUsgxyrNaFcA==}
+  '@storybook/preact-vite@10.6.10':
+    resolution: {integrity: sha512-hx6QKSxb8b/E20+M+Bt/vWUgy9gxKCXnMmBtQ8Y9zE9z4AlnW9QWR4IFrWHmao3Y4STvkIBTt7zp4lziqZVegA==}
     peerDependencies:
       preact: '>=10'
-      storybook: ^10.6.6
+      storybook: ^10.6.10
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
 
-  '@storybook/preact@10.6.6':
-    resolution: {integrity: sha512-cs29o9nyjARKem4QhEx8OYZ8m/zFmC3qrPvbC1dP/0MuwZ4oRM7qVtm82jBHvbWT4io8vTQeIo8xerGISqThvA==}
+  '@storybook/preact@10.6.10':
+    resolution: {integrity: sha512-R5Rgr6E1qRssA5e1DdYf4aC351WX3uDmgYNaR0omdW1lYnH4LSUgmhAX1lcVS1AOiep01SdWdUWHS01J9YqrEg==}
     peerDependencies:
       preact: ^8.0.0||^10.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
 
-  '@storybook/react-dom-shim@10.6.6':
-    resolution: {integrity: sha512-yZNOsGoBvn+ywgf7WR+nHddBpIh/k24IOfAeMte6JA1rMB9defuPyhuMMENEyLfofqNYFnj1D+CB4XppnO3nBA==}
+  '@storybook/react-dom-shim@10.6.10':
+    resolution: {integrity: sha512-Rit2fFgyH2Tb+Btfd+bQ6CxeE5CXAzZMLs38o3itAP33FyaoFCL27n9fCExoB4hx4c5udYk+OS34IdKY2WNI7Q==}
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       '@types/react-dom': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
     peerDependenciesMeta:
       '@types/react':
         optional: true
       '@types/react-dom':
         optional: true
 
-  '@storybook/react-vite@10.6.6':
-    resolution: {integrity: sha512-Km+avRI1fBr4efNKVBQwgfy6xf1jL6ObAT9H1A2N2Lv7TTc+C9n0Il8xqxDc5CX8zJFGW15Wns5qwl/I2YhKjA==}
+  '@storybook/react-vite@10.6.10':
+    resolution: {integrity: sha512-9XAOINsYCVta72lHJ2y5+koqe8voaJ6jzfVs4A/8nuy5DLuCxzC7rY8XqcX8gHw3dQzASfvScmm1PXxnApoMPg==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
       typescript: '>= 4.9.x'
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@storybook/react@10.6.6':
-    resolution: {integrity: sha512-m1f2+xOdG3Qo7YD69QPPWvQ5sI0YPoDorLgNxAJFC6ZsR2BKvduS3fNb2g9nXqUcHBR/X6b9s3uRZVHPIAsnsg==}
+  '@storybook/react@10.6.10':
+    resolution: {integrity: sha512-CfWIYY2Nhmmv6BtNjVl8Qg2G2CA3U/Yp14cSCZIjHA2zhH9qWIQzPjPAjvzwXrOE6EBcxpZEmY3XmTIjko2WcQ==}
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       '@types/react-dom': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      storybook: ^10.6.6
+      storybook: ^10.6.10
       typescript: '>= 4.9.x'
     peerDependenciesMeta:
       '@types/react':
@@ -11663,8 +11663,8 @@ packages:
     peerDependencies:
       eslint: '>=7.7.0'
 
-  eslint-plugin-storybook@10.6.6:
-    resolution: {integrity: sha512-3bQT92I/MU2yZeBjIm+v2pe6q55V764jCMccUg+OSLsGOdJ+nRZ80W8FpjbecpdBdkO80yR56jVcqLFamDwZUA==}
+  eslint-plugin-storybook@10.6.10:
+    resolution: {integrity: sha512-qjUJxgDPsQB6pWjIkJWzmJQiIF6mSyHiz/HX0tAAso/Cu9S/6NFJdEv8YhqWsSZZw2Vj2mxAbf/xD2YALSGRQw==}
     peerDependencies:
       eslint: '>=8'
 
@@ -15747,8 +15747,8 @@ packages:
     resolution: {integrity: sha512-KXDYZ9dszj6bzvnEMRYvxgeTHU74QBFL54XKtP3nyMuJ81CFYtABZ3bAzL2EdFUaEwJOBOgENyFj3R7oTzDyyw==}
     engines: {node: '>=4', npm: '>=6'}
 
-  storybook@10.6.6:
-    resolution: {integrity: sha512-lCROrR6Fj+WDBoJu4yp6o/cqcg376Sg85hiUnTh00I0EStk8xFRvTdzRuNWHlLA8itQrkz6Lo/IqFZ1FVXMiAA==}
+  storybook@10.6.10:
+    resolution: {integrity: sha512-WYwBuVXbSwCc4sGlF9UBQK5PUjhhMj6Ifp0LtgKpPwvVE5R/G/F0Z0KvnuH5pxKaeds52NeW6TuO2Qu4RYIdpQ==}
     hasBin: true
     peerDependencies:
       '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -18027,10 +18027,10 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@etchteam/storybook-addon-status@8.1.0(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@etchteam/storybook-addon-status@8.1.0(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
       lodash: 4.18.1
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
 
   '@exodus/bytes@1.15.1(@noble/hashes@1.8.0)':
     optionalDependencies:
@@ -20390,14 +20390,14 @@ snapshots:
 
   '@standard-schema/utils@0.3.0': {}
 
-  '@storybook/addon-docs@10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@storybook/addon-docs@10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
       '@mdx-js/react': 3.1.1(@types/react@18.3.32)(react@18.3.1)
       '@storybook/icons': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      '@storybook/react-dom-shim': 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@storybook/react-dom-shim': 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       ts-dedent: 2.3.0
       unplugin: 2.3.11
     optionalDependencies:
@@ -20405,17 +20405,17 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react-dom'
 
-  '@storybook/addon-links@10.6.6(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@storybook/addon-links@10.6.10(@types/react@18.3.32)(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
       '@storybook/global': 5.0.0
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     optionalDependencies:
       '@types/react': 18.3.32
       react: 18.3.1
 
-  '@storybook/builder-vite@10.6.6(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
+  '@storybook/builder-vite@10.6.10(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       ts-dedent: 2.3.0
       vite: 8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0)
 
@@ -20426,43 +20426,43 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@storybook/preact-vite@10.6.6(preact@10.29.8)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
+  '@storybook/preact-vite@10.6.10(preact@10.29.8)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
-      '@storybook/builder-vite': 10.6.6(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
-      '@storybook/preact': 10.6.6(preact@10.29.8)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@storybook/builder-vite': 10.6.10(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+      '@storybook/preact': 10.6.10(preact@10.29.8)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       preact: 10.29.8
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       vite: 8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0)
 
-  '@storybook/preact@10.6.6(preact@10.29.8)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@storybook/preact@10.6.10(preact@10.29.8)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
       '@storybook/global': 5.0.0
       preact: 10.29.8
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       ts-dedent: 2.3.0
 
-  '@storybook/react-dom-shim@10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@storybook/react-dom-shim@10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     optionalDependencies:
       '@types/react': 18.3.32
       '@types/react-dom': 18.3.7(@types/react@18.3.32)
 
-  '@storybook/react-vite@10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
+  '@storybook/react-vite@10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(rollup@4.62.2)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@joshwooding/vite-plugin-react-docgen-typescript': 0.7.0(@typescript/typescript6@6.0.2)(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
       '@rollup/pluginutils': 5.4.0(rollup@4.62.2)
-      '@storybook/builder-vite': 10.6.6(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
-      '@storybook/react': 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)
+      '@storybook/builder-vite': 10.6.10(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(vite@8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+      '@storybook/react': 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)
       empathic: 2.0.1
       magic-string: 1.4.5
       react: 18.3.1
       react-docgen: 8.0.3(supports-color@10.2.2)
       react-dom: 18.3.1(react@18.3.1)
       resolve: 1.22.12
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       tsconfig-paths: 4.2.0
       vite: 8.1.6(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0)
     optionalDependencies:
@@ -20473,15 +20473,15 @@ snapshots:
       - rollup
       - supports-color
 
-  '@storybook/react@10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)':
+  '@storybook/react@10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(@typescript/typescript6@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(supports-color@10.2.2)':
     dependencies:
       '@storybook/global': 5.0.0
-      '@storybook/react-dom-shim': 10.6.6(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@storybook/react-dom-shim': 10.6.10(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       react: 18.3.1
       react-docgen: 8.0.3(supports-color@10.2.2)
       react-docgen-typescript: 2.4.0(@typescript/typescript6@6.0.2)
       react-dom: 18.3.1(react@18.3.1)
-      storybook: 10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      storybook: 10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     optionalDependencies:
       '@types/react': 18.3.32
       '@types/react-dom': 18.3.7(@types/react@18.3.32)
@@ -23924,7 +23924,7 @@ snapshots:
     dependencies:
       eslint: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
 
-  eslint-plugin-storybook@10.6.6(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2):
+  eslint-plugin-storybook@10.6.10(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/utils': 8.72.1(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)
@@ -28784,7 +28784,7 @@ snapshots:
 
   stoppable@1.1.0: {}
 
-  storybook@10.6.6(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@storybook/global': 5.0.0
       '@storybook/icons': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
