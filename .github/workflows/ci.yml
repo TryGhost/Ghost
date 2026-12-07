@@ -1052,8 +1052,8 @@ jobs:
       # without workers for every other job in the run.
       NX_CI_EXECUTION_ENV: nx-workers
       NX_CLOUD_ULTRACACHE_MODE: 'on'
-      # Forwarded to the workers. Every attempt reuses the run's seed, so a
-      # retry can't hide an order-dependent test (see job_unit-tests).
+      # Forwarded to the workers so ghost's unit suite runs in the run's
+      # shuffled order (see job_unit-tests).
       GHOST_UNIT_TEST_SEED: ${{ github.run_id }}
       FORCE_COLOR: 0
       NX_SKIP_LOG_GROUPING: true
@@ -1085,8 +1085,8 @@ jobs:
 
       # On the instrumented leg ghost runs test:ci:unit, which writes the
       # coverage report as an Nx output, so it lands here even from a worker.
-      # Both commands are retried up to 3 attempts, for the vitest worker crash
-      # described in job_unit-tests; passed tasks are cache hits on retry.
+      # Not retried like job_unit-tests: a failed task stops the workers, and
+      # Nx Cloud rejects a rerun in the same execution.
       # test:fixtures is job_stripe_fixtures' check.
       - name: Lint, typecheck and unit test projects
         env:
@@ -1096,15 +1096,7 @@ jobs:
           PROJECTS=$(printf '%s,%s' "$AFFECTED_PROJECTS" "$UNIT_TEST_PROJECTS" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
 
           run_nx() {
-            for attempt in 1 2 3; do
-              timeout 25m pnpm nx run-many "$@" && return 0
-              if [ "${attempt}" -lt 3 ]; then
-                echo "::warning::nx run-many $* attempt ${attempt} failed — retrying"
-              else
-                echo "::error::nx run-many $* failed after ${attempt} attempts — no more retries"
-              fi
-            done
-            return 1
+            timeout 25m pnpm nx run-many "$@"
           }
 
           # Both commands below start at once; build the project graph first
