@@ -14,10 +14,11 @@ failure screenshots remain separate artifacts.
 
 `--shard` splits files by their duration in `timings.json`, so the slowest files
 spread across shards; a file missing from it counts as the median. Refresh it
-when shard times drift apart, from the JSON reports of every shard of one run:
+when shard times drift apart. Put the JSON reports of every shard of one run in
+`clients/admin/test-results/`, then from `clients/admin`:
 
 ```bash
-jq -s '[.[].testResults[] | {key: (.name | sub(".*/clients/admin/"; "")), value: (((.endTime - .startTime) / 1000) | round)}] | sort_by(.key) | from_entries' acceptance-*.json > test-utils/acceptance/timings.json
+jq -s '[.[].testResults[] | {key: (.name | sub(".*/clients/admin/"; "")), value: (((.endTime - .startTime) / 1000) | round)}] | sort_by(.key) | from_entries' test-results/acceptance-*.json > timings.tmp.json && mv timings.tmp.json test-utils/acceptance/timings.json
 ```
 
 Local runs also write the JSON report. A successful Nx cache hit restores
