@@ -10,10 +10,8 @@ import {
 const files = process.argv.slice(2).filter((argument) => argument !== '--');
 
 try {
-  const { graph, newViolations, stale, deferred, buildOutput } = readDependencyBoundaries(
-    path.resolve(import.meta.dirname, '../../..'),
-    files,
-  );
+  const { graph, newViolations, stale, deferred, buildOutput, missingEntries, cycles } =
+    readDependencyBoundaries(path.resolve(import.meta.dirname, '../../..'), files);
   for (const violation of newViolations) {
     const { rule, from, to } = dependencyIdentity(violation);
     console.error(`error ${rule}: ${from} → ${to}`);
@@ -28,7 +26,23 @@ try {
       `error committed build output: ${file} sits beside ${source}. Node loads the JavaScript file and this scan reads only the TypeScript. Remove one.`,
     );
   }
-  if (newViolations.length || stale.length || buildOutput.length) {
+  for (const folder of missingEntries) {
+    console.error(
+      `error shared-module-entry: ${folder}/ has no index.ts file. A shared module exports its defineModule module from ${folder}/index.ts.`,
+    );
+  }
+  for (const group of cycles) {
+    console.error(
+      `error shared-modules-no-runtime-cycles: ${group.join(', ')} import each other at runtime. Move what both sides need into one of them, or have one receive it from bootstrap.`,
+    );
+  }
+  if (
+    newViolations.length ||
+    stale.length ||
+    buildOutput.length ||
+    missingEntries.length ||
+    cycles.length
+  ) {
     process.exitCode = 1;
   } else {
     console.log(

@@ -137,17 +137,17 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`; Ghost's tests and tooling such as
-`tools/gx` are not scanned. `pnpm lint:oxlint` runs the
-`ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`, and
-`ghost/shared-module-entry` on every file in a module folder. The
+`clients`, `framework` and `contracts`, clients' tests included; Ghost's tests
+and tooling such as `tools/gx` are not scanned. It also checks the folders of
+`ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
+runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Only `ghost/shared/<name>/index.ts` calls `defineModule`                  | `define-module-in-shared-roots` rejects a runtime import of `#support/module` elsewhere in `ghost/`                                                                                                                                                                                                                                                                                                                                                       |
-| Each shared module folder has an `index.ts`                               | `ghost/shared-module-entry` rejects every file in a `ghost/shared/<name>/` folder that has no `index.ts`, so `ghost/shared-module-shape` checks every module                                                                                                                                                                                                                                                                                              |
+| Each shared module folder has an `index.ts`                               | `pnpm lint:boundaries` (`shared-module-entry`) fails when a folder in `ghost/shared/` has no `index.ts` file, whatever else it holds, so `ghost/shared-module-shape` checks every module                                                                                                                                                                                                                                                                  |
 | A shared module's `index.ts` exports one `defineModule` module            | `ghost/shared-module-shape` requires one `export const <name> = defineModule(...)`, with `defineModule` from `#support/module`, and rejects any other runtime export. Type exports are allowed                                                                                                                                                                                                                                                            |
 | Other code reaches a shared module only through its `index.ts`            | `shared-modules-through-index`, for runtime and type imports                                                                                                                                                                                                                                                                                                                                                                                              |
 | Only bootstrap and other shared modules import a shared module at runtime | `shared-modules-started-by-bootstrap`, for importers in `ghost/`. `clients-not-shared-modules-or-bootstrap` rejects runtime imports from `clients/` too. `shared-modules-started-by-bootstrap` allows type-only imports from `index.ts`, but layer rules still reject them from `clients/` (`clients-not-shared-modules-or-bootstrap`), `framework/` (`framework-not-application`) and contract source (`contracts-only-contracts-and-allowed-libraries`) |
@@ -159,7 +159,7 @@ say how the scan treats type-only imports.
 | Framework code cannot depend on application code or contracts             | `framework-not-application`                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Support cannot depend on Foundation                                       | `support-not-foundation`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Nothing depends on bootstrap                                              | `core-not-bootstrap` in Core, `shared-modules-receive-dependencies` in shared modules, `clients-not-shared-modules-or-bootstrap` in clients and `framework-not-application` in framework. Entry points that start Ghost or reuse its composition, such as `ghost/index.js` and `ghost/bin/validate-adapters.ts`, import it                                                                                                                                |
-| Direct runtime dependencies do not form cycles                            | `shared-modules-no-runtime-cycles`, for runtime imports within `ghost/shared/`, with one gap left to review (below). Cycles in Core are not checked                                                                                                                                                                                                                                                                                                       |
+| Direct runtime dependencies do not form cycles                            | `pnpm lint:boundaries` (`shared-modules-no-runtime-cycles`) fails when runtime imports between files in `ghost/shared/` form a cycle. Cycles in Core are not checked                                                                                                                                                                                                                                                                                      |
 
 Review decides the rest:
 
@@ -173,11 +173,7 @@ Review decides the rest:
   in place of what bootstrap gives it;
 - that code uses the instance a shared module provides, rather than building
   its own from the generic library;
-- that a change adds no runtime dependency cycle outside `ghost/shared/`, or
-  one inside it that `shared-modules-no-runtime-cycles` misses: the rule checks
-  the one cycle dependency-cruiser records for each import, so a runtime cycle
-  passes when the recorded cycle of each of its imports goes through a
-  type-only import or leaves `ghost/shared/`.
+- that a change adds no runtime dependency cycle outside `ghost/shared/`.
 
 ## Deciding where code goes
 

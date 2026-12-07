@@ -547,6 +547,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     [`${lib}/inline-typed.ts`]:
       "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
     'ghost/shared/limits/typed.ts':
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     'ghost/shared/limits/inline-typed.ts':
@@ -2088,9 +2089,10 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   assert.equal(clean.status, 0, clean.stderr);
 });
 
-it('keeps clients from importing shared modules or bootstrap, types included, and lets them import contracts', (t) => {
+it('keeps clients, their tests and declaration files included, from importing shared modules or bootstrap, and lets them import contracts', (t) => {
   const f = fixture(t, {
     'ghost/shared/limits/index.ts': 'export const limits = {}; export type Limit = {};',
+    'ghost/shared/limits/types.d.ts': 'export type Policy = {};',
     'ghost/bootstrap/index.ts': 'export type Options = {};',
     'contracts/limits/src/index.ts': 'export type Limit = {};',
     'clients/admin/src/runtime.ts': "import '../../../ghost/shared/limits/index.ts';",
@@ -2098,30 +2100,69 @@ it('keeps clients from importing shared modules or bootstrap, types included, an
       "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
     'clients/admin/src/boot.ts':
       "import type { Options } from '../../../ghost/bootstrap/index.ts';",
+    // Client tests and authored declarations are scanned, at either end.
+    'clients/admin/test/unit/limits.test.ts': "import '../../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/globals.d.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/policy.ts':
+      "import type { Policy } from '../../../ghost/shared/limits/types.d.ts';",
     'clients/admin/src/contract.ts':
       "import type { Limit } from '../../../contracts/limits/src/index.ts';",
+    'clients/admin/test/unit/contract.test.ts':
+      "import type { Limit } from '../../../../contracts/limits/src/index.ts';",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
+  const rejected = [
+    'clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
+    'clients/admin/src/globals.d.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
+    'clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
+    'clients/admin/test/unit/limits.test.ts → ghost/shared/limits/index.ts',
+  ];
   assert.deepEqual(
     result.stderr.trim().split('\n').sort(),
     [
-      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
-      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
-      'error clients-not-shared-modules-or-bootstrap: clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
+      ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
+      // types.d.ts is private to the module as well.
+      'error shared-modules-through-index: clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
     ].sort(),
   );
-  for (const file of ['runtime', 'typed', 'boot']) {
-    rmSync(path.join(f.root, `clients/admin/src/${file}.ts`));
+  for (const edge of rejected) {
+    rmSync(path.join(f.root, edge.split(' → ')[0]!));
   }
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });
 
-it('rejects runtime import cycles between shared modules and allows one closed by a type-only import', (t) => {
+it('lets public app tests, which are not bundled, load the custom field value rules', (t) => {
+  const metafields = 'contracts/metafield-types/src/index.ts';
   const f = fixture(t, {
-    'ghost/shared/limits/index.ts': "import '../mail/index.ts'; export const limits = {};",
-    'ghost/shared/mail/index.ts': "import '../limits/index.ts'; export const mail = {};",
+    [metafields]: 'export const rules = {};',
+    'clients/portal/src/fields.ts': `import '../../../${metafields}';`,
+    'clients/portal/test/unit/fields.test.ts': `import '../../../../${metafields}';`,
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.stderr.trim().split('\n'), [
+    `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
+  ]);
+});
+
+it('rejects runtime import cycles in shared modules, including one dependency-cruiser records through type-only imports', (t) => {
+  const f = fixture(t, {
+    // Each runtime import also has a type-only return, which dependency-cruiser
+    // finds first when it records the import's cycle.
+    'ghost/shared/a/index.ts':
+      "import '../b/index.ts'; import type {} from '../c/index.ts'; export const a = {};",
+    'ghost/shared/b/index.ts':
+      "import '../c/index.ts'; import type {} from '../a/index.ts'; export const b = {};",
+    'ghost/shared/c/index.ts':
+      "import '../a/index.ts'; import type {} from '../b/index.ts'; export const c = {};",
+    // Files of one module count too.
+    'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': "import './index.ts';",
     // Closed by a type-only import, so nothing runs in a cycle.
     'ghost/shared/flags/index.ts':
       "import '../labs/index.ts'; export const flags = {}; export type Flag = {};",
@@ -2129,11 +2170,48 @@ it('rejects runtime import cycles between shared modules and allows one closed b
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  // dependency-cruiser reports each cycle once, from its first module.
-  assert.deepEqual(result.stderr.trim().split('\n'), [
-    'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts → ghost/shared/mail/index.ts',
-  ]);
-  f.write('ghost/shared/mail/index.ts', "import type {} from '../limits/index.ts';");
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ import each other.*/, '')),
+    [
+      'error shared-modules-no-runtime-cycles: ghost/shared/a/index.ts, ghost/shared/b/index.ts, ghost/shared/c/index.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts, ghost/shared/limits/policy.ts',
+    ],
+  );
+  f.write('ghost/shared/c/index.ts', "import type {} from '../a/index.ts'; export const c = {};");
+  f.write('ghost/shared/limits/policy.ts', "import type {} from './index.ts';");
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('requires an index.ts file in every shared module folder', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
+    'ghost/shared/limits/README.md': '# Limits',
+    'ghost/shared/notes/README.md': '# Notes',
+    'ghost/shared/data/fields.json': '{}',
+    // A directory named index.ts is not an entry file.
+    'ghost/shared/mail/index.ts/sender.ts': 'export {};',
+    'ghost/shared/README.md': '# Shared modules',
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ has no index\.ts file.*/, '')),
+    [
+      'error shared-module-entry: ghost/shared/data/',
+      'error shared-module-entry: ghost/shared/mail/',
+      'error shared-module-entry: ghost/shared/notes/',
+    ],
+  );
+  for (const folder of ['data', 'mail', 'notes']) {
+    rmSync(path.join(f.root, 'ghost/shared', folder), { recursive: true, force: true });
+  }
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });

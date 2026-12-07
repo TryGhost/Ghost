@@ -23,8 +23,7 @@ interface Diagnostic {
   labels: { span: { line: number; column: number } }[];
 }
 
-// Writes code to filename and any other files given, and lints filename only.
-function lint(code: string, filename = entry, others: Record<string, string> = {}) {
+function lint(code: string, filename = entry) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'ghost-shared-module-oxlint-'));
   try {
     const localConfig = structuredClone(config);
@@ -45,10 +44,8 @@ function lint(code: string, filename = entry, others: Record<string, string> = {
       plugin.specifier = `./tools/configs/oxlint/${path.basename(plugin.specifier)}`;
     }
     writeFileSync(path.join(cwd, '.oxlintrc.json'), JSON.stringify(localConfig));
-    for (const [file, source] of Object.entries({ ...others, [filename]: code })) {
-      mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
-      writeFileSync(path.join(cwd, file), source);
-    }
+    mkdirSync(path.dirname(path.join(cwd, filename)), { recursive: true });
+    writeFileSync(path.join(cwd, filename), code);
     const result = spawnSync(
       process.execPath,
       [binary, '--deny-warnings', '--format', 'json', filename],
@@ -279,8 +276,7 @@ test('checks every shared module entry point and nothing else', () => {
     'ghost/core/server/services/limits.ts',
     'ghost/bootstrap/index.ts',
   ]) {
-    // The module has its index.ts, which ghost/shared-module-entry requires.
-    assert.equal(lint(ordinary, filename, { [entry]: prefix + module }).status, 0, filename);
+    assert.equal(lint(ordinary, filename).status, 0, filename);
   }
 });
 
@@ -294,30 +290,4 @@ test('configures the rule for every shared module entry point', () => {
     [['ghost/shared/*/index.ts', 'ghost/core/server/auth/better-auth/index.ts']],
   );
   assert.equal(overrides[0].rules[ruleName], 'error');
-});
-
-test('requires an index.ts in every shared module folder', () => {
-  const file = 'ghost/shared/brand-new/policy.ts';
-  const missing = lint('export const policy = true;', file);
-  assert.equal(missing.status, 1, JSON.stringify(missing.diagnostics));
-  assert.deepEqual(
-    missing.diagnostics.map(({ code, message }) => [code, message]),
-    [
-      [
-        'ghost(shared-module-entry)',
-        'ghost/shared/brand-new/ has no index.ts. A shared module exports its defineModule module from ghost/shared/brand-new/index.ts.',
-      ],
-    ],
-  );
-  const present = lint('export const policy = true;', file, {
-    'ghost/shared/brand-new/index.ts': prefix + module,
-  });
-  assert.equal(present.status, 0, JSON.stringify(present.diagnostics));
-  // A directory named index.ts is not an entry file.
-  const folder = lint('export const policy = true;', file, {
-    'ghost/shared/brand-new/index.ts/helper.ts': 'export {};',
-  });
-  assert.equal(folder.status, 1, JSON.stringify(folder.diagnostics));
-  // Files outside a module folder are not part of a module.
-  assert.equal(lint('export {};', 'ghost/shared/helper.ts').status, 0);
 });
