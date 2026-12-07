@@ -7,6 +7,7 @@ export { type FilterRelations } from './sql';
 export { type FilterRejection, type Rejection, filterError } from './rejections';
 export {
   type AcceptedKeys,
+  type AnyFilterDescription,
   type FilterDescription,
   type PathOf,
   type ReadsOf,
@@ -29,5 +30,7 @@ export {
   never,
   only,
   refine,
+  rewriting,
 } from './steps';
 export { joinsFor } from './joins';
+export { type ColumnsRead, type ReachableColumns, readsByKey } from './reads';

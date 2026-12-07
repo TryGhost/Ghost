@@ -1,31 +1,34 @@
 import { mapKeyValues } from '@tryghost/mongo-utils';
 import { relations } from '../data/schema/relations';
-import { type Step, alias, aliasWith, describeFilter } from '../lib/filters';
+import { alias, aliasWith, describeFilter, rewriting } from '../lib/filters';
 import { METAFIELDS_RELATION } from '../services/members-metafields/members-resource';
 import { createMetafieldsFilterTransformer } from '../services/members-metafields/metafields/filter';
 import { segmentStep } from '../services/segments/expansion';
 
 // `subscribed` isn't a column. `subscribed:true` selects members subscribed to an active
 // newsletter, and `subscribed:false` selects members subscribed to none.
-const subscribedAsNewsletterStatus: Step<{ readonly subscribed: 'newsletters.status' }> =
+const subscribedAsNewsletterStatus = rewriting(
   mapKeyValues({
     key: { from: 'subscribed', to: 'newsletters.status' },
     values: [
       { from: true, to: 'active' },
       { from: false, to: { $ne: 'active' } },
     ],
-  });
+  }),
+  { subscribed: 'newsletters.status' },
+);
 
 // `opened_emails.post_id` names the post of an email a member opened: the email's post, on a
 // recipient row that was opened. mongo-knex can't compare a joined column with null, so the
 // condition is written as `opened_at:>=0`, which selects the same rows as `opened_at:-null`.
-const openedEmailsPost: Step<{
-  readonly 'opened_emails.post_id': 'emails.post_id' | 'email_recipients.opened_at';
-}> = aliasWith({
-  key: 'opened_emails.post_id',
-  replacement: 'emails.post_id',
-  condition: 'email_recipients.opened_at:>=0',
-});
+const openedEmailsPost = rewriting(
+  aliasWith({
+    key: 'opened_emails.post_id',
+    replacement: 'emails.post_id',
+    condition: 'email_recipients.opened_at:>=0',
+  }),
+  { 'opened_emails.post_id': ['emails.post_id', 'email_recipients.opened_at'] },
+);
 
 // Members filter keys that stand for a relation's column or an aggregate, as filterRelations()
 // names them.

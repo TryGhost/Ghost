@@ -11,7 +11,7 @@ export interface FilterContext {
   readonly context?: { readonly public?: boolean; readonly internal?: boolean };
 }
 
-export type KeyRewrites = Readonly<Record<string, string>>;
+export type KeyRewrites = Readonly<Record<string, string | readonly string[]>>;
 
 export interface Transform<Rewrites extends KeyRewrites = KeyRewrites> {
   (filter: ParsedFilter, context: FilterContext): ParsedFilter | Promise<ParsedFilter>;
@@ -55,9 +55,20 @@ export function drop(rejects: (key: string) => boolean): Step {
   };
 }
 
-export function alias<const Renames extends KeyRewrites>(renames: Renames): Step<Renames> {
+export function alias<const Renames extends Readonly<Record<string, string>>>(
+  renames: Renames,
+): Step<Renames> {
   const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));
-  return (filter) => expandFilters(filter, expansions);
+  return rewriting((filter) => expandFilters(filter, expansions), renames);
+}
+
+export function rewriting<const Rewrites extends KeyRewrites>(
+  step: (filter: ParsedFilter, context: FilterContext) => ParsedFilter,
+  rewrites: Rewrites,
+): Step<Rewrites> {
+  return Object.assign((filter: ParsedFilter, context: FilterContext) => step(filter, context), {
+    rewrites,
+  });
 }
 
 function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): ParsedFilter {

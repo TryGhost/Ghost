@@ -6,7 +6,7 @@ import type { KeyRewrites, Transform } from './steps';
 
 type AnyColumn<Table extends TableName> = Table extends TableName ? Column<Table> : never;
 
-type Qualified<Table extends TableName> = Table extends TableName
+export type Qualified<Table extends TableName> = Table extends TableName
   ? `${Table}.${Column<Table>}`
   : never;
 
@@ -52,7 +52,7 @@ interface OneToOneJoin {
   readonly joinFrom: string;
 }
 
-type FilterOnlyRelation = Aggregate | OneToOneJoin;
+export type FilterOnlyRelation = Aggregate | OneToOneJoin;
 
 type CheckedAggregate<Target extends TableName, Joins> = {
   readonly type: 'aggregate';
@@ -109,7 +109,9 @@ type RewritesOf<Step> = Step extends { readonly rewrites?: infer Rewrites extend
 
 type Consumed<Step> = keyof RewritesOf<Step> & string;
 
-type Produced<Step> = RewritesOf<Step>[keyof RewritesOf<Step>];
+type KeysIn<Rewrite> = Rewrite extends readonly (infer Key)[] ? Key : Rewrite;
+
+type Produced<Step> = KeysIn<RewritesOf<Step>[keyof RewritesOf<Step>]>;
 
 type ConsumedBy<Steps extends readonly unknown[]> = {
   [Index in keyof Steps]: Consumed<Steps[Index]>;
@@ -136,7 +138,7 @@ type ReadsThrough<Steps extends readonly unknown[], Key> = Steps extends readonl
   ...infer Rest,
 ]
   ? Key extends Consumed<First>
-    ? ReadsThrough<Rest, RewritesOf<First>[Key]>
+    ? ReadsThrough<Rest, KeysIn<RewritesOf<First>[Key]>>
     : ReadsThrough<Rest, Key>
   : Key;
 
@@ -152,6 +154,13 @@ export interface FilterDescription<
   readonly transforms: Steps;
   readonly filterRelations: FilterRelations;
 }
+
+export type AnyFilterDescription = FilterDescription<
+  TableName,
+  Readonly<Record<string, SchemaRelation>>,
+  Readonly<Record<string, FilterOnlyRelation>>,
+  readonly Transform[]
+>;
 
 export function describeFilter<
   Table extends TableName,
