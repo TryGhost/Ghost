@@ -12,7 +12,7 @@ import {
   isAPIError,
   sessionMiddleware,
 } from 'better-auth/api';
-import { parseCookies } from 'better-auth/cookies';
+import { parseCookies, setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import type { SignInCodeMessage } from '../../emails/sign-in-code';
 import type { Limiter } from '../rate-limit';
@@ -152,7 +152,9 @@ export async function verifyCode(ctx: Ctx, sessionId: string, code: string): Pro
     increment: { attempts: 1 },
   });
   if (!counted) {
-    return 'exhausted';
+    // Gone rather than capped when an overlapping request consumed it meanwhile
+    const capped = await adapter.findOne<VerificationRow>({ model: 'verification', where: byId });
+    return capped ? 'exhausted' : 'invalid';
   }
 
   if (!safeEqual(hashCode(ctx.context.secret, sessionId, code), row.value)) {
@@ -394,27 +396,55 @@ export const ghostDeviceVerification = (options: DeviceVerificationOptions) => {
         },
       ),
 
-      /** Verifies the current session with its code (legacy `PUT /session/verify`) */
+      /**
+       * Verifies the current session with its code (legacy `PUT /session/verify`), replacing
+       * it with a new verified session, so a pending token someone else holds never verifies
+       */
       verifyDevice: createAuthEndpoint(
         ROUTES.deviceVerificationVerify,
         { method: 'POST', body: z.object({ code: z.string() }), use: [sessionMiddleware] },
         async (ctx) => {
-          const { session } = ctx.context.session;
+          const { session, user } = ctx.context.session;
+          const pending = session as SessionRow & { origin?: string | null };
           const result = await verifyCode(ctx, session.id, ctx.body.code);
           if (result !== 'verified') {
             throw codeError(result);
           }
 
           await resetEmailLimit(ctx, session.userId);
-          // The cutoff: a session gone by this update gets no verification or
-          // device trust, which is set with no await in between
-          const updated = await ctx.context.internalAdapter.updateSession(session.token, {
-            verified: true,
+          const verified = await runWithTransaction(ctx.context.adapter, async () => {
+            const adapter = await getCurrentAdapter(ctx.context.adapter);
+            // The cutoff: a session gone by this delete gets no verified replacement
+            const deleted = await adapter.deleteMany({
+              model: 'session',
+              where: [{ field: 'id', value: session.id }],
+            });
+            if (!deleted) {
+              return null;
+            }
+            // Hooks join the transaction; overrideAll keeps `verified` from its default
+            const created = await ctx.context.internalAdapter.createSession(
+              session.userId,
+              false,
+              {
+                verified: true,
+                origin: pending.origin ?? undefined,
+                ipAddress: session.ipAddress,
+                userAgent: session.userAgent,
+              },
+              true,
+            );
+            // createSession always sets a fresh expiry; keep the pending session's
+            await ctx.context.internalAdapter.updateSession(created.token, {
+              expiresAt: session.expiresAt,
+            });
+            return { ...created, expiresAt: session.expiresAt };
           });
-          if (!updated) {
+          if (!verified) {
             throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.SESSION_EXPIRED);
           }
-          await setDeviceTrust(ctx, session.userId);
+          // Also marks it new, so this plugin's after hook sets device trust
+          await setSessionCookie(ctx, { session: verified, user });
           return ctx.json({ status: true });
         },
       ),
