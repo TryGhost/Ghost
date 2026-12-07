@@ -581,10 +581,11 @@ const sendEmails = async ({
       ),
     );
 
-  let settings: { batches: EmailSend[][]; trackClicks: boolean; trackOpens: boolean };
+  let batches: EmailSend[][];
+  let tracking: { trackClicks: boolean; trackOpens: boolean };
   try {
-    settings = {
-      batches: batchEmailSends(emailSends, memberWelcomeEmailService.getBatchSize()),
+    batches = batchEmailSends(emailSends, memberWelcomeEmailService.getBatchSize());
+    tracking = {
       trackClicks: Boolean(settingsCache.get('email_track_clicks')),
       trackOpens: Boolean(settingsCache.get('email_track_opens')),
     };
@@ -595,7 +596,6 @@ const sendEmails = async ({
     );
     return { nextReadyAts, sentWithMailgun: false };
   }
-  const { batches, ...tracking } = settings;
 
   // Each batch's steps are settled as soon as it's sent, not after every batch is, so a slow batch
   // doesn't hold up the others' steps, and a crash before a step finishes can only resend its batch.
