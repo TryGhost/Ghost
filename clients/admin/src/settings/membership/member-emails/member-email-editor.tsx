@@ -1,6 +1,10 @@
 import ErrorBoundary from '@/settings/components/error-boundary';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type KoenigInstance, loadKoenig } from '@/settings/components/koenig-loader';
+import {
+  type KoenigInstance,
+  loadKoenig,
+  useKoenigRelease,
+} from '@/settings/components/koenig-loader';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 import { focusKoenigEditorOnBottomClick, useFramework } from '@tryghost/admin-x-framework';
@@ -136,7 +140,8 @@ const MemberEmailsEditor: React.FC<MemberEmailsEditorProps> = ({
   const klipyConfig = config.klipy?.apiKey ? config.klipy : null;
   const embedPreviewUrl = config.security?.embedPreviewUrl || undefined;
   const { darkMode } = useFocusContext();
-  const editorResource = useMemo(() => loadKoenig(), []);
+  const koenigRelease = useKoenigRelease();
+  const editorResource = useMemo(() => loadKoenig(koenigRelease), [koenigRelease]);
   const [transistorEnabled, unsplashEnabled] = getSettingValues<boolean>(settings, [
     'transistor',
     'unsplash',

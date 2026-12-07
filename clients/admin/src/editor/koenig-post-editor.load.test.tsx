@@ -11,7 +11,11 @@ import { record } from './session/__test-utils__/session-harness';
 
 vi.mock('@/settings/components/koenig-loader', async () => {
   const koenig = (await import('@tryghost/koenig-lexical')) as Record<string, unknown>;
-  return { loadKoenig: () => ({ read: () => koenig }), loadedKoenigVersion: () => 'test' };
+  return {
+    loadKoenig: () => ({ read: () => koenig }),
+    loadedKoenigVersion: () => 'test',
+    useKoenigRelease: () => 'current',
+  };
 });
 
 vi.mock('./koenig-file-uploader', async () => {

@@ -4,7 +4,9 @@
  * the editor. Everything else in this domain is internal.
  */
 
-import { preloadKoenig } from '@/settings/components/koenig-loader';
+import { type KoenigRelease, preloadKoenig } from '@/settings/components/koenig-loader';
+
+export { useLoadedKoenigRelease } from '@/settings/components/koenig-loader';
 
 export { editorReturnState } from './editor-return';
 export { EditorLoading } from './editor-loading';
@@ -15,8 +17,8 @@ export const lazyEditorScreen = () => import('./editor-screen');
 export const lazyRestoreScreen = () => import('./restore/restore-screen');
 
 /** Fetches the editor screen and Koenig ahead of the first open. */
-export function preloadEditor(): void {
+export function preloadEditor(release: KoenigRelease): void {
   // A failure is left for the editor's own load to surface.
   lazyEditorScreen().catch(() => undefined);
-  preloadKoenig().catch(() => undefined);
+  preloadKoenig(release).catch(() => undefined);
 }

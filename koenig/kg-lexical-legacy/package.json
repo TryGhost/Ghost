@@ -1,0 +1,26 @@
+{
+  "name": "@tryghost/kg-lexical-legacy",
+  "version": "private",
+  "private": true,
+  "description": "Koenig's server packages as published before the Lexical upgrade, bundled with Lexical 0.13.1 into one file. Ghost falls back to them while the lexicalUpgrade flag is off.",
+  "license": "MIT",
+  "files": [
+    "build"
+  ],
+  "main": "build/index.cjs",
+  "exports": {
+    ".": "./build/index.cjs"
+  },
+  "scripts": {
+    "build": "node build.ts"
+  },
+  "dependencies": {
+    "jsdom": "catalog:"
+  },
+  "devDependencies": {
+    "@tryghost/kg-default-nodes-legacy": "catalog:",
+    "@tryghost/kg-html-to-lexical-legacy": "catalog:",
+    "@tryghost/kg-lexical-html-renderer-legacy": "catalog:",
+    "esbuild": "catalog:"
+  }
+}

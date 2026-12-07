@@ -1,5 +1,9 @@
 import type React from 'react';
-import { fetchKoenigLexical } from '@/utils/fetch-koenig-lexical';
+import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { fetchKoenigLexical, type KoenigRelease } from '@/utils/fetch-koenig-lexical';
+
+export type { KoenigRelease } from '@/utils/fetch-koenig-lexical';
 
 type KoenigComponent = React.ComponentType<Record<string, unknown>>;
 
@@ -44,23 +48,24 @@ export type EditorResource = {
   read: () => KoenigLexicalModule;
 };
 
-// One module-level load shared by every mount. Reading a failed load evicts it, so the
-// next mount retries instead of replaying a stale error; the erroring render still throws.
-let cached: EditorResource | undefined;
+// One module-level load per release shared by every mount. Reading a failed load evicts
+// it, so the next mount retries instead of replaying a stale error; the erroring render
+// still throws.
+const cached: Partial<Record<KoenigRelease, EditorResource>> = {};
 let loadedVersion: string | undefined;
 
-const fetchKoenig = async (): Promise<KoenigLexicalModule> => {
-  const koenig = (await fetchKoenigLexical()) as KoenigLexicalModule;
+const fetchKoenig = async (release: KoenigRelease): Promise<KoenigLexicalModule> => {
+  const koenig = (await fetchKoenigLexical(release)) as KoenigLexicalModule;
   loadedVersion = koenig.version;
   return koenig;
 };
 
-const createKoenigResource = (): EditorResource => {
+const createKoenigResource = (release: KoenigRelease): EditorResource => {
   let status: 'pending' | 'success' | 'error' = 'pending';
   let response: KoenigLexicalModule | undefined;
   let error: unknown;
 
-  const suspender = fetchKoenig().then(
+  const suspender = fetchKoenig(release).then(
     (res) => {
       status = 'success';
       response = res;
@@ -78,8 +83,8 @@ const createKoenigResource = (): EditorResource => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
         throw suspender;
       case 'error':
-        if (cached === resource) {
-          cached = undefined;
+        if (cached[release] === resource) {
+          delete cached[release];
         }
         throw error instanceof Error ? error : new Error(String(error));
       default:
@@ -91,18 +96,33 @@ const createKoenigResource = (): EditorResource => {
   return resource;
 };
 
-export const loadKoenig = function (): EditorResource {
-  cached ??= createKoenigResource();
-  return cached;
+export const loadKoenig = function (release: KoenigRelease): EditorResource {
+  cached[release] ??= createKoenigResource(release);
+  return cached[release];
 };
 
 /** Loads Koenig ahead of any editor. Only a successful load is shared; a failed one is left to the editor's own load to report. */
-export async function preloadKoenig(): Promise<void> {
-  const koenig = await fetchKoenig();
-  cached ??= { read: () => koenig };
+export async function preloadKoenig(release: KoenigRelease): Promise<void> {
+  const koenig = await fetchKoenig(release);
+  cached[release] ??= { read: () => koenig };
 }
 
 /** The version of the Koenig module the loader resolved, for error reports; undefined until one has. */
 export function loadedKoenigVersion(): string | undefined {
   return loadedVersion;
+}
+
+/** The Koenig build the `lexicalUpgrade` flag picks; undefined until the config has loaded. */
+export function useLoadedKoenigRelease(): KoenigRelease | undefined {
+  const { data: config } = useBrowseConfig({ refetchOnMount: false });
+  const upgraded = useFeatureFlag('lexicalUpgrade');
+  if (!config) {
+    return undefined;
+  }
+  return upgraded ? 'current' : 'legacy';
+}
+
+/** The Koenig build an editor mounts. Editors render once the config has loaded. */
+export function useKoenigRelease(): KoenigRelease {
+  return useLoadedKoenigRelease() ?? 'legacy';
 }

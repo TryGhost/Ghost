@@ -149,8 +149,8 @@ export default defineConfig(({ command, mode }) => ({
     // forwardConsole: { logLevels: ['warn', 'error'] }
   },
   optimizeDeps: KOENIG_WATCH
-    ? { exclude: ['@tryghost/koenig-lexical'] }
-    : { include: ['@tryghost/koenig-lexical'] },
+    ? { exclude: ['@tryghost/koenig-lexical'], include: ['@tryghost/koenig-lexical-legacy'] }
+    : { include: ['@tryghost/koenig-lexical', '@tryghost/koenig-lexical-legacy'] },
   resolve: sharedResolve,
   test: {
     environment: 'jsdom',

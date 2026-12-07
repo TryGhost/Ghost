@@ -6,6 +6,7 @@ import {
   type EditorResource,
   type KoenigInstance,
   loadKoenig,
+  useKoenigRelease,
 } from '@/settings/components/koenig-loader';
 import type { PostCardConfig } from './card-config';
 import { editorFileUploader } from './koenig-file-uploader';
@@ -92,7 +93,7 @@ function KoenigInstanceMount({
 // Memoized: every prop is referentially stable, so a settings edit elsewhere in
 // the editor must not re-render two composer subtrees.
 export const KoenigPostEditor = memo(function KoenigPostEditor(props: KoenigPostEditorProps) {
-  const editor = loadKoenig();
+  const editor = loadKoenig(useKoenigRelease());
   const { onSecondaryError } = props;
 
   const onSecondaryInstanceError = useCallback(

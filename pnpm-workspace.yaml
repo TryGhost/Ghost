@@ -106,6 +106,13 @@ catalog:
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.111
   '@tryghost/logging': 6.1.0
+  # Koenig as it was on Lexical 0.13.1, published before the Lexical upgrade.
+  # The `lexicalUpgrade` flag picks this copy or the workspace packages, so the
+  # upgrade can be rolled out per site and rolled back. Remove with the flag.
+  '@tryghost/kg-default-nodes-legacy': npm:@tryghost/kg-default-nodes@2.4.2
+  '@tryghost/kg-html-to-lexical-legacy': npm:@tryghost/kg-html-to-lexical@1.4.7
+  '@tryghost/kg-lexical-html-renderer-legacy': npm:@tryghost/kg-lexical-html-renderer@1.5.6
+  '@tryghost/koenig-lexical-legacy': npm:@tryghost/koenig-lexical@2.5.0
   '@tryghost/mg-clean-html': 0.12.7
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
@@ -391,6 +398,12 @@ packageExtensions:
   'react-slider@^2.0.6':
     dependencies:
       '@babel/runtime': ^7.26.10
+  # Koenig's dist imports the host app's React. The workspace package resolves it
+  # through its devDependencies; the published copy Admin aliases has none.
+  '@tryghost/koenig-lexical@2.5.0':
+    peerDependencies:
+      react: '*'
+      react-dom: '*'
   'react-highlight@0.15.0':
     peerDependencies:
       react: '*'

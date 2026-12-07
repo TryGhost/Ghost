@@ -108,7 +108,7 @@ describe('reportEditorError', () => {
   });
 
   it('tags Koenig failures with the Lexical version', async () => {
-    await preloadKoenig();
+    await preloadKoenig('current');
     const error = new Error('lexical exploded');
 
     reportKoenigError(error);
@@ -139,7 +139,7 @@ describe('reportEditorNotice', () => {
 
 describe('reportKoenigRenderError', () => {
   it('tags a boundary crash as Lexical and keeps where in the tree it happened', async () => {
-    await preloadKoenig();
+    await preloadKoenig('current');
     const error = new Error('render exploded');
 
     reportKoenigRenderError(error, { componentStack: '\n    at KoenigComposer' });
@@ -158,7 +158,7 @@ describe('koenigErrorReporters', () => {
   it.each(['primary', 'secondary'] as const)(
     'tags a Lexical failure in the %s instance with its role',
     async (instance) => {
-      await preloadKoenig();
+      await preloadKoenig('current');
       const error = new Error('lexical exploded');
 
       koenigErrorReporters(instance).onError(error);
@@ -171,7 +171,7 @@ describe('koenigErrorReporters', () => {
   );
 
   it('tags a boundary crash with the instance role and where in the tree', async () => {
-    await preloadKoenig();
+    await preloadKoenig('current');
     const error = new Error('render exploded');
 
     koenigErrorReporters('secondary').onRenderError(error, {

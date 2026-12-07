@@ -4,6 +4,7 @@ import {
   type EditorResource,
   type KoenigInstance,
   loadKoenig,
+  useKoenigRelease,
 } from '@/settings/components/koenig-loader';
 import type { PostCardConfig } from './card-config';
 import { reportKoenigError, reportKoenigRenderError } from './report-error';
@@ -73,7 +74,7 @@ function CaptionMount({
 
 /** The feature image caption: one paragraph of basic formatting, emitted as HTML. */
 export function FeatureImageCaption(props: FeatureImageCaptionProps) {
-  const editor = loadKoenig();
+  const editor = loadKoenig(useKoenigRelease());
 
   return (
     <div className="koenig-react-editor flex-1">

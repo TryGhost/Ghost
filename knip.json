@@ -20,13 +20,6 @@
         "remark-validate-links"
       ]
     },
-    "ghost": {
-      "ignoreDependencies": ["cssnano", "mysql"],
-      "paths": {
-        "#support/*": ["../framework/support/src/*/index.ts"],
-        "#foundation/*": ["../framework/foundation/src/*/index.ts"]
-      }
-    },
     "clients/admin": {
       "entry": ["src/members/detail/map-data/generate-map.mjs"]
     },
@@ -41,6 +34,16 @@
     },
     "e2e": {
       "ignoreDependencies": ["@tryghost/checkout", "@tryghost/metafield-types"]
+    },
+    "ghost": {
+      "ignoreDependencies": ["cssnano", "mysql"],
+      "paths": {
+        "#support/*": ["../framework/support/src/*/index.ts"],
+        "#foundation/*": ["../framework/foundation/src/*/index.ts"]
+      }
+    },
+    "koenig/kg-lexical-legacy": {
+      "ignoreDependencies": ["jsdom"]
     },
     "koenig/koenig-lexical": {
       "ignoreDependencies": ["@storybook/react", "prettier-plugin-organize-attributes"]

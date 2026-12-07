@@ -7,6 +7,7 @@ import {
   type KoenigLexicalModule,
   loadKoenig,
   loadedKoenigVersion,
+  useKoenigRelease,
 } from './koenig-loader';
 import { useFocusContext } from '@tryghost/shade/app';
 
@@ -152,7 +153,8 @@ const KoenigEditorBase: React.FC<KoenigEditorBaseInternalProps> = ({
   ...props
 }) => {
   const { darkMode } = useFocusContext();
-  const editorResource = useMemo(() => loadKoenig(), []);
+  const koenigRelease = useKoenigRelease();
+  const editorResource = useMemo(() => loadKoenig(koenigRelease), [koenigRelease]);
   const inheritClasses = inheritFontStyles ? '[&_*]:font-inherit! [&_*]:[font-size:inherit]!' : '';
 
   return (

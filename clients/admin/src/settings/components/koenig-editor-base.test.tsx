@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import KoenigEditorBase from './koenig-editor-base';
 
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
+vi.mock('./koenig-loader', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useKoenigRelease: () => 'current',
+}));
 
 const LEXICAL_ERROR = vi.hoisted(() => new Error('lexical exploded'));
 

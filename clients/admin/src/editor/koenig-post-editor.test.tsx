@@ -43,7 +43,11 @@ vi.mock('@/settings/components/koenig-loader', () => {
     TKCountPlugin: () => null,
   };
   const resource = { read: () => stub };
-  return { loadKoenig: () => resource, loadedKoenigVersion: () => 'test' };
+  return {
+    loadKoenig: () => resource,
+    loadedKoenigVersion: () => 'test',
+    useKoenigRelease: () => 'current',
+  };
 });
 
 vi.mock('@sentry/react', async (importOriginal) => ({

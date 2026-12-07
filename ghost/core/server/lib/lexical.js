@@ -6,26 +6,45 @@ const labs = require('../../shared/labs');
 const settingsCache = require('../../shared/settings-cache');
 const adapterManager = require('../services/adapter-manager').default;
 
-let nodes;
-let lexicalHtmlRenderer;
 let urlTransformMap;
-let cardVisibilityNodeTypes;
 let postsService;
 let serializePosts;
 
-function populateNodes() {
-  const { DEFAULT_NODES } = require('@tryghost/kg-default-nodes');
-  nodes = DEFAULT_NODES;
+// Koenig's server packages come in two copies while the Lexical upgrade rolls
+// out: the workspace packages on the current Lexical, and the copies published
+// before the upgrade, bundled with Lexical 0.13.1 by @tryghost/kg-lexical-legacy.
+// The `lexicalUpgrade` flag picks one per call, so the remote flag manifest can
+// switch a site without a restart.
+const KITS = {
+  current: {
+    loadNodes: () => require('@tryghost/kg-default-nodes').DEFAULT_NODES,
+    loadRenderer: () => require('@tryghost/kg-lexical-html-renderer').LexicalHTMLRenderer,
+    loadHtmlToLexical: () => require('@tryghost/kg-html-to-lexical').htmlToLexical,
+  },
+  legacy: {
+    loadNodes: () => require('@tryghost/kg-lexical-legacy').DEFAULT_NODES,
+    loadRenderer: () => require('@tryghost/kg-lexical-legacy').LexicalHTMLRenderer,
+    loadHtmlToLexical: () => require('@tryghost/kg-lexical-legacy').htmlToLexical,
+  },
+};
+
+const loadedKits = {};
+
+function getKit() {
+  const name = labs.isSet('lexicalUpgrade') ? 'current' : 'legacy';
+
+  if (!loadedKits[name]) {
+    loadedKits[name] = { ...KITS[name], nodes: KITS[name].loadNodes() };
+  }
+
+  return loadedKits[name];
 }
 
 function createLexicalHtmlRenderer(onError) {
-  if (!nodes) {
-    populateNodes();
-  }
-
-  const { LexicalHTMLRenderer } = require('@tryghost/kg-lexical-html-renderer');
+  const kit = getKit();
+  const LexicalHTMLRenderer = kit.loadRenderer();
   return new LexicalHTMLRenderer({
-    nodes,
+    nodes: kit.nodes,
     onError,
   });
 }
@@ -94,11 +113,12 @@ module.exports = {
   },
 
   get lexicalHtmlRenderer() {
-    if (!lexicalHtmlRenderer) {
-      lexicalHtmlRenderer = createLexicalHtmlRenderer();
+    const kit = getKit();
+    if (!kit.renderer) {
+      kit.renderer = createLexicalHtmlRenderer();
     }
 
-    return lexicalHtmlRenderer;
+    return kit.renderer;
   },
 
   async render(lexical, userOptions = {}) {
@@ -123,25 +143,22 @@ module.exports = {
   },
 
   get nodes() {
-    if (!nodes) {
-      populateNodes();
-    }
-
-    return nodes;
+    return getKit().nodes;
   },
 
   // Cards whose web and email visibility this server renders, taken from the
   // nodes that store visibility. Admin deploys ahead of the server on
   // Ghost(Pro), so the editor only offers visibility settings for these.
   get cardVisibilityNodeTypes() {
-    if (!cardVisibilityNodeTypes) {
-      cardVisibilityNodeTypes = this.nodes
+    const kit = getKit();
+    if (!kit.cardVisibilityNodeTypes) {
+      kit.cardVisibilityNodeTypes = kit.nodes
         .filter((node) => typeof node?.getType === 'function' && node.prototype?.hasVisibility?.())
         .map((node) => node.getType())
         .sort();
     }
 
-    return cardVisibilityNodeTypes;
+    return kit.cardVisibilityNodeTypes;
   },
 
   get urlTransformMap() {
@@ -174,7 +191,7 @@ module.exports = {
         console.time('require @tryghost/kg-html-to-lexical'); // eslint-disable-line no-console
       }
 
-      const htmlToLexical = require('@tryghost/kg-html-to-lexical').htmlToLexical;
+      const htmlToLexical = getKit().loadHtmlToLexical();
 
       if (process.env.CI) {
         console.timeEnd('require @tryghost/kg-html-to-lexical'); // eslint-disable-line no-console

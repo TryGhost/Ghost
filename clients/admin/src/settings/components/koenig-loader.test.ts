@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorResource } from './koenig-loader';
 
-const fetchKoenigLexical = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
+const fetchKoenigLexical = vi.hoisted(() => vi.fn<(release: string) => Promise<unknown>>());
 
 vi.mock('@/utils/fetch-koenig-lexical', () => ({ fetchKoenigLexical }));
 
@@ -30,8 +30,8 @@ describe('loadKoenig', () => {
     fetchKoenigLexical.mockResolvedValue(koenig);
 
     const { loadKoenig } = await importLoader();
-    const first = loadKoenig();
-    const second = loadKoenig();
+    const first = loadKoenig('current');
+    const second = loadKoenig('current');
 
     expect(second).toBe(first);
     expect(fetchKoenigLexical).toHaveBeenCalledTimes(1);
@@ -46,12 +46,12 @@ describe('loadKoenig', () => {
     fetchKoenigLexical.mockResolvedValueOnce(koenig);
 
     const { loadKoenig } = await importLoader();
-    const failed = loadKoenig();
+    const failed = loadKoenig('current');
     await settle(failed);
 
     expect(() => failed.read()).toThrow('offline');
 
-    const retried = loadKoenig();
+    const retried = loadKoenig('current');
     expect(retried).not.toBe(failed);
 
     await settle(retried);
@@ -63,11 +63,37 @@ describe('loadKoenig', () => {
     fetchKoenigLexical.mockResolvedValue({ KoenigComposer: () => null, version: '1.2.3' });
 
     const { loadKoenig, loadedKoenigVersion } = await importLoader();
-    const resource = loadKoenig();
+    const resource = loadKoenig('current');
 
     expect(loadedKoenigVersion()).toBeUndefined();
     await settle(resource);
     expect(loadedKoenigVersion()).toBe('1.2.3');
+  });
+});
+
+describe('loadKoenig releases', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    fetchKoenigLexical.mockReset();
+  });
+
+  it('loads and caches each release separately', async () => {
+    const current = { KoenigComposer: () => null, version: 'current' };
+    const legacy = { KoenigComposer: () => null, version: 'legacy' };
+    fetchKoenigLexical.mockImplementation((release) =>
+      Promise.resolve(release === 'legacy' ? legacy : current),
+    );
+
+    const { loadKoenig } = await importLoader();
+    const legacyResource = loadKoenig('legacy');
+    const currentResource = loadKoenig('current');
+    await settle(legacyResource);
+    await settle(currentResource);
+
+    expect(legacyResource.read()).toBe(legacy);
+    expect(currentResource.read()).toBe(current);
+    expect(loadKoenig('legacy')).toBe(legacyResource);
+    expect(fetchKoenigLexical.mock.calls).toEqual([['legacy'], ['current']]);
   });
 });
 
@@ -82,9 +108,9 @@ describe('preloadKoenig', () => {
     fetchKoenigLexical.mockResolvedValue(koenig);
 
     const { loadKoenig, preloadKoenig } = await importLoader();
-    await preloadKoenig();
+    await preloadKoenig('current');
 
-    expect(loadKoenig().read()).toBe(koenig);
+    expect(loadKoenig('current').read()).toBe(koenig);
     expect(fetchKoenigLexical).toHaveBeenCalledTimes(1);
   });
 
@@ -92,7 +118,7 @@ describe('preloadKoenig', () => {
     fetchKoenigLexical.mockResolvedValue({ KoenigComposer: () => null, version: '1.2.3' });
 
     const { loadedKoenigVersion, preloadKoenig } = await importLoader();
-    await preloadKoenig();
+    await preloadKoenig('current');
 
     expect(loadedKoenigVersion()).toBe('1.2.3');
   });
@@ -103,9 +129,9 @@ describe('preloadKoenig', () => {
     fetchKoenigLexical.mockResolvedValueOnce(koenig);
 
     const { loadKoenig, preloadKoenig } = await importLoader();
-    await preloadKoenig().catch(() => undefined);
+    await preloadKoenig('current').catch(() => undefined);
 
-    const resource = loadKoenig();
+    const resource = loadKoenig('current');
     await settle(resource);
     expect(resource.read()).toBe(koenig);
     expect(fetchKoenigLexical).toHaveBeenCalledTimes(2);

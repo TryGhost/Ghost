@@ -48,6 +48,7 @@
     "@tryghost/kg-converters": "workspace:*",
     "@tryghost/kg-unsplash-selector": "workspace:*",
     "@tryghost/koenig-lexical": "workspace:*",
+    "@tryghost/koenig-lexical-legacy": "catalog:",
     "@tryghost/metafield-types": "workspace:*",
     "@tryghost/nql": "catalog:",
     "@tryghost/nql-lang": "catalog:",

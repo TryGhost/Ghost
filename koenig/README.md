@@ -5,9 +5,11 @@ supporting packages, merged into the Ghost monorepo from the former
 [TryGhost/Koenig](https://github.com/TryGhost/Koenig) repo with full git
 history.
 
-Everything here resolves via `workspace:` specs — nothing in dev, CI, or the
-release archive installs these packages from npm. The npm-published versions
-exist for external consumers only (see [Shipping](#shipping)).
+Everything here resolves via `workspace:` specs. The one exception is the
+Lexical upgrade rollout, which installs the editor and server packages
+published before the upgrade (see [Lexical upgrade rollout](#lexical-upgrade-rollout)).
+Otherwise the npm-published versions exist for external consumers only (see
+[Shipping](#shipping)).
 
 ## Packages
 
@@ -32,6 +34,7 @@ through it.
 | [kg-lexical-html-renderer](./kg-lexical-html-renderer) | Renders a serialized Lexical state to front-end/email HTML server-side (not editor DOM — output differs per target, e.g. `<table>` markup for email)            | `ghost`                                                            |
 | [kg-html-to-lexical](./kg-html-to-lexical)             | Converts HTML strings into Lexical editor state (imports, API `?source=html`)                                                                                   | `ghost`                                                            |
 | [kg-converters](./kg-converters)                       | Converts between serialized Mobiledoc and Lexical formats                                                                                                       | `ghost`, `clients/admin`                                           |
+| [kg-lexical-legacy](./kg-lexical-legacy)               | The server packages as published before the Lexical upgrade, bundled with Lexical 0.13.1. Used while a site has the `lexicalUpgrade` flag off                   | `ghost`                                                            |
 
 ### Shared helpers
 
@@ -112,6 +115,20 @@ Ghost itself never installs these packages from npm:
   dependencies and packs each one, so a deployed Ghost installs exactly the
   versions it was built with. `src/` is excluded from each package's `files`
   array, so raw source is never shipped.
+
+### Lexical upgrade rollout
+
+While the `lexicalUpgrade` Labs flag rolls out, sites with it off edit and
+render with Koenig on Lexical 0.13.1, installed from npm under aliases:
+
+- Admin aliases the published editor as `@tryghost/koenig-lexical-legacy` and
+  loads it as its own chunk, so each site downloads only the editor its flag
+  picks.
+- Ghost renders with [kg-lexical-legacy](./kg-lexical-legacy), which bundles
+  the published server packages. Its README explains why it's a bundle.
+
+Content saved by either editor opens and renders in the other. Remove the
+aliases, the bundle and the flag once the upgrade is generally available.
 
 ### npm publishing (external consumers)
 

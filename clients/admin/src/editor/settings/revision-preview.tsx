@@ -13,6 +13,7 @@ import {
   type EditorResource,
   type KoenigInstance,
   loadKoenig,
+  useKoenigRelease,
 } from '@/settings/components/koenig-loader';
 import type { PostCardConfig } from '@/editor/card-config';
 import { editorFileUploader } from '@/editor/koenig-file-uploader';
@@ -82,7 +83,7 @@ export function RevisionPreview({
   currentTitle,
   currentExcerpt,
 }: RevisionPreviewProps) {
-  const editor = loadKoenig();
+  const editor = loadKoenig(useKoenigRelease());
   const caption = sanitizeCaption(revision.featureImageCaption);
   const title = revision.title || currentTitle;
   const excerpt = revision.customExcerpt ?? currentExcerpt;

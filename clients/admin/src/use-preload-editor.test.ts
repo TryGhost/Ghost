@@ -6,7 +6,11 @@ const { preloadEditor } = vi.hoisted(() => ({
   preloadEditor: vi.fn(),
 }));
 
-vi.mock('./editor/api', () => ({ preloadEditor }));
+const { loadedRelease } = vi.hoisted(() => ({
+  loadedRelease: vi.fn<() => string | undefined>(),
+}));
+
+vi.mock('./editor/api', () => ({ preloadEditor, useLoadedKoenigRelease: loadedRelease }));
 
 describe('usePreloadEditor', () => {
   let idle: Array<() => void>;
@@ -14,6 +18,7 @@ describe('usePreloadEditor', () => {
 
   beforeEach(() => {
     preloadEditor.mockReset();
+    loadedRelease.mockReturnValue('current');
     idle = [];
     vi.stubGlobal(
       'requestIdleCallback',
@@ -35,6 +40,28 @@ describe('usePreloadEditor', () => {
     expect(preloadEditor).not.toHaveBeenCalled();
     runIdleCallbacks();
     expect(preloadEditor).toHaveBeenCalledTimes(1);
+    expect(preloadEditor).toHaveBeenCalledWith('current');
+  });
+
+  it('preloads the Koenig release the lexicalUpgrade flag picks', () => {
+    loadedRelease.mockReturnValue('legacy');
+    renderHook(() => usePreloadEditor(true));
+
+    runIdleCallbacks();
+    expect(preloadEditor).toHaveBeenCalledWith('legacy');
+  });
+
+  it('waits for the config before preloading', () => {
+    loadedRelease.mockReturnValue(undefined);
+    const { rerender } = renderHook(() => usePreloadEditor(true));
+
+    runIdleCallbacks();
+    expect(preloadEditor).not.toHaveBeenCalled();
+
+    loadedRelease.mockReturnValue('current');
+    rerender();
+    runIdleCallbacks();
+    expect(preloadEditor).toHaveBeenCalledWith('current');
   });
 
   it('waits for sign-in before preloading', () => {

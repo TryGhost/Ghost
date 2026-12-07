@@ -11,3 +11,4 @@ declare module '@tryghost/string' {
   export function slugify(string: string, options?: { requiredChangesOnly?: boolean }): string;
 }
 declare module '@tryghost/koenig-lexical';
+declare module '@tryghost/koenig-lexical-legacy';

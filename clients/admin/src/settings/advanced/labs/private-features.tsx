@@ -136,6 +136,12 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Lexical upgrade',
+    description:
+      'Edit and render posts with Koenig on Lexical 0.54. Turned off, Koenig on Lexical 0.13.1 edits and renders them.',
+    flag: 'lexicalUpgrade',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {
