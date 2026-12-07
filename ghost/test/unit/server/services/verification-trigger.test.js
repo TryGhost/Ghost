@@ -652,7 +652,7 @@ describe('Removed recipients threshold', function () {
     sinon.assert.notCalled(countRecentEmailRecipients);
   });
 
-  it('Only runs from checkVerificationRequired before a newsletter send', async function () {
+  it('Only runs from checkVerificationRequired before an email send', async function () {
     const countRecentEmailRecipients = sinon.stub().resolves(0);
     const { trigger } = createVerificationTrigger({
       getImportTriggerThreshold: () => Infinity,
@@ -663,7 +663,7 @@ describe('Removed recipients threshold', function () {
     await trigger.checkVerificationRequired();
     sinon.assert.notCalled(countRecentEmailRecipients);
 
-    await trigger.checkVerificationRequired({ newsletterSend: true });
+    await trigger.checkVerificationRequired({ emailSend: true });
     sinon.assert.calledOnce(countRecentEmailRecipients);
   });
 });
