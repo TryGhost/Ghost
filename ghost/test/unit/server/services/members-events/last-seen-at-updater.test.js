@@ -287,7 +287,11 @@ describe('LastSeenAtUpdater', function () {
         testHelpers: true,
       });
       eventBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({ eventBus, lastSeenAtUpdater: updater });
+      registerInInitServices({
+        eventBus,
+        lastSeenAtUpdater: updater,
+        membersApi: { handleEmailSuppressed: sinon.stub() },
+      });
       sinon.stub(updater, 'updateLastCommentedAt');
       eventBus.emit(MemberCommentEvent, {
         memberId: '1',
@@ -324,7 +328,11 @@ describe('LastSeenAtUpdater', function () {
         testHelpers: true,
       });
       eventBus.forTests().setThrowOnValidationError(true);
-      registerInInitServices({ eventBus, lastSeenAtUpdater: updater });
+      registerInInitServices({
+        eventBus,
+        lastSeenAtUpdater: updater,
+        membersApi: { handleEmailSuppressed: sinon.stub() },
+      });
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');
       eventBus.emit(MemberCommentEvent, {
         memberId: '1',

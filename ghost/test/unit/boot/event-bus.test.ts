@@ -34,6 +34,7 @@ describe('Boot event bus wiring', function () {
     const eventBusInit = sinon.stub().returns(busInstance);
     const registerInInitCore = sinon.stub();
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
+    const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
     const registerInInitServices = sinon.stub();
     class MockActionLog {}
     const recordSegmentHistory = sinon.stub();
@@ -64,6 +65,11 @@ describe('Boot event bus wiring', function () {
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
+        './server/services/members': {
+          init: async () => {},
+          api: membersApi,
+          handleImportJob() {},
+        },
         './server/notify': { notifyServerReady() {} },
         'node:assert/strict': assert,
       },
@@ -108,6 +114,7 @@ describe('Boot event bus wiring', function () {
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),
+      membersApi: sinon.match.same(membersApi),
     });
   });
 });

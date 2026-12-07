@@ -59,6 +59,10 @@ depend on being called this way, and must keep it when they are ported:
 
 Events to read as examples:
 
+- [`email.suppressed`](../../ghost/core/shared/events/email-suppressed-event.ts)
+  is emitted with `emit` by the email suppression list once it has stored a
+  bounce or a spam complaint. The members API disables email for the member
+  from it.
 - [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
   is emitted with `emit` by the comments service, which does not know that
   the members events service updates the member's last-seen time from it.
@@ -100,7 +104,9 @@ Within a function, `inTransaction` registrations come first.
 
 A service root reads the bus with `getInstance()` from
 [`shared/event-bus.ts`](../../ghost/core/shared/event-bus.ts) and passes it to
-the classes that emit. Code that boot does not build, such as a model plugin,
+the classes that emit. A service that is built when its module loads, before
+the bus exists, is given the bus by boot in `init` instead. Code that boot
+does not build, such as a model plugin,
 may call `getInstance()` where it emits; the inventory lists each such caller
 under `eventBusAccessors`.
 

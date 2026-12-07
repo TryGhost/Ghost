@@ -511,7 +511,7 @@ async function initServices({
     webhooks.listen(),
     comments.init(),
     linkTracking.init(),
-    emailSuppressionList.init(),
+    emailSuppressionList.init({ eventBus }),
     mediaInliner.init(),
     contentImport.init(),
     donationService.init(),
@@ -538,9 +538,11 @@ async function initServices({
   debug('Begin: Register event subscribers');
   const { registerInInitServices } = require('./register-event-subscribers');
   assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  assert(members.api, 'Members service should be initialized');
   registerInInitServices({
     eventBus,
     lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+    membersApi: members.api,
   });
   debug('End: Register event subscribers');
 

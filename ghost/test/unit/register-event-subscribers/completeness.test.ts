@@ -30,6 +30,7 @@ describe('register-event-subscribers (completeness)', function () {
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
     assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
+    assert.ok(definedNames.includes('email.suppressed'));
     assert.ok(definedNames.includes('member.commented'));
     assert.ok(definedNames.includes('segment.added'));
     assert.ok(definedNames.includes('segment.edited'));

@@ -393,4 +393,41 @@ describe('MembersAPI', function () {
       sinon.assert.notCalled(MemberBREADService.prototype.read);
     });
   });
+
+  it('disables email for matching member on handleEmailSuppressed', async function () {
+    MemberRepository.prototype.get.resolves({ id: 'member_1' });
+    MemberRepository.prototype.update.resolves();
+
+    await membersAPI.handleEmailSuppressed({
+      emailAddress: 'jamie@example.com',
+      emailId: 'email_1',
+      reason: 'bounce',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    });
+
+    sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
+      email: 'jamie@example.com',
+    });
+    sinon.assert.calledOnceWithExactly(
+      MemberRepository.prototype.update,
+      { email_disabled: true },
+      { id: 'member_1' },
+    );
+  });
+
+  it('does nothing on handleEmailSuppressed when no member matches', async function () {
+    MemberRepository.prototype.get.resolves(null);
+
+    await membersAPI.handleEmailSuppressed({
+      emailAddress: 'missing@example.com',
+      emailId: null,
+      reason: 'spam',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+    });
+
+    sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
+      email: 'missing@example.com',
+    });
+    sinon.assert.notCalled(MemberRepository.prototype.update);
+  });
 });

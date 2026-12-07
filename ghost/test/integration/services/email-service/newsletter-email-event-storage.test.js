@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const logging = require('@tryghost/logging');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
 const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../../utils/event-bus');
 const emailAnalytics = require('../../../../core/server/services/email-analytics');
 const { parseCondition } = require('../../../../core/server/lib/filters');
 
@@ -309,6 +310,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -419,6 +421,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -527,6 +530,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -634,6 +638,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -768,6 +773,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -878,6 +884,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -985,6 +992,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -1092,6 +1100,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if status has changed to delivered, with correct timestamp
       const updatedEmailRecipient = await models.EmailRecipient.findOne(
@@ -1171,6 +1180,7 @@ processingModes.forEach(({ name, batchProcessing }) => {
 
       // Since this is all event based we should wait for all dispatched events to be completed.
       await DomainEvents.allSettled();
+      await getEventBusForTests().allSettled();
 
       // Check if event exists
       const {

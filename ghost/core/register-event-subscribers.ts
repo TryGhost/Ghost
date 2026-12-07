@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import type { OnUpdated } from './server/lib/changes';
 import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
+import type { MembersApiEventHandlers } from './server/services/members/members-api/event-handlers';
 import type { OnSegmentUpdated } from './server/services/segments/changes';
 import {
   SegmentAddedEvent,
@@ -8,6 +9,7 @@ import {
   SegmentEditedEvent,
 } from './server/services/segments/events';
 import type { GhostEventBus } from './shared/event-bus';
+import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 import type { RequestContext } from './shared/request-context';
 
@@ -19,6 +21,7 @@ export interface RegisterInInitCoreDependencies {
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
+  membersApi: MembersApiEventHandlers;
 }
 
 /**
@@ -57,7 +60,12 @@ export function registerInInitCore({
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
+  membersApi,
 }: RegisterInInitServicesDependencies): void {
+  eventBus.register(EmailSuppressedEvent, {
+    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
+  });
+
   eventBus.register(MemberCommentEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
   });
