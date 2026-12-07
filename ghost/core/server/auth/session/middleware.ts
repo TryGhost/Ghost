@@ -39,11 +39,7 @@ export default function SessionMiddleware({ sessionService }: { sessionService: 
       await sessionService.removeUserForSession(req, res);
       res.sendStatus(204);
     } catch (err) {
-      if (errors.utils.isGhostError(err as Error)) {
-        next(err);
-      } else {
-        next(new errors.InternalServerError({ err: err as Error }));
-      }
+      next(err);
     }
   }
 

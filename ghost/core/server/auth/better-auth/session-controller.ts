@@ -185,11 +185,7 @@ export function createSessionController(deps: SessionControllerDeps) {
       forwardSessionCookie(headers, res);
       res.sendStatus(204);
     } catch (err) {
-      next(
-        errorUtils.isGhostError(err as Error)
-          ? err
-          : new errors.InternalServerError({ err: err as Error }),
-      );
+      next(err);
     }
   }
 
