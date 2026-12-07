@@ -1,11 +1,11 @@
 import React, {useState} from 'react';
 
-interface Tab {
+export interface Tab {
     id: string;
     label: string;
 }
 
-interface TabViewProps {
+export interface TabViewProps {
     tabs: Tab[];
     defaultTab?: string;
     // a new key re-selects `defaultTab`, even after a manual tab switch
