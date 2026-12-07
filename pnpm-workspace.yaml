@@ -159,7 +159,7 @@ catalog:
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
-  dompurify: 3.5.0
+  dompurify: 3.5.1
   dotenv: 18.0.10
   entities: 4.5.0
   esbuild: 0.28.2
