@@ -209,7 +209,7 @@ catalog:
   oxlint: 1.92.0
   postcss: 8.5.32
   preact: ^10.29.2
-  prettier: 3.9.10
+  prettier: 3.10.2
   qs: 6.16.1
   react: 18.3.1
   react-day-picker: 9.14.0
@@ -223,7 +223,7 @@ catalog:
   snakecase-keys: 9.0.2
   sonner: 2.0.8
   storybook: 10.6.10
-  stylelint: 18.0.0
+  stylelint: 18.2.0
   supertest: 7.3.2
   tailwindcss: 4.3.5
   temporal-polyfill: 0.3.2
@@ -254,7 +254,7 @@ catalog:
   '@dnd-kit/sortable': 7.0.2
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  shell-quote: 1.11.0
+  shell-quote: 1.12.0
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0
