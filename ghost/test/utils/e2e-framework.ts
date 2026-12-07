@@ -51,6 +51,7 @@ import urlUtils from './url-utils';
 // require, not import: when a test imports this file, an import here would
 // get vitest's own copy of the module, not the jobs service Ghost's boot set up
 const jobsService = require('../../core/server/services/jobs-service');
+const eventBusTestHelpers = require('./event-bus');
 
 const debug = debugFactory('test');
 const { any, stringMatching } = expressTest.snapshot;
@@ -69,6 +70,7 @@ let totalBoots = 0;
 const startGhost = async (options = {}) => {
   await jobsService.shutdown();
   await DomainEvents.allSettled();
+  await eventBusTestHelpers.allSettledIfInitialized();
 
   /**
    * We never use the root content folder for testing!

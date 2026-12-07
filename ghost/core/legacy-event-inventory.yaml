@@ -1,0 +1,235 @@
+# Legacy event inventory. Update with `pnpm --filter ghost event-inventory:update`
+# (scans ghost/core/ server/, shared/, frontend/, and root wiring files).
+# Paths are relative to ghost/core/.
+# Legacy bus sections (domainEvents, commonEvents, modelEvents, routingEvents)
+# list what is left to port. A test keeps them in step with the code, so a new
+# use of a legacy mechanism shows here as an addition. A section is deleted once empty.
+# eventBusAccessors tracks shared/event-bus getInstance() callers outside boot.js and service roots.
+# opaqueFields tracks opaque<T>() fields on typed event definitions.
+domainEvents:
+  boot.js:
+    imports: 1
+  frontend/web/site.js:
+    imports: 1
+    dispatch: 1
+  server/api/endpoints/gifts.js:
+    imports: 1
+    dispatch: 2
+  server/models/member.js:
+    imports: 1
+    dispatch: 1
+  server/services/automations/automations-api-2.ts:
+    typeImports: 1
+    dispatch: 1
+  server/services/automations/automations-api.ts:
+    imports: 1
+  server/services/automations/service.ts:
+    typeImports: 1
+    dispatch: 1
+    subscribe: 3
+  server/services/comments/comments-service.js:
+    dispatch: 2
+  server/services/comments/index.ts:
+    imports: 1
+  server/services/email-analytics/index.ts:
+    typeImports: 1
+  server/services/email-service/email-event-processor.js:
+    dispatch: 6
+  server/services/email-suppression-list/mailgun-email-suppression-list.js:
+    imports: 1
+    dispatch: 1
+    subscribe: 2
+  server/services/gifts/gift-delivery-service.ts:
+    imports: 1
+    dispatch: 1
+  server/services/gifts/index.ts:
+    imports: 1
+    subscribe: 4
+  server/services/link-redirection/index.ts:
+    imports: 1
+  server/services/link-redirection/link-redirects-service.js:
+    dispatch: 1
+  server/services/link-tracking/index.js:
+    imports: 1
+  server/services/link-tracking/link-click-repository.js:
+    dispatch: 2
+  server/services/link-tracking/link-click-tracking-service.js:
+    subscribe: 1
+  server/services/members-events/index.js:
+    imports: 1
+  server/services/members-events/last-seen-at-updater.js:
+    subscribe: 4
+  server/services/members/members-api/members-api.js:
+    imports: 1
+    subscribe: 1
+  server/services/members/members-api/repositories/member-repository.js:
+    imports: 1
+    dispatch: 1
+  server/services/members/members-api/services/payments-service.js:
+    imports: 1
+    subscribe: 4
+  server/services/mentions/bookshelf-mention-repository.js:
+    dispatch: 1
+  server/services/mentions/index.ts:
+    imports: 1
+  server/services/milestones/bookshelf-milestone-repository.js:
+    dispatch: 1
+  server/services/milestones/in-memory-milestone-repository.js:
+    dispatch: 1
+  server/services/milestones/service.js:
+    imports: 1
+  server/services/milestones/slack-notifications/service.js:
+    imports: 1
+  server/services/milestones/slack-notifications/slack-notifications-service.js:
+    subscribe: 1
+  server/services/offers/offer-bookshelf-repository.js:
+    imports: 1
+    dispatch: 2
+  server/services/offers/offers-module.js:
+    imports: 1
+    subscribe: 2
+  server/services/posts/posts-service.js:
+    imports: 1
+    dispatch: 6
+  server/services/recommendations/index.ts:
+    imports: 1
+    subscribe: 1
+  server/services/staff/index.ts:
+    imports: 1
+  server/services/staff/staff-service.js:
+    subscribe: 4
+  server/services/stripe/stripe-service.js:
+    imports: 1
+    dispatch: 2
+  server/services/tiers/index.ts:
+    imports: 1
+  server/services/tiers/tier-repository.js:
+    dispatch: 1
+  server/services/users/index.ts:
+    imports: 1
+  server/services/users/users-service.ts:
+    dispatch: 1
+  server/services/verification-trigger.js:
+    imports: 1
+    subscribe: 1
+commonEvents:
+  boot.js:
+    imports: 1
+  bridge.js:
+    imports: 1
+    'on': 3
+  frontend/services/proxy.js:
+    imports: 1
+    'on': 1
+  frontend/services/sitemap/site-map-manager.js:
+    'on': 1
+  server/api/endpoints/slack.js:
+    imports: 1
+    emit: 1
+  server/api/endpoints/themes.js:
+    imports: 1
+    emit: 2
+  server/models/base/listeners.js:
+    imports: 1
+    'on': 2
+  server/models/base/plugins/events.js:
+    imports: 1
+    emit: 1
+  server/services/activitypub/activity-pub-service-wrapper.js:
+    imports: 1
+    'on': 3
+  server/services/email-service/email-service-wrapper.js:
+    imports: 1
+    'on': 1
+  server/services/indexnow-ping/index.ts:
+    imports: 1
+  server/services/indexnow-ping/indexnow-ping-service.ts:
+    'on': 2
+    removeListener: 4
+  server/services/link-redirection/index.ts:
+    imports: 1
+  server/services/link-redirection/link-redirect-repository.js:
+    'on': 1
+  server/services/member-welcome-emails/index.ts:
+    imports: 1
+    'on': 1
+  server/services/members-events/index.js:
+    imports: 1
+  server/services/members-events/last-seen-at-updater.js:
+    emit: 1
+  server/services/members/jobs/clean-expired-comped-task.ts:
+    emit: 1
+  server/services/members/jobs/index.js:
+    imports: 1
+  server/services/mentions/index.ts:
+    imports: 1
+  server/services/mentions/mention-sending-service.js:
+    'on': 6
+  server/services/post-scheduling/post-scheduling.ts:
+    imports: 1
+    'on': 3
+  server/services/posts-public/index.ts:
+    imports: 1
+    'on': 1
+  server/services/settings/settings-service.js:
+    imports: 1
+  server/services/slack-ping/index.ts:
+    imports: 1
+  server/services/slack-ping/slack-ping-service.ts:
+    'on': 2
+    removeListener: 4
+  server/services/stripe/service.js:
+    imports: 1
+    'on': 1
+    removeListener: 1
+  server/services/tags-public/index.ts:
+    imports: 1
+    'on': 1
+  server/services/webhooks/index.js:
+    imports: 1
+  server/services/webhooks/listen.js:
+    'on': 1
+    hasRegisteredListener: 1
+  server/web/parent/middleware/emit-events.js:
+    imports: 1
+    emit: 1
+  shared/i18n/index.js:
+    'on': 1
+    removeListener: 1
+  shared/settings-cache/cache-manager.js:
+    'on': 4
+    removeListener: 4
+modelEvents:
+  server/models/comment-like.js:
+    emitChange: 1
+  server/models/comment-report.js:
+    emitChange: 1
+  server/models/comment.js:
+    emitChange: 1
+  server/models/email.js:
+    emitChange: 3
+  server/models/integration.js:
+    emitChange: 1
+  server/models/label.js:
+    emitChange: 3
+  server/models/member.js:
+    emitChange: 7
+  server/models/post.js:
+    emitChange: 25
+  server/models/settings.js:
+    emitChange: 6
+  server/models/tag.js:
+    emitChange: 3
+  server/models/user.js:
+    emitChange: 7
+  server/models/webhook.js:
+    emitChange: 3
+routingEvents:
+  frontend/services/routing/router-manager.js:
+    imports: 1
+    emit: 2
+  frontend/services/sitemap/site-map-manager.js:
+    imports: 1
+    'on': 2
+eventBusAccessors: {}
+opaqueFields: {}

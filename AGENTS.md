@@ -97,6 +97,8 @@ service.
   [dependency rules](docs/practices/dependencies.md).
 - **Background jobs:** read the [jobs guide](docs/codebase/jobs.md) before
   adding a job.
+- **Events:** read the [events guide](docs/codebase/events.md) before
+  adding or porting an event.
 - **Repository tooling:** read the [tooling ownership guide](tools/README.md)
   and the owning folder README before adding or relocating scripts.
 - **ESLint:** use the shared factories and dependency rules in the
