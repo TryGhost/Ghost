@@ -639,6 +639,7 @@ const processEmailSteps = async ({
       }),
     ),
   );
+
   const retryAts = prepared.map((result) => result?.retryAt ?? null);
   const emailSends = prepared.flatMap((result) => (result?.emailSend ? [result.emailSend] : []));
   if (emailSends.length === 0) {
