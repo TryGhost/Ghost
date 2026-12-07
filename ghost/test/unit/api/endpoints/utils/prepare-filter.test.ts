@@ -130,7 +130,8 @@ describe('API filter stage', function () {
     ['refuses text that does not parse', [], 'status:'],
     ['refuses a list with an empty part', [], ['tag:news', '']],
     ['refuses a list with a part that is not text', [], ['tag:news', { tag: 'sport' }]],
-    ['refuses a filter that is neither text nor parsed', [], { status: 'draft' }],
+    ['refuses a filter that is not text', [], { status: 'draft' }],
+    ['refuses a parsed filter from an in-process caller', [], parseCondition('status:draft')],
     ['refuses a key the method never accepts', never(['password']), 'password:secret'],
     ['refuses a key outside the ones the method accepts', only(['tag']), 'status:draft'],
   ];
@@ -145,21 +146,11 @@ describe('API filter stage', function () {
     });
   }
 
-  it('passes a parsed filter from an in-process caller through when the method has no transforms', async function () {
-    const condition = parseCondition('status:draft');
-    assert.equal(await browseWith()(condition), condition);
-  });
-
   it('hands each transform the request context', async function () {
     const publishedForPublic: Step = (filter, { context }) =>
       context?.public ? narrow(f.eq('status', 'published'))(filter, {}) : filter;
 
     const received = await browseWith(publishedForPublic)('tag:news', { public: true });
     assert.deepEqual(nodeOf(received), parseFilter('(tag:news)+status:published'));
-  });
-
-  it('applies the method transforms to a parsed filter from an in-process caller', async function () {
-    const received = await browseWith(narrow(f.eq('type', 'post')))(parseCondition('status:draft'));
-    assert.deepEqual(nodeOf(received), parseFilter('(status:draft)+type:post'));
   });
 });

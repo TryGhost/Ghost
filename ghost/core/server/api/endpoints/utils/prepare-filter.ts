@@ -5,7 +5,6 @@ import {
   type Step,
   builder,
   filterError,
-  isCondition,
   listOf,
   parseCondition,
   refine,
@@ -16,9 +15,6 @@ function isText(value: unknown): value is string {
 }
 
 function conditionOf(value: unknown): Condition | undefined {
-  if (isCondition(value)) {
-    return value;
-  }
   if (value === undefined || value === null || value === '') {
     return undefined;
   }
