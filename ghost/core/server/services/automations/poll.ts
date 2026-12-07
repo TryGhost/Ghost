@@ -682,7 +682,6 @@ export const poll = async ({
 
   const { waits, emails } = groupByStepType(steps);
 
-  // Each handles its own step and send failures, so one type's failure doesn't lose the other's next poll.
   const [waitReadyAt, emailReadyAt] = await Promise.all([
     processWaitSteps(automationsApi, waits),
     processEmailSteps({
