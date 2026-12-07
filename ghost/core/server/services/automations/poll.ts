@@ -597,8 +597,6 @@ const sendEmails = async ({
     return { nextReadyAts, sentWithMailgun: false };
   }
 
-  // Each batch's steps are settled as soon as it's sent, not after every batch is, so a slow batch
-  // doesn't hold up the others' steps, and a crash before a step finishes can only resend its batch.
   const batchResults = await Promise.all(
     batches.map(async (batch) => {
       const deliveries = await deliverBatch(memberWelcomeEmailService, batch, tracking);
