@@ -12,11 +12,12 @@ import {
   isAPIError,
   sessionMiddleware,
 } from 'better-auth/api';
-import { parseCookies, setSessionCookie } from 'better-auth/cookies';
+import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import type { SignInCodeMessage } from '../../emails/sign-in-code';
 import type { Limiter } from '../rate-limit';
 import { DEVICE_VERIFICATION_PREFIX, ROUTES, SSO_PREFIX } from '../routes';
+import { cookiePairs, decodeCookieValue, duplicateOutcome } from '../request-cookies';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -109,16 +110,25 @@ const trustValue = (secret: string, userId: string, expiresAt: number) =>
 
 type Ctx = Pick<GenericEndpointContext, 'context' | 'headers'>;
 
-const requestCookies = (ctx: Ctx) => parseCookies(ctx.headers?.get('cookie') ?? '');
-
-function hasDeviceTrust(ctx: Ctx, userId: string): boolean {
-  const { name } = ctx.context.createAuthCookie(DEVICE_TRUST_COOKIE);
-  const value = requestCookies(ctx).get(name);
-  const expiresAt = Number(value?.split('.')[1]);
-  if (!value || !Number.isSafeInteger(expiresAt) || expiresAt * 1000 <= Date.now()) {
+function isTrustValue(ctx: Ctx, userId: string, value: string): boolean {
+  const expiresAt = Number(value.split('.')[1]);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt * 1000 <= Date.now()) {
     return false;
   }
   return safeEqual(value, trustValue(ctx.context.secret, userId, expiresAt));
+}
+
+// Checks every copy: a sibling host can set the same name on a parent domain
+function hasDeviceTrust(ctx: Ctx, userId: string): boolean {
+  const { name } = ctx.context.createAuthCookie(DEVICE_TRUST_COOKIE);
+  const copies = cookiePairs(ctx.headers?.get('cookie')).filter((p) => p.name === name);
+  const valid = copies.filter((p) => isTrustValue(ctx, userId, decodeCookieValue(p.value)));
+  if (copies.length > 1) {
+    ctx.context.logger.warn(
+      `Request sent ${copies.length} device-trust cookies (${duplicateOutcome(valid.length)})`,
+    );
+  }
+  return valid.length > 0;
 }
 
 export type CodeResult = 'verified' | 'invalid' | 'exhausted';

@@ -161,6 +161,20 @@ cookies when a request carries them to sign-in, device verification or
 sign-out, so the old session isn't left in the browser to come back if the URL
 changes back.
 
+Another host under the same parent domain can set a cookie of the same name
+for the parent domain (cookie tossing), and the browser sends both copies.
+Better Auth reads only one of them, so a tossed copy could shadow the real
+session. When the request carries the session cookie more than once,
+`ghostSessionGate` checks each copy's signature and looks up the ones that
+pass: if exactly one is a live session, the request continues with only that
+copy; with none, or more than one, it runs anonymous. `/sign-out` instead
+revokes every copy whose signature passes, in one batch and without looking
+them up, so a tossed copy can't leave the real session alive after the
+browser's cookie is cleared. The device-trust cookie
+is honoured when any copy passes its HMAC check for the user signing in. Both
+log a warning, with the outcome but no values. A request with one copy costs
+no extra lookup.
+
 Better Auth reads the client IP, for session rows and its rate limiter, only
 from request headers. A client can set any header, so Ghost points
 `advanced.ipAddress.ipAddressHeaders` at its own `x-ghost-client-ip`, which
@@ -512,7 +526,10 @@ it on, sign-in asks for an email code (see
 Under `better-auth`, `POST /session` (`session-controller.ts`) calls
 `signInEmail` with headers only and `returnHeaders`, and forwards the session
 cookie, with the legacy body, `201`, rate limits and `userLogin` reset on
-success. `DELETE /session` calls `signOut` and answers `204`. Server-side calls skip Better
+success. `DELETE /session` calls `signOut` and answers `204`. Without an
+`Authorization` header it skips authentication and checks only the admin
+origin, so a repeated session cookie, which authentication would treat as
+anonymous, still reaches sign-out and is revoked. Server-side calls skip Better
 Auth's origin checks, so the controller keeps the legacy login-CSRF check. It
 answers Better Auth's `INVALID_EMAIL_OR_PASSWORD` with one generic error, a
 `422` `ValidationError` "Your email or password is incorrect." with no `code`,
