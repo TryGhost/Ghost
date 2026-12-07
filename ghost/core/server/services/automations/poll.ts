@@ -76,16 +76,16 @@ type PollOptions = {
 
 const groupByStepType = (
   steps: readonly AutomationStepToRun[],
-): { waits: WaitStep[]; emails: SendEmailStep[] } => {
-  const waits: WaitStep[] = [];
+): { emails: SendEmailStep[]; waits: WaitStep[] } => {
   const emails: SendEmailStep[] = [];
+  const waits: WaitStep[] = [];
   for (const step of steps) {
     switch (step.type) {
-      case 'wait':
-        waits.push(step);
-        break;
       case 'send_email':
         emails.push(step);
+        break;
+      case 'wait':
+        waits.push(step);
         break;
       default: {
         const _exhaustive: never = step;
@@ -95,7 +95,7 @@ const groupByStepType = (
       }
     }
   }
-  return { waits, emails };
+  return { emails, waits };
 };
 
 const getExpectedMemberStatus = (
@@ -721,16 +721,16 @@ export const poll = async ({
   // - it would add complexity
   const fullClaimPollAt = steps.length >= MAX_STEPS_PER_POLL ? new Date() : null;
 
-  const { waits, emails } = groupByStepType(steps);
+  const { emails, waits } = groupByStepType(steps);
 
-  const [waitReadyAt, emailReadyAt] = await Promise.all([
-    processWaitSteps(automationsApi, waits),
+  const [emailReadyAt, waitReadyAt] = await Promise.all([
     processEmailSteps({
       automationsApi,
       memberWelcomeEmailService,
       scheduleAutomationEmailAnalyticsJob,
       steps: emails,
     }),
+    processWaitSteps(automationsApi, waits),
   ]);
 
   const nextPollAt = dateMin(nextStepReadyAt, fullClaimPollAt, waitReadyAt, emailReadyAt);
