@@ -1,7 +1,7 @@
 # Avoid negated patterns. They prevent BuildKit from pruning ignored directories
 # during wildcard COPY context discovery, causing severe build slowdowns.
 
-node_modules
+**/node_modules
 
 .nxcache
 .nx
