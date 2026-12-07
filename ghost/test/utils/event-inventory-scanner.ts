@@ -391,13 +391,34 @@ export function scanSourceText(
   }
   pass1b(sourceFile);
 
-  // A later property overrides an earlier one, and a spread can set any property, so the
-  // value that counts is the last one written, and a spread after it makes it unknown.
+  // A later property overrides an earlier one, and a spread or a computed key can set any
+  // property, so the value that counts is the last one written, and a spread or computed key
+  // after it makes it unknown. A computed key that is a string literal is an ordinary key.
+  function staticKeyOf(prop: ts.ObjectLiteralElementLike): string | null {
+    const name = prop.name;
+    if (!name) {
+      return null;
+    }
+    if (ts.isIdentifier(name) || ts.isStringLiteral(name)) {
+      return name.text;
+    }
+    if (ts.isComputedPropertyName(name)) {
+      const expression = unwrapTypeAndParenExpressions(name.expression);
+      if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
+        return expression.text;
+      }
+    }
+    return null;
+  }
+
+  function mayOverride(prop: ts.ObjectLiteralElementLike): boolean {
+    return ts.isSpreadAssignment(prop) || (prop.name !== undefined && staticKeyOf(prop) === null);
+  }
+
   function isOptionNamed(prop: ts.ObjectLiteralElementLike, option: string): boolean {
     return (
       (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) &&
-      (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
-      prop.name.text === option
+      staticKeyOf(prop) === option
     );
   }
 
@@ -412,7 +433,7 @@ export function scanSourceText(
     }
     let name: string | null = null;
     for (const prop of unwrapped.properties) {
-      if (ts.isSpreadAssignment(prop)) {
+      if (mayOverride(prop)) {
         name = null;
       } else if (isOptionNamed(prop, 'name')) {
         const init = ts.isPropertyAssignment(prop)
@@ -438,7 +459,7 @@ export function scanSourceText(
     }
     let transactional: boolean | null = false;
     for (const prop of unwrapped.properties) {
-      if (ts.isSpreadAssignment(prop)) {
+      if (mayOverride(prop)) {
         transactional = null;
       } else if (isOptionNamed(prop, 'transactional')) {
         const init = ts.isPropertyAssignment(prop)

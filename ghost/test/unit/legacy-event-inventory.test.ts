@@ -311,6 +311,21 @@ describe('legacy event inventory scanner', function () {
     );
     assert.equal(spreadBefore.definedEvents[0]?.name, 'sample.created');
     assert.equal(spreadBefore.definedEvents[0]?.transactional, true);
+
+    // A computed key can name any option, unless it is a string literal.
+    const computed = scanSourceText(
+      'shared/events/computed.ts',
+      `import { defineEvent } from '#support/events';\nexport const Computed = defineEvent({ name: 'first.event', [key]: 'second.event', schema: s });\n`,
+    );
+    assert.equal(computed.definedEvents[0]?.name, null);
+    assert.equal(computed.definedEvents[0]?.transactional, null);
+
+    const literalComputed = scanSourceText(
+      'shared/events/literal-computed.ts',
+      `import { defineEvent } from '#support/events';\nexport const Literal = defineEvent({ name: 'first.event', ['name']: 'second.event', schema: s });\n`,
+    );
+    assert.equal(literalComputed.definedEvents[0]?.name, 'second.event');
+    assert.equal(literalComputed.definedEvents[0]?.transactional, false);
   });
 
   it('scans a TypeScript file once when build:tsc has written its JavaScript beside it', function () {
