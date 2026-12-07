@@ -368,10 +368,10 @@ jobs:
             --withTarget test:acceptance \
             --projects 'tag:playwright' \
             --json)
-          # Admin's suite is split three ways, as the test:acceptance:shard-*
+          # Admin's suite is split four ways, as the test:acceptance:shard-*
           # targets; every other app runs its test:acceptance target whole.
           PLAYWRIGHT_MATRIX=$(jq -c '[.[] | . as $app |
-            (if $app == "@tryghost/admin" then 3 else 1 end) as $total |
+            (if $app == "@tryghost/admin" then 4 else 1 end) as $total |
             range(1; $total + 1) | {
               app: $app, shardIndex: ., shardTotal: $total,
               target: (if $total > 1 then "test:acceptance:shard-\(.)" else "test:acceptance" end)
@@ -1574,7 +1574,7 @@ jobs:
   # job_apps_acceptance-tests on Nx Cloud workers, for runs that hold the Nx
   # Cloud token (see USE_NX_WORKERS in job_setup). Its own pool of browser
   # workers, sized for the apps affected (.nx/pipelines/ci.yaml), so Admin's
-  # three shards each get a worker whatever size the job_nx_cloud pool is.
+  # four shards each get a worker whatever size the job_nx_cloud pool is.
   # Without workers the suites would run here, where no browsers are
   # installed, so the job fails instead; NX_CLOUD_WORKERS=false moves them
   # back to GitHub runners.
@@ -1612,7 +1612,7 @@ jobs:
           fi
 
       # The suites run once, as on GitHub runners: a retry would hide a flaky
-      # spec. Admin's runs as its three shard targets, so each gets a worker.
+      # spec. Admin's runs as its four shard targets, so each gets a worker.
       # A worker's container reports the host's cores, so Playwright Test's
       # "100%" of them would start 16 workers on 4 vCPUs: the Playwright Test
       # suites get the 4 a GitHub runner gives them. Vitest's take no
@@ -1644,7 +1644,7 @@ jobs:
             pids+=($!)
           fi
           if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
-            timeout 30m pnpm nx run-many -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 -p @tryghost/admin &
+            timeout 30m pnpm nx run-many -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin &
             pids+=($!)
           fi
 
@@ -1676,10 +1676,10 @@ jobs:
         # Reporting must not change the test step's result if the report is incomplete.
         continue-on-error: true
         run: |
-          for shard in 1 2 3; do
+          for shard in 1 2 3 4; do
             node tools/scripts/ci/summarize-admin-acceptance.ts \
               --report="clients/admin/test-results/acceptance-${shard}.json" \
-              --shard="${shard}/3" >> "$GITHUB_STEP_SUMMARY"
+              --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
           done
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
