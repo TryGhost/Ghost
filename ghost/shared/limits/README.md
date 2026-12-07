@@ -35,8 +35,15 @@ module:
   periodic limits must configure a subscription. The help link is
   `hostSettings:billing:url` only when `hostSettings:billing:enabled` is exactly
   `true` and the URL is a non-empty string; otherwise it is
-  `https://ghost.org/help/`. An `IncorrectUsageError` from the limit service is
-  logged with `logging.warn`, so a misconfigured host still boots. Loading stops
+  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads
+  `hostSettings:limits` without changing which limits apply, and each value
+  outside the configuration it accepts is logged with `logging.warn` and the
+  message `Host limit configuration outside the accepted rules`, with the
+  problem in `hostLimitConfig`. Its `question`, where it has one, is the number
+  of the production question it answers in the proposal comment on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it). An `IncorrectUsageError` from the limit service is
+  logged with `logging.warn`, so a misconfigured host still boots, followed by a
+  `limits-not-loaded` report naming the limits that were not loaded. Loading stops
   at the limit that failed: the limits configured before it stay active, and
   it and the limits after it are not loaded. Any other error rejects the start.
 - **`stop()`** then **`start()`** loads the limits again into the same service,

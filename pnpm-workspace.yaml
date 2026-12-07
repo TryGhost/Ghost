@@ -39,7 +39,9 @@ allowBuilds:
   '@sentry/cli': false
   'esbuild@0.25.12 || 0.28.2': true
   'fsevents@2.3.3': true
-  'nx@24.1.0': true
+  # nx's postinstall only pre-fetches the Nx Cloud client, which nx also fetches
+  # on demand when it runs, so no nx version needs approving.
+  nx: false
   'sharp@0.35.5': true
   # result of build step not used
   msw: false
@@ -206,7 +208,7 @@ catalog:
   '@lexical/selection': 0.54.0
   '@lexical/text': 0.54.0
   '@lexical/utils': 0.54.0
-  libphonenumber-js: 1.13.15
+  libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
   luxon: 3.7.2
@@ -217,7 +219,7 @@ catalog:
   msw: 2.14.6
   nock: 14.0.17
   node-html-markdown: 2.0.0
-  nx: 24.1.0
+  nx: 24.1.1
   oxfmt: 0.77.0
   '@oxlint/plugins': 1.92.0
   oxlint: 1.92.0
@@ -348,7 +350,7 @@ overrides:
   # the final dependency list
   'consolidate@0.15.1': ^1.0.4
   supports-color: '10.2.2'
-  'trim@<0.0.3': ^0.0.3
+  'trim@<0.0.3': ^1.0.0
   # Security patches within the same major for dev, build and test tooling
   # micromark-extension-math asks for ^0.16; markdownlint never loads its katex renderer
   'katex@>=0.11.0 <0.18.2': ^0.18.2
