@@ -194,6 +194,55 @@ const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Pro
   }
 };
 
+const markMaxAttemptsExceeded = async (
+  automationsApi: PollOptions['automationsApi'],
+  step: AutomationStepToRun,
+): Promise<void> => {
+  await automationsApi.markStepTerminal(step, 'failed');
+  logging.warn(
+    {
+      system: {
+        event: 'automations.poll.max_attempts',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Step ${step.id} exceeded max attempts`,
+  );
+};
+
+const handleStepExecutionFailure = async ({
+  automationsApi,
+  err,
+  step,
+}: Readonly<{
+  automationsApi: PollOptions['automationsApi'];
+  err: unknown;
+  step: AutomationStepToRun;
+}>): Promise<Date | null> => {
+  logging.error(
+    {
+      err: getMailgunError(err),
+      system: {
+        event: 'automations.poll.step_execution_failed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
+  );
+
+  if (step.step_attempts < MAX_ATTEMPTS) {
+    const retryAt = new Date(Date.now() + RETRY_DELAY_MS);
+    const didRetry = await automationsApi.retryStep(step, retryAt);
+    if (didRetry) {
+      return retryAt;
+    }
+  } else {
+    await markMaxAttemptsExceeded(automationsApi, step);
+  }
+
+  return null;
+};
+
 /**
  * Runs the checks every step must pass, such as "is this automation still active?".
  *
@@ -352,39 +401,6 @@ const hasUpdatesAndAnnouncementsEnabled = (member: MemberModel): boolean => {
   return isSubscribedToAnyNewsletters;
 };
 
-const handleStepExecutionFailure = async ({
-  automationsApi,
-  err,
-  step,
-}: Readonly<{
-  automationsApi: PollOptions['automationsApi'];
-  err: unknown;
-  step: AutomationStepToRun;
-}>): Promise<Date | null> => {
-  logging.error(
-    {
-      err: getMailgunError(err),
-      system: {
-        event: 'automations.poll.step_execution_failed',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
-  );
-
-  if (step.step_attempts < MAX_ATTEMPTS) {
-    const retryAt = new Date(Date.now() + RETRY_DELAY_MS);
-    const didRetry = await automationsApi.retryStep(step, retryAt);
-    if (didRetry) {
-      return retryAt;
-    }
-  } else {
-    await markMaxAttemptsExceeded(automationsApi, step);
-  }
-
-  return null;
-};
-
 /**
  * Resolves to an email that should be sent, or a time to retry if something
  * failed, or an all-null result if the member has unsubscribed.
@@ -455,22 +471,6 @@ const prepareEmailSends = async (
   return { emailSends, retryAts };
 };
 
-const markMaxAttemptsExceeded = async (
-  automationsApi: PollOptions['automationsApi'],
-  step: AutomationStepToRun,
-): Promise<void> => {
-  await automationsApi.markStepTerminal(step, 'failed');
-  logging.warn(
-    {
-      system: {
-        event: 'automations.poll.max_attempts',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Step ${step.id} exceeded max attempts`,
-  );
-};
-
 const recordEmailSent = async (
   automationsApi: PollOptions['automationsApi'],
   { step, memberId, member }: EmailSend,
@@ -515,7 +515,11 @@ const settleEmailStep = async (
     await recordEmailSent(automationsApi, emailSendResult.emailSend, emailSendResult.toRecord);
     return await finishStep(automationsApi, step);
   } else {
-    return await handleStepExecutionFailure({ automationsApi, err: emailSendResult.err, step });
+    return await handleStepExecutionFailure({
+      automationsApi,
+      err: emailSendResult.err,
+      step,
+    });
   }
 };
 /**
