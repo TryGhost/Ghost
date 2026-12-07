@@ -30,7 +30,7 @@ same package exports.
 | ------------- | -------------------------------------------------------------------------------------------------------- |
 | `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
 | `collections` | `AutoFillingMap`                                                                                         |
-| `events`      | `defineEvent()`, `opaque()`, `EventBus`; types such as `EventPayload` and `EventHandler`                 |
+| `events`      | `defineEvent()`, `opaque()`; types such as `EventPayload` and `EventHandler`                             |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
 | `service`     | `defineService()`; type `ServiceLifecycle`                                                               |
 | `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
@@ -88,69 +88,35 @@ whose date logic still uses Moment Timezone import it directly, as the
 
 ### Events
 
-A typed in-process event bus. An event is defined once, with a name and a
+Typed event definitions. An event is defined once, with a name and a
 [Zod](https://zod.dev/) schema, and the definition is what emitters and
-subscribers share:
+subscribers share. The bus that delivers them is `EventBus` in
+[Foundation](../foundation/README.md#events): it holds subscribers, so the
+application builds one and hands it to the code that uses it.
 
 ```ts
 import { z } from 'zod';
-import { defineEvent, EventBus, type EventPayload } from '#support/events';
+import { defineEvent, type EventPayload } from '#support/events';
 
 export const InvoicePaidEvent = defineEvent({
   name: 'invoice.paid',
   schema: z.object({ invoiceId: z.string(), paidAt: z.date() }),
 });
 export type InvoicePaidEventPayload = EventPayload<typeof InvoicePaidEvent>;
-
-const bus = new EventBus({ logger, afterCommit });
-bus.register(InvoicePaidEvent, { afterCommit: [(payload) => sendReceipt(payload)] });
-bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
 ```
 
 - `defineEvent({ name, schema, transactional? })` returns a frozen definition.
   `transactional: true` marks an event whose subscribers may write inside the
   emitter's transaction; it defaults to `false`. `EventPayload<typeof Event>`
-  is the payload type, inferred from the schema.
-- `new EventBus({ logger, afterCommit, testHelpers? })` builds a bus. The
-  caller supplies `afterCommit(transacting, fn, onFailure)`, which runs `fn`
-  once `transacting` has committed and calls `onFailure` if it rolls back. The
-  bus holds no transaction library of its own. `EventBus<Transaction, Context>`
-  types the transaction and the context that `inTransaction` handlers receive.
-- `register(event, { inTransaction?, afterCommit? })` adds subscribers by
-  phase. `inTransaction` is a type error, and throws, for an event that is not
-  transactional.
-- `emit(event, payload, { transacting? })` is for events that are not
-  transactional. Without `transacting` it calls the `afterCommit` handlers
-  before it returns. With `transacting` it hands them to the injected
-  `afterCommit`, so they run once the transaction commits and not at all if
-  it rolls back.
-- `emitInTransaction(event, payload, { transacting, context? })` is for
-  transactional events and requires `transacting`. It awaits each
-  `inTransaction(trx, context, payload)` handler in registration order, then
-  schedules the `afterCommit` handlers as `emit` does. The first handler that
-  throws stops the rest, rejects the returned promise and schedules nothing,
-  so the caller must let the error roll the transaction back: a caller that
-  catches it and commits keeps whatever the earlier handlers wrote.
-- `afterCommit` handlers are started in registration order and not awaited by
-  the emitter or by each other. One that throws or rejects is logged with
-  `logger.error`, and the others still run.
-- Every emit checks the payload with `schema.safeParse`. A payload that fails
-  is reported with `logger.warn` and still delivered. Subscribers always
-  receive the object that was emitted, never the parsed copy, so a schema must
-  not transform, coerce or default.
+  is the payload type, inferred from the schema, and `EventHandler<typeof Event>`
+  the type of an `afterCommit` handler.
+- A schema must not transform, coerce or default: subscribers receive the
+  object that was emitted, never the parsed copy.
 - `opaque<T>()` is a schema for a field that holds a live object, such as a
   model, which cannot be validated or stored. It accepts any value that is
   not `null` or `undefined` and brands the type, so `SerializableEvent<E>` and
   `HasOpaque<T>` can reject such an event at compile time wherever a payload
   would have to be stored.
-- `clearSubscribers()` removes every subscriber, for a process that boots
-  more than once.
-- `forTests()` is available on a bus built with `testHelpers: true` and
-  throws otherwise. It returns `allSettled()`, which resolves once every
-  started handler and scheduled delivery has finished, `subscribe(event,
-  handler)`, which adds an `afterCommit` handler and returns a function that
-  removes it, and `setThrowOnValidationError(enabled)`, which makes a payload
-  that fails its schema throw from the emit.
 
 ### Module
 

@@ -52,7 +52,11 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
-  const site = { adapterManager: { getAdapter: () => scheduler }, mail: { senderPolicy: {} } };
+  const site = {
+    adapterManager: { getAdapter: () => scheduler },
+    mail: { senderPolicy: {} },
+    eventBus,
+  };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
@@ -124,7 +128,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         prometheusClient: null,
         jobsService,
         ghostServer,
-        eventBus,
         site,
       }),
     site,

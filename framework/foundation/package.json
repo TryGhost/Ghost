@@ -20,6 +20,11 @@
       "types": "./build/adapter-manager/index.d.ts",
       "default": "./build/adapter-manager/index.js"
     },
+    "./events": {
+      "source": "./src/events/index.ts",
+      "types": "./build/events/index.d.ts",
+      "default": "./build/events/index.js"
+    },
     "./logging": {
       "source": "./src/logging/index.ts",
       "types": "./build/logging/index.d.ts",
@@ -37,7 +42,9 @@
   },
   "dependencies": {
     "@tryghost/errors": "catalog:",
-    "@tryghost/logging": "catalog:"
+    "@tryghost/logging": "catalog:",
+    "@tryghost/support": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

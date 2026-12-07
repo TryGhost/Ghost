@@ -6,33 +6,36 @@ import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { z } from 'zod';
-import type { AfterCommitFn, EventBusTransaction } from '#support/events';
+import type { EventBusLogger, EventBusTestHelpers, EventBusTransaction } from '#foundation/events';
+import type { RequestContext } from '../../../core/shared/request-context';
 import { afterCommit as realAfterCommit } from '../../../core/server/lib/after-commit';
-import type * as SharedEventBusModule from '../../../core/shared/event-bus';
 import type * as TestEventBusUtilsModule from '../../utils/event-bus';
 
 const ghostRoot = path.resolve(__dirname, '../../..');
 const ghostRequire = createRequire(path.join(ghostRoot, 'index.js'));
 const localRequire = createRequire(__filename);
 
-const { defineEvent, EventBus } = localRequire(
-  '#support/events',
-) as typeof import('#support/events');
+// Required, as Core requires them, so these are the copies boot uses.
+const { defineEvent } = localRequire('#support/events') as typeof import('#support/events');
+const { EventBus } = localRequire('#foundation/events') as typeof import('#foundation/events');
+const { provideEventBus } = localRequire(
+  '../../../bootstrap/event-bus',
+) as typeof import('../../../bootstrap/event-bus');
+const utils = localRequire('../../utils/event-bus') as typeof TestEventBusUtilsModule;
 
-const SHARED_EVENT_BUS_PATH = localRequire.resolve('../../../core/shared/event-bus');
-const TEST_EVENT_BUS_UTILS_PATH = localRequire.resolve('../../utils/event-bus');
+const busKey = Symbol.for('ghost/bootstrap/event-bus:bus');
+type BusSlot = { [busKey]?: ReturnType<typeof provideEventBus> };
 
-describe('shared/event-bus', function () {
-  let previousSharedModule: NodeJS.Module | undefined;
-  let previousUtilsModule: NodeJS.Module | undefined;
+/** A bus composed as bootstrap composes Ghost's, with the logger and afterCommit given. */
+function createBus(options: { logger: EventBusLogger; afterCommit: typeof realAfterCommit }) {
+  return new EventBus<Knex.Transaction, RequestContext>({ ...options, testHelpers: true });
+}
+
+describe('bootstrap event bus', function () {
   let originalNodeEnv: string | undefined;
 
   beforeEach(function () {
     originalNodeEnv = process.env.NODE_ENV;
-    previousSharedModule = localRequire.cache[SHARED_EVENT_BUS_PATH];
-    previousUtilsModule = localRequire.cache[TEST_EVENT_BUS_UTILS_PATH];
-    delete localRequire.cache[SHARED_EVENT_BUS_PATH];
-    delete localRequire.cache[TEST_EVENT_BUS_UTILS_PATH];
   });
 
   afterEach(function () {
@@ -42,39 +45,41 @@ describe('shared/event-bus', function () {
     } else {
       process.env.NODE_ENV = originalNodeEnv;
     }
-
-    delete localRequire.cache[SHARED_EVENT_BUS_PATH];
-    if (previousSharedModule) {
-      localRequire.cache[SHARED_EVENT_BUS_PATH] = previousSharedModule;
-    }
-
-    delete localRequire.cache[TEST_EVENT_BUS_UTILS_PATH];
-    if (previousUtilsModule) {
-      localRequire.cache[TEST_EVENT_BUS_UTILS_PATH] = previousUtilsModule;
-    }
   });
 
-  function loadSharedEventBus(): typeof SharedEventBusModule {
-    return localRequire(SHARED_EVENT_BUS_PATH);
+  /** Builds a bus in an empty slot under `nodeEnv`, then puts the thread's bus back. */
+  function provideFreshBus(nodeEnv: string | undefined) {
+    const slot = globalThis as BusSlot;
+    const previous = slot[busKey];
+    delete slot[busKey];
+    if (nodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = nodeEnv;
+    }
+    try {
+      return provideEventBus();
+    } finally {
+      slot[busKey] = previous;
+    }
   }
 
-  function loadTestEventBusUtils(): typeof TestEventBusUtilsModule {
-    return localRequire(TEST_EVENT_BUS_UTILS_PATH);
-  }
-
-  it('loads #support/events through Node CommonJS require() from ghost', function () {
+  it('loads #support/events and #foundation/events through Node CommonJS require() from ghost', function () {
     const supportEvents = ghostRequire('#support/events') as typeof import('#support/events');
+    const foundationEvents = ghostRequire(
+      '#foundation/events',
+    ) as typeof import('#foundation/events');
 
     assert.equal(typeof supportEvents.defineEvent, 'function');
     assert.equal(typeof supportEvents.opaque, 'function');
-    assert.equal(typeof supportEvents.EventBus, 'function');
+    assert.equal(typeof foundationEvents.EventBus, 'function');
 
     const PingEvent = supportEvents.defineEvent({
       name: 'cjs.ping',
       schema: z.object({ message: z.string() }),
     });
 
-    const bus = new supportEvents.EventBus({
+    const bus = new foundationEvents.EventBus({
       logger: { error: () => {}, warn: () => {} },
       afterCommit: (_tx, fn) => fn(),
     });
@@ -92,59 +97,45 @@ describe('shared/event-bus', function () {
     assert.deepEqual(seen, ['loaded-via-cjs']);
   });
 
-  it('reports initialization status cleanly and throws IncorrectUsageError before init()', function () {
-    const sharedEventBus = loadSharedEventBus();
-
-    assert.equal(sharedEventBus.isInitialized(), false);
-    assert.throws(
-      () => sharedEventBus.getInstance(),
-      (err) => err instanceof errors.IncorrectUsageError,
-    );
-
-    sharedEventBus.init({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
-
-    assert.equal(sharedEventBus.isInitialized(), true);
+  it('returns the same bus on every call, kept in its globalThis slot', function () {
+    const bus = provideEventBus();
+    assert.ok(bus instanceof EventBus);
+    assert.equal(provideEventBus(), bus);
+    assert.equal((globalThis as BusSlot)[busKey], bus);
   });
 
-  it('initializes the singleton and clears subscribers on a second init() (reboot)', function () {
-    const sharedEventBus = loadSharedEventBus();
-    const afterCommit: AfterCommitFn = (_tx, fn) => fn();
-    const logger = { error: sinon.stub(), warn: sinon.stub() };
+  it("logs through Ghost's logger and delivers after the outermost commit", async function () {
+    const logging = localRequire('@tryghost/logging');
+    const warn = sinon.stub(logging, 'warn');
+    const bus = provideFreshBus('testing');
 
-    const first = sharedEventBus.init({ logger, afterCommit });
-    assert.ok(first instanceof EventBus);
-    assert.equal(sharedEventBus.getInstance(), first);
-
-    const RebootEvent = defineEvent({
-      name: 'shared.reboot',
-      schema: z.object({ value: z.string() }),
+    const ComposedEvent = defineEvent({
+      name: 'bootstrap.composed',
+      schema: z.object({ id: z.string() }),
     });
-    let calls = 0;
-    first.register(RebootEvent, {
-      afterCommit: [
-        () => {
-          calls += 1;
-        },
-      ],
-    });
-    first.emit(RebootEvent, { value: 'before' });
-    assert.equal(calls, 1);
+    const delivered: unknown[] = [];
+    bus.register(ComposedEvent, { afterCommit: [(payload) => void delivered.push(payload.id)] });
 
-    const second = sharedEventBus.init({ logger, afterCommit });
-    assert.equal(second, first);
-    assert.equal(sharedEventBus.getInstance(), first);
+    bus.emit(ComposedEvent, { id: 123 } as unknown as { id: string });
+    sinon.assert.calledOnce(warn);
 
-    second.emit(RebootEvent, { value: 'after' });
-    assert.equal(calls, 1);
+    const outerCommit = Promise.withResolvers<void>();
+    const nestedTx = {
+      executionPromise: Promise.resolve(),
+      parentTransaction: { executionPromise: outerCommit.promise },
+    } as unknown as Knex.Transaction;
+    bus.emit(ComposedEvent, { id: 'committed' }, { transacting: nestedTx });
+    await setTimeout(0);
+    assert.deepEqual(delivered, [123]);
+
+    outerCommit.resolve();
+    await bus.forTests().allSettled();
+    assert.deepEqual(delivered, [123, 'committed']);
   });
 
   it('delivers on commit and drops on rollback when wired with server/lib/after-commit', async function () {
-    const sharedEventBus = loadSharedEventBus();
     const loggerError = sinon.stub();
-    const bus = sharedEventBus.init({
+    const bus = createBus({
       logger: { error: loggerError, warn: sinon.stub() },
       afterCommit: realAfterCommit,
     });
@@ -204,37 +195,13 @@ describe('shared/event-bus', function () {
   });
 
   it('enables forTests() only when NODE_ENV starts with test', function () {
-    process.env.NODE_ENV = 'testing';
-    const testBusModule = loadSharedEventBus();
-    const testBus = testBusModule.init({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
-    assert.equal(typeof testBus.forTests().allSettled, 'function');
-
-    delete localRequire.cache[SHARED_EVENT_BUS_PATH];
-    process.env.NODE_ENV = 'production';
-    const prodBusModule = loadSharedEventBus();
-    const prodBus = prodBusModule.init({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
-    assert.throws(
-      () => prodBus.forTests(),
-      (err) => err instanceof errors.IncorrectUsageError,
-    );
-
-    delete localRequire.cache[SHARED_EVENT_BUS_PATH];
-    delete process.env.NODE_ENV;
-    const unsetBusModule = loadSharedEventBus();
-    const unsetBus = unsetBusModule.init({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
-    assert.throws(
-      () => unsetBus.forTests(),
-      (err) => err instanceof errors.IncorrectUsageError,
-    );
+    assert.equal(typeof provideFreshBus('testing').forTests().allSettled, 'function');
+    for (const nodeEnv of ['production', undefined]) {
+      assert.throws(
+        () => provideFreshBus(nodeEnv).forTests(),
+        (err) => err instanceof errors.IncorrectUsageError,
+      );
+    }
   });
 
   it('logs two-argument warnings and errors cleanly through GhostLogger with stack info', function () {
@@ -258,8 +225,7 @@ describe('shared/event-bus', function () {
       },
     };
 
-    const sharedEventBus = loadSharedEventBus();
-    const bus = sharedEventBus.init({
+    const bus = createBus({
       logger,
       afterCommit: (_tx, fn) => fn(),
     });
@@ -290,17 +256,10 @@ describe('shared/event-bus', function () {
     assert.ok(typeof captured[1]?.obj.err.stack === 'string');
   });
 
-  it('test utility bridge settles only when initialized and shares the require() instance', async function () {
-    const utils = loadTestEventBusUtils();
-
-    // Uninitialized bus is a safe no-op for global test hooks.
-    await utils.allSettledIfInitialized();
-
-    const sharedEventBus = loadSharedEventBus();
-    const bus = sharedEventBus.init({
-      logger: { error: () => {}, warn: () => {} },
-      afterCommit: (_tx, fn) => fn(),
-    });
+  it('test utilities reach the bus boot built and wait for its handlers', async function () {
+    const bus = provideEventBus();
+    const helpers: EventBusTestHelpers = utils.getEventBusForTests();
+    assert.equal(helpers, bus.forTests());
 
     assert.equal(utils.getEventBus(), bus);
 
@@ -315,14 +274,14 @@ describe('shared/event-bus', function () {
     });
 
     let completed = false;
-    utils.getEventBusForTests().subscribe(BridgeEvent, async () => {
+    helpers.subscribe(BridgeEvent, async () => {
       await handlerDone;
       completed = true;
     });
 
     bus.emit(BridgeEvent, { ok: true });
     let settled = false;
-    const wait = utils.allSettledIfInitialized().then(() => {
+    const wait = utils.allEventsSettled().then(() => {
       settled = true;
     });
 
@@ -335,9 +294,8 @@ describe('shared/event-bus', function () {
   });
 
   it('delivers emitInTransaction sequentially with real afterCommit, rolls back cleanly, and skips afterCommit on handler error', async function () {
-    const sharedEventBus = loadSharedEventBus();
     const loggerError = sinon.stub();
-    const bus = sharedEventBus.init({
+    const bus = createBus({
       logger: { error: loggerError, warn: sinon.stub() },
       afterCommit: realAfterCommit,
     });

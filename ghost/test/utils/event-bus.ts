@@ -1,27 +1,18 @@
-import type { EventBusTestHelpers } from '#support/events';
-import type * as EventBusModule from '../../core/shared/event-bus';
-import type { GhostEventBus } from '../../core/shared/event-bus';
+import type { EventBusTestHelpers } from '#foundation/events';
+import { provideEventBus } from '../../bootstrap/event-bus';
+import type { GhostEventBus } from '../../core/site-dependencies';
 
-// Ghost's runtime code loads `core/shared/event-bus` via CommonJS `require()`
-// (under tsx in tests). Using `require()` here too guarantees test helpers
-// interact with the same singleton instance rather than a separate Vite copy.
-function loadEventBusModule(): typeof EventBusModule {
-  return require('../../core/shared/event-bus');
-}
-
+// Bootstrap keeps the bus in a Symbol.for slot on globalThis, so this returns the bus
+// boot built, whichever copy of the module loaded it.
 export function getEventBus(): GhostEventBus {
-  return loadEventBusModule().getInstance();
+  return provideEventBus();
 }
 
 export function getEventBusForTests(): EventBusTestHelpers {
   return getEventBus().forTests();
 }
 
-export async function allSettledIfInitialized(): Promise<void> {
-  const eventBusModule = loadEventBusModule();
-  if (!eventBusModule.isInitialized()) {
-    return;
-  }
-
-  await eventBusModule.getInstance().forTests().allSettled();
+/** Waits until every event emitted so far has been delivered and its handlers have settled. */
+export async function allEventsSettled(): Promise<void> {
+  await getEventBusForTests().allSettled();
 }

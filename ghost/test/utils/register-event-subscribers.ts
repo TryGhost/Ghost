@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import sinon from 'sinon';
-import { EventBus } from '#support/events';
+import { EventBus } from '#foundation/events';
 import type {
   RegisterInInitCoreDependencies,
   RegisterInInitServicesDependencies,

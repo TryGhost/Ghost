@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 import errors from '@tryghost/errors';
-import { describe, it, vi } from 'vitest';
+import { describe, expectTypeOf, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   defineEvent,
+  opaque,
+  type EventHandler,
+  type SerializableEvent,
+} from '@tryghost/support/events';
+import {
   EventBus,
   type AfterCommitFn,
   type EventBusTransaction,
+  type InTransactionEventHandler,
 } from '../../src/events/index.ts';
 
 function createAfterCommit(): AfterCommitFn {
@@ -1009,5 +1015,162 @@ describe('EventBus', function () {
 
       assert.equal(afterCommit.mock.calls.length, 0);
     });
+  });
+});
+
+class Tier {
+  readonly id: string;
+
+  constructor(id: string) {
+    this.id = id;
+  }
+}
+
+describe('EventBus types', function () {
+  it('lets producers and subscribers use opaque fields without casts', function () {
+    const PlainEvent = defineEvent({
+      name: 'opaque.plain',
+      schema: z.object({ id: z.string() }),
+    });
+    const TopLevelOpaqueEvent = defineEvent({
+      name: 'opaque.top',
+      schema: z.object({
+        tier: opaque<Tier>(),
+      }),
+    });
+
+    const bus = new EventBus({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+    });
+
+    const assertTypeRejections = () => {
+      // @ts-expect-error Mismatched payload is rejected at emit time.
+      bus.emit(PlainEvent, { id: 123 });
+
+      bus.register(PlainEvent, {
+        // @ts-expect-error inOrder is not a supported subscriber phase.
+        inOrder: [],
+      });
+    };
+    assert.equal(typeof assertTypeRejections, 'function');
+
+    let seenTierId: string | undefined;
+    bus.register(TopLevelOpaqueEvent, {
+      afterCommit: [
+        (payload) => {
+          // Subscribers read T directly without a cast.
+          const plainTier: Tier = payload.tier;
+          seenTierId = plainTier.id;
+        },
+      ],
+    });
+
+    // Producers pass plain T without a cast.
+    bus.emit(TopLevelOpaqueEvent, { tier: new Tier('tier_plain') });
+    assert.equal(seenTierId, 'tier_plain');
+  });
+
+  it('enforces transactional event contracts at compile time across emit, emitInTransaction, and register', function () {
+    interface CustomTrx extends EventBusTransaction {
+      readonly txTag: 'knex';
+    }
+    interface CustomCtx {
+      readonly userId: string;
+    }
+
+    const PlainEvent = defineEvent({
+      name: 'contract.plain',
+      schema: z.object({ id: z.string() }),
+    });
+    const TxEvent = defineEvent({
+      name: 'contract.tx',
+      transactional: true,
+      schema: z.object({ id: z.string() }),
+    });
+    const SerializableTxEvent: SerializableEvent<typeof TxEvent> = TxEvent;
+    assert.equal(SerializableTxEvent.name, 'contract.tx');
+
+    const txHandler: EventHandler<typeof TxEvent> = (payload) => {
+      expectTypeOf(payload).toEqualTypeOf<{ id: string }>();
+    };
+    assert.equal(typeof txHandler, 'function');
+
+    const bus = new EventBus<CustomTrx, CustomCtx>({
+      logger: { error: () => {}, warn: () => {} },
+      afterCommit: (_tx, fn) => fn(),
+    });
+
+    const validTrx: CustomTrx = {
+      executionPromise: Promise.resolve(),
+      txTag: 'knex',
+    };
+    const validCtx: CustomCtx = { userId: 'user-1' };
+
+    bus.register(TxEvent, {
+      inTransaction: [
+        (trx, context, payload) => {
+          expectTypeOf(trx).toEqualTypeOf<CustomTrx>();
+          expectTypeOf(context).toEqualTypeOf<CustomCtx | undefined>();
+          expectTypeOf(payload).toEqualTypeOf<{ id: string }>();
+        },
+      ],
+      afterCommit: [
+        (payload) => {
+          expectTypeOf(payload).toEqualTypeOf<{ id: string }>();
+        },
+      ],
+    });
+
+    const typedHandler: InTransactionEventHandler<typeof TxEvent, CustomTrx, CustomCtx> = (
+      _trx,
+      _context,
+      _payload,
+    ) => {};
+    assert.equal(typeof typedHandler, 'function');
+
+    const assertContracts = async () => {
+      // Valid calls: with and without optional context.
+      await bus.emitInTransaction(TxEvent, { id: '1' }, { transacting: validTrx });
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: '2' },
+        { transacting: validTrx, context: validCtx },
+      );
+
+      // @ts-expect-error Transactional events cannot use sync emit().
+      bus.emit(TxEvent, { id: 'bad-sync' });
+
+      // @ts-expect-error Non-transactional events cannot use emitInTransaction().
+      await bus.emitInTransaction(PlainEvent, { id: 'bad-tx' }, { transacting: validTrx });
+
+      // @ts-expect-error emitInTransaction() requires transacting.
+      await bus.emitInTransaction(TxEvent, { id: 'missing-trx' }, {});
+
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: 'wrong-trx' },
+        // @ts-expect-error transacting must match CustomTrx.
+        { transacting: { executionPromise: Promise.resolve() } },
+      );
+
+      await bus.emitInTransaction(
+        TxEvent,
+        { id: 'wrong-ctx' },
+        // @ts-expect-error context must match CustomCtx.
+        { transacting: validTrx, context: { userId: 123 } },
+      );
+
+      bus.register(PlainEvent, {
+        // @ts-expect-error Non-transactional events cannot register inTransaction handlers.
+        inTransaction: [() => {}],
+      });
+
+      const badPhases = { inTransaction: [() => {}] };
+      // @ts-expect-error Non-fresh objects with inTransaction are also rejected on non-transactional events.
+      bus.register(PlainEvent, badPhases);
+    };
+
+    assert.equal(typeof assertContracts, 'function');
   });
 });

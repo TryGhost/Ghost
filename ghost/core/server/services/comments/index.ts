@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { IncorrectUsageError } from '@tryghost/errors';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 
 // The renderer reads its HTML template on every send. The reader closes over this fixed
 // map, so the renderer can read exactly these files and nothing else.
@@ -22,8 +23,7 @@ function readTemplate(name: TemplateName): Promise<string> {
   return readFile(path.join(__dirname, TEMPLATE_FILES[name]), 'utf8');
 }
 
-// Boot initializes the event bus before this root, which reads its ready instance.
-export default defineService('Comments', () => {
+export default defineService('Comments', ({ eventBus }: Pick<SiteDependencies, 'eventBus'>) => {
   const CommentsService = require('./comments-service');
   const CommentsController = require('./comments-controller');
   const CommentsStats = require('./comments-stats-service');
@@ -38,7 +38,6 @@ export default defineService('Comments', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const membersService = require('../members');
   const db = require('../../data/db');
-  const eventBus = require('../../../shared/event-bus').getInstance();
   const { MemberCommentEvent } = require('../../../shared/events');
   const { byNQL } = require('../../models/base/plugins/bulk-filters');
   const { t } = require('../../../shared/i18n');

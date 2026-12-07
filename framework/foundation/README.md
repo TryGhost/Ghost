@@ -47,6 +47,7 @@ to this package.
 | Category          | Exports                                                                                                                                                                          |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adapter-manager` | `AdapterManager`, `loadAdapterClass()`, `resolveAdapterEntryPoint()`, `resolveAdapterExport()`, `resolveAdapterOptions()`, `getConfiguredFeatures()`; adapter and registry types |
+| `events`          | `EventBus`; types such as `AfterCommitFn`, `EventBusLogger` and `EventBusTestHelpers`                                                                                            |
 | `logging`         | `createLogger()`; types `Logger`, `LoggerOptions`                                                                                                                                |
 
 ### Adapter manager
@@ -88,6 +89,57 @@ exactly as the server does.
 callers that need resolution without a manager, such as the validation CLI. An
 adapter directory with its own `package.json` resolves through its `exports`
 by self-reference, and only to a file inside that directory.
+
+### Events
+
+[`EventBus`](src/events/event-bus.ts) delivers the typed events that
+[Support's `defineEvent()`](../support/README.md#events) defines. It holds the
+subscribers, so it is built once for the application and handed to the code
+that emits and registers. Ghost's bootstrap builds it in
+[`ghost/bootstrap/event-bus.ts`](../../ghost/bootstrap/event-bus.ts); the
+[events guide](../../docs/codebase/events.md) covers how Ghost uses it.
+
+```ts
+const bus = new EventBus({ logger, afterCommit });
+bus.register(InvoicePaidEvent, { afterCommit: [(payload) => sendReceipt(payload)] });
+bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
+```
+
+- `new EventBus({ logger, afterCommit, testHelpers? })` builds a bus. The
+  caller supplies `afterCommit(transacting, fn, onFailure)`, which runs `fn`
+  once `transacting` has committed and calls `onFailure` if it rolls back. The
+  bus holds no transaction library of its own. `EventBus<Transaction, Context>`
+  types the transaction and the context that `inTransaction` handlers receive.
+- `register(event, { inTransaction?, afterCommit? })` adds subscribers by
+  phase. `inTransaction` is a type error, and throws, for an event that is not
+  transactional.
+- `emit(event, payload, { transacting? })` is for events that are not
+  transactional. Without `transacting` it calls the `afterCommit` handlers
+  before it returns. With `transacting` it hands them to the injected
+  `afterCommit`, so they run once the transaction commits and not at all if
+  it rolls back.
+- `emitInTransaction(event, payload, { transacting, context? })` is for
+  transactional events and requires `transacting`. It awaits each
+  `inTransaction(trx, context, payload)` handler in registration order, then
+  schedules the `afterCommit` handlers as `emit` does. The first handler that
+  throws stops the rest, rejects the returned promise and schedules nothing,
+  so the caller must let the error roll the transaction back: a caller that
+  catches it and commits keeps whatever the earlier handlers wrote.
+- `afterCommit` handlers are started in registration order and not awaited by
+  the emitter or by each other. One that throws or rejects is logged with
+  `logger.error`, and the others still run.
+- Every emit checks the payload with `schema.safeParse`. A payload that fails
+  is reported with `logger.warn` and still delivered. Subscribers always
+  receive the object that was emitted, never the parsed copy, so a schema must
+  not transform, coerce or default.
+- `clearSubscribers()` removes every subscriber, for a process that boots
+  more than once.
+- `forTests()` is available on a bus built with `testHelpers: true` and
+  throws otherwise. It returns `allSettled()`, which resolves once every
+  started handler and scheduled delivery has finished, `subscribe(event,
+  handler)`, which adds an `afterCommit` handler and returns a function that
+  removes it, and `setThrowOnValidationError(enabled)`, which makes a payload
+  that fails its schema throw from the emit.
 
 ### Logging
 

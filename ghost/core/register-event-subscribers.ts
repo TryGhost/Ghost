@@ -1,6 +1,6 @@
 import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
 import type { MembersApiEventHandlers } from './server/services/members/members-api/event-handlers';
-import type { GhostEventBus } from './shared/event-bus';
+import type { GhostEventBus } from './site-dependencies';
 import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 
