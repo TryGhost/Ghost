@@ -1,13 +1,15 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
-import { ADMIN, actingContext, booted } from '../../services/members-metafields';
+import { actingContext } from '../../lib/actor';
+import type { Condition } from '../../lib/filters';
+import { booted, callerOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
-const permissionsService = require('../../services/permissions');
+const permissionsService = require('../../auth/permissions');
 
 interface MemberMetafieldOptions {
   namespace: string;
   key: string;
-  filter?: string;
+  filter?: Condition;
   context: unknown;
   [key: string]: unknown;
 }
@@ -54,7 +56,7 @@ const controller = {
     query(frame: ReadFrame) {
       return booted().definitions.browse(
         { ...namespaceRoute(frame.options), filter: frame.options.filter },
-        ADMIN,
+        callerOf(frame.options.context),
       );
     },
   },
@@ -66,7 +68,19 @@ const controller = {
     permissions: false,
     query(frame: ReadFrame) {
       const { namespace, key } = fieldRoute(frame.options);
-      return booted().definitions.read(namespace, key, ADMIN);
+      return booted().definitions.read(namespace, key, callerOf(frame.options.context));
+    },
+  },
+
+  // Reading the values members hold needs the permission to browse members, because the values
+  // say something about the members who hold them.
+  browseValues: {
+    headers: noCacheInvalidation,
+    options: ['namespace', 'key'],
+    validation: { options: { namespace: { required: true }, key: { required: true } } },
+    permissions: { docName: 'member', method: 'browse' },
+    query(frame: ReadFrame) {
+      return booted().values.heldValues(fieldRoute(frame.options), callerOf(frame.options.context));
     },
   },
 
@@ -110,14 +124,23 @@ const controller = {
     permissions(frame: WriteFrame) {
       return canManage(frame, 'edit', frame.options.key);
     },
-    query(frame: WriteFrame) {
-      const { namespace, key } = fieldRoute(frame.options);
-      return booted().definitions.edit(
+    async query(frame: WriteFrame) {
+      const field = fieldRoute(frame.options);
+      const edited = await booted().definitions.edit(
         actingContext(frame.options.context),
-        namespace,
-        key,
+        field.namespace,
+        field.key,
         frame.data.members_metafields[0],
       );
+      // Tiers list to anyone the field a port writes into while members can read it, so the site's
+      // cache is cleared when an edit starts or stops that for a field a port writes into.
+      if (
+        changedForMembers(booted().namespaces, edited) &&
+        (await booted().bindings.isBound(field))
+      ) {
+        frame.setHeader('X-Cache-Invalidate', '/*');
+      }
+      return edited.next;
     },
   },
 
@@ -130,14 +153,25 @@ const controller = {
       return canManage(frame, 'destroy', frame.options.key);
     },
     async query(frame: WriteFrame) {
-      const { namespace, key } = fieldRoute(frame.options);
-      await booted().definitions.destroy(actingContext(frame.options.context), namespace, key);
+      const field = fieldRoute(frame.options);
+      // Deleting a field deletes its bindings, and tiers list to anyone a requirement only while
+      // each of its ports is bound, so the site's cache is cleared when a port writes into it.
+      // Checked before the delete takes the bindings with it.
+      if (await booted().bindings.isBound(field)) {
+        frame.setHeader('X-Cache-Invalidate', '/*');
+      }
+      await booted().definitions.destroy(
+        actingContext(frame.options.context),
+        field.namespace,
+        field.key,
+      );
       return null;
     },
   },
 } satisfies Controller<{
   browse: ReadFrame;
   read: ReadFrame;
+  browseValues: ReadFrame;
   add: WriteFrame;
   reorder: WriteFrame;
   edit: WriteFrame;

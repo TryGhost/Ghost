@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const tpl = require('@tryghost/tpl');
 const logging = require('@tryghost/logging');
 const sanitizeHtml = require('sanitize-html');
+const { errors: stripeErrors } = require('stripe');
 const {
   BadRequestError,
   NoPermissionError,
@@ -15,9 +16,19 @@ const { isEmail } = require('@tryghost/validator');
 const { normalizeEmail } = require('../utils/normalize-email');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { getInboxLinks } = require('../../../../lib/get-inbox-links');
+const { builder: f } = require('../../../../lib/filters');
 const { SIGNUP_CONTEXTS } = require('../../../../lib/member-signup-contexts');
+const {
+  DonationCheckoutRequest,
+  SubscriptionCheckoutRequest,
+  donationMetadataOf,
+  readCheckoutRequest,
+  startSubscriptionCheckout,
+} = require('./checkout-request');
+const { reportUnexpectedFailure } = require('./checkout-sentry');
 
 /** @import { CheckoutService } from '../../../stripe-checkout-config' */
+/** @import { PendingCheckoutRepository } from '../../../stripe/pending-checkouts/repository' */
 /** @typedef {import('../../../../lib/member-signup-contexts').SignupContext} SignupContext */
 
 const messages = {
@@ -30,6 +41,7 @@ const messages = {
   offerArchived: 'This offer is archived.',
   tierNotFound: 'This tier does not exist.',
   tierArchived: 'This tier is archived.',
+  tierFree: "This tier is free, so it can't be bought.",
   existingSubscription: 'A subscription exists for this Member.',
   unableToCheckout: 'Unable to initiate checkout session',
   inviteOnly: 'This site is invite-only, contact the owner for access.',
@@ -70,27 +82,6 @@ function extractGiftToken(input) {
   }
 
   return input.trim();
-}
-
-const RESERVED_CHECKOUT_METADATA_KEYS = new Set([
-  'ghost_donation',
-  'ghost_gift',
-  'ghost_gift_id',
-  'ghostSignupContext',
-  'gift_token',
-  'tier_id',
-  'cadence',
-  'duration',
-]);
-
-function removeReservedCheckoutMetadata(metadata) {
-  if (!metadata || typeof metadata !== 'object') {
-    return;
-  }
-
-  for (const key of RESERVED_CHECKOUT_METADATA_KEYS) {
-    delete metadata[key];
-  }
 }
 
 /**
@@ -154,8 +145,10 @@ module.exports = class RouterController {
    * @param {any} deps.settingsCache
    * @param {any} deps.settingsHelpers
    * @param {any} deps.urlUtils
-   * @param {any} deps.emailAddressService
+   * @param {any} deps.senderPolicy
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
+   * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
+   * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
    */
   constructor({
     offersAPI,
@@ -174,9 +167,11 @@ module.exports = class RouterController {
     settingsCache,
     settingsHelpers,
     urlUtils,
-    emailAddressService,
+    senderPolicy,
     giftService,
     checkouts,
+    pendingCheckouts,
+    tracking,
   }) {
     this._offersAPI = offersAPI;
     this._paymentsService = paymentsService;
@@ -194,9 +189,11 @@ module.exports = class RouterController {
     this._settingsCache = settingsCache;
     this._settingsHelpers = settingsHelpers;
     this._urlUtils = urlUtils;
-    this._emailAddressService = emailAddressService;
+    this._senderPolicy = senderPolicy;
     this._giftService = giftService;
     this._checkouts = checkouts;
+    this._pendingCheckouts = pendingCheckouts;
+    this._tracking = tracking;
   }
 
   async ensureStripe(_req, res, next) {
@@ -236,7 +233,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -342,7 +339,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -385,76 +382,6 @@ module.exports = class RouterController {
     });
 
     res.end(JSON.stringify(sessionInfo));
-  }
-
-  async _setAttributionMetadata(metadata) {
-    // Don't allow to set the source manually
-    delete metadata.attribution_id;
-    delete metadata.attribution_url;
-    delete metadata.attribution_type;
-    delete metadata.referrer_source;
-    delete metadata.referrer_medium;
-    delete metadata.referrer_url;
-    delete metadata.utm_source;
-    delete metadata.utm_medium;
-    delete metadata.utm_campaign;
-    delete metadata.utm_term;
-    delete metadata.utm_content;
-
-    if (metadata.urlHistory) {
-      // The full attribution history doesn't fit in the Stripe metadata (can't store objects + limited to 50 keys and 500 chars values)
-      // So we need to add top-level attributes with string values
-      const urlHistory = metadata.urlHistory;
-      delete metadata.urlHistory;
-
-      const attribution = await this._memberAttributionService.getAttribution(urlHistory);
-
-      // Don't set null properties
-      if (attribution.id) {
-        metadata.attribution_id = attribution.id;
-      }
-
-      if (attribution.url) {
-        metadata.attribution_url = attribution.url;
-      }
-
-      if (attribution.type) {
-        metadata.attribution_type = attribution.type;
-      }
-
-      if (attribution.referrerSource) {
-        metadata.referrer_source = attribution.referrerSource;
-      }
-
-      if (attribution.referrerMedium) {
-        metadata.referrer_medium = attribution.referrerMedium;
-      }
-
-      if (attribution.referrerUrl) {
-        metadata.referrer_url = attribution.referrerUrl;
-      }
-
-      // UTM parameters
-      if (attribution.utmSource) {
-        metadata.utm_source = attribution.utmSource;
-      }
-
-      if (attribution.utmMedium) {
-        metadata.utm_medium = attribution.utmMedium;
-      }
-
-      if (attribution.utmCampaign) {
-        metadata.utm_campaign = attribution.utmCampaign;
-      }
-
-      if (attribution.utmTerm) {
-        metadata.utm_term = attribution.utmTerm;
-      }
-
-      if (attribution.utmContent) {
-        metadata.utm_content = attribution.utmContent;
-      }
-    }
   }
 
   /**
@@ -543,19 +470,13 @@ module.exports = class RouterController {
     } else if (tierId) {
       offer = null;
 
-      try {
-        // If the tierId is not a valid ID, the following line will throw
-        tier = await this._tiersService.api.read(tierId);
+      tier = await this._tiersService.api.read(tierId);
 
-        if (!tier) {
-          throw undefined;
-        }
-      } catch (err) {
+      if (!tier) {
         logging.error(
-          { event: { name: 'stripe_checkout.session.tier_not_found' }, err, tier_id: tierId },
+          { event: { name: 'stripe_checkout.session.tier_not_found' }, tier_id: tierId },
           'Tier not found for a checkout',
         );
-        this._sentry?.captureException?.(err);
         throw new BadRequestError({
           message: tpl(messages.tierNotFound),
           context: 'Tier with id "' + tierId + '" not found',
@@ -589,13 +510,18 @@ module.exports = class RouterController {
    * @param {number|null} [options.giftTrialDays] Stable continuation decision from gift subscriptions
    * @param {string} [options.referrer] Page to return to after signing in with the magic link
    * @param {boolean} options.isAuthenticated
-   * @param {object} options.metadata Metadata to be passed to Stripe
+   * @param {import('zod').output<typeof import('./checkout-request').SubscriptionCheckoutRequest>} options.request
+   * @param {{id: string}[]} [options.newsletters]
+   * @param {Partial<import('../../../../lib/db-types/attribution').Attribution>} options.attribution
    * @returns
    */
   async _createSubscriptionCheckoutSession(options) {
-    if (options.tier && options.tier.id === 'free') {
+    // A free tier has nothing to pay for: checking it out would create a Stripe product for it
+    // and then fail on its missing price. Refuse it before anything reaches Stripe.
+    if (options.tier?.type === 'free') {
       throw new BadRequestError({
-        message: tpl(messages.badRequest),
+        message: tpl(messages.tierFree),
+        context: `Tier with id "${options.tier.id}" is free`,
       });
     }
 
@@ -613,12 +539,6 @@ module.exports = class RouterController {
       });
     }
 
-    if (options.offer) {
-      // Attach offer information to stripe metadata for free trial offers
-      // free trial offers don't have associated stripe coupons
-      options.metadata.offer = options.offer.id;
-    }
-
     const member = options.member;
     /** @type {SignupContext} */
     let ghostSignupContext =
@@ -626,15 +546,16 @@ module.exports = class RouterController {
         ? SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED
         : SIGNUP_CONTEXTS.NEEDS_MAGIC_LINK_EMAIL;
 
-    if (!member && options.email) {
-      // Create a signup link if there is no member with this email address
+    if (!member && !options.isAuthenticated && options.email) {
+      // Create a signup link if there is no member with this email address. A signed-in buyer
+      // always has a member, so the email only stands for a new buyer when nobody signed in.
       options.successUrl = await this._magicLinkService.getMagicLink({
         tokenData: {
           email: options.email,
           attribution: {
-            id: options.metadata.attribution_id ?? null,
-            type: options.metadata.attribution_type ?? null,
-            url: options.metadata.attribution_url ?? null,
+            id: options.attribution?.id ?? null,
+            type: options.attribution?.type ?? null,
+            url: options.attribution?.url ?? null,
           },
         },
         type: 'signup',
@@ -654,7 +575,9 @@ module.exports = class RouterController {
         if (!options.isAuthenticated && options.email) {
           try {
             await this._sendEmailWithMagicLink({
-              email: options.email,
+              // The member's stored address: the lookup by the typed address also matches
+              // spellings that differ in accents or `ß`, which are other mailboxes.
+              email: member.get('email'),
               requestedType: 'signin',
               referrer: options.referrer,
             });
@@ -669,20 +592,24 @@ module.exports = class RouterController {
       }
     }
 
-    // Set by server to distinguish between checkout flows in Stripe webhooks.
-    options.metadata.ghostSignupContext = ghostSignupContext;
+    const { metadata, subscriptionMetadata } = await startSubscriptionCheckout(
+      this._pendingCheckouts,
+      {
+        request: options.request,
+        signupContext: ghostSignupContext,
+        newsletters: options.newsletters,
+        offerId: options.offer?.id ?? null,
+        attribution: options.attribution,
+      },
+    );
 
-    try {
-      const paymentLink = await this._paymentsService.getPaymentLink(options);
+    const paymentLink = await this._paymentsService.getPaymentLink({
+      ...options,
+      metadata,
+      subscriptionMetadata,
+    });
 
-      return { url: paymentLink };
-    } catch (err) {
-      this._sentry?.captureException?.(err);
-      throw new BadRequestError({
-        err,
-        message: tpl(messages.unableToCheckout),
-      });
-    }
+    return { url: paymentLink };
   }
 
   // Helper method to generate success URL with tier welcome page if available
@@ -735,17 +662,9 @@ module.exports = class RouterController {
       });
     }
 
-    try {
-      const paymentLink = await this._paymentsService.getDonationPaymentLink(options);
+    const paymentLink = await this._paymentsService.getDonationPaymentLink(options);
 
-      return { url: paymentLink };
-    } catch (err) {
-      this._sentry?.captureException?.(err);
-      throw new BadRequestError({
-        err,
-        message: tpl(messages.unableToCheckout),
-      });
-    }
+    return { url: paymentLink };
   }
 
   /**
@@ -774,193 +693,227 @@ module.exports = class RouterController {
       });
     }
 
-    try {
-      return await this._giftService.service.startCheckout({
-        tierId: options.tierId,
-        offerId: options.offerId,
-        cadence: options.cadence,
-        duration: options.duration,
-        deliveryMethod: options.deliveryMethod,
-        recipientEmail: options.recipientEmail,
-        recipientName: options.recipientName,
-        buyerName: options.buyerName,
-        personalMessage: options.personalMessage,
-        deliveryDate: options.deliveryDate,
-        successUrl: options.successUrl,
-        cancelUrl: options.cancelUrl,
-        buyer: {
-          memberId: options.member?.id ?? null,
-          email: options.member?.get('email') ?? options.email ?? null,
-          name: options.member?.get('name') ?? null,
-          isAuthenticated: options.isAuthenticated,
-        },
-      });
-    } catch (err) {
-      if (err instanceof BadRequestError || err instanceof NoPermissionError) {
-        throw err;
-      }
-
-      this._sentry?.captureException?.(err);
-      throw new BadRequestError({
-        err,
-        message: tpl(messages.unableToCheckout),
+    // invite-only sites block new members, so a recipient who isn't already a member couldn't redeem
+    if (this._settingsHelpers.isMembersInviteOnly()) {
+      throw new DisabledFeatureError({
+        message: tpl(messages.inviteOnly),
       });
     }
+
+    return await this._giftService.service.startCheckout({
+      tierId: options.tierId,
+      offerId: options.offerId,
+      cadence: options.cadence,
+      duration: options.duration,
+      deliveryMethod: options.deliveryMethod,
+      recipientEmail: options.recipientEmail,
+      recipientName: options.recipientName,
+      buyerName: options.buyerName,
+      personalMessage: options.personalMessage,
+      deliveryDate: options.deliveryDate,
+      successUrl: options.successUrl,
+      cancelUrl: options.cancelUrl,
+      buyer: {
+        memberId: options.member?.id ?? null,
+        email: options.member?.get('email') ?? options.email ?? null,
+        name: options.member?.get('name') ?? null,
+        isAuthenticated: options.isAuthenticated,
+      },
+    });
   }
 
   async createCheckoutSession(req, res) {
-    const type = req.body.type ?? 'subscription';
-    const metadata = req.body.metadata ?? {};
-    const identity = req.body.identity;
-    const membersEnabled = true;
+    try {
+      return await this._tracking.checkout(async (attempt) => {
+        const type = req.body.type ?? 'subscription';
+        const metadata = req.body.metadata ?? {};
+        const identity = req.body.identity;
+        // Sending trims emails, so a padded email must find the member with the trimmed one.
+        const customerEmail =
+          typeof req.body.customerEmail === 'string'
+            ? req.body.customerEmail.trim()
+            : req.body.customerEmail;
+        const membersEnabled = true;
 
-    // Check this checkout type is supported
-    if (typeof type !== 'string' || !['subscription', 'donation', 'gift'].includes(type)) {
-      throw new BadRequestError({
-        message: tpl(messages.invalidType),
-      });
-    }
+        if (typeof type !== 'string' || !['subscription', 'donation', 'gift'].includes(type)) {
+          throw new BadRequestError({
+            message: tpl(messages.invalidType),
+          });
+        }
+        attempt.starting(type);
 
-    // Optional authentication
-    let member;
-    let isAuthenticated = false;
-    if (membersEnabled) {
-      if (identity) {
-        try {
-          const claims = await this._tokenService.decodeToken(identity);
-          const email = claims && claims.sub;
-          if (email) {
+        let member;
+        let isAuthenticated = false;
+        if (membersEnabled) {
+          if (identity) {
+            let claims;
+            try {
+              claims = await this._tokenService.decodeToken(identity);
+            } catch (err) {
+              logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
+              throw new UnauthorizedError({ err });
+            }
+            // An identity token stays validly signed after its member changes email or is
+            // deleted, so it only authenticates a member it still names. Anything else is
+            // refused, as the member endpoints do, rather than treated as a new buyer.
+            const email = claims && claims.sub;
+            if (email) {
+              member = await this._memberRepository.getByEmail(email, {
+                withRelated: ['stripeCustomers', 'products'],
+              });
+            }
+            if (!member) {
+              throw new UnauthorizedError({
+                message: tpl(messages.signInRequired),
+              });
+            }
+            isAuthenticated = true;
+          } else if (customerEmail) {
             member = await this._memberRepository.get(
               {
-                email,
+                email: customerEmail,
               },
               {
                 withRelated: ['stripeCustomers', 'products'],
               },
             );
-            isAuthenticated = true;
           }
-        } catch (err) {
-          logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
-          this._sentry?.captureException?.(err);
-          throw new UnauthorizedError({ err });
         }
-      } else if (req.body.customerEmail) {
-        member = await this._memberRepository.get(
-          {
-            email: req.body.customerEmail,
-          },
-          {
-            withRelated: ['stripeCustomers', 'products'],
-          },
-        );
-      }
-    }
+        attempt.buying({ existing: Boolean(member), verified: isAuthenticated });
 
-    // Store attribution data in the metadata
-    await this._setAttributionMetadata(metadata);
+        const siteUrl = this._urlUtils.getSiteUrl();
+        const successUrl = sanitizeReturnUrl(req.body.successUrl, siteUrl);
+        const cancelUrl = sanitizeReturnUrl(req.body.cancelUrl, siteUrl);
 
-    if (metadata.newsletters) {
-      metadata.newsletters = JSON.stringify(
-        await this._validateNewsletters(JSON.parse(metadata.newsletters)),
-      );
-    }
+        const options = {
+          successUrl,
+          cancelUrl,
+          email: customerEmail,
+          member,
+          isAuthenticated,
+        };
 
-    removeReservedCheckoutMetadata(metadata);
+        let response;
+        if (type === 'subscription') {
+          const request = readCheckoutRequest(SubscriptionCheckoutRequest, metadata);
+          const attribution = await this._memberAttributionService.getAttribution(
+            request.urlHistory,
+          );
+          const newsletters = await this._validateNewsletters(request.newsletters);
 
-    const siteUrl = this._urlUtils.getSiteUrl();
-    const successUrl = sanitizeReturnUrl(req.body.successUrl, siteUrl);
-    const cancelUrl = sanitizeReturnUrl(req.body.cancelUrl, siteUrl);
+          // A site without Stripe has no Stripe client to check out with, so refuse the way gift
+          // and donation checkouts do. This checks Stripe alone, not whether signups are open,
+          // so a site that has closed signups but kept Stripe still sells subscriptions.
+          if (!this._settingsHelpers.isStripeConnected()) {
+            throw new DisabledFeatureError({
+              message: tpl(messages.notConfigured),
+            });
+          }
 
-    // Build options
-    const options = {
-      successUrl,
-      cancelUrl,
-      email: req.body.customerEmail,
-      member,
-      metadata,
-      isAuthenticated,
-    };
+          if (!membersEnabled) {
+            throw new BadRequestError({
+              message: tpl(messages.badRequest),
+            });
+          }
 
-    let response;
-    if (type === 'subscription') {
-      if (!membersEnabled) {
-        throw new BadRequestError({
-          message: tpl(messages.badRequest),
-        });
-      }
+          let tier;
+          let cadence;
+          let offer;
+          let giftTrialDays;
 
-      let tier;
-      let cadence;
-      let offer;
-      let giftTrialDays;
+          if (req.body.continueFromGift) {
+            if (!isAuthenticated || !member) {
+              throw new UnauthorizedError({
+                message: tpl(messages.signInRequired),
+              });
+            }
+            const continuation = await this._giftService.service.preparePaidContinuation({
+              memberId: member.id,
+              memberStatus: member.get('status'),
+            });
 
-      if (req.body.continueFromGift) {
-        if (!isAuthenticated || !member) {
-          throw new UnauthorizedError({
-            message: tpl(messages.signInRequired),
+            ({ tier, cadence } = await this._getSubscriptionCheckoutData({
+              tierId: continuation.tierId,
+              cadence: continuation.cadence,
+            }));
+            giftTrialDays = continuation.trialDays;
+          } else {
+            ({ tier, cadence, offer } = await this._getSubscriptionCheckoutData(req.body));
+          }
+
+          response = await this._createSubscriptionCheckoutSession({
+            ...options,
+            request,
+            newsletters,
+            attribution,
+            tier,
+            cadence,
+            offer,
+            giftTrialDays,
+            referrer: req.get('referer'),
+          });
+
+          if (isAuthenticated && tier && tier.welcomePageURL) {
+            response.welcomePageUrl = tier.welcomePageURL;
+          }
+        } else if (type === 'donation') {
+          options.personalNote = parsePersonalNote(req.body.personalNote);
+          const request = readCheckoutRequest(DonationCheckoutRequest, metadata);
+          response = await this._createDonationCheckoutSession({
+            ...options,
+            metadata: donationMetadataOf(
+              request,
+              await this._memberAttributionService.getAttribution(request.urlHistory),
+            ),
+          });
+        } else if (type === 'gift') {
+          if (!membersEnabled) {
+            throw new BadRequestError({
+              message: tpl(messages.badRequest),
+            });
+          }
+
+          response = await this._createGiftCheckoutSession({
+            ...options,
+            tierId: req.body.tierId,
+            offerId: req.body.offerId,
+            cadence: req.body.cadence,
+            duration: req.body.duration,
+            deliveryMethod: req.body.deliveryMethod,
+            recipientEmail: req.body.recipientEmail,
+            recipientName: req.body.recipientName,
+            buyerName: req.body.buyerName,
+            personalMessage: req.body.personalMessage,
+            deliveryDate: req.body.deliveryDate,
+            successUrl: siteUrl,
+            cancelUrl: options.cancelUrl || siteUrl,
           });
         }
-        const continuation = await this._giftService.service.preparePaidContinuation({
-          memberId: member.id,
-          memberStatus: member.get('status'),
+
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
         });
 
-        ({ tier, cadence } = await this._getSubscriptionCheckoutData({
-          tierId: continuation.tierId,
-          cadence: continuation.cadence,
-        }));
-        giftTrialDays = continuation.trialDays;
-      } else {
-        ({ tier, cadence, offer } = await this._getSubscriptionCheckoutData(req.body));
-      }
-
-      // Check the checkout session
-      response = await this._createSubscriptionCheckoutSession({
-        ...options,
-        tier,
-        cadence,
-        offer,
-        giftTrialDays,
-        referrer: req.get('referer'),
+        return res.end(JSON.stringify(response));
       });
-
-      // Add welcome_page_url to the response if available and member is authenticated
-      if (isAuthenticated && tier && tier.welcomePageURL) {
-        response.welcomePageUrl = tier.welcomePageURL;
+    } catch (err) {
+      // A Stripe error is answered with a 400 and the message "Unable to initiate checkout
+      // session", which is the answer clients already handle: Portal recognises that message and
+      // shows it to the buyer in their language. The answer keeps the Stripe error's code, such as
+      // `email_invalid`, because BadRequestError copies the code of the error it wraps. The Stripe
+      // error is reported to Sentry here because Ghost's Sentry setup drops every Ghost error whose
+      // status isn't 500, so the BadRequestError would never reach Sentry.
+      //
+      // Any other error is rethrown unchanged. Ghost's own errors, such as the BadRequestError for
+      // a tier that doesn't exist, already carry the status and message to answer with. Anything
+      // else is a bug or an outage, which the members API's error handler answers with a 500 and
+      // reports to Sentry.
+      if (err instanceof stripeErrors.StripeError) {
+        reportUnexpectedFailure(this._sentry, err);
+        throw new BadRequestError({ err, message: tpl(messages.unableToCheckout) });
       }
-    } else if (type === 'donation') {
-      options.personalNote = parsePersonalNote(req.body.personalNote);
-      response = await this._createDonationCheckoutSession(options);
-    } else if (type === 'gift') {
-      if (!membersEnabled) {
-        throw new BadRequestError({
-          message: tpl(messages.badRequest),
-        });
-      }
-
-      response = await this._createGiftCheckoutSession({
-        ...options,
-        tierId: req.body.tierId,
-        offerId: req.body.offerId,
-        cadence: req.body.cadence,
-        duration: req.body.duration,
-        deliveryMethod: req.body.deliveryMethod,
-        recipientEmail: req.body.recipientEmail,
-        recipientName: req.body.recipientName,
-        buyerName: req.body.buyerName,
-        personalMessage: req.body.personalMessage,
-        deliveryDate: req.body.deliveryDate,
-        successUrl: siteUrl,
-        cancelUrl: options.cancelUrl || siteUrl,
-      });
+      throw err;
     }
-
-    res.writeHead(200, {
-      'Content-Type': 'application/json',
-    });
-
-    return res.end(JSON.stringify(response));
   }
 
   async sendMagicLink(req, res) {
@@ -1024,7 +977,7 @@ module.exports = class RouterController {
 
       const inboxLinks = await getInboxLinks({
         recipient: normalizedEmail,
-        sender: this._emailAddressService.getMembersSupportAddress(),
+        sender: this._senderPolicy.getMembersSupportAddress(),
         dnsResolver: this.#inboxLinksDnsResolver,
       });
       if (inboxLinks) {
@@ -1124,8 +1077,13 @@ module.exports = class RouterController {
   }
 
   async _handleSignup(req, normalizedEmail, referrer = null, giftToken = null) {
-    if (!this._allowSelfSignup()) {
-      if (this._settingsCache.get('members_signup_access') === 'paid') {
+    const signupAccess = this._settingsCache.get('members_signup_access');
+
+    // A gift is a paid membership, so paid-members-only sites accept new members redeeming one.
+    const isPaidGiftRedemption = signupAccess === 'paid' && Boolean(giftToken);
+
+    if (!this._allowSelfSignup() && !isPaidGiftRedemption) {
+      if (signupAccess === 'paid') {
         throw new errors.BadRequestError({
           message: tpl(messages.paidOnly),
         });
@@ -1142,6 +1100,11 @@ module.exports = class RouterController {
       throw new errors.BadRequestError({
         message: tpl(messages.blockedEmailDomain),
       });
+    }
+
+    // Throws the gift's own error (not found, redeemed, expired...) when it can't be redeemed.
+    if (isPaidGiftRedemption) {
+      await this._giftService.service.getRedeemable({ token: giftToken, memberStatus: null });
     }
 
     const { emailType } = req.body;
@@ -1172,7 +1135,7 @@ module.exports = class RouterController {
       includeOTC = true;
     }
 
-    const member = await this._memberRepository.get({ email: normalizedEmail });
+    const member = await this._memberRepository.getByEmail(normalizedEmail);
 
     if (!member) {
       // Return a fake otcRef when OTC was requested so the response
@@ -1199,7 +1162,7 @@ module.exports = class RouterController {
    * Validates the newsletters in the request body
    * @param {object[]} requestedNewsletters
    * @param {string} requestedNewsletters[].name
-   * @returns {Promise<object[] | undefined>} The validated newsletters
+   * @returns {Promise<{id: string}[] | undefined>} The validated newsletters
    */
   async _validateNewsletters(requestedNewsletters) {
     if (!requestedNewsletters || !Array.isArray(requestedNewsletters)) {
@@ -1216,17 +1179,8 @@ module.exports = class RouterController {
     }
 
     const requestedNewsletterNames = requestedNewsletters.map((newsletter) => newsletter.name);
-    // Each name is embedded in a single-quoted item of an NQL `name:[...]`
-    // array, so both quote characters are escaped (a name may contain either).
-    // NQL has no `\\` escape — a lone backslash is read literally — so we
-    // escape quotes only; doubling backslashes would corrupt names that
-    // legitimately contain one. This keeps any injected operators inside the
-    // quoted string, preventing filter breakout.
-    const requestedNewsletterNamesFilter = requestedNewsletterNames.map(
-      (newsletter) => `'${newsletter.replace(/("|')/g, '\\$1')}'`,
-    );
     const matchedNewsletters = await this._newslettersService.getAll({
-      filter: `name:[${requestedNewsletterNamesFilter}]`,
+      filter: f.in('name', requestedNewsletterNames),
       columns: ['id', 'name', 'status'],
     });
 
@@ -1301,17 +1255,14 @@ module.exports = class RouterController {
     }
 
     // Get member with subscriptions
-    const member = await this._memberRepository.get(
-      { email },
-      {
-        withRelated: [
-          'stripeSubscriptions',
-          'stripeSubscriptions.stripePrice',
-          'stripeSubscriptions.stripePrice.stripeProduct',
-          'stripeSubscriptions.stripePrice.stripeProduct.product',
-        ],
-      },
-    );
+    const member = await this._memberRepository.getByEmail(email, {
+      withRelated: [
+        'stripeSubscriptions',
+        'stripeSubscriptions.stripePrice',
+        'stripeSubscriptions.stripePrice.stripeProduct',
+        'stripeSubscriptions.stripePrice.stripeProduct.product',
+      ],
+    });
 
     if (!member) {
       res.writeHead(404);

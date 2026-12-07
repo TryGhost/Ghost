@@ -12,6 +12,7 @@ const subscribeEmail = require('./emails/subscribe');
 const updateEmail = require('./emails/update-email');
 const SingleUseTokenProvider = require('./single-use-token-provider');
 const urlUtils = require('../../../shared/url-utils').default;
+const { getSenderPolicy } = require('../../../composition/mail');
 const urlService = require('../url');
 const labsService = require('../../../shared/labs');
 const offersService = require('../offers');
@@ -20,13 +21,16 @@ const newsletters = require('../newsletters').default;
 const memberAttributionService = require('../member-attribution').default;
 const emailSuppressionList = require('../email-suppression-list');
 const commentsService = require('../comments').default;
-const emailAddressService = require('../email-address');
 const giftService = require('../gifts');
 const stripeCheckoutConfig = require('../stripe-checkout-config').default;
 const metafieldsService = require('../members-metafields');
 const signingKeys = require('../signing-keys').default;
 const { t } = require('../../../shared/i18n');
 const sentry = require('../../../shared/sentry');
+const { tracer, meter } = require('../../lib/tracing');
+const { stripeRefusalOf } = require('../stripe/stripe-refusals');
+const { stripeTracking } = require('../stripe/tracking');
+const { membersTracking } = require('./tracking');
 
 const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
@@ -269,7 +273,7 @@ function createApiInstance(config) {
       },
     },
     offersAPI: offersService.api,
-    labsService: labsService,
+    labsService,
     newslettersService: newsletters.service,
     memberAttributionService: memberAttributionService.service,
     emailSuppressionList,
@@ -278,16 +282,27 @@ function createApiInstance(config) {
     settingsHelpers,
     urlUtils,
     commentsService,
-    emailAddressService: emailAddressService.service,
+    senderPolicy: getSenderPolicy(),
     giftService,
     // Resolved here rather than passed as the module: the members service needs
     // the values service itself, and reading it at construction is what ties the
     // two together in boot order. Metafields is initialised in initCore, the
     // members API is built in initServices, so this is always the live instance.
     metafieldValues: metafieldsService.values,
+    // And the feed those values' writes leave, read as part of each member's activity.
+    metafieldActivity: metafieldsService.activity,
+    // And the bindings, through which a member's own answers to what a tier asks are saved, as
+    // a checkout saves them.
+    metafieldBindings: metafieldsService.bindings,
+    // What a tier asks of its members, read when one changes tier: tiers is still initializing
+    // here, like the tiers API above.
+    tierRequirements: () => tiers.service.requirements,
     // Read here for the same reason: the Stripe Checkout config is also initialised in
     // initCore, so its guarded service is ready when the members API is built.
     checkouts: stripeCheckoutConfig.service.checkouts,
+    pendingCheckouts: stripeService.pendingCheckouts,
+    tracking: stripeTracking({ tracer, meter }),
+    membersTracking: membersTracking({ tracer, stripeRefusalOf }),
   });
 
   return membersApiInstance;

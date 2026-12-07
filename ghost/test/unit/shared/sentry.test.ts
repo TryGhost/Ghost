@@ -113,6 +113,49 @@ describe('sentry', function () {
 
       assert.equal(initArgs[0].environment, env, 'should be the correct env');
     });
+
+    describe('runtime scope', function () {
+      const originalConfigDescriptor = Object.getOwnPropertyDescriptor(process, 'config')!;
+
+      const initWithProcessConfig = function (value: unknown) {
+        Object.defineProperty(process, 'config', { ...originalConfigDescriptor, value });
+        try {
+          delete localRequire.cache[sentryModulePath];
+          localRequire('../../../core/shared/sentry');
+        } finally {
+          Object.defineProperty(process, 'config', originalConfigDescriptor);
+        }
+        return initSpy.lastCall.args[0].initialScope;
+      };
+
+      it('tags pointer-compressed (caged) Node', function () {
+        const scope = initWithProcessConfig({
+          variables: { v8_enable_pointer_compression: 1, v8_enable_sandbox: 1 },
+        });
+
+        assert.equal(scope.tags['node.pointer_compression'], true);
+        assert.equal(scope.contexts.v8.pointer_compression, true);
+        assert.equal(scope.contexts.v8.sandbox, true);
+        assert.equal(typeof scope.contexts.v8.heap_size_limit, 'number');
+      });
+
+      it('tags standard Node', function () {
+        const scope = initWithProcessConfig({
+          variables: { v8_enable_pointer_compression: 0, v8_enable_sandbox: 0 },
+        });
+
+        assert.equal(scope.tags['node.pointer_compression'], false);
+        assert.equal(scope.contexts.v8.pointer_compression, false);
+        assert.equal(scope.contexts.v8.sandbox, false);
+      });
+
+      it('tolerates a missing process.config', function () {
+        const scope = initWithProcessConfig(undefined);
+
+        assert.equal(scope.tags['node.pointer_compression'], false);
+        assert.equal(scope.contexts.v8.sandbox, false);
+      });
+    });
   });
 
   describe('beforeSend', function () {
@@ -144,6 +187,32 @@ describe('sentry', function () {
       const result = beforeSend(event, hint);
 
       assert.deepEqual(result, event);
+    });
+
+    it('drops a Ghost error whose status isn’t 500', function () {
+      const exception = new errors.ValidationError({ message: 'Value is too long' });
+
+      assert.equal(sentry.beforeSend({ tags: {} }, { originalException: exception }), null);
+    });
+
+    it('returns a Ghost error whatever its status when it’s tagged as owned by Ghost', function () {
+      const exception = new errors.ValidationError({ message: 'Value is too long' });
+
+      const result = sentry.beforeSend(
+        { tags: { reason: 'unclassified', owner: 'ghost' } },
+        { originalException: exception },
+      );
+
+      assert.deepEqual(result, {
+        tags: {
+          reason: 'unclassified',
+          owner: 'ghost',
+          type: 'ValidationError',
+          code: null,
+          id: exception.id,
+          status_code: 422,
+        },
+      });
     });
 
     it('sets sql context for mysql2 errors', function () {

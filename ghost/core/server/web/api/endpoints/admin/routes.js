@@ -6,7 +6,20 @@ const apiMw = require('../../middleware');
 const mw = require('./middleware');
 const labs = require('../../../../../shared/labs');
 
+// Better Auth loads only under its engine
+function betterAuthAdminOrigin() {
+  const { requireAdminOrigin } = require('../../../../auth/better-auth/session-controller');
+  const urlUtils = require('../../../../../shared/url-utils').default;
+  return requireAdminOrigin({
+    getOriginOfRequest: auth.session.getOriginOfRequest,
+    getAdminOrigin: () => urlUtils.getAdminOrigin(),
+  });
+}
+
 const shared = require('../../../shared');
+
+// Chosen once at load, as in auth/authenticate.ts
+const isBetterAuth = auth.isBetterAuth;
 
 /**
  * @returns {import('express').Router}
@@ -32,7 +45,7 @@ module.exports = function apiRoutes() {
   router.put('/posts/bulk', mw.authAdminApi, http(api.posts.bulkEdit));
   router.post(
     '/posts/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     labs.enabledMiddleware('csvContentImporter'),
     apiMw.upload.single('postsfile'),
     apiMw.upload.validation({ type: 'posts' }),
@@ -97,11 +110,19 @@ module.exports = function apiRoutes() {
   router.put('/gifts/flush_reminders', mw.authAdminApiWithUrl, http(api.gifts.flushReminders));
   router.put('/gifts/flush_deliveries', mw.authAdminApiWithUrl, http(api.gifts.flushDeliveries));
 
+  // ## Segments
+  router.get('/segments', mw.authAdminApi, http(api.segments.browse));
+  router.post('/segments', mw.authAdminApi, http(api.segments.add));
+  router.put('/segments', mw.authAdminApi, http(api.segments.reorder));
+  router.get('/segments/:id', mw.authAdminApi, http(api.segments.read));
+  router.put('/segments/:id', mw.authAdminApi, http(api.segments.edit));
+  router.delete('/segments/:id', mw.authAdminApi, http(api.segments.destroy));
+
   // ## Settings
   router.get('/settings/routes/yaml', mw.authAdminApi, http(api.settings.download));
   router.post(
     '/settings/routes/yaml',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('routes'),
     apiMw.upload.validation({ type: 'routes' }),
     http(api.settings.upload),
@@ -150,30 +171,10 @@ module.exports = function apiRoutes() {
   router.put('/tiers/:id', mw.authAdminApi, http(api.tiers.edit));
 
   // ## Stripe Checkout
-  router.get(
-    '/stripe/checkout/config',
-    mw.authAdminApi,
-    labs.enabledMiddleware('stripeCheckoutDesign'),
-    http(api.stripeCheckoutConfig.read),
-  );
-  router.put(
-    '/stripe/checkout/config',
-    mw.authAdminApi,
-    labs.enabledMiddleware('stripeCheckoutDesign'),
-    http(api.stripeCheckoutConfig.edit),
-  );
-  router.post(
-    '/stripe/checkout/preview',
-    mw.authAdminApi,
-    labs.enabledMiddleware('stripeCheckoutDesign'),
-    http(api.stripeCheckoutPreview.add),
-  );
-  router.get(
-    '/stripe/checkout/branding',
-    mw.authAdminApi,
-    labs.enabledMiddleware('stripeCheckoutDesign'),
-    http(api.stripeCheckoutBranding.read),
-  );
+  router.get('/stripe/checkout/config', mw.authAdminApi, http(api.stripeCheckoutConfig.read));
+  router.put('/stripe/checkout/config', mw.authAdminApi, http(api.stripeCheckoutConfig.edit));
+  router.post('/stripe/checkout/preview', mw.authAdminApi, http(api.stripeCheckoutPreview.add));
+  router.get('/stripe/checkout/branding', mw.authAdminApi, http(api.stripeCheckoutBranding.read));
 
   // ## Members
   router.get('/members', mw.authAdminApi, http(api.members.browse));
@@ -189,12 +190,18 @@ module.exports = function apiRoutes() {
   router.get('/members/stats/count', mw.authAdminApi, http(api.members.memberStats));
   router.get('/members/stats/mrr', mw.authAdminApi, http(api.members.mrrStats));
 
+  router.get(
+    '/members/:id/automation-enrollments',
+    mw.authAdminApi,
+    http(api.automationEnrollments.browse),
+  );
+
   router.get('/members/events', mw.authAdminApi, http(api.members.activityFeed));
 
   router.get('/members/upload', mw.authAdminApi, http(api.members.exportCSV));
   router.post(
     '/members/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('membersfile'),
     apiMw.upload.validation({ type: 'members' }),
     http(api.members.importCSV),
@@ -202,46 +209,45 @@ module.exports = function apiRoutes() {
 
   router.get('/members/stripe_connect', mw.authAdminApi, http(api.membersStripeConnect.auth));
 
-  // Custom field definitions. Mounted rather than listed so every route under it is
-  // reached the same way, and so the guard is stated once instead of on every route that
-  // needs it.
-  //
-  // Order carries the rule here, the way Express reads it: a request walks this stack
-  // from the top, so the reads below are answered before the guard is reached, and
-  // everything registered after it passes through it. A route added at the end is
-  // guarded by being there, which is the safer way round to forget.
-  //
-  // Mounted before /members/:id so the literal path is not captured as an id.
-  //
-  // Authenticated as a route here rather than inside the mount: mounting strips the path
-  // from req.url, and the check on integration keys names the resource from its first
-  // segment, so inside it would see "custom" instead of "members" and refuse them.
-  const metafieldsRouter = express.Router('admin api members metafields');
-  router.all(['/members/metafields', '/members/metafields/*'], mw.authAdminApi);
-  router.use('/members/metafields', metafieldsRouter);
-
-  // Reading is deliberately open: Admin asks every site for its definitions to draw
-  // screens it renders either way, and a site that has none simply answers with an empty
-  // list rather than a 404.
-  metafieldsRouter.get('/:namespace', http(api.membersMetafields.browse));
-  metafieldsRouter.get('/:namespace/:key', http(api.membersMetafields.read));
-
-  // Changing one needs the feature to exist in this build, and a 404 says it doesn't. Who may
-  // change a namespace's fields, and whether its limits let them, is the namespace's own
-  // policy, which the endpoints and the service apply.
-  metafieldsRouter.use(labs.enabledMiddleware('membersCustomFields'));
-
-  metafieldsRouter.post('/:namespace', http(api.membersMetafields.add));
-  metafieldsRouter.put('/:namespace', http(api.membersMetafields.reorder));
-  metafieldsRouter.put('/:namespace/:key', http(api.membersMetafields.edit));
-  metafieldsRouter.delete('/:namespace/:key', http(api.membersMetafields.destroy));
+  // Custom field definitions, listed before /members/:id so the literal path is not captured
+  // as an id. A site with no fields answers a read with an empty list. Who may change a
+  // namespace's fields, and whether its limits let them, is the namespace's own policy, which
+  // the endpoints and the service apply.
+  router.get('/members/metafields/:namespace', mw.authAdminApi, http(api.membersMetafields.browse));
+  router.get(
+    '/members/metafields/:namespace/:key',
+    mw.authAdminApi,
+    http(api.membersMetafields.read),
+  );
+  router.get(
+    '/members/metafields/:namespace/:key/values',
+    mw.authAdminApi,
+    http(api.membersMetafields.browseValues),
+  );
+  router.post('/members/metafields/:namespace', mw.authAdminApi, http(api.membersMetafields.add));
+  router.put(
+    '/members/metafields/:namespace',
+    mw.authAdminApi,
+    http(api.membersMetafields.reorder),
+  );
+  router.put(
+    '/members/metafields/:namespace/:key',
+    mw.authAdminApi,
+    http(api.membersMetafields.edit),
+  );
+  router.delete(
+    '/members/metafields/:namespace/:key',
+    mw.authAdminApi,
+    http(api.membersMetafields.destroy),
+  );
 
   // ## Apps
   // Everything about apps sits behind the private `apps` flag, asked once here so a route
   // added below is guarded by being there.
   //
-  // Authenticated as a route here rather than inside the mount, for the same reason as
-  // the members metafields router above.
+  // Authenticated as a route here rather than inside the mount: mounting strips the path
+  // from req.url, and the check on integration keys names the resource from its first
+  // segment, so inside it would see "installations" instead of "apps" and refuse them.
   const appsRouter = express.Router('admin api apps');
   router.all(['/apps', '/apps/*'], mw.authAdminApi);
   router.use('/apps', appsRouter);
@@ -253,6 +259,7 @@ module.exports = function apiRoutes() {
   appsRouter.get('/installations/:id', http(api.appInstallations.read));
   appsRouter.put('/installations/:id', http(api.appInstallations.edit));
   appsRouter.post('/installations/:id/sessions', http(api.appSessions.start));
+  appsRouter.post('/installations/:id/tokens', http(api.appTokens.add));
   appsRouter.delete('/installations/:id', http(api.appInstallations.destroy));
 
   router.get('/members/:id', mw.authAdminApi, http(api.members.read));
@@ -287,6 +294,13 @@ module.exports = function apiRoutes() {
   router.get('/stats/subscriptions', mw.authAdminApi, http(api.stats.subscriptions));
   router.get('/stats/referrers', mw.authAdminApi, http(api.stats.referrersHistory));
   router.get('/stats/posts/:id/stats', mw.authAdminApi, http(api.stats.postStats));
+  router.get('/stats/comments', mw.authAdminApi, http(api.stats.commentsOverview));
+  router.get('/stats/comments/top-posts', mw.authAdminApi, http(api.stats.commentsTopPosts));
+  router.get(
+    '/stats/comments/top-commenters',
+    mw.authAdminApi,
+    http(api.stats.commentsTopCommenters),
+  );
   router.get('/stats/top-posts', mw.authAdminApi, http(api.stats.topPosts));
   router.get('/stats/top-posts-views', mw.authAdminApi, http(api.stats.topPostsViews));
   router.get('/stats/top-content', mw.authAdminApi, http(api.stats.topContent));
@@ -338,7 +352,7 @@ module.exports = function apiRoutes() {
   );
   router.post(
     '/automations/:id/email_test',
-    shared.middleware.brute.previewEmailLimiter,
+    shared.middleware.rateLimiting.previewEmailLimiter,
     mw.authAdminApi,
     http(api.automationEmailPreviews.sendTestEmail),
   );
@@ -362,7 +376,7 @@ module.exports = function apiRoutes() {
   router.post('/automated_emails/:id/preview', mw.authAdminApi, http(api.automatedEmails.preview));
   router.post(
     '/automated_emails/:id/test',
-    shared.middleware.brute.previewEmailLimiter,
+    shared.middleware.rateLimiting.previewEmailLimiter,
     mw.authAdminApi,
     http(api.automatedEmails.sendTestEmail),
   );
@@ -383,7 +397,7 @@ module.exports = function apiRoutes() {
 
   router.post(
     '/themes/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.themeZip('file'),
     apiMw.upload.validation({ type: 'themes' }),
     http(api.themes.upload),
@@ -408,7 +422,7 @@ module.exports = function apiRoutes() {
   router.get('/db', mw.authAdminApi, http(api.db.exportContent));
   router.post(
     '/db',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('importfile'),
     apiMw.upload.validation({ type: 'db' }),
     http(api.db.importContent),
@@ -425,12 +439,18 @@ module.exports = function apiRoutes() {
   // ## Slack
   router.post('/slack/test', mw.authAdminApi, http(api.slack.sendTest));
 
-  // ## Support requests
+  // ## Presence
   router.post(
-    '/support_requests',
+    '/presence',
     mw.authAdminApi,
-    shared.middleware.brute.supportRequestLimiter,
-    http(api.supportRequests.add),
+    shared.middleware.rateLimiting.presenceLimiter,
+    http(api.presence.poll),
+  );
+  router.post(
+    '/presence/leave',
+    mw.authAdminApi,
+    shared.middleware.rateLimiting.presenceLeaveLimiter,
+    http(api.presence.leave),
   );
 
   // ## Tinybird
@@ -440,20 +460,28 @@ module.exports = function apiRoutes() {
   router.get('/featurebase/token', mw.authAdminApi, http(api.featurebase.token));
 
   // ## Sessions
+  // Anonymous routes parse before their rate limiters, which key on the body
   // We don't need auth when creating a new session (logging in)
   router.post(
     '/session',
-    shared.middleware.brute.globalBlock,
-    shared.middleware.brute.userLogin,
+    mw.parseAnonymousBody,
+    shared.middleware.rateLimiting.globalBlock,
+    shared.middleware.rateLimiting.userLogin,
     http(api.session.add),
   );
   router.delete('/session', mw.authAdminApi, http(api.session.delete));
   router.post(
     '/session/verify',
-    shared.middleware.brute.sendVerificationCode,
+    mw.parseAnonymousBody,
+    shared.middleware.rateLimiting.sendVerificationCode,
     http(api.session.sendVerification),
   );
-  router.put('/session/verify', shared.middleware.brute.userVerification, http(api.session.verify));
+  router.put(
+    '/session/verify',
+    mw.parseAnonymousBody,
+    shared.middleware.rateLimiting.userVerification,
+    http(api.session.verify),
+  );
 
   // ## Identity
   router.get('/identities', mw.authAdminApi, http(api.identities.read));
@@ -461,19 +489,27 @@ module.exports = function apiRoutes() {
   // ## Authentication
   router.post(
     '/authentication/password_reset',
-    shared.middleware.brute.globalReset,
-    shared.middleware.brute.userReset,
+    mw.parseAnonymousBody,
+    shared.middleware.rateLimiting.globalReset,
+    shared.middleware.rateLimiting.userReset,
     http(api.authentication.generateResetToken),
   );
   router.put(
     '/authentication/password_reset',
-    shared.middleware.brute.globalBlock,
-    auth.session.initSession,
+    mw.parseAnonymousBody,
+    shared.middleware.rateLimiting.globalBlock,
+    // Better Auth sets its own session cookie in the controller, which can't
+    // check the origin as the legacy session does
+    ...(isBetterAuth ? [betterAuthAdminOrigin()] : [auth.session.initSession]),
     http(api.authentication.resetPassword),
   );
-  router.post('/authentication/invitation', http(api.authentication.acceptInvitation));
+  router.post(
+    '/authentication/invitation',
+    mw.parseAnonymousBody,
+    http(api.authentication.acceptInvitation),
+  );
   router.get('/authentication/invitation', http(api.authentication.isInvitation));
-  router.post('/authentication/setup', http(api.authentication.setup));
+  router.post('/authentication/setup', mw.parseAnonymousBody, http(api.authentication.setup));
   router.put('/authentication/setup', mw.authAdminApi, http(api.authentication.updateSetup));
   router.get('/authentication/setup', http(api.authentication.isSetup));
   router.post('/authentication/reset', mw.authAdminApi, http(api.authentication.reset));
@@ -481,7 +517,7 @@ module.exports = function apiRoutes() {
   // ## Images
   router.post(
     '/images/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.images.upload),
@@ -490,14 +526,14 @@ module.exports = function apiRoutes() {
   // ## media
   router.post(
     '/media/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.media('file', 'thumbnail'),
     apiMw.upload.mediaValidation({ type: 'media' }),
     http(api.media.upload),
   );
   router.put(
     '/media/thumbnail/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.validation({ type: 'images' }),
     http(api.media.uploadThumbnail),
@@ -506,7 +542,7 @@ module.exports = function apiRoutes() {
   // ## files
   router.post(
     '/files/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('file'),
     apiMw.upload.fileValidation({ type: 'files' }),
     http(api.files.upload),
@@ -515,14 +551,19 @@ module.exports = function apiRoutes() {
   // ## Invites
   router.get('/invites', mw.authAdminApi, http(api.invites.browse));
   router.get('/invites/:id', mw.authAdminApi, http(api.invites.read));
-  router.post('/invites', mw.authAdminApi, http(api.invites.add));
+  router.post(
+    '/invites',
+    mw.authAdminApi,
+    shared.middleware.rateLimiting.staffInviteLimiter,
+    http(api.invites.add),
+  );
   router.delete('/invites/:id', mw.authAdminApi, http(api.invites.destroy));
 
   // ## Redirects
   router.get('/redirects/download', mw.authAdminApi, http(api.redirects.download));
   router.post(
     '/redirects/upload',
-    mw.authAdminApi,
+    mw.authAdminApiUpload,
     apiMw.upload.single('redirects'),
     apiMw.upload.validation({ type: 'redirects' }),
     http(api.redirects.upload),
@@ -531,20 +572,20 @@ module.exports = function apiRoutes() {
   // ## Host-managed upgrades
   router.get(
     '/upgrades/',
-    shared.middleware.brute.upgradeApiLimiter,
+    shared.middleware.rateLimiting.upgradeApiLimiter,
     mw.authAdminApi,
     http(api.upgrades.browse),
   );
   router.post(
     '/upgrades/',
-    shared.middleware.brute.upgradeApiLimiter,
+    shared.middleware.rateLimiting.upgradeApiLimiter,
     mw.authAdminApi,
-    shared.middleware.brute.upgradeLimiter,
+    shared.middleware.rateLimiting.upgradeLimiter,
     http(api.upgrades.add),
   );
   router.get(
     '/upgrades/:id/',
-    shared.middleware.brute.upgradeApiLimiter,
+    shared.middleware.rateLimiting.upgradeApiLimiter,
     mw.authAdminApi,
     http(api.upgrades.read),
   );
@@ -565,7 +606,7 @@ module.exports = function apiRoutes() {
   // preview sending have an additional rate limiter to prevent abuse
   router.post(
     '/email_previews/posts/:id',
-    shared.middleware.brute.previewEmailLimiter,
+    shared.middleware.rateLimiting.previewEmailLimiter,
     mw.authAdminApi,
     http(api.email_previews.sendTestEmail),
   );

@@ -15,6 +15,10 @@ module.exports = {
     return apiFramework.pipeline(require('./automation-performance-stats'), localUtils);
   },
 
+  get automationEnrollments() {
+    return apiFramework.pipeline(require('./automation-enrollments'), localUtils);
+  },
+
   get automationRuns() {
     return apiFramework.pipeline(require('./automation-runs'), localUtils);
   },
@@ -32,7 +36,7 @@ module.exports = {
   },
 
   get authentication() {
-    return apiFramework.pipeline(require('./authentication'), localUtils);
+    return apiFramework.pipeline(require('./authentication').default, localUtils);
   },
 
   get db() {
@@ -51,9 +55,8 @@ module.exports = {
     return apiFramework.pipeline(require('./integrations'), localUtils);
   },
 
-  // @TODO: transform
   get session() {
-    return require('./session');
+    return apiFramework.pipeline(require('./session'), localUtils);
   },
 
   get schedules() {
@@ -185,11 +188,11 @@ module.exports = {
   },
 
   get previews() {
-    return apiFramework.pipeline(require('./previews'), localUtils);
+    return apiFramework.pipeline(require('./previews'), localUtils, 'content');
   },
 
   get emailPost() {
-    return apiFramework.pipeline(require('./email-post'), localUtils);
+    return apiFramework.pipeline(require('./email-post'), localUtils, 'content');
   },
 
   get oembed() {
@@ -198,6 +201,10 @@ module.exports = {
 
   get slack() {
     return apiFramework.pipeline(require('./slack'), localUtils);
+  },
+
+  get presence() {
+    return apiFramework.pipeline(require('./presence'), localUtils);
   },
 
   get config() {
@@ -360,6 +367,10 @@ module.exports = {
     return apiFramework.pipeline(require('./app-sessions'), localUtils);
   },
 
+  get appTokens() {
+    return apiFramework.pipeline(require('./app-tokens'), localUtils);
+  },
+
   get giftLinks() {
     return apiFramework.pipeline(require('./gift-links'), localUtils);
   },
@@ -368,8 +379,8 @@ module.exports = {
     return apiFramework.pipeline(require('./gifts'), localUtils);
   },
 
-  get supportRequests() {
-    return apiFramework.pipeline(require('./support-requests'), localUtils);
+  get segments() {
+    return apiFramework.pipeline(require('./segments'), localUtils);
   },
 
   get recommendationsPublic() {

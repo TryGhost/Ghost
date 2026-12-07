@@ -13,6 +13,12 @@ import { isConsoleAllowed, resetConsoleAllowed } from './console-guard';
 // resolution. Must run before any Ghost source is required below.
 require('tsx/cjs');
 
+// Register tsx's ESM hook too. tsx leaves a dynamic import() as a real ESM
+// import, and Node's own loader does not try the .ts extension, so without
+// this a lazy import('./file') fails with ERR_MODULE_NOT_FOUND in any file
+// reached by require(). Dev (--import=tsx) already registers both hooks.
+require('tsx/esm');
+
 // Compile Ghost's own source as strict mode, so writes sloppy mode would drop
 // silently fail the test instead. Must also run before any Ghost source is
 // required. See ./strict-mode.ts.
@@ -27,6 +33,31 @@ process.env.WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'TEST_STRIPE_WEBHOOK_
 // snapshots — no per-worker session overrides needed.
 require('../../core/server/overrides');
 
+// Provide the logger through bootstrap, as boot does, before anything loads
+// @tryghost/logging: test files and helpers still load it directly, and they
+// must share boot's logger. provideLogger() throws if they got there first;
+// each later boot in this process gets the same logger back.
+const { composition } = require('../../bootstrap');
+composition.provideLogger();
+
+// Register the adapter manager in Core's bridge, as boot does, so tests that
+// load Core files directly get the manager boot would register. Each later boot
+// in this process registers the same manager again, which the bridge allows.
+require('../../core/composition').registerAdapterManager(composition.provideAdapterManager());
+
+// Start the shared modules and register their interfaces in Core's bridge, as
+// boot's shared phase does, before each test file's own hooks, so code that
+// checks a limit or sends an email gets the instances boot would register.
+// Starting is asynchronous, so it runs in a hook; Core reads the bridge when it
+// uses an instance, not when it loads. Each later start, and each boot, loads
+// the host's limits again into the same limit service and returns the same
+// sender policy.
+beforeAll(async () => {
+  const { limits, mail } = await composition.startShared();
+  require('../../core/composition').registerLimits(limits);
+  require('../../core/composition').registerMail(mail);
+});
+
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 
@@ -39,7 +70,7 @@ require('../../core/shared/url-utils').default.unfreeze();
 // 10s, failing that file with "Hook timed out" and every test in it skipped.
 type SnapshotExports = {
   snapshotManager?: {
-    setCurrentTest: (_info: { testPath?: string; testTitle: string }) => void;
+    setCurrentTest: (_info: { testPath?: string; testTitle: string }) => Promise<void>;
   };
   mochaHooks?: {
     beforeAll?: () => Promise<void>;
@@ -79,42 +110,44 @@ beforeAll(async () => {
 // testPath/testTitle from the vitest task. testTitle must exactly match
 // mocha's `fullTitle()` (describe names + test name joined by spaces) or
 // committed .snap keys won't resolve.
-beforeEach((context: { task: { name: string; suite?: unknown; file?: { filepath?: string } } }) => {
-  // Install recording shims over console.error/console.warn. They keep
-  // passing runs quiet AND track calls. A test that installs its own
-  // spy/stub (sinon.stub / vi.spyOn) shadows these, so its calls aren't
-  // recorded here — that's the automatic exemption. Reset the per-test
-  // allow flag and the recorded-call arrays first.
-  resetConsoleAllowed();
-  recordedConsoleError = [];
-  recordedConsoleWarn = [];
-  /* eslint-disable no-console -- the guard deliberately owns console.error/warn */
-  console.error = (...args: unknown[]) => {
-    recordedConsoleError.push(args);
-  };
-  console.warn = (...args: unknown[]) => {
-    recordedConsoleWarn.push(args);
-  };
-  /* eslint-enable no-console */
+beforeEach(
+  async (context: { task: { name: string; suite?: unknown; file?: { filepath?: string } } }) => {
+    // Install recording shims over console.error/console.warn. They keep
+    // passing runs quiet AND track calls. A test that installs its own
+    // spy/stub (sinon.stub / vi.spyOn) shadows these, so its calls aren't
+    // recorded here — that's the automatic exemption. Reset the per-test
+    // allow flag and the recorded-call arrays first.
+    resetConsoleAllowed();
+    recordedConsoleError = [];
+    recordedConsoleWarn = [];
+    /* eslint-disable no-console -- the guard deliberately owns console.error/warn */
+    console.error = (...args: unknown[]) => {
+      recordedConsoleError.push(args);
+    };
+    console.warn = (...args: unknown[]) => {
+      recordedConsoleWarn.push(args);
+    };
+    /* eslint-enable no-console */
 
-  const { snapshotManager } = snapshotExports;
-  if (!snapshotManager) {
-    return;
-  }
-  const titleParts: string[] = [];
-  let node: { name?: string; suite?: unknown; filepath?: string } | undefined = context.task;
-  // Walk task -> describe(s); stop at the file node (it has `filepath`).
-  while (node && !node.filepath) {
-    if (node.name) {
-      titleParts.unshift(node.name);
+    const { snapshotManager } = snapshotExports;
+    if (!snapshotManager) {
+      return;
     }
-    node = node.suite as typeof node;
-  }
-  snapshotManager.setCurrentTest({
-    testPath: context.task.file?.filepath,
-    testTitle: titleParts.join(' '),
-  });
-});
+    const titleParts: string[] = [];
+    let node: { name?: string; suite?: unknown; filepath?: string } | undefined = context.task;
+    // Walk task -> describe(s); stop at the file node (it has `filepath`).
+    while (node && !node.filepath) {
+      if (node.name) {
+        titleParts.unshift(node.name);
+      }
+      node = node.suite as typeof node;
+    }
+    await snapshotManager.setCurrentTest({
+      testPath: context.task.file?.filepath,
+      testTitle: titleParts.join(' '),
+    });
+  },
+);
 
 afterEach(async () => {
   const domainEvents = require('@tryghost/domain-events');

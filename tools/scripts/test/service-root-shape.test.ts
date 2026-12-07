@@ -1,28 +1,22 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import { legacyInventoryFile } from '../../configs/oxlint/legacy-services.ts';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const requireRoot = createRequire(path.join(root, 'package.json'));
 const binary = path.join(path.dirname(requireRoot.resolve('oxlint/package.json')), 'bin/oxlint');
 const config = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'));
 const ruleName = 'ghost/service-root-shape';
-const helperImport = '../../../kernel/define-service';
-const prefix = `import { defineService } from '${helperImport}';\n`;
+const helperImport = '#support/service';
+// Every fixture's create is a local function unless a case says otherwise, as the rule requires.
+const prefix = `import { defineService } from '${helperImport}'; const create = () => ({});\n`;
+const site = `import type { SiteDependencies } from '../../../site-dependencies'; `;
 const factory = `defineService('Example', () => ({}))`;
 
 interface Diagnostic {
@@ -32,7 +26,12 @@ interface Diagnostic {
   labels: { span: { line: number; column: number } }[];
 }
 
-function lint(code: string, filename = 'ghost/core/server/services/app-installations/index.ts') {
+// The fixture lists one legacy service. Every other root must be standard.
+function lint(
+  code: string,
+  filename = 'ghost/core/server/services/app-installations/index.ts',
+  inventory: string | null = JSON.stringify({ services: { legacy: {} } }),
+) {
   const cwd = mkdtempSync(path.join(tmpdir(), 'ghost-service-root-oxlint-'));
   try {
     const localConfig = structuredClone(config);
@@ -40,17 +39,18 @@ function lint(code: string, filename = 'ghost/core/server/services/app-installat
     cpSync(path.join(root, 'tools/configs/oxlint'), path.join(cwd, 'tools/configs/oxlint'), {
       recursive: true,
     });
-    // The injection guard loads the shared service policy from the repository root.
+    // The rules load the shared service policy from the repository root.
     for (const file of [
       '.dependency-cruiser.cjs',
       'tools/scripts/ci/service-dependency-resolver.mjs',
-      'ghost/core/server/services/service-inventory.yaml',
     ]) {
       mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
       cpSync(path.join(root, file), path.join(cwd, file));
     }
-    mkdirSync(path.join(cwd, 'node_modules'), { recursive: true });
-    symlinkSync(path.join(root, 'node_modules/js-yaml'), path.join(cwd, 'node_modules/js-yaml'));
+    if (inventory !== null) {
+      mkdirSync(path.dirname(path.join(cwd, legacyInventoryFile)), { recursive: true });
+      writeFileSync(path.join(cwd, legacyInventoryFile), inventory);
+    }
     for (const plugin of localConfig.jsPlugins) {
       plugin.specifier = `./tools/configs/oxlint/${path.basename(plugin.specifier)}`;
     }
@@ -71,7 +71,7 @@ function lint(code: string, filename = 'ghost/core/server/services/app-installat
     assert.equal(result.stderr, '');
     assert.ok(result.status === 0 || result.status === 1, result.stdout);
     const output = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
-    return { ...output, status: result.status };
+    return { ...output, status: result.status, stdout: result.stdout };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -90,6 +90,14 @@ const valid = [
     `const extras = { isAvailable, actingContext }; const root = defineService('Example', create, extras); export default root;`,
   ],
   ['inline extras', `export default defineService('Example', create, { scheduleCheckJob });`],
+  [
+    'lifecycle hooks',
+    `export default defineService('Example', { create: () => new Service(), start: (service) => service.listen(), stop: (service) => service.close() });`,
+  ],
+  [
+    'lifecycle hooks with extras',
+    `export default defineService('Example', { create, start, stop }, { scheduleCheckJob });`,
+  ],
   ['initializer alias', `const first = ${factory}; const second = first; export default second;`],
   [
     'shadowed root',
@@ -104,6 +112,42 @@ const valid = [
     `const root = ${factory}; function read() { root.service.check(); } export default root;`,
   ],
   [
+    'a create that picks what it uses from the site dependencies',
+    site +
+      `export default defineService('Example', ({ logging, adapterManager }: Pick<SiteDependencies, 'logging' | 'adapterManager'>) => new Service(logging, adapterManager));`,
+  ],
+  [
+    'a lifecycle create that picks from the site dependencies',
+    site +
+      `export default defineService('Example', { create({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); }, start: (service) => service.listen() });`,
+  ],
+  [
+    'a local create function that picks from the site dependencies',
+    site +
+      `function build({ logging }: Pick<SiteDependencies, 'logging'>) { return new Service(logging); } export default defineService('Example', build);`,
+  ],
+  [
+    'a create that reads the type of its arguments but not their value',
+    `export default defineService('Example', function () { const count: (typeof arguments)['length'] = 0; return { count }; });`,
+  ],
+  [
+    'a create that declares types with an arguments key',
+    `export default defineService('Example', () => { type Shape = { arguments: string[] }; interface Other { arguments(): void } const shape: Shape = { arguments: [] }; return { shape } as { shape: Shape; other?: Other }; });`,
+  ],
+  [
+    'a create that passes arguments of its own nested function',
+    `export default defineService('Example', () => { function log() { return arguments.length; } return { log }; });`,
+  ],
+  [
+    'a lifecycle create written as a method',
+    `export default defineService('Example', { create() { return {}; }, start() {} });`,
+  ],
+  [
+    'a local wrapper that delegates to an imported factory',
+    site +
+      `import { createProbe } from './probe'; export default defineService('Example', ({ logging }: Pick<SiteDependencies, 'logging'>) => createProbe({ logging }));`,
+  ],
+  [
     'helper definitions and values',
     `const root = defineService('Example', create, { helper() {}, flag: true, literal: 'value' }); export default root;`,
   ],
@@ -116,9 +160,9 @@ for (const [name, code] of valid) {
   });
 }
 
-test('accepts an aliased kernel import', () => {
+test('accepts an aliased support import', () => {
   const result = lint(
-    `import { defineService as managed } from '${helperImport}'; export default managed('Example', create);`,
+    `import { defineService as managed } from '${helperImport}'; const create = () => ({}); export default managed('Example', create);`,
   );
   assert.equal(result.status, 0, JSON.stringify(result.diagnostics));
 });
@@ -213,6 +257,165 @@ const rejected = [
     'escape',
   ],
   [
+    'a create that asks for a dependency outside the site dependencies',
+    site + `export default defineService('Example', ({ config }: { config: object }) => config);`,
+    'dependencies',
+  ],
+  [
+    'a create that adds a type beside its pick',
+    site +
+      `export default defineService('Example', ({ logging, request }: Pick<SiteDependencies, 'logging'> & { request: unknown }) => [logging, request]);`,
+    'dependencies',
+  ],
+  [
+    'a create that takes the whole site object',
+    site +
+      `export default defineService('Example', (site: Pick<SiteDependencies, 'logging'>) => new Service(site));`,
+    'dependencies',
+  ],
+  [
+    'a lifecycle create that picks from another type',
+    site +
+      `const build = ({ logging }: Pick<Other, 'logging'>) => logging; export default defineService('Example', { create: build });`,
+    'dependencies',
+  ],
+  [
+    'a Pick the root declares, which can add keys',
+    site +
+      `type Pick<T, K extends keyof T> = { [P in K]: T[P] } & { config: object }; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'logging'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'an imported Pick',
+    site +
+      `import type { Pick } from './pick'; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'logging'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a SiteDependencies the root declares',
+    `type SiteDependencies = { config: object }; export default defineService('Example', ({ config }: Pick<SiteDependencies, 'config'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a type parameter named SiteDependencies that shadows the import',
+    site +
+      `export default defineService('Example', <SiteDependencies extends { config: object }>({ config }: Pick<SiteDependencies, 'config'>) => config);`,
+    'dependencies',
+  ],
+  [
+    'a rest element in the Pick pattern',
+    site +
+      `export default defineService('Example', ({ logging, ...rest }: Pick<SiteDependencies, 'logging'>) => [logging, rest]);`,
+    'dependencies',
+  ],
+  [
+    'an overloaded create declaration',
+    site +
+      `function build(): object; function build({ logging }: Pick<SiteDependencies, 'logging'>): object; function build(dependencies?: Pick<SiteDependencies, 'logging'>) { return { dependencies }; } export default defineService('Example', build);`,
+    'unresolvedCreate',
+  ],
+  [
+    'an imported create, which the type check cannot hold to SiteDependencies',
+    `import { createProbe } from './probe'; export default defineService('Example', createProbe);`,
+    'unresolvedCreate',
+  ],
+  [
+    'an imported create inside a lifecycle',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: createProbe, start() {} });`,
+    'unresolvedCreate',
+  ],
+  [
+    'an imported lifecycle object',
+    `import { lifecycle } from './probe'; export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a lifecycle getter that returns an imported create',
+    `import { createProbe } from './probe'; export default defineService('Example', { get create() { return createProbe; } });`,
+    'lifecycle',
+  ],
+  [
+    'an optional override spread after a local create',
+    `import { overrides } from './probe'; export default defineService('Example', { create: () => ({}), ...overrides });`,
+    'lifecycle',
+  ],
+  [
+    'a spread before a local create',
+    `import { hooks } from './probe'; export default defineService('Example', { ...hooks, create: () => ({}) });`,
+    'lifecycle',
+  ],
+  [
+    'a computed key that may hold create',
+    `import { createProbe } from './probe'; const key: string = 'create'; export default defineService('Example', { create: () => ({}), [key]: createProbe });`,
+    'lifecycle',
+  ],
+  [
+    'a computed create key',
+    `export default defineService('Example', { ['create']: () => ({}) });`,
+    'lifecycle',
+  ],
+  [
+    'a repeated create key',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: () => ({}), 'create': createProbe });`,
+    'lifecycle',
+  ],
+  [
+    'a local lifecycle binding extended with Object.assign',
+    `import { createProbe } from './probe'; const lifecycle = { create: () => ({}) }; Object.assign(lifecycle, { create: createProbe }); export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a local lifecycle binding written through a member',
+    `import { createProbe } from './probe'; const lifecycle: { create: Function } = { create: () => ({}) }; lifecycle.create = createProbe; export default defineService('Example', lifecycle);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a local lifecycle binding, even one nothing writes',
+    `const hooks = { create: () => ({}) }; export default defineService('Example', hooks);`,
+    'unresolvedCreate',
+  ],
+  [
+    'an alias of a local create function',
+    `const build = () => ({}); const alias = build; export default defineService('Example', alias);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a create bound with let',
+    `let build = () => ({}); export default defineService('Example', build);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a zero-parameter create that passes arguments to an imported factory',
+    `import { createProbe } from './probe'; export default defineService('Example', { create: function () { return createProbe(arguments[0]); } });`,
+    'argumentsObject',
+  ],
+  [
+    'a create that reads arguments inside a cast',
+    `import { createProbe } from './probe'; export default defineService('Example', function () { return createProbe((arguments as unknown as [object])[0]); });`,
+    'argumentsObject',
+  ],
+  [
+    'a create method that spreads its arguments',
+    site +
+      `import { createProbe } from './probe'; export default defineService('Example', { create({ logging }: Pick<SiteDependencies, 'logging'>) { return createProbe(...arguments, logging); } });`,
+    'argumentsObject',
+  ],
+  [
+    'an arrow inside create that reads the arguments of create',
+    `import { createProbe } from './probe'; function build() { const run = () => createProbe(arguments[0]); return run(); } export default defineService('Example', build);`,
+    'argumentsObject',
+  ],
+  [
+    'an alias chain that ends in an imported lifecycle object',
+    `import { lifecycle } from './probe'; const hooks = lifecycle; const definition = hooks; export default defineService('Example', definition);`,
+    'unresolvedCreate',
+  ],
+  [
+    'a create returned by a call',
+    `export default defineService('Example', makeCreate());`,
+    'unresolvedCreate',
+  ],
+  [
     'nested extras extension',
     `const root = defineService('Example', create, { helper }); Object.assign(root.extras, { other }); export default root;`,
     'escape',
@@ -228,6 +431,10 @@ const messages: Record<string, RegExp> = {
   value: /helper references/,
   escape: /declare helpers through extras/,
   mutation: /Do not add, override or remove/,
+  dependencies: /one destructured Pick of SiteDependencies/,
+  unresolvedCreate: /Pass create as a function written in the call/,
+  lifecycle: /no spreads, computed keys or accessors/,
+  argumentsObject: /may not read arguments/,
 };
 for (const [name, code, messageId] of rejected) {
   test(`rejects ${name}`, () => {
@@ -325,47 +532,62 @@ test('reports the offending export position and supports Oxlint inline exception
   );
 });
 
-test('does not enforce migrated shape on legacy roots or implementation files', () => {
+test('does not enforce the root shape on legacy roots or implementation files', () => {
   for (const filename of [
-    'ghost/core/server/services/explore/index.ts',
+    'ghost/core/server/services/legacy/index.ts',
     'ghost/core/server/services/app-installations/implementation.ts',
+    'ghost/core/server/services/app-installations/nested/index.ts',
     'ghost/test/example.ts',
-    'apps/admin/example.ts',
+    'clients/admin/example.ts',
   ]) {
     assert.equal(lint('export const ordinary = true;', filename).status, 0, filename);
   }
 });
 
-test('configured roots match the inventory migration markers exactly', () => {
-  const inventory = yaml.load(
-    readFileSync(path.join(root, 'ghost/core/server/services/service-inventory.yaml'), 'utf8'),
-  ) as {
-    services: Record<string, { migrated?: boolean; kind: string }>;
-  };
-  for (const override of config.overrides) {
-    const settings = override.rules[ruleName];
-    if (!settings) {
-      continue;
-    }
-    assert.equal(settings[0], 'error');
-    for (const file of override.files) {
-      const expectedImport = path
-        .relative(path.dirname(file), 'ghost/core/kernel/define-service')
-        .split(path.sep)
-        .join('/');
-      assert.equal(settings[1].helperImport, expectedImport, file);
-    }
+test('enforces the root shape on every root that is not a legacy service', () => {
+  // A new service needs no registration: not being listed is what applies the rule.
+  for (const filename of [
+    'ghost/core/server/services/brand-new/index.ts',
+    'ghost/core/server/services/legacy-extra/index.ts',
+  ]) {
+    const result = lint('export default { init() {}, service: {} };', filename);
+    assert.equal(result.status, 1, filename);
+    assert.equal(result.diagnostics.length, 1, filename);
+    assert.equal(result.diagnostics[0]?.code, `${ruleName.replace('/', '(')})`);
+    assert.match(result.diagnostics[0]?.message ?? '', messages.defaultExport!);
   }
-  const actual = config.overrides
-    .filter((override: { rules: Record<string, unknown> }) => override.rules[ruleName])
-    .flatMap((override: { files: string[] }) => override.files)
-    .sort();
-  const expected = Object.entries(inventory.services)
-    .filter(([, service]) => service.migrated)
-    .map(
-      ([name, service]) =>
-        `ghost/core/server/services/${service.kind === 'directory' ? `${name}/index.ts` : name}`,
-    )
-    .sort();
-  assert.deepEqual(actual, expected, 'Update Oxlint scope when marking a service migrated');
+  assert.equal(
+    lint(prefix + `export default ${factory};`, 'ghost/core/server/services/brand-new/index.ts')
+      .status,
+    0,
+  );
+});
+
+test('applies the root shape once a legacy entry is deleted', () => {
+  const filename = 'ghost/core/server/services/legacy/index.ts';
+  const handWritten = 'export default { init() {}, service: {} };';
+  assert.equal(lint(handWritten, filename).status, 0);
+  assert.equal(lint(handWritten, filename, JSON.stringify({ services: {} })).status, 1);
+});
+
+test('fails instead of skipping roots when the legacy service inventory cannot be read', () => {
+  for (const inventory of [null, '[]', JSON.stringify({ services: { legacy: 'yes' } })]) {
+    const result = lint(prefix + `export default ${factory};`, undefined, inventory);
+    assert.equal(result.status, 1, String(inventory));
+    assert.match(result.stdout, /legacy-service-inventory\.yaml/, String(inventory));
+  }
+});
+
+test('configures the rule for every service root with the support helper', () => {
+  const overrides = config.overrides.filter(
+    (override: { rules: Record<string, unknown> }) => override.rules[ruleName],
+  );
+  assert.deepEqual(
+    overrides.map((override: { files: string[] }) => override.files),
+    [['ghost/core/server/services/*/index.ts']],
+    'The legacy service inventory decides which roots are exempt, not a list of paths',
+  );
+  const settings = overrides[0].rules[ruleName];
+  assert.equal(settings[0], 'error');
+  assert.equal(settings[1].helperImport, '#support/service');
 });

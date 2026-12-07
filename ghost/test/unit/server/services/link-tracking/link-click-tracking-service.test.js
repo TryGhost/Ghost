@@ -5,7 +5,11 @@ const ObjectID = require('bson-objectid').default;
 const PostLink = require('../../../../../core/server/services/link-tracking/post-link');
 const RedirectEvent = require('../../../../../core/server/services/link-redirection/redirect-event');
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
+const {
+  builder: f,
+  parseCondition,
+  parseFilter,
+} = require('../../../../../core/server/lib/filters');
 const { escapeNqlString } = require('@tryghost/nql-string');
 
 describe('LinkClickTrackingService', function () {
@@ -36,10 +40,11 @@ describe('LinkClickTrackingService', function () {
           getAll,
         },
       });
-      const links = await service.getLinks({ filter: 'post_id:1' });
+      const filter = f.eq('post_id', '1');
+      const links = await service.getLinks({ filter });
 
       // Check called with filter
-      assert.ok(getAll.calledOnceWithExactly({ filter: 'post_id:1' }));
+      assert.ok(getAll.calledOnceWithExactly({ filter }));
 
       // Check returned value
       assert.deepEqual(links, ['test']);
@@ -288,7 +293,7 @@ describe('LinkClickTrackingService', function () {
       });
       save.rejects(error);
 
-      await assert.rejects(subscriber(event), error);
+      await assert.rejects(subscriber(event), (thrown) => thrown === error);
       sinon.assert.notCalled(trackEmailClicked);
     });
 
@@ -311,7 +316,7 @@ describe('LinkClickTrackingService', function () {
       });
       trackEmailClicked.rejects(error);
 
-      await assert.rejects(subscriber(event), error);
+      await assert.rejects(subscriber(event), (thrown) => thrown === error);
       sinon.assert.calledOnceWithExactly(trackEmailClicked, sinon.match.object, { transacting });
     });
   });
@@ -338,7 +343,7 @@ describe('LinkClickTrackingService', function () {
         },
       });
       const options = {
-        filter: `post_id:1+to:'https://test.com'`,
+        filter: parseCondition(`post_id:1+to:'https://test.com'`),
       };
 
       const result = await service.bulkEdit(
@@ -383,7 +388,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/path'",
+        filter: parseCondition("post_id:1+to:'https://example.com/path'"),
       };
 
       const data = {
@@ -404,7 +409,10 @@ describe('LinkClickTrackingService', function () {
       });
 
       const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
-      assert.equal(filterOptions.filter, "post_id:'1'+to:'https://example.com/path'");
+      assert.deepEqual(
+        filterOptions.filter.node,
+        parseFilter("post_id:'1'+to:'https://example.com/path'"),
+      );
     });
 
     //test for #parseLinkFilter method
@@ -432,7 +440,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/path%2Ftestpath'",
+        filter: parseCondition("post_id:1+to:'https://example.com/path%2Ftestpath'"),
       };
 
       const data = {
@@ -453,20 +461,12 @@ describe('LinkClickTrackingService', function () {
       });
 
       const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
-      assert.equal(filterOptions.filter, "post_id:'1'+to:'https://example.com/path%2Ftestpath'");
+      assert.deepEqual(
+        filterOptions.filter.node,
+        parseFilter("post_id:'1'+to:'https://example.com/path%2Ftestpath'"),
+      );
     });
 
-    // A single quote is legal in a URL path and is the one hostile character
-    // that survives `new URL()` normalisation. The url is deserialised from
-    // NQL and then re-serialised back into NQL for getFilteredIds, so both
-    // hops have to escape it - otherwise the filter fails to parse and the
-    // edit silently no-ops.
-    //
-    // Only the two single-quote cases regress without the escaping. The `"`
-    // and `\` cases pass either way and are here to pin the normalisation
-    // that makes them harmless (`"` -> %22, `\` -> `/`), so if that ever
-    // changes it surfaces as a failure here rather than as a new way to
-    // break the filter in production.
     [
       { name: 'a single quote', url: "https://example.com/foo-bar-baz/'?ref=Test-newsletter" },
       { name: 'several single quotes', url: "https://example.com/a'b'c?ref=Test-newsletter" },
@@ -479,7 +479,7 @@ describe('LinkClickTrackingService', function () {
         url: 'https://example.com/path\\?ref=Test-newsletter',
       },
     ].forEach(function ({ name, url }) {
-      it(`rebuilds a parseable filter for a url containing ${name}`, async function () {
+      it(`selects the whole url for a url containing ${name}`, async function () {
         const linkRedirectServiceStub = {
           getFilteredIds: sinon.stub().resolves(['id1']),
         };
@@ -506,16 +506,13 @@ describe('LinkClickTrackingService', function () {
             meta: { link: { to: 'https://example.com/fixed' } },
           },
           {
-            filter: `post_id:'1'+to:${escapeNqlString(url)}`,
+            filter: parseCondition(`post_id:'1'+to:${escapeNqlString(url)}`),
           },
         );
 
         const [filterOptions] = linkRedirectServiceStub.getFilteredIds.firstCall.args;
 
-        // the rebuilt filter must still parse, and must still select the
-        // url the service resolved rather than a truncated prefix of it
-        const parsed = nql(filterOptions.filter).parse();
-        assert.equal(parsed.$and[1].to, new URL(url).href);
+        assert.equal(filterOptions.filter.node.$and[1].to, new URL(url).href);
       });
     });
 
@@ -544,7 +541,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: 'invalid_filter',
+        filter: f.eq('post_id', '1'),
       };
 
       const data = {
@@ -581,7 +578,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/subscripe?ref=Test-newsletter'",
+        filter: parseCondition("post_id:1+to:'https://example.com/subscripe?ref=Test-newsletter'"),
       };
 
       await service.bulkEdit(
@@ -622,7 +619,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/original?ref=Test-newsletter'",
+        filter: parseCondition("post_id:1+to:'https://example.com/original?ref=Test-newsletter'"),
       };
 
       await service.bulkEdit(

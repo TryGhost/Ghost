@@ -20,7 +20,7 @@ export interface NavItem {
  * `roles` = roles whose sidebar shows the item (Owner sees everything
  * Administrator does; Contributors have no sidebar at all — they get a
  * floating user menu instead). Gating source:
- * apps/admin/src/layout/app-sidebar/{nav-main,nav-content}.tsx.
+ * clients/admin/src/layout/app-sidebar/{nav-main,nav-content}.tsx.
  */
 export const NAV_ITEMS: NavItem[] = [
   {
@@ -90,6 +90,12 @@ export class SidebarPage extends AdminPage {
   public readonly upgradeNowLink: Locator;
   public readonly themeErrorBanner: Locator;
   public readonly themeErrorDialog: Locator;
+  /**
+   * The saved member views a publisher can see under Members, in the order the sidebar
+   * shows them. Links that are rendered but not visible are left out, so asserting the
+   * whole list also asserts that every view in it is on screen.
+   */
+  public readonly memberViewLinks: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -120,6 +126,12 @@ export class SidebarPage extends AdminPage {
       .getByRole('status')
       .filter({ hasText: sidebarSel.themeErrorsBannerText });
     this.themeErrorDialog = page.getByRole('dialog', { name: sidebarSel.themeErrorsDialog });
+    // The submenu has no accessible name, so it is found by the id that the
+    // "Toggle member views" button points at with aria-controls.
+    this.memberViewLinks = this.sidebar
+      .locator(`#${sidebarSel.memberViewsMenu}`)
+      .getByRole('link')
+      .filter({ visible: true });
   }
 
   getNavLink(name: string): Locator {

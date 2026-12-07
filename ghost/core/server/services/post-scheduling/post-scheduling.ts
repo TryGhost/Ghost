@@ -1,10 +1,12 @@
 import moment from 'moment';
 import logging from '@tryghost/logging';
+import { fireAndForget } from '../../../shared/fire-and-forget';
 import type { SchedulerJob } from '@tryghost/adapter-base-scheduling';
 import type { InternalApiKey, InternalKeys } from '../internal-keys';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import type { SchedulingAdapter } from '../../adapters/scheduling/error-capture';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
+import { builder as f } from '../../lib/filters';
 
 // CJS-only modules — typed loosely below. models is the Bookshelf registry
 // without TS declarations; the rest are JS modules without types.
@@ -25,6 +27,7 @@ interface PostSchedulingDeps {
 // queried through models.Post and discriminated via the type filter.
 const SCHEDULED_RESOURCES = ['post', 'page'] as const;
 type ScheduledResource = (typeof SCHEDULED_RESOURCES)[number];
+const posts = f.on('posts');
 
 export default class PostScheduling {
   readonly #apiUrl: string;
@@ -36,11 +39,13 @@ export default class PostScheduling {
     this.#adapter = adapter!;
     this.#internalKeys = internalKeys;
 
+    // Fire and forget scheduler adapter calls, which should report rejections.
     SCHEDULED_RESOURCES.forEach((resource) => {
       events.on(`${resource}.scheduled`, async (model: any) => {
         try {
           const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
+          const job = this.#normalize({ model, key, resourceType: resource });
+          fireAndForget(() => this.#adapter.schedule(job));
         } catch (err) {
           logging.error(
             {
@@ -59,10 +64,10 @@ export default class PostScheduling {
       events.on(`${resource}.rescheduled`, async (model: any) => {
         try {
           const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.unschedule(
-            this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
-          );
-          this.#adapter.schedule(this.#normalize({ model, key, resourceType: resource }));
+          const staleJob = this.#normalize({ model, key, resourceType: resource }, 'unscheduled');
+          const job = this.#normalize({ model, key, resourceType: resource });
+          fireAndForget(() => this.#adapter.unschedule(staleJob));
+          fireAndForget(() => this.#adapter.schedule(job));
         } catch (err) {
           logging.error(
             {
@@ -79,9 +84,8 @@ export default class PostScheduling {
       events.on(`${resource}.unscheduled`, async (model: any) => {
         try {
           const key = await internalKeys.get('ghost-scheduler');
-          this.#adapter.unschedule(
-            this.#normalize({ model, key, resourceType: resource }, 'unscheduled'),
-          );
+          const job = this.#normalize({ model, key, resourceType: resource }, 'unscheduled');
+          fireAndForget(() => this.#adapter.unschedule(job));
         } catch (err) {
           logging.error(
             {
@@ -133,12 +137,25 @@ export default class PostScheduling {
 
     for (const resourceType of Object.keys(scheduledResources) as ScheduledResource[]) {
       for (const model of scheduledResources[resourceType]) {
-        if (!skipUnschedule) {
-          this.#adapter.unschedule(this.#normalize({ model, key: unscheduleKey, resourceType }), {
-            bootstrap,
-          });
+        // One bad row (e.g. NULL published_at) must not abort boot.
+        try {
+          if (!skipUnschedule) {
+            const staleJob = this.#normalize({ model, key: unscheduleKey, resourceType });
+            fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
+          }
+          const job = this.#normalize({ model, key: currentKey, resourceType });
+          fireAndForget(() => this.#adapter.schedule(job));
+        } catch (err) {
+          logging.error(
+            {
+              event: { name: 'post-scheduling.reschedule-all.error' },
+              err,
+              resource: resourceType,
+              id: model.get('id'),
+            },
+            'Failed to reschedule resource',
+          );
         }
-        this.#adapter.schedule(this.#normalize({ model, key: currentKey, resourceType }));
       }
     }
   }
@@ -147,7 +164,7 @@ export default class PostScheduling {
     const entries = await Promise.all(
       SCHEDULED_RESOURCES.map(async (resourceType) => {
         const found = await models.Post.findAll({
-          filter: `status:scheduled+type:${resourceType}`,
+          filter: posts.and(posts.eq('status', 'scheduled'), posts.eq('type', resourceType)),
           columns: ['id', 'published_at', 'created_at', 'type'],
         });
         return [resourceType, found];

@@ -27,7 +27,7 @@ const originalMailServiceSendMail = mailService.GhostMailer.prototype.sendMail;
 const labs = require('../../core/shared/labs');
 const events = require('../../core/server/lib/common/events');
 const settingsCache = require('../../core/shared/settings-cache');
-const { limitService } = require('../../core/server/services/limits');
+const { getLimitService } = require('../../core/composition/limits');
 const dns = require('dns');
 const dnsPromises = dns.promises;
 const StripeMocker = require('./stripe-mocker');
@@ -239,7 +239,7 @@ const mockSlack = () => {
  */
 const mockMail = (response = 'Mail is disabled') => {
   const mockMailReceiver = new EmailMockReceiver({
-    snapshotManager: snapshotManager,
+    snapshotManager,
     sendResponse: response,
   });
 
@@ -485,6 +485,7 @@ const mockLabsDisabled = (flag, alpha = true) => {
 };
 
 const mockLimitService = (limit, options) => {
+  const limitService = getLimitService();
   if (!mocks.limitService) {
     mocks.limitService = {
       isLimited: sinon.stub(limitService, 'isLimited'),
@@ -530,6 +531,11 @@ const mockLimitService = (limit, options) => {
 };
 
 const restoreLimitService = () => {
+  // Nothing is stubbed before the first mock, which may come before setup registers limits.
+  if (!mocks.limitService) {
+    return;
+  }
+  const limitService = getLimitService();
   if (mocks.limitService) {
     if (mocks.limitService.isLimited && mocks.limitService.isLimited.restore) {
       mocks.limitService.isLimited.restore();
@@ -590,9 +596,10 @@ const restore = () => {
 
   mailService.GhostMailer.prototype.sendMail = originalMailServiceSendMail;
 
-  // Disable network again after restoring sinon
+  // Disable network again after restoring sinon. The webmention discovery
+  // mocks are left to the DB lane's setup, which re-registers them after every
+  // test: unit files call restore() too, and must not inherit them.
   disableNetwork();
-  mockWebmentionDiscoveryDomains();
 };
 
 module.exports = {

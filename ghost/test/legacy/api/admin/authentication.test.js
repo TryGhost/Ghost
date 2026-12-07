@@ -10,7 +10,9 @@ const { anyContentVersion, anyEtag, anyISODateTime, anyErrorId, stringMatching }
 
 const { tokens } = require('@tryghost/security');
 const models = require('../../../../core/server/models');
+const { passwordHashOf } = require('../../../utils/password-hash');
 const settingsCache = require('../../../../core/shared/settings-cache');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 async function waitForEmailSent(emailMockReceiver, number = 1) {
   let sentEmailCount = 0;
@@ -466,9 +468,9 @@ describe('Authentication API', function () {
 
       const token = tokens.resetToken.generateHash({
         expires: Date.now() + 1000 * 60,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
-        passwordHash: ownerUser.get('password'),
+        passwordHash: await passwordHashOf(ownerUser),
       });
 
       await agent
@@ -477,7 +479,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -531,9 +533,9 @@ describe('Authentication API', function () {
       const dateInThePast = Date.now() - 1000 * 60;
       const token = tokens.resetToken.generateHash({
         expires: dateInThePast,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
-        passwordHash: ownerUser.get('password'),
+        passwordHash: await passwordHashOf(ownerUser),
       });
 
       await agent
@@ -542,7 +544,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -565,7 +567,7 @@ describe('Authentication API', function () {
     it('reset password: unmatched token', async function () {
       const token = tokens.resetToken.generateHash({
         expires: Date.now() + 1000 * 60,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
         passwordHash: 'invalid_password',
       });
@@ -576,7 +578,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -603,7 +605,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              email: email,
+              email,
             },
           ],
         })
@@ -638,6 +640,15 @@ describe('Authentication API', function () {
       }, {});
       const totalKeys = Object.keys(apiKeysBefore).length;
       assert.ok(totalKeys > 0, 'fixture should contain at least one API key');
+      // Left from an earlier run under better-auth
+      await models.Base.knex('user_sessions').insert({
+        id: 'b00000000000000000000001',
+        user_id: fixtureManager.get('users', 0).id,
+        token: 'reset-authentication-dormant-session',
+        expires_at: new Date(Date.now() + 60 * 60 * 1000),
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
 
       const { body } = await agent
         .post('authentication/reset')
@@ -676,11 +687,12 @@ describe('Authentication API', function () {
       // Every session is gone
       const sessions = await models.Session.fetchAll();
       assert.equal(sessions.length, 0, 'There should be no sessions left in the DB');
+      assert.equal((await models.Base.knex('user_sessions')).length, 0);
 
       // Audit entry recorded. The `context` column is stored as a JSON
       // string; the Action model doesn't auto-parse it on read.
       const auditRows = await models.Action.findAll({
-        filter: 'resource_type:security_action+event:edited',
+        filter: parseCondition('resource_type:security_action+event:edited'),
       });
       assert.ok(
         auditRows.some((row) => {

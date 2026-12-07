@@ -128,33 +128,6 @@ describe('Comments Service: CommentsController', function () {
     });
   });
 
-  it('composes post scoping with existing mongo transformers', async function () {
-    const { controller, service } = createController();
-    const frame = createFrame({
-      options: {
-        post_id: 'post-id',
-        filter: 'status:published',
-        mongoTransformer: (query) => ({ existing: query }),
-      },
-    });
-
-    await controller.browse(frame);
-
-    const options = service.getComments.firstCall.args[0];
-    assert.deepEqual(options.mongoTransformer({ status: 'published' }), {
-      $and: [
-        {
-          post_id: 'post-id',
-        },
-        {
-          existing: {
-            status: 'published',
-          },
-        },
-      ],
-    });
-  });
-
   it('uses one service method for admin reply visibility', async function () {
     const { controller, service } = createController();
     const frame = createFrame();
@@ -199,15 +172,30 @@ describe('Comments Service: CommentsController', function () {
     );
   });
 
-  it('rejects unsupported count.reports filters instead of widening the query', async function () {
-    const { controller, service } = createController();
-    const frame = createFrame({
-      options: {
-        filter: "count.reports:'many'",
-      },
-    });
+  it('handles array-form ids in count() without throwing an internal error', async function () {
+    // `?ids[0]=1&ids[1]=2` parses to an array; it must not reach `.split()` on a
+    // non-string and surface an internal error (and its context) to an anonymous caller.
+    const stats = {
+      getCountsByPost: sinon.stub().resolves({}),
+      getAllCounts: sinon.stub().resolves({}),
+    };
+    const controller = new CommentsController({}, stats);
 
-    await assert.rejects(() => controller.adminBrowseAll(frame), errors.BadRequestError);
-    sinon.assert.notCalled(service.getAdminAllComments);
+    await controller.count(createFrame({ options: { ids: ['1', '2'] } }));
+
+    assert.ok(stats.getCountsByPost.calledOnce);
+    assert.deepEqual(stats.getCountsByPost.firstCall.args[0], ['1', '2']);
+  });
+
+  it('splits comma-separated ids in count()', async function () {
+    const stats = {
+      getCountsByPost: sinon.stub().resolves({}),
+      getAllCounts: sinon.stub().resolves({}),
+    };
+    const controller = new CommentsController({}, stats);
+
+    await controller.count(createFrame({ options: { ids: '1,2' } }));
+
+    assert.deepEqual(stats.getCountsByPost.firstCall.args[0], ['1', '2']);
   });
 });

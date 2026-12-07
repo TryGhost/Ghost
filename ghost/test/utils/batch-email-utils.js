@@ -5,7 +5,9 @@ const models = require('../../core/server/models');
 const sinon = require('sinon');
 const escapeRegExp = require('lodash/escapeRegExp');
 const assert = require('node:assert/strict');
+const _ = require('lodash');
 const { assertMatchSnapshot } = require('./assertions');
+const { parseCondition } = require('../../core/server/lib/filters');
 
 const getDefaultNewsletter = async function () {
   const newsletterSlug = fixtureManager.get('newsletters', 0).slug;
@@ -79,7 +81,7 @@ async function waitForNoActiveSends() {
     await vi.waitUntil(
       async () => {
         const result = await models.Email.findAll({
-          filter: `status:[${NON_TERMINAL_EMAIL_STATUSES.join(',')}]`,
+          filter: parseCondition(`status:[${NON_TERMINAL_EMAIL_STATUSES.join(',')}]`),
         });
         active = result.models;
         return active.length === 0;
@@ -89,6 +91,68 @@ async function waitForNoActiveSends() {
   } catch (err) {
     const stuck = active.map((email) => `${email.id}=${email.get('status')}`).join(', ');
     throw new Error(`Timed out waiting for newsletter sends to finish: ${stuck} (${err.message})`);
+  }
+}
+
+const accepted = { id: 'stubbed-email-id' };
+
+function mockRecordingMailgun() {
+  const mailgun = {
+    calls: [],
+    respond: async () => accepted,
+  };
+  mockManager.mockMailgun(async function (...args) {
+    const messageData = args[args.length - 1];
+    const call = {
+      recipients: Object.keys(JSON.parse(messageData['recipient-variables'])),
+      outcome: 'pending',
+    };
+    mailgun.calls.push(call);
+    try {
+      const response = await mailgun.respond(call);
+      call.outcome = 'accepted';
+      return response;
+    } catch (err) {
+      call.outcome = 'rejected';
+      throw err;
+    }
+  });
+  return mailgun;
+}
+
+async function assertSendInvariant(emailId, mailgun) {
+  const sent = _.countBy(
+    mailgun.calls.filter((call) => call.outcome !== 'rejected').flatMap((call) => call.recipients),
+  );
+  for (const [recipient, count] of Object.entries(sent)) {
+    assert.equal(count, 1, `${recipient} was sent the email ${count} times`);
+  }
+
+  const batches = await models.EmailBatch.findAll({
+    filter: parseCondition(`email_id:'${emailId}'`),
+  });
+  for (const batch of batches.models) {
+    const recipients = await models.EmailRecipient.findAll({
+      filter: parseCondition(`batch_id:'${batch.id}'`),
+    });
+    const addresses = recipients.models.map((recipient) => recipient.get('member_email')).sort();
+    const outcomes = mailgun.calls
+      .filter((call) => _.isEqual([...call.recipients].sort(), addresses))
+      .map((call) => call.outcome);
+    const status = batch.get('status');
+
+    if (status === 'submitted') {
+      assert.ok(
+        outcomes.includes('accepted'),
+        `batch ${batch.id} is submitted but was never accepted`,
+      );
+    }
+    if (outcomes.includes('accepted')) {
+      assert.equal(status, 'submitted', `batch ${batch.id} was accepted but is ${status}`);
+    }
+    if (outcomes.includes('pending')) {
+      assert.equal(status, 'submitting', `batch ${batch.id} is an orphan but is ${status}`);
+    }
   }
 }
 
@@ -298,6 +362,9 @@ async function matchEmailSnapshot() {
 }
 
 module.exports = {
+  accepted,
+  mockRecordingMailgun,
+  assertSendInvariant,
   getDefaultNewsletter,
   createPublishedPostEmail,
   sendEmail,

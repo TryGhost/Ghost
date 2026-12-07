@@ -12,7 +12,8 @@ const {
   MEMBER_WELCOME_EMAIL_SLUGS,
   MESSAGES,
 } = require('../../../core/server/services/member-welcome-emails/constants');
-const memberWelcomeEmailService = require('../../../core/server/services/member-welcome-emails/service');
+const memberWelcomeEmails = require('../../../core/server/services/member-welcome-emails').default;
+const linkTracking = require('../../../core/server/services/link-tracking');
 
 function parseDatabaseDate(date) {
   if (date instanceof Date) {
@@ -219,22 +220,32 @@ describe('Member Welcome Emails Integration', function () {
       },
       memberStatus = 'free',
     } = {}) {
-      memberWelcomeEmailService.api = null;
-      memberWelcomeEmailService.init();
-      await memberWelcomeEmailService.api.loadMemberWelcomeEmails();
-      await memberWelcomeEmailService.api.send({
+      await memberWelcomeEmails.service.loadMemberWelcomeEmails();
+      await memberWelcomeEmails.service.send({
         member,
         memberStatus,
       });
     }
 
-    async function sendAutomationEmail({ trackOpens, reuseService = false } = {}) {
+    async function sendAutomationEmail({
+      trackOpens = false,
+      trackClicks = false,
+      automationActionRevisionId = 'revision-id',
+      automationRunStepId = 'run-step-id',
+      reuseService = false,
+      children = [{ type: 'text', text: 'Hello' }],
+      member = {
+        email: 'automation-member@example.com',
+        name: 'Automation Member',
+        uuid: '99999999-9999-4999-8999-999999999999',
+      },
+    } = {}) {
       if (!reuseService) {
-        memberWelcomeEmailService.api = null;
-        memberWelcomeEmailService.init();
+        // The boot-owned instance is retained, so reload to drop the cached sender options.
+        await memberWelcomeEmails.service.loadMemberWelcomeEmails();
       }
 
-      return await memberWelcomeEmailService.api.sendAutomationEmail({
+      return await memberWelcomeEmails.service.sendAutomationEmailBatch({
         email: {
           designSettingId: defaultEmailDesignSettingId,
           lexical: JSON.stringify({
@@ -242,7 +253,7 @@ describe('Member Welcome Emails Integration', function () {
               children: [
                 {
                   type: 'paragraph',
-                  children: [{ type: 'text', text: 'Hello' }],
+                  children,
                 },
               ],
               direction: null,
@@ -254,13 +265,10 @@ describe('Member Welcome Emails Integration', function () {
           }),
           subject: 'Automation email',
         },
-        member: {
-          email: 'automation-member@example.com',
-          name: 'Automation Member',
-          uuid: '99999999-9999-4999-8999-999999999999',
-        },
-        memberStatus: 'free',
         trackOpens,
+        trackClicks,
+        automationActionRevisionId,
+        recipients: [{ stepId: automationRunStepId, member }],
       });
     }
 
@@ -517,7 +525,7 @@ describe('Member Welcome Emails Integration', function () {
         sender_reply_to: 'first-reply@example.com',
       });
       await sendAutomationEmail();
-      const retainedApi = memberWelcomeEmailService.api;
+      const retainedApi = memberWelcomeEmails.service;
 
       await db.knex('newsletters').where('id', defaultNewsletter.id).update({
         sender_name: 'Second Sender',
@@ -535,7 +543,7 @@ describe('Member Welcome Emails Integration', function () {
       await retainedApi.loadMemberWelcomeEmails();
       await sendAutomationEmail({ reuseService: true });
 
-      assert.equal(memberWelcomeEmailService.api, retainedApi);
+      assert.equal(memberWelcomeEmails.service, retainedApi);
       assert.equal(MailgunClient.prototype.send.callCount, 3);
       assert.equal(
         MailgunClient.prototype.send.thirdCall.args[0].from,
@@ -578,13 +586,21 @@ describe('Member Welcome Emails Integration', function () {
       );
     });
 
-    it('returns the mail transport response for automation emails', async function () {
-      const sendResponse = { id: '<mailgun-message-id>' };
-      MailgunClient.prototype.send.resolves(sendResponse);
+    it('returns the Message-Id the Mailgun client builds for each step', async function () {
+      MailgunClient.prototype.send.callsFake(async (message, recipientData) => {
+        for (const recipientEmail of Object.keys(recipientData)) {
+          message.buildRecipientMessageId({ recipientEmail, domain: 'mg.example.com' });
+        }
+        return { id: null };
+      });
 
       const result = await sendAutomationEmail();
 
-      assert.equal(result, sendResponse);
+      assert.deepEqual([...result.keys()], ['run-step-id']);
+      assert.match(
+        result.get('run-step-id')?.mailgunMessageId,
+        /^run-step-id\.[a-f0-9]{32}@mg\.example\.com$/,
+      );
     });
 
     it('uses email design sender details for automation emails', async function () {
@@ -662,14 +678,69 @@ describe('Member Welcome Emails Integration', function () {
       const message = sendCall.args[0];
       const recipientData = sendCall.args[1];
 
+      const { list_unsubscribe: listUnsubscribe, unsubscribe_url: unsubscribeUrl } =
+        recipientData['automation-member@example.com'];
+      assert.match(message.html, /href="%recipient\.unsubscribe_url%"/);
       assert.match(
-        message.html,
-        /\/unsubscribe\/\?uuid=99999999-9999-4999-8999-999999999999&amp;key=[a-f0-9]+&amp;updatesandannouncements=1/,
-      );
-      assert.match(
-        recipientData['automation-member@example.com'].list_unsubscribe,
+        listUnsubscribe,
         /^http.*\/unsubscribe\/\?uuid=99999999-9999-4999-8999-999999999999&key=[a-f0-9]+&updatesandannouncements=1$/,
       );
+      assert.equal(unsubscribeUrl, listUnsubscribe);
+    });
+
+    describe('automation click tracking', function () {
+      const linkChildren = [
+        {
+          type: 'link',
+          url: 'https://external.example/page',
+          children: [{ type: 'text', text: 'Read more' }],
+        },
+      ];
+      let addAutomationTrackingToUrl;
+
+      beforeEach(function () {
+        addAutomationTrackingToUrl = sinon
+          .stub(linkTracking.service, 'addAutomationTrackingToUrl')
+          .callsFake(async (url, revisionId, runStepId, memberUuid) => {
+            const tracked = new URL('https://example.com/r/abc123');
+            tracked.searchParams.set('m', memberUuid);
+            tracked.searchParams.set('step', runStepId);
+            return tracked;
+          });
+      });
+
+      async function sendTracked(options = {}) {
+        await sendAutomationEmail({
+          children: linkChildren,
+          trackClicks: true,
+          ...options,
+        });
+        return MailgunClient.prototype.send.firstCall.args;
+      }
+
+      it('tracks links once for the batch, with the member UUID and run step ID as recipient variables', async function () {
+        const [message, recipientData] = await sendTracked();
+
+        sinon.assert.calledOnce(addAutomationTrackingToUrl);
+        assert(
+          message.html.includes(
+            'href="https://example.com/r/abc123?m=%recipient.uuid%&amp;step=%recipient.step_id%"',
+          ),
+        );
+        assert.equal(
+          recipientData['automation-member@example.com'].uuid,
+          '99999999-9999-4999-8999-999999999999',
+        );
+        assert.equal(recipientData['automation-member@example.com'].step_id, 'run-step-id');
+      });
+
+      it('does not track links when click tracking is off', async function () {
+        const [message] = await sendTracked({ trackClicks: false });
+
+        sinon.assert.notCalled(addAutomationTrackingToUrl);
+        assert(message.html.includes('href="https://external.example/page"'));
+        assert.doesNotMatch(message.html, /\/r\/abc123/);
+      });
     });
 
     it('does not add an unsubscribe link or one-click headers when automations is disabled', async function () {
@@ -704,10 +775,7 @@ describe('Member Welcome Emails Integration', function () {
         },
       });
 
-      memberWelcomeEmailService.api = null;
-      memberWelcomeEmailService.init();
-
-      await memberWelcomeEmailService.api.sendTestEmail({
+      await memberWelcomeEmails.service.sendTestEmail({
         email: 'test-member@example.com',
         subject: 'Welcome test',
         lexical,
@@ -722,8 +790,6 @@ describe('Member Welcome Emails Integration', function () {
     });
 
     it('uses email design sender details for test welcome emails', async function () {
-      memberWelcomeEmailService.init();
-
       await db.knex('email_design_settings').where('id', defaultEmailDesignSettingId).update({
         sender_name: 'Design Sender',
         sender_email: 'design@example.com',
@@ -744,7 +810,7 @@ describe('Member Welcome Emails Integration', function () {
           sender_reply_to: 'welcome-reply@example.com',
         });
 
-      await memberWelcomeEmailService.api.sendTestEmail({
+      await memberWelcomeEmails.service.sendTestEmail({
         email: 'test-member@example.com',
         subject: 'Welcome test',
         lexical: JSON.stringify({
@@ -772,8 +838,6 @@ describe('Member Welcome Emails Integration', function () {
     });
 
     it('uses newsletter sender details for test welcome emails when email design sender details are empty', async function () {
-      memberWelcomeEmailService.init();
-
       const defaultNewsletter = await models.Newsletter.getDefaultNewsletter();
 
       await db.knex('newsletters').where('id', defaultNewsletter.id).update({
@@ -802,7 +866,7 @@ describe('Member Welcome Emails Integration', function () {
           sender_reply_to: 'welcome-reply@example.com',
         });
 
-      await memberWelcomeEmailService.api.sendTestEmail({
+      await memberWelcomeEmails.service.sendTestEmail({
         email: 'test-member@example.com',
         subject: 'Welcome test',
         lexical: JSON.stringify({
@@ -832,21 +896,19 @@ describe('Member Welcome Emails Integration', function () {
 
   describe('design settings', function () {
     beforeEach(function () {
-      memberWelcomeEmailService.api = null;
-      memberWelcomeEmailService.init();
       sinon.stub(MailgunClient.prototype, 'send').resolves({ id: '<bulk-mailgun-message-id>' });
       sinon.stub(mailService.GhostMailer.prototype, 'send').resolves('Mail sent');
     });
 
     it('uses cached design settings after welcome emails are loaded', async function () {
-      await memberWelcomeEmailService.api.loadMemberWelcomeEmails();
+      await memberWelcomeEmails.service.loadMemberWelcomeEmails();
 
       await db.knex('email_design_settings').where('id', defaultEmailDesignSettingId).update({
         footer_content: '<p>Fresh footer content</p>',
         show_badge: false,
       });
 
-      await memberWelcomeEmailService.api.send({
+      await memberWelcomeEmails.service.send({
         member: {
           email: 'fresh-design@example.com',
           name: 'Fresh Design',

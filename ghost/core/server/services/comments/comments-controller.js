@@ -1,6 +1,4 @@
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
-const { splitFilter } = require('@tryghost/mongo-utils');
 
 /**
  * @typedef {import('@tryghost/api-framework').Frame} Frame
@@ -12,7 +10,6 @@ const tpl = require('@tryghost/tpl');
 const messages = {
   cannotDestroyComments: 'You cannot destroy comments.',
   memberNotFound: 'Unable to find member',
-  unsupportedReportCountFilter: 'Unsupported count.reports filter',
 };
 
 module.exports = class CommentsController {
@@ -23,35 +20,6 @@ module.exports = class CommentsController {
   constructor(service, stats) {
     this.service = service;
     this.stats = stats;
-  }
-
-  #withPostFilter(options) {
-    const nextOptions = { ...options };
-
-    if (!options.post_id) {
-      return nextOptions;
-    }
-
-    if (options.filter) {
-      const postId = options.post_id;
-      const existingTransformer = options.mongoTransformer;
-      nextOptions.mongoTransformer = function (query) {
-        const transformedQuery = existingTransformer ? existingTransformer(query) : query;
-
-        return {
-          $and: [
-            {
-              post_id: postId,
-            },
-            transformedQuery,
-          ],
-        };
-      };
-    } else {
-      nextOptions.filter = `post_id:${options.post_id}`;
-    }
-
-    return nextOptions;
   }
 
   async #withImpersonationContext(options) {
@@ -81,69 +49,15 @@ module.exports = class CommentsController {
   }
 
   /**
-   * Extract count.reports from filter string.
-   * Returns the remaining filter, a reportCount option, and a mongoTransformer.
-   *
-   * @param {string} [filterString]
-   * @returns {{filter: string|undefined, reportCount: {op: string, value: number}|undefined, mongoTransformer: Function|undefined}}
-   */
-  #extractReportCountFilter(filterString) {
-    if (!filterString || !filterString.includes('count.reports')) {
-      return { filter: filterString, reportCount: undefined, mongoTransformer: undefined };
-    }
-
-    const parsed = nql(filterString).parse();
-    const [countReportsFilter, remainingFilter] = splitFilter(parsed, ['count.reports']);
-
-    // Convert count.reports to reportCount option
-    let reportCount;
-    if (countReportsFilter?.['count.reports'] !== undefined) {
-      const val = countReportsFilter['count.reports'];
-      if (typeof val === 'number') {
-        reportCount = { op: '=', value: val };
-      } else if (val.$gt !== undefined) {
-        reportCount = { op: '>', value: val.$gt };
-      } else if (val.$gte !== undefined) {
-        reportCount = { op: '>=', value: val.$gte };
-      } else if (val.$lt !== undefined) {
-        reportCount = { op: '<', value: val.$lt };
-      } else if (val.$lte !== undefined) {
-        reportCount = { op: '<=', value: val.$lte };
-      } else if (val.$ne !== undefined) {
-        reportCount = { op: '!=', value: val.$ne };
-      }
-
-      if (!reportCount) {
-        throw new errors.BadRequestError({
-          message: tpl(messages.unsupportedReportCountFilter),
-        });
-      }
-    }
-
-    // If there's remaining filter, use transformer to replace parsed result
-    // Otherwise, no filter needed
-    if (remainingFilter && Object.keys(remainingFilter).length > 0) {
-      return {
-        filter: filterString, // Keep original string for NQL to parse
-        reportCount,
-        mongoTransformer: () => remainingFilter, // Replace with our pre-split result
-      };
-    }
-
-    return { filter: undefined, reportCount, mongoTransformer: undefined };
-  }
-
-  /**
    * @param {Frame} frame
    */
   async browse(frame) {
-    return await this.service.getComments(this.#withPostFilter(frame.options));
+    return await this.service.getComments(frame.options);
   }
 
   async adminBrowse(frame) {
-    let options = this.#withPostFilter(frame.options);
-    options = {
-      ...options,
+    let options = {
+      ...frame.options,
       isAdmin: true,
     };
     // Admin routes in Comments-UI lack member context due to cross-domain constraints (CORS), which prevents
@@ -170,16 +84,9 @@ module.exports = class CommentsController {
     const includeNestedParam = frame.options.include_nested;
     const includeNested = includeNestedParam !== 'false' && includeNestedParam !== false;
 
-    // Extract count.reports from filter (it needs special handling as raw SQL)
-    const { filter, reportCount, mongoTransformer } = this.#extractReportCountFilter(
-      frame.options.filter,
-    );
-
     return await this.service.getAdminAllComments({
       includeNested,
-      filter,
-      mongoTransformer,
-      reportCount,
+      filter: frame.options.filter,
       order: frame.options.order || 'created_at desc',
       page: frame.options.page,
       limit: frame.options.limit,
@@ -334,7 +241,11 @@ module.exports = class CommentsController {
       return await this.stats.getAllCounts();
     }
 
-    const ids = frame?.options?.ids.split(',');
+    // `ids` is normally a comma-separated string, but a query like `?ids[0]=1&ids[1]=2`
+    // parses to an array. Handle both so unvalidated input can't reach `.split()` on a
+    // non-string and surface an internal error (with its context) to an anonymous caller.
+    const rawIds = frame.options.ids;
+    const ids = Array.isArray(rawIds) ? rawIds : String(rawIds).split(',');
 
     return await this.stats.getCountsByPost(ids);
   }

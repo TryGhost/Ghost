@@ -49,7 +49,7 @@ export const CADDYFILE_PATHS = {
  * - GHOST_E2E_IMAGE: Image name (default: ghost-e2e:local)
  *
  * Examples:
- * - Local: ghost-e2e:local (built from e2e/Dockerfile.e2e)
+ * - Local: ghost-e2e:local (the e2e target of Dockerfile.production)
  * - Registry: ghcr.io/tryghost/ghost:latest (as E2E base image)
  * - Community: ghost
  */
@@ -118,6 +118,13 @@ export const BASE_GHOST_ENV = [
 
   // Disable browser-side Sentry reporting during tests
   'client_sentry__disabled=true',
+
+  // Ghost runs in a container, where localhost is the container itself, so it fetches localhost
+  // app manifests (the fixture app's) from the host, as compose.dev.yaml sets up.
+  'apps__localhostAlias=host.docker.internal',
+
+  // GHOST_E2E_AUTH_ENGINE=better-auth runs the suite on the Better Auth engine
+  ...(process.env.GHOST_E2E_AUTH_ENGINE === 'better-auth' ? ['auth__engine=better-auth'] : []),
 ] as const;
 
 /**
@@ -206,4 +213,14 @@ export const EGRESS_ALLOWLIST: readonly string[] = [
   'bunny.net', // web fonts (fonts.bunny.net)
   'transistor.fm', // podcast embeds (partner.transistor.fm)
   'geojs.io', // member signup + staff sign-in geolocation (get.geojs.io)
+];
+
+/**
+ * URL prefixes the browser may request on hosts that are NOT allowlisted as a
+ * whole. Narrower than a host entry, so other files on the same host still fail.
+ */
+export const EGRESS_BROWSER_URL_ALLOWLIST: readonly string[] = [
+  // Bunny Fonts serves part of its catalogue from fontsource on jsDelivr: its
+  // stylesheets point some families (and multi-family requests) there.
+  'https://cdn.jsdelivr.net/fontsource/',
 ];

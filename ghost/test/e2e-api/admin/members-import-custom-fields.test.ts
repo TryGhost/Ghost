@@ -2,10 +2,14 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { transactionsWaitingOn } from '../../utils/lock-waits';
+import { mockSystemTime } from '../../utils/clock-utils';
 
 const supertest = require('supertest');
+const DatabaseInfo = require('@tryghost/database-info');
 const localUtils = require('./utils');
 const config = require('../../../core/shared/config');
+const { knex } = require('../../../core/server/data/db');
 const models = require('../../../core/server/models');
 const { mockManager, hostLimits } = require('../../utils/e2e-framework');
 
@@ -16,18 +20,24 @@ const { mockManager, hostLimits } = require('../../utils/e2e-framework');
 // two behaviours proven here; the end-to-end export -> import loop lives in
 // members-export-import.
 describe('Members import — custom fields', function () {
-  let request: { post: (_url: string) => any; get: (_url: string) => any };
+  let request: {
+    post: (_url: string) => any;
+    get: (_url: string) => any;
+    put: (_url: string) => any;
+  };
 
   // The key is minted server-side from the name, so callers read it off the result.
-  async function createField(name: string, type: string): Promise<string> {
+  async function createField(name: string, type: string, settings?: unknown): Promise<string> {
     const res = await (
       request.post(localUtils.API.getApiQuery('members/metafields/custom/')) as any
     )
       .set('Origin', config.get('url'))
-      .send({ members_metafields: [{ name, type }] })
+      .send({ members_metafields: [{ name, type, settings }] })
       .expect(201);
     return res.body.members_metafields[0].key;
   }
+
+  const TOPICS = { options: ['Film, TV', 'Cooking', 'Travel'], multiple: true };
 
   // Upload a CSV built inline. `mapping` is the header -> target map the mapping step
   // sends; omitted, the importer reads each column under its own name (which is how an
@@ -85,7 +95,6 @@ describe('Members import — custom fields', function () {
 
   beforeEach(function () {
     mockManager.mockMail();
-    mockManager.mockLabsEnabled('membersCustomFields');
   });
 
   afterEach(async function () {
@@ -97,6 +106,10 @@ describe('Members import — custom fields', function () {
     // here changes counts and listings that later files assert on. The imported members have
     // to go, not just their field values.
     await models.Base.knex('members').del();
+    // Every import labels its members for the minute it started. A test that runs in the same
+    // minute as an earlier one would otherwise find that label already there, and pass or fail
+    // depending on where the clock fell.
+    await models.Base.knex('labels').del();
     await models.Base.knex('actions')
       .whereIn('resource_type', ['member', 'member_custom_field'])
       .del();
@@ -394,6 +407,225 @@ describe('Members import — custom fields', function () {
     );
 
     assert.equal(await findMember(email), undefined);
+  });
+
+  describe('list fields', function () {
+    it("reads a list's options from one cell, split where the export separates them", async function () {
+      const key = await createField('Topics', 'list', TOPICS);
+
+      const res = await importCSV(
+        [
+          `email,metafields.custom.${key}`,
+          'cf-list-spaced@example.com,"Film, TV | Travel"',
+          'cf-list-typed@example.com,Cooking|Travel',
+        ].join('\n'),
+      );
+      assert.equal(res.body.meta.stats.imported, 2);
+
+      assert.deepEqual((await findMember('cf-list-spaced@example.com')).metafields.custom[key], [
+        'Film, TV',
+        'Travel',
+      ]);
+      assert.deepEqual((await findMember('cf-list-typed@example.com')).metafields.custom[key], [
+        'Cooking',
+        'Travel',
+      ]);
+    });
+
+    it('replaces the options a member held with the ones the file names', async function () {
+      const key = await createField('Topics', 'list', TOPICS);
+      const email = 'cf-list-replaced@example.com';
+      await importCSV(`email,metafields.custom.${key}\n${email},Cooking | Travel\n`);
+
+      const res = await importCSV(`email,metafields.custom.${key}\n${email},Travel\n`);
+      assert.equal(res.body.meta.stats.invalid.length, 0);
+
+      assert.deepEqual((await findMember(email)).metafields.custom[key], ['Travel']);
+    });
+
+    it('fails a row naming an option the field does not offer', async function () {
+      const key = await createField('Topics', 'list', TOPICS);
+      const email = 'cf-list-unknown@example.com';
+
+      const res = await importCSV(`email,metafields.custom.${key}\n${email},Cooking | Gardening\n`);
+      assert.equal(res.body.meta.stats.imported, 0);
+      assert.equal(
+        res.body.meta.stats.invalid[0].error,
+        `metafields.custom.${key}: Choose from the options this field offers.`,
+      );
+      assert.equal(await findMember(email), undefined);
+    });
+
+    it('fails a row naming several options for a field that takes one', async function () {
+      const key = await createField('Topics', 'list', { ...TOPICS, multiple: false });
+      const email = 'cf-list-several@example.com';
+
+      const res = await importCSV(`email,metafields.custom.${key}\n${email},Cooking | Travel\n`);
+      assert.equal(
+        res.body.meta.stats.invalid[0].error,
+        `metafields.custom.${key}: Choose one option.`,
+      );
+    });
+  });
+
+  // These run on MySQL only, as SQLite only runs one write at a time.
+  describe.runIf(DatabaseInfo.isMySQL(knex))('alongside other writes', function () {
+    // Stops the clock at a minute no earlier import in this database started in: a minute of its
+    // own in 2000, one later on each call. Two imports started together both insert the label for
+    // their minute. The cleanup deletes the labels of earlier imports, but InnoDB keeps a deleted
+    // name in the unique index until it purges the row. Two inserts of a name still there each
+    // lock the gap next to it while checking for a duplicate, then each waits to insert into the
+    // gap the other locked, and MySQL fails one import with a deadlock. Purge keeps up on an idle
+    // server but falls behind on CI, where many test files share one MySQL server.
+    let minutesUsed = 0;
+    const stopClockAtUnusedMinute = () => {
+      minutesUsed += 1;
+      return mockSystemTime(Date.UTC(2000, 0, 1, 0, minutesUsed));
+    };
+
+    // An import row has to see the custom field values an Admin edit to the same member saved
+    // just before it. Otherwise the row replaces only the values it saw, and leaves behind any
+    // the edit added.
+    describe('while an Admin edit saves', function () {
+      it('replaces the options the edit saved', async function () {
+        const key = await createField('Topics', 'list', TOPICS);
+        const email = 'cf-list-edit-race@example.com';
+        await importCSV(`email,metafields.custom.${key}\n${email},Travel\n`);
+        const member = await findMember(email);
+
+        // A locking read of every row of the activity feed blocks every insert into it. The edit
+        // writes its values and then its feed entry, so it stops there, still holding the member.
+        const gate = await models.Base.knex.transaction();
+        let edit: Promise<any> | undefined;
+        let imported: Promise<any> | undefined;
+        try {
+          await gate('members_metafield_change_events').forUpdate();
+          edit = (request.put(localUtils.API.getApiQuery(`members/${member.id}/`)) as any)
+            .set('Origin', config.get('url'))
+            .send({ members: [{ metafields: { custom: { [key]: ['Travel', 'Cooking'] } } }] })
+            .then((response: any) => response);
+          await vi.waitFor(
+            async () =>
+              assert.equal(await transactionsWaitingOn(knex, 'members_metafield_change_events'), 1),
+            { timeout: 5000 },
+          );
+
+          imported = importCSV(`email,metafields.custom.${key}\n${email},"Film, TV"\n`);
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'members'), 1),
+            {
+              timeout: 5000,
+            },
+          );
+          await gate.commit();
+          assert.equal((await edit).status, 200);
+          assert.equal((await imported).body.meta.stats.imported, 1);
+        } finally {
+          if (!gate.isCompleted()) {
+            await gate.rollback();
+          }
+          // Waited for however the test ends, so neither request is still writing when the next
+          // test starts.
+          await Promise.allSettled([edit, imported]);
+        }
+
+        assert.deepEqual((await findMember(email)).metafields.custom[key], ['Film, TV']);
+      });
+    });
+
+    // Each row locks the member that has its email before it reads anything, but a new email has
+    // no member to lock. Two imports adding members at once must not hold each other up.
+    describe('while another import adds members', function () {
+      it('imports the members of both', async function () {
+        // Both emails sort after every other member's, so nothing sits between them in the
+        // index of emails.
+        const emails = ['zz-import-race-a@example.com', 'zz-import-race-b@example.com'];
+
+        // A locking read of every member blocks every insert of a new one, so each import stops
+        // just before it adds its member, once it has looked for one with its email.
+        const gate = await models.Base.knex.transaction();
+        // Both imports insert the label for the minute they start in, at the same time.
+        const clock = stopClockAtUnusedMinute();
+        let imports: Array<Promise<any>> = [];
+        try {
+          await gate('members').forUpdate();
+          imports = emails.map((email) => importCSV(`email\n${email}\n`));
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'members'), 2),
+            {
+              timeout: 5000,
+            },
+          );
+          await gate.commit();
+          for (const res of await Promise.all(imports)) {
+            assert.equal(
+              res.body.meta.stats.imported,
+              1,
+              JSON.stringify(res.body.meta.stats.invalid),
+            );
+          }
+        } finally {
+          clock.restore();
+          if (!gate.isCompleted()) {
+            await gate.rollback();
+          }
+          await Promise.allSettled(imports);
+        }
+
+        for (const email of emails) {
+          assert.notEqual(await findMember(email), undefined);
+        }
+      });
+    });
+
+    // Two imports that start in the same minute label their members with the same label, which
+    // neither finds when it starts: the file's cleanup deletes every label after each test.
+    describe('while another import starts in the same minute', function () {
+      it('imports the members of both under the one label', async function () {
+        const emails = ['import-label-race-a@example.com', 'import-label-race-b@example.com'];
+
+        // A locking read of every label blocks every insert of a new one, so each import stops
+        // just before it adds the label, once it has looked for the label and not found it.
+        const gate = await models.Base.knex.transaction();
+        // The clock stops, so both imports start in the same minute.
+        const clock = stopClockAtUnusedMinute();
+        let imports: Array<Promise<any>> = [];
+        const labelSlugs: string[] = [];
+        try {
+          await gate('labels').forUpdate();
+          imports = emails.map((email) => importCSV(`email\n${email}\n`));
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'labels'), 2),
+            { timeout: 5000 },
+          );
+          await gate.commit();
+          for (const res of await Promise.all(imports)) {
+            assert.equal(
+              res.body.meta.stats.imported,
+              1,
+              JSON.stringify(res.body.meta.stats.invalid),
+            );
+            labelSlugs.push(res.body.meta.import_label.slug);
+          }
+        } finally {
+          clock.restore();
+          if (!gate.isCompleted()) {
+            await gate.rollback();
+          }
+          await Promise.allSettled(imports);
+        }
+
+        const [label, otherLabel] = labelSlugs;
+        assert.equal(otherLabel, label);
+        for (const email of emails) {
+          const member = await findMember(email);
+          assert.deepEqual(
+            member.labels.map((memberLabel: { slug: string }) => memberLabel.slug),
+            [label],
+          );
+        }
+      });
+    });
   });
 
   // An unrecognised column is dropped, not an error, so the member still imports.

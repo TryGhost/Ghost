@@ -1,6 +1,5 @@
 const sinon = require('sinon');
-const staffService = require('../../../../../core/server/services/staff');
-const emailAddressService = require('../../../../../core/server/services/email-address');
+const staffService = require('../../../../../core/server/services/staff').default;
 const memberAttribution = require('../../../../../core/server/services/member-attribution').default;
 
 const DomainEvents = require('@tryghost/domain-events');
@@ -22,8 +21,6 @@ describe('Staff Service:', function () {
     mockManager.mockSlack();
     mockManager.mockSetting('title', 'The Weekly Roundup');
 
-    // GhostMailer's getFromAddress reads this singleton, normally set during boot.
-    emailAddressService.init();
     sinon.stub(memberAttribution, 'service').get(() => ({
       getMemberCreatedAttribution: async () => null,
       getSubscriptionCreatedAttribution: async () => null,

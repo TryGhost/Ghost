@@ -25,7 +25,7 @@ Put tests as close as possible to the code and behavior under test:
 
 - **Unit tests** cover a function, component, or package in isolation. Most
   workspaces use Vitest and expose a `test` or `test:unit` target. App tests
-  under `apps/` assert with Vitest's `expect`; Ghost Core, the packages and
+  under `clients/` assert with Vitest's `expect`; Ghost Core, the packages and
   Koenig assert with `node:assert/strict`.
 - **Ghost Core integration tests** cover interactions between server modules
   and live against a test database. They live in `ghost/test/integration/`.
@@ -138,15 +138,48 @@ pnpm nx run ghost:test:e2e
 pnpm nx run ghost:test:unit test/unit/path/to/test.test.js
 pnpm nx run ghost:test:integration test/integration/path/to/test.test.js
 pnpm nx run ghost:test:e2e test/e2e-api/admin/integrations.test.js --maxWorkers=1
+pnpm nx run ghost:test:types
 ```
 
 `pnpm bootstrap` installs dependencies but does not build workspace packages or
 Core's card assets. Direct Vitest and `pnpm test:single` commands from `ghost/`
-bypass Nx's prerequisites; use them once those outputs are prepared. Missing
-package `build/` files or `cards.manifest.json` indicate incomplete setup.
+load workspace packages from their `src/` through the `source` export
+condition, so they need only the card assets (`pnpm build:assets`). TypeScript
+reads packages' `build/` declarations, so run the type check through Nx, which
+rebuilds them; a direct `tsc` after switching branches can report errors from
+another branch's `build/`. The same applies to a package whose tests build it,
+such as `@tryghost/app-sdk`: run them with `pnpm nx run <project>:test:unit`.
 Compiling Core with `build:tsc` is unnecessary for source tests and leaves
 adjacent JavaScript files that can shadow later TypeScript edits in CommonJS
 imports.
+
+### Unit test order
+
+Ghost Core's unit files share one module registry per worker, so state a file
+leaves behind, such as a stub, a config override, a registered Handlebars helper
+or an initialized service root, is still there for whichever file runs next. A
+test must also not rely on another test in its file having run first. CI runs
+the unit suite in a shuffled order, files and the tests inside them, to catch
+both.
+
+The shuffle uses one seed per CI run, which Vitest prints near the top of the
+unit test output:
+
+```text
+Running tests with seed "19283746501"
+```
+
+To rerun that order locally, pass the same seed. The seed isn't part of Nx's
+cache key, so skip the cache or Nx replays an earlier result:
+
+```bash
+GHOST_UNIT_TEST_SEED=19283746501 pnpm nx run ghost:test:unit --skip-nx-cache
+```
+
+Re-running the CI job keeps the seed, so it fails the same way until the order
+dependency is fixed. Fix it in the test that leaks or relies on state: restore
+what it changes in `afterEach` or `afterAll`, and set up what it needs in its
+own `beforeEach`.
 
 From `ghost/`, `pnpm test:all` runs Ghost Core's unit, integration, server E2E,
 type and lint commands after its prerequisites have been prepared.
@@ -173,6 +206,19 @@ those adapters.
 
 If E2E tests fail with `ECONNREFUSED 127.0.0.1:3306`, start the development
 server with `pnpm dev`.
+
+## Limit Parallel Workers
+
+Ghost Core's database-backed suites boot a Ghost per worker, and the Admin
+acceptance and browser E2E suites drive a browser per worker. Each sizes its
+workers as if it had the machine to itself, so tests running in several
+worktrees at once can exhaust memory.
+
+Set `GHOST_TEST_MACHINE_SHARE` in your shell profile to the share of the
+machine one test run may use, such as `0.5` when two worktrees run tests at
+once. Each suite scales its workers to that share by what its workers cost, so
+the suites split the machine instead of each taking all of it.
+`TEST_WORKERS_COUNT` sets an exact worker count instead.
 
 ## Run Browser E2E Tests
 
@@ -217,7 +263,10 @@ Common causes include:
   reached an observable state;
 - uncontrolled time, randomness, timezone, network access, or external
   services;
-- parallel tests competing for the same resource; and
+- parallel tests competing for the same resource;
+- a large module graph first loaded inside a test or hook, where the load counts
+  against its timeout, rather than as the file is imported, where none applies;
+  and
 - a race or other nondeterminism in the application code itself.
 
 1. Re-run the smallest affected file or test, then run its containing group to
@@ -242,9 +291,9 @@ changes before committing.
 ## Run Editor Acceptance Tests
 
 The editor's acceptance specs live in
-`apps/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
+`clients/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
 through `pnpm nx test:acceptance @tryghost/admin`. See
-[the editor's README](../../apps/admin/src/editor/README.md) for the harness
+[the editor's README](../../clients/admin/src/editor/README.md) for the harness
 helpers and conventions they use.
 
 ## Before Opening a Pull Request

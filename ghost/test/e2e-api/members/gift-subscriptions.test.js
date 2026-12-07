@@ -6,12 +6,15 @@ const {
   fixtureManager,
   configUtils,
   matchers,
+  dbUtils,
+  resetRateLimits,
 } = require('../../utils/e2e-framework');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
 const tiersService = require('../../../core/server/services/tiers').default;
 const urlUtils = require('../../../core/shared/url-utils').default;
+const { parseCondition } = require('../../../core/server/lib/filters');
 const { anyErrorId } = matchers;
 
 let membersAgent, adminAgent;
@@ -50,10 +53,6 @@ function toWebhookMetadata(metadata) {
   }
 
   return result;
-}
-
-function enableAllGiftPlans() {
-  mockManager.mockSetting('portal_plans', ['free', 'monthly', 'yearly']);
 }
 
 function addYears(date, years) {
@@ -171,7 +170,6 @@ describe('Gift Subscriptions', function () {
 
   describe('Purchase a gift', function () {
     it('styles a gift checkout with the publisher design', async function () {
-      mockManager.mockLabsEnabled('stripeCheckoutDesign');
       await adminAgent
         .put('/stripe/checkout/config/')
         .body({
@@ -233,7 +231,7 @@ describe('Gift Subscriptions', function () {
       const checkoutSession = getLatestCheckoutSession();
 
       assert.ok(checkoutSession, 'Checkout session should be captured');
-      assert.deepEqual(Object.keys(checkoutSession.metadata), ['ghost_gift_id']);
+      assert.deepEqual(Object.keys(checkoutSession.metadata), ['ghost_gift_id', 'ghost_site_uuid']);
       const pendingGift = await models.Gift.findOne(
         { id: checkoutSession.metadata.ghost_gift_id },
         { require: true },
@@ -255,7 +253,7 @@ describe('Gift Subscriptions', function () {
             payment_status: 'paid',
             amount_total: paidTier.monthly_price,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             customer_details: { email: 'gift-buyer@example.com' },
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: 'pi_gift_test_123',
@@ -319,7 +317,7 @@ describe('Gift Subscriptions', function () {
         mode: 'payment',
         amount_total: paidTier.monthly_price,
         currency: paidTier.currency.toLowerCase(),
-        customer: checkoutSession.customer,
+        customer: checkoutSession.customer ?? null,
         customer_details: { email: 'delayed-gift-buyer@example.com' },
         metadata: toWebhookMetadata(checkoutSession.metadata),
       };
@@ -370,7 +368,7 @@ describe('Gift Subscriptions', function () {
         payment_status: 'unpaid',
         amount_total: paidTier.monthly_price,
         currency: paidTier.currency.toLowerCase(),
-        customer: checkoutSession.customer,
+        customer: checkoutSession.customer ?? null,
         customer_details: { email: 'failed-gift-buyer@example.com' },
         metadata: toWebhookMetadata(checkoutSession.metadata),
         payment_intent: 'pi_failed_gift',
@@ -395,8 +393,6 @@ describe('Gift Subscriptions', function () {
     });
 
     it('uses the persisted buyer email when the paid gift webhook has no customer details', async function () {
-      enableAllGiftPlans();
-
       const paidTier = await getPaidTier();
       const buyerEmail = 'persisted-buyer@example.com';
 
@@ -421,7 +417,7 @@ describe('Gift Subscriptions', function () {
             mode: 'payment',
             amount_total: paidTier.monthly_price,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             payment_status: 'paid',
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: 'pi_gift_no_email',
@@ -479,7 +475,7 @@ describe('Gift Subscriptions', function () {
             payment_status: 'paid',
             amount_total: paidTier.yearly_price,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             customer_details: { email },
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: 'pi_gift_member_test_456',
@@ -505,8 +501,6 @@ describe('Gift Subscriptions', function () {
     });
 
     it('traces a customized 3-month gift from checkout through redemption and member access', async function () {
-      enableAllGiftPlans();
-
       const paidTier = await getPaidTier();
       const buyerEmail = `gift-multi-month-buyer-${giftSequence + 1}@example.com`;
       const redeemerEmail = `gift-multi-month-redeemer-${giftSequence + 1}@example.com`;
@@ -543,7 +537,7 @@ describe('Gift Subscriptions', function () {
             payment_status: 'paid',
             amount_total: expectedAmount,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             customer_details: { email: buyerEmail },
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: `pi_gift_multi_month_${giftSequence + 1}`,
@@ -613,8 +607,6 @@ describe('Gift Subscriptions', function () {
     });
 
     it('rejects unsupported, malformed, conflicting and non-paid customized gift offers', async function () {
-      enableAllGiftPlans();
-
       for (const request of [
         { duration: 2 },
         { duration: '3' },
@@ -630,9 +622,36 @@ describe('Gift Subscriptions', function () {
       });
     });
 
+    it('allows gift checkout for tiers and durations hidden from Portal', async function () {
+      mockManager.mockSetting('portal_plans', ['free']);
+      const paidTier = await getPaidTier();
+      await models.Product.edit({ visibility: 'none' }, { id: paidTier.id });
+
+      try {
+        for (const duration of [3, 12]) {
+          await membersAgent
+            .post('/api/create-stripe-checkout-session/')
+            .body({
+              type: 'gift',
+              tierId: paidTier.id,
+              duration,
+              customerEmail: 'hidden-tier-gift-buyer@example.com',
+              metadata: {},
+            })
+            .expectStatus(200);
+
+          const pendingGift = await models.Gift.findOne(
+            { id: getLatestCheckoutSession().metadata.ghost_gift_id },
+            { require: true },
+          );
+          assert.equal(pendingGift.get('tier_id'), paidTier.id);
+        }
+      } finally {
+        await models.Product.edit({ visibility: 'public' }, { id: paidTier.id });
+      }
+    });
+
     it('keeps legacy cadence-only gift checkout compatible', async function () {
-      // legacy clients predate the Portal plan gate, so a disabled yearly plan must not block them
-      mockManager.mockSetting('portal_plans', ['free', 'monthly']);
       const paidTier = await getPaidTier();
 
       await membersAgent
@@ -708,7 +727,7 @@ describe('Gift Subscriptions', function () {
             payment_status: 'paid',
             amount_total: paidTier.monthly_price,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             customer_details: { email: 'idempotent-buyer@example.com' },
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: 'pi_idempotent_test',
@@ -724,7 +743,7 @@ describe('Gift Subscriptions', function () {
 
       // Verify only one gift record exists for this checkout session
       const gifts = await models.Gift.findAll({
-        filter: `id:'${checkoutSession.metadata.ghost_gift_id}'`,
+        filter: parseCondition(`id:'${checkoutSession.metadata.ghost_gift_id}'`),
       });
 
       assert.equal(gifts.length, 1, 'Should have exactly one gift record');
@@ -735,11 +754,35 @@ describe('Gift Subscriptions', function () {
         offerId: 'some-offer-id',
       });
     });
+
+    it.each([
+      ['an unknown id', '0123456789abcdef01234567'],
+      ['a malformed id', 'free'],
+    ])(
+      'refuses a gift of a tier named by %s, as no such tier exists',
+      async function (_name, tierId) {
+        const giftsBefore = (await models.Gift.findAll()).length;
+
+        const { body } = await membersAgent
+          .post('/api/create-stripe-checkout-session/')
+          .body({
+            type: 'gift',
+            tierId,
+            cadence: 'month',
+            customerEmail: 'gift-unknown-tier@example.com',
+            metadata: {},
+          })
+          .expectStatus(400);
+
+        assert.equal(body.errors[0].message, 'This tier does not exist.');
+        assert.deepEqual(stripeMocker.checkoutSessions, []);
+        assert.equal((await models.Gift.findAll()).length, giftsBefore);
+      },
+    );
   });
 
   describe('Refund a gift', function () {
     it('Marks a multi-month gift as refunded when Stripe charge.refunded webhook is received', async function () {
-      enableAllGiftPlans();
       const paidTier = await getPaidTier();
       const expectedAmount = paidTier.monthly_price * 3;
 
@@ -767,7 +810,7 @@ describe('Gift Subscriptions', function () {
             payment_status: 'paid',
             amount_total: expectedAmount,
             currency: paidTier.currency.toLowerCase(),
-            customer: checkoutSession.customer,
+            customer: checkoutSession.customer ?? null,
             customer_details: { email: 'refund-buyer@example.com' },
             metadata: toWebhookMetadata(checkoutSession.metadata),
             payment_intent: paymentIntentId,
@@ -797,6 +840,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_refund_test',
             payment_intent: paymentIntentId,
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -842,6 +886,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_non_gift',
             payment_intent: 'pi_non_gift_charge',
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -881,6 +926,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_sub_refund',
             payment_intent: 'pi_sub_charge',
             invoice: 'in_123',
+            refunded: true,
           },
         },
       });
@@ -1269,7 +1315,7 @@ describe('Gift Subscriptions', function () {
             // Verify the paid welcome automation enqueued a run for this gift member
             // (and the free welcome automation did NOT — gift redemption is a paid-tier experience)
             const welcomeRuns = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${member.id}'`,
+              filter: parseCondition(`member_id:'${member.id}'`),
             });
             assert.equal(
               welcomeRuns.length,
@@ -1311,7 +1357,7 @@ describe('Gift Subscriptions', function () {
                 continue;
               }
               const runs = await models.WelcomeEmailAutomationRun.findAll({
-                filter: `welcome_email_automation_id:'${automation.id}'`,
+                filter: parseCondition(`welcome_email_automation_id:'${automation.id}'`),
               });
               for (const run of runs.models) {
                 await models.WelcomeEmailAutomationRun.destroy({ id: run.id });
@@ -1392,7 +1438,7 @@ describe('Gift Subscriptions', function () {
 
             // The existing free member shouldn't have any welcome runs yet
             const runsBefore = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${existingMember.id}'`,
+              filter: parseCondition(`member_id:'${existingMember.id}'`),
             });
             assert.equal(
               runsBefore.length,
@@ -1433,7 +1479,7 @@ describe('Gift Subscriptions', function () {
             // and that the free welcome automation did NOT (gift redemption
             // delivers the paid welcome email regardless of pre-redemption status).
             const welcomeRuns = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${member.id}'`,
+              filter: parseCondition(`member_id:'${member.id}'`),
             });
             assert.equal(
               welcomeRuns.length,
@@ -1472,7 +1518,7 @@ describe('Gift Subscriptions', function () {
                 continue;
               }
               const runs = await models.WelcomeEmailAutomationRun.findAll({
-                filter: `welcome_email_automation_id:'${automation.id}'`,
+                filter: parseCondition(`welcome_email_automation_id:'${automation.id}'`),
               });
               for (const run of runs.models) {
                 await models.WelcomeEmailAutomationRun.destroy({ id: run.id });
@@ -1552,6 +1598,217 @@ describe('Gift Subscriptions', function () {
             },
           );
         }
+      });
+
+      describe('Restricted signup sites', function () {
+        // Every test here sends a magic link from the same IP, which would otherwise exceed the sign-in enumeration limit
+        beforeEach(async function () {
+          await dbUtils.truncate('brute');
+          resetRateLimits();
+        });
+
+        async function sendGiftMagicLink({ email, giftToken }, expectedStatus) {
+          const { text: integrityToken } = await membersAgent
+            .get('/api/integrity-token/')
+            .expectStatus(200);
+
+          return membersAgent
+            .post('/api/send-magic-link/')
+            .body({
+              email,
+              emailType: 'subscribe',
+              giftToken,
+              integrityToken,
+            })
+            .expectStatus(expectedStatus);
+        }
+
+        function getMagicLinkToken(email) {
+          const mail = mockManager.assert.sentEmail({ to: email });
+          const [url] = mail.text.match(/https?:\/\/[^\s]+\/members\/\?token=[^\s]+/);
+          return new URL(url).searchParams.get('token');
+        }
+
+        it('lets a new member redeem a gift on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-redeemer@test.com';
+          const gift = await createGift();
+
+          await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 201);
+
+          const token = getMagicLinkToken(email);
+
+          await membersAgent
+            .get(`/?token=${token}&action=subscribe`)
+            .expectStatus(302)
+            .expectHeader('Set-Cookie', /members-ssr.*/);
+
+          await DomainEvents.allSettled();
+
+          const member = await models.Member.findOne({ email }, { require: true });
+          assert.equal(member.get('status'), 'gift');
+
+          await gift.refresh();
+          assert.equal(gift.get('status'), 'redeemed');
+          assert.equal(gift.get('redeemer_member_id'), member.id);
+        });
+
+        it('lets an existing free member redeem a gift while signed out on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-existing-free@test.com';
+          const existingMember = await models.Member.add({
+            email,
+            name: 'Existing Free Member',
+            email_disabled: false,
+          });
+          await DomainEvents.allSettled();
+          assert.equal(existingMember.get('status'), 'free');
+
+          const gift = await createGift();
+
+          await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 201);
+
+          const token = getMagicLinkToken(email);
+
+          await membersAgent
+            .get(`/?token=${token}&action=subscribe`)
+            .expectStatus(302)
+            .expectHeader('Set-Cookie', /members-ssr.*/);
+
+          await DomainEvents.allSettled();
+
+          const member = await models.Member.findOne({ email }, { require: true });
+          assert.equal(member.id, existingMember.id);
+          assert.equal(member.get('status'), 'gift');
+
+          await gift.refresh();
+          assert.equal(gift.get('status'), 'redeemed');
+          assert.equal(gift.get('redeemer_member_id'), member.id);
+        });
+
+        it('rejects a gift that does not exist on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-missing@test.com';
+
+          const res = await sendGiftMagicLink(
+            {
+              email,
+              giftToken: 'gift-token-does-not-exist',
+            },
+            404,
+          );
+
+          assert.equal(res.body.errors[0].message, errorMessages.notFound);
+
+          mockManager.assert.sentEmailCount(0);
+          assert.equal(await models.Member.findOne({ email }, { require: false }), null);
+        });
+
+        it('rejects an already redeemed gift on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-redeemed@test.com';
+          const gift = await createGift({ status: 'redeemed', redeemed_at: new Date() });
+
+          const res = await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 400);
+
+          assert.equal(res.body.errors[0].message, errorMessages.alreadyRedeemed);
+
+          mockManager.assert.sentEmailCount(0);
+          assert.equal(await models.Member.findOne({ email }, { require: false }), null);
+        });
+
+        it('rejects an expired gift on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-expired@test.com';
+          const gift = await createGift({
+            status: 'expired',
+            expired_at: new Date('2026-04-08T10:00:00.000Z'),
+            expires_at: new Date('2026-04-08T10:00:00.000Z'),
+          });
+
+          const res = await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 400);
+
+          assert.equal(res.body.errors[0].message, errorMessages.expired);
+          assert.equal(res.body.errors[0].code, 'GIFT_EXPIRED');
+
+          mockManager.assert.sentEmailCount(0);
+          assert.equal(await models.Member.findOne({ email }, { require: false }), null);
+        });
+
+        it('rejects a refunded gift on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const email = 'gift-paid-only-refunded@test.com';
+          const gift = await createGift({
+            status: 'refunded',
+            refunded_at: new Date('2026-04-08T10:00:00.000Z'),
+          });
+
+          const res = await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 400);
+
+          assert.equal(res.body.errors[0].message, errorMessages.refunded);
+          assert.equal(res.body.errors[0].code, 'GIFT_REFUNDED');
+
+          mockManager.assert.sentEmailCount(0);
+          assert.equal(await models.Member.findOne({ email }, { require: false }), null);
+        });
+
+        it('creates no free member when the gift is redeemed before the link is used on a paid-members-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'paid');
+
+          const firstEmail = 'gift-paid-only-first@test.com';
+          const secondEmail = 'gift-paid-only-second@test.com';
+          const gift = await createGift();
+
+          await sendGiftMagicLink({ email: firstEmail, giftToken: gift.get('token') }, 201);
+          await sendGiftMagicLink(
+            {
+              email: secondEmail,
+              giftToken: gift.get('token'),
+            },
+            201,
+          );
+
+          const firstToken = getMagicLinkToken(firstEmail);
+          const secondToken = getMagicLinkToken(secondEmail);
+
+          await membersAgent.get(`/?token=${firstToken}&action=subscribe`).expectStatus(302);
+          const secondRes = await membersAgent
+            .get(`/?token=${secondToken}&action=subscribe`)
+            .expectStatus(302);
+
+          const secondLocation = new URL(secondRes.headers.location, urlUtils.getSiteUrl());
+          assert.equal(secondLocation.searchParams.get('success'), 'false');
+
+          // The member is created and the gift redeemed together, so the failed redemption must not leave a free member behind
+          assert.equal(
+            await models.Member.findOne({ email: secondEmail }, { require: false }),
+            null,
+          );
+        });
+
+        it('still rejects gift signups on an invite-only site', async function () {
+          mockManager.mockSetting('members_signup_access', 'invite');
+
+          const email = 'gift-invite-only-redeemer@test.com';
+          const gift = await createGift();
+
+          const res = await sendGiftMagicLink({ email, giftToken: gift.get('token') }, 400);
+
+          assert.equal(
+            res.body.errors[0].message,
+            'This site is invite-only, contact the owner for access.',
+          );
+
+          mockManager.assert.sentEmailCount(0);
+          await gift.refresh();
+          assert.equal(gift.get('status'), 'purchased');
+        });
       });
     });
   });
@@ -1736,7 +1993,7 @@ describe('Gift Subscriptions', function () {
         });
 
         const runsBefore = await models.WelcomeEmailAutomationRun.findAll({
-          filter: `member_id:'${member.id}'`,
+          filter: parseCondition(`member_id:'${member.id}'`),
         });
 
         const customer = stripeMocker.createCustomer({ email: member.get('email') });
@@ -1761,7 +2018,7 @@ describe('Gift Subscriptions', function () {
         // No new paid welcome run should have been enqueued — the gift redemption
         // already onboarded this member with the paid welcome email.
         const runsAfter = await models.WelcomeEmailAutomationRun.findAll({
-          filter: `member_id:'${member.id}'`,
+          filter: parseCondition(`member_id:'${member.id}'`),
         });
         assert.equal(
           runsAfter.length,
@@ -1771,7 +2028,7 @@ describe('Gift Subscriptions', function () {
       } finally {
         if (paidWelcomeAutomation) {
           const runs = await models.WelcomeEmailAutomationRun.findAll({
-            filter: `welcome_email_automation_id:'${paidWelcomeAutomation.id}'`,
+            filter: parseCondition(`welcome_email_automation_id:'${paidWelcomeAutomation.id}'`),
           });
           for (const run of runs.models) {
             await models.WelcomeEmailAutomationRun.destroy({ id: run.id });

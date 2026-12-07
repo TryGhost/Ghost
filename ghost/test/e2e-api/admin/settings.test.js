@@ -4,6 +4,7 @@ const logging = require('@tryghost/logging');
 const SingleUseTokenProvider = require('../../../core/server/services/members/single-use-token-provider');
 const settingsCache = require('../../../core/shared/settings-cache');
 const config = require('../../../core/shared/config');
+const events = require('../../../core/server/lib/common/events');
 const {
   agentProvider,
   fixtureManager,
@@ -14,7 +15,7 @@ const {
 const { stringMatching, anyEtag, anyUuid, anyContentLength, anyContentVersion } = matchers;
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
-const { limitService: limits } = require('../../../core/server/services/limits');
+const { getLimitService } = require('../../../core/composition/limits');
 const { anyErrorId } = matchers;
 
 // Updated to reflect current total based on test output
@@ -333,6 +334,136 @@ describe('Settings API', function () {
         // Restore so later tests see the default value
         await models.Settings.edit({ key: 'llms_enabled', value: true });
       }
+    });
+
+    it('stores shared_views exactly as sent and returns it on the next read', async function () {
+      // Admin keeps saved member views and saved posts views in this one setting.
+      // `sort` is a key Admin does not write. The value is indented so that a server
+      // which parsed and re-serialised it would return a different string.
+      const sharedViews = JSON.stringify(
+        [
+          { name: 'VIP readers', route: 'members', filter: { filter: 'label:[vip]' } },
+          {
+            name: 'Newsroom drafts',
+            route: 'posts',
+            color: 'blue',
+            filter: { type: 'draft', tag: 'newsroom' },
+          },
+          {
+            name: 'Paid readers',
+            route: 'members',
+            filter: { filter: 'status:paid' },
+            sort: 'created_at desc',
+          },
+        ],
+        null,
+        2,
+      );
+      const findSharedViews = (body) =>
+        body.settings.find((setting) => setting.key === 'shared_views');
+
+      try {
+        await agent
+          .put('settings/')
+          .body({ settings: [{ key: 'shared_views', value: sharedViews }] })
+          .expectStatus(200)
+          .expect(({ body }) => {
+            assert.equal(findSharedViews(body).value, sharedViews);
+          });
+
+        await agent
+          .get('settings/')
+          .expectStatus(200)
+          .expect(({ body }) => {
+            assert.equal(findSharedViews(body).value, sharedViews);
+          });
+
+        // The PUT response and the GET both return the settings cache, so read the
+        // stored row as well.
+        const storedRow = await models.Base.knex('settings')
+          .where({ key: 'shared_views' })
+          .first('value');
+        assert.equal(storedRow.value, sharedViews);
+      } finally {
+        // Restore so later tests see the default value
+        await models.Settings.edit({ key: 'shared_views', value: '[]' });
+      }
+    });
+
+    describe('shared_views', function () {
+      const view = (name) => ({ name, route: 'posts', filter: { tag: name } });
+      const setting = (...views) => ({ key: 'shared_views', value: JSON.stringify(views) });
+      const save = (...settings) => agent.put('settings/').body({ settings }).expectStatus(200);
+
+      const savedViewActions = async () => {
+        const actions = await models.Base.knex('actions')
+          .where({ resource_type: 'setting' })
+          .select('context');
+        return actions.filter(({ context }) => JSON.parse(context).key === 'shared_views').length;
+      };
+
+      let title;
+
+      beforeEach(async function () {
+        title = settingsCache.get('title');
+        await models.Settings.edit(setting(view('news'), view('travel')), {
+          context: { internal: true },
+        });
+      });
+
+      afterEach(async function () {
+        await models.Settings.edit([setting(), { key: 'title', value: title }], {
+          context: { internal: true },
+        });
+      });
+
+      it('leaves the site cache alone and sends no site.changed when only the views are saved', async function () {
+        const siteChanged = sinon.spy();
+        events.on('site.changed', siteChanged);
+
+        try {
+          const { headers } = await save(setting(view('travel'), view('news'), view('food')));
+
+          assert.equal(headers['x-cache-invalidate'], undefined);
+          sinon.assert.notCalled(siteChanged);
+        } finally {
+          events.removeListener('site.changed', siteChanged);
+        }
+      });
+
+      it('clears the site cache when another setting is saved with the views', async function () {
+        const siteChanged = sinon.spy();
+        events.on('site.changed', siteChanged);
+
+        try {
+          const { headers } = await save(setting(view('news')), { key: 'title', value: 'Renamed' });
+
+          assert.equal(headers['x-cache-invalidate'], '/*');
+          sinon.assert.calledOnce(siteChanged);
+        } finally {
+          events.removeListener('site.changed', siteChanged);
+        }
+      });
+
+      it('records no action in History when the views are only put in another order', async function () {
+        const recorded = await savedViewActions();
+
+        await save(setting(view('travel'), view('news')));
+
+        assert.equal(await savedViewActions(), recorded);
+      });
+
+      it.each([
+        ['added', [view('news'), view('travel'), view('food')]],
+        ['renamed', [view('news'), view('trips')]],
+        ['deleted', [view('news')]],
+      ])('records an action in History when a view is %s', async function (_change, views) {
+        const recorded = await savedViewActions();
+
+        await save(setting(...views));
+
+        assert.equal(await savedViewActions(), recorded + 1);
+      });
     });
 
     it('does not trigger email verification flow if members_support_address remains the same', async function () {
@@ -929,7 +1060,7 @@ describe('Settings API', function () {
       // service initialization. The hostSettings.limits config is registered once at boot from the
       // `@tryghost/limit-service` allowlist; bumps of that package are owned by Renovate
       // so this PR cannot rely on `publicSiteAccess` being a recognised name yet.
-      sinon.stub(limits, 'isDisabled').withArgs('publicSiteAccess').returns(disabled);
+      sinon.stub(getLimitService(), 'isDisabled').withArgs('publicSiteAccess').returns(disabled);
     }
 
     it('marks is_private and password as is_read_only when the limit is disabled', async function () {

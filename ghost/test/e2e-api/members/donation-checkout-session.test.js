@@ -32,7 +32,6 @@ describe('Create Stripe Checkout Session for Donations', function () {
   });
 
   it('styles a donation checkout with the publisher design', async function () {
-    mockManager.mockLabsEnabled('stripeCheckoutDesign');
     await adminAgent
       .put('/stripe/checkout/config/')
       .body({
@@ -73,6 +72,17 @@ describe('Create Stripe Checkout Session for Donations', function () {
     }
   });
 
+  it('answers a donation whose metadata isn’t an object as a bad request', async function () {
+    const sessions = stripeMocker.checkoutSessions.length;
+
+    await membersAgent
+      .post('/api/create-stripe-checkout-session/')
+      .body({ type: 'donation', metadata: 'not an object' })
+      .expectStatus(400);
+
+    assert.equal(stripeMocker.checkoutSessions.length, sessions);
+  });
+
   it('Can create an anonymous checkout session for a donation', async function () {
     // Fake a visit to a post
     const post = await getPost(fixtureManager.get('posts', 0).id);
@@ -106,10 +116,12 @@ describe('Create Stripe Checkout Session for Donations', function () {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: stripeMocker.checkoutSessions[0].id,
           mode: 'payment',
+          payment_status: 'paid',
           amount_total: 1200,
           currency: 'usd',
-          customer: stripeMocker.checkoutSessions[0].customer,
+          customer: stripeMocker.checkoutSessions[0].customer ?? null,
           customer_details: {
             name: 'Paid Test',
             email: 'exampledonation@example.com',
@@ -165,8 +177,6 @@ describe('Create Stripe Checkout Session for Donations', function () {
   it('Strips reserved gift metadata from donation checkout sessions', async function () {
     const post = await getPost(fixtureManager.get('posts', 0).id);
     const url = urlServiceUtils.urlFor(post, 'posts', { absolute: false });
-    const paidTier = await models.Product.findOne({ type: 'paid' }, { require: true });
-    const attackerToken = 'poc-reserved-donation-metadata';
     const email = 'reserved-metadata-donation@example.com';
 
     await membersAgent
@@ -179,11 +189,8 @@ describe('Create Stripe Checkout Session for Donations', function () {
         metadata: {
           ghost_donation: '',
           ghost_gift: 'true',
+          ghost_gift_id: 'a00000000000000000000005',
           ghostSignupContext: 'needs_magic_link',
-          gift_token: attackerToken,
-          tier_id: paidTier.id,
-          cadence: 'year',
-          duration: '10',
           urlHistory: [
             {
               path: url,
@@ -201,11 +208,8 @@ describe('Create Stripe Checkout Session for Donations', function () {
 
     assert.equal(checkoutSession.metadata.ghost_donation, true);
     assert.equal(checkoutSession.metadata.ghost_gift, undefined);
+    assert.equal(checkoutSession.metadata.ghost_gift_id, undefined);
     assert.equal(checkoutSession.metadata.ghostSignupContext, undefined);
-    assert.equal(checkoutSession.metadata.gift_token, undefined);
-    assert.equal(checkoutSession.metadata.tier_id, undefined);
-    assert.equal(checkoutSession.metadata.cadence, undefined);
-    assert.equal(checkoutSession.metadata.duration, undefined);
 
     await stripeMocker.sendWebhook({
       type: 'checkout.session.completed',
@@ -213,9 +217,10 @@ describe('Create Stripe Checkout Session for Donations', function () {
         object: {
           id: checkoutSession.id,
           mode: 'payment',
+          payment_status: 'paid',
           amount_total: 100,
           currency: 'usd',
-          customer: checkoutSession.customer,
+          customer: checkoutSession.customer ?? null,
           customer_details: {
             name: 'Reserved Metadata Donor',
             email,
@@ -240,12 +245,11 @@ describe('Create Stripe Checkout Session for Donations', function () {
       },
       { require: true },
     );
-    const gift = await models.Gift.findOne({ token: attackerToken });
 
+    // Recorded as a donation, so the webhook didn't read the checkout as a gift.
     assert.equal(donation.get('amount'), 100);
     assert.equal(donation.get('currency'), 'usd');
     assert.equal(donation.get('donation_message'), 'Reserved metadata should not create a gift');
-    assert.equal(gift, null);
   });
 
   it('Can create a member checkout session for a donation', async function () {
@@ -297,13 +301,15 @@ describe('Create Stripe Checkout Session for Donations', function () {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: stripeMocker.checkoutSessions[0].id,
           mode: 'payment',
+          payment_status: 'paid',
           amount_total: 1220,
           currency: 'eur',
-          customer: stripeMocker.checkoutSessions[0].customer,
+          customer: stripeMocker.checkoutSessions[0].customer ?? null,
           customer_details: {
             name: 'Member Test',
-            email: email,
+            email,
           },
           metadata: {
             ...(stripeMocker.checkoutSessions[0].metadata ?? {}),
@@ -396,10 +402,12 @@ describe('Create Stripe Checkout Session for Donations', function () {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: stripeMocker.checkoutSessions[0].id,
           mode: 'payment',
+          payment_status: 'paid',
           amount_total: 1200,
           currency: 'usd',
-          customer: stripeMocker.checkoutSessions[0].customer,
+          customer: stripeMocker.checkoutSessions[0].customer ?? null,
           customer_details: {
             name: 'Paid Test',
             email: 'exampledonation@example.com',
@@ -505,6 +513,87 @@ describe('Create Stripe Checkout Session for Donations', function () {
       .matchBodySnapshot();
   });
 
+  it('records a donation however long the UTM tags of the link the donor followed', async function () {
+    // Stripe refuses a metadata value over 500 characters, and Ghost's columns hold fewer.
+    const campaign = 'c'.repeat(600);
+    await membersAgent
+      .post('/api/create-stripe-checkout-session/')
+      .body({
+        customerEmail: 'long-utm-donation@test.com',
+        type: 'donation',
+        successUrl: 'https://example.com/?type=success',
+        cancelUrl: 'https://example.com/?type=cancel',
+        metadata: {
+          urlHistory: [{ path: '/', time: Date.now(), utmCampaign: campaign }],
+        },
+      })
+      .expectStatus(200);
+    const checkoutSession = stripeMocker.checkoutSessions[stripeMocker.checkoutSessions.length - 1];
+
+    await stripeMocker.sendWebhook({
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: checkoutSession.id,
+          mode: 'payment',
+          payment_status: 'paid',
+          amount_total: 2500,
+          currency: 'usd',
+          customer: null,
+          customer_details: { name: 'Long UTM Donor', email: 'long-utm-donation@test.com' },
+          metadata: { ...checkoutSession.metadata, ghost_donation: true },
+        },
+      },
+    });
+
+    const donation = await models.DonationPaymentEvent.findOne(
+      { email: 'long-utm-donation@test.com' },
+      { require: true },
+    );
+    assert.equal(donation.get('utm_campaign'), campaign.slice(0, 191));
+  });
+
+  it('records where the donor came from, whatever other keys the request’s metadata has', async function () {
+    await membersAgent
+      .post('/api/create-stripe-checkout-session/')
+      .body({
+        customerEmail: 'other-keys-donation@test.com',
+        type: 'donation',
+        metadata: {
+          urlHistory: [{ path: '/', time: Date.now(), utmSource: 'newsletter' }],
+          id: 'set-by-the-client',
+          type: 'set-by-the-client',
+          utmSource: 'set-by-the-client',
+        },
+      })
+      .expectStatus(200);
+    const checkoutSession = stripeMocker.checkoutSessions.at(-1);
+
+    await stripeMocker.sendWebhook({
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: checkoutSession.id,
+          mode: 'payment',
+          payment_status: 'paid',
+          amount_total: 2500,
+          currency: 'usd',
+          customer: null,
+          customer_details: { name: 'Other Keys Donor', email: 'other-keys-donation@test.com' },
+          metadata: { ...checkoutSession.metadata, ghost_donation: true },
+        },
+      },
+    });
+
+    const donation = await models.DonationPaymentEvent.findOne(
+      { email: 'other-keys-donation@test.com' },
+      { require: true },
+    );
+    assert.equal(donation.get('attribution_id'), null);
+    assert.equal(donation.get('attribution_type'), 'url');
+    assert.equal(donation.get('utm_source'), 'newsletter');
+  });
+
   it('Can create a donation checkout session with UTM parameters', async function () {
     const post = await getPost(fixtureManager.get('posts', 0).id);
     const url = urlServiceUtils.urlFor(post, 'posts', { absolute: false });
@@ -550,10 +639,12 @@ describe('Create Stripe Checkout Session for Donations', function () {
       type: 'checkout.session.completed',
       data: {
         object: {
+          id: checkoutSession.id,
           mode: 'payment',
+          payment_status: 'paid',
           amount_total: 2500,
           currency: 'usd',
-          customer: checkoutSession.customer,
+          customer: checkoutSession.customer ?? null,
           customer_details: {
             name: 'UTM Donor',
             email: 'utm-donation@test.com',

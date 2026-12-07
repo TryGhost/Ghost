@@ -1,16 +1,20 @@
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
 const models = require('../../../../core/server/models');
+const db = require('../../../../core/server/data/db');
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
 const logging = require('@tryghost/logging');
 const configUtils = require('../../../utils/config-utils');
 const emailService = require('../../../../core/server/services/email-service');
 const BatchSendingService = require('../../../../core/server/services/email-service/batch-sending-service');
+const SendEmailJob =
+  require('../../../../core/server/services/email-service/jobs/send-email-job').default;
 const {
   sendEmail,
   createPublishedPostEmail,
   waitForEmailStatus,
 } = require('../../../utils/batch-email-utils');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 describe('Resume interrupted sends', function () {
   let agent;
@@ -54,8 +58,9 @@ describe('Resume interrupted sends', function () {
     const { emailModel } = await sendEmail(agent);
 
     // Sanity: 4 fixture members + batchSize=2 = 2 batches, all submitted.
-    let batches = (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` }))
-      .models;
+    let batches = (
+      await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) })
+    ).models;
     assert.equal(batches.length, 2, 'expected exactly 2 batches after initial send');
     assert.equal(batches[0].get('status'), 'submitted');
     assert.equal(batches[1].get('status'), 'submitted');
@@ -86,7 +91,9 @@ describe('Resume interrupted sends', function () {
       'email should re-promote to submitted after resume',
     );
 
-    batches = (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` })).models;
+    batches = (
+      await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) })
+    ).models;
     const refreshedA = batches.find((b) => b.id === batchA.id);
     const refreshedB = batches.find((b) => b.id === batchB.id);
     assert.equal(
@@ -115,7 +122,8 @@ describe('Resume interrupted sends', function () {
 
     assert.equal(emailModel.get('status'), 'pending');
     assert.equal(
-      (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` })).models.length,
+      (await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) }))
+        .models.length,
       0,
       'expected no batches for an email whose job never ran',
     );
@@ -130,13 +138,102 @@ describe('Resume interrupted sends', function () {
     assert.equal(emailModel.get('status'), 'submitted');
 
     // Batches and recipients were created by the resumed job, not by the original send.
-    const batches = (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` }))
-      .models;
+    const batches = (
+      await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) })
+    ).models;
     assert.equal(batches.length, 2);
     const recipients = await models.EmailRecipient.findAll({
-      filter: `email_id:'${emailModel.id}'`,
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
     });
     assert.equal(recipients.models.length, 4);
+    sinon.assert.calledTwice(mailgunStub);
+  });
+
+  describe('a pending email reaching its send job', function () {
+    // A published post's email, left `pending` with no job run yet.
+    async function pendingEmail() {
+      const scheduleEmail = sinon.stub(BatchSendingService.prototype, 'scheduleEmail');
+      const emailModel = await createPublishedPostEmail(agent);
+      scheduleEmail.restore();
+      assert.equal(emailModel.get('status'), 'pending');
+      mockManager.getMailgunCreateMessageStub().resetHistory();
+      return emailModel;
+    }
+
+    // Runs the email's send job the way the jobs system delivers it.
+    async function runSendJob(emailModel, { requestedAt = new Date() } = {}) {
+      const job = new SendEmailJob({
+        emailId: emailModel.id,
+        requestedAt: requestedAt?.toISOString(),
+      });
+      await emailService.service.handleSendEmailJob(job);
+      await emailModel.refresh();
+    }
+
+    const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000);
+
+    it('is marked failed, not sent, when its post was unpublished before the job ran', async function () {
+      const emailModel = await pendingEmail();
+      await db
+        .knex('posts')
+        .where({ id: emailModel.get('post_id') })
+        .update({ status: 'draft' });
+
+      await runSendJob(emailModel);
+
+      assert.equal(emailModel.get('status'), 'failed');
+      sinon.assert.notCalled(mockManager.getMailgunCreateMessageStub());
+    });
+
+    it('stays failed, not sent, when a duplicate of its job runs after it was marked failed', async function () {
+      const emailModel = await pendingEmail();
+      await db
+        .knex('posts')
+        .where({ id: emailModel.get('post_id') })
+        .update({ status: 'draft' });
+
+      await runSendJob(emailModel);
+      await runSendJob(emailModel);
+
+      assert.equal(emailModel.get('status'), 'failed');
+      sinon.assert.notCalled(mockManager.getMailgunCreateMessageStub());
+    });
+
+    it('is marked failed, not sent, when its send was requested longer ago than the resume limit', async function () {
+      const emailModel = await pendingEmail();
+
+      await runSendJob(emailModel, { requestedAt: minutesAgo(24 * 60 + 1) });
+
+      assert.equal(emailModel.get('status'), 'failed');
+      sinon.assert.notCalled(mockManager.getMailgunCreateMessageStub());
+    });
+
+    it('is sent when its job came from before requests were timed', async function () {
+      const emailModel = await pendingEmail();
+
+      await runSendJob(emailModel, { requestedAt: null });
+
+      assert.equal(emailModel.get('status'), 'submitted');
+      sinon.assert.calledTwice(mockManager.getMailgunCreateMessageStub());
+    });
+  });
+
+  it('sends a retry of an email created longer ago than the resume limit', async function () {
+    const { emailModel } = await sendEmail(agent);
+    await emailModel.save({ status: 'failed' }, { patch: true, autoRefresh: false });
+    await db
+      .knex('emails')
+      .where({ id: emailModel.id })
+      .update({ created_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) });
+    await db.knex('email_batches').where({ email_id: emailModel.id }).update({ status: 'failed' });
+    const mailgunStub = mockManager.getMailgunCreateMessageStub();
+    mailgunStub.resetHistory();
+
+    await emailService.service.retryEmail(await models.Email.findOne({ id: emailModel.id }));
+    await waitForEmailStatus(emailModel.id);
+
+    await emailModel.refresh();
+    assert.equal(emailModel.get('status'), 'submitted');
     sinon.assert.calledTwice(mailgunStub);
   });
 
@@ -147,8 +244,9 @@ describe('Resume interrupted sends', function () {
     // for operator reconciliation.
     const { emailModel } = await sendEmail(agent);
 
-    let batches = (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` }))
-      .models;
+    let batches = (
+      await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) })
+    ).models;
     assert.equal(batches.length, 2);
 
     const [batchA, batchB] = batches;
@@ -194,7 +292,9 @@ describe('Resume interrupted sends', function () {
       'expected the "orphan from a crashed worker" guard to log an error',
     );
 
-    batches = (await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` })).models;
+    batches = (
+      await models.EmailBatch.findAll({ filter: parseCondition(`email_id:'${emailModel.id}'`) })
+    ).models;
     const refreshedA = batches.find((b) => b.id === batchA.id);
     const refreshedB = batches.find((b) => b.id === batchB.id);
     assert.equal(
@@ -219,7 +319,9 @@ describe('Resume interrupted sends', function () {
 
     // Unpublish the post by setting it back to draft.
     const post = await emailModel.getLazyRelation('post');
-    await post.save({ status: 'draft' }, { patch: true, autoRefresh: false });
+    await models.Base.transaction((transacting) =>
+      post.save({ status: 'draft' }, { patch: true, autoRefresh: false, transacting }),
+    );
 
     const mailgunStub = mockManager.getMailgunCreateMessageStub();
     mailgunStub.resetHistory();

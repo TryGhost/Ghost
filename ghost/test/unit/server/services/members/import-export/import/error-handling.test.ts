@@ -54,10 +54,14 @@ function harness(
   const reported: unknown[] = [];
   const created: string[] = [];
   const createFailures = new Map<string, unknown>();
+  const stripeCustomers = new Map<string, string>();
+  const customerSearches: string[] = [];
+  const linkedCustomers: string[] = [];
   const archivedPrices: string[] = [];
   const dispatched: MembersImportJob[] = [];
   const spooled = new Map<string, MemberImportRow[]>();
   const removedKeys: string[] = [];
+  const spans: Array<{ name: string; outcome: string }> = [];
   let spoolWrites = 0;
   let spoolRemoved = false;
   // The importer reads knex once, at construction, so a test cannot swap it afterwards.
@@ -77,17 +81,14 @@ function harness(
         spooled.set(key, spooledRows);
         return key;
       },
-      read: async (key: string): Promise<MemberImportRow[]> => {
-        const spooledRows = spooled.get(key);
-        assert.ok(spooledRows, `expected rows spooled under ${key}`);
-        return spooledRows;
-      },
+      read: async (key: string): Promise<MemberImportRow[] | null> => spooled.get(key) ?? null,
       remove: async (key: string) => {
         spoolRemoved = true;
         removedKeys.push(key);
         if (removalFailure) {
           throw removalFailure;
         }
+        spooled.delete(key);
       },
     },
     members: {
@@ -101,11 +102,14 @@ function harness(
         return member(values);
       },
       update: async (values: { name?: string; note?: string }) => member(values),
-      getCustomerIdByEmail: async () => undefined,
-      linkStripeCustomer: async () => {},
-      getImportLabel: async (name: string) => ({
-        toJSON: () => ({ name, slug: 'import-2026-01-01' }),
-      }),
+      getCustomerIdByEmail: async (email: string) => {
+        customerSearches.push(email);
+        return stripeCustomers.get(email);
+      },
+      linkStripeCustomer: async (link: { customer_id: string }) => {
+        linkedCustomers.push(link.customer_id);
+      },
+      findOrCreateLabel: async (name: string) => ({ name, slug: 'import-2026-01-01' }),
     },
     tiers: {
       getDefault: async () => ({ id: 'tier_default' }),
@@ -156,7 +160,15 @@ function harness(
     getTimezone: () => 'Etc/UTC',
     getInlineThreshold: () => inlineThreshold,
     tracking: importExportTracking(
-      createTracer({ transport: { metric: async () => null }, logging: { error() {} } }),
+      createTracer({
+        transport: {
+          metric: async (_name: string, span: { event: { name: string; outcome: string } }) => {
+            spans.push(span.event);
+            return null;
+          },
+        },
+        logging: { error() {} },
+      }),
     ),
   };
 
@@ -194,10 +206,13 @@ function harness(
     run,
     dispatched,
     removedKeys,
+    spans,
     noopVerification,
     sent,
     reported,
     created,
+    customerSearches,
+    linkedCustomers,
     archivedPrices,
     onlyEmail: () => {
       assert.equal(sent.length, 1, 'expected the publisher to be told exactly once');
@@ -223,6 +238,9 @@ function harness(
     },
     failCreateFor: (email: string, error: unknown) => {
       createFailures.set(email, error);
+    },
+    addStripeCustomer: (email: string, customerId: string) => {
+      stripeCustomers.set(email, customerId);
     },
   };
 }
@@ -357,6 +375,18 @@ describe('members import error handling', function () {
       assert.equal(h.onlyEmail().subject, COULD_NOT_COMPLETE);
     });
 
+    it('treats an import label that cannot be created the same way', async function () {
+      const h = harness();
+      h.deps.members.findOrCreateLabel = async () => {
+        throw new Error('Labels table is locked');
+      };
+
+      await h.run();
+
+      assert.deepEqual(h.created, []);
+      assert.equal(h.onlyEmail().subject, COULD_NOT_COMPLETE);
+    });
+
     it('tells the publisher when the spooled rows cannot be read back', async function () {
       const h = harness();
       h.deps.spool.read = async (): Promise<MemberImportRow[]> => {
@@ -425,19 +455,6 @@ describe('members import error handling', function () {
       assert.match(cleanup.message, /Failed to archive 1 of 1/);
       assert.match(cleanup.stack ?? '', /Stripe is unreachable/);
     });
-
-    it('still reports a completed import when the label lookup fails', async function () {
-      const h = harness();
-      h.deps.members.getImportLabel = async () => {
-        throw new Error('Label lookup failed');
-      };
-
-      await h.run();
-
-      assert.deepEqual(h.created, ['first@example.com', 'second@example.com']);
-      assert.equal(h.onlyEmail().subject, COMPLETED);
-      assert.match(h.onlyReport().message, /Label lookup failed/);
-    });
   });
 
   describe('a failure that cannot be delivered', function () {
@@ -501,6 +518,19 @@ describe('members import error handling', function () {
       assert.match(h.onlyReport().message, /EACCES/);
     });
 
+    it('survives a spool read that throws before it returns a promise', async function () {
+      const h = harness();
+      // Synchronous, so .then() on the returned promise would never see it.
+      h.deps.spool.read = (() => {
+        throw new Error('EACCES: permission denied');
+      }) as unknown as (key: string) => Promise<MemberImportRow[] | null>;
+
+      await h.run();
+
+      assert.equal(h.onlyEmail().subject, COULD_NOT_COMPLETE);
+      assert.match(h.onlyReport().message, /EACCES/);
+    });
+
     it('never rejects the queued job', async function () {
       const h = harness();
       h.deps.tiers.getDefault = async () => {
@@ -517,6 +547,58 @@ describe('members import error handling', function () {
           },
         }),
       );
+    });
+  });
+
+  describe('a job that runs again', function () {
+    it('does not tell the publisher a second time once the first run finished', async function () {
+      const h = harness();
+      await h.run();
+
+      await h.importer.handle(h.revive(h.dispatched[0]), h.noopVerification);
+
+      assert.deepEqual(
+        h.sent.map(({ subject }) => subject),
+        [COMPLETED],
+      );
+    });
+
+    it('does not record a run once the first run finished', async function () {
+      const h = harness();
+      await h.run();
+
+      await h.importer.handle(h.revive(h.dispatched[0]), h.noopVerification);
+
+      assert.deepEqual(
+        h.spans.filter(({ name }) => name === 'members.import.run').map(({ outcome }) => outcome),
+        ['success'],
+      );
+    });
+
+    it('tells the publisher when the first run stopped while sending the email', async function () {
+      const h = harness();
+      let stopped = false;
+      let reachedEmail: () => void = () => {};
+      const emailReached = new Promise<void>((resolve) => {
+        reachedEmail = resolve;
+      });
+      const send = h.deps.email.send;
+      // The first send never settles, as when the process stops part way through it.
+      h.deps.email.send = async (payload: SentEmail) => {
+        if (!stopped) {
+          stopped = true;
+          reachedEmail();
+          return new Promise<void>(() => {});
+        }
+        return send(payload);
+      };
+      await h.defer();
+      void h.importer.handle(h.revive(h.dispatched[0]), h.noopVerification);
+      await emailReached;
+
+      await h.importer.handle(h.revive(h.dispatched[0]), h.noopVerification);
+
+      assert.equal(h.onlyEmail().subject, COMPLETED);
     });
   });
 
@@ -660,22 +742,54 @@ describe('members import error handling', function () {
       assert.equal(outcome.deferred, false);
       assert.equal(outcome.deferred === false && outcome.result.errors.length, 2);
     });
+  });
+});
 
-    it('does not fail the request when only the cleanup after it failed', async function () {
-      const h = harness(undefined, 100);
-      h.deps.members.getImportLabel = async () => {
-        throw new Error('Label lookup failed');
-      };
+// The em space passes the email check, but sending trims it.
+describe('members import of a padded email with its Stripe customer found by email', function () {
+  const email = 'member@example.com';
+  const paddedEmail = `\u2003${email}`;
+  const paddedRow = (): MemberImportRow => ({ ...row(paddedEmail), stripe_customer_id: 'auto' });
 
-      const outcome = await h.importer.importCSV(
-        { filePath: 'members.csv', requestUserEmail: 'importer@example.com' },
-        { testImportThreshold: async () => {} },
-      );
+  it('links the customer with the trimmed email', async function () {
+    const h = harness([paddedRow()]);
+    h.addStripeCustomer(email, 'cus_trimmed');
+    h.addStripeCustomer(paddedEmail, 'cus_padded');
 
-      assert.equal(outcome.deferred, false);
-      assert.equal(outcome.deferred === false && outcome.result.imported, 2);
-      assert.equal(outcome.deferred === false && outcome.result.importLabel, undefined);
-      assert.match(h.onlyReport().message, /Label lookup failed/);
-    });
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email]);
+    assert.deepEqual(h.linkedCustomers, ['cus_trimmed']);
+  });
+
+  // A customer created before emails were trimmed.
+  it('links the customer with the padded email when the trimmed email has none', async function () {
+    const h = harness([paddedRow()]);
+    h.addStripeCustomer(paddedEmail, 'cus_padded');
+
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email, paddedEmail]);
+    assert.deepEqual(h.linkedCustomers, ['cus_padded']);
+  });
+
+  it('links no customer when neither email has one', async function () {
+    const h = harness([paddedRow()]);
+
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email, paddedEmail]);
+    assert.deepEqual(h.linkedCustomers, []);
+  });
+
+  it('searches once for an email without padding', async function () {
+    const h = harness([{ ...row(email), stripe_customer_id: 'auto' }]);
+
+    await h.run();
+
+    assert.deepEqual(h.customerSearches, [email]);
   });
 });

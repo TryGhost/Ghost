@@ -13,11 +13,11 @@ exist for external consumers only (see [Shipping](#shipping)).
 
 ### Editor UI
 
-| Package                                        | What it is                                                                                                    | Consumed by                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [koenig-lexical](./koenig-lexical)             | The Lexical-based rich text editor (React). Ships as an ES module with SVGs inlined and a separate stylesheet | `apps/admin` (bundled into admin assets at build time), `apps/admin-x-framework` |
-| [kg-simplemde](./kg-simplemde)                 | Customised fork of SimpleMDE, used by koenig-lexical's markdown card                                          | `koenig-lexical`                                                                 |
-| [kg-unsplash-selector](./kg-unsplash-selector) | React Unsplash image picker                                                                                   | `koenig-lexical`, `apps/admin`                                                   |
+| Package                                        | What it is                                                                                                    | Consumed by                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [koenig-lexical](./koenig-lexical)             | The Lexical-based rich text editor (React). Ships as an ES module with SVGs inlined and a separate stylesheet | `clients/admin` (bundled into admin assets at build time), `clients/admin-x-framework` |
+| [kg-simplemde](./kg-simplemde)                 | Customised fork of SimpleMDE, used by koenig-lexical's markdown card                                          | `koenig-lexical`                                                                       |
+| [kg-unsplash-selector](./kg-unsplash-selector) | React Unsplash image picker                                                                                   | `koenig-lexical`, `clients/admin`                                                      |
 
 ### Lexical node definitions & rendering
 
@@ -31,13 +31,13 @@ through it.
 | [kg-default-transforms](./kg-default-transforms)       | Lexical node transforms (denesting, blockquote children, etc.) shared between editor and server                                                                 | `koenig-lexical`, `kg-lexical-html-renderer`, `kg-html-to-lexical` |
 | [kg-lexical-html-renderer](./kg-lexical-html-renderer) | Renders a serialized Lexical state to front-end/email HTML server-side (not editor DOM — output differs per target, e.g. `<table>` markup for email)            | `ghost`                                                            |
 | [kg-html-to-lexical](./kg-html-to-lexical)             | Converts HTML strings into Lexical editor state (imports, API `?source=html`)                                                                                   | `ghost`                                                            |
-| [kg-converters](./kg-converters)                       | Converts between serialized Mobiledoc and Lexical formats                                                                                                       | `ghost`, `apps/admin`                                              |
+| [kg-converters](./kg-converters)                       | Converts between serialized Mobiledoc and Lexical formats                                                                                                       | `ghost`, `clients/admin`                                           |
 
 ### Shared helpers
 
 | Package                                                  | What it is                                                         | Consumed by                                                                 |
 | -------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| [kg-clean-basic-html](./kg-clean-basic-html)             | Sanitises/normalises snippets of "basic HTML" (card captions etc.) | `ghost`, `apps/admin`, `kg-default-nodes`                                   |
+| [kg-clean-basic-html](./kg-clean-basic-html)             | Sanitises/normalises snippets of "basic HTML" (card captions etc.) | `ghost`, `clients/admin`, `kg-default-nodes`                                |
 | [kg-markdown-html-renderer](./kg-markdown-html-renderer) | Markdown → HTML rendering for the markdown card                    | `ghost`, `kg-default-nodes`, `kg-default-cards`                             |
 | [kg-utils](./kg-utils)                                   | Small shared utilities (slugify)                                   | `kg-default-cards`, `kg-lexical-html-renderer`, `kg-markdown-html-renderer` |
 
@@ -108,7 +108,7 @@ Ghost itself never installs these packages from npm:
 - **Ghost Admin** bundles the editor at build time: Admin's Vite build
   includes `koenig-lexical` in the admin assets.
 - **The release archive** embeds the kg-* packages as component tarballs —
-  `ghost/scripts/pack.js` discovers them transitively from ghost's
+  `ghost/scripts/pack.mts` discovers them transitively from ghost's
   dependencies and packs each one, so a deployed Ghost installs exactly the
   versions it was built with. `src/` is excluded from each package's `files`
   array, so raw source is never shipped.

@@ -16,6 +16,7 @@ import {
   shouldCompileToExpectedWithGlobals,
   // @ts-expect-error This module lacks type definitions.
 } from './utils/handlebars';
+import { restoreHandlebarsAfterSuite } from '../../../utils/handlebars-state';
 
 const { handlebars } = handlebarsService.hbs;
 
@@ -29,6 +30,8 @@ const draftPostData = {
 };
 
 describe('{{concat}} helper', function () {
+  restoreHandlebarsAfterSuite();
+
   beforeAll(function () {
     handlebars.registerHelper('concat', concat);
     handlebars.registerHelper('url', url);
@@ -42,6 +45,10 @@ describe('{{concat}} helper', function () {
         },
       },
     };
+  });
+
+  afterAll(async function () {
+    await configUtils.restore();
   });
 
   it('can correctly concat nothing', function () {
@@ -152,7 +159,7 @@ describe('{{concat}} helper', function () {
     const array2 = [new SafeString('c'), new SafeString('d')];
     const templateString = '{{concat array1 array2 separator="|"}}';
     const expected = 'a|b|c|d';
-    shouldCompileToExpected(templateString, { array1: array1, array2: array2 }, expected);
+    shouldCompileToExpected(templateString, { array1, array2 }, expected);
   });
 
   it('can concat arrays with trailing empty strings', function () {

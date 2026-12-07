@@ -1,14 +1,11 @@
 const WebhookManager = require('./webhook-manager');
 const { BillingPortalManager } = require('./billing-portal-manager');
 const StripeAPI = require('./stripe-api');
-const WebhookController = require('./webhook-controller');
+const { WebhookController } = require('./webhook-controller');
 const DomainEvents = require('@tryghost/domain-events');
 const { StripeLiveEnabledEvent, StripeLiveDisabledEvent } = require('./events');
-const SubscriptionEventService = require('./services/webhook/subscription-event-service');
-const InvoiceEventService = require('./services/webhook/invoice-event-service');
-const CheckoutSessionEventService = require('./services/webhook/checkout-session-event-service');
-const ChargeRefundedEventService = require('./services/webhook/charge-refunded-event-service');
-const memberWelcomeEmailService = require('../member-welcome-emails/service');
+const { webhookCommands } = require('./webhook/commands');
+const memberWelcomeEmails = require('../member-welcome-emails').default;
 const metafields = require('../members-metafields');
 
 /**
@@ -38,12 +35,16 @@ module.exports = class StripeService {
    * @param {object} deps
    * @param {*} deps.labs
    * @param {import('./tracking').StripeTracking} deps.tracking
+   * @param {{captureException(err: unknown): unknown}} deps.sentry
    * @param {*} deps.membersService
    * @param {*} deps.donationService
    * @param {*} deps.giftService
    * @param {*} deps.staffService
    * @param {import('./webhook-manager').StripeWebhook} deps.StripeWebhook
    * @param {object} deps.settingsCache
+   * @param {() => string} deps.siteUuid This site's uuid, which tells the Checkout sessions it
+   *   created from other sites' (see `CheckoutSession` in `webhook/webhook-event.ts`).
+   * @param {import('./pending-checkouts/repository').PendingCheckoutRepository} deps.pendingCheckouts
    * @param {object} deps.models
    * @param {object} deps.models.Product
    * @param {object} deps.models.StripePrice
@@ -55,15 +56,18 @@ module.exports = class StripeService {
   constructor({
     labs,
     tracking,
+    sentry,
     membersService,
     donationService,
     giftService,
     staffService,
     StripeWebhook,
     settingsCache,
+    siteUuid,
+    pendingCheckouts,
     models,
   }) {
-    const api = new StripeAPI({ labs, tracking });
+    const api = new StripeAPI({ labs, tracking, siteUuid });
 
     const webhookManager = new WebhookManager({
       StripeWebhook,
@@ -78,13 +82,13 @@ module.exports = class StripeService {
       settingsCache,
     });
 
-    const subscriptionEventService = new SubscriptionEventService({
+    const subscriptionDeps = {
       get memberRepository() {
         return membersService.api.members;
       },
-    });
+    };
 
-    const invoiceEventService = new InvoiceEventService({
+    const invoiceDeps = {
       api,
       get memberRepository() {
         return membersService.api.members;
@@ -95,27 +99,13 @@ module.exports = class StripeService {
       get productRepository() {
         return membersService.api.productRepository;
       },
-    });
+    };
 
-    const checkoutSessionEventService = new CheckoutSessionEventService({
+    const subscriptionCheckoutDeps = {
       api,
+      tracking,
       get memberRepository() {
         return membersService.api.members;
-      },
-      get productRepository() {
-        return membersService.api.productRepository;
-      },
-      get eventRepository() {
-        return membersService.api.events;
-      },
-      get donationRepository() {
-        return donationService.service;
-      },
-      get giftService() {
-        return giftService.service;
-      },
-      get staffServiceEmails() {
-        return staffService.api.emails;
       },
       sendSignupEmail(email) {
         return membersService.api.sendEmailWithMagicLink({
@@ -127,11 +117,10 @@ module.exports = class StripeService {
           tokenData: {},
         });
       },
+      // Read at call time: Member welcome emails initializes later in boot than this service.
       async isPaidWelcomeEmailActive() {
-        memberWelcomeEmailService.init();
-        return memberWelcomeEmailService.api.isMemberWelcomeEmailActive('paid');
+        return memberWelcomeEmails.service.isMemberWelcomeEmailActive('paid');
       },
-      labs,
       // Getters, because these services are built later in boot than this one.
       get metafieldBindings() {
         return metafields.bindings;
@@ -139,26 +128,68 @@ module.exports = class StripeService {
       get memberBREADService() {
         return membersService.api.memberBREADService;
       },
-    });
+      pendingCheckouts,
+    };
 
-    const chargeRefundedEventService = new ChargeRefundedEventService({
+    const cardUpdateCheckoutDeps = {
+      api,
+      tracking,
+      get memberRepository() {
+        return membersService.api.members;
+      },
+    };
+
+    const giftCheckoutDeps = {
+      tracking,
       get giftService() {
         return giftService.service;
       },
+    };
+
+    const donationCheckoutDeps = {
+      tracking,
+      get memberRepository() {
+        return membersService.api.members;
+      },
+      get donationRepository() {
+        return donationService.service;
+      },
+      get staffServiceEmails() {
+        return staffService.service.emails;
+      },
+    };
+
+    const refundDeps = {
+      get giftService() {
+        return giftService.service;
+      },
+    };
+
+    const commands = webhookCommands({
+      subscription_checkout: subscriptionCheckoutDeps,
+      card_update_checkout: cardUpdateCheckoutDeps,
+      gift_checkout: giftCheckoutDeps,
+      donation_checkout: donationCheckoutDeps,
+      subscription: subscriptionDeps,
+      invoice: invoiceDeps,
+      refund: refundDeps,
     });
 
     const webhookController = new WebhookController({
+      apiVersion: StripeAPI.API_VERSION,
+      siteUuid,
       webhookManager,
-      subscriptionEventService,
-      invoiceEventService,
-      checkoutSessionEventService,
-      chargeRefundedEventService,
+      commands,
+      tracking,
+      sentry,
     });
 
     this.models = models;
     this.api = api;
+    this.pendingCheckouts = pendingCheckouts;
     this.webhookManager = webhookManager;
     this.webhookController = webhookController;
+    this.webhookCommands = commands;
     this.billingPortalManager = billingPortalManager;
     /** @private */
     this.ephemeralWebhook = false;

@@ -7,7 +7,7 @@ const testUtils = require('../../utils/index');
 const config = require('../../../core/shared/config/index');
 const localUtils = require('./utils');
 const { mockManager } = require('../../utils/e2e-framework');
-const oembed = require('../../../core/server/services/oembed');
+const oembed = require('../../../core/server/services/oembed').default;
 const urlUtils = require('../../../core/shared/url-utils').default;
 
 // for sinon stubs
@@ -27,7 +27,7 @@ describe('Oembed API', function () {
   beforeEach(function () {
     // ensure sure we're not network dependent
     mockManager.disableNetwork();
-    processImageFromUrlStub = sinon.stub(oembed, 'processImageFromUrl');
+    processImageFromUrlStub = sinon.stub(oembed.service, 'processImageFromUrl');
     processImageFromUrlStub.callsFake(async function (imageUrl, imageType) {
       if (imageUrl === 'http://example.com/bad-image') {
         throw new Error('Failed to process image');
@@ -85,6 +85,75 @@ describe('Oembed API', function () {
       'https://i.ytimg.com/vi/E5yFcdPAGv0/maxresdefault.jpg',
       'thumbnail',
     );
+  });
+
+  describe('upcoming YouTube livestreams', function () {
+    // YouTube's oEmbed response for a livestream that hasn't started yet has no thumbnail
+    const mockUpcomingLivestreamOembed = () =>
+      nock('https://www.youtube.com').get('/oembed').query(true).reply(200, {
+        type: 'video',
+        version: '1.0',
+        provider_name: 'YouTube',
+        provider_url: 'https://www.youtube.com/',
+        html: '<iframe width="200" height="113" src="https://www.youtube.com/embed/Xq3vT8kLm2A?feature=oembed" frameborder="0" allowfullscreen></iframe>',
+      });
+
+    const fetchEmbed = (url) =>
+      request
+        .get(localUtils.API.getApiQuery(`oembed/?url=${encodeURIComponent(url)}`))
+        .set('Origin', config.get('url'))
+        .expect('Content-Type', /json/)
+        .expect(200);
+
+    const assertStoredMaxResThumbnail = (res) => {
+      assert.equal(
+        res.body.thumbnail_url,
+        `${urlUtils.urlFor('home', true)}content/images/thumbnail/image-01.png`,
+      );
+      assert.equal(res.body.thumbnail_width, 1280);
+      assert.equal(res.body.thumbnail_height, 720);
+      assert.equal(
+        res.body.thumbnail_url_original,
+        'https://i.ytimg.com/vi/Xq3vT8kLm2A/hqdefault.jpg',
+      );
+      sinon.assert.calledOnceWithExactly(
+        processImageFromUrlStub,
+        'https://i.ytimg.com/vi/Xq3vT8kLm2A/maxresdefault.jpg',
+        'thumbnail',
+      );
+    };
+
+    it.each([
+      'https://www.youtube.com/live/Xq3vT8kLm2A?si=abc123',
+      'https://www.youtube.com/watch?v=Xq3vT8kLm2A',
+      'https://youtu.be/Xq3vT8kLm2A',
+      'https://m.youtube.com/shorts/Xq3vT8kLm2A',
+    ])('fills in the thumbnail for %s', async function (url) {
+      const oembedMock = mockUpcomingLivestreamOembed();
+
+      const res = await fetchEmbed(url);
+
+      assert.equal(oembedMock.isDone(), true);
+      assertStoredMaxResThumbnail(res);
+    });
+
+    it('fills in the thumbnail for a link that redirects to the livestream', async function () {
+      const redirectMock = nock('http://short.test')
+        .get('/stream')
+        .reply(302, undefined, { Location: 'https://www.youtube.com/watch?v=Xq3vT8kLm2A' });
+      const pageMock = nock('https://www.youtube.com')
+        .get('/watch')
+        .query({ v: 'Xq3vT8kLm2A' })
+        .reply(200, '<html><head><title>Upcoming livestream</title></head></html>');
+      const oembedMock = mockUpcomingLivestreamOembed();
+
+      const res = await fetchEmbed('http://short.test/stream');
+
+      assert.equal(redirectMock.isDone(), true);
+      assert.equal(pageMock.isDone(), true);
+      assert.equal(oembedMock.isDone(), true);
+      assertStoredMaxResThumbnail(res);
+    });
   });
 
   it('does not use http preferentially to https', async function () {
@@ -460,10 +529,12 @@ describe('Oembed API', function () {
 
       assert.equal(redirectMock.isDone(), true);
       assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
+      assert.equal(oembedMock.isDone(), false);
     });
 
-    it('fetches url and follows <link rel="alternate">', async function () {
+    it('returns a bookmark without requesting <link rel="alternate">', async function () {
+      // Embeds only come from the extractor's provider list, so a page's
+      // own oEmbed endpoint is never requested
       const pageMock = nock('http://test.com')
         .get('/')
         .reply(
@@ -477,18 +548,20 @@ describe('Oembed API', function () {
       });
 
       const url = encodeURIComponent('http://test.com');
-      await request
+      const res = await request
         .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
         .set('Origin', config.get('url'))
         .expect('Content-Type', /json/)
         .expect('Cache-Control', testUtils.cacheRules.private)
         .expect(200);
 
+      assert.equal(res.body.type, 'bookmark');
+      assert.equal(res.body.metadata.title, 'Title');
       assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
+      assert.equal(oembedMock.isDone(), false);
     });
 
-    it('follows redirects when fetching <link rel="alternate">', async function () {
+    it('returns a bookmark when <link rel="alternate"> points at a failing endpoint', async function () {
       const pageMock = nock('http://test.com')
         .get('/')
         .reply(
@@ -496,195 +569,57 @@ describe('Oembed API', function () {
           '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"><title>Title</title></head></html>',
         );
 
-      const alternateRedirectMock = nock('http://test.com')
-        .get('/oembed')
-        .reply(301, undefined, { Location: 'http://test.com/oembed-final' });
-
-      const alternateMock = nock('http://test.com').get('/oembed-final').reply(200, {
-        version: '1.0',
-        type: 'link',
-      });
+      const oembedMock = nock('http://test.com').get('/oembed').reply(404);
 
       const url = encodeURIComponent('http://test.com');
-      await request
+      const res = await request
         .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
         .set('Origin', config.get('url'))
         .expect('Content-Type', /json/)
         .expect('Cache-Control', testUtils.cacheRules.private)
         .expect(200);
 
+      assert.equal(res.body.type, 'bookmark');
+      assert.equal(res.body.metadata.title, 'Title');
       assert.equal(pageMock.isDone(), true);
-      assert.equal(alternateRedirectMock.isDone(), true);
-      assert.equal(alternateMock.isDone(), true);
+      assert.equal(oembedMock.isDone(), false);
     });
 
-    it('rejects invalid oembed responses', async function () {
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
+    for (const type of ['rich', 'video', 'photo']) {
+      it(`does not embed ${type} responses from a page's own oEmbed endpoint (ONC-1648)`, async function () {
+        // Embeds only come from the extractor's provider list. A page's own
+        // endpoint is never requested, so its html never reaches the card.
+        // `photo` responses can carry an `html` field too.
+        const pageMock = nock('http://test.com')
+          .get('/')
+          .reply(
+            200,
+            '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"><title>Title</title></head></html>',
+          );
 
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        version: '1.0',
-        html: 'test',
+        const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
+          version: '1.0',
+          type,
+          url: 'http://test.com/photo.jpg',
+          html: '<img src=x onerror="alert(1)">',
+          width: 200,
+          height: 100,
+        });
+
+        const url = encodeURIComponent('http://test.com');
+        const res = await request
+          .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
+          .set('Origin', config.get('url'))
+          .expect('Content-Type', /json/)
+          .expect('Cache-Control', testUtils.cacheRules.private)
+          .expect(200);
+
+        assert.equal(res.body.type, 'bookmark');
+        assert.equal('html' in res.body, false);
+        assert.equal(pageMock.isDone(), true);
+        assert.equal(oembedMock.isDone(), false);
       });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
-
-    it('rejects unknown oembed types', async function () {
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'unknown',
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
-
-    it('rejects invalid photo responses', async function () {
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        // no `url` field
-        version: '1.0',
-        type: 'photo',
-        thumbnail_url: 'https://test.com/thumbnail.jpg',
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
-
-    it('rejects invalid video responses', async function () {
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        // no `html` field
-        version: '1.0',
-        type: 'video',
-        thumbnail_url: 'https://test.com/thumbnail.jpg',
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
-
-    it('rejects photo responses from non-allowlisted providers', async function () {
-      // `photo` responses can carry an `html` field too, so they get the
-      // same treatment as rich/video below.
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'photo',
-        url: 'http://test.com/photo.jpg',
-        html: '<img src=x onerror="alert(1)">',
-        width: 200,
-        height: 100,
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
-
-    it('rejects rich/video responses from non-allowlisted providers (ONC-1648)', async function () {
-      // Self-declared oEmbed endpoints cannot return safe HTML for
-      // embedding in the admin preview or on the public site. Known
-      // providers (YouTube, Twitter, …) go through `knownProvider` with
-      // @extractus's allowlist; anything reaching this fallback path is
-      // an arbitrary site and must not propagate its html.
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://test.com').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'video',
-        html: '<img src=x onerror="alert(1)">',
-        width: 200,
-        height: 100,
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), true);
-    });
+    }
 
     it('skips fetching IPv4 addresses', async function () {
       dnsPromises.lookup.restore();
@@ -696,19 +631,11 @@ describe('Oembed API', function () {
         }
       });
 
-      const pageMock = nock('http://test.com')
+      const pageMock = nock('http://192.168.0.1')
         .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://192.168.0.1/oembed"></head></html>',
-        );
+        .reply(200, '<html><head><title>Title</title></head></html>');
 
-      const oembedMock = nock('http://192.168.0.1').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'link',
-      });
-
-      const url = encodeURIComponent('http://test.com');
+      const url = encodeURIComponent('http://192.168.0.1');
       await request
         .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
         .set('Origin', config.get('url'))
@@ -716,33 +643,24 @@ describe('Oembed API', function () {
         .expect('Cache-Control', testUtils.cacheRules.private)
         .expect(422);
 
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), false);
+      assert.equal(pageMock.isDone(), false);
     });
 
     it('skips fetching IPv6 addresses', async function () {
       dnsPromises.lookup.restore();
       sinon.stub(dnsPromises, 'lookup').callsFake(function (hostname) {
-        if (hostname === '[2607:f0d0:1002:51::4]') {
-          return Promise.resolve({ address: '192.168.0.1' });
+        if (hostname === '[fd00::1]') {
+          return Promise.resolve({ address: 'fd00::1' });
         } else {
           return Promise.resolve({ address: '123.123.123.123' });
         }
       });
 
-      const pageMock = nock('http://test.com')
+      const pageMock = nock('http://[fd00::1]:9999')
         .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://[2607:f0d0:1002:51::4]:9999/oembed"></head></html>',
-        );
+        .reply(200, '<html><head><title>Title</title></head></html>');
 
-      const oembedMock = nock('http://[2607:f0d0:1002:51::4]:9999').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'link',
-      });
-
-      const url = encodeURIComponent('http://test.com');
+      const url = encodeURIComponent('http://[fd00::1]:9999');
       await request
         .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
         .set('Origin', config.get('url'))
@@ -750,8 +668,7 @@ describe('Oembed API', function () {
         .expect('Cache-Control', testUtils.cacheRules.private)
         .expect(422);
 
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), false);
+      assert.equal(pageMock.isDone(), false);
     });
 
     it('skips fetching localhost', async function () {
@@ -763,21 +680,12 @@ describe('Oembed API', function () {
           return Promise.resolve({ address: '123.123.123.123' });
         }
       });
-      const pageMock = nock('http://test.com')
+
+      const pageMock = nock('http://localhost:9999')
         .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://localhost:9999/oembed"></head></html>',
-        );
+        .reply(200, '<html><head><title>Title</title></head></html>');
 
-      const oembedMock = nock('http://localhost:9999').get('/oembed').reply(200, {
-        // no `html` field
-        version: '1.0',
-        type: 'video',
-        thumbnail_url: 'https://test.com/thumbnail.jpg',
-      });
-
-      const url = encodeURIComponent('http://test.com');
+      const url = encodeURIComponent('http://localhost:9999');
       await request
         .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
         .set('Origin', config.get('url'))
@@ -785,8 +693,7 @@ describe('Oembed API', function () {
         .expect('Cache-Control', testUtils.cacheRules.private)
         .expect(422);
 
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), false);
+      assert.equal(pageMock.isDone(), false);
     });
 
     it('skips fetching url that resolves to private IP', async function () {
@@ -859,66 +766,6 @@ describe('Oembed API', function () {
 
       assert.equal(redirectMock.isDone(), true);
       assert.equal(pageMock.isDone(), false);
-      assert.equal(oembedMock.isDone(), false);
-    });
-
-    it('skips fetching <link rel="alternate"> if it resolves to a private IP', async function () {
-      dnsPromises.lookup.restore();
-      sinon.stub(dnsPromises, 'lookup').callsFake(function (hostname) {
-        if (hostname === 'oembed.com') {
-          return Promise.resolve({ address: '192.168.0.1' });
-        } else {
-          return Promise.resolve({ address: '123.123.123.123' });
-        }
-      });
-
-      const pageMock = nock('http://page.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://oembed.com/oembed"></head></html>',
-        );
-
-      const oembedMock = nock('http://oembed.com').get('/oembed').reply(200, {
-        version: '1.0',
-        type: 'link',
-      });
-
-      const url = encodeURIComponent('http://page.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(422);
-
-      assert.equal(pageMock.isDone(), true);
-      assert.equal(oembedMock.isDone(), false);
-    });
-
-    it('falls back to bookmark card for WP oembeds', async function () {
-      const pageMock = nock('http://test.com')
-        .get('/')
-        .reply(
-          200,
-          '<html><head><link rel="alternate" type="application/json+oembed" href="http://test.com/wp-json/oembed/embed?url=https%3A%2F%2Ftest.com%2F"><title>TESTING</title></head><body></body></html>',
-          { 'content-type': 'text/html' },
-        );
-
-      const oembedMock = nock('http://test.com').get('/wp-json/oembed/embed').reply(200, {
-        version: '1.0',
-        type: 'link',
-      });
-
-      const url = encodeURIComponent('http://test.com');
-      await request
-        .get(localUtils.API.getApiQuery(`oembed/?url=${url}`))
-        .set('Origin', config.get('url'))
-        .expect('Content-Type', /json/)
-        .expect('Cache-Control', testUtils.cacheRules.private)
-        .expect(200);
-
-      assert.equal(pageMock.isDone(), true);
       assert.equal(oembedMock.isDone(), false);
     });
 

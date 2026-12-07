@@ -172,7 +172,7 @@ class SettingsHelpers {
 
   /**
    * @deprecated
-   * Please start using the new EmailAddressService
+   * Please start using the sender policy in ghost/shared/mail
    */
   getLegacyNoReplyAddress() {
     return `noreply@${this.getDefaultEmailDomain()}`;

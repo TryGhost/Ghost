@@ -50,7 +50,7 @@ class LinkTrackingServiceWrapper {
     const linkClickRepository = new LinkClickRepository({
       MemberLinkClickEventModel: models.MemberClickEvent,
       Member: models.Member,
-      MemberLinkClickEvent: MemberLinkClickEvent,
+      MemberLinkClickEvent,
       DomainEvents,
     });
 

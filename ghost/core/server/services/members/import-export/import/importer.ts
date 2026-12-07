@@ -55,11 +55,11 @@ interface MemberModel {
 type ReadRows = (path: string, mapping?: Record<string, string>) => Promise<MemberImportRow[]>;
 
 // The members aggregate: the one thing the import writes. Its methods are the
-// member operations a row performs, plus the import label lookup, which is a
-// member-tagging concern rather than a store of its own. Hides the Member and
+// member operations a row performs, plus finding or creating the import label, which
+// is a member-tagging concern rather than a store of its own. Hides the Member and
 // Label models behind the shape the import needs.
 export interface MembersRepository {
-  get(data: { email?: string }, options: object): Promise<MemberModel | null>;
+  get(data: { email: string } | { id: string }, options: object): Promise<MemberModel | null>;
   create(values: object, options: object): Promise<MemberModel>;
   update(values: object, options: object): Promise<MemberModel>;
   getCustomerIdByEmail(email: string): Promise<string | undefined>;
@@ -67,7 +67,10 @@ export interface MembersRepository {
     data: { customer_id: string; member_id: string },
     options: object,
   ): Promise<void>;
-  getImportLabel(name: string): Promise<{ toJSON(): ImportLabel } | null>;
+  // The label with this name, created if no label has it yet. Another import that started in the
+  // same minute can create it between the lookup and the insert, and then that label is the one
+  // returned.
+  findOrCreateLabel(name: string, options: object): Promise<ImportLabel>;
 }
 
 // Tiers: the tier catalog, an aggregate of its own, consulted to resolve the
@@ -153,7 +156,10 @@ interface MemberImportValues {
   newsletters?: unknown;
 }
 
-// The label is absent when nothing imported: it is only persisted once a member carries it.
+// The label is absent when nothing imported, so the publisher isn't sent to a list of members
+// that is empty. The label itself is still there: the import created it before its first row.
+// It isn't deleted afterwards, as another import that started in the same minute may have found
+// it and not attached it yet, and deleting it would fail that import's next row.
 interface ImportResult {
   imported: number;
   errors: ImportErrorRow[];
@@ -163,7 +169,8 @@ interface ImportResult {
 interface PreparedRun {
   defaultTier: Tier;
   activeMetafields: CsvField[];
-  globalLabels: Label[];
+  importLabel: ImportLabel;
+  extraLabels: Label[];
 }
 
 interface WrittenRows {
@@ -186,6 +193,10 @@ const messages = {
   giftCannotCombineWithComplimentary: 'Cannot specify both gift_id and complimentary_plan.',
   giftReassignFailed: 'Failed to reassign gift to member.',
   metafieldWriteFailed: 'Failed to save the custom field values for this member.',
+  memberChangedDuringImport:
+    'The member with this email was changed while the row was imported. Import the row again.',
+  paddedEmailConflict:
+    'Two members have this email, one with spaces around it. Review both members and resolve the email conflict before importing this row again.',
 };
 
 // Columns whose presence makes a row slow to import (they reach out to Stripe), so
@@ -197,6 +208,11 @@ const EXPENSIVE_COLUMNS = ['stripe_customer_id'];
 // created member is additionally flagged as imported so downstream hooks can tell.
 const IMPORT_CONTEXT = { importer: true };
 const CREATE_CONTEXT = { import: true };
+
+// How many times a row looks up the member with its email before the row fails. It only
+// looks again when another request moves the email to or from a member between the lookup
+// and the lock, in the moment between the two.
+const MEMBER_LOOKUP_ATTEMPTS = 3;
 
 // The import label members are tagged with, named for the request time. Shared by
 // the kernel (the label) and the deferred email (the error CSV filename).
@@ -333,30 +349,44 @@ class MembersCSVImporter<Plan> {
     { spoolKey, labelName, extraLabels, emailRecipient }: MembersImportJob,
     verificationTrigger: VerificationTrigger,
   ): Promise<void> {
+    // Started from a resolved promise, so a read that throws before returning one is
+    // caught the same way as one that rejects.
+    const read = await Promise.resolve()
+      .then(() => this._spool.read(spoolKey))
+      .then(
+        (rows) => (rows ? { rows } : ('removed' as const)),
+        (error: unknown) => ({ error }),
+      );
+    if (read === 'removed') {
+      // The rows are only removed once the publisher has been told, so a job that runs
+      // again after that has nothing left to do. Checked before the run starts so that
+      // it is not recorded as one.
+      logging.warn(
+        { event: { name: 'members.import.already_finished' } },
+        'Members import skipped: its rows were already removed',
+      );
+      return;
+    }
+
     const startedAt = Date.now();
     logging.info({ event: { name: 'members.import.started' } }, 'Members import started');
     // Null until the import produces one: parsing and mapping already happened inside
     // the request, so anything failing from here is ours rather than the file's.
     let result: ImportResult | null = null;
     try {
-      // The rows are read back as part of the run, so a run that can't read them has failed.
-      result = await this._tracking.import('background', async (attempt) =>
-        this.importRows(
-          attempt,
-          await this._spool.read(spoolKey),
-          labelName,
-          extraLabels,
-          verificationTrigger,
-        ),
-      );
+      result = await this._tracking.import('background', async (attempt) => {
+        // Thrown inside the run, so a run that can't read its rows has failed.
+        if ('error' in read) {
+          throw read.error;
+        }
+        return this.importRows(attempt, read.rows, labelName, extraLabels, verificationTrigger);
+      });
     } catch (error) {
       // A run only throws before its write loop, so nothing was written.
       this._report(error);
-    } finally {
-      await this.settle(() => this._spool.remove(spoolKey));
     }
 
-    // Whatever became of it, the publisher hears exactly once. If this is what fails,
+    // Whatever became of the run, the publisher hears about it. If this is what fails,
     // there is nobody left to tell but us.
     await this.settle(() =>
       this._email.send(
@@ -368,6 +398,8 @@ class MembersCSVImporter<Plan> {
         }),
       ),
     );
+    // After the email, so a job cut short before it was sent still finds the rows.
+    await this.settle(() => this._spool.remove(spoolKey));
 
     if (result) {
       logging.info(
@@ -402,16 +434,16 @@ class MembersCSVImporter<Plan> {
     attempt.readsFields(prepared.activeMetafields, rows);
     const written = await this.writeRows(rows, prepared);
     attempt.wrote({ imported: written.imported, rejected: written.errors.length });
-    const result: ImportResult = { imported: written.imported, errors: written.errors };
+    const result: ImportResult = {
+      imported: written.imported,
+      errors: written.errors,
+      importLabel: written.imported > 0 ? prepared.importLabel : undefined,
+    };
 
     // Bookkeeping, and the publisher's result is already in hand. Nothing below is
     // load-bearing for what they are told, so it is left to throw into one report
-    // rather than each step defending itself. The label is read first because only
-    // it reaches the publisher, as the link their email arrives with.
+    // rather than each step defending itself.
     await this.settle(async () => {
-      if (written.imported > 0) {
-        result.importLabel = (await this._members.getImportLabel(labelName))?.toJSON();
-      }
       await metrics.metric('members-import', {
         imported: written.imported,
         errors: written.errors.length,
@@ -429,21 +461,33 @@ class MembersCSVImporter<Plan> {
       defaultTier: await this._tiers.getDefault(),
       // Empty when the feature is off, so a carried-through column is dropped.
       activeMetafields: await this._metafields.activeFields(),
-      globalLabels: [{ name: labelName }, ...extraLabels],
+      // Created before any row, so every row's member save finds it and none inserts it. Every
+      // import in the same minute names the same label, and if a row created it the way a member
+      // save creates a label it hasn't found, the rows of two such imports could both insert it,
+      // and one row would fail on the label's unique name. Last, so a run that fails to set up
+      // creates no label.
+      importLabel: await this._members.findOrCreateLabel(labelName, { context: IMPORT_CONTEXT }),
+      extraLabels,
     };
   }
 
   // Must not throw: once a row has committed, an import that failed halfway is not one
   // that never ran.
   private async writeRows(rows: MemberImportRow[], prepared: PreparedRun): Promise<WrittenRows> {
-    const { defaultTier, activeMetafields } = prepared;
+    const { defaultTier, activeMetafields, importLabel } = prepared;
     const tierIdCache = new Map();
     const archivableStripePriceIds: string[] = [];
     // Copied per row: the member model stamps ids and trims names onto these in
     // place, and each row runs in its own transaction that can roll back. A
     // caller can hand in a nameless label, which the model would drop anyway.
-    const cloneGlobalLabels = (): Label[] =>
-      prepared.globalLabels.map((label) => ({ ...label })).filter((label) => label.name);
+    //
+    // The import label goes by name alone. A member save finds a label by its name, and given an
+    // id as well, it would also write that name back onto the label with that id, undoing a rename
+    // made while the import runs.
+    const cloneGlobalLabels = (): Label[] => [
+      { name: importLabel.name },
+      ...prepared.extraLabels.map((label) => ({ ...label })).filter((label) => label.name),
+    ];
 
     let imported = 0;
     let rollbackFailures = 0;
@@ -482,27 +526,77 @@ class MembersCSVImporter<Plan> {
               )
             : [];
 
-        trx = await this._knex.transaction(undefined, { doNotRejectOnRollback: false });
-        const options = { transacting: trx, context: IMPORT_CONTEXT };
-
         const createdAt =
           row.created_at && moment(row.created_at).isAfter(moment())
             ? moment().toDate()
             : row.created_at;
+        // Sending trims emails, so a padded email must find the member with the trimmed one.
+        const email = row.email?.trim();
+        // Falls back to the email as written, which members saved before trimming can have.
+        const findByEmail = async (options: object): Promise<MemberModel | null> => {
+          if (!row.email || !email) {
+            return null;
+          }
+          const member = await this._members.get({ email }, options);
+          if (row.email === email) {
+            return member;
+          }
+          const paddedMember = await this._members.get({ email: row.email }, options);
+          if (member && paddedMember && member.id !== paddedMember.id) {
+            throw new errors.DataImportError({ message: tpl(messages.paddedEmailConflict) });
+          }
+          return member ?? paddedMember;
+        };
         const memberValues: MemberImportValues = {
-          email: row.email,
+          email,
           name: row.name,
           note: row.note,
           subscribed: row.subscribed,
           created_at: createdAt,
           labels: [...row.labels, ...cloneGlobalLabels()],
         };
-        const existingMember = row.email
-          ? await this._members.get(
-              { email: row.email },
-              { ...options, withRelated: ['labels', 'newsletters'] },
-            )
-          : null;
+        // The member with the row's email is locked before the transaction reads anything, as
+        // the member edit locks it. On MySQL, a read without a lock sees the database as it was
+        // when the transaction first read anything. Without this lock, a row that waits for an
+        // Admin edit to the same member replaces the custom field values from before that edit,
+        // and leaves behind values the edit added. The lock reads no relations, as reading them
+        // under a lock would lock the member's labels and newsletters too.
+        //
+        // The member is found by email before the transaction opens, then locked by id, because
+        // a lock by email can deadlock on MySQL. For an email no member has, that lock also
+        // covers the stretch of the email index where the email would go, so two imports adding
+        // emails that sort next to each other each wait for the other to add its member. For an
+        // email a member has, it locks the email before the member, the other way round from an
+        // Admin edit that changes the member's email.
+        //
+        // If a different member has the email once the lock is held, or none does, the email
+        // moved between the lookup and the lock, and the row looks it up again.
+        let existingMember: MemberModel | null = null;
+        for (let attempt = 1; ; attempt += 1) {
+          const found = await findByEmail({});
+          trx = await this._knex.transaction(undefined, { doNotRejectOnRollback: false });
+          if (found) {
+            await this._members.get(
+              { id: found.id },
+              { transacting: trx, context: IMPORT_CONTEXT, forUpdate: true },
+            );
+          }
+          existingMember = await findByEmail({
+            transacting: trx,
+            context: IMPORT_CONTEXT,
+            withRelated: ['labels', 'newsletters'],
+          });
+          if (existingMember?.id === found?.id) {
+            break;
+          }
+          await trx.rollback();
+          trx = undefined;
+          if (attempt === MEMBER_LOOKUP_ATTEMPTS) {
+            throw new errors.DataImportError({ message: tpl(messages.memberChangedDuringImport) });
+          }
+        }
+        const options = { transacting: trx, context: IMPORT_CONTEXT };
+
         let member;
         if (existingMember) {
           const existingLabels = existingMember.related('labels').toJSON();
@@ -519,6 +613,8 @@ class MembersCSVImporter<Plan> {
           if (!row.note) {
             memberValues.note = existingMember.note;
           }
+          // A member saved with a padded email is given the trimmed one here. As for any
+          // email change, its history records it and its Stripe customers are sent it.
           member = await this._members.update(
             {
               ...memberValues,
@@ -550,9 +646,11 @@ class MembersCSVImporter<Plan> {
         if (row.stripe_customer_id) {
           let stripeCustomerId;
           if (row.stripe_customer_id.toLowerCase() === 'auto') {
-            stripeCustomerId = row.email
-              ? await this._members.getCustomerIdByEmail(row.email)
-              : undefined;
+            stripeCustomerId = email ? await this._members.getCustomerIdByEmail(email) : undefined;
+            // Customers created before trimming can have the padded email.
+            if (!stripeCustomerId && row.email && row.email !== email) {
+              stripeCustomerId = await this._members.getCustomerIdByEmail(row.email);
+            }
           } else {
             stripeCustomerId = row.stripe_customer_id;
           }

@@ -35,7 +35,8 @@ interface AdminAgent extends Agent {
 //
 // Everything here is set up and checked through an API: the publisher's side through
 // the Admin API, the member's through the members API. Nothing reads or writes a
-// table, so none of this is pinned to how the fields happen to be stored.
+// table, so none of this is pinned to how the fields happen to be stored, except the
+// fields in a namespace nobody registered, which no API can define yet.
 describe('Member Custom Fields Members API', function () {
   let adminAgent: AdminAgent;
   let membersAgent: MembersAgent;
@@ -49,11 +50,15 @@ describe('Member Custom Fields Members API', function () {
   // so the tests that want a closed one ask for it explicitly.
   async function defineField(
     name: string,
-    { type = 'short_text', access = 'write' }: { type?: string; access?: string } = {},
+    {
+      type = 'short_text',
+      access = 'write',
+      settings,
+    }: { type?: string; access?: string; settings?: unknown } = {},
   ): Promise<string> {
     const { body } = await adminAgent
       .post('members/metafields/custom/')
-      .body({ members_metafields: [{ name, type, access: { member: access } }] })
+      .body({ members_metafields: [{ name, type, settings, access: { member: access } }] })
       .expectStatus(201);
     const { key } = body.members_metafields[0];
     defined.add(key);
@@ -120,9 +125,6 @@ describe('Member Custom Fields Members API', function () {
     await fixtureManager.init('newsletters', 'members:newsletters');
     await adminAgent.loginAsOwner();
     await membersAgent.loginAs(MEMBER_EMAIL);
-    // Defining and removing fields is behind the flag, so it is on for the whole
-    // file rather than for each test: every test both makes and unmakes one.
-    mockManager.mockLabsEnabled('membersCustomFields');
 
     const { body } = await adminAgent
       .get(`members/?filter=email:'${MEMBER_EMAIL}'`)
@@ -268,6 +270,82 @@ describe('Member Custom Fields Members API', function () {
     assert.equal(stored.metafields.custom[fieldKey], '12');
   });
 
+  it('writes the options a member picks from a list, read back in the field’s order', async function () {
+    const key = await defineField('Favourite animals', {
+      type: 'list',
+      settings: { options: ['Dog', 'Cat'], multiple: true },
+    });
+
+    const { body } = await membersAgent
+      .put('/api/member/')
+      .body({ metafields: { custom: { [key]: ['Cat', 'Dog'] } } })
+      .expectStatus(200);
+
+    assert.deepEqual(body.metafields.custom[key], ['Dog', 'Cat']);
+    assert.deepEqual((await readMemberAsStaff()).metafields.custom[key], ['Dog', 'Cat']);
+  });
+
+  it('refuses a member picking more than one option where the field takes one', async function () {
+    const key = await defineField('Favourite animal', {
+      type: 'list',
+      settings: { options: ['Dog', 'Cat'], multiple: false },
+    });
+
+    const { body } = await membersAgent
+      .put('/api/member/')
+      .body({ metafields: { custom: { [key]: ['Cat', 'Dog'] } } })
+      .expectStatus(422);
+
+    assert.equal(body.errors[0].message, 'Choose one option.');
+    assert.equal((await readMemberAsStaff()).metafields?.custom?.[key], undefined);
+  });
+
+  // Portal validates only a phone number's characters: it sends what the member typed and shows
+  // the server's error under the input the error names.
+  it('keeps the phone number a member writes in international form', async function () {
+    const key = await defineField('Mobile', { type: 'phone' });
+
+    const { body } = await membersAgent
+      .put('/api/member/')
+      .body({ metafields: { custom: { [key]: '+44 20 7946 0000' } } })
+      .expectStatus(200);
+
+    assert.equal(body.metafields.custom[key], '+442079460000');
+  });
+
+  it('refuses a phone number without its country code, naming the field', async function () {
+    const key = await defineField('Mobile', { type: 'phone' });
+
+    const { body } = await membersAgent
+      .put('/api/member/')
+      .body({ metafields: { custom: { [key]: '020 7946 0000' } } })
+      .expectStatus(422);
+
+    assert.equal(body.errors[0].property, `metafields.custom.${key}`);
+    assert.equal(
+      body.errors[0].message,
+      'Enter the phone number with its country code, starting with +, like +44 20 7946 0000.',
+    );
+    assert.equal((await readMemberAsStaff()).metafields?.custom?.[key], undefined);
+  });
+
+  // Portal sends a number with the calling code of the country picked beside it, so the server's
+  // error is the only place a member learns what that country's numbers look like.
+  it('rejects a phone number too short for its country with an example from that country', async function () {
+    const key = await defineField('Mobile', { type: 'phone' });
+
+    const { body } = await membersAgent
+      .put('/api/member/')
+      .body({ metafields: { custom: { [key]: '+55 11 9612' } } })
+      .expectStatus(422);
+
+    assert.equal(body.errors[0].property, `metafields.custom.${key}`);
+    assert.equal(
+      body.errors[0].message,
+      'This phone number is too short. Enter one like +55 11 96123 4567.',
+    );
+  });
+
   describe('webhooks', function () {
     const url = 'https://test-webhook-receiver.com/member-edited/';
     // The mock receiver is untyped; this is the shape these tests use.
@@ -324,6 +402,21 @@ describe('Member Custom Fields Members API', function () {
 
       assert.deepEqual(delivered().current.metafields.custom, { [fieldKey]: '12' });
       assert.deepEqual(delivered().previous.metafields.custom, { [fieldKey]: '9' });
+    });
+
+    it('tells a subscriber the options a member picked, by their names', async function () {
+      const key = await defineField('Favourite animals', {
+        type: 'list',
+        settings: { options: ['Dog', 'Cat'], multiple: true },
+      });
+
+      await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { custom: { [key]: ['Cat'] } } })
+        .expectStatus(200);
+      await receiver.receivedRequest();
+
+      assert.deepEqual(delivered().current.metafields.custom[key], ['Cat']);
     });
 
     it('tells a subscriber the new value when a member changes their name with it', async function () {
@@ -499,6 +592,65 @@ describe('Member Custom Fields Members API', function () {
 
       const after = await fieldChangesInActivityFeed();
       assert.equal(after.length, before.length);
+    });
+  });
+
+  // No API defines a field outside `custom` yet, so these are written to the table, as an app's
+  // would be. Nobody registered their namespace, so a member reaches each the way they reach a
+  // custom field: by the field's member access.
+  describe('fields in a namespace nobody registered', function () {
+    const { knex } = require('../../../core/server/data/db');
+
+    const defineInShop = (id: string, key: string, memberAccess: string) =>
+      knex('members_metafields').insert({
+        id,
+        namespace: 'shop',
+        key,
+        name: key,
+        type: 'short_text',
+        member_access: memberAccess,
+        created_at: new Date(),
+      });
+
+    beforeEach(async function () {
+      await defineInShop('6600000000000000000000c1', 'loyalty_tier', 'read');
+      await defineInShop('6600000000000000000000c2', 'credit_limit', 'none');
+      await defineInShop('6600000000000000000000c3', 'nickname', 'write');
+      await adminAgent
+        .put(`members/${memberId}/`)
+        .body({
+          members: [
+            { metafields: { shop: { loyalty_tier: 'Gold', credit_limit: '500', nickname: 'Al' } } },
+          ],
+        })
+        .expectStatus(200);
+    });
+
+    afterEach(async function () {
+      // Deleting the fields takes the member's values with them.
+      await knex('members_metafields').where('namespace', 'shop').del();
+    });
+
+    it('shows a member the values their fields open to them, and nothing of the rest', async function () {
+      const { body } = await membersAgent.get('/api/member/').expectStatus(200);
+      assert.deepEqual(body.metafields.shop, { loyalty_tier: 'Gold', nickname: 'Al' });
+    });
+
+    it('lets a member write only the fields open to their writes', async function () {
+      await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { shop: { nickname: 'Ally' } } })
+        .expectStatus(200);
+
+      const { body } = await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { shop: { loyalty_tier: 'Platinum' } } })
+        .expectStatus(422);
+      assert.equal(body.errors[0].message, 'Cannot set custom field: shop.loyalty_tier');
+
+      const stored = await readMemberAsStaff();
+      assert.equal(stored.metafields.shop.nickname, 'Ally');
+      assert.equal(stored.metafields.shop.loyalty_tier, 'Gold');
     });
   });
 

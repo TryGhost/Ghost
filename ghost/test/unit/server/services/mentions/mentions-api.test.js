@@ -4,6 +4,7 @@ const Mention = require('../../../../../core/server/services/mentions/mention');
 const MentionsAPI = require('../../../../../core/server/services/mentions/mentions-api');
 const InMemoryMentionRepository = require('../../../../../core/server/services/mentions/in-memory-mention-repository');
 const sinon = require('sinon');
+const { builder: f } = require('../../../../../core/server/lib/filters');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
 const cheerio = require('cheerio/slim');
 
@@ -49,6 +50,12 @@ describe('MentionsAPI', function () {
   beforeEach(function () {
     sinon.restore();
     logging = createLoggingFake();
+  });
+
+  // Several tests install fake timers. Restore them here too, so the last test
+  // to run cannot leave a clock installed for the next file in this worker.
+  afterEach(function () {
+    sinon.restore();
   });
 
   it('Can generate a mentions report', async function () {
@@ -149,7 +156,7 @@ describe('MentionsAPI', function () {
     assert(mentionTwo instanceof Mention);
 
     const page = await api.listMentions({
-      filter: 'source.host:source.com',
+      filter: f.eq('source.host', 'source.com'),
       limit: 'all',
     });
 

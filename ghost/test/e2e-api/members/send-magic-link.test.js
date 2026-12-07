@@ -7,6 +7,7 @@ const {
   resetRateLimits,
   dbUtils,
 } = require('../../utils/e2e-framework');
+const jwt = require('jsonwebtoken');
 const sinon = require('sinon');
 const { mockSystemTime } = require('../../utils/clock-utils');
 const assert = require('node:assert/strict');
@@ -15,8 +16,8 @@ const { assertMatchSnapshot } = require('../../utils/assertions');
 const settingsCache = require('../../../core/shared/settings-cache');
 const settingsService = require('../../../core/server/services/settings');
 const DomainEvents = require('@tryghost/domain-events');
+const models = require('../../../core/server/models');
 const { anyErrorId, anyString } = matchers;
-const spamPrevention = require('../../../core/server/web/shared/middleware/api/spam-prevention');
 
 let integrityToken, membersAgent, membersService;
 
@@ -52,8 +53,8 @@ describe('sendMagicLink', function () {
 
     mockManager.mockMail();
 
-    // Reset spam prevention middleware
-    spamPrevention.reset();
+    // Reset spam prevention middleware and its counters
+    await resetRateLimits();
 
     // Reset settings
     settingsCache.set('members_signup_access', { value: 'all' });
@@ -522,6 +523,100 @@ describe('sendMagicLink', function () {
     });
   });
 
+  describe('Addresses that differ from a member address only in accents', function () {
+    // MySQL's default collation compares `bôss@` and `boß@` as equal to `boss@`, but they are
+    // other mailboxes.
+    const stored = 'accent-boss@test.com';
+
+    // Creating a member notifies staff by email after the request; wait for that and start the
+    // mail count afresh, so the counts below are only the links sent to members.
+    const settleAndResetMail = async () => {
+      await DomainEvents.allSettled();
+      mockManager.restore();
+      mockManager.mockMail();
+    };
+
+    const createMember = async (email) => {
+      const member = await membersService.api.members.create({ email });
+      await settleAndResetMail();
+      return member;
+    };
+
+    beforeAll(async function () {
+      await membersService.api.members.create({ email: stored, name: 'Accent Member' });
+    });
+
+    beforeEach(settleAndResetMail);
+
+    it('sends no sign-in link for a spelling with an accent', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-bôss@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('sends no sign-in link for a spelling with a sharp s', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-boß@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('sends a signup link, not a sign-in link, for a signup with an accented spelling', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'accent-bôss@test.com', emailType: 'signup' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({
+        to: 'accent-bôss@test.com',
+        subject: /Complete your sign up/,
+      });
+    });
+
+    it('still sends a sign-in link for the stored address in another case', async function () {
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: 'Accent-Boss@test.com', emailType: 'signin' })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({
+        to: 'Accent-Boss@test.com',
+        subject: /Secure sign in link/,
+      });
+    });
+
+    it('sends no email change link for another member address with an accent', async function () {
+      const member = await createMember('accent-changer@test.com');
+      const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'accent-boß@test.com', identity })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(0);
+    });
+
+    it('still sends an email change link for a new address and for a case change', async function () {
+      const member = await createMember('accent-case-changer@test.com');
+      const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'Accent-Case-Changer@test.com', identity })
+        .expectStatus(201);
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'accent-case-changer-new@test.com', identity })
+        .expectStatus(201);
+
+      mockManager.assert.sentEmailCount(2);
+    });
+  });
+
   describe('Homograph attack prevention', function () {
     it('should prevent homograph attacks by normalizing unicode domains', async function () {
       const asciiEmail = 'user@example.com';
@@ -561,17 +656,195 @@ describe('sendMagicLink', function () {
     });
   });
 
+  // The em space passes the email check, but sending trims it, so a member saved with it would
+  // be the same recipient as the member with the trimmed email.
+  describe('Emails padded with Unicode spaces', function () {
+    const membersWithEmail = (email) =>
+      dbUtils.knex('members').where('email', 'like', `%${email}`).pluck('email');
+
+    // Creating a member also emails the staff, in no fixed order with the link.
+    const tokenFromEmailTo = async (to) => {
+      const mail = await mockManager.assert.sentEmailEventually({ to });
+      const [url] = mail.text.match(/https?:\/\/[^\s]+/);
+      return new URL(url).searchParams.get('token');
+    };
+
+    it('signs up the member with the trimmed email', async function () {
+      const email = 'padded-signup@test.com';
+
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: `\u2003${email}`, emailType: 'signup' })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.email, email);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('signs in the member with the trimmed email rather than signing up a second one', async function () {
+      const email = 'padded-existing@test.com';
+      const existing = await membersService.api.members.create({ email });
+
+      await postWithIntegrityToken('/api/send-magic-link')
+        .body({ email: `\u3000${email}`, emailType: 'signup' })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.id, existing.id);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('signs up the member with the trimmed email from a link made before emails were trimmed', async function () {
+      const email = 'padded-old-link@test.com';
+      const link = await membersService.api.getMagicLink(`\u2003${email}`, 'signup');
+
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        new URL(link).searchParams.get('token'),
+      );
+
+      assert.equal(member.email, email);
+      assert.deepEqual(await membersWithEmail(email), [email]);
+    });
+
+    it('signs in a member saved with a padded email from a link with that email, not its twin', async function () {
+      const email = 'padded-legacy@test.com';
+      const legacy = await models.Member.add({ email: `\u2003${email}`, email_disabled: false });
+      await models.Member.add({ email, email_disabled: false });
+      const link = await membersService.api.getMagicLink(`\u2003${email}`, 'signup');
+
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        new URL(link).searchParams.get('token'),
+      );
+
+      assert.equal(member.id, legacy.id);
+    });
+
+    it('changes a member email to the trimmed email', async function () {
+      const email = 'padded-change-after@test.com';
+      const existing = await membersService.api.members.create({
+        email: 'padded-change-before@test.com',
+      });
+      const identity = await membersService.api.getMemberIdentityToken(
+        existing.get('transient_id'),
+      );
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: `\u2003${email}`, identity })
+        .expectStatus(201);
+      const member = await membersService.api.getMemberDataFromMagicLinkToken(
+        await tokenFromEmailTo(email),
+      );
+
+      assert.equal(member.id, existing.id);
+      assert.equal(member.email, email);
+    });
+  });
+
   describe('Rate limiting', function () {
     let clock;
 
     beforeEach(async function () {
-      await dbUtils.truncate('brute');
+      await dbUtils.truncate('rate_limits');
       await resetRateLimits();
       clock = mockSystemTime(new Date());
     });
 
     afterEach(function () {
       clock.restore();
+    });
+
+    it('Will rate limit email changes per member across IP addresses', async function () {
+      const sendLimit = configUtils.config.get('spam').member_email_update.freeRetries + 1;
+      const member = await membersService.api.members.create({
+        email: 'email-change-limit@test.com',
+      });
+      const otherMember = await membersService.api.members.create({
+        email: 'email-change-other@test.com',
+      });
+
+      const changeEmail = async (changingMember, i, ip, status) => {
+        const identity = await membersService.api.getMemberIdentityToken(
+          changingMember.get('transient_id'),
+        );
+        await membersAgent
+          .post('/api/member/email/')
+          .header('X-Forwarded-For', ip)
+          .body({ email: `new-address-${i}@test.com`, identity })
+          .expectStatus(status);
+      };
+
+      for (let i = 0; i < sendLimit; i++) {
+        await changeEmail(member, i, `10.0.0.${i + 1}`, 201);
+      }
+
+      // A new IP address and recipient do not get the same member a new budget
+      await changeEmail(member, sendLimit, '10.0.1.1', 429);
+
+      await changeEmail(otherMember, 0, '10.0.0.1', 201);
+    });
+
+    it('Will keep a member email change budget across a completed email change', async function () {
+      const sendLimit = configUtils.config.get('spam').member_email_update.freeRetries + 1;
+      const member = await membersService.api.members.create({
+        email: 'email-change-before@test.com',
+      });
+      const alias = 'email-change-after@test.com';
+
+      const changeEmail = async (email, status) => {
+        const current = await membersService.api.members.get({ id: member.id });
+        const identity = await membersService.api.getMemberIdentityToken(
+          current.get('transient_id'),
+        );
+        await membersAgent
+          .post('/api/member/email/')
+          .body({ email, identity })
+          .expectStatus(status);
+      };
+
+      for (let i = 0; i < sendLimit - 1; i++) {
+        await changeEmail(`email-change-victim-${i}@test.com`, 201);
+      }
+      await changeEmail(alias, 201);
+
+      // Confirm the change to the alias with the link the endpoint emails
+      const link = await membersService.api.getMagicLink(alias, 'updateEmail', {
+        oldEmail: member.get('email'),
+      });
+      const token = new URL(link).searchParams.get('token');
+      await membersService.api.getMemberDataFromMagicLinkToken(token);
+
+      const changed = await membersService.api.members.get({ id: member.id });
+      assert.equal(changed.get('email'), alias);
+
+      // A token for the new email is the same member, with the same spent budget
+      await changeEmail('email-change-victim-next@test.com', 429);
+    });
+
+    it('Will not let forged identity tokens spend a member email change budget', async function () {
+      const sendLimit = configUtils.config.get('spam').member_email_update.freeRetries + 1;
+      const member = await membersService.api.members.create({
+        email: 'email-change-forged@test.com',
+      });
+      const forged = jwt.sign({ sub: member.get('email') }, 'not-the-site-key');
+
+      for (let i = 0; i <= sendLimit; i++) {
+        await membersAgent
+          .post('/api/member/email/')
+          .header('X-Forwarded-For', `10.0.2.${i + 1}`)
+          .body({ email: `forged-address-${i}@test.com`, identity: forged })
+          .expectStatus(401);
+      }
+
+      const identity = await membersService.api.getMemberIdentityToken(member.get('transient_id'));
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ email: 'forged-address-real@test.com', identity })
+        .expectStatus(201);
     });
 
     it('Will rate limit member enumeration', async function () {
@@ -859,7 +1132,7 @@ describe('sendMagicLink', function () {
 
     beforeEach(async function () {
       // ensure we don't hit rate limits whilst testing
-      await dbUtils.truncate('brute');
+      await dbUtils.truncate('rate_limits');
       await resetRateLimits();
     });
 
@@ -1058,6 +1331,17 @@ describe('sendMagicLink', function () {
       assert.equal(redirectUrl.searchParams.get('r'), 'https://www.test.com/post');
     });
 
+    it('/verify-otc endpoint preserves the offer fragment and subdirectory in redirectUrl', async function () {
+      const offerUrl = 'https://www.test.com/blog/#/portal/offers/offer-id';
+      const verifyResponse = await sendAndVerifyOTC('member1@test.com', 'signin', {
+        referer: 'https://www.test.com/blog/',
+        redirect: offerUrl,
+      });
+
+      const redirectUrl = new URL(verifyResponse.body.redirectUrl);
+      assert.equal(redirectUrl.searchParams.get('r'), offerUrl);
+    });
+
     describe('Rate limiting', function () {
       beforeAll(async function () {
         // Adjust rate limits for faster testing
@@ -1073,7 +1357,7 @@ describe('sendMagicLink', function () {
       });
 
       beforeEach(async function () {
-        await dbUtils.truncate('brute');
+        await dbUtils.truncate('rate_limits');
         await resetRateLimits();
       });
 

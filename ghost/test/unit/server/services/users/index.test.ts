@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { IncorrectUsageError, NotFoundError as UserNotFoundError } from '@tryghost/errors';
 import sinon from 'sinon';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 
 // require, not import: the service and its endpoints are CommonJS and must share these
 // module instances so prototype stubs and instanceof checks observe the real composition.
@@ -66,18 +67,20 @@ function createModels({
       return Promise.resolve(value);
     });
   class NotFoundError extends Error {}
+  const inTransaction = () =>
+    sinon.stub().callsFake(async (run: (tx: object) => Promise<unknown>) => {
+      state.open = true;
+      try {
+        return await run(transaction);
+      } finally {
+        state.open = false;
+        state.settled = true;
+      }
+    });
   const fakes = {
     Base: {
       knex,
-      transaction: sinon.stub().callsFake(async (run: (tx: object) => Promise<unknown>) => {
-        state.open = true;
-        try {
-          return await run(transaction);
-        } finally {
-          state.open = false;
-          state.settled = true;
-        }
-      }),
+      transaction: inTransaction(),
     },
     User: {
       findOne: sinon.stub().resolves(author),
@@ -91,8 +94,8 @@ function createModels({
     Post: {
       addActions: sinon.stub().resolves(),
       reassignByAuthor: whileOpen(sinon.stub(), undefined),
-      // Row locking helper used by newer deletion code paths; nothing here asserts on it.
       lockLinkedForUpdate: sinon.stub().resolves([]),
+      transactionLockingLinked: inTransaction(),
     },
     ApiKey: {
       destroy: whileOpen(sinon.stub(), undefined),
@@ -187,7 +190,7 @@ describe('Users service', function () {
       await root.init();
       const resetAuthentication = sandbox.stub().resolves({ apiKeysRotated: 1, usersLocked: 2 });
       sandbox.stub(auth, 'resetAuthentication').get(() => resetAuthentication);
-      const endpoint = require(AUTHENTICATION_ENDPOINT_PATH);
+      const endpoint = require(AUTHENTICATION_ENDPOINT_PATH).default;
       const options = { context: { user: 'actor' } };
 
       const result = await endpoint.reset.query({ options, original: {} });
@@ -212,7 +215,10 @@ describe('Users service', function () {
       sandbox.stub(auth, 'resetAuthentication').get(() => resetAuthentication);
 
       await require(USERS_ENDPOINT_PATH).destroy.query({ options: { id: 'user-id' } });
-      await require(AUTHENTICATION_ENDPOINT_PATH).reset.query({ options: {}, original: {} });
+      await require(AUTHENTICATION_ENDPOINT_PATH).default.reset.query({
+        options: {},
+        original: {},
+      });
 
       assert.equal(
         destroyUser.firstCall.thisValue,
@@ -411,14 +417,14 @@ describe('Users service', function () {
 
       await service.destroyUser(frameOptions);
 
-      sinon.assert.calledOnce(fakes.Base.transaction);
+      sinon.assert.calledOnce(fakes.Post.transactionLockingLinked);
       assert.equal(
         frameOptions.transacting,
         transaction,
         'caller options now carry the new transaction',
       );
       sinon.assert.calledOnceWithExactly(fakes.PostRevision.findAll, {
-        filter: "author_id:'user-id'",
+        filter: sinon.match.has('node', parseFilter("author_id:'user-id'")),
         columns: ['id'],
         transacting: transaction,
       });
@@ -447,13 +453,34 @@ describe('Users service', function () {
       });
     });
 
-    it('runs revision cleanup, tagging, reassignment, key removal and deletion in order inside the transaction', async function () {
-      const { models: fakes, state } = createModels();
+    it("locks the user's posts, then runs revision cleanup, tagging, reassignment, key removal and deletion in order inside the transaction", async function () {
+      const { models: fakes, state, transaction } = createModels();
+      // Cleanup must wait for the lock to be held, not only start after it was asked for
+      let locked = false;
+      fakes.Post.lockLinkedForUpdate.callsFake(async () => {
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+        locked = true;
+        return [];
+      });
+      fakes.PostRevision.findAll.callsFake(async () => {
+        assert.equal(locked, true, 'expected the posts to be locked before cleanup');
+        return { toJSON: () => [] };
+      });
       const service = createService(fakes);
 
       await service.destroyUser({ id: 'user-id', context });
 
+      sinon.assert.calledOnceWithExactly(
+        fakes.Post.lockLinkedForUpdate,
+        'posts_authors',
+        'post_id',
+        { author_id: 'user-id' },
+        { transacting: transaction },
+      );
       sinon.assert.callOrder(
+        fakes.Post.lockLinkedForUpdate,
         fakes.PostRevision.findAll,
         fakes.User.findOne,
         fakes.Post.addActions,
@@ -505,7 +532,10 @@ describe('Users service', function () {
       fakes.Post.reassignByAuthor.rejects(failure);
       const service = createService(fakes);
 
-      await assert.rejects(service.destroyUser({ id: 'user-id', context }), failure);
+      await assert.rejects(
+        service.destroyUser({ id: 'user-id', context }),
+        (thrown) => thrown === failure,
+      );
 
       sinon.assert.calledOnce(dispatch);
       sinon.assert.notCalled(fakes.ApiKey.destroy);
@@ -528,7 +558,10 @@ describe('Users service', function () {
       fakes.ApiKey.destroy.rejects(failure);
       const service = createService(fakes);
 
-      await assert.rejects(service.destroyUser({ id: 'user-id', context }), failure);
+      await assert.rejects(
+        service.destroyUser({ id: 'user-id', context }),
+        (thrown) => thrown === failure,
+      );
 
       sinon.assert.notCalled(fakes.User.destroy);
     });

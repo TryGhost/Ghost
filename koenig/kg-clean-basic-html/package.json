@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-clean-basic-html",
-  "version": "4.3.8",
+  "version": "4.3.11",
   "description": "Sanitises and normalises the basic HTML snippets used in Ghost's editor cards",
   "license": "MIT",
   "author": "Ghost Foundation",
@@ -49,6 +49,6 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": "^22.13.1 || ^24.0.0"
+    "node": "^22.13.1 || ^24.0.0 || ^26.13.0"
   }
 }

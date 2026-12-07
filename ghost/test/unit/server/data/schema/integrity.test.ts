@@ -30,14 +30,14 @@ const parseYaml = require('../../../../../core/server/services/route-settings/ya
  * 2. A blog get's updated from a lower Ghost version and the database looks correct and complete.
  *
  * Typical cases:
- * Permissions are defined in core/server/services/permissions/permissions-data.ts
+ * Permissions are defined in core/server/auth/permissions/permissions-data.ts
  * and changing them needs no migration.
  * You have to add a migration script if you've added new settings to populate group/flags column.
  */
 describe('DB version integrity', function () {
   // Only these variables should need updating
   const currentFixturesHash = '6b95ec92aa9846cbc44e75de6d29d8d0';
-  const currentSettingsHash = 'ad77752f31c6a7f174c04c499214b975';
+  const currentSettingsHash = '793d09161208cf11d087fd0b145127bc';
   const currentRoutesHash = 'd8c25fa01bf6d22a2bcb05ba0de70dc1';
 
   // If this test is failing, then it is likely a change has been made that requires a DB version bump,

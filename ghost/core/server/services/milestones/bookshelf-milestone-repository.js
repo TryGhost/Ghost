@@ -1,3 +1,4 @@
+const { builder: f } = require('../../lib/filters');
 const Milestone = require('./milestone');
 
 /**
@@ -74,12 +75,15 @@ module.exports = class BookshelfMilestoneRepository {
 
     if (type === 'arr') {
       milestone = await this.#MilestoneModel.findAll(
-        { filter: `currency:${currency}+type:arr`, order: 'created_at ASC, value DESC' },
+        {
+          filter: f.and(f.eq('currency', currency), f.eq('type', 'arr')),
+          order: 'created_at ASC, value DESC',
+        },
         { require: false },
       );
     } else {
       milestone = await this.#MilestoneModel.findAll(
-        { filter: 'type:members', order: 'created_at ASC, value DESC' },
+        { filter: f.eq('type', 'members'), order: 'created_at ASC, value DESC' },
         { require: false },
       );
     }
@@ -112,7 +116,7 @@ module.exports = class BookshelfMilestoneRepository {
    */
   async getLastEmailSent() {
     let milestone = await this.#MilestoneModel.findAll(
-      { filter: 'email_sent_at:-null', order: 'email_sent_at ASC' },
+      { filter: f.ne('email_sent_at', null), order: 'email_sent_at ASC' },
       { require: false },
     );
 
@@ -134,7 +138,7 @@ module.exports = class BookshelfMilestoneRepository {
   async getByARR(value, currency = 'usd') {
     // find a milestone of the ARR type by a given value
     const milestone = await this.#MilestoneModel.findOne(
-      { type: 'arr', currency: currency, value: value },
+      { type: 'arr', currency, value },
       { require: false },
     );
 
@@ -152,7 +156,7 @@ module.exports = class BookshelfMilestoneRepository {
   async getByCount(value) {
     // find a milestone of the members type by a given value
     const milestone = await this.#MilestoneModel.findOne(
-      { type: 'members', value: value },
+      { type: 'members', value },
       { require: false },
     );
 

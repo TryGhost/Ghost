@@ -4,17 +4,14 @@ import buildCanonicalUrl from './canonical-url';
 
 const urlUtils = require('../../../../../shared/url-utils').default;
 const { getGatedNotice, getMarkdownPath, renderEntryMarkdown } = require('../../../llms/markdown');
+const llmsService = require('../../../llms');
+const proxy = require('../../../proxy');
 
 const MEMBERS_ONLY_MARKDOWN =
   '# Members-only content\n\nThis post requires a subscription and is not available for public access.\n';
 
-function llmsEnabled(req: Request): boolean {
-  const llmsService = req.app.get('llmsService') || null;
-  return Boolean(llmsService && llmsService.isEnabled());
-}
-
-function getMachinePaymentsService(req: Request) {
-  return req.app.get('machinePaymentsService') || null;
+function llmsEnabled(): boolean {
+  return Boolean(llmsService.isEnabled());
 }
 
 function toFetchRequest(req: Request): globalThis.Request {
@@ -110,9 +107,9 @@ function formatPaymentAmount(amount: number, currency: string): string {
  * the free preview + an agent upsell CTA in a text/markdown body.
  */
 async function servePaidMarkdown(req: Request, res: EntryResponse, entry: Entry) {
-  const machinePaymentsService = getMachinePaymentsService(req);
+  const machinePaymentsService = proxy.machinePayments;
 
-  if (!machinePaymentsService?.isPurchasable(entry)) {
+  if (!machinePaymentsService.isPurchasable(entry)) {
     // access===true means entry.html is the full post — never cache that
     // publicly. Fall back to the 403 stub for members who already have access.
     if (entry.access === true) {
@@ -168,7 +165,7 @@ export function isMdRequest(res: EntryResponse): boolean {
  * free preview (or a machine-payments challenge when enabled).
  */
 export async function serveMdRequest(req: Request, res: EntryResponse, entry: Entry) {
-  if (!llmsEnabled(req)) {
+  if (!llmsEnabled()) {
     return res.redirect(302, buildCanonicalUrl(req, entry));
   }
 

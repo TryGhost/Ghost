@@ -1,37 +1,25 @@
+import type { ManifestChange } from '@tryghost/app-contracts';
 import { compareManifests } from '@tryghost/app-contracts/manifest';
 import type { AddedRow } from './app-installations-repository';
 import type { Installation } from './codec';
 import type { LoadedManifest } from './load-manifest';
 
-/** One field that differs from what the publisher approved. */
-export interface AppManifestChange {
-  /** Where the change is: a path in the manifest, or `manifest_url` when the app moved. */
-  path: string;
-  requires_approval: boolean;
-}
-
-type Approved = Pick<Installation, 'manifest_url' | 'manifest'>;
+type Approved = Pick<Installation, 'manifest'>;
 
 /**
- * Lists what differs between the approved manifest and a loaded one. The preview shows
- * this list and decisions are made from it, so a review always matches what happens.
+ * Lists what differs between the approved manifest and a loaded or pending one. The preview
+ * shows this list and decisions are made from it, so a review always matches what happens.
  */
-export function changesFrom(approved: Approved, loaded: LoadedManifest): AppManifestChange[] {
-  return compare(approved, loaded).changes;
+export function changesFrom(
+  approved: Approved,
+  reviewed: Pick<LoadedManifest, 'manifest'>,
+): ManifestChange[] {
+  return compareManifests(approved.manifest, reviewed.manifest).changes;
 }
 
-function compare(approved: Approved, loaded: LoadedManifest) {
-  const { changes, requiresApproval } = compareManifests(
-    { manifestUrl: approved.manifest_url, manifest: approved.manifest },
-    { manifestUrl: loaded.manifestUrl, manifest: loaded.manifest },
-  );
-  return {
-    changes: changes.map(({ path, requiresApproval: requires }) => ({
-      path,
-      requires_approval: requires,
-    })),
-    requiresApproval,
-  };
+/** What an install grants: every scope it declares, as added. */
+export function installChanges(loaded: LoadedManifest): ManifestChange[] {
+  return compareManifests(undefined, loaded.manifest).changes;
 }
 
 /** The approved, pending and just-loaded manifests. */
@@ -43,8 +31,8 @@ interface Manifests {
 
 /** See `decideOnManifest` for each kind. Carries the changes so callers don't compare again. */
 export type ManifestDecision =
-  | { kind: 'unchanged' | 'apply' | 'resume' | 'suspend'; changes: AppManifestChange[] }
-  | { kind: 'use_pending'; changes: AppManifestChange[]; pendingManifestId: string };
+  | { kind: 'unchanged' | 'apply' | 'resume' | 'suspend'; changes: ManifestChange[] }
+  | { kind: 'use_pending'; changes: ManifestChange[]; pendingManifestId: string };
 
 /**
  * Decides what to do with a loaded manifest, given the approved manifest and the pending
@@ -63,7 +51,7 @@ export type ManifestDecision =
  * instead of leaving it pending.
  */
 export function decideOnManifest({ current, pending, loaded }: Manifests): ManifestDecision {
-  const { changes, requiresApproval } = compare(current, loaded);
+  const { changes, requiresApproval } = compareManifests(current.manifest, loaded.manifest);
   if (pending && pending.digest === loaded.digest) {
     return { kind: 'use_pending', changes, pendingManifestId: pending.id };
   }
@@ -76,19 +64,24 @@ export function decideOnManifest({ current, pending, loaded }: Manifests): Manif
   return { kind: changes.length === 0 ? 'unchanged' : 'apply', changes };
 }
 
+/** A new row before its icon is fetched. Only writes that add a row fetch it. */
+export type PlannedRow = Omit<AddedRow, 'iconDataUrl'>;
+
 /**
- * Prepare the write so that anything a new row needs can be done outside the transaction.
+ * Prepare the write so that e.g. the app's icon can be fetched outside the transaction.
  *
  * - `nothing`: no write.
  * - `approve_existing`: approve an existing row and clear any pending one.
  * - `add_approved`: add a row, approve it and clear any pending one.
  * - `add_pending`: add a row as the pending manifest, which suspends the installation.
+ *
+ * `Added` is a `PlannedRow` until the icon is fetched.
  */
-export type ManifestWrite =
+export type ManifestWrite<Added extends PlannedRow = PlannedRow> =
   | { kind: 'nothing' }
   | { kind: 'approve_existing'; manifestId: string }
-  | { kind: 'add_approved'; row: AddedRow }
-  | { kind: 'add_pending'; row: AddedRow };
+  | { kind: 'add_approved'; row: Added }
+  | { kind: 'add_pending'; row: Added };
 
 /**
  * Approving never leaves a manifest pending, so the staff history can't record an approval
@@ -119,6 +112,7 @@ export function approvalWrite(manifests: Manifests): ApprovalWrite {
           loaded: manifests.loaded,
           source: 'approval',
           requiresApproval: decision.kind === 'suspend',
+          changes: decision.changes,
         },
       };
   }
@@ -144,13 +138,14 @@ export function recheckWrite(manifests: Manifests): ManifestWrite {
           loaded,
           source: decision.kind === 'resume' ? 'resume' : 'update',
           requiresApproval: false,
+          changes: decision.changes,
         },
       };
     // Replaces any older pending manifest, since only the latest is worth reviewing.
     case 'suspend':
       return {
         kind: 'add_pending',
-        row: { loaded, source: 'update', requiresApproval: true },
+        row: { loaded, source: 'update', requiresApproval: true, changes: decision.changes },
       };
   }
 }

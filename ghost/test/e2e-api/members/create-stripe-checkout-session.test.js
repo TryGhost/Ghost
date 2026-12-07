@@ -1,17 +1,20 @@
 const assert = require('node:assert/strict');
 const querystring = require('querystring');
+const sinon = require('sinon');
+const logging = require('@tryghost/logging');
 const {
   agentProvider,
   mockManager,
   fixtureManager,
   matchers,
-  hostLimits,
 } = require('../../utils/e2e-framework');
 const nock = require('nock');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
+const sentry = require('../../../core/shared/sentry');
 const urlServiceUtils = require('../../utils/url-service-utils');
+const urlUtils = require('../../../core/shared/url-utils').default;
 
 let membersAgent, adminAgent;
 
@@ -143,7 +146,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -152,7 +155,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -225,7 +228,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -234,7 +237,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -308,7 +311,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -317,7 +320,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -374,7 +377,7 @@ describe('Create Stripe Checkout Session', function () {
    * attribution and check if that is set in the metadata of the stripe session
    */
   describe('Member attribution', function () {
-    it('Does pass url attribution source to session metadata', async function () {
+    it('Does pass url attribution source to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -391,7 +394,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -400,7 +403,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -421,9 +424,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), '/test');
-            assert.equal(parsed.get('metadata[attribution_type]'), 'url');
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), '/test');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'url');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -467,7 +470,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass post attribution source to session metadata', async function () {
+    it('Does pass post attribution source to the subscription metadata', async function () {
       const post = await getPost(fixtureManager.get('posts', 0).id);
       const url = urlServiceUtils.urlFor(post, 'posts', { absolute: false });
 
@@ -487,7 +490,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -496,7 +499,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 50,
@@ -517,9 +520,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), url);
-            assert.equal(parsed.get('metadata[attribution_type]'), 'post');
-            assert.equal(parsed.get('metadata[attribution_id]'), post.id);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), url);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), 'post');
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), post.id);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -580,7 +583,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -589,7 +592,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -610,9 +613,9 @@ describe('Create Stripe Checkout Session', function () {
         .reply((uri, body) => {
           if (uri === '/v1/checkout/sessions') {
             const parsed = new URLSearchParams(body);
-            assert.equal(parsed.get('metadata[attribution_url]'), null);
-            assert.equal(parsed.get('metadata[attribution_type]'), null);
-            assert.equal(parsed.get('metadata[attribution_id]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_url]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_type]'), null);
+            assert.equal(parsed.get('subscription_data[metadata][attribution_id]'), null);
 
             return [200, { id: 'cs_123', url: 'https://site.com' }];
           }
@@ -653,7 +656,7 @@ describe('Create Stripe Checkout Session', function () {
       assert.equal(scope.isDone(), true);
     });
 
-    it('Does pass UTM parameters to session metadata', async function () {
+    it('Does pass UTM parameters to the subscription metadata', async function () {
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/?include=monthly_price&yearly_price');
@@ -670,7 +673,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -679,7 +682,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -759,6 +762,195 @@ describe('Create Stripe Checkout Session', function () {
     });
   });
 
+  describe('Who can start a paid subscription', function () {
+    let paidTier;
+    const onSite = (path) => new URL(path, urlUtils.getSiteUrl()).href;
+
+    beforeEach(async function () {
+      mockManager.mockStripe();
+      const {
+        body: { tiers },
+      } = await adminAgent.get('/tiers/');
+      paidTier = tiers.find((tier) => tier.type === 'paid');
+    });
+
+    const startCheckout = (body) =>
+      membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTier.id, cadence: 'month', ...body });
+
+    async function identityOf(email) {
+      const member = await models.Member.findOne({ email }, { require: true });
+      return membersService.api.getMemberIdentityToken(member.get('transient_id'));
+    }
+
+    it('emails a paid member who isn’t signed in a link to sign in, back to the page they were on', async function () {
+      const page = `${urlUtils.getSiteUrl()}some-post/`;
+
+      await startCheckout({ customerEmail: 'paid@test.com' })
+        .header('Referer', page)
+        .expectStatus(403);
+
+      const email = mockManager.assert.sentEmail({ to: 'paid@test.com' });
+      assert.ok(email.html.includes(`r=${encodeURIComponent(page)}`));
+    });
+
+    it('emails the sign-in link to a paid member’s own address when the address typed differs in accents', async function () {
+      // MySQL's default collation finds paid@test.com for this spelling, another mailbox
+      await startCheckout({ customerEmail: 'paid@tést.com' }).expectStatus(403);
+
+      mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
+    it('refuses a paid member who isn’t signed in when their address is typed with spaces around it', async function () {
+      await startCheckout({ customerEmail: '\u2003paid@test.com' }).expectStatus(403);
+
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
+    for (const status of ['free', 'comped', 'gift']) {
+      for (const signedIn of [true, false]) {
+        it(`lets a ${status} member subscribe ${signedIn ? 'signed in' : 'by email'}`, async function () {
+          const email = `${status}-${signedIn ? 'signed-in' : 'by-email'}@example.com`;
+          await models.Member.add({ email, status, email_disabled: false });
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout(
+            signedIn ? { identity: await identityOf(email) } : { customerEmail: email },
+          ).expectStatus(200);
+
+          assert.equal(stripeMocker.checkoutSessions.length, sessions + 1);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+    }
+
+    describe('an identity that no longer names a member', function () {
+      for (const victim of ['free@test.com', 'paid@test.com']) {
+        it(`refuses it, and mints no sign-in link for ${victim}`, async function () {
+          const email = `stale-${victim.split('@')[0]}@example.com`;
+          const attacker = await models.Member.add({
+            email,
+            status: 'free',
+            email_disabled: false,
+          });
+          const identity = await identityOf(email);
+          await models.Member.edit({ email: `moved-${email}` }, { id: attacker.id });
+
+          const tokens = (await models.SingleUseToken.findAll()).length;
+          const sessions = stripeMocker.checkoutSessions.length;
+
+          await startCheckout({ identity, customerEmail: victim }).expectStatus(401);
+
+          assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+          assert.equal(stripeMocker.checkoutSessions.length, sessions);
+          mockManager.assert.sentEmailCount(0);
+        });
+      }
+
+      it('refuses an identity whose member was deleted', async function () {
+        const email = 'stale-deleted@example.com';
+        const member = await models.Member.add({ email, status: 'free', email_disabled: false });
+        const identity = await identityOf(email);
+        await models.Member.destroy({ id: member.id });
+
+        const tokens = (await models.SingleUseToken.findAll()).length;
+
+        await startCheckout({ identity, customerEmail: 'someone-new@example.com' }).expectStatus(
+          401,
+        );
+
+        assert.equal((await models.SingleUseToken.findAll()).length, tokens);
+      });
+    });
+
+    describe('return URLs', function () {
+      const site = () => new URL(urlUtils.getSiteUrl());
+
+      it.each([
+        {
+          given: 'same-origin URLs',
+          successUrl: () => onSite('welcome?foo=bar'),
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: true, cancel: true },
+        },
+        {
+          given: 'a cross-origin cancel URL',
+          successUrl: () => onSite('welcome'),
+          cancelUrl: () => 'https://external.example/steal',
+          kept: { success: true, cancel: false },
+        },
+        {
+          given: 'a cross-origin success URL',
+          successUrl: () => 'https://external.example/steal',
+          cancelUrl: () => onSite('checkout-cancelled'),
+          kept: { success: false, cancel: true },
+        },
+        {
+          given: 'a host that only ends with the site’s',
+          successUrl: () => `${site().protocol}//evil${site().host}/welcome`,
+          cancelUrl: () => `${site().protocol}//evil${site().host}/cancel`,
+          kept: { success: false, cancel: false },
+        },
+        {
+          given: 'malformed URLs',
+          successUrl: () => 'not a url',
+          cancelUrl: () => 'javascript:alert(1)',
+          kept: { success: false, cancel: false },
+        },
+      ])(
+        'sends Stripe only the return URLs on the site, given $given',
+        async function ({ successUrl, cancelUrl, kept }) {
+          await startCheckout({ successUrl: successUrl(), cancelUrl: cancelUrl() }).expectStatus(
+            200,
+          );
+
+          const session = stripeMocker.checkoutSessions.at(-1);
+          assert.equal(
+            session.success_url,
+            kept.success ? successUrl() : onSite('?stripe=success'),
+          );
+          assert.equal(session.cancel_url, kept.cancel ? cancelUrl() : onSite('?stripe=cancel'));
+        },
+      );
+    });
+
+    describe('a tier with a welcome page', function () {
+      afterEach(async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: null }] })
+          .expectStatus(200);
+      });
+
+      it('sends a signed-in member to the tier’s welcome page, and tells Portal where it is', async function () {
+        await adminAgent
+          .put(`/tiers/${paidTier.id}/`)
+          .body({ tiers: [{ welcome_page_url: '/welcome-page/' }] })
+          .expectStatus(200);
+
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, '/welcome-page/');
+        assert.equal(
+          stripeMocker.checkoutSessions.at(-1).success_url,
+          onSite('/welcome-page/?success=true&action=signup'),
+        );
+      });
+
+      it('leaves Portal’s own success page for a tier without one', async function () {
+        const { body } = await startCheckout({
+          identity: await identityOf('member1@test.com'),
+        }).expectStatus(200);
+
+        assert.equal(body.welcomePageUrl, undefined);
+      });
+    });
+  });
+
   describe('The publisher design', function () {
     const design = {
       button_color: '#ff5a1f',
@@ -769,7 +961,6 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutDesign');
     });
 
     afterEach(async function () {
@@ -823,13 +1014,6 @@ describe('Create Stripe Checkout Session', function () {
       assert.deepEqual(session.branding_settings, design);
     });
 
-    it('sends no design while its flag is off, even when one is saved', async function () {
-      await setDesign({ customize: true, ...design });
-      mockManager.mockLabsDisabled('stripeCheckoutDesign');
-
-      assert.equal((await startCheckout()).branding_settings, undefined);
-    });
-
     it('goes ahead unstyled when the saved design can no longer be read', async function () {
       await setDesign({ customize: true, ...design });
       await models.Base.knex('stripe_checkout_config').update({
@@ -845,8 +1029,6 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
-      mockManager.mockLabsEnabled('membersCustomFields');
       await createShippingFields();
       const {
         body: { tiers },
@@ -855,9 +1037,10 @@ describe('Create Stripe Checkout Session', function () {
     });
 
     afterEach(async function () {
-      await models.Base.knex('stripe_checkout_config_tiers').del();
       await models.Base.knex('stripe_checkout_config').del();
       await models.Base.knex('members_metafield_bindings').del();
+      await models.Base.knex('tier_requirement_tiers').del();
+      await models.Base.knex('tier_requirements').del();
       await models.Base.knex('members_metafields').del();
     });
 
@@ -897,18 +1080,19 @@ describe('Create Stripe Checkout Session', function () {
       assert.ok(countries.length > 200);
     });
 
-    it('keeps asking while only the name field is archived, and stops once the address field is', async function () {
+    // Archiving a field stops answers being saved into it, but never changes what buyers are
+    // asked. Deleting one takes its binding with it, which switches shipping off.
+    it('keeps asking while its fields are archived, and stops once one is deleted', async function () {
       await setShipping(shippingSettings());
-      const archive = (key) =>
-        adminAgent
+      for (const key of ['recipient_name', 'delivery_address']) {
+        await adminAgent
           .put(`/members/metafields/custom/${key}/`)
           .body({ members_metafields: [{ status: 'archived' }] })
           .expectStatus(200);
-
-      await archive('recipient_name');
+      }
       assert.ok((await startCheckout()).shipping_address_collection);
 
-      await archive('delivery_address');
+      await adminAgent.delete('/members/metafields/custom/delivery_address/').expectStatus(204);
       assert.equal((await startCheckout()).shipping_address_collection, undefined);
     });
   });
@@ -918,11 +1102,9 @@ describe('Create Stripe Checkout Session', function () {
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
-      mockManager.mockLabsEnabled('membersCustomFields');
       await adminAgent
         .post('/members/metafields/custom/')
-        .body({ members_metafields: [{ name: 'Contact phone', type: 'short_text' }] })
+        .body({ members_metafields: [{ name: 'Contact phone', type: 'phone' }] })
         .expectStatus(201);
       const {
         body: { tiers },
@@ -931,9 +1113,10 @@ describe('Create Stripe Checkout Session', function () {
     });
 
     afterEach(async function () {
-      await models.Base.knex('stripe_checkout_config_tiers').del();
       await models.Base.knex('stripe_checkout_config').del();
       await models.Base.knex('members_metafield_bindings').del();
+      await models.Base.knex('tier_requirement_tiers').del();
+      await models.Base.knex('tier_requirements').del();
       await models.Base.knex('members_metafields').del();
     });
 
@@ -958,16 +1141,14 @@ describe('Create Stripe Checkout Session', function () {
       return stripeMocker.checkoutSessions.at(-1);
     }
 
-    it('stops asking while its field is archived, and so does a preview of it', async function () {
+    it('keeps asking while its field is archived, and so does a preview of it', async function () {
       await setCheckout(collect());
-      assert.deepEqual((await startCheckout()).phone_number_collection, { enabled: true });
-
       await adminAgent
         .put('/members/metafields/custom/contact_phone/')
         .body({ members_metafields: [{ status: 'archived' }] })
         .expectStatus(200);
 
-      assert.equal((await startCheckout()).phone_number_collection, undefined);
+      assert.deepEqual((await startCheckout()).phone_number_collection, { enabled: true });
 
       await adminAgent
         .post('/stripe/checkout/preview/')
@@ -975,76 +1156,40 @@ describe('Create Stripe Checkout Session', function () {
           checkout_preview: [{ tier_id: paidTierId, design: { customize: false }, ...collect() }],
         })
         .expectStatus(200);
-      assert.equal(stripeMocker.checkoutSessions.at(-1).phone_number_collection, undefined);
-    });
-
-    // While the host switches custom fields off, every field reads as archived, so checkout
-    // stops asking for what it saves into one. A tax ID saves into no field, so it is still
-    // asked for.
-    describe('while the host switches custom fields off', function () {
-      afterEach(async function () {
-        await hostLimits.restoreHostLimits();
-      });
-
-      it('stops asking for it while still asking for a tax ID, and asks again once they are back on', async function () {
-        await setCheckout({ ...collect(), tax_number: { collect: true } });
-        await hostLimits.setHostLimits({ limitCustomFields: { disabled: true } });
-
-        const session = await startCheckout();
-        assert.equal(session.phone_number_collection, undefined);
-        assert.deepEqual(session.tax_id_collection, { enabled: true });
-
-        await hostLimits.restoreHostLimits();
-        assert.deepEqual((await startCheckout()).phone_number_collection, { enabled: true });
+      assert.deepEqual(stripeMocker.checkoutSessions.at(-1).phone_number_collection, {
+        enabled: true,
       });
     });
   });
 
-  describe('Tax ID collection', function () {
-    const otherTierId = 'ffffffffffffffffffffffff';
+  // Automatic tax is a private beta flag, separate from the checkout settings. With it on, every
+  // checkout that takes payment works out tax and lets a business buyer give a tax ID.
+  describe('Stripe Automatic Tax', function () {
     let paidTierId;
     let stripeCustomerIds;
 
     beforeEach(async function () {
       mockManager.mockStripe();
-      mockManager.mockLabsEnabled('stripeCheckoutCollection');
-      // Automatic tax offers a tax ID on every checkout by itself, so it stays off unless a
-      // test is about the two together.
-      mockManager.mockLabsDisabled('stripeAutomaticTax');
+      mockManager.mockLabsEnabled('stripeAutomaticTax');
       const {
         body: { tiers },
       } = await adminAgent.get('/tiers/');
       paidTierId = tiers.find((tier) => tier.type === 'paid').id;
-      const [existing] = await models.Base.knex('products').where('id', paidTierId);
-      await models.Base.knex('products').insert({
-        ...existing,
-        id: otherTierId,
-        name: 'Other tier',
-        slug: 'other-tier',
-      });
       stripeCustomerIds = await models.Base.knex('members_stripe_customers').pluck('id');
     });
 
     afterEach(async function () {
-      await models.Base.knex('stripe_checkout_config_tiers').del();
       await models.Base.knex('stripe_checkout_config').del();
       await models.Base.knex('members_metafield_bindings').del();
+      await models.Base.knex('tier_requirement_tiers').del();
+      await models.Base.knex('tier_requirements').del();
       await models.Base.knex('members_metafields').del();
-      await models.Base.knex('products').where('id', otherTierId).del();
       // The Stripe customers made for members who checked out signed in.
       await models.Base.knex('members_stripe_customers').whereNotIn('id', stripeCustomerIds).del();
     });
 
-    async function setTaxNumber(taxNumber) {
-      await adminAgent
-        .put('/stripe/checkout/config/')
-        .body({ checkout_config: [{ tax_number: taxNumber }] })
-        .expectStatus(200);
-    }
-
     // Asks for a shipping address on every paid tier, saved into custom fields made for it.
     async function collectShipping() {
-      mockManager.mockLabsEnabled('membersCustomFields');
       await createShippingFields();
       await adminAgent
         .put('/stripe/checkout/config/')
@@ -1074,42 +1219,211 @@ describe('Create Stripe Checkout Session', function () {
 
     // The Stripe mock refuses what Stripe refuses, so a checkout opening is a checkout Stripe
     // would have created.
-    it('offers a buyer who is already a Stripe customer a tax ID, as it does a new buyer', async function () {
-      await setTaxNumber({ collect: true });
-
+    it('offers a tax ID on every paid checkout, to buyers who are already Stripe customers too', async function () {
       assert.deepEqual((await startCheckout()).tax_id_collection, { enabled: true });
 
       const session = await startCheckout({ signedIn: true });
       assert.ok(session.customer);
-      assert.deepEqual(session.tax_id_collection, { enabled: true });
-    });
-
-    it('offers a buyer who is already a Stripe customer a tax ID on a checkout that asks for a shipping address', async function () {
-      await collectShipping();
-      await setTaxNumber({ collect: true });
-
-      const session = await startCheckout({ signedIn: true });
-      assert.ok(session.shipping_address_collection);
-      assert.deepEqual(session.tax_id_collection, { enabled: true });
-    });
-
-    it('offers a tax ID on every tier while automatic tax is on, to buyers who are already customers too', async function () {
-      mockManager.mockLabsEnabled('stripeAutomaticTax');
-      await setTaxNumber({ collect: true, tier_ids: [otherTierId] });
-
-      const session = await startCheckout({ signedIn: true });
       assert.deepEqual(session.automatic_tax, { enabled: true });
       assert.deepEqual(session.tax_id_collection, { enabled: true });
-      assert.deepEqual((await startCheckout()).tax_id_collection, { enabled: true });
     });
 
     it('works out tax for a buyer who is already a Stripe customer on a checkout that asks for a shipping address', async function () {
-      mockManager.mockLabsEnabled('stripeAutomaticTax');
       await collectShipping();
 
       const session = await startCheckout({ signedIn: true });
       assert.deepEqual(session.automatic_tax, { enabled: true });
+      assert.deepEqual(session.tax_id_collection, { enabled: true });
       assert.ok(session.shipping_address_collection);
+    });
+
+    // What Stripe may save onto the customer follows what the checkout still asks for, so a
+    // checkout that goes ahead without the shipping address doesn't save one.
+    it('still works out tax for a buyer who is already a customer when Stripe refuses the shipping address', async function () {
+      await collectShipping();
+      stripeMocker.checkoutParamRefusal = {
+        param: 'shipping_address_collection',
+        error: {
+          type: 'invalid_request_error',
+          param: 'shipping_address_collection[allowed_countries]',
+          message: 'Shipping address collection is not available.',
+        },
+      };
+
+      const session = await startCheckout({ signedIn: true });
+      assert.equal(session.shipping_address_collection, undefined);
+      assert.deepEqual(session.automatic_tax, { enabled: true });
+      assert.deepEqual(session.tax_id_collection, { enabled: true });
+      assert.deepEqual(session.customer_update, { address: 'auto', name: 'auto' });
+    });
+  });
+
+  describe('A checkout that can’t start', function () {
+    let paidTierId;
+    let freeTierId;
+
+    beforeAll(async function () {
+      const {
+        body: { tiers },
+      } = await adminAgent.get('/tiers/');
+      paidTierId = tiers.find((tier) => tier.type === 'paid').id;
+      freeTierId = tiers.find((tier) => tier.type === 'free').id;
+    });
+
+    beforeEach(function () {
+      mockManager.mockStripe();
+    });
+
+    async function failedCheckout(body = {}) {
+      const { body: response } = await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTierId, cadence: 'month', ...body })
+        .expectStatus(400);
+      return response.errors[0];
+    }
+
+    it('answers that an unknown tier doesn’t exist', async function () {
+      const error = await failedCheckout({ tierId: '0123456789abcdef01234567' });
+      assert.equal(error.message, 'This tier does not exist.');
+    });
+
+    it('refuses the free tier, leaving Stripe and the site’s Stripe products untouched', async function () {
+      const stripeBefore = structuredClone({
+        products: stripeMocker.products,
+        prices: stripeMocker.prices,
+        checkoutSessions: stripeMocker.checkoutSessions,
+      });
+
+      const error = await failedCheckout({ tierId: freeTierId });
+
+      assert.equal(error.message, "This tier is free, so it can't be bought.");
+      assert.deepEqual(
+        {
+          products: stripeMocker.products,
+          prices: stripeMocker.prices,
+          checkoutSessions: stripeMocker.checkoutSessions,
+        },
+        stripeBefore,
+      );
+      assert.equal(await models.StripeProduct.findOne({ product_id: freeTierId }), null);
+    });
+
+    it.each([
+      ['a word', 'free'],
+      ['an id too short', '0123456789abcdef'],
+      ['a 12-character id', '0123456789ab'],
+      ['an id that isn’t hex', 'zzzzzzzzzzzzzzzzzzzzzzzz'],
+      ['a number', 123],
+    ])(
+      'answers that a tier named by %s doesn’t exist, logging the id it was sent',
+      async function (_name, tierId) {
+        sinon.stub(logging, 'error');
+
+        const error = await failedCheckout({ tierId });
+
+        assert.equal(error.message, 'This tier does not exist.');
+        sinon.assert.calledWithMatch(logging.error, {
+          event: { name: 'stripe_checkout.session.tier_not_found' },
+          tier_id: tierId,
+        });
+      },
+    );
+
+    it('refuses on a site that hasn’t connected Stripe, as gift and donation checkouts do', async function () {
+      mockManager.mockSetting('stripe_connect_publishable_key', null);
+      mockManager.mockSetting('stripe_connect_secret_key', null);
+
+      const { body } = await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .body({ tierId: paidTierId, cadence: 'month' })
+        .expectStatus(409);
+
+      assert.equal(body.errors[0].message, 'This site is not accepting payments at the moment.');
+      assert.deepEqual(stripeMocker.checkoutSessions, []);
+    });
+
+    it('answers that it couldn’t start a checkout Stripe failed', async function () {
+      stripeMocker.checkoutSessionError = { type: 'api_error', message: 'Stripe is down' };
+
+      assert.equal((await failedCheckout()).message, 'Unable to initiate checkout session');
+    });
+
+    const mistypedEmail = {
+      type: 'invalid_request_error',
+      code: 'email_invalid',
+      param: 'customer_email',
+      message: 'Invalid email address: buyer@example',
+    };
+
+    it('answers a buyer’s email Stripe refused with Stripe’s code', async function () {
+      stripeMocker.checkoutSessionError = mistypedEmail;
+
+      const error = await failedCheckout();
+      assert.equal(error.message, 'Unable to initiate checkout session');
+      assert.equal(error.code, 'email_invalid');
+    });
+
+    it.each([
+      [
+        'a parameter Ghost left out',
+        {
+          type: 'invalid_request_error',
+          code: 'parameter_missing',
+          param: 'currency',
+          message: 'Missing required param: currency.',
+        },
+        ['stripe_checkout', 'StripeInvalidRequestError', 'parameter_missing', 'currency'],
+      ],
+      [
+        'Stripe failing',
+        { type: 'api_error', message: 'Stripe is down' },
+        ['stripe_checkout', 'StripeAPIError', '', ''],
+      ],
+    ])(
+      'reports %s to Sentry, grouped by the kind of Stripe error',
+      async function (_name, error, fingerprint) {
+        const captureException = sinon.stub(sentry, 'captureException');
+        stripeMocker.checkoutSessionError = error;
+
+        await failedCheckout();
+
+        sinon.assert.calledOnceWithExactly(
+          captureException,
+          sinon.match({ message: error.message }),
+          { fingerprint },
+        );
+      },
+    );
+
+    it.each([
+      [
+        'a Stripe account that can’t take live payments yet',
+        {
+          type: 'invalid_request_error',
+          message: 'Your account cannot currently make live charges.',
+        },
+      ],
+      ['an email address the buyer mistyped', mistypedEmail],
+    ])('doesn’t report %s to Sentry', async function (_name, error) {
+      const captureException = sinon.stub(sentry, 'captureException');
+      stripeMocker.checkoutSessionError = error;
+
+      await failedCheckout();
+
+      sinon.assert.notCalled(captureException);
+    });
+
+    it('logs a buyer’s email Stripe refused without the address', async function () {
+      const lines = [sinon.stub(logging, 'error'), sinon.stub(logging, 'warn')];
+      stripeMocker.checkoutSessionError = mistypedEmail;
+
+      await failedCheckout();
+
+      const logged = lines
+        .flatMap((stub) => stub.args)
+        .flatMap(([line]) => (line?.err ? [logging.serializers.err(line.err)] : []));
+      assert.ok(logged.some(({ message }) => message === 'Invalid email address: [redacted]'));
+      assert.doesNotMatch(JSON.stringify(logged), /buyer@example/);
     });
   });
 });

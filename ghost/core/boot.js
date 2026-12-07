@@ -93,38 +93,27 @@ async function initDatabase({ config }) {
  * @param {object} options
  * @param {object} options.ghostServer
  * @param {object} options.config
+ * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
+ *   The shared phase adds the shared modules' interfaces to it.
+ * @param {import('./boot-composition').BootComposition['startShared']} options.startShared
+ *   Bootstrap's shared phase.
+ * @param {import('./boot-composition').BootComposition['startBetterAuth']} options.startBetterAuth
+ *   Starts Better Auth, under its engine.
  */
-async function initCore({ ghostServer, config }) {
+async function initCore({ ghostServer, config, site, startShared, startBetterAuth }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
   // rather than on first lazy use (e.g. first image upload or scheduled job)
   debug('Begin: adapters');
-  const adapterManager = require('./server/services/adapter-manager').default;
-  adapterManager.init();
+  site.adapterManager.init();
   debug('End: adapters');
 
   // Limit image processing to the configured image formats before anything
   // can process an image
   debug('Begin: image upload config');
-  const { restrictImageDecoders } = require('./server/lib/image/image-decoders');
-  const {
-    IMAGE_UPLOAD_TYPES,
-    getIgnoredImageContentTypes,
-  } = require('./server/lib/image/image-content');
-  const uploads = config.get('uploads');
-  restrictImageDecoders(IMAGE_UPLOAD_TYPES.flatMap((type) => uploads[type]?.extensions ?? []));
-
-  // Image uploads can only be stored as image types, so point out any
-  // configured types that will be ignored
-  for (const type of IMAGE_UPLOAD_TYPES) {
-    const ignored = getIgnoredImageContentTypes(uploads[type]?.contentTypes ?? []);
-    if (ignored.length > 0) {
-      require('@tryghost/logging').warn(
-        `Ignoring uploads.${type}.contentTypes that are not image types: ${ignored.join(', ')}`,
-      );
-    }
-  }
+  const { applyImageUploadConfig } = require('./server/lib/image/image-upload-config');
+  applyImageUploadConfig(config.get('uploads'));
   debug('End: image upload config');
 
   // URL Utils is a bit slow, put it here so the timing is visible separate from models
@@ -132,11 +121,16 @@ async function initCore({ ghostServer, config }) {
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // Limit service is booted before settings, so that limits are available for calculated settings
-  debug('Begin: limits');
-  const limits = require('./server/services/limits');
-  await limits.init();
-  debug('End: limits');
+  // The shared phase starts the shared modules, limits and mail, and adds their
+  // interfaces to the site dependencies. It runs before settings, so that
+  // limits are available for calculated settings; mail's sender policy reads
+  // settings only when it is used. Code that cannot take arguments yet reads
+  // them through Core's bridge when it uses them.
+  debug('Begin: shared modules');
+  Object.assign(site, await startShared());
+  require('./composition').registerLimits(site.limits);
+  require('./composition').registerMail(site.mail);
+  debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title
   debug('Begin: settings');
@@ -161,6 +155,14 @@ async function initCore({ ghostServer, config }) {
   await i18n.init({ events: require('./server/lib/common/events') });
   debug('End: i18n');
 
+  // Reads admin_session_secret, so it follows settings. Under legacy nothing loads
+  // Better Auth itself, and nothing is registered for its readers.
+  if (require('./server/auth').isBetterAuth) {
+    debug('Begin: Better Auth');
+    require('./composition').registerBetterAuth(await startBetterAuth());
+    debug('End: Better Auth');
+  }
+
   // Gift links service: wires the (knex-backed) repository once the DB is ready.
   debug('Begin: Gift Links Service');
   const giftLinksService = require('./server/services/gift-links').default;
@@ -181,23 +183,18 @@ async function initCore({ ghostServer, config }) {
 
   debug('Begin: Export Requests Service');
   const exportRequests = require('./server/services/export-requests').default;
-  await exportRequests.init();
+  await exportRequests.init(site);
   debug('End: Export Requests Service');
 
   debug('Begin: Invites Service');
   const invites = require('./server/services/invites').default;
-  await invites.init();
+  await invites.init(site);
   debug('End: Invites Service');
 
   debug('Begin: Integrations Service');
   const integrations = require('./server/services/integrations').default;
   await integrations.init();
   debug('End: Integrations Service');
-
-  debug('Begin: Support Requests Service');
-  const supportRequests = require('./server/services/support-requests').default;
-  await supportRequests.init();
-  debug('End: Support Requests Service');
 
   // Stripe Checkout config service: knex-backed, wired once the DB is ready.
   debug('Begin: Stripe Checkout Config Service');
@@ -371,7 +368,7 @@ async function initAppService() {
  * These services should all be part of core, frontend services should be loaded with the frontend
  * We are working towards this being a service loader, with the ability to make certain services optional
  */
-async function initServices({ ghostServer, config, prometheusClient, jobsService }) {
+async function initServices({ ghostServer, config, prometheusClient, jobsService, site }) {
   debug('Begin: initServices');
 
   debug('Begin: Services');
@@ -379,40 +376,44 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const stripe = require('./server/services/stripe');
   const members = require('./server/services/members');
   const tiers = require('./server/services/tiers').default;
-  const permissions = require('./server/services/permissions');
   const indexnow = require('./server/services/indexnow-ping').default;
   const upgrades = require('./server/services/upgrades').default;
   const slack = require('./server/services/slack-ping').default;
   const webhooks = require('./server/services/webhooks');
   const postScheduling = require('./server/services/post-scheduling').default;
   const comments = require('./server/services/comments').default;
-  const staffService = require('./server/services/staff');
+  const staffService = require('./server/services/staff').default;
   const memberAttribution = require('./server/services/member-attribution').default;
   const membersEvents = require('./server/services/members-events');
   const linkTracking = require('./server/services/link-tracking');
   const audienceFeedback = require('./server/services/audience-feedback').default;
   const emailSuppressionList = require('./server/services/email-suppression-list');
   const emailService = require('./server/services/email-service');
+  const { PostSegmentBindingsService } = require('./server/services/posts/segment-bindings');
+  const { emailTracking } = require('./server/services/email-service/tracking');
+  const { segmentSlugsIn } = require('./server/services/segments/expansion');
+  const { tracer } = require('./server/lib/tracing');
   const emailAnalytics = require('./server/services/email-analytics');
+  const oembed = require('./server/services/oembed').default;
   const mentionsService = require('./server/services/mentions').default;
   const tagsPublic = require('./server/services/tags-public').default;
   const postsPublic = require('./server/services/posts-public').default;
-  const slackNotifications = require('./server/services/slack-notifications');
-  const mediaInliner = require('./server/services/media-inliner');
+  const mediaInliner = require('./server/services/media-inliner').default;
   const contentImport = require('./server/services/content-import');
   const donationService = require('./server/services/donations').default;
   const giftService = require('./server/services/gifts');
   const machinePaymentsService = require('./server/services/machine-payments');
   const recommendationsService = require('./server/services/recommendations').default;
-  const emailAddressService = require('./server/services/email-address');
   const newsletters = require('./server/services/newsletters').default;
   const statsService = require('./server/services/stats').default;
   const explorePingService = require('./server/services/explore-ping').default;
   const users = require('./server/services/users').default;
+  const memberWelcomeEmails = require('./server/services/member-welcome-emails').default;
+  const editorPresence = require('./server/services/editor-presence').default;
+  const segments = require('./server/services/segments').default;
   const domainEvents = require('@tryghost/domain-events');
   const { automationsService } = require('./server/services/automations');
   const automationsApi = require('./server/services/automations/automations-api');
-  const adapterManager = require('./server/services/adapter-manager').default;
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
 
   const assert = require('node:assert/strict');
@@ -425,9 +426,8 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { checkouts } = require('./server/services/stripe-checkout-config').default.service;
 
   // Initialize things that other services depend on first.
-  emailAddressService.init();
   const apiUrl = urlUtils.urlFor('api', { type: 'admin' }, true);
-  const schedulerAdapter = withErrorCapture(adapterManager.getAdapter('scheduling'));
+  const schedulerAdapter = withErrorCapture(site.adapterManager.getAdapter('scheduling'));
   schedulerAdapter.run();
   await stripe.init();
   giftService.init({
@@ -448,11 +448,16 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Email captures Audience Feedback's ready link service during initialization.
   await audienceFeedback.init();
   // Members captures the ready Newsletters instance during initialization.
-  await newsletters.init();
+  await newsletters.init(site);
+  // Mentions and Recommendations read the ready oEmbed instance during initialization.
+  await oembed.init();
   // Recommendations reads the ready Mentions instance during initialization.
   await mentionsService.init();
   // Explore captures the ready Stats aggregate during initialization.
   await statsService.init();
+
+  const postSegmentBindings = new PostSegmentBindingsService({ knex: db.knex });
+  models.Post.bindSegmentsWith(postSegmentBindings);
 
   await Promise.all([
     identityTokens.init(),
@@ -462,17 +467,22 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     tagsPublic.init(),
     postsPublic.init(),
     membersEvents.init(),
-    permissions.init(),
     indexnow.init(),
     upgrades.init(),
     slack.init(),
-    emailService.init({ ghostServer, jobsService }),
+    emailService.init({
+      ghostServer,
+      jobsService,
+      onAudiencePrepared: (postId, transacting) => postSegmentBindings.destroy(postId, transacting),
+      tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
+    }),
     emailAnalytics.init({
       automationsApi,
       config,
       db,
       domainEvents,
       emailSuppressionList,
+      ghostServer,
       giftDeliveryService,
       membersRepository: members.api.members,
       models,
@@ -484,15 +494,28 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     comments.init(),
     linkTracking.init(),
     emailSuppressionList.init(),
-    slackNotifications.init(),
     mediaInliner.init(),
     contentImport.init(),
     donationService.init(),
     recommendationsService.init(),
     explorePingService.init(),
     users.init(),
+    editorPresence.init(),
     machinePaymentsService.init(),
+    segments.init(),
   ]);
+  // Members filters can name saved segments, which the members model reads from the segments service
+  models.Member.readSegmentsWith({
+    browse: (criteria, executor) => segments.service.browse(criteria, executor),
+  });
+  if (ghostServer) {
+    // Each releases what its start acquired; the next boot in this process starts it again.
+    ghostServer.registerCleanupTask(() => indexnow.stop(), 'IndexNow');
+    ghostServer.registerCleanupTask(() => slack.stop(), 'Slack ping');
+  }
+  // Member welcome emails captures the ready Link tracking instance during initialization,
+  // and automation polling sends through it once jobs start.
+  await memberWelcomeEmails.init(site);
 
   debug('Begin: Register job handlers');
   const registerJobHandlers =
@@ -500,6 +523,8 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const memberJobs = require('./server/services/members/jobs');
   const membersService = require('./server/services/members');
   const tinybirdSync = require('./server/services/tinybird-sync');
+  const updateCheck = require('./server/services/update-check');
+  const signingKeys = require('./server/services/signing-keys').default;
   memberJobs.init();
   const siteImporter = require('./server/data/importer').init({ jobsService });
   assert(giftService.service, 'Gift service should be initialized');
@@ -509,23 +534,28 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   assert(emailService.service, 'Email service should be initialized');
   registerJobHandlers({
     gifts: emailAnalytics.getGifts(),
-    automations: emailAnalytics.getAutomations(),
+    automationAnalytics: emailAnalytics.getAutomations(),
     newsletters: emailAnalytics.getNewsletters(),
     jobsService,
     memberJobs,
     giftService: giftService.service,
-    mediaInliner: mediaInliner.getInstance(),
+    pendingCheckouts: stripe.pendingCheckouts,
+    mediaInliner: mediaInliner.service,
     mentionsController: mentionsService.service.controller,
     mentionsSendingService: mentionsService.service.sendingService,
     membersService,
     emailService: emailService.service,
     siteImporter,
     tinybirdSync,
+    contentImport,
+    updateCheck,
+    signingKeys: signingKeys.service,
+    authCleanup: require('./server/auth/better-auth/cleanup'),
   });
   await jobsService.start();
   debug('End: Register job handlers');
 
-  await automationsService.init({
+  automationsService.init({
     domainEvents,
     apiUrl,
     schedulerAdapter,
@@ -540,6 +570,21 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   debug('End: Services');
 
   debug('End: initServices');
+}
+
+/**
+ * Runs one background startup step, logging its failure instead of throwing, so that a step
+ * which fails cannot stop the steps after it.
+ * @param {() => unknown} step
+ * @returns {Promise<void>}
+ */
+async function runIsolated(step) {
+  try {
+    await step();
+  } catch (err) {
+    const logging = require('@tryghost/logging');
+    logging.error(err);
+  }
 }
 
 /**
@@ -562,14 +607,16 @@ async function initBackgroundServices({ config }) {
     return;
   }
 
+  const jobsService = require('./server/services/jobs-service').getInstance();
+
   // Resume any newsletter sends interrupted by a prior container shutdown.
   // Runs before activitypub.init so an activitypub failure can't disable recovery.
-  try {
-    const emailService = require('./server/services/email-service');
-    await emailService.service.resumeInterruptedSends();
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
+  // An outbox that keeps jobs until they settle hands interrupted sends over
+  // again itself, and this scan can't tell whether another process owns a send.
+  if (!jobsService.keepsJobsUntilSettled()) {
+    await runIsolated(() =>
+      require('./server/services/email-service').service.resumeInterruptedSends(),
+    );
   }
 
   // Retry gift deliveries interrupted by a prior shutdown. Not awaited: recovery
@@ -577,94 +624,40 @@ async function initBackgroundServices({ config }) {
   const giftService = require('./server/services/gifts');
   giftService.recoverPendingDeliveries();
 
-  const jobsService = require('./server/services/jobs-service').getInstance();
+  // Catch-up run of the daily expired comped cleanup, in case the process was not
+  // running at its scheduled time.
+  await runIsolated(() =>
+    require('./server/services/members/jobs').runExpiredCompCleanupJob(jobsService),
+  );
 
-  // Runs before activitypub.init for the same reason as the send recovery
-  // above: gifts would otherwise go uncleaned for the life of the process
-  // if an unrelated background service fails.
-  try {
-    const giftJobs = require('./server/services/gifts/jobs');
-    await giftJobs.scheduleGiftCleanupJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
+  // These run before activitypub.init for the same reason as the send recovery above: gifts,
+  // reminders, tokens, expired comped subscriptions, signing keys, expired auth rows, pending
+  // checkouts and email analytics would otherwise go unhandled for the life of the process if an
+  // unrelated background service fails.
+  // Each is scheduled in turn and isolated from the others.
+  const jobsBeforeActivityPub = [
+    () => require('./server/services/gifts/jobs').scheduleGiftCleanupJob(jobsService),
+    () => require('./server/services/gifts/jobs').scheduleGiftReminderJob(jobsService),
+    () => require('./server/services/members/jobs').scheduleTokenCleanupJob(jobsService),
+    () => require('./server/services/members/jobs').scheduleExpiredCompCleanupJob(jobsService),
+    () => require('./server/services/signing-keys').default.extras.scheduleCheckJob(jobsService),
+    () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
+    () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
+    () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),
+  ];
+  for (const scheduleJob of jobsBeforeActivityPub) {
+    await runIsolated(scheduleJob);
   }
 
-  // Runs before activitypub.init for the same reason as the gift cleanup
-  // above: reminders would otherwise go unsent for the life of the process
-  // if an unrelated background service fails.
-  try {
-    const giftJobs = require('./server/services/gifts/jobs');
-    await giftJobs.scheduleGiftReminderJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
-  }
+  // Isolated like the jobs around it: a failed start is logged and the work below still starts.
+  await runIsolated(() => require('./server/services/activitypub').init());
 
-  // Runs before activitypub.init for the same reason as the gift cleanup
-  // above: tokens and expired comped subscriptions would otherwise go
-  // uncleaned for the life of the process if an unrelated background
-  // service fails.
-  try {
-    const memberJobs = require('./server/services/members/jobs');
-    await memberJobs.scheduleTokenCleanupJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
-  }
-
-  try {
-    const memberJobs = require('./server/services/members/jobs');
-    await memberJobs.scheduleExpiredCompCleanupJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
-  }
-
-  try {
-    const signingKeys = require('./server/services/signing-keys').default;
-    await signingKeys.extras.scheduleCheckJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
-  }
-
-  // Load email analytics recurring jobs. Runs before activitypub.init for the
-  // same reason as the schedules above. Each failure is logged rather than
-  // thrown so one failed registration cannot hide a sibling's or stop the
-  // remaining background services from starting.
-  if (config.get('backgroundJobs:emailAnalytics')) {
-    const emailAnalyticsJobs = require('./server/services/email-analytics/jobs');
-    const results = await Promise.allSettled([
-      emailAnalyticsJobs.scheduleRecurringNewslettersJob(),
-      emailAnalyticsJobs.scheduleRecurringAutomationsJob(),
-      emailAnalyticsJobs.scheduleRecurringGiftDeliveriesJob(),
-    ]);
-    const logging = require('@tryghost/logging');
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        logging.error(result.reason);
-      }
-    }
-  }
-
-  const activitypub = require('./server/services/activitypub');
-  await activitypub.init();
-
-  try {
-    const tinybirdSync = require('./server/services/tinybird-sync');
-    await tinybirdSync.scheduleJob(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
-  }
-
-  try {
-    const updateCheck = require('./server/services/update-check');
-    await updateCheck.scheduleJobs(jobsService);
-  } catch (err) {
-    const logging = require('@tryghost/logging');
-    logging.error(err);
+  const jobsAfterActivityPub = [
+    () => require('./server/services/tinybird-sync').scheduleJob(jobsService),
+    () => require('./server/services/update-check').scheduleJobs(jobsService),
+  ];
+  for (const scheduleJob of jobsAfterActivityPub) {
+    await runIsolated(scheduleJob);
   }
 
   // Remote feature-flag overrides (config-gated; inert unless explicitly configured).
@@ -685,9 +678,19 @@ async function initBackgroundServices({ config }) {
  * - This function is written with async/await so you can read, line by line, what happens on boot
  * - All the functions above handle init/boot logic for a single component
 
+ * @param {object} [options]
+ * @param {boolean} [options.backend]
+ * @param {boolean} [options.frontend]
+ * @param {boolean} [options.server]
+ * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
+ *   builds, as one function per instance. Boot calls each at the phase where its result
+ *   becomes valid: the logger and adapter manager in step 0, once config has loaded, and
+ *   `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger, the
+ *   adapter manager and the shared modules' interfaces. The object goes no further than this
+ *   function.
  * @returns {Promise<object>} ghostServer
  */
-async function bootGhost({ backend = true, frontend = true, server = true } = {}) {
+async function bootGhost({ backend = true, frontend = true, server = true, composition } = {}) {
   // Metrics
   const startTime = Date.now();
   debug('Begin Boot');
@@ -699,6 +702,8 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
   let ghostServer;
   let logging;
   let metrics;
+  /** @type {import('./site-dependencies').SiteDependencies} */
+  let site;
 
   // These require their own try-catch block and error format, because we can't log an error if logging isn't working
   try {
@@ -714,13 +719,35 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     config = require('./shared/config');
     debug('End: Load config');
 
-    // Logging is also used absolutely everywhere
+    if (!composition) {
+      const errors = require('@tryghost/errors');
+      throw new errors.IncorrectUsageError({
+        message:
+          'core/boot.js needs a composition option. Start Ghost through boot() in ghost/bootstrap.',
+      });
+    }
+
+    // Logging is also used absolutely everywhere. The caller's composition
+    // provides the logger before anything loads @tryghost/logging, which then
+    // returns this same instance.
     debug('Begin: Load logging');
-    logging = require('@tryghost/logging');
+    logging = composition.provideLogger();
     metrics = require('@tryghost/metrics');
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
     debug('End: Load logging');
+
+    // What boot hands every edge. Building the adapter manager loads no
+    // adapters; initCore validates them. Code that cannot take arguments yet
+    // reads the manager through Core's bridge, and some of it captures adapters
+    // when it loads, as core/app.js loads models, so it is registered here,
+    // before anything else loads. The shared phase in initCore adds the
+    // shared modules' interfaces, such as `limits`; nothing before it may read
+    // them from site.
+    debug('Begin: Site dependencies');
+    site = { logging, adapterManager: composition.provideAdapterManager() };
+    require('./composition').registerAdapterManager(site.adapterManager);
+    debug('End: Site dependencies');
 
     // At this point logging is required, so we can handle errors better
 
@@ -780,7 +807,13 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config });
+    await initCore({
+      ghostServer,
+      config,
+      site,
+      startShared: composition.startShared,
+      startBetterAuth: composition.startBetterAuth,
+    });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners
@@ -804,7 +837,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     const knex = require('./server/data/db').knex;
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
-    await initServices({ ghostServer, config, prometheusClient, jobsService });
+    await initServices({ ghostServer, config, prometheusClient, jobsService, site });
 
     debug('End: Load Ghost Services & Apps');
 

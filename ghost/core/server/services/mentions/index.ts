@@ -1,6 +1,7 @@
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '#support/service';
 
-export default defineService('Mentions', async () => {
+// Boot initializes oEmbed before this root, which reads its ready instance.
+export default defineService('Mentions', () => {
   const MentionController = require('./mention-controller');
   const WebmentionMetadata = require('./webmention-metadata');
   const MentionsAPI = require('./mentions-api');
@@ -19,7 +20,7 @@ export default defineService('Mentions', async () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const settingsCache = require('../../../shared/settings-cache');
   const urlService = require('../url');
-  const oembedService = require('../oembed');
+  const oembedService = require('../oembed').default.service;
   const jobsService = require('../jobs-service').getInstance();
 
   const repository = new BookshelfMentionRepository({
@@ -44,8 +45,8 @@ export default defineService('Mentions', async () => {
     logging,
   });
 
-  const controller = new MentionController({ logging });
-  await controller.init({
+  const controller = new MentionController({
+    logging,
     api,
     jobsService,
     mentionResourceService: {

@@ -1,19 +1,22 @@
 const _ = require('lodash');
 const StripeService = require('./stripe-service');
 const logging = require('@tryghost/logging');
-const { tracer } = require('../../lib/tracing');
+const { tracer, meter } = require('../../lib/tracing');
 const { stripeTracking } = require('./tracking');
+const sentry = require('../../../shared/sentry');
 const membersService = require('../members');
 const config = require('../../../shared/config');
-const settings = require('../../../shared/settings-cache');
 const urlUtils = require('../../../shared/url-utils').default;
 const events = require('../../lib/common/events');
 const models = require('../../models');
+const { WebhookStore } = require('./webhook-store');
+const { PendingCheckoutRepository } = require('./pending-checkouts/repository');
+const db = require('../../data/db');
 const { getConfig } = require('./config');
 const settingsHelpers = require('../settings-helpers');
 const donationService = require('../donations').default;
 const giftService = require('../gifts');
-const staffService = require('../staff');
+const staffService = require('../staff').default;
 const labs = require('../../../shared/labs');
 const settingsCache = require('../../../shared/settings-cache');
 const tpl = require('@tryghost/tpl');
@@ -39,9 +42,12 @@ const debouncedConfigureApi = _.debounce(() => {
   });
 }, 600);
 
+const tracking = stripeTracking({ tracer, meter });
+
 module.exports = new StripeService({
   labs,
-  tracking: stripeTracking(tracer),
+  tracking,
+  sentry,
   membersService,
   models: _.pick(models, [
     'Product',
@@ -51,30 +57,19 @@ module.exports = new StripeService({
     'Offer',
     'Settings',
   ]),
-  StripeWebhook: {
-    async get() {
-      return {
-        webhook_id: settings.get('members_stripe_webhook_id'),
-        secret: settings.get('members_stripe_webhook_secret'),
-      };
-    },
-    async save(data) {
-      await models.Settings.edit([
-        {
-          key: 'members_stripe_webhook_id',
-          value: data.webhook_id,
-        },
-        {
-          key: 'members_stripe_webhook_secret',
-          value: data.secret,
-        },
-      ]);
-    },
-  },
+  StripeWebhook: new WebhookStore({
+    settingsCache,
+    Settings: models.Settings,
+    transaction: (fn) => models.Base.transaction(fn),
+  }),
   donationService,
   giftService,
   staffService,
   settingsCache,
+  // Read each time it's used, as the site's uuid is a site fact (see docs/practices/dependencies.md).
+  siteUuid: () => settingsCache.get('site_uuid'),
+  // Given `db` rather than `db.knex`, which isn't connected yet when this module is first required.
+  pendingCheckouts: new PendingCheckoutRepository({ db, logging, tracking }),
 });
 
 function stripeSettingsChanged(model) {

@@ -1,29 +1,15 @@
 import type { ReadonlyDeep } from 'type-fest';
 import _ from 'lodash';
-import { z } from 'zod';
 import { bindAll as bindUrlHelpers, type BoundHelpers } from '@tryghost/config-url-helpers';
 import { bindAll as bindHelpers, type ConfigHelpers } from './helpers';
 import { guardReadOnly, shouldGuard } from './guard';
+import { z } from 'zod';
+import { lenient, parseLeniently } from './lenient';
+import { reportInvalid } from './report';
 import { configSchema, type ConfigAt, type ConfigPath, type ValidatedConfig } from './schema';
+import { deepFreeze } from '../deep-freeze';
 
-/**
- * Recursively freeze a plain-data tree in place. Only safe on a structure
- * nothing else holds a reference to, and an already-frozen subtree is left
- * alone, children included.
- */
-export function deepFreeze<T>(value: T): T {
-  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) {
-    return value;
-  }
-
-  Object.freeze(value);
-
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
-  }
-
-  return value;
-}
+const lenientConfigSchema = lenient(configSchema);
 
 /**
  * Whether a schema violation is fatal.
@@ -37,10 +23,11 @@ export function deepFreeze<T>(value: T): T {
  * `GHOST_CONFIG_SCHEMA_STRICT` overrides in either direction, which is how a
  * production deploy opts in once it trusts the schema.
  *
- * @TODO: removing this flag retires checkUrlProtocol() in ./utils.ts with it,
- * and makes every required key a hard boot failure everywhere - which is only
- * safe once the schema is known to match what Ghost(Pro) and self-hosters
- * actually supply.
+ * Keys marked `.meta({fatal: true})` fail boot in every environment regardless.
+ *
+ * @TODO: removing this flag makes every required key a hard boot failure
+ * everywhere - which is only safe once the schema is known to match what
+ * Ghost(Pro) and self-hosters actually supply.
  *
  * `startsWith('test')` matches `isTestEnv()` in ./helpers.ts, covering `testing`
  * and `testing-mysql`.
@@ -52,6 +39,23 @@ function isStrict(env: string): boolean {
     return override === 'true';
   }
 
+  return env === 'development' || env.startsWith('test');
+}
+
+/**
+ * Whether `config.set()` and `config.reset()` work.
+ *
+ * They exist for tests, so they only work in the environments this repo runs
+ * itself. Everywhere else they throw. Freezing the tree does not cover them:
+ * `set()` never writes into a built tree, it records an override and builds a
+ * new one. Anything that can reach the config object and call a method - a
+ * theme template that found a path to it, say - could otherwise repoint an
+ * adapter at a file of its choosing.
+ *
+ * Decided by the env the config was built with, not by `process.env.NODE_ENV`
+ * at call time, so a test that switches NODE_ENV after boot keeps its overrides.
+ */
+function allowsOverrides(env: string): boolean {
   return env === 'development' || env.startsWith('test');
 }
 
@@ -74,26 +78,33 @@ function readOnly(tree: Record<string, unknown>): ValidatedConfig {
  * frozen out from under its other owner.
  */
 export function validateConfig(tree: Record<string, unknown>): ValidatedConfig {
-  const result = configSchema.safeParse(tree);
+  const env = String(tree.env);
 
-  if (result.success) {
+  if (isStrict(env)) {
+    const result = configSchema.safeParse(tree);
+    if (!result.success) {
+      reportInvalid(result.error.issues, { strict: true, env });
+    }
     return readOnly(result.data as Record<string, unknown>);
   }
 
-  const report = z.prettifyError(result.error);
-
-  if (isStrict(String(tree.env))) {
-    // new Error is allowed here, as we do not want config to depend on @tryghost/error
-    // oxlint-disable-next-line ghost/ghost-custom/no-native-error
-    throw new Error(`Ghost config failed validation:\n${report}`);
+  // A bad key falls back to its raw value; everything else, transforms
+  // included, still parses. Only a `fatal` key fails the whole tree.
+  let parsed: ReturnType<typeof parseLeniently<typeof configSchema>>;
+  try {
+    parsed = parseLeniently(lenientConfigSchema, tree);
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      reportInvalid(err.issues, { strict: true, env });
+    }
+    throw err;
   }
 
-  // eslint-disable-next-line no-console
-  console.error(
-    `Ghost config failed validation (not enforced in the ${tree.env} environment):\n${report}`,
-  );
+  if (parsed.issues.length) {
+    reportInvalid(parsed.issues, { strict: false, env });
+  }
 
-  return readOnly(tree);
+  return readOnly(parsed.data as Record<string, unknown>);
 }
 
 /**
@@ -118,6 +129,7 @@ export interface GhostConfig extends BoundHelpers, ConfigHelpers {
    * Override a key path and rebuild.
    *
    * For tests only - nothing in `core/` writes config, and boot does not either.
+   * Throws unless the config was built for `development` or a `test*` env.
    * Each call rebuilds the whole tree from the loaded sources plus every
    * override recorded so far, so config is never briefly half-written.
    *
@@ -130,7 +142,7 @@ export interface GhostConfig extends BoundHelpers, ConfigHelpers {
    * case where the difference shows.
    */
   set(key: string, value: unknown): void;
-  /** Drop every override and rebuild. For tests only. */
+  /** Drop every override and rebuild. For tests only, and throws outside them like `set()`. */
   reset(): void;
 }
 
@@ -210,6 +222,19 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     current = build();
   }
 
+  const overridable = allowsOverrides(String(base.env));
+
+  function assertOverridable(method: string): void {
+    if (!overridable) {
+      // A native TypeError on purpose, as in ./guard.ts: config must not depend
+      // on @tryghost/errors.
+      // oxlint-disable-next-line ghost/ghost-custom/ghost-error-usage
+      throw new TypeError(
+        `config.${method}() is for tests only and is disabled in the "${String(base.env)}" environment.`,
+      );
+    }
+  }
+
   const config = {
     get(key?: string): unknown {
       if (key === undefined) {
@@ -222,6 +247,8 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     },
 
     set(key: string, value: unknown): void {
+      assertOverridable('set');
+
       // Cloned first, before anything is recorded: cloning can throw - on a
       // value with a throwing getter, say - and doing it here means that throw
       // cannot leave `overrides` half-updated. cloneDeep rather than
@@ -257,6 +284,8 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     },
 
     reset(): void {
+      assertOverridable('reset');
+
       overrides.clear();
       rebuild();
     },

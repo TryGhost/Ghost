@@ -26,9 +26,8 @@ concurrency:
 
 env:
   FORCE_COLOR: 1
-  # See ci.yml for both of these.
+  # See ci.yml.
   DISABLE_V8_COMPILE_CACHE: 1
-  NX_NATIVE_COMMAND_RUNNER: 'false'
   GHCR_IMAGE: ghcr.io/tryghost/ghost
   DOCKERHUB_IMAGE: docker.io/ghost/nightly
 
@@ -77,44 +76,9 @@ jobs:
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
-  build_admin:
-    name: Build Admin
-    needs: [resolve]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.resolve.outputs.sha }}
-          persist-credentials: false
-
-      - name: Read Node version
-        run: echo "NODE_VERSION=$(cat .nvmrc)" >> "$GITHUB_ENV"
-
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      # Same build and packing as ci.yml's job_build_admin, without the Sentry
-      # debug IDs (IS_SHIPPING): nightly sourcemaps are not uploaded.
-      - name: Build admin
-        run: pnpm nx run @tryghost/admin:build
-
-      - name: Pack admin build
-        run: tar --exclude='*.map' -czf admin-build.tar.gz -C ghost/core/built admin embed-renderer
-
-      - name: Upload admin build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: admin-build
-          path: admin-build.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-
   build:
     name: Build ${{ matrix.arch }}
-    needs: [resolve, build_admin]
+    needs: [resolve]
     # Native runners per architecture: the deploy stage's pnpm install and tsc
     # builds are far too slow under QEMU emulation.
     runs-on: ${{ matrix.runner }}
@@ -148,18 +112,6 @@ jobs:
           PKG_VERSION=$(jq -r .version ghost/package.json)
           echo "GHOST_BUILD_VERSION=${PKG_VERSION}+${SHA:0:7}" >> "$GITHUB_ENV"
 
-      - name: Download admin build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: admin-build
-          # Outside the build context, as in ci.yml's job_docker.
-          path: ${{ runner.temp }}/admin-artifact
-
-      - name: Extract admin build into context
-        run: |
-          mkdir -p ghost/core/built
-          tar -xzf "${RUNNER_TEMP}/admin-artifact/admin-build.tar.gz" -C ghost/core/built
-
       - name: Setup Docker Registry Mirrors
         uses: ./.github/actions/setup-docker-registry-mirrors
 
@@ -191,6 +143,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_BRANCH=main
           load: true
           tags: ghost-selfhost:smoke
           # main's cache is amd64-only, so arm64 builds from scratch.
@@ -261,6 +214,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_BRANCH=main
           labels: |
             org.opencontainers.image.title=Ghost (nightly)
             org.opencontainers.image.description=Nightly self-hosting build of Ghost from main. Not for production use.

@@ -43,6 +43,15 @@ const tsLegacyRelaxations = {
   '@typescript-eslint/no-inferrable-types': 'off',
 };
 
+// An Express app variable: `app`, or one ending in `App` such as `siteApp`.
+const EXPRESS_APP_NAME = '/^(app|[a-zA-Z]+App)$/';
+// The settings Express itself reads (expressjs.com app.set), plus `name`, which
+// shared/express.js sets for logging.
+const EXPRESS_OWN_SETTINGS =
+  '/^(case sensitive routing|env|etag|jsonp callback name|json escape|json replacer|json spaces|query parser|strict routing|subdomain offset|trust proxy|views|view cache|view engine|x-powered-by|name)$/';
+const EXPRESS_APP_STATE_MESSAGE =
+  'Express passes app settings and app.locals to every view, so theme templates can read them. Do not store services or other state there: require frontend services directly, and reach server services through frontend/services/proxy.js.';
+
 const migrationLoopRules = [
   'error',
   { selector: 'ForStatement', message: 'For statements can perform badly in migrations' },
@@ -83,12 +92,11 @@ export default tseslint.config(
     ...strictLinterOptions,
   },
   // ============================================================
-  // Base: server / kernel / shared / frontend / root JS files
+  // Base: server / shared / frontend / root JS files
   // ============================================================
   {
     files: [
       'core/server/**/*.js',
-      'core/kernel/**/*.js',
       'core/shared/**/*.js',
       'core/frontend/**/*.js',
       'core/*.js',
@@ -114,7 +122,7 @@ export default tseslint.config(
   // TypeScript files
   // ============================================================
   {
-    files: ['core/**/*.ts', '*.ts'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     extends: [...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -154,10 +162,43 @@ export default tseslint.config(
   // TypeScript override block: must come AFTER tseslint extends to win.
   // ============================================================
   {
-    files: ['core/**/*.ts', '*.ts'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       ...tsLegacyRelaxations,
+    },
+  },
+  // ============================================================
+  // Express app state reaches theme templates
+  // ============================================================
+  // Express hands every view its app settings (as `settings`) and `app.locals`,
+  // so anything stored there is readable from an uploaded theme. Keep app
+  // settings to Express's own and reach services through the frontend proxy or
+  // a direct require. See docs/codebase/runtime-architecture.md.
+  // Comes before the migration and schema.ts blocks, whose own
+  // no-restricted-syntax lists replace this one for those files.
+  {
+    files: ['core/**/*.{js,ts}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `CallExpression[callee.property.name="set"]:matches([callee.object.name=${EXPRESS_APP_NAME}], [callee.object.property.name="app"]):not([arguments.0.value=${EXPRESS_OWN_SETTINGS}])`,
+          message: EXPRESS_APP_STATE_MESSAGE,
+        },
+        {
+          selector: `AssignmentExpression[left.object.property.name="locals"]:matches([left.object.object.name=${EXPRESS_APP_NAME}], [left.object.object.property.name="app"])`,
+          message: EXPRESS_APP_STATE_MESSAGE,
+        },
+        {
+          selector: `AssignmentExpression[left.property.name="locals"]:matches([left.object.name=${EXPRESS_APP_NAME}], [left.object.property.name="app"])`,
+          message: EXPRESS_APP_STATE_MESSAGE,
+        },
+        {
+          selector: `CallExpression[callee.object.name="Object"][callee.property.name="assign"][arguments.0.property.name="locals"]:matches([arguments.0.object.name=${EXPRESS_APP_NAME}], [arguments.0.object.property.name="app"])`,
+          message: EXPRESS_APP_STATE_MESSAGE,
+        },
+      ],
     },
   },
   // ============================================================
@@ -172,10 +213,10 @@ export default tseslint.config(
     },
   },
   // ============================================================
-  // schema.js: no created_by/updated_by columns
+  // schema.ts: no created_by/updated_by columns
   // ============================================================
   {
-    files: ['core/server/data/schema/schema.js'],
+    files: ['core/server/data/schema/schema.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -188,6 +229,28 @@ export default tseslint.config(
           selector: 'Property[key.name="updated_by"]',
           message:
             '`updated_by` is not allowed - The action log should be used to record user actions.',
+        },
+      ],
+    },
+  },
+  // ============================================================
+  // The metafields core knows neither custom fields nor the members resource
+  // ============================================================
+  {
+    files: ['core/server/services/members-metafields/metafields/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // A sibling of the core folder, such as `../callers` or `../custom-fields/namespace`,
+              // rather than a shared library further up.
+              regex: '^\\.\\./(?!\\.\\./)',
+              message:
+                'The metafields core stores and reads fields for any resource and namespace owner. Custom fields and the members resource build on it, not the reverse.',
+            },
+          ],
         },
       ],
     },

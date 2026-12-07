@@ -27,9 +27,9 @@ class NewslettersService {
    * @param {Object} options.singleUseTokenProvider
    * @param {Object} options.urlUtils
    * @param {ILimitService} options.limitService
-   * @param {Object} options.emailAddressService
+   * @param {import('../../../../shared/mail').SenderPolicy} options.senderPolicy
    * @param {Object} options.labs
-   * @param {Object} options.logging
+   * @param {import('@tryghost/logging').GhostLogger} options.logging
    * @param {Object} options.sentry
    */
   constructor({
@@ -40,7 +40,7 @@ class NewslettersService {
     urlUtils,
     limitService,
     labs,
-    emailAddressService,
+    senderPolicy,
     logging,
     sentry,
   }) {
@@ -52,7 +52,7 @@ class NewslettersService {
     /** @private */
     this.labs = labs;
     /** @private */
-    this.emailAddressService = emailAddressService;
+    this.senderPolicy = senderPolicy;
     /** @private */
     this.logging = logging;
 
@@ -335,7 +335,7 @@ class NewslettersService {
           continue;
         }
 
-        const validated = this.emailAddressService.service.validate(email, type);
+        const validated = this.senderPolicy.validate(email, type);
 
         if (!validated.allowed) {
           throw new errors.ValidationError({
@@ -365,10 +365,7 @@ class NewslettersService {
       attrs.sender_email !== undefined &&
       newsletter.get('sender_email') !== attrs.sender_email;
     if (didChangeReplyTo && !didChangeSenderEmail && newsletter.get('sender_email')) {
-      const validated = this.emailAddressService.service.validate(
-        newsletter.get('sender_email'),
-        'from',
-      );
+      const validated = this.senderPolicy.validate(newsletter.get('sender_email'), 'from');
       if (!validated.allowed) {
         this.logging.info(
           `Resetting sender_email for newsletter ${newsletter.id} because it became invalid`,

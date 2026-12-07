@@ -4,7 +4,9 @@ const sinon = require('sinon');
 
 const api = require('../../../../../core/frontend/services/proxy').api;
 const data = require('../../../../../core/frontend/services/data');
-const matchPermalinkParams = require('../../../../../core/frontend/services/data/match-permalink-params');
+const {
+  matchPermalinkParams,
+} = require('../../../../../core/frontend/services/data/match-permalink-params');
 const testUtils = require('../../../../utils');
 
 describe('Unit - frontend/data/entry-lookup', function () {
@@ -34,7 +36,7 @@ describe('Unit - frontend/data/entry-lookup', function () {
 
       pagesReadStub //.withArgs({slug: pages[0].slug, include: 'author,authors,tags,tiers'})
         .resolves({
-          pages: pages,
+          pages,
         });
 
       sinon.stub(api, 'postsPublic').get(() => {
@@ -83,7 +85,7 @@ describe('Unit - frontend/data/entry-lookup', function () {
 
       postsReadStub //.withArgs({slug: posts[0].slug, include: 'author,authors,tags,tiers'})
         .resolves({
-          posts: posts,
+          posts,
         });
 
       sinon.stub(api, 'postsPublic').get(() => {

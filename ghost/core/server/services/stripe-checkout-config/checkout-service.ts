@@ -1,6 +1,5 @@
 import type { GhostLogger } from '@tryghost/logging';
 import {
-  COLLECTION_FLAG,
   type AskedPart,
   type AskedParts,
   type Asking,
@@ -11,26 +10,21 @@ import {
 } from './models';
 import type { RequestedParts, StripeCheckoutConfigService } from './service';
 
-/** The private flag the config is behind. The collected parts are behind their own flag too. */
-const DESIGN_FLAG = 'stripeCheckoutDesign';
-
 /** Every collected part asking for nothing. */
 export const NOTHING_COLLECTED = Object.freeze({
   shipping: null,
   phone: null,
-  taxNumber: null,
 } satisfies Record<CollectedSection, null>);
 
 /** How a checkout asks for each collected part: as set, without the tiers it covers. */
 const ASKING: { [Section in CollectedSection]: (part: AskedParts[Section]) => Asking[Section] } = {
   shipping: ({ allowedCountries }) => ({ allowedCountries }),
   phone: () => ({}),
-  taxNumber: () => ({}),
 };
 
 /**
  * The checkout the config makes for a subscription to this paid tier: its design, asking for
- * each collected part that covers the tier and has somewhere to keep the answer.
+ * each collected part that covers the tier.
  */
 function checkoutForTier(config: CheckoutSessionConfig, tierId: string): CheckoutDefinition {
   const ask = <Section extends CollectedSection>(
@@ -43,28 +37,25 @@ function checkoutForTier(config: CheckoutSessionConfig, tierId: string): Checkou
     asks: {
       shipping: ask('shipping', config.shipping),
       phone: ask('phone', config.phone),
-      taxNumber: ask('taxNumber', config.taxNumber),
     },
   };
 }
 
 /** Whether a checkout for this paid tier asks for what a collected part collects. */
 function asksOn(part: AskedPart, tierId: string) {
-  return part.collectable && (part.tierIds === null || part.tierIds.includes(tierId));
+  return part.tierIds === null || part.tierIds.includes(tierId);
 }
 
 /** What deciding checkouts needs. */
 export interface CheckoutServiceDeps {
   config: Pick<StripeCheckoutConfigService, 'readForCheckout'>;
-  labs: { isSet(flag: string): boolean };
   logging: GhostLogger;
 }
 
 /**
  * Decides the Stripe Checkout pages Ghost opens from the site's config: the checkout a buyer
- * gets, and previews of settings not saved yet. Nothing from the config applies while its
- * flags are off, and a checkout Ghost has no settings for is null, so Stripe uses the
- * merchant's own.
+ * gets, and previews of settings not saved yet. A checkout Ghost has no settings for is null,
+ * so Stripe uses the merchant's own.
  */
 export class CheckoutService {
   private deps: CheckoutServiceDeps;
@@ -94,37 +85,15 @@ export class CheckoutService {
     tierId: string,
     { design, ...unsaved }: { design: StripeCheckoutDesign | null } & RequestedParts,
   ): Promise<CheckoutDefinition> {
-    const collection = this.collecting()
-      ? await this.deps.config.readForCheckout(unsaved)
-      : NOTHING_COLLECTED;
+    const collection = await this.deps.config.readForCheckout(unsaved);
     return checkoutForTier({ ...collection, design }, tierId);
-  }
-
-  /**
-   * The config as checkouts use it, without the collected parts while their flag is off. Null
-   * while the design flag is off or the config can't be read.
-   */
-  private async readConfig(): Promise<CheckoutSessionConfig | null> {
-    // The collected parts only release after the design, so nothing is read while it's off.
-    if (!this.deps.labs.isSet(DESIGN_FLAG)) {
-      return null;
-    }
-    const config = await this.readSaved();
-    if (!config) {
-      return null;
-    }
-    return this.collecting() ? config : { design: config.design, ...NOTHING_COLLECTED };
-  }
-
-  private collecting(): boolean {
-    return this.deps.labs.isSet(COLLECTION_FLAG);
   }
 
   /**
    * The config as saved, or null when it can't be read. This never throws: a checkout without
    * Ghost's settings still takes payment, while a failed one doesn't.
    */
-  private async readSaved(): Promise<CheckoutSessionConfig | null> {
+  private async readConfig(): Promise<CheckoutSessionConfig | null> {
     try {
       return await this.deps.config.readForCheckout();
     } catch (err) {

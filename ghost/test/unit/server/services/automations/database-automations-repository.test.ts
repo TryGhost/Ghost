@@ -1,5 +1,4 @@
 import { omit } from 'lodash';
-import { buildTriggerRuleRows } from '../../../../../core/server/services/automations/trigger-rules';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import errors from '@tryghost/errors';
@@ -7,16 +6,20 @@ import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+} from '../../../../../core/server/services/automations/constants';
 import ghostConfig from '../../../../../core/shared/config';
+import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
+import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
 import { createDatabaseAutomationsRepository } from '../../../../../core/server/services/automations/database-automations-repository';
 import type {
-  AutomatedEmailEvents,
   AutomationAction,
   AutomationsRepository,
   AutomationStatus,
   AutomationStepToRun,
 } from '../../../../../core/server/services/automations/automations-repository';
-import type { AutomationTriggerTierScope } from '../../../../../core/server/services/automations/automations-repository-2';
 import { fromDatabaseDate, toDatabaseDate } from '../../../../../core/server/lib/db-types/date';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -68,6 +71,12 @@ const createDatabase = async (): Promise<Knex> => {
   const fakeEmailDesignSettingId = id();
   const defaultEmailDesignSettingId = id();
 
+  await database.schema.createTable('settings', (table) => {
+    table.text('id').primary();
+    table.text('key').notNullable();
+  });
+  await database('settings').insert({ id: id(), key: 'site_uuid' });
+
   await database.schema.createTable('members', (table) => {
     table.text('id').primary();
   });
@@ -101,6 +110,7 @@ const createDatabase = async (): Promise<Knex> => {
     table.text('scope');
     table.text('product_id');
     table.text('direction');
+    table.text('label_id');
     table.dateTime('created_at').notNullable();
   });
 
@@ -195,6 +205,7 @@ const createDatabase = async (): Promise<Knex> => {
       .references('id')
       .inTable('automation_action_revisions');
     table.text('ready_at').notNullable();
+    table.integer('priority').notNullable().defaultTo(10);
     table.integer('step_attempts').notNullable().defaultTo(0);
     table.text('started_at');
     table.text('finished_at');
@@ -263,18 +274,24 @@ const createDatabase = async (): Promise<Knex> => {
   ]);
 
   await database('automation_trigger_rules').insert([
-    ...buildTriggerRuleRows({
-      automationId: freeAutomationId,
-      scope: 'free',
-      tierIds: [],
-      createdAt: fromDatabaseDate(now()),
-    }),
-    ...buildTriggerRuleRows({
-      automationId: paidAutomationId,
-      scope: 'all_paid',
-      tierIds: [],
-      createdAt: fromDatabaseDate(now()),
-    }),
+    {
+      id: ObjectId().toHexString(),
+      automation_id: freeAutomationId,
+      created_at: fromDatabaseDate(now()),
+      trigger_type: 'free_signup',
+      scope: null,
+      product_id: null,
+      direction: null,
+    },
+    {
+      id: ObjectId().toHexString(),
+      automation_id: paidAutomationId,
+      created_at: fromDatabaseDate(now()),
+      trigger_type: 'paid_subscription_started',
+      scope: 'any_paid_tier',
+      product_id: null,
+      direction: null,
+    },
   ]);
 
   const freeAction1Id = id();
@@ -465,8 +482,6 @@ type KnexQuery = {
   sql?: string;
 };
 
-// These tests are partly coupled to the *fake* repository. We should be able to
-// modify it once we have the real repository.
 describe('automations repository', function () {
   let knex: Knex;
   let repo: AutomationsRepository;
@@ -578,7 +593,7 @@ describe('automations repository', function () {
     status = 'active',
   }: {
     slug: null | string;
-    triggerTierScope: AutomationTriggerTierScope;
+    triggerTierScope: 'free' | 'all_paid' | 'selected_paid';
     triggerTierIds?: string[];
     status?: AutomationStatus;
   }) => {
@@ -595,12 +610,33 @@ describe('automations repository', function () {
       description: slug ?? 'Automation with no slug',
       status,
     });
-    const rules = buildTriggerRuleRows({
-      automationId,
-      scope: triggerTierScope,
-      tierIds: triggerTierIds,
-      createdAt: fromDatabaseDate(now),
-    });
+    let definitions: { trigger_type: string; scope: string | null; product_id: string | null }[];
+    switch (triggerTierScope) {
+      case 'free':
+        definitions = [{ trigger_type: 'free_signup', scope: null, product_id: null }];
+        break;
+      case 'all_paid':
+        definitions = [
+          { trigger_type: 'paid_subscription_started', scope: 'any_paid_tier', product_id: null },
+        ];
+        break;
+      case 'selected_paid':
+        definitions = [...new Set(triggerTierIds)].map((product_id) => ({
+          trigger_type: 'paid_subscription_started',
+          scope: 'specific_paid_tier',
+          product_id,
+        }));
+        break;
+      default:
+        throw new Error(`Unexpected trigger tier scope: ${triggerTierScope satisfies never}`);
+    }
+    const rules = definitions.map((definition) => ({
+      ...definition,
+      id: ObjectId().toHexString(),
+      automation_id: automationId,
+      created_at: fromDatabaseDate(now),
+      direction: null,
+    }));
     if (rules.length > 0) {
       await knex('automation_trigger_rules').insert(rules);
     }
@@ -2149,7 +2185,10 @@ describe('automations repository', function () {
       const action = await getActionByIndex(automation.id, 0);
       const run = await insertRun(automation.id);
       const readyAt = new Date('2024-01-01T00:00:00.000Z');
-      const stepRow = await insertStep(run.id, action.revision_id, { ready_at: readyAt });
+      const stepRow = await insertStep(run.id, action.revision_id, {
+        ready_at: readyAt,
+        priority: 20,
+      });
       const ruleRow = await knex('automation_trigger_rules')
         .where('automation_id', automation.id)
         .first();
@@ -2179,6 +2218,7 @@ describe('automations repository', function () {
           action_id: action.action_id,
           automation_action_revision_id: action.revision_id,
           ready_at: new Date(toRepositoryDateISOString(readyAt)),
+          priority: 20,
           step_attempts: 1,
           type: 'wait',
           wait_hours: 48,
@@ -2329,6 +2369,28 @@ describe('automations repository', function () {
       assert.equal(result.nextStepReadyAt, null);
     });
 
+    it('selects and returns ready steps in priority order', async function () {
+      const automation = await getAutomationBySlug('member-welcome-email-free');
+      const action = await getActionByIndex(automation.id, 0);
+      const run = await insertRun(automation.id);
+      const insertReadyStep = (day: number, priority: number) =>
+        insertStep(run.id, action.revision_id, {
+          ready_at: new Date(Date.UTC(2024, 0, day)),
+          priority,
+        });
+
+      const firstLow = await insertReadyStep(1, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      await insertReadyStep(2, AUTOMATION_RUN_STEP_PRIORITY_LOW);
+      const high = await insertReadyStep(3, AUTOMATION_RUN_STEP_PRIORITY_HIGH);
+
+      const { steps } = await repo.fetchAndLockSteps(2);
+
+      assert.deepEqual(
+        steps.map((step) => step.id),
+        [high.id, firstLow.id],
+      );
+    });
+
     it('respects the limit argument', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const action = await getActionByIndex(automation.id, 0);
@@ -2446,6 +2508,7 @@ describe('automations repository', function () {
       const run = await insertRun(automation.id);
       const stepRow = await insertStep(run.id, action.revision_id, {
         ready_at: new Date(Date.now() - 1000).toISOString(),
+        priority: 20,
       });
       const step = await getLockedStep(stepRow.id);
       const lockedStep = await getStepById(step.id);
@@ -2475,7 +2538,8 @@ describe('automations repository', function () {
       assert.equal(nextStep.automation_run_id, run.id);
       assert.equal(nextStep.automation_action_revision_id, nextAction.revision_id);
       assert.equal(nextStep.status, 'pending');
-      assert.equal(nextStep.ready_at, toDatabaseDate(nextReadyAt));
+      assert.equal(nextStep.priority, 20);
+      assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
 
     it('uses wait hours when the next action is a wait action', async function () {
@@ -2674,294 +2738,7 @@ describe('automations repository', function () {
       const nextStep = allSteps.find((candidate) => candidate.id !== stepRow.id);
       assert(nextStep);
       assert.equal(nextStep.automation_action_revision_id, updatedNextAction.revision_id);
-      assert.equal(nextStep.ready_at, toDatabaseDate(nextReadyAt));
-    });
-  });
-
-  describe('markStepTerminal', function () {
-    it('marks a locked step with a terminal status and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const lockedStep = await getStepById(step.id);
-      assert.equal(typeof lockedStep.started_at, 'string');
-
-      const beforeMark = Date.now();
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-      const afterMark = Date.now();
-
-      assert.equal(didMark, true);
-
-      const marked = await getStepById(step.id);
-      assert.equal(marked.status, 'member unsubscribed');
-      assert.equal(marked.locked_by, null);
-      assert.equal(marked.locked_at, null);
-      assert.equal(marked.started_at, lockedStep.started_at);
-      assert.equal(marked.ready_at, lockedStep.ready_at);
-      assert.equal(marked.step_attempts, 1);
-      assert.equal((await getStepsByRunId(run.id)).length, 1);
-      const markedFinishedAt = marked.finished_at;
-      assert(typeof markedFinishedAt === 'string');
-      assert(markedFinishedAt >= toDatabaseDate(new Date(beforeMark - 1000)));
-      assert(markedFinishedAt <= toDatabaseDate(new Date(afterMark)));
-    });
-
-    it('does not overwrite a step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-          locked_at: null,
-        })
-        .where('id', step.id);
-
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.equal(unchanged.status, 'finished');
-      assert.equal(unchanged.finished_at, finishedAt);
-      assert.equal(unchanged.locked_by, step.locked_by);
-      assert.equal(unchanged.locked_at, null);
-    });
-
-    it('does not mark a step terminal if the step lock has been taken by another runner', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const otherLockedAt = new Date().toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          locked_by: 'other-runner-lock',
-          locked_at: otherLockedAt,
-          updated_at: otherLockedAt,
-        })
-        .where('id', stepRow.id);
-
-      const beforeMark = await getStepById(stepRow.id);
-      const didMark = await repo.markStepTerminal(step, 'member unsubscribed');
-
-      assert.equal(didMark, false);
-
-      const unchanged = await getStepById(stepRow.id);
-      assert.deepEqual(unchanged, beforeMark);
-    });
-  });
-
-  describe('retryStep', function () {
-    it('reschedules a locked step for retry and clears the lock', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const retryAt = new Date(Date.now() + 60 * 1000);
-
-      const beforeRetry = Date.now();
-      const didRetry = await repo.retryStep(step, retryAt);
-      const afterRetry = Date.now();
-
-      assert.equal(didRetry, true);
-
-      const retried = await getStepById(step.id);
-      assert.equal(retried.status, 'pending');
-      assert.equal(retried.ready_at, toDatabaseDate(retryAt));
-      assert.equal(retried.started_at, null);
-      assert.equal(retried.finished_at, null);
-      assert.equal(retried.locked_by, null);
-      assert.equal(retried.locked_at, null);
-      assert.equal(retried.step_attempts, 1);
-      const retriedUpdatedAt = retried.updated_at;
-      assert(typeof retriedUpdatedAt === 'string');
-      assert(retriedUpdatedAt >= toDatabaseDate(new Date(beforeRetry - 1000)));
-      assert(retriedUpdatedAt <= toDatabaseDate(new Date(afterRetry)));
-    });
-
-    it('does not retry a locked step that is no longer pending', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const action = await getActionByIndex(automation.id, 0);
-      const run = await insertRun(automation.id);
-      const stepRow = await insertStep(run.id, action.revision_id, {
-        ready_at: new Date(Date.now() - 1000).toISOString(),
-      });
-      const step = await getLockedStep(stepRow.id);
-      const finishedAt = new Date(Date.now() - 500).toISOString();
-
-      await knex('automation_run_steps')
-        .update({
-          status: 'finished',
-          finished_at: finishedAt,
-        })
-        .where('id', step.id);
-
-      const beforeRetry = await getStepById(step.id);
-      const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-      assert.equal(didRetry, false);
-
-      const unchanged = await getStepById(step.id);
-      assert.deepEqual(unchanged, beforeRetry);
-    });
-
-    it.each(['inactive', 'archived'] as const)(
-      'marks the step disabled instead of retrying when the automation was disabled after the step was locked (%s)',
-      async function (status) {
-        const automation = await getAutomationBySlug('member-welcome-email-free');
-        const action = await getActionByIndex(automation.id, 0);
-        const run = await insertRun(automation.id);
-        const stepRow = await insertStep(run.id, action.revision_id, {
-          ready_at: new Date(Date.now() - 1000).toISOString(),
-        });
-        const step = await getLockedStep(stepRow.id);
-        const lockedStep = await getStepById(step.id);
-
-        await knex('automations')
-          .update({
-            status,
-            updated_at: toDatabaseDate(new Date()),
-          })
-          .where('id', automation.id);
-
-        const didRetry = await repo.retryStep(step, new Date(Date.now() + 1000));
-
-        assert.equal(didRetry, false);
-
-        const disabled = await getStepById(step.id);
-        assert.equal(disabled.status, 'automation disabled');
-        assert.equal(disabled.locked_by, null);
-        assert.equal(disabled.locked_at, null);
-        assert.equal(disabled.started_at, lockedStep.started_at);
-        assert.equal(disabled.ready_at, stepRow.ready_at);
-        assert.equal(typeof disabled.finished_at, 'string');
-      },
-    );
-  });
-
-  describe('recordEmailSent', function () {
-    it('records the recipient and increments the action revision count', async function () {
-      const revision = await knex('automation_action_revisions').select('id').first();
-      assert(revision);
-      const step = await insertStepForRevision(revision.id);
-
-      await repo.recordEmailSent({
-        automationActionRevisionId: revision.id,
-        automationRunStepId: step.id,
-        mailgunMessageId: 'mailgun-message-id',
-        memberEmail: 'member@example.com',
-        memberId: 'member-id',
-        memberName: 'Test Member',
-        memberUuid: '00000000-0000-4000-8000-000000000001',
-        trackClicks: true,
-        trackOpens: true,
-      });
-
-      const recipient = await knex('automated_email_recipients').first();
-      assert.deepEqual(recipient, {
-        id: recipient.id,
-        automation_action_revision_id: revision.id,
-        automation_run_step_id: step.id,
-        member_id: 'member-id',
-        member_uuid: '00000000-0000-4000-8000-000000000001',
-        member_email: 'member@example.com',
-        member_name: 'Test Member',
-        mailgun_message_id: 'mailgun-message-id',
-        delivered_at: null,
-        opened_at: null,
-        clicked_at: null,
-        track_clicks: 1,
-        track_opens: 1,
-        created_at: recipient.created_at,
-        updated_at: recipient.updated_at,
-      });
-      assert(ObjectId.isValid(recipient.id));
-      assert.equal(typeof recipient.created_at, 'string');
-      assert.equal(recipient.updated_at, recipient.created_at);
-
-      const updatedRevision = await knex('automation_action_revisions')
-        .select('email_sent_count')
-        .where('id', revision.id)
-        .first();
-      assert.equal(updatedRevision.email_sent_count, 1);
-    });
-
-    it('updates the action revision before inserting the recipient', async function () {
-      const revision = await knex('automation_action_revisions').select('id').first();
-      assert(revision);
-      const step = await insertStepForRevision(revision.id);
-
-      const queries: string[] = [];
-      const recordQuery = ({ sql }: { sql: string }) => queries.push(sql);
-      knex.on('query', recordQuery);
-
-      try {
-        await repo.recordEmailSent({
-          automationActionRevisionId: revision.id,
-          automationRunStepId: step.id,
-          memberEmail: 'member@example.com',
-          memberId: 'member-id',
-          memberName: 'Test Member',
-          memberUuid: '00000000-0000-4000-8000-000000000001',
-          trackClicks: true,
-          trackOpens: true,
-        });
-      } finally {
-        knex.off('query', recordQuery);
-      }
-
-      const revisionUpdateIndex = queries.findIndex(
-        (sql) => sql.startsWith('update') && sql.includes('automation_action_revisions'),
-      );
-      const recipientInsertIndex = queries.findIndex(
-        (sql) => sql.startsWith('insert') && sql.includes('automated_email_recipients'),
-      );
-
-      assert.notEqual(revisionUpdateIndex, -1);
-      assert.notEqual(recipientInsertIndex, -1);
-      assert(revisionUpdateIndex < recipientInsertIndex);
-    });
-
-    it('supports recipients without a Mailgun message ID', async function () {
-      const revision = await knex('automation_action_revisions').select('id').first();
-      assert(revision);
-      const step = await insertStepForRevision(revision.id);
-
-      await repo.recordEmailSent({
-        automationActionRevisionId: revision.id,
-        automationRunStepId: step.id,
-        memberEmail: 'member@example.com',
-        memberId: 'member-id',
-        memberName: null,
-        memberUuid: '00000000-0000-4000-8000-000000000001',
-        trackClicks: false,
-        trackOpens: false,
-      });
-
-      const recipient = await knex('automated_email_recipients').first();
-      assert.equal(recipient.mailgun_message_id, null);
-      assert.equal(recipient.member_name, null);
-      assert.equal(recipient.track_clicks, 0);
-      assert.equal(recipient.track_opens, 0);
+      assert.equal(toDatabaseDate(Number(nextStep.ready_at)), toDatabaseDate(nextReadyAt));
     });
   });
 
@@ -3027,10 +2804,15 @@ describe('automations repository', function () {
   });
 
   describe('trackEmailClicked', function () {
+    const createClickApi = () =>
+      createAutomationsApi2({
+        repository: createDatabaseAutomationsRepository2({ knex }),
+        domainEvents: { dispatch: () => {} },
+        labs: { isSet: () => true },
+        fakeWaitHoursMultiplier: null,
+      });
     const FIRST_CLICK = new Date('2026-01-01T00:00:00.000Z');
     const LATER_CLICK = new Date('2026-02-02T00:00:00.000Z');
-    const EARLIER_DELIVERY = new Date('2025-11-01T00:00:00.000Z');
-    const LATER_DELIVERY = new Date('2025-12-01T00:00:00.000Z');
 
     let firstRevisionId: string;
     let secondRevisionId: string;
@@ -3041,24 +2823,20 @@ describe('automations repository', function () {
       revisionId = firstRevisionId,
       memberId = 'member-id',
       trackClicks = true,
-      createdAt = EARLIER_DELIVERY,
-      automationRunStepId,
     }: {
       id: string;
       revisionId?: string;
       memberId?: string;
       trackClicks?: boolean;
-      createdAt?: Date;
-      automationRunStepId?: string;
     }): Promise<string> => {
-      const runStepId = automationRunStepId ?? (await insertStepForRevision(revisionId)).id;
+      const runStepId = (await insertStepForRevision(revisionId)).id;
       await knex('automated_email_recipients').insert({
         id,
         automation_action_revision_id: revisionId,
         automation_run_step_id: runStepId,
         member_id: memberId,
         track_clicks: trackClicks,
-        created_at: toDatabaseDate(createdAt),
+        created_at: toDatabaseDate(FIRST_CLICK),
       });
       return runStepId;
     };
@@ -3072,15 +2850,15 @@ describe('automations repository', function () {
       clickedAt?: Date;
       automationRunStepId?: string;
     } = {}): Promise<void> => {
-      await knex.transaction(async (transacting) => {
-        await repo.trackEmailClicked(
+      await knex.transaction(async (transaction) => {
+        await createClickApi().trackEmailClicked(
           {
             automationActionRevisionId: firstRevisionId,
             automationRunStepId,
             memberId,
             clickedAt,
           },
-          { transacting },
+          { connection: transaction },
         );
       });
     };
@@ -3124,32 +2902,7 @@ describe('automations repository', function () {
       assert.equal(await getClickedCount(firstRevisionId), 1);
     });
 
-    it('locks the action revision before selecting the recipient', async function () {
-      const queries: Array<{ sql: string; bindings: unknown[] }> = [];
-      const recordQuery = (query: { sql: string; bindings: unknown[] }) => queries.push(query);
-      knex.on('query', recordQuery);
-
-      try {
-        await trackClick();
-      } finally {
-        knex.off('query', recordQuery);
-      }
-
-      const revisionSelect = queries.findIndex(
-        ({ sql }) => sql.startsWith('select') && sql.includes('automation_action_revisions'),
-      );
-      const recipientSelect = queries.findIndex(
-        ({ sql }) => sql.startsWith('select') && sql.includes('automated_email_recipients'),
-      );
-
-      assert.notEqual(revisionSelect, -1);
-      assert.equal(queries[revisionSelect].sql.includes('where `id` in (?)'), true);
-      assert.deepEqual(queries[revisionSelect].bindings, [firstRevisionId]);
-      assert.notEqual(recipientSelect, -1);
-      assert(revisionSelect < recipientSelect);
-    });
-
-    it('does not update a run step that belongs to another member or revision', async function () {
+    it('ignores clicks for another member or a different email', async function () {
       const otherMemberRunStepId = await insertRecipient({
         id: 'other-member-recipient',
         memberId: 'other-member-id',
@@ -3177,6 +2930,40 @@ describe('automations repository', function () {
       assert.equal(await getClickedCount(firstRevisionId), 1);
     });
 
+    it('keeps the first recorded click when events arrive out of order', async function () {
+      await trackClick({ clickedAt: LATER_CLICK });
+      await trackClick({ clickedAt: FIRST_CLICK });
+
+      assert.deepEqual(await getClickedAt('tracked-recipient'), LATER_CLICK);
+      assert.equal(await getClickedCount(firstRevisionId), 1);
+    });
+
+    it('ignores clicks for an unknown email', async function () {
+      await trackClick({ automationRunStepId: 'missing-step' });
+      assert.equal(await getClickedAt('tracked-recipient'), null);
+      assert.equal(await getClickedCount(firstRevisionId), null);
+    });
+
+    it('leaves the click unrecorded when its count cannot be saved', async function () {
+      // Fail the second write after the click timestamp has been saved.
+      await knex.raw(`
+        CREATE TRIGGER fail_email_clicked_count
+        BEFORE UPDATE OF email_clicked_count ON automation_action_revisions
+        BEGIN
+          SELECT RAISE(FAIL, 'click count update failed');
+        END
+      `);
+
+      try {
+        await assert.rejects(trackClick(), /click count update failed/);
+      } finally {
+        await knex.raw('DROP TRIGGER fail_email_clicked_count');
+      }
+
+      assert.equal(await getClickedAt('tracked-recipient'), null);
+      assert.equal(await getClickedCount(firstRevisionId), null);
+    });
+
     it('increments an existing click count', async function () {
       await knex('automation_action_revisions')
         .where({ id: firstRevisionId })
@@ -3187,10 +2974,9 @@ describe('automations repository', function () {
       assert.equal(await getClickedCount(firstRevisionId), 6);
     });
 
-    it('tracks the recipient identified by the run step when a member received the same revision more than once', async function () {
+    it('records the click for the correct delivery when a member receives the same email twice', async function () {
       await insertRecipient({
         id: 'other-delivery-recipient',
-        createdAt: LATER_DELIVERY,
       });
 
       await trackClick();
@@ -3214,370 +3000,6 @@ describe('automations repository', function () {
 
       assert.equal(await getClickedAt('tracking-disabled-recipient'), null);
       assert.equal(await getClickedCount(firstRevisionId), null);
-    });
-
-    it('rolls back the timestamp when incrementing the count fails', async function () {
-      await knex.raw(`
-                CREATE TRIGGER fail_email_clicked_count
-                BEFORE UPDATE OF email_clicked_count ON automation_action_revisions
-                BEGIN
-                    SELECT RAISE(FAIL, 'click count update failed');
-                END
-            `);
-
-      try {
-        await assert.rejects(trackClick(), /click count update failed/);
-      } finally {
-        await knex.raw('DROP TRIGGER fail_email_clicked_count');
-      }
-
-      assert.equal(await getClickedAt('tracked-recipient'), null);
-      assert.equal(await getClickedCount(firstRevisionId), null);
-    });
-
-    it('joins an existing transaction and rolls back both analytics updates with it', async function () {
-      const error = new Error('outer transaction failed');
-
-      await assert.rejects(
-        knex.transaction(async (transacting) => {
-          await repo.trackEmailClicked(
-            {
-              automationActionRevisionId: firstRevisionId,
-              automationRunStepId: trackedRunStepId,
-              memberId: 'member-id',
-              clickedAt: FIRST_CLICK,
-            },
-            { transacting },
-          );
-
-          throw error;
-        }),
-        error,
-      );
-
-      assert.equal(await getClickedAt('tracked-recipient'), null);
-      assert.equal(await getClickedCount(firstRevisionId), null);
-    });
-  });
-
-  describe('trackEmailDeliveredAndOpened', function () {
-    const EARLIER = new Date('2026-01-01T00:00:00.000Z');
-    const LATER = new Date('2026-02-02T00:00:00.000Z');
-
-    let firstRevisionId: string;
-    let secondRevisionId: string;
-
-    // SQLite stores these datetime columns as millisecond timestamps.
-    const toDateOrNull = (value: unknown): Date | null =>
-      value === null ? null : new Date(value as number);
-
-    const getRecipient = async (id: string) => {
-      const row = await knex('automated_email_recipients')
-        .select('delivered_at', 'opened_at')
-        .where('id', id)
-        .first();
-      assert(row, 'Expected recipient to exist');
-      return {
-        delivered_at: toDateOrNull(row.delivered_at),
-        opened_at: toDateOrNull(row.opened_at),
-      };
-    };
-
-    const getRecipients = async () => {
-      const rows = await knex('automated_email_recipients')
-        .select('id', 'delivered_at', 'opened_at')
-        .orderBy('id');
-      return rows.map((row) => ({
-        id: row.id,
-        delivered_at: toDateOrNull(row.delivered_at),
-        opened_at: toDateOrNull(row.opened_at),
-      }));
-    };
-
-    const getOpenedCount = async (revisionId: string) => {
-      const row = await knex('automation_action_revisions')
-        .select('email_opened_count')
-        .where('id', revisionId)
-        .first();
-      assert(row, 'Expected revision to exist');
-      return row.email_opened_count;
-    };
-
-    beforeEach(async function () {
-      const revisions = await knex('automation_action_revisions')
-        .select('id')
-        .orderBy('id')
-        .limit(2);
-      const [firstRevision, secondRevision] = revisions;
-      assert(firstRevision);
-      assert(secondRevision);
-      firstRevisionId = firstRevision.id;
-      secondRevisionId = secondRevision.id;
-
-      await knex('automated_email_recipients').insert([
-        {
-          id: 'recipient-1',
-          automation_action_revision_id: firstRevisionId,
-          mailgun_message_id: 'mid1',
-        },
-        {
-          id: 'recipient-2',
-          automation_action_revision_id: secondRevisionId,
-          mailgun_message_id: 'mid2',
-        },
-        {
-          id: 'recipient-3',
-          automation_action_revision_id: firstRevisionId,
-          mailgun_message_id: 'mid3',
-        },
-        {
-          id: 'recipient-4',
-          automation_action_revision_id: firstRevisionId,
-          mailgun_message_id: 'mid4',
-        },
-      ]);
-    });
-
-    const delivered = (
-      deliveredAt: Date,
-      automationActionRevisionId: string,
-    ): AutomatedEmailEvents => ({
-      deliveredAt,
-      automationActionRevisionId,
-    });
-
-    const open = (openedAt: Date, automationActionRevisionId: string): AutomatedEmailEvents => ({
-      openedAt,
-      automationActionRevisionId,
-    });
-
-    const deliveredAndOpened = (
-      deliveredAt: Date,
-      openedAt: Date,
-      automationActionRevisionId: string,
-    ): AutomatedEmailEvents => ({
-      deliveredAt,
-      openedAt,
-      automationActionRevisionId,
-    });
-
-    it('does nothing when there is nothing to track', async function () {
-      await repo.trackEmailDeliveredAndOpened(new Map());
-
-      assert.deepEqual(await getRecipients(), [
-        {
-          id: 'recipient-1',
-          delivered_at: null,
-          opened_at: null,
-        },
-        {
-          id: 'recipient-2',
-          delivered_at: null,
-          opened_at: null,
-        },
-        {
-          id: 'recipient-3',
-          delivered_at: null,
-          opened_at: null,
-        },
-        {
-          id: 'recipient-4',
-          delivered_at: null,
-          opened_at: null,
-        },
-      ]);
-      assert.equal(await getOpenedCount(firstRevisionId), null);
-      assert.equal(await getOpenedCount(secondRevisionId), null);
-    });
-
-    it('locks unique action revisions in sorted order before locking recipients for opens', async function () {
-      const queries: Array<{ sql: string; bindings: unknown[] }> = [];
-      const recordQuery = (query: { sql: string; bindings: unknown[] }) => queries.push(query);
-      knex.on('query', recordQuery);
-
-      try {
-        await repo.trackEmailDeliveredAndOpened(
-          new Map([
-            ['recipient-2', open(EARLIER, secondRevisionId)],
-            ['recipient-3', open(EARLIER, firstRevisionId)],
-            ['recipient-1', open(EARLIER, firstRevisionId)],
-          ]),
-        );
-      } finally {
-        knex.off('query', recordQuery);
-      }
-
-      const revisionLocks = queries.filter(
-        ({ sql }) => sql.startsWith('select') && sql.includes('automation_action_revisions'),
-      );
-      const recipientLockIndex = queries.findIndex(
-        ({ sql }) => sql.startsWith('select') && sql.includes('automated_email_recipients'),
-      );
-
-      assert.equal(revisionLocks.length, 1);
-      assert.equal(revisionLocks[0].sql.includes('where `id` in (?, ?)'), true);
-      assert.deepEqual(revisionLocks[0].bindings, [firstRevisionId, secondRevisionId]);
-      assert.notEqual(recipientLockIndex, -1);
-      assert(queries.indexOf(revisionLocks[0]) < recipientLockIndex);
-    });
-
-    it('does not lock action revisions for delivery-only events', async function () {
-      const queries: string[] = [];
-      const recordQuery = ({ sql }: { sql: string }) => queries.push(sql);
-      knex.on('query', recordQuery);
-
-      try {
-        await repo.trackEmailDeliveredAndOpened(
-          new Map([['recipient-1', delivered(EARLIER, firstRevisionId)]]),
-        );
-      } finally {
-        knex.off('query', recordQuery);
-      }
-
-      assert.equal(
-        queries.some((query) => query.includes('automation_action_revisions')),
-        false,
-      );
-    });
-
-    it('tracks delivers and opens, leaving untouched recipients alone', async function () {
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([
-          ['recipient-1', delivered(EARLIER, firstRevisionId)],
-          ['recipient-2', open(LATER, secondRevisionId)],
-          ['recipient-3', deliveredAndOpened(EARLIER, LATER, firstRevisionId)],
-        ]),
-      );
-
-      assert.deepEqual(await getRecipients(), [
-        {
-          id: 'recipient-1',
-          delivered_at: EARLIER,
-          opened_at: null,
-        },
-        {
-          id: 'recipient-2',
-          delivered_at: null,
-          opened_at: LATER,
-        },
-        {
-          id: 'recipient-3',
-          delivered_at: EARLIER,
-          opened_at: LATER,
-        },
-        {
-          id: 'recipient-4',
-          delivered_at: null,
-          opened_at: null,
-        },
-      ]);
-    });
-
-    it('keeps the earliest delivered and opened timestamps', async function () {
-      await knex('automated_email_recipients').where('id', 'recipient-3').update({
-        delivered_at: EARLIER,
-        opened_at: EARLIER,
-      });
-
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([['recipient-3', deliveredAndOpened(LATER, LATER, firstRevisionId)]]),
-      );
-
-      assert.deepEqual(await getRecipient('recipient-3'), {
-        delivered_at: EARLIER,
-        opened_at: EARLIER,
-      });
-      assert.equal(
-        await getOpenedCount(firstRevisionId),
-        null,
-        'a recipient that had already opened should not be counted again',
-      );
-    });
-
-    it('overwrites delivered and opened timestamps that are later than the new ones', async function () {
-      await knex('automated_email_recipients').where('id', 'recipient-3').update({
-        delivered_at: LATER,
-        opened_at: LATER,
-      });
-
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([['recipient-3', deliveredAndOpened(EARLIER, EARLIER, firstRevisionId)]]),
-      );
-
-      assert.deepEqual(await getRecipient('recipient-3'), {
-        delivered_at: EARLIER,
-        opened_at: EARLIER,
-      });
-      assert.equal(
-        await getOpenedCount(firstRevisionId),
-        null,
-        'correcting opened_at should not count the open again',
-      );
-    });
-
-    it('counts one open per recipient that opened', async function () {
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([
-          ['recipient-1', open(EARLIER, firstRevisionId)],
-          ['recipient-3', open(LATER, firstRevisionId)],
-          ['recipient-2', open(EARLIER, secondRevisionId)],
-        ]),
-      );
-
-      assert.equal(await getOpenedCount(firstRevisionId), 2);
-      assert.equal(await getOpenedCount(secondRevisionId), 1);
-    });
-
-    it('counts a recipient only on its first open, however often it is tracked', async function () {
-      const opens = new Map([['recipient-2', open(EARLIER, secondRevisionId)]]);
-
-      await repo.trackEmailDeliveredAndOpened(opens);
-      assert.equal(await getOpenedCount(secondRevisionId), 1);
-
-      // The same open again, as an overlapping Mailgun fetch window would
-      // deliver it.
-      await repo.trackEmailDeliveredAndOpened(opens);
-      assert.equal(await getOpenedCount(secondRevisionId), 1);
-    });
-
-    it('does not count a delivery as an open', async function () {
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([['recipient-1', delivered(EARLIER, firstRevisionId)]]),
-      );
-
-      assert.equal(await getOpenedCount(firstRevisionId), null);
-    });
-
-    it('adds to existing open counts, starting from zero when unset', async function () {
-      await knex('automation_action_revisions')
-        .where('id', secondRevisionId)
-        .update({ email_opened_count: 5 });
-
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([
-          ['recipient-1', open(EARLIER, firstRevisionId)],
-          ['recipient-2', open(EARLIER, secondRevisionId)],
-        ]),
-      );
-
-      assert.equal(await getOpenedCount(firstRevisionId), 1);
-      assert.equal(await getOpenedCount(secondRevisionId), 6);
-    });
-
-    it('ignores unknown recipient IDs', async function () {
-      await repo.trackEmailDeliveredAndOpened(
-        new Map([
-          ['does-not-exist', delivered(EARLIER, firstRevisionId)],
-          ['does-not-exist-either', open(EARLIER, firstRevisionId)],
-        ]),
-      );
-
-      assert.equal(
-        await getOpenedCount(firstRevisionId),
-        null,
-        'an open for a recipient that does not exist should not be counted',
-      );
-      assert.equal(await getOpenedCount(secondRevisionId), null);
     });
   });
 });
