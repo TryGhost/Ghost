@@ -53,10 +53,10 @@ jobs:
       IS_DEVELOPMENT: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/6.x' }}
       IS_SIX: ${{ github.ref == 'refs/heads/6.x' }}
       IS_SIX_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == '6.x' }}
-      # Runs that hold the Nx Cloud token run lint, typecheck and primary-Node
-      # unit tests on Nx Cloud workers (job_nx_cloud). Fork PRs, forks of this
-      # repo and the NX_CLOUD_WORKERS=false repository variable keep them on
-      # GitHub runners (job_lint, job_typecheck, job_unit-tests).
+      # Runs that hold the Nx Cloud token run lint, typecheck, primary-Node unit
+      # tests and the Stripe fixture check on Nx Cloud workers (job_nx_cloud).
+      # Fork PRs, forks of this repo and the NX_CLOUD_WORKERS=false repository
+      # variable keep them on GitHub runners.
       USE_NX_WORKERS: ${{ github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       actions: read
@@ -1030,10 +1030,11 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
-  # Lint, typecheck and the primary Node leg's unit tests, run as one Nx task
-  # graph spread across Nx Cloud workers (configured in .nx/pipelines/ci.yaml).
-  # Replaces job_lint, job_typecheck and that job_unit-tests leg on runs that
-  # hold the Nx Cloud token; see USE_NX_WORKERS in job_setup.
+  # Lint, typecheck, the primary Node leg's unit tests and the Stripe fixture
+  # check, run as one Nx task graph spread across Nx Cloud workers (configured
+  # in .nx/pipelines/ci.yaml). Replaces job_lint, job_typecheck,
+  # job_stripe_fixtures and that job_unit-tests leg on runs that hold the Nx
+  # Cloud token; see USE_NX_WORKERS in job_setup.
   job_nx_cloud:
     runs-on: ubuntu-latest
     needs: [job_setup]
@@ -1058,6 +1059,9 @@ jobs:
       NX_SKIP_LOG_GROUPING: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nx Cloud sizes the worker pool from the HEAD~1 diff.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-node-pnpm
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1083,6 +1087,7 @@ jobs:
       # coverage report as an Nx output, so it lands here even from a worker.
       # Both commands are retried up to 3 attempts, for the vitest worker crash
       # described in job_unit-tests; passed tasks are cache hits on retry.
+      # test:fixtures is job_stripe_fixtures' check.
       - name: Lint, typecheck and unit test projects
         env:
           AFFECTED_PROJECTS: ${{ needs.job_setup.outputs.affected_projects_str }}
@@ -1106,7 +1111,7 @@ jobs:
           # so they don't both compute it.
           pnpm nx show projects > /dev/null
 
-          run_nx -t lint lint:boundaries test:types test:unit -p "${PROJECTS},ghost-monorepo" --exclude ghost &
+          run_nx -t lint lint:boundaries test:types test:unit test:fixtures -p "${PROJECTS},ghost-monorepo" --exclude ghost &
           projects_pid=$!
           ghost_pid=
           if [[ ",${PROJECTS}," == *",ghost,"* ]]; then
@@ -1660,7 +1665,7 @@ jobs:
   job_stripe_fixtures:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Stripe fixture checks
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
