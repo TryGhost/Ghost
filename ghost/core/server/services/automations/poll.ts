@@ -35,6 +35,7 @@ type MemberWelcomeEmailService = {
   }) => Promise<Map<string, { mailgunMessageId?: string }>>;
 };
 
+type WaitStep = Extract<AutomationStepToRun, { type: 'wait' }>;
 type SendEmailStep = Extract<AutomationStepToRun, { type: 'send_email' }>;
 
 type EmailSend = {
@@ -393,8 +394,6 @@ const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Pro
     return null;
   }
 };
-
-type WaitStep = Extract<AutomationStepToRun, { type: 'wait' }>;
 
 const groupByStepType = (
   steps: readonly AutomationStepToRun[],
