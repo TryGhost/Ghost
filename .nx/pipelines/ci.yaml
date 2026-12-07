@@ -69,15 +69,16 @@ launch-templates:
   # koenig-lexical's "chrome" project uses. No TZ: the suites run in UTC, as
   # on GitHub runners.
   ghost-linux-browsers:
-    resource-class: 'docker_linux_amd64/large'
+    resource-class: 'docker_linux_amd64/extra_large'
     image: 'ubuntu24.04-node24.22-v2'
     no-output-timeout: '20m'
     env:
       CI: 'true'
       FORCE_COLOR: '0'
       # Admin's suite sizes itself from the cores it sees, which here are the
-      # host's: 3 is what it picks on a 4-core GitHub runner.
-      TEST_WORKERS_COUNT: '3'
+      # host's: 6 leaves two of the 8 vCPUs to Vite, as 3 of 4 does on a GitHub
+      # runner.
+      TEST_WORKERS_COUNT: '6'
       pnpm_config_enable_global_virtual_store: 'false'
     init-steps:
       - name: Checkout
