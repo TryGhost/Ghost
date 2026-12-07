@@ -21,8 +21,9 @@ reports of every shard of one run in it, then from `clients/admin`:
 jq -s '[.[].testResults[] | {key: (.name | sub(".*/clients/admin/"; "")), value: (((.endTime - .startTime) / 1000) | round)}] | sort_by(.key) | from_entries' test-results/acceptance-*.json > timings.tmp.json && mv timings.tmp.json test-utils/acceptance/timings.json
 ```
 
-Local runs also write the JSON report. A successful Nx cache hit restores
-`test-results/acceptance.json` for the requested shard, so CI summaries and
+Local runs also write the JSON report: `test-results/acceptance.json`, or
+`test-results/acceptance-<shard>.json` from a shard target. A successful Nx
+cache hit restores the report for the requested shard, so CI summaries and
 artifacts remain available when the browser suite is reused. Report timings
 describe the original execution; use `--skip-nx-cache` when measuring a new run.
 
@@ -154,12 +155,11 @@ pnpm test:acceptance:watch                         # watch mode
 pnpm test:acceptance:watch -- --browser.headless=false   # headed, watch the browser
 ```
 
-CI splits this suite across two runners using Vitest's `--shard` option. To
-reproduce either shard from the repository root, including dependency builds:
+CI splits this suite into four shard targets. To reproduce one from the
+repository root, including dependency builds:
 
 ```bash
-pnpm nx run @tryghost/admin:test:acceptance --shard=1/2
-pnpm nx run @tryghost/admin:test:acceptance --shard=2/2
+pnpm nx run @tryghost/admin:test:acceptance:shard-1   # through shard-4
 ```
 
 Each shard uploads its own failure screenshots. Running without `--shard` still
