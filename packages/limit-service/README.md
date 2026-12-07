@@ -173,14 +173,30 @@ db.transaction((transacting) => {
 ### Types of limits
 At the moment there are four different types of limits that limit service allows to define. These types are:
 1. `flag` - is an "on/off" switch for certain feature. Example use case: "disable all emails". It's identified by a `disabled: true` property in the "limits" configuration.
-2. `max` - checks if the maximum amount of the resource has been used up.Example use case: "disable creating a staff user when maximum of 5 has been reached". To configure this limit add `max: NUMBER` to the configuration. The limits that support max checks are: `members`, and `staff`
+2. `max` - checks if the maximum amount of the resource has been used up.Example use case: "disable creating a staff user when maximum of 5 has been reached". To configure this limit add `max: NUMBER` to the configuration. The limits that support max checks are listed under "Supported limits" below.
 3. `maxPeriodic` - it's a variation of `max` type with a difference that the check is done over certain period of time. Example use case: "disable sending emails when the sent emails count has acceded a limit for last billing period". To enable this limit define `maxPeriodic: NUMBER` in the limit configuration and provide a subscription configuration when initializing the limit service instance. The subscription object comes as a separate parameter and has to contain two properties: `startDate` and `interval`, where `startDate` is a date in  ISO 8601 format and period is `'month'` (other values like `'year'` are not supported yet)
 4. `allowList` - checks if provided value is defined in configured "allowlist". Example use case: "disable theme activation if it is not an official theme". To configure this limit define ` allowlist: ['VALUE_1', 'VALUE_2', 'VALUE_N']` property in the "limits" parameter.
 
 ### Supported limits
-There's a limited amount of limits that are supported by limit service. The are defined by "key" property name in the "config" module. List of currently supported limit names: `members`, `staff`, `customIntegrations`, `emails`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, and `limitSocialWeb`.
+The limits the service supports are the keys of the "config" module: `members`, `limitAutomations`, `newsletters`, `emails`, `staff`, `allStaff`, `inviteEmails`, `customIntegrations`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, `limitSocialWeb`, `limitCustomFields` and `publicSiteAccess`.
 
-All limits can act as `flag` or `allowList` types. Only certain (`members`, `staff`) can have a `max` limit. Only `emails` currently supports the `maxPeriodic` type of limit.
+Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff`, `inviteEmails` and `uploads` take either, and `emails` takes only `maxPeriodic`. `hostLimitsSchema`, below, states the same rules.
+
+### Host configuration
+`hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
+its type: for each supported name, which kinds it may be, a `max` or `maxPeriodic` that is a
+whole number or its digits as text, a `disabled` that is a boolean, `'true'`, `'false'` or
+`null`, a non-empty `allowlist` of non-empty strings, and an `error` that is text or `null`.
+A periodic limit also needs a subscription whose start is ISO 8601.
+
+`parseHostLimits(hostLimits, {subscription})` reads configuration of any shape, such as
+Ghost's `hostSettings:limits`, into the `limits` that `loadLimits` takes. It never throws and,
+for now, changes nothing: each limit applies as it always has, including values outside
+`HostLimits`, and loading still stops at the first limit that cannot be set up. It returns a
+`problems` entry for every value outside `HostLimits`, with a `code`, the limit's name, the
+field, and a description of the value that quotes only numbers, booleans and short text.
+Ghost logs each one with the message `HOST_LIMIT_CONFIG_WARNING`, so production logs show
+which sites have configuration that a stricter parse would refuse or convert (PLA-703).
 
 ### Frontend usage
 In case the limit check is run without direct access to the database you can override `currentCountQuery` functions for each "max" or "maxPeriodic" type of limit. An example use case would be a frontend client running in a browser. A browser client can check the limit data through HTTP request and then provide that data to the limit service. Example code to do exactly that:
