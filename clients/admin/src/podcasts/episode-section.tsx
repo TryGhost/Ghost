@@ -60,7 +60,14 @@ export function EpisodeSection({ visibility }: { visibility: string | null | und
             </Inline>
             <Select
               value={episodeShowId}
-              onValueChange={(value) => setPodcastState({ episodeShowId: value })}
+              onValueChange={(value) => {
+                const next = activeShows.find((entry) => entry.id === value);
+                setPodcastState({
+                  episodeShowId: value,
+                  // Each podcast numbers its own episodes.
+                  ...(next ? { episodeNumber: next.episodeCount + 1 } : {}),
+                });
+              }}
             >
               <SelectTrigger id={showId}>
                 <SelectValue />
@@ -73,6 +80,11 @@ export function EpisodeSection({ visibility }: { visibility: string | null | und
                 ))}
               </SelectContent>
             </Select>
+            <Text size="sm" tone="secondary">
+              {show.paidOnly
+                ? `${show.name} is for paying members, so post access starts as paid`
+                : `${show.name} is open to everyone, so post access starts as public`}
+            </Text>
           </Stack>
           <Stack gap="sm">
             <Label htmlFor={numberId}>Episode number</Label>

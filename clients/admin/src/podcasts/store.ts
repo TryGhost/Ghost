@@ -10,6 +10,8 @@ export interface Show {
   publicFeedUrl: string;
   /** Tiers whose members get a private feed. Empty means the show has no private feed. */
   privateTiers: string[];
+  /** A podcast for paying members only: its episodes start as paid posts. */
+  paidOnly?: boolean;
   status: 'active' | 'archived';
   /** Mock counts for the settings list. */
   episodeCount: number;
@@ -143,6 +145,7 @@ let state: PodcastState = {
       category: 'News',
       publicFeedUrl: 'https://thedispatch.example/podcast/dispatch-extra/rss/',
       privateTiers: ['Patron'],
+      paidOnly: true,
       status: 'active',
       episodeCount: 12,
       privateFeedMembers: 386,
@@ -322,9 +325,23 @@ export function getEditorOrigin(): string | null {
   return editorOrigin;
 }
 
+// The title of an episode opened from a list. The editor types it in, which saves the
+// post as a draft, so the header shows its status, Preview and Publish as it would
+// for any saved post.
+let pendingEpisodeTitle: string | null = null;
+
+export function setPendingEpisodeTitle(title: string | null): void {
+  pendingEpisodeTitle = title;
+}
+
+export function getPendingEpisodeTitle(): string | null {
+  return pendingEpisodeTitle;
+}
+
 /** Opens the editor on an episode with nothing uploaded yet, in `showId` if one is given. */
 export function startNewEpisode(origin: string, showId?: string): void {
   setEditorOrigin(origin);
+  setAccessAppliedFor(null);
   const show =
     state.shows.find((entry) => entry.id === showId) ??
     state.shows.find((entry) => entry.id === state.episodeShowId) ??
@@ -350,6 +367,7 @@ export const PODCAST_SETTINGS_KEYWORDS = [
 /** Opens the editor on a regular post; the writer can turn it into an episode there. */
 export function startNewPost(origin: string): void {
   setEditorOrigin(origin);
+  setAccessAppliedFor(null);
   setPodcastState({ media: 'none', episodeShowId: null });
 }
 
@@ -371,4 +389,28 @@ export function peekPodcastFilterHandoff(): string[] | null {
 
 export function clearPodcastFilterHandoff(): void {
   podcastFilterHandoff = null;
+}
+
+// Whether the site has no real email sending, so the publish flow is only pretending
+// it can send. A publish then goes out without its email.
+let emailFaked = false;
+
+export function setEmailFaked(faked: boolean): void {
+  emailFaked = faked;
+}
+
+export function isEmailFaked(): boolean {
+  return emailFaked;
+}
+
+// The podcast whose access the open post last took. A post takes its podcast's access
+// once, when the podcast is chosen, and the writer can change it afterwards.
+let accessAppliedFor: string | null = null;
+
+export function setAccessAppliedFor(showId: string | null): void {
+  accessAppliedFor = showId;
+}
+
+export function getAccessAppliedFor(): string | null {
+  return accessAppliedFor;
 }

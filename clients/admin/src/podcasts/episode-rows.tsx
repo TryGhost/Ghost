@@ -3,7 +3,14 @@ import { Button } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { Link } from '@tryghost/admin-x-framework';
-import { MOCK_EPISODES, setEditorOrigin, setPodcastState, usePodcastState } from './store';
+import {
+  MOCK_EPISODES,
+  setAccessAppliedFor,
+  setEditorOrigin,
+  setPendingEpisodeTitle,
+  setPodcastState,
+  usePodcastState,
+} from './store';
 import { ShowArt } from './show-art';
 
 /**
@@ -28,6 +35,7 @@ export function EpisodeRows({
   ).map((episode) => ({
     ...episode,
     key: `${episode.showId}-${episode.number}`,
+    name: episode.title,
     title: `Ep. ${episode.number}: ${episode.title} (${episode.duration})`,
     date: episode.status === 'Draft' ? 'a few minutes ago' : episode.published,
     showName: shows.find((show) => show.id === episode.showId)?.name ?? '',
@@ -42,6 +50,8 @@ export function EpisodeRows({
             to="/editor/post"
             onClick={() => {
               setEditorOrigin(origin);
+              setAccessAppliedFor(null);
+              setPendingEpisodeTitle(`Ep. ${row.number}: ${row.name}`);
               // An existing episode already has its audio.
               setPodcastState({
                 media: 'audio',
