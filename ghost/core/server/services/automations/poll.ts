@@ -10,10 +10,9 @@ import errors from '@tryghost/errors';
 import { AutoFillingMap } from '#support/collections';
 import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
 import { dateMin } from './util/date-min';
+import settingsCache from '../../../shared/settings-cache';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
-
-const settingsCache = require('../../../shared/settings-cache');
 
 type MemberWelcomeEmailService = {
   getBatchSize: () => number;
