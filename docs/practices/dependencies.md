@@ -126,8 +126,9 @@ Some libraries are allowed only in one form:
 - **Dates and times:** use [`#support/time`](../../framework/support/README.md#time).
   Do not import Moment, Moment Timezone, Luxon or any other date library
   elsewhere. The only exception is `serviceMomentImporters` in the
-  [dependency-cruiser config](../../.dependency-cruiser.cjs): nine service
-  files whose existing date logic still imports Moment Timezone directly. The
+  [dependency-cruiser config](../../.dependency-cruiser.cjs): the service
+  files it lists, whose existing date logic still imports Moment Timezone
+  directly. The
   list shrinks as that logic moves to `#support/time`. A service migration
   that still needs Moment adds its files to that list, so the addition is
   reviewed.

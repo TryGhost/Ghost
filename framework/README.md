@@ -133,6 +133,14 @@ Review still covers what a static check cannot see:
   Ghost-specific policy, which belongs in bootstrap;
 - imports the scan cannot read, such as a `require` called through another
   name or a computed specifier, JSDoc types in JavaScript and Ghost's tests;
+- imports of files the scan excludes, which `framework-not-application`
+  cannot see: anything in a `test/`, `coverage/` or `coverage-next/` directory
+  below the top level of `ghost/`, `clients/` or `packages/`, such as
+  `ghost/core/test/` or `clients/<app>/test/`, outside
+  `ghost/core/server/services/`; `coverage/` in a framework package or a
+  contract; every `.d.ts` file; and the JavaScript compiled beside TypeScript
+  in `ghost/core`, `ghost/bootstrap`, `ghost/shared` and `ghost/bin`. An
+  import of a file in `ghost/test/` is still reported;
 - uncached Nx targets and inputs reached only through a dependency project,
   which the Nx check does not cover, and each `sourceOnlyTargets` reason.
 
