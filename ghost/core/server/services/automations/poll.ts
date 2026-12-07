@@ -203,7 +203,7 @@ const handleStepExecutionFailure = async ({
  * Splits sends into batches that each go out in one Mailgun call. A batch holds at most
  * `batchSize` sends of one action revision, so all its recipients get the same email, and no
  * address twice, because Mailgun keys recipient variables by address. Each send joins the first
- * batch it fits, so claim order is kept within each batch.
+ * batch it fits.
  */
 const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
   const batchesByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
@@ -632,20 +632,27 @@ const processEmailSteps = async ({
     'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
   > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
-  const prepared = await Promise.all(
+  const retryAts: Date[] = [];
+  const emailSends: EmailSend[] = [];
+
+  await Promise.all(
     steps.map((step) =>
       runStep(step, async () => {
         const member = await checkStep(automationsApi, step);
         if (!member) {
-          return null;
+          return;
         }
-        return await prepareEmailSend(automationsApi, step, member);
+        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step, member);
+        if (retryAt) {
+          retryAts.push(retryAt);
+        }
+        if (emailSend) {
+          emailSends.push(emailSend);
+        }
       }),
     ),
   );
 
-  const retryAts = prepared.map((result) => result?.retryAt ?? null);
-  const emailSends = prepared.flatMap((result) => (result?.emailSend ? [result.emailSend] : []));
   const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
 
   if (sent.sentWithMailgun) {
