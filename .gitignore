@@ -54,8 +54,8 @@ typings/
 # Optional eslint cache
 .eslintcache
 
-# gx benchmark test fixtures
-/tools/gx/.gx-benchmark-*/
+# gx test fixture roots
+/tools/gx/.gx-*/
 
 # Optional REPL history
 .node_repl_history
