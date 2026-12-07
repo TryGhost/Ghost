@@ -117,7 +117,10 @@ bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
   transactional. Without `transacting` it calls the `afterCommit` handlers
   before it returns. With `transacting` it hands them to the injected
   `afterCommit`, so they run once the transaction commits and not at all if
-  it rolls back.
+  it rolls back. Whether a rollback counts is the injected `afterCommit`'s
+  decision: Ghost's treats a Knex `trx.rollback()` without an error as a
+  commit, as the [events guide](../../docs/codebase/events.md#emitting-and-subscribing)
+  says.
 - `emitInTransaction(event, payload, { transacting, context? })` is for
   transactional events and requires `transacting`. It awaits each
   `inTransaction(trx, context, payload)` handler in registration order, then

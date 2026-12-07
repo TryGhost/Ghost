@@ -299,11 +299,21 @@ it('starts the shared modules before settings and hands limits and mail to Core'
 
 it('registers core event subscribers after core services initialize', async function () {
   const boot = createCoreHarness();
-  await boot.init();
+  const stripeReady = Promise.withResolvers<void>();
+  boot.stripeCheckoutConfig.init.returns(stripeReady.promise);
+  const started = boot.init();
+
+  try {
+    await setImmediate();
+    sinon.assert.calledOnce(boot.stripeCheckoutConfig.init);
+    sinon.assert.notCalled(boot.registerInInitCore);
+  } finally {
+    stripeReady.resolve();
+  }
+  await started;
 
   sinon.assert.calledOnceWithExactly(boot.registerInInitCore, {
     eventBus: sinon.match.same(boot.eventBus),
     recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
   });
-  sinon.assert.callOrder(boot.stripeCheckoutConfig.init, boot.registerInInitCore);
 });

@@ -111,7 +111,9 @@ export type InvoicePaidEventPayload = EventPayload<typeof InvoicePaidEvent>;
   is the payload type, inferred from the schema, and `EventHandler<typeof Event>`
   the type of an `afterCommit` handler.
 - A schema must not transform, coerce or default: subscribers receive the
-  object that was emitted, never the parsed copy.
+  object that was emitted, never the parsed copy. It must be synchronous: the
+  bus validates with `safeParse`, and a rejection from an async refinement
+  would be unhandled.
 - `opaque<T>()` is a schema for a field that holds a live object, such as a
   model, which cannot be validated or stored. It accepts any value that is
   not `null` or `undefined` and brands the type, so `SerializableEvent<E>` and

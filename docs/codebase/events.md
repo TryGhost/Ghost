@@ -91,8 +91,16 @@ Events to read as examples:
   because the bus delivers the object that was emitted, not the parsed one.
   Use `opaque<T>()` only for a live object that an existing subscriber needs,
   such as a model.
+- **Synchronous schema.** Every check in the schema is synchronous. The bus
+  validates with `safeParse`, which cannot wait for an async refinement, and
+  a rejection from one is unhandled.
 - **Payload type.** Export `EventPayload<typeof TheEvent>` beside the
   definition. Subscribers import that type and never the definition.
+- **Allowlist.** A service implementation may import only the files in
+  `shared/events/` that `serviceDependencyAllowlist` in
+  [`.dependency-cruiser.cjs`](../../.dependency-cruiser.cjs) names. Add the
+  new definition there, with its reason, or `pnpm lint:boundaries` rejects the
+  import.
 
 ## Subscribing a service
 
