@@ -159,7 +159,7 @@ catalog:
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
-  dompurify: 3.4.18
+  dompurify: 3.5.0
   dotenv: 17.4.2
   entities: 4.5.0
   esbuild: 0.28.2
@@ -450,6 +450,8 @@ minimumReleaseAgeExclude:
   # of nx itself still gates them
   - '@nx/nx-*'
   - 'minimatch@11.0.10' # audit fix bump
+  # Renovate security update: dompurify@3.5.0
+  - dompurify@3.5.0
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published
