@@ -689,7 +689,8 @@ module.exports = {
     // must not form a cycle. Type-only imports are left out: they run nothing.
     // Core's own cycles are not checked. dependency-cruiser records one cycle
     // for each import, so a runtime cycle is missed only when every import in
-    // it records a different cycle that passes through a type-only import.
+    // it records a different cycle that this rule does not count: one through
+    // a type-only import, or one that leaves ghost/shared/.
     {
       name: 'shared-modules-no-runtime-cycles',
       comment:

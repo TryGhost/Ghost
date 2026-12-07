@@ -176,7 +176,8 @@ Review decides the rest:
 - that a change adds no runtime dependency cycle outside `ghost/shared/`, or
   one inside it that `shared-modules-no-runtime-cycles` misses: the rule finds
   one cycle for each import, so a runtime cycle passes when each of its
-  imports also lies on another cycle that goes through a type-only import.
+  imports also lies on another cycle that the rule does not count: one that
+  goes through a type-only import or leaves `ghost/shared/`.
 
 ## Deciding where code goes
 
