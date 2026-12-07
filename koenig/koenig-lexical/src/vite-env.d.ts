@@ -29,6 +29,9 @@ interface Window {
     pintura?: {
         openDefaultEditor: (options: Record<string, unknown>) => PinturaEditorInstance;
     };
+    EyeDropper?: new () => {
+        open: () => Promise<{sRGBHex: string}>;
+    };
 }
 
 declare module '@tryghost/kg-simplemde';

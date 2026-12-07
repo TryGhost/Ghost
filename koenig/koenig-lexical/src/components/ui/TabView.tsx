@@ -1,7 +1,19 @@
-import PropTypes from 'prop-types';
-import {useState} from 'react';
+import React, {useState} from 'react';
 
-const TabView = ({tabs, defaultTab, defaultTabKey, tabContent}) => {
+interface Tab {
+    id: string;
+    label: string;
+}
+
+interface TabViewProps {
+    tabs: Tab[];
+    defaultTab?: string;
+    // a new key re-selects `defaultTab`, even after a manual tab switch
+    defaultTabKey?: number;
+    tabContent: Record<string, React.ReactNode>;
+}
+
+const TabView = ({tabs, defaultTab, defaultTabKey, tabContent}: TabViewProps) => {
     const [activeTab, setActiveTab] = useState(defaultTab || tabs[0].id);
     const [previousDefault, setPreviousDefault] = useState({tab: defaultTab, key: defaultTabKey});
 
@@ -11,7 +23,7 @@ const TabView = ({tabs, defaultTab, defaultTabKey, tabContent}) => {
         setActiveTab(defaultTab || tabs[0].id);
     }
 
-    const handleTabChange = (tabId) => {
+    const handleTabChange = (tabId: string) => {
         setActiveTab(tabId);
     };
 
@@ -41,18 +53,6 @@ const TabView = ({tabs, defaultTab, defaultTabKey, tabContent}) => {
             </div>
         </>
     );
-};
-
-TabView.propTypes = {
-    tabs: PropTypes.arrayOf(
-        PropTypes.shape({
-            id: PropTypes.string.isRequired,
-            label: PropTypes.string.isRequired
-        })
-    ).isRequired,
-    defaultTab: PropTypes.string,
-    defaultTabKey: PropTypes.number,
-    tabContent: PropTypes.objectOf(PropTypes.node).isRequired
 };
 
 export {TabView};
