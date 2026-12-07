@@ -1,12 +1,11 @@
-import React from 'react';
-
 import {Tooltip} from './Tooltip';
 import {usePreviousFocus} from '../../hooks/usePreviousFocus';
+import type {SvgIcon} from '../../types/SvgIcon';
 
-interface ButtonGroupButton {
+export interface ButtonGroupButton {
     label: string;
     name: string;
-    Icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+    Icon?: SvgIcon;
     dataTestId?: string;
     ariaLabel?: string;
 }
@@ -47,7 +46,7 @@ interface ButtonGroupIconButtonProps {
     ariaLabel?: string;
     name: string;
     selectedName: string;
-    Icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+    Icon?: SvgIcon;
     hasTooltip?: boolean;
 }
 
