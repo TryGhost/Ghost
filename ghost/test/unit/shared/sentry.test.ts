@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { constants } from 'node:os';
 import { createRequire } from 'node:module';
 import * as Sentry from '@sentry/node';
 import * as errors from '@tryghost/errors';
+import errorHandler from '@tryghost/mw-error-handler';
 import sinon from 'sinon';
 import configUtils from '../../utils/config-utils';
 
@@ -332,12 +334,18 @@ describe('sentry', function () {
       it('names a refused connection mysql2 passed on with only socket frames', function () {
         const refused = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:3306'), {
           code: 'ECONNREFUSED',
+          errno: -constants.errno.ECONNREFUSED,
+          syscall: 'connect',
           fatal: true,
         });
         refused.stack =
           'Error: connect ECONNREFUSED 10.0.0.5:3306\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)';
+        let handled: unknown;
+        errorHandler.prepareError(refused, {}, { statusCode: 200 }, (err: unknown) => {
+          handled = err;
+        });
 
-        const event = send(new errors.InternalServerError({ err: refused }));
+        const event = send(handled);
 
         assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
       });

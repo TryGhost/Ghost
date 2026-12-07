@@ -1,3 +1,4 @@
+const { getSystemErrorName } = require('node:util');
 const config = require('./config');
 const SentryKnexTracingIntegration = require('./sentry-knex-tracing-integration');
 const sentryConfig = config.get('sentry');
@@ -12,6 +13,8 @@ const MYSQL2_IN_STACK = /node_modules[\\/]mysql2[\\/]/;
  *
  * mysql2 marks every connection failure `fatal`, including socket errors such
  * as ECONNREFUSED that it forwards with only node:net frames in their stack.
+ * The error handler wraps those as UNEXPECTED_ERROR, so their code comes back
+ * from the system errno the wrapper keeps.
  *
  * @param {unknown} exception
  * @returns {string | null}
@@ -20,15 +23,22 @@ const getDatabaseErrorCode = function (exception) {
   if (typeof exception !== 'object' || exception === null) {
     return null;
   }
-  /** @type {{sql?: unknown, stack?: unknown, fatal?: unknown, sqlErrorCode?: unknown, code?: unknown}} */
+  /** @type {{sql?: unknown, stack?: unknown, fatal?: unknown, sqlErrorCode?: unknown, code?: unknown, errno?: unknown}} */
   const error = exception;
   const fromMysql2 =
     error.fatal === true || (typeof error.stack === 'string' && MYSQL2_IN_STACK.test(error.stack));
   if (error.sql || !fromMysql2) {
     return null;
   }
-  const code = typeof error.sqlErrorCode === 'string' ? error.sqlErrorCode : error.code;
-  return typeof code === 'string' && code !== 'UNEXPECTED_ERROR' ? code : null;
+  if (typeof error.sqlErrorCode === 'string') {
+    return error.sqlErrorCode;
+  }
+  if (typeof error.code === 'string' && error.code !== 'UNEXPECTED_ERROR') {
+    return error.code;
+  }
+  return typeof error.errno === 'number' && error.errno < 0
+    ? getSystemErrorName(error.errno)
+    : null;
 };
 
 /**
