@@ -880,6 +880,7 @@ patchedDependencies:
   '@elastic/elasticsearch@8.19.2': 725142a9606e50dff3ed4c17fb9256d5457c7c75ce262898b87ef0ffff14dcc2
   aria-hidden@1.2.6: 8a2e148001c763e9eb7fd3ad21da0f290fd50e099f6a3d6abe6c2ec9a14b3bb8
   juice@11.1.1: 9b56fcd925d7de8dd73a700a918dcb387ef39410581a11d9ac683b3eed9790d0
+  lexical@0.13.1: 783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c
   zod@4.6.7: 011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6
 
 importers:
@@ -3104,16 +3105,16 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/selection':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/utils':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@tryghost/color-utils':
         specifier: 'catalog:'
         version: 0.2.24
@@ -3131,7 +3132,7 @@ importers:
         version: 4.5.0
       lexical:
         specifier: 0.13.1
-        version: 0.13.1
+        version: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
@@ -3144,10 +3145,10 @@ importers:
         version: 9.39.5
       '@lexical/headless':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/html':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@types/jsdom':
         specifier: 'catalog:'
         version: 30.0.0
@@ -3192,29 +3193,29 @@ importers:
     dependencies:
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/utils':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
       lexical:
         specifier: 0.13.1
-        version: 0.13.1
+        version: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
         version: 9.39.5
       '@lexical/headless':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -3238,22 +3239,22 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/headless':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/html':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
@@ -3265,7 +3266,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 0.13.1
-        version: 0.13.1
+        version: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3296,19 +3297,19 @@ importers:
     dependencies:
       '@lexical/clipboard':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/headless':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
@@ -3323,7 +3324,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 0.13.1
-        version: 0.13.1
+        version: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3579,37 +3580,37 @@ importers:
         version: 8.1.0(storybook@10.6.10(@types/react@18.3.32)(prettier@3.9.10)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@lexical/clipboard':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/headless':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/html':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/link':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/list':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/markdown':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/react':
         specifier: 0.13.1
-        version: 0.13.1(@types/react@18.3.32)(lexical@0.13.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)
+        version: 0.13.1(@types/react@18.3.32)(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)
       '@lexical/rich-text':
         specifier: 0.13.1
-        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
+        version: 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/selection':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/text':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lexical/utils':
         specifier: 0.13.1
-        version: 0.13.1(lexical@0.13.1)
+        version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -3747,7 +3748,7 @@ importers:
         version: 30.0.1(@noble/hashes@1.8.0)
       lexical:
         specifier: 0.13.1
-        version: 0.13.1
+        version: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
@@ -18379,108 +18380,108 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lexical/clipboard@0.13.1(lexical@0.13.1)':
+  '@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/html': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/html': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/list': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/code@0.13.1(lexical@0.13.1)':
+  '@lexical/code@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
       prismjs: 1.30.0
 
-  '@lexical/dragon@0.13.1(lexical@0.13.1)':
+  '@lexical/dragon@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/hashtag@0.13.1(lexical@0.13.1)':
+  '@lexical/hashtag@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/headless@0.13.1(lexical@0.13.1)':
+  '@lexical/headless@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/history@0.13.1(lexical@0.13.1)':
+  '@lexical/history@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/html@0.13.1(lexical@0.13.1)':
+  '@lexical/html@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/link@0.13.1(lexical@0.13.1)':
+  '@lexical/link@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/list@0.13.1(lexical@0.13.1)':
+  '@lexical/list@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/mark@0.13.1(lexical@0.13.1)':
+  '@lexical/mark@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/markdown@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/markdown@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/code': 0.13.1(lexical@0.13.1)
-      '@lexical/link': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/text': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/code': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/link': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/list': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/text': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
     transitivePeerDependencies:
       - '@lexical/clipboard'
       - '@lexical/selection'
 
-  '@lexical/offset@0.13.1(lexical@0.13.1)':
+  '@lexical/offset@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/overflow@0.13.1(lexical@0.13.1)':
+  '@lexical/overflow@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/plain-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/plain-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/react@0.13.1(@types/react@18.3.32)(lexical@0.13.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)':
+  '@lexical/react@0.13.1(@types/react@18.3.32)(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(yjs@13.6.33)':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/code': 0.13.1(lexical@0.13.1)
-      '@lexical/dragon': 0.13.1(lexical@0.13.1)
-      '@lexical/hashtag': 0.13.1(lexical@0.13.1)
-      '@lexical/history': 0.13.1(lexical@0.13.1)
-      '@lexical/html': 0.13.1(lexical@0.13.1)
-      '@lexical/link': 0.13.1(lexical@0.13.1)
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/mark': 0.13.1(lexical@0.13.1)
-      '@lexical/markdown': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/overflow': 0.13.1(lexical@0.13.1)
-      '@lexical/plain-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/table': 0.13.1(lexical@0.13.1)
-      '@lexical/text': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      '@lexical/yjs': 0.13.1(lexical@0.13.1)(yjs@13.6.33)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/code': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/dragon': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/hashtag': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/history': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/html': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/link': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/list': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/mark': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/markdown': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/overflow': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/plain-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/rich-text': 0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/table': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/text': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/yjs': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))(yjs@13.6.33)
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       react-error-boundary: 3.1.4(@types/react@18.3.32)(react@18.3.1)
@@ -18488,38 +18489,38 @@ snapshots:
       '@types/react': 18.3.32
       yjs: 13.6.33
 
-  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1))(@lexical/selection@0.13.1(lexical@0.13.1))(@lexical/utils@0.13.1(lexical@0.13.1))(lexical@0.13.1)':
+  '@lexical/rich-text@0.13.1(@lexical/clipboard@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)))(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/clipboard': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/clipboard': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/selection@0.13.1(lexical@0.13.1)':
+  '@lexical/selection@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/table@0.13.1(lexical@0.13.1)':
+  '@lexical/table@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/utils': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/utils': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/text@0.13.1(lexical@0.13.1)':
+  '@lexical/text@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      lexical: 0.13.1
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/utils@0.13.1(lexical@0.13.1)':
+  '@lexical/utils@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))':
     dependencies:
-      '@lexical/list': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      '@lexical/table': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/list': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/table': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
 
-  '@lexical/yjs@0.13.1(lexical@0.13.1)(yjs@13.6.33)':
+  '@lexical/yjs@0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))(yjs@13.6.33)':
     dependencies:
-      '@lexical/offset': 0.13.1(lexical@0.13.1)
-      '@lexical/selection': 0.13.1(lexical@0.13.1)
-      lexical: 0.13.1
+      '@lexical/offset': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      '@lexical/selection': 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
+      lexical: 0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c)
       yjs: 13.6.33
 
   '@lezer/common@1.5.2': {}
@@ -25585,7 +25586,7 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  lexical@0.13.1: {}
+  lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c): {}
 
   lib0@0.2.117:
     dependencies:
