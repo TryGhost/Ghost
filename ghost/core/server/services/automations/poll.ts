@@ -514,11 +514,17 @@ const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailS
   return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
 };
 
-const sendEmailBatch = async (
-  memberWelcomeEmailService: MemberWelcomeEmailService,
-  batch: readonly EmailSend[],
-  { trackClicks, trackOpens }: Readonly<{ trackClicks: boolean; trackOpens: boolean }>,
-): Promise<EmailSendResult[]> => {
+const sendEmailBatch = async ({
+  memberWelcomeEmailService,
+  batch,
+  trackClicks,
+  trackOpens,
+}: Readonly<{
+  memberWelcomeEmailService: MemberWelcomeEmailService;
+  batch: readonly EmailSend[];
+  trackClicks: boolean;
+  trackOpens: boolean;
+}>): Promise<EmailSendResult[]> => {
   let sendResults: Map<string, { mailgunMessageId?: string }>;
   try {
     const [firstSend] = batch;
@@ -581,13 +587,12 @@ const sendEmails = async ({
     );
 
   let batches: EmailSend[][];
-  let tracking: { trackClicks: boolean; trackOpens: boolean };
+  let trackClicks: boolean;
+  let trackOpens: boolean;
   try {
     batches = batchEmailSends(emailSends, memberWelcomeEmailService.getBatchSize());
-    tracking = {
-      trackClicks: Boolean(settingsCache.get('email_track_clicks')),
-      trackOpens: Boolean(settingsCache.get('email_track_opens')),
-    };
+    trackClicks = Boolean(settingsCache.get('email_track_clicks'));
+    trackOpens = Boolean(settingsCache.get('email_track_opens'));
   } catch (err) {
     // Nothing can be sent, so every step retries.
     const nextReadyAts = await settle(
@@ -598,7 +603,12 @@ const sendEmails = async ({
 
   const batchResults = await Promise.all(
     batches.map(async (batch) => {
-      const sendResults = await sendEmailBatch(memberWelcomeEmailService, batch, tracking);
+      const sendResults = await sendEmailBatch({
+        memberWelcomeEmailService,
+        batch,
+        trackClicks,
+        trackOpens,
+      });
       const nextReadyAts = await settle(sendResults);
       const sentWithMailgun = sendResults.some(
         (sendResult) => sendResult.sent && Boolean(sendResult.toRecord.mailgunMessageId),
