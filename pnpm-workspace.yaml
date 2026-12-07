@@ -92,16 +92,16 @@ catalog:
   '@storybook/preact-vite': 10.6.10
   '@storybook/react': 10.6.10
   '@storybook/react-vite': 10.6.10
-  '@tailwindcss/postcss': 4.3.3
-  '@tailwindcss/vite': 4.3.3
+  '@tailwindcss/postcss': 4.3.5
+  '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.108.4
-  '@tanstack/react-virtual': 3.14.13
+  '@tanstack/react-virtual': 3.14.32
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 6.9.1
   '@testing-library/preact': 3.2.6
   '@testing-library/react': 16.3.3
-  '@tryghost/color-utils': 0.2.24
-  '@tryghost/custom-fonts': 1.0.15
+  '@tryghost/color-utils': 0.2.25
+  '@tryghost/custom-fonts': 1.0.16
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.110
@@ -116,7 +116,7 @@ catalog:
   '@tryghost/request': 4.1.0
   '@tryghost/security': 4.0.4
   '@tryghost/string': 0.3.9
-  '@tryghost/timezone-data': 1.0.4
+  '@tryghost/timezone-data': 1.0.5
   '@tryghost/tpl': 2.3.22
   '@tryghost/url-utils': 5.5.0
   '@types/csso': 5.0.5
@@ -192,7 +192,7 @@ catalog:
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
-  knex-migrator: 6.4.2
+  knex-migrator: 6.4.3
   # Lexical needs every lexical and @lexical/* package at the same version, so
   # bump this group together.
   lexical: 0.54.0
@@ -242,7 +242,7 @@ catalog:
   storybook: 10.6.10
   stylelint: 18.0.0
   supertest: 7.3.2
-  tailwindcss: 4.3.3
+  tailwindcss: 4.3.5
   temporal-polyfill: 0.3.2
   tldts: ^7.4.4
   tsx: 4.23.15

@@ -202,6 +202,7 @@ function spansOf(metrics: MockedMetrics, name: string): Span[] {
 describe('Stripe webhook outcomes', function () {
   const { stripeMocker } = mockManager;
   let membersAgent: Agents['membersAgent'];
+  let adminAgent: Agents['adminAgent'];
   let metrics: MockedMetrics;
   let mail: { getSentEmail(index: number): { to?: string; subject?: string } | undefined };
   /** What the webhook passes to Sentry. */
@@ -776,7 +777,9 @@ describe('Stripe webhook outcomes', function () {
   beforeAll(async function () {
     const agents: Agents = await agentProvider.getAgentsForMembers();
     membersAgent = agents.membersAgent;
+    adminAgent = agents.adminAgent;
     await fixtureManager.init('members');
+    await adminAgent.loginAsOwner();
   });
 
   beforeEach(function () {
@@ -1746,30 +1749,193 @@ describe('Stripe webhook outcomes', function () {
         },
       );
     });
+  });
 
-    it.each(['paid', 'unpaid'] as const)(
-      'records a donation, with its amount, when its payment is %s',
-      async (paymentStatus) => {
+  describe('Donations, whenever their payment arrives', function () {
+    const completed = 'checkout.session.completed';
+    const paidLater = 'checkout.session.async_payment_succeeded';
+    const handledDonation = (type: string) => ({
+      webhook: span({ type, kind: 'donation_checkout', result: 'handled' }),
+      checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
+    });
+    const notPaidYet = {
+      status: 200,
+      writes: 'nothing',
+      webhook: span({
+        type: completed,
+        kind: 'ignored',
+        result: 'ignored',
+        reason: 'donation_not_paid',
+      }),
+      checkout: null,
+    } as const;
+
+    /** A donor no other test has, so the staff emails about their donations are theirs alone. */
+    function donor() {
+      return { name: `Donor ${stripeId('name')}`, email: `${stripeId('donor')}@example.com` };
+    }
+
+    /** How many emails have told the site's staff about a donation from the donor named `name`. */
+    function staffEmailsAbout(name: string) {
+      const sent = [];
+      for (let index = 0; mail.getSentEmail(index); index += 1) {
+        sent.push(mail.getSentEmail(index));
+      }
+      return sent.filter(
+        (message) =>
+          /One-time payment received/.test(message?.subject ?? '') &&
+          message?.subject?.includes(name),
+      ).length;
+    }
+
+    it.each([completed, paidLater])(
+      'records one donation, with its amount and session, and tells staff once, for a paid donation sent twice on %s',
+      async (type) => {
         const before = await donationsRecorded();
+        const id = stripeId('cs');
+        const { name, email } = donor();
 
         await pinOutcome(
           {
-            type: completed,
-            object: paymentCheckout({ metadata: { ghost_donation: 'true' }, paymentStatus }),
+            type,
+            object: paymentCheckout({ id, name, email, metadata: { ghost_donation: 'true' } }),
           },
           {
+            // Stripe sends an event again whenever Ghost doesn't acknowledge it in time.
+            attempts: 2,
             status: 200,
             writes: async () => {
               assert.deepEqual(await donationsAddedSince(before), [
                 { amount: 1200, currency: 'usd' },
               ]);
+              const donation = await db
+                .knex('donation_payment_events')
+                .where({ stripe_checkout_session_id: id })
+                .first();
+              assert.ok(donation);
+              assert.equal(staffEmailsAbout(name), 1);
             },
-            webhook: span({ type: completed, kind: 'donation_checkout', result: 'handled' }),
-            checkout: checkoutSpan({ type: 'donation', result: 'handled' }),
+            ...handledDonation(type),
           },
         );
       },
     );
+
+    it('records a donation whose payment arrived after its checkout completed, and tells staff, only once it’s paid', async function () {
+      const before = await donationsRecorded();
+      const { name, email } = donor();
+      const donation = { id: stripeId('cs'), name, email, metadata: { ghost_donation: 'true' } };
+      const unpaid = paymentCheckout({ ...donation, paymentStatus: 'unpaid' });
+
+      await pinOutcome({ type: completed, object: unpaid }, notPaidYet);
+      assert.equal(staffEmailsAbout(name), 0);
+
+      await pinOutcome(
+        { type: paidLater, object: paymentCheckout(donation) },
+        {
+          attempts: 2,
+          status: 200,
+          writes: async () => {
+            assert.deepEqual(await donationsAddedSince(before), [
+              { amount: 1200, currency: 'usd' },
+            ]);
+            assert.equal(staffEmailsAbout(name), 1);
+          },
+          ...handledDonation(paidLater),
+        },
+      );
+
+      // Stripe doesn't promise the order of its events: the unpaid completion can come last.
+      await pinOutcome({ type: completed, object: unpaid }, notPaidYet);
+      assert.equal(staffEmailsAbout(name), 1);
+    });
+
+    it('records no donation, and tells staff nothing, when the payment its checkout waited for fails', async function () {
+      const { name, email } = donor();
+      const unpaid = paymentCheckout({
+        id: stripeId('cs'),
+        name,
+        email,
+        metadata: { ghost_donation: 'true' },
+        paymentStatus: 'unpaid',
+      });
+
+      await pinOutcome({ type: completed, object: unpaid }, notPaidYet);
+      await pinOutcome(
+        { type: 'checkout.session.async_payment_failed', object: unpaid },
+        {
+          status: 200,
+          writes: 'nothing',
+          webhook: span({
+            type: 'checkout.session.async_payment_failed',
+            kind: 'ignored',
+            result: 'ignored',
+            reason: 'payment_failed',
+          }),
+          checkout: null,
+        },
+      );
+      assert.equal(staffEmailsAbout(name), 0);
+    });
+
+    it('records both donations, and tells staff about each, when a donor gives the same amount twice', async function () {
+      const before = await donationsRecorded();
+      const { name, email } = donor();
+
+      for (const given of [1, 2]) {
+        await pinOutcome(
+          {
+            type: completed,
+            object: paymentCheckout({ name, email, metadata: { ghost_donation: 'true' } }),
+          },
+          {
+            status: 200,
+            writes: async () => {
+              assert.equal((await donationsAddedSince(before)).length, given);
+              assert.equal(staffEmailsAbout(name), given);
+            },
+            ...handledDonation(completed),
+          },
+        );
+      }
+    });
+
+    it('shows a member’s donation once, with its session, in the member’s activity', async function () {
+      const { customer } = await paidMember();
+      const member = await memberByEmail(customer.email);
+      const id = stripeId('cs');
+
+      await pinOutcome(
+        {
+          type: completed,
+          object: paymentCheckout({
+            id,
+            customer: customer.id,
+            metadata: { ghost_donation: 'true' },
+          }),
+        },
+        {
+          attempts: 2,
+          status: 200,
+          writes: async () => {
+            const filter = `type:donation_event+data.member_id:'${member.id}'`;
+            const { body } = await adminAgent
+              .get(`/members/events?filter=${encodeURIComponent(filter)}`)
+              .expectStatus(200);
+            assert.deepEqual(
+              body.events.map(
+                ({ data }: { data: { amount: number; stripe_checkout_session_id: string } }) => ({
+                  amount: data.amount,
+                  session: data.stripe_checkout_session_id,
+                }),
+              ),
+              [{ amount: 1200, session: id }],
+            );
+          },
+          ...handledDonation(completed),
+        },
+      );
+    });
   });
 
   describe('Gift purchases, whenever their payment arrives', function () {
@@ -1855,17 +2021,17 @@ describe('Stripe webhook outcomes', function () {
   describe('checkout.session.async_payment_succeeded and async_payment_failed', function () {
     itWritesNothing([
       {
-        name: 'responds with 200 when a donation’s delayed payment succeeds',
+        name: 'responds with 200 to a paid signup’s delayed payment, as its checkout already started it',
         event: () => ({
           type: 'checkout.session.async_payment_succeeded',
-          object: paymentCheckout({ metadata: { ghost_donation: 'true' } }),
+          object: { ...paymentCheckout(), mode: 'subscription' },
         }),
         status: 200,
         webhook: span({
           type: 'checkout.session.async_payment_succeeded',
           kind: 'ignored',
           result: 'ignored',
-          reason: 'not_a_gift',
+          reason: 'not_a_payment_checkout',
         }),
         checkout: null,
       },

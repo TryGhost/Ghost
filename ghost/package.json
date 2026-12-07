@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.81.3-rc.0",
+  "version": "6.82.0-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -78,7 +78,7 @@
     "lint:shared": "eslint 'core/shared/**/*.{js,ts}' --cache",
     "lint:frontend": "eslint 'core/frontend/**/*.{js,ts}' --cache",
     "lint:test": "eslint 'test/**/*.{js,ts}' --cache",
-    "lint:code": "pnpm run '/^lint:(server|support|shared|frontend)$/'",
+    "lint:code": "pnpm run '/^lint:(server|shared|frontend)$/'",
     "lint": "pnpm run '/^lint:(server|shared|frontend|test)$/'"
   },
   "dependencies": {

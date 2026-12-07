@@ -41,7 +41,7 @@ const serviceDependencyAllowlist = [
   '^@tryghost/adapter-base-upgrade$|^packages/adapters/upgrade-base/(src|build)/index\\.(ts|js)$', // Upgrade adapter contract schemas and error class.
   '^@tryghost/checkout$|^packages/checkout/(src|build)/index\\.(ts|js)$', // Measured Stripe Checkout countries, ports and fonts shared with Admin; no application instances.
   '^@tryghost/parse-email-address(/mailbox)?$|^packages/parse-email-address/(src|build)/(index|mailbox)\\.(ts|js)$', // Email address and mailbox parsing and formatting; no sender policy or application instances.
-  '^contracts/', // Contracts define the shape of data crossing a boundary and, like types, may be imported anywhere.
+  '^contracts/', // Contracts define the shape of data crossing a boundary and, like types, may be imported anywhere outside framework/.
   '^@tryghost/string$|(^|/)node_modules/@tryghost/string/lib/index\\.js$', // String normalization, slugification and HTML escaping.
   '^@tryghost/version$|(^|/)node_modules/@tryghost/version/index\\.js$', // Ghost's version, a process fact fixed when Ghost is built; reads its own package.json once.
   '^@tryghost/referrer-parser$|(^|/)node_modules/@tryghost/referrer-parser/dist/index\\.(cjs|js)$', // Referrer classification from supplied URLs and static lookup data.
@@ -129,18 +129,23 @@ const core = (file) =>
     : `^ghost/core/${escape(file.replace(/\.(js|ts)$/, ''))}\\.(js|ts)$`;
 const service = (file) => core(`server/services/${file}`);
 
+// The package names of the workspace packages in one folder, skipping its
+// _template.
+const packageNames = (folder) =>
+  existsSync(path.join(__dirname, folder))
+    ? readdirSync(path.join(__dirname, folder))
+        .filter((name) => name !== '_template')
+        .map((name) => path.join(__dirname, folder, name, 'package.json'))
+        .filter((manifest) => existsSync(manifest))
+        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
+    : [];
+
 // Ghost's application packages by name: `ghost` and the apps in clients/. A
 // framework package that declared one would resolve it to ghost/ or clients/;
 // one that does not sees the bare name. Both are application code.
-const applicationPackages = [
-  'ghost',
-  ...(existsSync(path.join(__dirname, 'clients'))
-    ? readdirSync(path.join(__dirname, 'clients'))
-        .map((app) => path.join(__dirname, 'clients', app, 'package.json'))
-        .filter((manifest) => existsSync(manifest))
-        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
-    : []),
-];
+const applicationPackages = ['ghost', ...packageNames('clients')];
+// The contracts in contracts/ by name, resolved or not, for the same reason.
+const contractPackages = packageNames('contracts');
 
 // Foundation by alias, by package name or by the source or build file either
 // resolves to.
@@ -694,17 +699,20 @@ module.exports = {
     // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
     // Framework code cannot resolve them, so they appear as unresolved specifiers.
     // These rules cover framework source and tests, type-only imports included.
+    // Contracts describe Ghost's boundaries, so framework code does not import
+    // them either. Nothing needs to yet; lift that part of the rule if a real
+    // use case is found.
     {
       name: 'framework-not-application',
       comment:
-        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, by path or by package name, and none of Ghost's # import aliases.",
+        "Framework code must not import Ghost application code or contracts: nothing from ghost/, clients/ or contracts/, by path or by package name, and none of Ghost's # import aliases.",
       severity: 'error',
       from: { path: '^framework/' },
       to: {
         path: [
-          '^(ghost|clients)/',
+          '^(ghost|clients|contracts)/',
           '^#',
-          ...applicationPackages.map((name) => `^${escape(name)}($|/)`),
+          ...[...applicationPackages, ...contractPackages].map((name) => `^${escape(name)}($|/)`),
         ],
       },
     },
@@ -1065,8 +1073,10 @@ module.exports = {
     // tests stay visible too: they must not depend on the application either.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
-        '^framework/[^/]+/coverage/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        // Contract tests stay visible, so framework-not-application sees an
+        // import of one. The contract rules check only contract source.
+        '^(framework|contracts)/[^/]+/coverage/',
         ...sourceExclusions(__dirname),
       ],
     },
