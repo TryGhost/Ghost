@@ -548,8 +548,14 @@ replaces the browser's unverified session, as legacy regenerates it.
   new code, until `/device-verification/send` replaces it or it expires, as
   legacy caps a challenge until it is resent.
 - `POST /device-verification/send` emails a new code for the current session,
-  replacing the old one. `POST /device-verification/verify` `{code}` verifies
-  it, or answers `401 INVALID_CODE`. They count against the
+  replacing the old one. `POST /device-verification/verify` `{code}` replaces
+  the session with a new verified one, keeping its pinned origin and expiry
+  (a `rememberMe: false` sign-in stays one day), or answers
+  `401 INVALID_CODE`. The pending token is deleted rather than upgraded, so a
+  copy someone else holds (one planted in the browser by cookie tossing, say)
+  never gains access; legacy `PUT /session/verify` regenerates its session
+  for the same reason, after deleting the stored pending row, so a session
+  revoked or already verified by an overlapping request gets no replacement. They count against the
   `sendVerificationCode` and `userVerification` limiters, as
   `POST`/`PUT /session/verify` do, and every email against the per-user
   `verificationEmail` budget, which a verification resets. Server-side calls
@@ -568,10 +574,10 @@ replaces the browser's unverified session, as legacy regenerates it.
   before it spends the email budget, then locks the row before it stores a
   code; a revocation between the two spends budget but stores and sends
   nothing, and one after the commit still gets the email, whose code can't
-  verify a deleted session. Verifying consumes the code, then marks the session verified and
-  sets device trust with no await in between; a revocation after that
-  update still leaves the device-trust cookie, as it would for any session
-  revoked after verifying.
+  verify a deleted session. Verifying consumes the code, then deletes the
+  pending session and creates its replacement in one transaction; a
+  revocation that has already deleted the row answers `401` with no new
+  session or device trust.
 
 The plugin's endpoints and the inline `token` work through `auth.api` with
 the request's headers, for the `/session/verify` compatibility routes. Those,
