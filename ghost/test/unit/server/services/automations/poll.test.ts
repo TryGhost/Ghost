@@ -202,51 +202,6 @@ describe('automations poll', function () {
     sinon.restore();
   });
 
-  it('defers all eligible emails until verification clears', async function () {
-    const steps = ['first', 'second'].map((id) => buildEmailStep({ id }));
-    memberWelcomeEmailService.getBatchSize.returns(1);
-    options.isEmailVerificationRequired.onFirstCall().resolves(true);
-    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
-
-    await poll(options);
-
-    const expectedRecheckAt = new Date('2026-01-01T12:30:00.000Z');
-    sinon.assert.calledOnce(options.isEmailVerificationRequired);
-    sinon.assert.calledTwice(automationsApi.deferStep);
-    for (const step of steps) {
-      sinon.assert.calledWithExactly(automationsApi.deferStep, step, expectedRecheckAt);
-    }
-    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, expectedRecheckAt);
-    sinon.assert.notCalled(automationsApi.retryStep);
-    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
-
-    await poll(options);
-
-    sinon.assert.calledTwice(options.isEmailVerificationRequired);
-    sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
-  });
-
-  it('schedules an email verification recheck even if we fail to defer a step', async function () {
-    options.isEmailVerificationRequired.resolves(true);
-    automationsApi.fetchAndLockSteps.resolves({
-      steps: [buildEmailStep()],
-      nextStepReadyAt: null,
-    });
-    sinon.stub(logging, 'error');
-    automationsApi.deferStep.rejects(new Error('Deferral failed'));
-
-    await poll(options);
-
-    sinon.assert.calledOnce(automationsApi.deferStep);
-
-    sinon.assert.calledOnceWithExactly(
-      options.enqueueAnotherPollAt,
-      new Date('2026-01-01T12:30:00.000Z'),
-    );
-  });
-
   it('does nothing when no steps are ready', async function () {
     await poll(options);
 
@@ -892,6 +847,51 @@ describe('automations poll', function () {
     );
     sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
+  });
+
+  it('defers all eligible emails until verification clears', async function () {
+    const steps = ['first', 'second'].map((id) => buildEmailStep({ id }));
+    memberWelcomeEmailService.getBatchSize.returns(1);
+    options.isEmailVerificationRequired.onFirstCall().resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+
+    await poll(options);
+
+    const expectedRecheckAt = new Date('2026-01-01T12:30:00.000Z');
+    sinon.assert.calledOnce(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(automationsApi.deferStep);
+    for (const step of steps) {
+      sinon.assert.calledWithExactly(automationsApi.deferStep, step, expectedRecheckAt);
+    }
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, expectedRecheckAt);
+    sinon.assert.notCalled(automationsApi.retryStep);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+
+    await poll(options);
+
+    sinon.assert.calledTwice(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
+  });
+
+  it('schedules an email verification recheck even if we fail to defer a step', async function () {
+    options.isEmailVerificationRequired.resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: [buildEmailStep()],
+      nextStepReadyAt: null,
+    });
+    sinon.stub(logging, 'error');
+    automationsApi.deferStep.rejects(new Error('Deferral failed'));
+
+    await poll(options);
+
+    sinon.assert.calledOnce(automationsApi.deferStep);
+
+    sinon.assert.calledOnceWithExactly(
+      options.enqueueAnotherPollAt,
+      new Date('2026-01-01T12:30:00.000Z'),
+    );
   });
 
   it('sends email revision content and enqueues the next step', async function () {
