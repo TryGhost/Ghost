@@ -104,7 +104,7 @@ catalog:
   '@tryghost/custom-fonts': 1.0.16
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
-  '@tryghost/helpers': 1.1.110
+  '@tryghost/helpers': 1.1.111
   '@tryghost/logging': 6.1.0
   '@tryghost/mg-clean-html': 0.12.7
   '@tryghost/metrics': 3.8.0
@@ -115,19 +115,19 @@ catalog:
   '@tryghost/promise': 2.4.0
   '@tryghost/request': 4.1.0
   '@tryghost/security': 4.0.4
-  '@tryghost/string': 0.3.9
+  '@tryghost/string': 0.3.10
   '@tryghost/timezone-data': 1.0.5
   '@tryghost/tpl': 2.3.22
-  '@tryghost/url-utils': 5.5.0
+  '@tryghost/url-utils': 5.5.1
   '@types/csso': 5.0.5
   '@types/express': 4.17.25
-  '@types/lodash': 4.17.27
+  '@types/lodash': 4.17.28
   '@types/luxon': 3.7.6
   '@types/jsdom': 30.0.0
   '@types/nconf': 0.10.7
   '@types/js-yaml': 4.0.9
   '@types/jsonwebtoken': 9.0.10
-  '@types/node': 22.20.5
+  '@types/node': 22.20.7
   '@types/picomatch': 4.0.3
   '@types/proper-lockfile': 4.1.4
   '@types/react': 18.3.32
@@ -135,7 +135,7 @@ catalog:
   '@types/sanitize-html': 2.16.2
   '@types/semver': 7.8.0
   '@types/sinon': 22.0.2
-  '@types/validator': 13.15.10
+  '@types/validator': 13.15.11
   '@uiw/codemirror-extensions-basic-setup': 4.25.14
   '@uiw/react-codemirror': 4.25.14
   '@vitejs/plugin-react': 6.0.3
@@ -160,7 +160,7 @@ catalog:
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
-  dompurify: 3.4.18
+  dompurify: 3.5.0
   dotenv: 17.4.2
   entities: 4.5.0
   esbuild: 0.28.2
@@ -464,6 +464,8 @@ minimumReleaseAgeExclude:
   # of nx itself still gates them
   - '@nx/nx-*'
   - 'minimatch@11.0.10' # audit fix bump
+  # Renovate security update: dompurify@3.5.0
+  - dompurify@3.5.0
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published

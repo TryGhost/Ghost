@@ -224,15 +224,14 @@ module.exports = class EventRepository {
         // This is rediculous, but we need the tier name (we'll be able to shorten this later when we switch to the subscriptions table)
         'stripeSubscription.stripePrice.stripeProduct.product',
       ],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys(),
         aliasWith({
           key: 'data.post_id',
           replacement: 'subscriptionCreatedEvent.attribution_id',
           condition: 'subscriptionCreatedEvent.attribution_type:post+type:created',
         }),
-      ),
+      ]),
       useBasicCount: true,
     };
 
@@ -346,8 +345,7 @@ module.exports = class EventRepository {
         'tagAttribution',
         'signupStatusEvent',
       ],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.source': 'source' }),
         aliasWith({
           key: 'data.post_id',
@@ -355,7 +353,7 @@ module.exports = class EventRepository {
           condition: 'attribution_type:post',
         }),
         narrow(f.isNull('subscriptionCreatedEvent.id')),
-      ),
+      ]),
       useBasicCount: true,
     };
 
@@ -396,8 +394,7 @@ module.exports = class EventRepository {
         'userAttribution',
         'tagAttribution',
       ],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys(),
         aliasWith({
           key: 'data.post_id',
@@ -405,7 +402,7 @@ module.exports = class EventRepository {
           condition: 'attribution_type:post',
         }),
         narrow(f.ne('member_id', null)),
-      ),
+      ]),
       useBasicCount: true,
     };
 
@@ -445,11 +442,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys(),
         narrow(f.and(f.eq('from_status', 'gift'), f.eq('to_status', 'free'))),
-      ),
+      ]),
       useBasicCount: true,
     };
 
@@ -479,11 +475,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'post', ...this.#attributionPostRelations('post'), 'parent'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.post_id': 'post_id' }),
         narrow(f.ne('member_id', null)),
-      ),
+      ]),
       useBasicCount: true,
     };
 
@@ -662,11 +657,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.created_at': 'processed_at', 'data.post_id': 'email.post_id' }),
         narrow(f.and(f.isNull('failed_at'), f.ne('processed_at', null), f.isNull('delivered_at'))),
-      ),
+      ]),
       useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'processed_at');
@@ -696,11 +690,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.created_at': 'delivered_at', 'data.post_id': 'email.post_id' }),
         narrow(f.ne('delivered_at', null)),
-      ),
+      ]),
       useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'delivered_at');
@@ -730,11 +723,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.created_at': 'opened_at', 'data.post_id': 'email.post_id' }),
         narrow(f.ne('opened_at', null)),
-      ),
+      ]),
       useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'opened_at');
@@ -787,11 +779,10 @@ module.exports = class EventRepository {
     options = {
       ...options,
       withRelated: ['member', 'email'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         feedKeys({ 'data.created_at': 'failed_at', 'data.post_id': 'email.post_id' }),
         narrow(f.ne('failed_at', null)),
-      ),
+      ]),
       useBasicCount: true,
     };
     options.order = options.order.replace(/created_at/g, 'failed_at');
