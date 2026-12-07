@@ -39,14 +39,9 @@ export function ButtonGroup({buttons = [], selectedName, onClick, hasTooltip = t
     );
 }
 
-interface ButtonGroupIconButtonProps {
-    dataTestId?: string;
-    onClick: (name: string) => void;
-    label: string;
-    ariaLabel?: string;
-    name: string;
+interface ButtonGroupIconButtonProps extends ButtonGroupButton {
     selectedName: string;
-    Icon?: SvgIcon;
+    onClick: (name: string) => void;
     hasTooltip?: boolean;
 }
 
