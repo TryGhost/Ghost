@@ -53,6 +53,11 @@ jobs:
       IS_DEVELOPMENT: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/6.x' }}
       IS_SIX: ${{ github.ref == 'refs/heads/6.x' }}
       IS_SIX_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == '6.x' }}
+      # Runs that hold the Nx Cloud token run lint, typecheck, primary-Node unit
+      # tests and the Stripe fixture check on Nx Cloud workers (job_nx_cloud).
+      # Fork PRs, forks of this repo and the NX_CLOUD_WORKERS=false repository
+      # variable keep them on GitHub runners.
+      USE_NX_WORKERS: ${{ github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       actions: read
       contents: read
@@ -156,6 +161,7 @@ jobs:
               - '.github/workflows/**'
               - *renovate_only
               - '.github/actions/**'
+              - '.nx/pipelines/**'
               - '.github/scripts/**'
               - 'tools/scripts/**'
             service-inventory:
@@ -282,9 +288,16 @@ jobs:
           FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
           if [ "$FULL_MATRIX" = "true" ]; then
-            echo "matrix=[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]" >> "$GITHUB_OUTPUT"
+            matrix="[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]"
           else
-            echo "matrix=[\"${NODE_VERSION}\"]" >> "$GITHUB_OUTPUT"
+            matrix="[\"${NODE_VERSION}\"]"
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          # job_nx_cloud runs the primary Node leg's unit tests on Nx Cloud workers.
+          if [ "$USE_NX_WORKERS" = "true" ]; then
+            jq -c --arg primary "$NODE_VERSION" 'map(select(. != $primary))' <<< "$matrix" | sed 's/^/unit_matrix=/' >> "$GITHUB_OUTPUT"
+          else
+            echo "unit_matrix=$matrix" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Start Nx Cloud CI run
@@ -435,6 +448,8 @@ jobs:
       has_perf_tests_label: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf-tests') }}
       node_version: ${{ env.NODE_VERSION }}
       node_test_matrix: ${{ steps.node_matrix.outputs.matrix }}
+      unit_test_node_matrix: ${{ steps.node_matrix.outputs.unit_matrix }}
+      use_nx_workers: ${{ env.USE_NX_WORKERS }}
       nx_base: ${{ env.NX_BASE }}
       e2e_timings: ${{ steps.e2e_timings.outputs.json }}
 
@@ -521,7 +536,7 @@ jobs:
   job_lint:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Lint
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -865,11 +880,11 @@ jobs:
   job_unit-tests:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != ''
+    if: needs.job_setup.outputs.unit_test_node_matrix != '[]' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
+        node: ${{ fromJSON(needs.job_setup.outputs.unit_test_node_matrix) }}
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented, as in the acceptance job —
@@ -989,7 +1004,7 @@ jobs:
   job_typecheck:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != '')
     name: Typecheck
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -1007,6 +1022,115 @@ jobs:
         env:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
+
+      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          status: ${{ job.status }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # Lint, typecheck, the primary Node leg's unit tests and the Stripe fixture
+  # check, run as one Nx task graph spread across Nx Cloud workers (configured
+  # in .nx/pipelines/ci.yaml). Replaces job_lint, job_typecheck,
+  # job_stripe_fixtures and that job_unit-tests leg on runs that hold the Nx
+  # Cloud token; see USE_NX_WORKERS in job_setup.
+  job_nx_cloud:
+    runs-on: ubuntu-latest
+    needs: [job_setup]
+    if: |
+      needs.job_setup.outputs.use_nx_workers == 'true' && (
+        needs.job_setup.outputs.is_tag == 'true'
+        || needs.job_setup.outputs.affected_projects_str != ''
+        || needs.job_setup.outputs.unit_test_projects_str != ''
+      )
+    name: Lint, typecheck and unit tests (Nx Cloud)
+    timeout-minutes: 45
+    env:
+      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      # Its own CI Pipeline Execution: job_setup's start-ci-run opens one
+      # without workers for every other job in the run.
+      NX_CI_EXECUTION_ENV: nx-workers
+      NX_CLOUD_ULTRACACHE_MODE: 'on'
+      # Forwarded to the workers. Every attempt reuses the run's seed, so a
+      # retry can't hide an order-dependent test (see job_unit-tests).
+      GHOST_UNIT_TEST_SEED: ${{ github.run_id }}
+      FORCE_COLOR: 0
+      NX_SKIP_LOG_GROUPING: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nx Cloud sizes the worker pool from the HEAD~1 diff.
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+
+      # Without workers the Nx steps below run their tasks on this runner.
+      - name: Start Nx Cloud workers
+        continue-on-error: true
+        timeout-minutes: 2
+        run: pnpm exec nx-cloud start-workers --forward-vars GHOST_UNIT_TEST_SEED
+
+      # These run here, outside Nx, while the workers boot.
+      - name: Lint with Oxlint
+        run: pnpm lint:oxlint
+
+      - name: Lint framework
+        run: pnpm lint:framework
+
+      - name: Lint dependencies
+        run: pnpm lint:dependencies
+
+      # On the instrumented leg ghost runs test:ci:unit, which writes the
+      # coverage report as an Nx output, so it lands here even from a worker.
+      # Both commands are retried up to 3 attempts, for the vitest worker crash
+      # described in job_unit-tests; passed tasks are cache hits on retry.
+      # test:fixtures is job_stripe_fixtures' check.
+      - name: Lint, typecheck and unit test projects
+        env:
+          AFFECTED_PROJECTS: ${{ needs.job_setup.outputs.affected_projects_str }}
+          UNIT_TEST_PROJECTS: ${{ needs.job_setup.outputs.unit_test_projects_str }}
+        run: |
+          PROJECTS=$(printf '%s,%s' "$AFFECTED_PROJECTS" "$UNIT_TEST_PROJECTS" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
+
+          run_nx() {
+            for attempt in 1 2 3; do
+              timeout 25m pnpm nx run-many "$@" && return 0
+              if [ "${attempt}" -lt 3 ]; then
+                echo "::warning::nx run-many $* attempt ${attempt} failed — retrying"
+              else
+                echo "::error::nx run-many $* failed after ${attempt} attempts — no more retries"
+              fi
+            done
+            return 1
+          }
+
+          # Both commands below start at once; build the project graph first
+          # so they don't both compute it.
+          pnpm nx show projects > /dev/null
+
+          run_nx -t lint lint:boundaries test:types test:unit test:fixtures -p "${PROJECTS},ghost-monorepo" --exclude ghost &
+          projects_pid=$!
+          ghost_pid=
+          if [[ ",${PROJECTS}," == *",ghost,"* ]]; then
+            run_nx -t lint test:types test:ci:unit -p ghost &
+            ghost_pid=$!
+          fi
+
+          status=0
+          wait "$projects_pid" || status=1
+          if [ -n "$ghost_pid" ]; then
+            wait "$ghost_pid" || status=1
+          fi
+          exit "$status"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
+        with:
+          name: unit-coverage
+          path: ghost/coverage-unit/cobertura-coverage.xml
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -1536,7 +1660,7 @@ jobs:
   job_stripe_fixtures:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Stripe fixture checks
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -2720,7 +2844,7 @@ jobs:
 
   job_coverage:
     name: Coverage
-    needs: [job_setup, job_acceptance-tests, job_better-auth-tests, job_unit-tests]
+    needs: [job_setup, job_acceptance-tests, job_better-auth-tests, job_unit-tests, job_nx_cloud]
     if: always() && needs.job_setup.outputs.coverage_enabled == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -2761,7 +2885,7 @@ jobs:
       # The unit job only uploads this artifact when ghost was among the
       # affected projects, so a missing artifact is expected, not an error.
       - name: Restore Unit coverage
-        if: contains(needs.job_unit-tests.result, 'success')
+        if: contains(needs.job_unit-tests.result, 'success') || contains(needs.job_nx_cloud.result, 'success')
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2769,7 +2893,7 @@ jobs:
           path: ghost/coverage-unit
 
       - name: Upload Unit test coverage
-        if: contains(needs.job_unit-tests.result, 'success') && hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
+        if: (contains(needs.job_unit-tests.result, 'success') || contains(needs.job_nx_cloud.result, 'success')) && hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: unit-tests
@@ -2797,6 +2921,7 @@ jobs:
         job_ghost-cli,
         job_typecheck,
         job_unit-tests,
+        job_nx_cloud,
         job_acceptance-tests,
         job_better-auth-tests,
         job_legacy-tests,
@@ -2825,7 +2950,8 @@ jobs:
   # (ref: ONC-1677). The changeset lane (koenig/*, packages/*, contracts/*) is the separate
   # publish-packages.yml, which runs off release tags.
   publish_continuous:
-    needs: [job_setup, job_lint, job_typecheck, job_unit-tests, job_build_e2e_public_apps]
+    needs:
+      [job_setup, job_lint, job_typecheck, job_unit-tests, job_nx_cloud, job_build_e2e_public_apps]
     name: Publish ${{ matrix.package_name }}
     runs-on: ubuntu-latest
     # Serialize per-package publishes so two quick main merges can't both compute
@@ -2841,9 +2967,11 @@ jobs:
       && github.repository == 'TryGhost/Ghost'
       && needs.job_setup.outputs.is_main == 'true'
       && needs.job_setup.result == 'success'
-      && needs.job_lint.result == 'success'
+      && (needs.job_lint.result == 'success' || needs.job_nx_cloud.result == 'success')
       && (needs.job_typecheck.result == 'success' || needs.job_typecheck.result == 'skipped')
-      && needs.job_unit-tests.result == 'success'
+      && (needs.job_unit-tests.result == 'success' || needs.job_unit-tests.result == 'skipped')
+      && (needs.job_nx_cloud.result == 'success' || needs.job_nx_cloud.result == 'skipped')
+      && (needs.job_unit-tests.result == 'success' || needs.job_nx_cloud.result == 'success')
       && needs.job_build_e2e_public_apps.result == 'success'
       && needs.job_setup.outputs.publish_matrix != '[]'
     permissions:
