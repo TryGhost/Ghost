@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import { ExportRequestsService } from './export-requests-service';
 

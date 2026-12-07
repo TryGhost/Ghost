@@ -1,5 +1,5 @@
 import { isLocalhost } from '@tryghost/app-contracts/manifest';
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { ExplorePingService } from './explore-ping-service';
 
 export default defineService('Explore ping', () => {

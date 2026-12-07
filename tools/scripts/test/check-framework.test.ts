@@ -242,7 +242,7 @@ function nxWorkspace(t: TestContext, generatorTest: object) {
       nx: { targets: { lint: { cache: true } } },
     },
     // A JSDoc type import is still an import: tsc resolves it in JavaScript.
-    'ghost/support/define-service.js':
+    'ghost/core/example.js':
       "/** @param {import('#foundation/logging').Logger} logger */\nexports.define = (logger) => logger;\n",
     // Reaches Ghost's files only through its dependency on ghost (^default),
     // and its own test holds strings that look like imports but are not: one
@@ -257,7 +257,7 @@ function nxWorkspace(t: TestContext, generatorTest: object) {
       scripts: { test: 'node --test' },
       nx: { targets: { test: { cache: true } } },
     },
-    // Copies and type-checks ghost/support/define-service.js, like gx's service generator test.
+    // Copies and type-checks ghost/core/example.js, like gx's service generator test.
     'tools/gx/package.json': {
       name: '@internal/gx',
       scripts: { 'test:unit': 'node --test' },
@@ -265,7 +265,7 @@ function nxWorkspace(t: TestContext, generatorTest: object) {
         targets: {
           'test:unit': {
             cache: true,
-            inputs: ['default', '{workspaceRoot}/ghost/support/define-service.js'],
+            inputs: ['default', '{workspaceRoot}/ghost/core/example.js'],
             ...generatorTest,
           },
         },
@@ -284,7 +284,7 @@ it('requires a cached target that reads an import of a framework package to buil
   const lint = { 'ghost:lint': 'ESLint resolves no imports.' };
   const failing = nxWorkspace(t, {});
   const task = '@internal/gx:test:unit';
-  const reads = 'reads ghost/support/define-service.js, which imports @tryghost/foundation';
+  const reads = 'reads ghost/core/example.js, which imports @tryghost/foundation';
   assert.deepEqual(checkBuilds(failing, lint), [
     `${task} ${reads}, but does not build it first. Add { "projects": ["@tryghost/foundation"], "target": "build" } to its dependsOn.`,
     `${task} ${reads}, but does not hash its source. Add "{workspaceRoot}/framework/foundation/src/**/*" to its inputs.`,
@@ -296,7 +296,7 @@ it('requires a cached target that reads an import of a framework package to buil
     dependsOn: [{ projects: ['@tryghost/foundation'], target: 'build' }],
     inputs: [
       'default',
-      '{workspaceRoot}/ghost/support/define-service.js',
+      '{workspaceRoot}/ghost/core/example.js',
       '{workspaceRoot}/framework/foundation/src/**/*',
     ],
   });
@@ -306,7 +306,7 @@ it('requires a cached target that reads an import of a framework package to buil
     dependsOn: [{ projects: ['@tryghost/foundation'], target: 'build' }],
     inputs: [
       'default',
-      '{workspaceRoot}/ghost/support/define-service.js',
+      '{workspaceRoot}/ghost/core/example.js',
       '{workspaceRoot}/framework/foundation/src/logging/index.ts',
     ],
   });

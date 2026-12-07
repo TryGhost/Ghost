@@ -84,7 +84,7 @@ Codebase guides explain how the main systems fit together:
 - [Runtime architecture](codebase/runtime-architecture.md)
 - [Application layers](codebase/application-layers.md)
 - [Ghost Core services](../ghost/core/server/services/README.md)
-- [Support](../ghost/core/support/README.md)
+- [Support](../framework/support/README.md)
 - [Authentication](codebase/authentication.md)
 - [Configuration](codebase/configuration.md)
 - [Database structure](codebase/database.md)

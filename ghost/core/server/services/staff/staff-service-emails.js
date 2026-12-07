@@ -1,4 +1,4 @@
-const { moment } = require('../../../support/clock');
+const moment = require('moment-timezone');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
 
 class StaffServiceEmails {

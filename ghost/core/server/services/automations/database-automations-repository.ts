@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import ObjectId from 'bson-objectid';
 import { type Knex } from 'knex';
-import { AutoFillingMap } from '../../lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 // @ts-expect-error This module currently lacks type definitions.
 import lexicalLib from '../../lib/lexical';
 import urlUtils from '../../../shared/url-utils';

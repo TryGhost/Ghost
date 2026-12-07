@@ -108,8 +108,10 @@ Complete the steps printed by the command:
    as for Mentions before Recommendations. The `initCore` and
    `initServicesForFrontend` tests reject a root they do not list, so a root in
    those phases needs a stub there.
-4. Await required startup work before returning the instance. If the service
-   owns listeners, timers or work to drain, acquire and release them in
+4. Keep `create` synchronous: it builds and returns the instance. Put startup
+   work that must finish before callers use the service in a `start` hook, which
+   `init()` awaits. If the service owns listeners, timers or work to drain,
+   acquire and release them in
    [`start` and `stop` hooks](#starting-and-stopping).
 5. Extend the starter test with behavior, dependency timing, and failure/retry
    coverage. If the root declares extras, [catalogue them](#standard-root-contract).
@@ -148,7 +150,7 @@ A service that is not listed is standard. It must be:
 
 - A directory with an `index.ts` root. The inventory test checks this.
 - A root that default-exports the
-  [Support `defineService` initializer](../../support/README.md#service-initialization).
+  [Support `defineService` initializer](../../../../framework/support/README.md#service).
   See the [standard root contract](#standard-root-contract).
 - Free of hidden dependencies. See [dependency boundaries](#dependency-boundaries).
 
@@ -199,8 +201,11 @@ Implementation files may import:
 - The libraries and individual shared files in the
   [dependency-cruiser config](../../../../.dependency-cruiser.cjs).
 
-Migrating a service does not require rewriting date logic that uses the
-[clock's](../../support/clock.ts) deprecated `moment` export.
+Migrating a service does not require rewriting date logic that uses Moment
+Timezone. Add each file that still imports it to `serviceMomentImporters` in
+the dependency-cruiser config, for review; the
+[dependency rules](../../../../docs/practices/dependencies.md#import-forms)
+explain the exception.
 
 Import allowlisted libraries directly where they are used; do not pass the
 library or its exports through the service's dependencies. Local use in the
@@ -585,7 +590,7 @@ the comment and expect it to be questioned.
 
 Ghost's boot sequence owns service construction. A new service root must
 default-export the
-[Support `defineService` helper](../../support/README.md#service-initialization)
+[Support `defineService` helper](../../../../framework/support/README.md#service)
 and have its `init()` awaited from `ghost/core/boot.js` in the appropriate boot
 phase. Existing legacy roots keep their shape until migrated. Do not make the
 first request responsible for constructing the service.
@@ -600,16 +605,21 @@ runs each phase: for every standard service it holds `init()` pending and checks
 the phase waits, then checks a failed `init()` fails the phase. Neither can tell
 whether the order between services is right; that needs its own boot test.
 
-With `defineService`, the service author supplies a `create` callback that constructs and returns a
-ready instance. Boot awaits the root's `init()`; consumers then read `.service`.
-The Support guide describes the full contract, including concurrent calls and
-explicit retries after failure.
+With `defineService`, the service author supplies a synchronous `create` that
+builds and returns the instance. In the callback form that instance is ready
+once `create` returns. With `{ create, start }`, `init()` resolves once `start`
+has finished. Boot awaits the root's `init()` in either form, even when the root
+has no `start` hook; consumers then read `.service`. The Support guide describes
+the full contract, including concurrent calls and explicit retries after
+failure.
 
 ### What `create` returns
 
-Return one ready instance. When a service is a set of objects built together,
-such as an API and its controller, return them as one object with a declared
-type, as [Stripe Checkout config](stripe-checkout-config/index.ts) does with
+Return one instance, synchronously; the types reject a `create` that returns a
+promise, and `init()` rejects one at runtime, which catches a `create` typed as
+returning `any`. When a service is a set of objects built together, such as an API and
+its controller, return them as one object with a declared type, as
+[Stripe Checkout config](stripe-checkout-config/index.ts) does with
 `StripeCheckoutServices`.
 
 `.service` returns that same object for the life of the process, and consumers
@@ -622,24 +632,25 @@ module variable with its own guard.
 
 ### Startup work and boot order
 
-Await any work callers rely on before `init()` resolves. A step that follows
-construction can go in a `start` hook, which `init()` also awaits:
+Work callers rely on before `init()` resolves goes in a `start` hook, which
+`init()` awaits; `create` cannot await anything:
 [signing keys](signing-keys/index.ts) applies a due key rotation there
 (`check()`), so its `create` only constructs the service. `start` runs again on
 an `init()` that follows a `stop()`, so the step must be safe to repeat. Data a
 service reads can load on first use instead, as [tiers](tiers/index.ts) loads
 its tiers, so building it reads nothing.
 
-Initialize a root after everything its `create` callback reads. Say what it
-needs in a comment above `defineService` and keep that order in `boot.js`. For
-example, recommendations reads the Mentions root during `create`, so boot
-initializes Mentions first. Roots that don't depend on each other can start
-together.
+Initialize a root after everything its `create` callback and `start` hook
+read. Say what it needs in a comment above `defineService` and keep that order
+in `boot.js`. For example, recommendations reads the Mentions root during
+`create`, so boot initializes Mentions first, and signing keys' `start` reads
+settings, so boot initializes it after settings. Roots that don't depend on
+each other can start together.
 
 ### Starting and stopping
 
 A service that owns listeners, timers or work to drain passes
-[lifecycle hooks](../../support/README.md#starting-and-stopping) instead of a
+[lifecycle hooks](../../../../framework/support/README.md#starting-and-stopping) instead of a
 callback. `create` builds the instance once per process; `start` and `stop`
 acquire and release what it needs on each boot. [IndexNow](indexnow-ping/index.ts)
 subscribes in `start` and unsubscribes in `stop`:

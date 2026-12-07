@@ -13,7 +13,7 @@ const requireRoot = createRequire(path.join(root, 'package.json'));
 const binary = path.join(path.dirname(requireRoot.resolve('oxlint/package.json')), 'bin/oxlint');
 const config = JSON.parse(readFileSync(path.join(root, '.oxlintrc.json'), 'utf8'));
 const ruleName = 'ghost/service-root-shape';
-const helperImport = '../../../support/define-service';
+const helperImport = '#support/service';
 // Every fixture's create is a local function unless a case says otherwise, as the rule requires.
 const prefix = `import { defineService } from '${helperImport}'; const create = () => ({});\n`;
 const site = `import type { SiteDependencies } from '../../../site-dependencies'; `;
@@ -589,11 +589,5 @@ test('configures the rule for every service root with the support helper', () =>
   );
   const settings = overrides[0].rules[ruleName];
   assert.equal(settings[0], 'error');
-  assert.equal(
-    settings[1].helperImport,
-    path
-      .relative('ghost/core/server/services/example', 'ghost/core/support/define-service')
-      .split(path.sep)
-      .join('/'),
-  );
+  assert.equal(settings[1].helperImport, '#support/service');
 });
