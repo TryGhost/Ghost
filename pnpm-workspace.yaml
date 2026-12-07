@@ -496,6 +496,19 @@ patchedDependencies:
   # and note juice 12+ is ESM, so a major bump also needs the `require('juice')`
   # call sites updated. The malformed CSS email tests cover all three crashes.
   juice@11.1.1: patches/juice@11.1.1.patch
+  # Lexical sets a flag on a mouse press on text and takes the next
+  # selectionchange as that press's, even over a selected card. A press that
+  # leaves the caret where it was fires none, so the flag stayed set, and a
+  # caret no press made then replaced a card's selection: Chromium puts one at
+  # the start of a focused editor that has no DOM selection. The patch clears
+  # the flag when the press is released or cancelled, or a card is pressed, in
+  # both the dev and the minified build. A release over a node selection is
+  # handled as the press's selectionchange, which may still be on its way.
+  # Lexical's main branch ends a press itself, so check whether the patch is
+  # still needed when Lexical is bumped, and re-create it with
+  # `pnpm patch lexical@<version>` if so. Koenig's "after a click that did not
+  # move the cursor" card behaviour tests cover it.
+  lexical@0.13.1: patches/lexical@0.13.1.patch
   # zod ships separate ESM and CJS builds, so Core's require() and the ESM
   # workspace packages' import loaded both (~3.6MB heap). The patch points every
   # export at the ESM build, which require() loads natively. Re-create it with
