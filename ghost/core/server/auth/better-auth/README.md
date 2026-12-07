@@ -139,10 +139,27 @@ and names it `__Secure-ghost-admin-api-session`, so a browser only accepts it
 over HTTPS, and `sameSite` is `none`; otherwise it is `lax`. Unlike the legacy
 cookie this follows the admin URL rather than the site URL, since the cookie
 lives on the admin origin: an HTTPS site with an HTTP admin URL still gets a
-cookie the browser accepts. It is not `__Host-`, which would need `Path=/` and
-send the admin session with every frontend request. Its `maxAge` is Better
-Auth's, in seconds, from `expiresIn`. The auth frame (`web/admin/app.js`)
-accepts either name.
+cookie the browser accepts. Its `maxAge` is Better Auth's, in seconds, from
+`expiresIn`. The auth frame (`web/admin/app.js`) accepts any of the names.
+
+When Ghost owns the whole admin host, the session and device-trust cookies are
+`__Host-` instead, with `Path=/`, so a browser only sends them back to that
+exact host and a sibling host can't set them. That needs an HTTPS admin URL
+whose hostname differs from the site's (cookies ignore the port), no path on
+the admin URL (one means a proxy serves Ghost under a prefix) and no
+subdirectory, which Ghost mounts on every host. Anywhere else `Path=/` would
+send the session to paths Ghost doesn't serve, so those setups keep the
+`__Secure-` cookie under `/ghost`. Better Auth has no `__Host-` option:
+`createAuth` names the cookies and sets `Secure` itself, and gives Better
+Auth's own cookies, such as `dont_remember`, a `__Host-better-auth.` prefix.
+
+A URL change that crosses that line renames both cookies, so staff sign in
+again, and, with device verification on, verify their device again. Adding a
+custom domain whose site moves off the admin host does this. Better Auth only
+reads the current names, and `ghostStaleCookies` expires the other prefix's
+cookies when a request carries them to sign-in, device verification or
+sign-out, so the old session isn't left in the browser to come back if the URL
+changes back.
 
 Better Auth reads the client IP, for session rows and its rate limiter, only
 from request headers. A client can set any header, so Ghost points

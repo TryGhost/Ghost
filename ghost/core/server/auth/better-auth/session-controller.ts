@@ -46,6 +46,7 @@ export type SessionControllerDeps = {
 const GHOST_COOKIES = [SESSION_COOKIE_NAME, DEVICE_COOKIE_NAME].flatMap((name) => [
   name,
   `__Secure-${name}`,
+  `__Host-${name}`,
 ]);
 const isSessionCookie = (cookie: string) =>
   GHOST_COOKIES.includes(cookie.slice(0, cookie.indexOf('=')));
