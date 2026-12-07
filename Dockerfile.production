@@ -46,9 +46,9 @@ ARG E2E_BASE=full
 # ---- deps: whole-workspace install from the install inputs only (build-only) ----
 # One install that deploy, admin-build and public-apps-build all build from:
 # their closures overlap heavily, so it costs ~3% more packages than separate
-# installs and downloads the shared ones once. Its own stage so CI can export
-# just these layers as a registry cache (cache-deps): they change only with the
-# lockfile, a workspace manifest or a patch.
+# installs and downloads the shared ones once. Installing before the source is
+# copied keeps this layer cached locally until the lockfile, a workspace
+# manifest or a patch changes.
 FROM node:$NODE_VERSION-trixie-slim AS deps
 
 WORKDIR /build
