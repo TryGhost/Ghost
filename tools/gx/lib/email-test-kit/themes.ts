@@ -17,6 +17,10 @@ export type Theme = {
   memberStatus: 'paid' | 'free';
   // What this theme changes from a fresh newsletter's settings.
   settings: DesignSettings;
+  // Renders with the site's default newsletter as it is set up now, read-only,
+  // instead of the kit's own newsletter. Its settings come from the site, so it is
+  // not part of the every-option coverage.
+  siteDefault?: true;
   // What to check in this file, in plain words.
   lookFor: string[];
 };
@@ -31,6 +35,10 @@ export const PUBLIC_IMAGES = {
   siteIcon: 'https://static.ghost.org/v2.0.0/images/ghost.png',
   avatar: 'https://static.ghost.org/v4.0.0/images/ghost-user.png',
   thumbnail: 'https://static.ghost.org/v4.0.0/images/feature-image.jpg',
+  // Stands in for the golden post's Wikimedia picture, which Wikimedia doesn't
+  // serve to email testing services.
+  postImage:
+    'https://images.unsplash.com/photo-1570042225831-d98fa7577f1e?q=80&w=2000&auto=format&fit=crop',
 } as const;
 
 // A fresh newsletter's design settings, as Ghost's schema defines them.
@@ -318,7 +326,25 @@ export const THEMES: Theme[] = [
       ...CARD_DARK_LOOK_FOR.slice(1),
     ],
   },
+  {
+    id: 'current-default',
+    file: '10-current-default.html',
+    title: 'Current default newsletter',
+    summary:
+      "The site's default newsletter, exactly as it is set up at the moment the kit was made.",
+    memberStatus: 'paid',
+    settings: {},
+    siteDefault: true,
+    lookFor: [
+      "This is the site's real setup, so check that it looks right as a whole rather than one option at a time.",
+      'It is not part of the every-option coverage: the other files cover each option.',
+      'Images uploaded to the site, such as a header image or the publication icon, show as sample pictures.',
+    ],
+  },
 ];
+
+// The themes with fixed settings, which between them use every design option.
+export const COVERAGE_THEMES = THEMES.filter((theme) => !theme.siteDefault);
 
 // Accepted quirks that look wrong but are known and fine.
 export const KNOWN_QUIRKS = [

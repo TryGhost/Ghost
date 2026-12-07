@@ -4,8 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import jwt from 'jsonwebtoken';
 import zip from '@tryghost/zip';
-import { buildGuide } from './guide.ts';
+import { buildGuide, type SiteDefaultNewsletter } from './guide.ts';
 import {
+  DEFAULT_SETTINGS,
   PUBLIC_IMAGES,
   SETTING_LABELS,
   THEMES,
@@ -191,7 +192,12 @@ export function findLocalImages(html: string, siteUrl: string): string[] {
 }
 
 async function createPost(api: AdminApi): Promise<string> {
-  const goldenPost: unknown = JSON.parse(await fs.readFile(GOLDEN_POST_PATH, 'utf8'));
+  const goldenPost: unknown = JSON.parse(
+    (await fs.readFile(GOLDEN_POST_PATH, 'utf8')).replace(
+      /https:\/\/upload\.wikimedia\.org\/[^"\\\s]+/g,
+      PUBLIC_IMAGES.postImage,
+    ),
+  );
   return idOf(
     first(
       await api('POST', 'posts/', {
@@ -214,14 +220,39 @@ async function createPost(api: AdminApi): Promise<string> {
   );
 }
 
+// The newsletter Ghost uses when a preview names none: the first active one in
+// newsletter order. Read only, for the guide; the kit never changes it.
+async function findSiteDefaultNewsletter(api: AdminApi): Promise<SiteDefaultNewsletter> {
+  const query = new URLSearchParams({
+    filter: 'status:active',
+    order: 'sort_order asc,created_at asc,id asc',
+    limit: '1',
+  });
+  const newsletter = first(await api('GET', `newsletters/?${query}`), 'newsletters');
+  if (!newsletter) {
+    throw new EmailTestKitFailure(
+      "This site has no active newsletter, so there's no default newsletter to render.",
+    );
+  }
+  const settings: DesignSettings = {};
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
+    const value = newsletter[key];
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+      settings[key] = value;
+    }
+  }
+  return { name: String(newsletter.name), settings };
+}
+
 async function render(
   api: AdminApi,
   postId: string,
   theme: Theme,
   siteUrl: string,
 ): Promise<string> {
+  // Without a newsletter the preview uses the site's default one.
   const query = new URLSearchParams({
-    newsletter: NEWSLETTER_SLUG,
+    ...(theme.siteDefault ? {} : { newsletter: NEWSLETTER_SLUG }),
     member_status: theme.memberStatus,
   });
   const preview = first(
@@ -260,13 +291,21 @@ export async function generateEmailTestKit({
   themes?: Theme[];
   onProgress?: (theme: Theme) => void;
 }): Promise<EmailTestKitResult> {
-  const newsletterId = await findOrCreateNewsletter(api);
+  const newsletterId = themes.some((theme) => !theme.siteDefault)
+    ? await findOrCreateNewsletter(api)
+    : undefined;
+  const siteDefault = themes.some((theme) => theme.siteDefault)
+    ? await findSiteDefaultNewsletter(api)
+    : undefined;
   const postId = await createPost(api);
   const rendered: { theme: Theme; html: string }[] = [];
   try {
     for (const theme of themes) {
       onProgress(theme);
-      await applySettings(api, newsletterId, theme, themeSettings(theme));
+      if (!theme.siteDefault) {
+        assert(newsletterId);
+        await applySettings(api, newsletterId, theme, themeSettings(theme));
+      }
       rendered.push({ theme, html: await render(api, postId, theme, siteUrl) });
     }
   } finally {
@@ -284,7 +323,7 @@ export async function generateEmailTestKit({
     files.push(theme.file);
   }
   if (complete) {
-    await fs.writeFile(path.join(outputDir, GUIDE_FILE), buildGuide(themes), 'utf8');
+    await fs.writeFile(path.join(outputDir, GUIDE_FILE), buildGuide(themes, siteDefault), 'utf8');
     await zip.compress(outputDir, path.join(outputDir, ZIP_FILE), {
       glob: `{*.html,${GUIDE_FILE}}`,
     });

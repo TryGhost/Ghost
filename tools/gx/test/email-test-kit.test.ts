@@ -4,9 +4,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findLocalImages, replaceLocalImages } from '../lib/email-test-kit/kit.ts';
 import {
+  COVERAGE_THEMES,
   DEFAULT_SETTINGS,
   PUBLIC_IMAGES,
-  THEMES,
   themeSettings,
 } from '../lib/email-test-kit/themes.ts';
 
@@ -68,7 +68,8 @@ test('the email test kit covers every newsletter design setting and value', () =
   );
 
   const used = new Map<string, Set<unknown>>();
-  for (const theme of THEMES) {
+  // The current-default theme takes its settings from the site, so it doesn't count.
+  for (const theme of COVERAGE_THEMES) {
     for (const [key, value] of Object.entries(themeSettings(theme))) {
       used.set(key, (used.get(key) ?? new Set()).add(value));
     }

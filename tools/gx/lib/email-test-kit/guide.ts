@@ -4,6 +4,7 @@ import {
   KNOWN_QUIRKS,
   SETTING_LABELS,
   THEMES,
+  type DesignSettings,
   type SettingValue,
   type Theme,
 } from './themes.ts';
@@ -27,20 +28,27 @@ function describeValue(value: SettingValue): string {
   return value.replaceAll('_', '-');
 }
 
-// The settings a theme changes, in plain words, such as "card layout: card".
-export function describeSettings(theme: Theme): string[] {
-  return Object.entries(theme.settings)
-    .filter(([key, value]) => DEFAULT_SETTINGS[key] !== value)
+// How settings differ from a new newsletter's, in plain words, such as "card layout: card".
+export function describeSettings(settings: DesignSettings): string[] {
+  return Object.entries(settings)
+    .filter(([key, value]) => key in DEFAULT_SETTINGS && DEFAULT_SETTINGS[key] !== value)
     .map(([key, value]) => `${SETTING_LABELS[key] ?? key}: ${describeValue(value)}`);
 }
 
-export function buildGuide(themes: Theme[] = THEMES): string {
+// The site's default newsletter as it was when the kit was made.
+export type SiteDefaultNewsletter = { name: string; settings: DesignSettings };
+
+export function buildGuide(themes: Theme[] = THEMES, siteDefault?: SiteDefaultNewsletter): string {
+  const coverage = themes.filter((theme) => !theme.siteDefault);
   const lines = [
     '# Email test kit',
     '',
     `${themes.length} versions of the same newsletter email, each with different design settings.`,
-    'Together they use every newsletter design option, so a problem in any email',
-    'client shows up in at least one of them.',
+    `Together the first ${coverage.length} use every newsletter design option, so a problem in any`,
+    'email client shows up in at least one of them.',
+    ...(coverage.length < themes.length
+      ? ["The last one shows the site's default newsletter as it is set up now."]
+      : []),
     '',
     '## How to use it',
     '',
@@ -58,8 +66,13 @@ export function buildGuide(themes: Theme[] = THEMES): string {
   ];
 
   for (const theme of themes) {
-    const changes = describeSettings(theme);
+    const changes = describeSettings(
+      theme.siteDefault ? (siteDefault?.settings ?? {}) : theme.settings,
+    );
     lines.push(`### ${theme.file}: ${theme.title}`, '', theme.summary, '');
+    if (theme.siteDefault && siteDefault) {
+      lines.push(`Newsletter: **${siteDefault.name}**`, '');
+    }
     lines.push(
       theme.memberStatus === 'free'
         ? 'Shown to a **free** member.'
