@@ -728,6 +728,11 @@ module.exports = class RouterController {
         const type = req.body.type ?? 'subscription';
         const metadata = req.body.metadata ?? {};
         const identity = req.body.identity;
+        // Sending trims emails, so a padded email must find the member with the trimmed one.
+        const customerEmail =
+          typeof req.body.customerEmail === 'string'
+            ? req.body.customerEmail.trim()
+            : req.body.customerEmail;
         const membersEnabled = true;
 
         if (typeof type !== 'string' || !['subscription', 'donation', 'gift'].includes(type)) {
@@ -763,10 +768,10 @@ module.exports = class RouterController {
               });
             }
             isAuthenticated = true;
-          } else if (req.body.customerEmail) {
+          } else if (customerEmail) {
             member = await this._memberRepository.get(
               {
-                email: req.body.customerEmail,
+                email: customerEmail,
               },
               {
                 withRelated: ['stripeCustomers', 'products'],
@@ -783,7 +788,7 @@ module.exports = class RouterController {
         const options = {
           successUrl,
           cancelUrl,
-          email: req.body.customerEmail,
+          email: customerEmail,
           member,
           isAuthenticated,
         };

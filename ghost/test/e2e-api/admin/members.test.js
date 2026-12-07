@@ -2818,6 +2818,60 @@ describe('Members API', function () {
       });
   });
 
+  // The em space passes the email check, but sending trims it.
+  it('Trims the email on add and edit', async function () {
+    const email = 'padded-member@test.com';
+    const { body } = await agent
+      .post('/members/')
+      .body({ members: [{ email: `\u2003${email}` }] })
+      .expectStatus(201);
+    const member = body.members[0];
+    try {
+      assert.equal(member.email, email);
+
+      const { body: duplicate } = await agent
+        .post('/members/')
+        .body({ members: [{ email: `\u3000${email}` }] })
+        .expectStatus(422);
+      assert.match(duplicate.errors[0].context, /^Member already exists\./);
+
+      // Saved before emails were trimmed.
+      const legacy = await models.Member.add({
+        email: `\u2003legacy-${email}`,
+        email_disabled: false,
+      });
+      try {
+        const { body: replay } = await agent
+          .post('/members/')
+          .body({ members: [{ email: `\u2003legacy-${email}` }] })
+          .expectStatus(422);
+        assert.match(replay.errors[0].context, /^Member already exists\./);
+
+        const { body: editReplay } = await agent
+          .put(`/members/${member.id}/`)
+          .body({ members: [{ email: `\u2003legacy-${email}` }] })
+          .expectStatus(422);
+        assert.match(editReplay.errors[0].context, /^Member already exists\./);
+
+        const { body: own } = await agent
+          .put(`/members/${legacy.id}/`)
+          .body({ members: [{ email: `\u2003legacy-${email}` }] })
+          .expectStatus(200);
+        assert.equal(own.members[0].email, `legacy-${email}`);
+      } finally {
+        await legacy.destroy();
+      }
+
+      const { body: edited } = await agent
+        .put(`/members/${member.id}/`)
+        .body({ members: [{ email: `\u2003edited-${email}` }] })
+        .expectStatus(200);
+      assert.equal(edited.members[0].email, `edited-${email}`);
+    } finally {
+      await agent.delete(`/members/${member.id}/`).expectStatus(204);
+    }
+  });
+
   it('Can subscribe to a newsletter', async function () {
     const clock = mockSystemTime(Date.now());
     const memberToChange = {

@@ -1,5 +1,4 @@
 export type FilterRejection =
-  | 'FILTER_NOT_TEXT'
   | 'FILTER_SYNTAX'
   | 'FILTER_KEY_REFUSED'
   | 'FILTER_UNSUPPORTED'

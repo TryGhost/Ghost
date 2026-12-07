@@ -228,8 +228,11 @@ async function complete(
   if (!customer.email) {
     return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: true };
   }
-  const email = customer.email;
-  const member = await memberRepository.get({ email });
+  // Members are saved with trimmed emails; one saved before trimming can have the padded one.
+  const email = customer.email.trim();
+  const member =
+    (await memberRepository.get({ email })) ??
+    (email === customer.email ? null : await memberRepository.get({ email: customer.email }));
 
   // A Portal signup's success link is a magic link that creates the member when the buyer
   // lands back on the site, which can happen before this event arrives. That member was

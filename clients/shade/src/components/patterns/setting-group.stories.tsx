@@ -153,12 +153,12 @@ export const MobileHeader: Story = {
     docs: {
       description: {
         story:
-          'With admin7Mobile, descriptions span the full header width below 640px while the title and action share the first row. Desktop keeps its existing layout.',
+          'Descriptions span the full header width below 640px while the title and action share the first row. Desktop keeps its existing layout.',
       },
     },
   },
   render: () => (
-    <ShadeApp darkMode={false} admin7Mobile>
+    <ShadeApp darkMode={false}>
       <SettingGroup className="max-w-sm">
         <SettingGroupHeader>
           <SettingGroupDetails>

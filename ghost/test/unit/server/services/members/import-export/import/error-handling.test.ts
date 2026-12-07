@@ -54,6 +54,9 @@ function harness(
   const reported: unknown[] = [];
   const created: string[] = [];
   const createFailures = new Map<string, unknown>();
+  const stripeCustomers = new Map<string, string>();
+  const customerSearches: string[] = [];
+  const linkedCustomers: string[] = [];
   const archivedPrices: string[] = [];
   const dispatched: MembersImportJob[] = [];
   const spooled = new Map<string, MemberImportRow[]>();
@@ -99,8 +102,13 @@ function harness(
         return member(values);
       },
       update: async (values: { name?: string; note?: string }) => member(values),
-      getCustomerIdByEmail: async () => undefined,
-      linkStripeCustomer: async () => {},
+      getCustomerIdByEmail: async (email: string) => {
+        customerSearches.push(email);
+        return stripeCustomers.get(email);
+      },
+      linkStripeCustomer: async (link: { customer_id: string }) => {
+        linkedCustomers.push(link.customer_id);
+      },
       findOrCreateLabel: async (name: string) => ({ name, slug: 'import-2026-01-01' }),
     },
     tiers: {
@@ -203,6 +211,8 @@ function harness(
     sent,
     reported,
     created,
+    customerSearches,
+    linkedCustomers,
     archivedPrices,
     onlyEmail: () => {
       assert.equal(sent.length, 1, 'expected the publisher to be told exactly once');
@@ -228,6 +238,9 @@ function harness(
     },
     failCreateFor: (email: string, error: unknown) => {
       createFailures.set(email, error);
+    },
+    addStripeCustomer: (email: string, customerId: string) => {
+      stripeCustomers.set(email, customerId);
     },
   };
 }
@@ -729,5 +742,54 @@ describe('members import error handling', function () {
       assert.equal(outcome.deferred, false);
       assert.equal(outcome.deferred === false && outcome.result.errors.length, 2);
     });
+  });
+});
+
+// The em space passes the email check, but sending trims it.
+describe('members import of a padded email with its Stripe customer found by email', function () {
+  const email = 'member@example.com';
+  const paddedEmail = `\u2003${email}`;
+  const paddedRow = (): MemberImportRow => ({ ...row(paddedEmail), stripe_customer_id: 'auto' });
+
+  it('links the customer with the trimmed email', async function () {
+    const h = harness([paddedRow()]);
+    h.addStripeCustomer(email, 'cus_trimmed');
+    h.addStripeCustomer(paddedEmail, 'cus_padded');
+
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email]);
+    assert.deepEqual(h.linkedCustomers, ['cus_trimmed']);
+  });
+
+  // A customer created before emails were trimmed.
+  it('links the customer with the padded email when the trimmed email has none', async function () {
+    const h = harness([paddedRow()]);
+    h.addStripeCustomer(paddedEmail, 'cus_padded');
+
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email, paddedEmail]);
+    assert.deepEqual(h.linkedCustomers, ['cus_padded']);
+  });
+
+  it('links no customer when neither email has one', async function () {
+    const h = harness([paddedRow()]);
+
+    await h.run();
+
+    assert.deepEqual(h.created, [email]);
+    assert.deepEqual(h.customerSearches, [email, paddedEmail]);
+    assert.deepEqual(h.linkedCustomers, []);
+  });
+
+  it('searches once for an email without padding', async function () {
+    const h = harness([{ ...row(email), stripe_customer_id: 'auto' }]);
+
+    await h.run();
+
+    assert.deepEqual(h.customerSearches, [email]);
   });
 });

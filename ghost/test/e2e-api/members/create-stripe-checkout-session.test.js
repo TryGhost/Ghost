@@ -803,6 +803,12 @@ describe('Create Stripe Checkout Session', function () {
       mockManager.assert.sentEmail({ to: 'paid@test.com' });
     });
 
+    it('refuses a paid member who isn’t signed in when their address is typed with spaces around it', async function () {
+      await startCheckout({ customerEmail: '\u2003paid@test.com' }).expectStatus(403);
+
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
     for (const status of ['free', 'comped', 'gift']) {
       for (const signedIn of [true, false]) {
         it(`lets a ${status} member subscribe ${signedIn ? 'signed in' : 'by email'}`, async function () {

@@ -86,7 +86,7 @@ describe('Offers', () => {
     await page.viewport(width, 900);
     await renderAdminApp('/settings/offers/edit', {
       ...withStripe(),
-      labs: { admin7Mobile: true },
+      labs: { admin7Mobile: false },
     });
     await offersScreen.sortOffersBy('Name');
     await offersScreen.toggleSortDirection('Descending');

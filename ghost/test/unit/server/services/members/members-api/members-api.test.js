@@ -305,4 +305,92 @@ describe('MembersAPI', function () {
       assert.equal(MagicLink.prototype.sendMagicLink.firstCall.args[0].type, 'signin');
     });
   });
+
+  // A token made before emails were trimmed can carry an email padded with Unicode spaces.
+  describe('a magic link token with a padded email', function () {
+    beforeEach(function () {
+      tokenData.email = '\u2003jamie@example.com';
+      delete tokenData.giftToken;
+    });
+
+    it('signs in the member with the trimmed email', async function () {
+      const existingMember = { id: 'member_1', email: 'jamie@example.com' };
+      MemberBREADService.prototype.read.onFirstCall().resolves(null);
+      MemberBREADService.prototype.read.resolves(existingMember);
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      sinon.assert.calledWithExactly(
+        MemberBREADService.prototype.read.secondCall,
+        { email: 'jamie@example.com' },
+        { metafieldsFor: null },
+      );
+      sinon.assert.notCalled(MemberRepository.prototype.create);
+      assert.equal(result, existingMember);
+    });
+
+    it('signs in a member saved with the padded email before emails were trimmed', async function () {
+      const legacyMember = { id: 'member_1', email: '\u2003jamie@example.com' };
+      MemberBREADService.prototype.read.resolves(legacyMember);
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      sinon.assert.calledWithExactly(
+        MemberBREADService.prototype.read.firstCall,
+        { email: '\u2003jamie@example.com' },
+        { metafieldsFor: null },
+      );
+      sinon.assert.notCalled(MemberRepository.prototype.create);
+      assert.equal(result, legacyMember);
+    });
+
+    it('creates the member with the trimmed email and reads it back', async function () {
+      tokenData.type = 'signup';
+      const createdMember = { id: 'member_2', email: 'jamie@example.com' };
+      MemberBREADService.prototype.read.onFirstCall().resolves(null);
+      MemberBREADService.prototype.read.onSecondCall().resolves(null);
+      MemberBREADService.prototype.read.onThirdCall().resolves(createdMember);
+      MemberRepository.prototype.create.resolves(createdMember);
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      assert.equal(MemberRepository.prototype.create.firstCall.args[0].email, 'jamie@example.com');
+      sinon.assert.calledWithExactly(
+        MemberBREADService.prototype.read.thirdCall,
+        { email: 'jamie@example.com' },
+        { metafieldsFor: null },
+      );
+      assert.equal(result, createdMember);
+    });
+
+    it('changes the email to the trimmed one and reads it back', async function () {
+      tokenData.type = 'updateEmail';
+      tokenData.oldEmail = 'old@example.com';
+      const member = { id: 'member_1', email: 'old@example.com' };
+      const changedMember = { id: 'member_1', email: 'jamie@example.com' };
+      MemberBREADService.prototype.read.onFirstCall().resolves(member);
+      MemberBREADService.prototype.read.onSecondCall().resolves(changedMember);
+
+      const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
+
+      sinon.assert.calledOnceWithExactly(
+        MemberRepository.prototype.update,
+        { email: 'jamie@example.com' },
+        { id: 'member_1' },
+      );
+      sinon.assert.calledWithExactly(
+        MemberBREADService.prototype.read.secondCall,
+        { email: 'jamie@example.com' },
+        { metafieldsFor: null },
+      );
+      assert.equal(result, changedMember);
+    });
+
+    it('signs nobody in when the token has no email', async function () {
+      tokenData.email = undefined;
+
+      assert.equal(await membersAPI.getMemberDataFromMagicLinkToken('magic-token'), null);
+      sinon.assert.notCalled(MemberBREADService.prototype.read);
+    });
+  });
 });

@@ -9,7 +9,9 @@ afterEach(() => {
 });
 
 it.each([
-  { enabled: false, width: 390, sheet: false },
+  { enabled: undefined, width: 390, sheet: true },
+  { enabled: false, width: 390, sheet: true },
+  { enabled: false, width: 1024, sheet: false },
   { enabled: true, width: 390, sheet: true },
   { enabled: true, width: 1023, sheet: true },
   { enabled: true, width: 1024, sheet: false },
