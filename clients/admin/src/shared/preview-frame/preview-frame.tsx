@@ -26,8 +26,8 @@ import {
   toPreviewCommand,
 } from './preview-document';
 
-// A page that reloads itself is rendered again, up to this many times in all: the page can send
-// ready messages of its own, as often as it likes
+// A page that reloads itself is rendered again, up to this many times in all, and then fails: the
+// page can send ready messages of its own, as often as it likes
 const MAX_RENDERS = 5;
 
 /**
@@ -79,7 +79,7 @@ type PreviewFrameProps = {
   /**
    * Follows links and opens popups, and the page takes the pointer. Off, Admin follows none of the
    * page's links and its frame opens nothing; ignoring the pointer is the page's own, best effort.
-   * Whether the frame may open popups is set when it's made.
+   * Fixed for the frame's life, like the document: to change it, give the component a new `key`.
    */
   interactive?: boolean;
   /** Where the page starts scrolled to. */
@@ -130,8 +130,8 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   // Which renderer to use isn't known until the config has loaded
   const configSettled = Boolean(configData) || configFailed;
   const renderer = useMemo(
-    () => getRendererUrl(embedPreviewUrl, window.location.origin),
-    [embedPreviewUrl],
+    () => getRendererUrl(embedPreviewUrl, window.location.origin, siteUrl),
+    [embedPreviewUrl, siteUrl],
   );
   // Each retry renders the page again in a new host document
   const [attempt, setAttempt] = useState(0);
@@ -146,11 +146,13 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   // Callbacks change every render, but mustn't restart the handshake. Synced before the effects
   // below run.
   const handlers = useRef({ onLoad, onScroll, onNavigate, onFail });
-  const options = useRef({ interactive, scrollY, siteUrl });
+  const options = useRef({ scrollY, siteUrl });
   useLayoutEffect(() => {
     handlers.current = { onLoad, onScroll, onNavigate, onFail };
-    options.current = { interactive, scrollY, siteUrl };
+    options.current = { scrollY, siteUrl };
   });
+  // The frame's sandbox is set when it's made, so the rest follows it
+  const [fixedInteractive] = useState(interactive);
 
   const fail = () => {
     setFailed(true);
@@ -198,6 +200,11 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
         typeof data.token === 'string'
       ) {
         if (renders >= MAX_RENDERS) {
+          // Fails once; the page can keep asking
+          if (renders === MAX_RENDERS) {
+            fail();
+          }
+          renders += 1;
           return;
         }
         renders += 1;
@@ -207,7 +214,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
         html ??= preparePreviewDocument(previewDocument.html, {
           pageUrl: previewDocument.pageUrl,
           adminOrigin: window.location.origin,
-          interactive: options.current.interactive,
+          interactive: fixedInteractive,
           scrollY: options.current.scrollY,
         });
         iframe.contentWindow.postMessage(
@@ -248,7 +255,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           break;
         case 'navigate':
           // The page could ask whatever the helper's pointer handling says
-          if (options.current.interactive) {
+          if (fixedInteractive) {
             handlers.current.onNavigate?.(message.url);
           }
           break;
@@ -258,10 +265,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     // The renderer and the page's helper talk to their parent: the host
     hostWindow.addEventListener('message', handleMessage);
     const iframe = hostDoc.createElement('iframe');
-    iframe.setAttribute(
-      'sandbox',
-      options.current.interactive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX,
-    );
+    iframe.setAttribute('sandbox', fixedInteractive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX);
     iframe.referrerPolicy = 'no-referrer';
     iframe.title = title;
     iframe.src = renderer.href;

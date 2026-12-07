@@ -80,6 +80,7 @@ describe('with-ghost-dev-env', { skip: process.platform === 'win32' }, () => {
             GHOST_DEV_PORT: '2468',
             DEV_COMPOSE_FILES: '',
             COMPOSE_PROFILES: '',
+            MAILGUN_API_KEY: '',
             ...overrides,
           },
         },

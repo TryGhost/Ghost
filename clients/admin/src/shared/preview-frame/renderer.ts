@@ -26,20 +26,26 @@ export const RENDERER_TIMEOUT = 10_000;
 const LOCAL_HOSTNAME = /^(?:localhost|.+\.localhost|127\.0\.0\.1)$/;
 
 /**
- * The renderer's page, or null when it can't be used: not http(s), on Admin's own hostname, or
- * http under an https Admin, which the browser would block as mixed content. An http Admin off
- * this machine can't frame the renderer at all, so it doesn't wait for it to fail.
+ * The renderer's page, or null when it can't be used: not http(s), on Admin's or the site's own
+ * hostname, or http under an https Admin, which the browser would block as mixed content. An http
+ * Admin off this machine can't frame the renderer at all, so it doesn't wait for it to fail.
  */
-export function getRendererUrl(previewUrl: string | undefined, adminOrigin: string): URL | null {
+export function getRendererUrl(
+  previewUrl: string | undefined,
+  adminOrigin: string,
+  siteUrl: string,
+): URL | null {
   if (!previewUrl) {
     return null;
   }
 
   let base: URL;
   let admin: URL;
+  let site: URL;
   try {
     base = new URL(previewUrl);
     admin = new URL(adminOrigin);
+    site = new URL(siteUrl);
   } catch {
     return null;
   }
@@ -47,6 +53,7 @@ export function getRendererUrl(previewUrl: string | undefined, adminOrigin: stri
   if (
     !['https:', 'http:'].includes(base.protocol) ||
     base.hostname === admin.hostname ||
+    base.hostname === site.hostname ||
     (base.protocol === 'http:' && admin.protocol === 'https:') ||
     (admin.protocol === 'http:' && !LOCAL_HOSTNAME.test(admin.hostname))
   ) {

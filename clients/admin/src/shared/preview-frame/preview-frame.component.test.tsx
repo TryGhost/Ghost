@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page as browserPage } from 'vitest/browser';
 import { toast } from 'sonner';
 import {
+  InAppProviders,
   configResponse,
   failFrameOrigin,
   fakeAdminEndpoint,
@@ -273,7 +274,7 @@ describe('PreviewFrame', () => {
     expect(received[0].origin).toBe(RENDERER_ORIGIN);
   });
 
-  it('renders a page at most five times, however often it reloads or asks to be rendered', async () => {
+  it('renders a page at most five times, however often it reloads or asks to be rendered, then shows an error', async () => {
     const renders: number[] = [];
     const listener = (event: MessageEvent<{ render?: number } | null>) => {
       if (typeof event.data?.render === 'number') {
@@ -282,6 +283,7 @@ describe('PreviewFrame', () => {
     };
     window.addEventListener('message', listener);
     onTestFinished(() => window.removeEventListener('message', listener));
+    const onFail = vi.fn();
     await renderInApp(
       <PreviewFrame
         document={{
@@ -296,14 +298,17 @@ describe('PreviewFrame', () => {
           pageUrl: SITE_URL,
         }}
         siteUrl={SITE_URL}
+        onFail={onFail}
       />,
     );
 
     await expect.poll(() => renders.length, { timeout: 8000 }).toBeGreaterThan(0);
+    await expect.element(browserPage.getByRole('alert')).toHaveTextContent(/didn't load/);
     await new Promise((resolve) => {
       setTimeout(resolve, 2000);
     });
     expect(Math.max(...renders)).toBeLessThanOrEqual(5);
+    expect(onFail).toHaveBeenCalledTimes(1);
   });
 
   it("follows the site's own links, even one the theme cancels, and nothing else, when interactive", async () => {
@@ -405,6 +410,30 @@ describe('PreviewFrame', () => {
     expect(received[0].popup).toBe(false);
     await new Promise((resolve) => {
       setTimeout(resolve, 300);
+    });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('stays as interactive as it was made, for its life', async () => {
+    const received = probes();
+    const onNavigate = vi.fn();
+    const navigateLater = `setInterval(function () {
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(`${SITE_URL}about/`)}}, '*');
+    }, 100);`;
+    const frameWith = (interactive: boolean) => (
+      <PreviewFrame
+        document={{ html: page('', navigateLater), pageUrl: SITE_URL }}
+        interactive={interactive}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />
+    );
+    const screen = await renderInApp(frameWith(false));
+    await expect.poll(() => received.length).toBe(1);
+
+    await screen.rerender(<InAppProviders>{frameWith(true)}</InAppProviders>);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
     });
     expect(onNavigate).not.toHaveBeenCalled();
   });
