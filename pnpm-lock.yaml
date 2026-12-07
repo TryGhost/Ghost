@@ -511,8 +511,8 @@ catalogs:
       specifier: 1.7.25
       version: 1.7.25
     better-sqlite3:
-      specifier: 13.1.1
-      version: 13.1.1
+      specifier: 13.2.0
+      version: 13.2.0
     bson-objectid:
       specifier: 2.0.4
       version: 2.0.4
@@ -2207,7 +2207,7 @@ importers:
         version: 4.22.3(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       stripe:
         specifier: 8.222.0
         version: 8.222.0
@@ -2530,10 +2530,10 @@ importers:
         version: 1.7.25(@opentelemetry/api@1.9.1)
       bookshelf:
         specifier: 1.2.0
-        version: 1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))
+        version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))
       bookshelf-relations:
         specifier: 3.0.0
-        version: 3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
+        version: 3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4
@@ -2683,10 +2683,10 @@ importers:
         version: 11.1.1(patch_hash=9b56fcd925d7de8dd73a700a918dcb387ef39410581a11d9ac683b3eed9790d0)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
       leaky-bucket:
         specifier: 2.2.0
         version: 2.2.0
@@ -2822,7 +2822,7 @@ importers:
         version: 2.4.0(nock@14.0.17)
       '@types/bookshelf':
         specifier: 1.2.9
-        version: 1.2.9(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 1.2.9(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       '@types/common-tags':
         specifier: 1.8.4
         version: 1.8.4
@@ -2958,7 +2958,7 @@ importers:
     optionalDependencies:
       better-sqlite3:
         specifier: 'catalog:'
-        version: 13.1.1
+        version: 13.2.0
 
   koenig/kg-card-factory:
     devDependencies:
@@ -4467,7 +4467,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4755,10 +4755,10 @@ importers:
         version: 9.0.3
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -10249,10 +10249,6 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
-
-  better-sqlite3@13.1.1:
-    resolution: {integrity: sha512-JjyLCATp+VLxZVFyWkicyzKYwpEFLCrV4MmshW97xv3JXdhw5jBDcsbEWRGm2L/96E+k7rtjON8q9nml05h3Pw==}
-    engines: {node: '>=22'}
 
   better-sqlite3@13.2.0:
     resolution: {integrity: sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==}
@@ -20686,12 +20682,12 @@ snapshots:
       '@types/connect': 3.4.38
       '@types/node': 22.20.7
 
-  '@types/bookshelf@1.2.9(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)':
+  '@types/bookshelf@1.2.9(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)':
     dependencies:
       '@types/bluebird': 3.5.42
       '@types/create-error': 0.3.33
       '@types/lodash': 4.17.28
-      knex: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
     transitivePeerDependencies:
       - better-sqlite3
       - mariadb
@@ -21833,11 +21829,6 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
 
-  better-sqlite3@13.1.1:
-    dependencies:
-      node-addon-api: 8.9.2
-    optional: true
-
   better-sqlite3@13.2.0:
     dependencies:
       node-addon-api: 8.9.2
@@ -21886,22 +21877,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf-relations@3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
+  bookshelf-relations@3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
       bluebird: 3.7.2
-      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))
+      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))
       lodash: 4.18.1
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)):
+  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)):
     dependencies:
       bluebird: 3.7.2
       create-error: 0.3.1
       inflection: 1.13.4
-      knex: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       lodash: 4.18.1
 
   boolbase@1.0.0: {}
@@ -24762,14 +24753,14 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knex-migrator@6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2):
+  knex-migrator@6.4.3(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@tryghost/database-info': 2.4.0
       '@tryghost/errors': 3.4.8
       '@tryghost/logging': 6.1.0(supports-color@10.2.2)
       commander: 15.1.0
       debug: 4.4.3(supports-color@10.2.2)
-      knex: 3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2)
       mysql2: 3.26.1(@types/node@22.20.7)
       semver: 7.8.6
     optionalDependencies:
@@ -24778,7 +24769,7 @@ snapshots:
       - '@types/node'
       - supports-color
 
-  knex@3.3.0(better-sqlite3@13.1.1)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2):
+  knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.24.6(@types/node@22.20.7))(supports-color@10.2.2):
     dependencies:
       colorette: 2.0.19
       commander: 10.0.1
@@ -24795,7 +24786,7 @@ snapshots:
       tarn: 3.1.2
       tildify: 2.0.0
     optionalDependencies:
-      better-sqlite3: 13.1.1
+      better-sqlite3: 13.2.0
       mysql2: 3.24.6(@types/node@22.20.7)
     transitivePeerDependencies:
       - supports-color
