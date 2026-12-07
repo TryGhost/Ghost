@@ -21,7 +21,7 @@ class VerificationTrigger {
    * @param {(content: {amountTriggered: number, threshold: number, method: string}) => Promise<boolean>} deps.sendVerificationWebhook Sends a webhook to the escalation service to confirm that customer needs to be verified
    * @param {any} deps.Settings Ghost Settings model
    * @param {any} deps.eventRepository For querying events
-   * @param {(since: string) => Promise<number>} [deps.countRecentEmailRecipients] Counts email recipients since the given date
+   * @param {(since: string, limit: number) => Promise<number>} [deps.countRecentEmailRecipients] Counts, up to the limit, email recipients since the given date
    * @param {(since: string, limit: number) => Promise<number>} [deps.countRemovedEmailRecipients] Counts, up to the limit, recipients since the given date whose address no longer belongs to a member
    */
   constructor({
@@ -200,8 +200,8 @@ class VerificationTrigger {
     createdAt.setDate(createdAt.getDate() - 30);
     const since = createdAt.toISOString().replace('T', ' ').substring(0, 19);
 
-    // Cheap bound first: fewer recipients in total than the threshold can't have enough removed ones
-    if ((await this._countRecentEmailRecipients(since)) <= threshold) {
+    // Exactly the threshold is allowed. One more recipient is enough to justify checking for removals.
+    if ((await this._countRecentEmailRecipients(since, threshold + 1)) <= threshold) {
       return;
     }
 

@@ -563,7 +563,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     siteUuid: settingsCache.get('site_uuid'),
     isEmailVerificationRequired: () =>
       // Verification holds, not plan limits, pause automation emails.
-      membersService.verificationTrigger.checkVerificationRequired(),
+      membersService.verificationTrigger.checkVerificationRequired({ emailSend: true }),
   });
 
   if (schedulerAdapter.rescheduleOnBoot) {
