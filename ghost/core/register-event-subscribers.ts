@@ -8,7 +8,7 @@ import {
   SegmentDeletedEvent,
   SegmentEditedEvent,
 } from './server/services/segments/events';
-import type { GhostEventBus } from './shared/event-bus';
+import type { GhostEventBus } from './site-dependencies';
 import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 import type { RequestContext } from './shared/request-context';

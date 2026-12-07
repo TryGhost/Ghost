@@ -4,7 +4,6 @@
 # Legacy bus sections (domainEvents, commonEvents, modelEvents, routingEvents)
 # list what is left to port. A test keeps them in step with the code, so a new
 # use of a legacy mechanism shows here as an addition. A section is deleted once empty.
-# eventBusAccessors tracks shared/event-bus getInstance() callers outside boot.js and service roots.
 # opaqueFields tracks opaque<T>() fields on typed event definitions.
 domainEvents:
   boot.js:
@@ -223,5 +222,4 @@ routingEvents:
   frontend/services/sitemap/site-map-manager.js:
     imports: 1
     'on': 2
-eventBusAccessors: {}
 opaqueFields: {}

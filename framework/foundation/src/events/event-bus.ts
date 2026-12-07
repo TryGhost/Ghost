@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import type { z } from 'zod';
-import type { EventDefinition, EventHandler, EventPayload } from './define-event.ts';
+import type { EventDefinition, EventHandler, EventPayload } from '@tryghost/support/events';
 
 /**
  * Minimal logger interface required by `EventBus`.

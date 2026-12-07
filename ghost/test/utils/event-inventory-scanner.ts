@@ -11,8 +11,6 @@ const DOMAIN_EVENTS_PKG = '@tryghost/domain-events';
 const SUPPORT_EVENTS_PKG = '#support/events';
 const COMMON_EVENTS_TARGET = 'server/lib/common/events';
 const ROUTING_EVENTS_TARGET = 'frontend/services/routing/events';
-const EVENT_BUS_TARGET = 'shared/event-bus';
-const SERVICE_ROOT_PATTERN = /^server\/services\/[^/]+\/index\.(?:js|ts)$/;
 
 const DOMAIN_METHODS = new Set(['dispatch', 'dispatchRaw', 'subscribe']);
 const ROUTING_METHODS = new Set(['emit', 'on', 'once', 'addListener', 'removeListener', 'off']);
@@ -40,7 +38,6 @@ const METRIC_ORDER = [
   'off',
   'hasRegisteredListener',
   'emitChange',
-  'getInstance',
   'opaque',
 ] as const;
 
@@ -60,7 +57,6 @@ export interface ScanResult {
   readonly commonEvents: SectionMap;
   readonly modelEvents: SectionMap;
   readonly routingEvents: SectionMap;
-  readonly eventBusAccessors: SectionMap;
   readonly opaqueFields: SectionMap;
   readonly definedEvents: DefinedEventSite[];
 }
@@ -90,10 +86,6 @@ function normalizeRelativeTarget(fromRelPosix: string, specifier: string): strin
   }
   resolved = resolved.replace(/\.(js|ts)$/, '').replace(/\/index$/, '');
   return resolved;
-}
-
-function isExcludedEventBusAccessorFile(relPosix: string): boolean {
-  return relPosix === 'boot.js' || SERVICE_ROOT_PATTERN.test(relPosix);
 }
 
 function stripLeadingPrefix(name: string): string {
@@ -193,7 +185,6 @@ export function scanSourceText(
     commonEvents: {},
     modelEvents: {},
     routingEvents: {},
-    eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
   },
@@ -210,8 +201,6 @@ export function scanSourceText(
   const domainBindings = new Set<string>();
   const commonBindings = new Set<string>();
   const routingBindings = new Set<string>();
-  const eventBusBindings = new Set<string>();
-  const eventBusGetInstanceBindings = new Set<string>();
   const defineEventBindings = new Set<string>();
   const opaqueBindings = new Set<string>();
   const supportEventsNamespaces = new Set<string>();
@@ -251,7 +240,7 @@ export function scanSourceText(
   function recordModuleSpec(
     spec: string,
     isTypeOnly: boolean,
-  ): 'domain' | 'common' | 'routing' | 'eventBus' | 'supportEvents' | null {
+  ): 'domain' | 'common' | 'routing' | 'supportEvents' | null {
     if (spec === DOMAIN_EVENTS_PKG) {
       incrementMetric(target.domainEvents, relPosix, isTypeOnly ? 'typeImports' : 'imports');
       return 'domain';
@@ -270,12 +259,6 @@ export function scanSourceText(
     if (resolved === ROUTING_EVENTS_TARGET && relPosix !== 'frontend/services/routing/events.ts') {
       incrementMetric(target.routingEvents, relPosix, isTypeOnly ? 'typeImports' : 'imports');
       return 'routing';
-    }
-    if (resolved === EVENT_BUS_TARGET && relPosix !== 'shared/event-bus.ts') {
-      if (!isTypeOnly && !isExcludedEventBusAccessorFile(relPosix)) {
-        incrementMetric(target.eventBusAccessors, relPosix, 'imports');
-      }
-      return 'eventBus';
     }
     return null;
   }
@@ -303,8 +286,6 @@ export function scanSourceText(
             commonBindings.add(clause.name.text);
           } else if (kind === 'routing') {
             routingBindings.add(clause.name.text);
-          } else if (kind === 'eventBus') {
-            eventBusBindings.add(clause.name.text);
           } else if (kind === 'supportEvents') {
             supportEventsNamespaces.add(clause.name.text);
           }
@@ -318,8 +299,6 @@ export function scanSourceText(
               commonBindings.add(local);
             } else if (kind === 'routing') {
               routingBindings.add(local);
-            } else if (kind === 'eventBus') {
-              eventBusBindings.add(local);
             } else if (kind === 'supportEvents') {
               supportEventsNamespaces.add(local);
             }
@@ -336,8 +315,6 @@ export function scanSourceText(
                 commonBindings.add(local);
               } else if (kind === 'routing' && orig === 'routingEvents') {
                 routingBindings.add(local);
-              } else if (kind === 'eventBus' && orig === 'getInstance') {
-                eventBusGetInstanceBindings.add(local);
               } else if (kind === 'supportEvents') {
                 if (orig === 'defineEvent') {
                   defineEventBindings.add(local);
@@ -377,10 +354,6 @@ export function scanSourceText(
           } else if (kind === 'routing') {
             recordBindingPattern(maybeParent.name, routingBindings, {
               routingEvents: routingBindings,
-            });
-          } else if (kind === 'eventBus') {
-            recordBindingPattern(maybeParent.name, eventBusBindings, {
-              getInstance: eventBusGetInstanceBindings,
             });
           } else if (kind === 'supportEvents') {
             recordBindingPattern(maybeParent.name, supportEventsNamespaces, {
@@ -537,19 +510,6 @@ export function scanSourceText(
         }
 
         if (
-          relPosix !== 'shared/event-bus.ts' &&
-          !isExcludedEventBusAccessorFile(relPosix) &&
-          method === 'getInstance'
-        ) {
-          if (
-            (ts.isIdentifier(receiver) && eventBusBindings.has(receiver.text)) ||
-            isDirectRequireOf(receiver, relPosix, EVENT_BUS_TARGET)
-          ) {
-            incrementMetric(target.eventBusAccessors, relPosix, 'getInstance');
-          }
-        }
-
-        if (
           method === 'opaque' &&
           ((ts.isIdentifier(receiver) && supportEventsNamespaces.has(receiver.text)) ||
             isDirectRequireOf(receiver, relPosix, SUPPORT_EVENTS_PKG))
@@ -572,13 +532,6 @@ export function scanSourceText(
         }
       } else if (ts.isIdentifier(node.expression)) {
         const callee = node.expression.text;
-        if (
-          relPosix !== 'shared/event-bus.ts' &&
-          !isExcludedEventBusAccessorFile(relPosix) &&
-          eventBusGetInstanceBindings.has(callee)
-        ) {
-          incrementMetric(target.eventBusAccessors, relPosix, 'getInstance');
-        }
         if (opaqueBindings.has(callee)) {
           incrementMetric(target.opaqueFields, relPosix, 'opaque');
         }
@@ -628,7 +581,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
     commonEvents: {},
     modelEvents: {},
     routingEvents: {},
-    eventBusAccessors: {},
     opaqueFields: {},
     definedEvents: [],
   };
@@ -643,7 +595,6 @@ export function scanGhostCore(rootDir: string = coreRoot): ScanResult {
     commonEvents: sortSection(acc.commonEvents),
     modelEvents: sortSection(acc.modelEvents),
     routingEvents: sortSection(acc.routingEvents),
-    eventBusAccessors: sortSection(acc.eventBusAccessors),
     opaqueFields: sortSection(acc.opaqueFields),
     definedEvents: acc.definedEvents,
   };
@@ -677,7 +628,6 @@ export const INVENTORY_HEADER = [
   '# Legacy bus sections (domainEvents, commonEvents, modelEvents, routingEvents)',
   '# list what is left to port. A test keeps them in step with the code, so a new',
   '# use of a legacy mechanism shows here as an addition. A section is deleted once empty.',
-  '# eventBusAccessors tracks shared/event-bus getInstance() callers outside boot.js and service roots.',
   '# opaqueFields tracks opaque<T>() fields on typed event definitions.',
 ].join('\n');
 
@@ -694,7 +644,6 @@ export function formatInventoryYaml(scanned: ScanResult): string {
       doc[sectionName] = section;
     }
   }
-  doc.eventBusAccessors = scanned.eventBusAccessors;
   doc.opaqueFields = scanned.opaqueFields;
 
   const dumped = yaml.dump(doc, {

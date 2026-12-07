@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
-const { EventBus } = require('#support/events');
+const { EventBus } = require('#foundation/events');
 const LastSeenAtUpdater = require('../../../../../core/server/services/members-events/last-seen-at-updater');
 const { registerInInitServices } = require('../../../../../core/register-event-subscribers');
 const DomainEvents = require('@tryghost/domain-events');

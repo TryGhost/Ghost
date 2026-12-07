@@ -20,7 +20,7 @@ function anything(): unknown {
 }
 
 describe('Boot event bus wiring', function () {
-  it('initializes shared/event-bus with logger and afterCommit before initCore and passes it to subscriber registration', async function () {
+  it('takes the bus from composition, clears its subscribers before initCore and passes it to subscriber registration', async function () {
     const loggedErrors: unknown[] = [];
     const logger = {
       info: sinon.stub(),
@@ -29,9 +29,12 @@ describe('Boot event bus wiring', function () {
         loggedErrors.push(err);
       }),
     };
-    const afterCommit = sinon.stub();
-    const busInstance = { register: sinon.stub(), emit: sinon.stub() };
-    const eventBusInit = sinon.stub().returns(busInstance);
+    const busInstance = {
+      register: sinon.stub(),
+      emit: sinon.stub(),
+      clearSubscribers: sinon.stub(),
+    };
+    const provideEventBus = sinon.stub().returns(busInstance);
     const registerInInitCore = sinon.stub();
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
@@ -59,8 +62,6 @@ describe('Boot event bus wiring', function () {
         '@tryghost/metrics': { metric() {}, flush: async () => {} },
         './shared/flush': { flushLogsAndMetrics: async () => {} },
         './shared/sentry': { initQueryTracing() {} },
-        './shared/event-bus': { init: eventBusInit },
-        './server/lib/after-commit': { afterCommit },
         './register-event-subscribers': { registerInInitCore, registerInInitServices },
         './server/lib/action-log/action-log': { ActionLog: MockActionLog },
         './server/lib/action-log/segments': { recordSegmentChanges },
@@ -96,17 +97,22 @@ describe('Boot event bus wiring', function () {
       composition: {
         provideLogger: () => logger,
         provideAdapterManager: () => anything(),
+        provideEventBus,
         startShared: async () => ({}),
         startBetterAuth: async () => anything(),
       },
     });
 
     assert.deepEqual(loggedErrors, []);
-    sinon.assert.calledOnceWithExactly(eventBusInit, {
-      logger: sinon.match.same(logger),
-      afterCommit: sinon.match.same(afterCommit),
-    });
-    sinon.assert.callOrder(eventBusInit, registerInInitCore, registerInInitServices);
+    sinon.assert.calledOnceWithExactly(provideEventBus);
+    // A later boot in the process registers its subscribers again, so it starts with none.
+    sinon.assert.calledOnce(busInstance.clearSubscribers);
+    sinon.assert.callOrder(
+      provideEventBus,
+      busInstance.clearSubscribers,
+      registerInInitCore,
+      registerInInitServices,
+    );
     sinon.assert.calledOnceWithExactly(registerInInitCore, {
       eventBus: sinon.match.same(busInstance),
       recordSegmentChanges: sinon.match.same(recordSegmentHistory),

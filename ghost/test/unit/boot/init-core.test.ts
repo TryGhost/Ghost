@@ -17,9 +17,11 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const site: Record<string, unknown> = {
     logging: { name: 'boot logger' },
     adapterManager: { init() {} },
+    eventBus,
   };
   const limits = { name: 'limit service' };
   const mail = { senderPolicy: { name: 'sender policy' } };
@@ -31,7 +33,6 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   class MockActionLog {}
   const recordSegmentHistory = sinon.stub();
   const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
-  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
@@ -62,7 +63,6 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
         site,
         startShared,
         startBetterAuth,
-        eventBus,
       }),
     applyImageUploadConfig,
     uploads,

@@ -2,33 +2,33 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import sinon from 'sinon';
 import type commentsRoot from '../../../../../core/server/services/comments';
+import type { Knex } from 'knex';
+import type { RequestContext } from '../../../../../core/shared/request-context';
+import type { GhostEventBus } from '../../../../../core/site-dependencies';
 
 const fs = require('node:fs/promises') as typeof import('node:fs/promises');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const emailService = require('../../../../../core/server/services/email-service');
 const { MemberCommentEvent } = require('../../../../../core/shared/events');
 const ROOT_PATH = require.resolve('../../../../../core/server/services/comments');
-const EVENT_BUS_PATH = require.resolve('../../../../../core/shared/event-bus');
+const { EventBus } = require('#foundation/events') as typeof import('#foundation/events');
 
 describe('Comments service root', function () {
   const sandbox = sinon.createSandbox();
   let previousModule: NodeJS.Module | undefined;
-  let previousEventBusModule: NodeJS.Module | undefined;
   let previousRenderer: PropertyDescriptor | undefined;
   let root: typeof commentsRoot;
-  let initializedEventBus: unknown;
+  let eventBus: GhostEventBus;
   let busWarn: sinon.SinonStub;
 
   beforeEach(function () {
     previousModule = require.cache[ROOT_PATH];
-    previousEventBusModule = require.cache[EVENT_BUS_PATH];
     previousRenderer = Object.getOwnPropertyDescriptor(emailService, 'renderer');
     delete require.cache[ROOT_PATH];
-    delete require.cache[EVENT_BUS_PATH];
     busWarn = sandbox.stub();
-    initializedEventBus = require(EVENT_BUS_PATH).init({
+    eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger: { error: sandbox.stub(), warn: busWarn },
-      afterCommit: (_tx: unknown, fn: () => unknown) => fn(),
+      afterCommit: (_tx, fn) => fn(),
     });
     root = require(ROOT_PATH).default;
   });
@@ -46,36 +46,18 @@ describe('Comments service root', function () {
     if (previousModule) {
       require.cache[ROOT_PATH] = previousModule;
     }
-    delete require.cache[EVENT_BUS_PATH];
-    if (previousEventBusModule) {
-      require.cache[EVENT_BUS_PATH] = previousEventBusModule;
-    }
   });
 
-  it('rejects init when shared/event-bus has not been initialized yet', async function () {
-    delete require.cache[ROOT_PATH];
-    delete require.cache[EVENT_BUS_PATH];
-    const uninitializedRoot: typeof commentsRoot = require(ROOT_PATH).default;
+  it('injects the event bus boot hands it and MemberCommentEvent into the service api', async function () {
+    await root.init({ eventBus });
 
-    await assert.rejects(
-      uninitializedRoot.init(),
-      (err: unknown) =>
-        err instanceof IncorrectUsageError &&
-        err instanceof Error &&
-        /Event bus used before init\(\)/.test(err.message),
-    );
-  });
-
-  it('injects the initialized eventBus and MemberCommentEvent into the service api', async function () {
-    await root.init();
-
-    assert.equal(root.service.api.eventBus, initializedEventBus);
+    assert.equal(root.service.api.eventBus, eventBus);
     assert.equal(root.service.api.MemberCommentEvent, MemberCommentEvent);
   });
 
   for (const name of ['new-comment', 'new-comment-reply', 'report']) {
     it(`wires the UTF-8 source of the ${name} template into the renderer`, async function () {
-      await root.init();
+      await root.init({ eventBus });
       const renderer = root.service.api.emails.commentsServiceEmailRenderer;
       const expected = await fs.readFile(
         path.join(path.dirname(ROOT_PATH), 'email-templates', `${name}.hbs`),
@@ -91,7 +73,7 @@ describe('Comments service root', function () {
 
   for (const name of ['unknown', '../index', 'toString', '__proto__']) {
     it(`rejects the template name ${name} before reading any file`, async function () {
-      await root.init();
+      await root.init({ eventBus });
       const readFile = sandbox.spy(fs, 'readFile');
       const renderer = root.service.api.emails.commentsServiceEmailRenderer;
 
@@ -108,7 +90,7 @@ describe('Comments service root', function () {
       get: getRenderer,
     });
 
-    await root.init();
+    await root.init({ eventBus });
 
     sinon.assert.notCalled(getRenderer);
     const emails = root.service.api.emails;

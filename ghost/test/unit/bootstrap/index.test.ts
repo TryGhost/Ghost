@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { boot, composition } from '../../../bootstrap';
 import { provideAdapterManager } from '../../../bootstrap/adapters';
+import { provideEventBus } from '../../../bootstrap/event-bus';
 import { startBetterAuth } from '../../../bootstrap/better-auth';
 import { provideLogger } from '../../../bootstrap/logging';
 import { startShared } from '../../../bootstrap/shared';
@@ -43,6 +44,7 @@ describe('bootstrap boot()', function () {
     assert.deepEqual(composition, {
       provideLogger,
       provideAdapterManager,
+      provideEventBus,
       startShared,
       startBetterAuth,
     });

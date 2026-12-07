@@ -2244,6 +2244,12 @@ importers:
       '@tryghost/logging':
         specifier: 6.1.0
         version: 6.1.0(supports-color@10.2.2)
+      '@tryghost/support':
+        specifier: workspace:*
+        version: link:../support
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*

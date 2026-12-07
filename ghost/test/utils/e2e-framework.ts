@@ -70,7 +70,7 @@ let totalBoots = 0;
 const startGhost = async (options = {}) => {
   await jobsService.shutdown();
   await DomainEvents.allSettled();
-  await eventBusTestHelpers.allSettledIfInitialized();
+  await eventBusTestHelpers.allEventsSettled();
 
   /**
    * We never use the root content folder for testing!

@@ -143,6 +143,22 @@ Most Core code still looks adapters up through
 which reads this manager from the bridge. It goes once those callers receive
 their adapters from boot (PLA-666). Do not add imports of it.
 
+## Event bus
+
+[`event-bus.ts`](event-bus.ts) composes Ghost's typed event bus.
+`provideEventBus()` builds Foundation's `EventBus` the first time it is
+called, with the logger from `provideLogger()` and Core's `afterCommit`, so an
+event emitted inside a transaction reaches subscribers only once the outermost
+transaction commits. It returns the same bus on every later call, kept on
+`globalThis` under a `Symbol.for` key like the adapter manager. Under a test
+`NODE_ENV` the bus has its test helpers.
+
+`core/boot.js` calls it through `composition` before `initCore`, clears its
+subscribers, because each boot in a process registers them again, and adds it
+to `site` as `eventBus`. Roots that emit take it from `site`, and
+`core/register-event-subscribers.ts` registers the subscribers on it. See the
+[events guide](../../docs/codebase/events.md).
+
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`

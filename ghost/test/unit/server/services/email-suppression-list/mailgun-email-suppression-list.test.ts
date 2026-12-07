@@ -22,7 +22,7 @@ const {
 const {
   EmailSuppressedEvent,
 } = require('../../../../../core/shared/events/email-suppressed-event');
-const { EventBus } = require('#support/events') as typeof import('#support/events');
+const { EventBus } = require('#foundation/events') as typeof import('#foundation/events');
 
 type Row = { email?: string; reason?: string; created_at?: unknown };
 type Handler = (event: unknown) => Promise<void>;

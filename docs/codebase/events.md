@@ -6,14 +6,18 @@ know its subscribers.
 
 An event is defined once, with a name and a Zod schema. The definition gives
 emitters and subscribers the payload type, and the bus checks each payload
-against it. The bus is `EventBus` from `#support/events`; the
-[Support README](../../framework/support/README.md#events) is its API
-reference, and this guide covers how Ghost uses it.
+against it. Definitions use `defineEvent` from `#support/events`, and the
+bus is `EventBus` from `#foundation/events`. The
+[Support](../../framework/support/README.md#events) and
+[Foundation](../../framework/foundation/README.md#events) READMEs are the API
+reference, and this guide covers how Ghost uses them.
 
-- [`ghost/core/shared/event-bus.ts`](../../ghost/core/shared/event-bus.ts)
-  holds Ghost's one instance. [`boot.js`](../../ghost/core/boot.js) initializes
-  it before `initCore`, with the logger and
+- `provideEventBus()` in
+  [`ghost/bootstrap/event-bus.ts`](../../ghost/bootstrap/event-bus.ts) builds
+  Ghost's one bus, with the logger and
   [`afterCommit`](../../ghost/core/server/lib/after-commit.ts).
+  [`boot.js`](../../ghost/core/boot.js) calls it before `initCore`, clears its
+  subscribers and adds it to `site` as `eventBus`.
 - [`ghost/core/register-event-subscribers.ts`](../../ghost/core/register-event-subscribers.ts)
   is the one place subscribers are registered.
 
@@ -105,13 +109,14 @@ connects each event to its handlers, in one function per boot phase:
 
 Within a function, `inTransaction` registrations come first.
 
-A service root reads the bus with `getInstance()` from
-[`shared/event-bus.ts`](../../ghost/core/shared/event-bus.ts) and passes it to
-the classes that emit. A service that is built when its module loads, before
-the bus exists, is given the bus by boot in `init` instead. Code that boot
-does not build, such as a model plugin,
-may call `getInstance()` where it emits; the inventory lists each such caller
-under `eventBusAccessors`.
+A service root that emits takes the bus as
+`Pick<SiteDependencies, 'eventBus'>` and passes it to the classes that emit,
+as the [services guide](../../ghost/core/server/services/README.md#what-boot-hands-a-root)
+describes. A service that is built when its module loads, before boot has the
+bus, is given it by boot in `init` instead. Code that cannot take arguments
+yet, such as a model plugin, would read it through the
+[composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge);
+no code does today.
 
 ## Testing
 
@@ -119,10 +124,10 @@ under `eventBusAccessors`.
   logged and still delivered, so a test that ignores the logger passes with a
   wrong schema. Give the bus a stubbed logger and assert on it, or call
   `setThrowOnValidationError(true)`.
-- **Load the bus and service roots with `require()`.** Core loads
-  `shared/event-bus` with `require()`. Under Vitest a static `import` can load
-  a second copy of the module, with its own instance that Core never emits
-  to.
+- **Get boot's bus from `getEventBus()`.** `provideEventBus()` keeps the bus
+  on `globalThis`, so a test reaches the bus boot built whichever copy of the
+  module it loads. A unit test of a root builds its own `EventBus` and passes
+  it to `init`.
 - **Wait with `allSettled()`.** `getEventBusForTests()` in
   [`ghost/test/utils/event-bus.ts`](../../ghost/test/utils/event-bus.ts)
   returns the bus's test helpers. The shared test setup already waits for the

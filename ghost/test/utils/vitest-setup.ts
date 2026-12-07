@@ -163,10 +163,10 @@ afterEach(async () => {
   }, 2000);
 
   await domainEvents.allSettled();
-  await eventBusTestHelpers.allSettledIfInitialized();
+  await eventBusTestHelpers.allEventsSettled();
   // Once more for events emitted while the first round settled
   await domainEvents.allSettled();
-  await eventBusTestHelpers.allSettledIfInitialized();
+  await eventBusTestHelpers.allEventsSettled();
 
   clearTimeout(timeout);
 

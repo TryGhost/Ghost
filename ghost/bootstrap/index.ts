@@ -1,6 +1,7 @@
 import type { BootComposition } from '../core/boot-composition';
 import { provideAdapterManager } from './adapters';
 import { startBetterAuth } from './better-auth';
+import { provideEventBus } from './event-bus';
 import { provideLogger } from './logging';
 import { startShared } from './shared';
 
@@ -19,6 +20,7 @@ export interface BootOptions {
 export const composition = {
   provideLogger,
   provideAdapterManager,
+  provideEventBus,
   startShared,
   startBetterAuth,
 } satisfies BootComposition;

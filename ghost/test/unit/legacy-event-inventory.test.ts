@@ -69,13 +69,6 @@ const routingEventsEntrySchema = nonEmptyEntry(
   }),
 );
 
-const eventBusAccessorEntrySchema = nonEmptyEntry(
-  z.object({
-    imports: positiveCount.optional(),
-    getInstance: positiveCount.optional(),
-  }),
-);
-
 const opaqueFieldEntrySchema = z
   .object({
     opaque: positiveCount,
@@ -88,7 +81,6 @@ const inventorySchema = z
     commonEvents: z.record(filePathKey, commonEventsEntrySchema).optional(),
     modelEvents: z.record(filePathKey, modelEventsEntrySchema).optional(),
     routingEvents: z.record(filePathKey, routingEventsEntrySchema).optional(),
-    eventBusAccessors: z.record(filePathKey, eventBusAccessorEntrySchema),
     opaqueFields: z.record(filePathKey, opaqueFieldEntrySchema),
   })
   .strict();
@@ -133,7 +125,6 @@ describe('legacy event inventory', function () {
       ['commonEvents', inventory.commonEvents],
       ['modelEvents', inventory.modelEvents],
       ['routingEvents', inventory.routingEvents],
-      ['eventBusAccessors', inventory.eventBusAccessors],
       ['opaqueFields', inventory.opaqueFields],
     ] as const;
 
@@ -185,14 +176,6 @@ describe('legacy event inventory', function () {
     );
   });
 
-  it('lists every shared/event-bus getInstance() accessor caller in ghost/core', function () {
-    assert.deepEqual(
-      scanned.eventBusAccessors,
-      inventory.eventBusAccessors,
-      'Every shared/event-bus getInstance() accessor caller outside boot.js and service roots must be recorded under eventBusAccessors',
-    );
-  });
-
   it('lists every opaque() field usage in ghost/core', function () {
     assert.deepEqual(
       scanned.opaqueFields,
@@ -207,66 +190,6 @@ describe('legacy event inventory', function () {
 });
 
 describe('legacy event inventory scanner', function () {
-  it('detects shared/event-bus getInstance() across import styles while ignoring boot init, service roots, and type imports', function () {
-    const cjs = scanSourceText(
-      'server/models/foo.js',
-      `const eventBus = require('../../shared/event-bus');\neventBus.getInstance().emit(Ev, payload);\n`,
-    );
-    assert.deepEqual(cjs.eventBusAccessors, {
-      'server/models/foo.js': { imports: 1, getInstance: 1 },
-    });
-
-    const esmNamed = scanSourceText(
-      'server/api/endpoints/bar.ts',
-      `import { getInstance as getEventBus } from '../../../shared/event-bus';\ngetEventBus().emit(Ev, payload);\n`,
-    );
-    assert.deepEqual(esmNamed.eventBusAccessors, {
-      'server/api/endpoints/bar.ts': { imports: 1, getInstance: 1 },
-    });
-
-    const inlineReq = scanSourceText(
-      'frontend/web/site.js',
-      `function track() { require('../../shared/event-bus').getInstance().emit(Ev, payload); }\n`,
-    );
-    assert.deepEqual(inlineReq.eventBusAccessors, {
-      'frontend/web/site.js': { imports: 1, getInstance: 1 },
-    });
-
-    const serviceRoot = scanSourceText(
-      'server/services/comments/index.ts',
-      `const eventBus = require('../../../shared/event-bus').getInstance();\n`,
-    );
-    assert.deepEqual(serviceRoot.eventBusAccessors, {});
-
-    const serviceImpl = scanSourceText(
-      'server/services/comments/comments-service.js',
-      `const eventBus = require('../../../shared/event-bus').getInstance();\n`,
-    );
-    assert.deepEqual(serviceImpl.eventBusAccessors, {
-      'server/services/comments/comments-service.js': { imports: 1, getInstance: 1 },
-    });
-
-    const nestedServiceIndex = scanSourceText(
-      'server/services/comments/nested/index.ts',
-      `import { getInstance } from '../../../../shared/event-bus';\ngetInstance().emit(Ev, payload);\n`,
-    );
-    assert.deepEqual(nestedServiceIndex.eventBusAccessors, {
-      'server/services/comments/nested/index.ts': { imports: 1, getInstance: 1 },
-    });
-
-    const bootAndTypes = scanSourceText(
-      'boot.js',
-      `const eventBus = require('./shared/event-bus').init({ logger, afterCommit });\n`,
-    );
-    assert.deepEqual(bootAndTypes.eventBusAccessors, {});
-
-    const typeOnly = scanSourceText(
-      'server/services/foo/service.ts',
-      `import type { EventBusInitOptions } from '../../../shared/event-bus';\n`,
-    );
-    assert.deepEqual(typeOnly.eventBusAccessors, {});
-  });
-
   it('detects opaque() field usage from #support/events', function () {
     const namedAndAliased = scanSourceText(
       'shared/events/tier-created.ts',
@@ -419,13 +342,11 @@ describe('legacy event inventory scanner', function () {
       commonEvents: {},
       modelEvents: {},
       routingEvents: {},
-      eventBusAccessors: {},
       opaqueFields: {},
       definedEvents: [],
     });
     const parsedEmpty = inventorySchema.parse(yaml.load(emptyScanFormatted));
     assert.deepEqual(parsedEmpty, {
-      eventBusAccessors: {},
       opaqueFields: {},
     });
 
@@ -448,7 +369,6 @@ describe('legacy event inventory scanner', function () {
       const parsed = inventorySchema.parse(yaml.load(written));
       assert.deepEqual(parsed, {
         modelEvents: { 'server/models/sample.js': { emitChange: 1 } },
-        eventBusAccessors: {},
         opaqueFields: { 'shared/events/sample.ts': { opaque: 1 } },
       });
     } finally {

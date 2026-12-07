@@ -1,6 +1,6 @@
 import type { Knex } from 'knex';
 import { defineService } from '#support/service';
-import type { GhostEventBus } from '../../../shared/event-bus';
+import type { SiteDependencies } from '../../../site-dependencies';
 import type { RequestContext } from '../../../shared/request-context';
 import { transactionOf } from '../../lib/ensure-transaction';
 import { tracer } from '../../lib/tracing';
@@ -21,7 +21,7 @@ interface MemberModel {
 
 /** Emits a change as its event, inside the transaction of the command that made it. */
 function emitSegmentChange(
-  eventBus: GhostEventBus,
+  eventBus: SiteDependencies['eventBus'],
   trx: Knex.Transaction,
   context: RequestContext,
   change: SegmentChange,
@@ -48,12 +48,10 @@ function emitSegmentChange(
   }
 }
 
-// Needs the database connection, the models and the event bus, which boot has ready before
-// initServices.
-export default defineService('Segments', () => {
+// Needs the database connection and the models, which boot has ready before initServices.
+export default defineService('Segments', ({ eventBus }: Pick<SiteDependencies, 'eventBus'>) => {
   const db: typeof import('../../data/db') = require('../../data/db');
   const { Member }: { Member: MemberModel } = require('../../models');
-  const eventBus: GhostEventBus = require('../../../shared/event-bus').getInstance();
 
   return new SegmentsService({
     knex: db.knex,

@@ -1,6 +1,7 @@
 // What boot hands Core. Type-only: importing this file loads nothing, and
 // bootstrap checks what it builds against these types.
 import type { AdapterManager } from '#foundation/adapter-manager';
+import type { EventBus } from '#foundation/events';
 import type { Logger } from '#foundation/logging';
 import type { SchedulingBase } from '@tryghost/adapter-base-scheduling';
 import type { SSOBase } from '@tryghost/adapter-base-sso';
@@ -10,8 +11,10 @@ import type { RouteSettingsStoreBase } from '@tryghost/adapter-base-route-settin
 import type { JobsBackendBase } from '@tryghost/adapter-base-jobs';
 import type { UpgradeBase } from '@tryghost/adapter-base-upgrade';
 import type { StorageBase } from 'ghost-storage-base';
+import type { Knex } from 'knex';
 import type { LimitService } from '../shared/limits';
 import type { Mail } from '../shared/mail';
+import type { RequestContext } from './shared/request-context';
 
 /** The base class each adapter type must extend. Bootstrap's `baseClasses` satisfies it. */
 export type GhostAdapterBaseClasses = {
@@ -28,6 +31,9 @@ export type GhostAdapterBaseClasses = {
 /** Ghost's configured adapter manager. */
 export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 
+/** Ghost's typed event bus: its transactions are Knex's, and its emitters pass a request context. */
+export type GhostEventBus = EventBus<Knex.Transaction, RequestContext>;
+
 /**
  * What boot hands every edge, such as a `defineService` root that takes an
  * argument. An edge names what it uses as a `Pick` of this type and passes
@@ -43,6 +49,8 @@ export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 export type SiteDependencies = {
   readonly logging: Logger;
   readonly adapterManager: GhostAdapterManager;
+  /** Ghost's typed event bus. Added just before `initCore`. */
+  readonly eventBus: GhostEventBus;
   /** Ghost's limit service, the limits shared module's public interface. Added in the shared phase. */
   readonly limits: LimitService;
   /** Ghost's mail policy, the mail shared module's public interface. Added in the shared phase. */

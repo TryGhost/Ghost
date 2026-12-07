@@ -8,13 +8,12 @@ import {
   SegmentEditedEvent,
 } from '../../../../../core/server/services/segments/events';
 import type { RequestContext } from '../../../../../core/shared/request-context';
-import type * as EventBusModule from '../../../../../core/shared/event-bus';
+import type { GhostEventBus } from '../../../../../core/site-dependencies';
 
-const { IncorrectUsageError } = require('@tryghost/errors');
 const db = require('../../../../../core/server/data/db');
 
 const ROOT_PATH = require.resolve('../../../../../core/server/services/segments');
-const EVENT_BUS_PATH = require.resolve('../../../../../core/shared/event-bus');
+const { EventBus } = require('#foundation/events') as typeof import('#foundation/events');
 
 function makeTransactionFake(initialRow?: Record<string, unknown>) {
   let stored = initialRow;
@@ -46,24 +45,21 @@ function makeTransactionFake(initialRow?: Record<string, unknown>) {
 describe('Segments service root', function () {
   const sandbox = sinon.createSandbox();
   let previousRoot: NodeJS.Module | undefined;
-  let previousEventBusModule: NodeJS.Module | undefined;
-  let eventBus: EventBusModule.GhostEventBus;
+  let eventBus: GhostEventBus;
   let logger: { error: sinon.SinonStub; warn: sinon.SinonStub };
   let root: typeof SegmentsRoot;
   const ctx: RequestContext = { actor: { id: 'user-1', type: 'user' } };
 
   beforeEach(function () {
     previousRoot = require.cache[ROOT_PATH];
-    previousEventBusModule = require.cache[EVENT_BUS_PATH];
     delete require.cache[ROOT_PATH];
-    delete require.cache[EVENT_BUS_PATH];
 
     // Load models before stubbing db.knex so Bookshelf initialization uses real setup.
     require('../../../../../core/server/models');
     sandbox.stub(db, 'knex').get(() => sandbox.stub());
 
     logger = { error: sandbox.stub(), warn: sandbox.stub() };
-    eventBus = (require(EVENT_BUS_PATH) as typeof EventBusModule).init({
+    eventBus = new EventBus<Knex.Transaction, RequestContext>({
       logger,
       afterCommit: (_tx, fn) => fn(),
     });
@@ -76,24 +72,6 @@ describe('Segments service root', function () {
     if (previousRoot) {
       require.cache[ROOT_PATH] = previousRoot;
     }
-    delete require.cache[EVENT_BUS_PATH];
-    if (previousEventBusModule) {
-      require.cache[EVENT_BUS_PATH] = previousEventBusModule;
-    }
-  });
-
-  it('rejects init when shared/event-bus has not been initialized yet', async function () {
-    delete require.cache[ROOT_PATH];
-    delete require.cache[EVENT_BUS_PATH];
-    const uninitializedRoot = require(ROOT_PATH).default as typeof SegmentsRoot;
-
-    await assert.rejects(
-      uninitializedRoot.init(),
-      (err: unknown) =>
-        err instanceof IncorrectUsageError &&
-        err instanceof Error &&
-        /Event bus used before init\(\)/.test(err.message),
-    );
   });
 
   it('emits SegmentAddedEvent, SegmentEditedEvent, and SegmentDeletedEvent via emitInTransaction', async function () {
@@ -118,7 +96,7 @@ describe('Segments service root', function () {
     };
     registerAll(async () => {});
 
-    await root.init();
+    await root.init({ eventBus });
     const service = root.service;
     const fake = makeTransactionFake();
 
@@ -197,7 +175,7 @@ describe('Segments service root', function () {
       ],
     });
 
-    await root.init();
+    await root.init({ eventBus });
     const fake = makeTransactionFake();
 
     await assert.rejects(
