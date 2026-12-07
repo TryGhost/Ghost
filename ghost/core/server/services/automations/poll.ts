@@ -200,6 +200,134 @@ const handleStepExecutionFailure = async ({
 };
 
 /**
+ * Splits sends into batches that each go out in one Mailgun call. A batch holds at most
+ * `batchSize` sends of one action revision, so all its recipients get the same email, and no
+ * address twice, because Mailgun keys recipient variables by address. Each send joins the first
+ * batch it fits, so claim order is kept within each batch.
+ */
+const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
+  const batchesByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
+  for (const send of sends) {
+    const revisionId = send.step.automation_action_revision_id;
+    const address = send.member.email.toLowerCase();
+    let batches = batchesByRevision.get(revisionId);
+    if (!batches) {
+      batches = [];
+      batchesByRevision.set(revisionId, batches);
+    }
+    let batch = batches.find((b) => b.sends.length < batchSize && !b.addresses.has(address));
+    if (!batch) {
+      batch = { sends: [], addresses: new Set() };
+      batches.push(batch);
+    }
+    batch.sends.push(send);
+    batch.addresses.add(address);
+  }
+  return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
+};
+
+const recordEmailSent = async (
+  automationsApi: PollOptions['automationsApi'],
+  { step, memberId, member }: EmailSend,
+  options: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>,
+): Promise<void> => {
+  try {
+    await automationsApi.recordEmailSent({
+      automationActionRevisionId: step.automation_action_revision_id,
+      automationRunStepId: step.id,
+      memberEmail: member.email,
+      memberId,
+      memberName: member.name,
+      memberUuid: member.uuid,
+      ...options,
+    });
+  } catch (err) {
+    logging.error(
+      {
+        err,
+        system: {
+          event: 'automations.poll.recipient_persistence_failed',
+          member_id: memberId,
+          step_id: step.id,
+        },
+      },
+      `[AUTOMATIONS] Failed to record automated email recipient for step ${step.id}`,
+    );
+  }
+};
+
+const groupByStepType = (
+  steps: readonly AutomationStepToRun[],
+): { waits: WaitStep[]; emails: SendEmailStep[] } => {
+  const waits: WaitStep[] = [];
+  const emails: SendEmailStep[] = [];
+  for (const step of steps) {
+    switch (step.type) {
+      case 'wait':
+        waits.push(step);
+        break;
+      case 'send_email':
+        emails.push(step);
+        break;
+      default: {
+        const _exhaustive: never = step;
+        throw new errors.InternalServerError({
+          message: `Unexpected automation step ${_exhaustive}`,
+        });
+      }
+    }
+  }
+  return { waits, emails };
+};
+
+/**
+ * Runs part of a step's processing. That part retries or fails the step itself when something goes
+ * wrong, so an error that still reaches here, such as a failed retry, is only logged, and the step
+ * stays locked until its lock goes stale.
+ */
+const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await run();
+  } catch (err) {
+    logging.error(
+      {
+        err,
+        system: {
+          event: 'automations.poll.step_failed',
+          step_id: step.id,
+        },
+      },
+      `[AUTOMATIONS] Failed to process automation step ${step.id}`,
+    );
+    return null;
+  }
+};
+
+const finishStep = async (
+  automationsApi: PollOptions['automationsApi'],
+  step: AutomationStepToRun,
+): Promise<Date | null> => {
+  let nextReadyAt: Date | null;
+  try {
+    nextReadyAt = await automationsApi.finishStepAndEnqueueNext(step);
+  } catch (err) {
+    return await handleStepExecutionFailure({ automationsApi, err, step });
+  }
+
+  logging.info(
+    {
+      system: {
+        event: 'automations.poll.step_completed',
+        step_id: step.id,
+      },
+    },
+    `[AUTOMATIONS] Completed automation step ${step.id}`,
+  );
+
+  return nextReadyAt;
+};
+
+/**
  * Runs the checks every step must pass, such as "is this automation still active?".
  *
  * If checks fail, updates the step and returns null.
@@ -294,134 +422,6 @@ const checkStep = async (
   return member;
 };
 
-const finishStep = async (
-  automationsApi: PollOptions['automationsApi'],
-  step: AutomationStepToRun,
-): Promise<Date | null> => {
-  let nextReadyAt: Date | null;
-  try {
-    nextReadyAt = await automationsApi.finishStepAndEnqueueNext(step);
-  } catch (err) {
-    return await handleStepExecutionFailure({ automationsApi, err, step });
-  }
-
-  logging.info(
-    {
-      system: {
-        event: 'automations.poll.step_completed',
-        step_id: step.id,
-      },
-    },
-    `[AUTOMATIONS] Completed automation step ${step.id}`,
-  );
-
-  return nextReadyAt;
-};
-
-/**
- * Splits sends into batches that each go out in one Mailgun call. A batch holds at most
- * `batchSize` sends of one action revision, so all its recipients get the same email, and no
- * address twice, because Mailgun keys recipient variables by address. Each send joins the first
- * batch it fits, so claim order is kept within each batch.
- */
-const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
-  const batchesByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
-  for (const send of sends) {
-    const revisionId = send.step.automation_action_revision_id;
-    const address = send.member.email.toLowerCase();
-    let batches = batchesByRevision.get(revisionId);
-    if (!batches) {
-      batches = [];
-      batchesByRevision.set(revisionId, batches);
-    }
-    let batch = batches.find((b) => b.sends.length < batchSize && !b.addresses.has(address));
-    if (!batch) {
-      batch = { sends: [], addresses: new Set() };
-      batches.push(batch);
-    }
-    batch.sends.push(send);
-    batch.addresses.add(address);
-  }
-  return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
-};
-
-const recordEmailSent = async (
-  automationsApi: PollOptions['automationsApi'],
-  { step, memberId, member }: EmailSend,
-  options: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>,
-): Promise<void> => {
-  try {
-    await automationsApi.recordEmailSent({
-      automationActionRevisionId: step.automation_action_revision_id,
-      automationRunStepId: step.id,
-      memberEmail: member.email,
-      memberId,
-      memberName: member.name,
-      memberUuid: member.uuid,
-      ...options,
-    });
-  } catch (err) {
-    logging.error(
-      {
-        err,
-        system: {
-          event: 'automations.poll.recipient_persistence_failed',
-          member_id: memberId,
-          step_id: step.id,
-        },
-      },
-      `[AUTOMATIONS] Failed to record automated email recipient for step ${step.id}`,
-    );
-  }
-};
-
-/**
- * Runs part of a step's processing. That part retries or fails the step itself when something goes
- * wrong, so an error that still reaches here, such as a failed retry, is only logged, and the step
- * stays locked until its lock goes stale.
- */
-const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Promise<T | null> => {
-  try {
-    return await run();
-  } catch (err) {
-    logging.error(
-      {
-        err,
-        system: {
-          event: 'automations.poll.step_failed',
-          step_id: step.id,
-        },
-      },
-      `[AUTOMATIONS] Failed to process automation step ${step.id}`,
-    );
-    return null;
-  }
-};
-
-const groupByStepType = (
-  steps: readonly AutomationStepToRun[],
-): { waits: WaitStep[]; emails: SendEmailStep[] } => {
-  const waits: WaitStep[] = [];
-  const emails: SendEmailStep[] = [];
-  for (const step of steps) {
-    switch (step.type) {
-      case 'wait':
-        waits.push(step);
-        break;
-      case 'send_email':
-        emails.push(step);
-        break;
-      default: {
-        const _exhaustive: never = step;
-        throw new errors.InternalServerError({
-          message: `Unexpected automation step ${_exhaustive}`,
-        });
-      }
-    }
-  }
-  return { waits, emails };
-};
-
 /**
  * Runs wait steps.
  *
@@ -453,25 +453,32 @@ const prepareEmailSend = async (
   automationsApi: PollOptions['automationsApi'],
   step: SendEmailStep,
   member: MemberModel,
-): Promise<{ emailSend: EmailSend | null; retryAt: Date | null }> => {
+): Promise<
+  | { emailSend: null; retryAt: null }
+  | { emailSend: EmailSend; retryAt: null }
+  | { emailSend: null; retryAt: Date }
+> => {
   assert(step.member_id, `Checked step ${step.id} has no member`);
-  // Unlike `checkStep`, a failure here retries the step, as a failed send does.
+
   try {
     if (!hasUpdatesAndAnnouncementsEnabled(member)) {
       await automationsApi.markStepTerminal(step, 'member unsubscribed');
       return { emailSend: null, retryAt: null };
     }
-    const emailSend: EmailSend = {
-      step,
-      memberId: step.member_id,
-      // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
-      member: {
-        email: member.get('email'),
-        name: member.get('name'),
-        uuid: member.get('uuid'),
+
+    return {
+      emailSend: {
+        step,
+        memberId: step.member_id,
+        // Note that we don't use `automation_run.member_email` here. That's only for the historical record, not for functionality.
+        member: {
+          email: member.get('email'),
+          name: member.get('name'),
+          uuid: member.get('uuid'),
+        },
       },
+      retryAt: null,
     };
-    return { emailSend, retryAt: null };
   } catch (err) {
     return {
       emailSend: null,
