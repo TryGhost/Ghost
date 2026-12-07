@@ -1,0 +1,185 @@
+# Events
+
+Ghost Core has a typed in-process event bus. A producer emits an event to say
+that something happened, and boot decides who is told. The producer does not
+know its subscribers.
+
+An event is defined once, with a name and a Zod schema. The definition gives
+emitters and subscribers the payload type, and the bus checks each payload
+against it. The bus is `EventBus` from `#support/events`; the
+[Support README](../../framework/support/README.md#events) is its API
+reference, and this guide covers how Ghost uses it.
+
+- [`ghost/core/shared/event-bus.ts`](../../ghost/core/shared/event-bus.ts)
+  holds Ghost's one instance. [`boot.js`](../../ghost/core/boot.js) initializes
+  it before `initCore`, with the logger and
+  [`afterCommit`](../../ghost/core/server/lib/after-commit.ts).
+- [`ghost/core/register-event-subscribers.ts`](../../ghost/core/register-event-subscribers.ts)
+  is the one place subscribers are registered.
+
+## Emitting and subscribing
+
+An event is either transactional or not, and its definition says which.
+
+| Definition                          | Emit with                                                      | Subscribers                    |
+| ----------------------------------- | -------------------------------------------------------------- | ------------------------------ |
+| `transactional: false`, the default | `emit(event, payload, { transacting? })`                       | `afterCommit`                  |
+| `transactional: true`               | `emitInTransaction(event, payload, { transacting, context? })` | `inTransaction`, `afterCommit` |
+
+Use `emit` when nothing a subscriber does has to be saved with the change.
+Pass `transacting` when the emitter is inside a transaction, so subscribers
+never hear about a change that was rolled back.
+
+Use `emitInTransaction` when a subscriber's write must commit or roll back
+with the emitter's. The emitter awaits it, and an error from a subscriber is
+the emitter's error: let it propagate so the transaction rolls back.
+
+A subscriber registers for one of two phases:
+
+- **`inTransaction`** handlers receive `(trx, context, payload)` and write
+  through `trx`. They run one at a time, in registration order, before the
+  emit resolves. Use this phase for a write that must not exist without the
+  change, such as a history record.
+- **`afterCommit`** handlers receive `(payload)`. They run once the change has
+  committed, are not awaited, and a failure is logged and affects nothing
+  else. Use this phase for everything that reacts to a change that has
+  happened: sending email, updating a cache, calling another service.
+
+`afterCommit` runs synchronously when the emit has no transaction: the
+handlers are called before `emit` returns, and an `async` handler runs up to
+its first `await`. Two legacy subscribers that have yet to move to the bus
+depend on being called this way, and must keep it when they are ported:
+
+- the [settings cache](../../ghost/core/shared/settings-cache/cache-manager.js)
+  updates itself from the settings model events, and code such as the signing
+  key service reads the cache straight after saving a setting;
+- the [sitemap](../../ghost/core/frontend/services/sitemap/site-map-manager.js)
+  clears its list of routes on `RoutesReset`, and must have done so before the
+  routers register again.
+
+## Defining an event
+
+- **Where.** A definition lives in
+  [`ghost/core/shared/events/`](../../ghost/core/shared/events/), which every
+  layer can import. It lives in `<service>/events.ts` instead when its schema
+  is built from the service's own model, which `shared/` cannot import.
+- **Name.** `noun.past_tense`, such as `member.commented`. Names are unique
+  across Core, and the inventory test rejects a duplicate.
+- **Schema.** A schema is the domain shape of the payload: what subscribers
+  read. It has no database row codecs, transforms, defaults or coercion,
+  because the bus delivers the object that was emitted, not the parsed one.
+  Use `opaque<T>()` only for a live object that an existing subscriber needs,
+  such as a model.
+- **Payload type.** Export `EventPayload<typeof TheEvent>` beside the
+  definition. Subscribers import that type and never the definition.
+
+## Subscribing a service
+
+A service exposes a handler method and the type of the handlers it offers. It
+never subscribes itself.
+[`register-event-subscribers.ts`](../../ghost/core/register-event-subscribers.ts)
+connects each event to its handlers, in one function per boot phase:
+
+- `registerInInitCore` runs at the end of `initCore`, for subscribers that
+  need only what `initCore` has ready.
+- `registerInInitServices` runs once every service in `initServices` has
+  initialized. A subscriber registered here misses an event emitted earlier in
+  `initServices`, so check whether the event is emitted during boot.
+
+Within a function, `inTransaction` registrations come first.
+
+A service root reads the bus with `getInstance()` from
+[`shared/event-bus.ts`](../../ghost/core/shared/event-bus.ts) and passes it to
+the classes that emit. Code that boot does not build, such as a model plugin,
+may call `getInstance()` where it emits; the inventory lists each such caller
+under `eventBusAccessors`.
+
+## Testing
+
+- **Assert `logger.warn` is not called.** A payload that fails its schema is
+  logged and still delivered, so a test that ignores the logger passes with a
+  wrong schema. Give the bus a stubbed logger and assert on it, or call
+  `setThrowOnValidationError(true)`.
+- **Load the bus and service roots with `require()`.** Core loads
+  `shared/event-bus` with `require()`. Under Vitest a static `import` can load
+  a second copy of the module, with its own instance that Core never emits
+  to.
+- **Wait with `allSettled()`.** `getEventBusForTests()` in
+  [`ghost/test/utils/event-bus.ts`](../../ghost/test/utils/event-bus.ts)
+  returns the bus's test helpers. The shared test setup already waits for the
+  bus to settle after each test.
+- **Test the registration.** Each boot phase has a test file under
+  [`ghost/test/unit/register-event-subscribers/`](../../ghost/test/unit/register-event-subscribers/),
+  with dependency helpers in
+  [`ghost/test/utils/register-event-subscribers.ts`](../../ghost/test/utils/register-event-subscribers.ts).
+  [`completeness.test.ts`](../../ghost/test/unit/register-event-subscribers/completeness.test.ts)
+  fails when a defined event has no subscriber and is not listed there as
+  having none.
+
+## Porting a legacy event
+
+Ghost has four older event mechanisms, which the bus replaces one event at a
+time:
+
+- domain events, dispatched as class instances through
+  [`@tryghost/domain-events`](../../packages/domain-events/src/domain-events.ts);
+- common events, emitted by string name on
+  [`server/lib/common/events.js`](../../ghost/core/server/lib/common/events.js);
+- model events, which Bookshelf models emit on that same emitter through
+  [`emitChange`](../../ghost/core/server/models/base/plugins/events.js);
+- routing events, on the frontend's
+  [`routing/events.ts`](../../ghost/core/frontend/services/routing/events.ts).
+
+[`ghost/core/legacy-event-inventory.yaml`](../../ghost/core/legacy-event-inventory.yaml)
+lists every file that still imports, emits to or subscribes to one of them.
+It is the list of what is left.
+[`legacy-event-inventory.test.ts`](../../ghost/test/unit/legacy-event-inventory.test.ts)
+scans Core and fails when the file and the code differ in either direction,
+so a new use of a legacy mechanism has to be added to the file, where a
+reviewer sees it. The list should only get shorter.
+
+To port an event:
+
+1. Replace its class or string name with a `defineEvent` definition.
+2. Emit it through the bus. Keep the timing it had: `emit` without
+   `transacting` where the legacy emit was synchronous.
+3. Turn each listener into a handler method on its service, and register it in
+   `register-event-subscribers.ts`.
+4. Regenerate the inventory and commit the result:
+
+   ```bash
+   pnpm --filter ghost event-inventory:update
+   ```
+
+Port one event per commit. Before adding `transacting` to an existing emit,
+read every subscriber: one that relied on running before the emit returned
+will now run later.
+
+## Design notes
+
+### Why Zod
+
+One declaration gives both the static type, through `z.infer`, and the
+runtime check. Every delivery is in-process today. If events are ever queued
+across an upgrade, the schema is also where a payload's version would be
+checked.
+
+### Why not `node:events`
+
+The common emitter and the routing emitter are plain `EventEmitter`s, and
+domain events wrap one. An `EventEmitter` does not await an async listener, so
+its rejection is unhandled. A listener that throws stops the listeners after
+it and throws into the emitter. It has no notion of a transaction, so a
+listener cannot join the emitter's write or wait for its commit. Payloads are
+unchecked. Domain events catch and log a listener's error, and model events
+wait for the commit, but each mechanism solves only its own part.
+
+### What `context` is
+
+`context` is the request context an `inTransaction` handler receives beside
+the payload: who made the request, as
+[`RequestContext`](../../ghost/core/shared/request-context.ts). It is the
+same argument as in `OnUpdated` in
+[`server/lib/changes.ts`](../../ghost/core/server/lib/changes.ts). It is
+separate from the payload because who made the request is not part of what
+happened.

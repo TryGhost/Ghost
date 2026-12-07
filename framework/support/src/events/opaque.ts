@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+declare const opaqueBrand: unique symbol;
+
+/**
+ * Marks a payload field as a non-plain/domain object passed through unparsed.
+ * The brand is optional so producers can pass a plain `T` and subscribers can
+ * read `T` without casts, while type-level checks detect `opaqueBrand` via `keyof`.
+ */
+export type Opaque<T> = (T & { readonly [opaqueBrand]?: true }) | (T & (null | undefined));
+
+type HasOpaqueMember<T> = 0 extends 1 & T
+  ? false
+  : T extends unknown
+    ? typeof opaqueBrand extends keyof T
+      ? true
+      : T extends null | undefined | string | number | boolean | bigint | symbol
+        ? false
+        : T extends Date | RegExp | ((...args: never[]) => unknown)
+          ? false
+          : T extends readonly (infer U)[]
+            ? HasOpaqueMember<U>
+            : T extends ReadonlyMap<infer K, infer V>
+              ? HasOpaqueMember<K> | HasOpaqueMember<V>
+              : T extends ReadonlySet<infer V>
+                ? HasOpaqueMember<V>
+                : T extends object
+                  ? { [K in keyof T]: HasOpaqueMember<T[K]> }[keyof T]
+                  : false
+    : never;
+
+/**
+ * Evaluates to `true` if `T` is or contains any `Opaque<...>` field (including
+ * optional, nullable, union, array, map, set, or nested object members).
+ */
+export type HasOpaque<T> = true extends HasOpaqueMember<T> ? true : false;
+
+/**
+ * Schema helper for a non-plain field that passes values through unparsed while
+ * branding the inferred type so stored or deferred routes can reject it at compile time.
+ */
+export function opaque<T>(): z.ZodCustom<Opaque<T>, Opaque<T>> {
+  return z.custom<Opaque<T>>((value) => value !== null && value !== undefined);
+}

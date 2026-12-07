@@ -27,6 +27,8 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const registerLimits = sinon.stub();
   const registerMail = sinon.stub();
   const invites = { init: sinon.stub().resolves() };
+  const registerInInitCore = sinon.stub();
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
@@ -46,6 +48,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     './server/services/invites': { default: invites },
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
+    './register-event-subscribers': { registerInInitCore },
   });
   return {
     init: (): Promise<void> =>
@@ -54,6 +57,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
         site,
         startShared,
         startBetterAuth,
+        eventBus,
       }),
     applyImageUploadConfig,
     uploads,
@@ -74,6 +78,8 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     registerLimits,
     registerMail,
     invites,
+    registerInInitCore,
+    eventBus,
   };
 }
 
@@ -283,4 +289,14 @@ it('starts the shared modules before settings and hands limits and mail to Core'
   sinon.assert.calledOnceWithExactly(boot.registerMail, sinon.match.same(boot.mail));
   assert.equal(boot.site.mail, boot.mail);
   sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
+});
+
+it('registers core event subscribers after core services initialize', async function () {
+  const boot = createCoreHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.registerInInitCore, {
+    eventBus: sinon.match.same(boot.eventBus),
+  });
+  sinon.assert.callOrder(boot.stripeCheckoutConfig.init, boot.registerInInitCore);
 });

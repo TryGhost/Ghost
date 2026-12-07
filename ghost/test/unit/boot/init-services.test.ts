@@ -28,6 +28,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const slackStop = sinon.stub().resolves();
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
   const webhooks = sinon.stub();
+  const registerEventSubscribers = sinon.stub();
   const register = sinon.stub();
   const signingKeys = {};
   const start = sinon.stub().resolves();
@@ -36,6 +37,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const automations = sinon.stub();
   const reschedule = sinon.stub().resolves();
   const jobsService = { start };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const genericService = {
     init: async () => {},
     listen() {},
@@ -85,6 +87,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
       './server/services/media-inliner': { default: { init: media, service: {} } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
+      './register-event-subscribers': {
+        registerInInitServices: registerEventSubscribers,
+      },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
@@ -103,6 +108,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         prometheusClient: null,
         jobsService,
         ghostServer,
+        eventBus,
         site,
       }),
     site,
@@ -126,6 +132,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     indexnowStop,
     slack,
     slackStop,
+    eventBus,
+    registerEventSubscribers,
     register,
     signingKeys,
     start,
@@ -437,4 +445,14 @@ it('propagates a synchronous automations init error without post rescheduling', 
   sinon.assert.calledOnce(boot.start);
   sinon.assert.calledOnce(boot.automations);
   sinon.assert.notCalled(boot.reschedule);
+});
+
+it('registers event subscribers after services initialize and before jobs start', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
+    eventBus: sinon.match.same(boot.eventBus),
+  });
+  sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

@@ -99,8 +99,9 @@ async function initDatabase({ config }) {
  *   Bootstrap's shared phase.
  * @param {import('./boot-composition').BootComposition['startBetterAuth']} options.startBetterAuth
  *   Starts Better Auth, under its engine.
+ * @param {import('./shared/event-bus').GhostEventBus} options.eventBus The typed event bus.
  */
-async function initCore({ ghostServer, config, site, startShared, startBetterAuth }) {
+async function initCore({ ghostServer, config, site, startShared, startBetterAuth, eventBus }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
@@ -212,6 +213,11 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
     }, 'Jobs Service (in-memory)');
     debug('End: Jobs Service');
   }
+
+  debug('Begin: Register core event subscribers');
+  const { registerInInitCore } = require('./register-event-subscribers');
+  registerInInitCore({ eventBus });
+  debug('End: Register core event subscribers');
 
   debug('End: initCore');
 }
@@ -368,7 +374,14 @@ async function initAppService() {
  * These services should all be part of core, frontend services should be loaded with the frontend
  * We are working towards this being a service loader, with the ability to make certain services optional
  */
-async function initServices({ ghostServer, config, prometheusClient, jobsService, site }) {
+async function initServices({
+  ghostServer,
+  config,
+  prometheusClient,
+  jobsService,
+  site,
+  eventBus,
+}) {
   debug('Begin: initServices');
 
   debug('Begin: Services');
@@ -516,6 +529,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Member welcome emails captures the ready Link tracking instance during initialization,
   // and automation polling sends through it once jobs start.
   await memberWelcomeEmails.init(site);
+
+  debug('Begin: Register event subscribers');
+  const { registerInInitServices } = require('./register-event-subscribers');
+  registerInInitServices({ eventBus });
+  debug('End: Register event subscribers');
 
   debug('Begin: Register job handlers');
   const registerJobHandlers =
@@ -807,12 +825,21 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
+    debug('Begin: Event Bus');
+    const { afterCommit } = require('./server/lib/after-commit');
+    const eventBus = require('./shared/event-bus').init({
+      logger: logging,
+      afterCommit,
+    });
+    debug('End: Event Bus');
+
     await initCore({
       ghostServer,
       config,
       site,
       startShared: composition.startShared,
       startBetterAuth: composition.startBetterAuth,
+      eventBus,
     });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
@@ -837,7 +864,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     const knex = require('./server/data/db').knex;
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
-    await initServices({ ghostServer, config, prometheusClient, jobsService, site });
+    await initServices({ ghostServer, config, prometheusClient, jobsService, site, eventBus });
 
     debug('End: Load Ghost Services & Apps');
 

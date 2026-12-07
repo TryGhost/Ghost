@@ -88,6 +88,7 @@ Codebase guides explain how the main systems fit together:
 - [Authentication](codebase/authentication.md)
 - [Configuration](codebase/configuration.md)
 - [Database structure](codebase/database.md)
+- [Events](codebase/events.md)
 - [Internal caching](codebase/internal-caching.md)
 - [Jobs system](codebase/jobs.md)
 - [Post analytics](codebase/post-analytics.md)
