@@ -253,9 +253,10 @@ Boot builds one object, `site`, from what bootstrap built, and passes it to ever
 root whose `create` takes an argument. Its type is
 [`SiteDependencies`](../../site-dependencies.ts): today `logging`,
 `adapterManager` and `limits`, the limits shared module's public interface,
-with one key for each shared module's public interface as more arrive. It holds no services and no domain APIs. A root names what it uses
-as a destructured `Pick` of that type and hands its components single values,
-never the object:
+with one key for each shared module's public interface as more arrive. It
+holds no services and no domain APIs. A root names what it uses as a
+destructured `Pick` of that type and hands its components single values, never
+the object:
 
 ```ts
 export default defineService('Export Requests', ({ logging }: Pick<SiteDependencies, 'logging'>) => {

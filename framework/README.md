@@ -12,8 +12,9 @@ Framework code must not import from `ghost/`, `clients/` or Ghost's `#` import
 aliases. It must not import a [contract](../contracts/README.md) either:
 contracts describe Ghost's boundaries, and nothing in the framework needs one.
 That part of the rule can be lifted if a real use case is found. Support must
-not depend on Foundation; Foundation may use Support. Only application
-composition imports Foundation. See [Checks](#checks) for how these rules are
+not depend on Foundation; Foundation may use Support. Only Ghost's bootstrap
+and the adapter validation CLI import Foundation at runtime; other Ghost code
+may import its types. See [Checks](#checks) for how these rules are
 enforced.
 
 `framework/` is owned by @ErisDS, as recorded in
@@ -134,13 +135,15 @@ Review still covers what a static check cannot see:
 - imports the scan cannot read, such as a `require` called through another
   name or a computed specifier, JSDoc types in JavaScript and Ghost's tests;
 - imports of files the scan excludes, which `framework-not-application`
-  cannot see: anything in a `test/`, `coverage/` or `coverage-next/` directory
-  below the top level of `ghost/`, `clients/` or `packages/`, such as
-  `ghost/core/test/` or `clients/<app>/test/`, outside
-  `ghost/core/server/services/`; `coverage/` in a framework package or a
-  contract; every `.d.ts` file; and the JavaScript compiled beside TypeScript
-  in `ghost/core`, `ghost/bootstrap`, `ghost/shared` and `ghost/bin`. An
-  import of a file in `ghost/test/` is still reported;
+  does not report: files in a `test/`, `coverage/` or `coverage-next/`
+  directory below the top level of `ghost/` or `clients/`, outside
+  `ghost/core/server/services/`, such as `clients/<app>/test/` or a `test/`
+  directory nested inside `ghost/test/` (files directly in `ghost/test/` are
+  scanned); files in `coverage/` in a contract; `.d.ts`, `.d.mts` and `.d.cts`
+  files; and an unresolved `ghost/...` specifier naming the JavaScript
+  compiled beside TypeScript in `ghost/core`, `ghost/bootstrap`, `ghost/shared`
+  or `ghost/bin` (a relative import of that JavaScript resolves to the
+  TypeScript and is reported);
 - uncached Nx targets and inputs reached only through a dependency project,
   which the Nx check does not cover, and each `sourceOnlyTargets` reason.
 
