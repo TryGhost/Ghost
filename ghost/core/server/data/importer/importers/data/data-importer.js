@@ -216,7 +216,7 @@ const DataImporter = {
       return {
         data: importedData,
         originalData: importData.data,
-        problems: problems,
+        problems,
       };
     });
   },

@@ -24,7 +24,7 @@ function buildMember(status, products = []) {
     avatar_image: null,
     subscriptions: [],
     paid: status !== 'free',
-    status: status,
+    status,
     products,
   };
 }
@@ -374,7 +374,7 @@ describe('e2e {{#get}} helper', function () {
     it('not authenticated member', async function () {
       member = null;
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
           access: true,
@@ -394,7 +394,7 @@ describe('e2e {{#get}} helper', function () {
     it('free member', async function () {
       member = buildMember('free');
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
           access: true,
@@ -414,7 +414,7 @@ describe('e2e {{#get}} helper', function () {
     it('paid member', async function () {
       member = buildMember('paid');
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
           access: true,
@@ -434,7 +434,7 @@ describe('e2e {{#get}} helper', function () {
     it('comped member', async function () {
       member = buildMember('comped');
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
           access: true,
@@ -465,7 +465,7 @@ describe('e2e {{#get}} helper', function () {
       ]);
 
       locals = { root: { _locals: {} }, member };
-      await get.call({}, 'posts', { hash: {}, data: locals, fn: fn, inverse: inverse });
+      await get.call({}, 'posts', { hash: {}, data: locals, fn, inverse });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
           access: true,
@@ -496,8 +496,8 @@ describe('e2e {{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { include: 'tiers' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {
@@ -529,8 +529,8 @@ describe('e2e {{#get}} helper', function () {
       await get.call({}, 'posts', {
         hash: { include: 'tiers' },
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
       });
       testPosts(fn.firstCall.args[0].posts, {
         [publicPost.id]: {

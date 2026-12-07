@@ -590,7 +590,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/about/',
             context: ['page'],
@@ -607,7 +607,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/about/',
             context: ['page'],
@@ -626,7 +626,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -646,7 +646,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -666,7 +666,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -684,7 +684,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -701,7 +701,7 @@ describe('{{ghost_head}} helper', function () {
 
       const rendered = await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -724,7 +724,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -741,7 +741,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -758,7 +758,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -775,7 +775,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/about/',
             context: ['page'],
@@ -822,7 +822,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/tag/tagtitle/',
             context: ['tag'],
@@ -839,7 +839,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/tag/tagtitle/',
             context: ['tag'],
@@ -856,7 +856,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/tag/tagtitle/',
             context: ['tag'],
@@ -873,7 +873,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/tag/tagtitle/page/2/',
             context: ['paged', 'tag'],
@@ -1027,7 +1027,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1139,7 +1139,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1163,7 +1163,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1189,7 +1189,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1213,7 +1213,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/amp/',
             context: null,
@@ -1270,7 +1270,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/amp/',
             context: null,
@@ -1460,7 +1460,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions,
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1481,7 +1481,7 @@ describe('{{ghost_head}} helper', function () {
       await testGhostHead(
         testUtils.createHbsResponse({
           templateOptions: { site: {} },
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1863,7 +1863,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],
@@ -1883,7 +1883,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/',
             context: ['home', 'index'],
@@ -1904,7 +1904,7 @@ describe('{{ghost_head}} helper', function () {
 
       await testGhostHead(
         testUtils.createHbsResponse({
-          renderObject: renderObject,
+          renderObject,
           locals: {
             relativeUrl: '/post/',
             context: ['post'],

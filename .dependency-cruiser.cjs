@@ -1,5 +1,7 @@
 'use strict';
 
+const { existsSync, readdirSync, readFileSync } = require('fs');
+const path = require('path');
 const { sourceExclusions } = require('./tools/scripts/ci/service-dependency-resolver.mjs');
 
 // Service policy applies independently of inventory and migration status.
@@ -10,10 +12,22 @@ const serviceImplementations = {
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
-// The service checks apply to the services directory only, so a defineService
-// root anywhere else gets none of them. Each root listed here is a reviewed
-// exception until the checks can follow a service to another home.
-const serviceRootsElsewhere = ['^ghost/core/server/auth/better-auth/index\\.ts$'];
+// The only service files that may import Moment Timezone. Each holds date logic
+// written before #support/time existed; they import moment-timezone directly,
+// unchanged, so they share the UTC default that ghost/core/server/overrides.js
+// sets. This list shrinks as their date logic moves to #support/time. A service
+// migration that still needs Moment adds its files here for review.
+const serviceMomentImporters = [
+  'stats/posts-stats-service.js',
+  'stats/members-stats-service.js',
+  'stats/subscription-stats-service.js',
+  'stats/referrers-stats-service.js',
+  'stats/mrr-stats-service.js',
+  'stats/utils/date-utils.js',
+  'staff/staff-service-emails.js',
+  'comments/comments-service.js',
+  'comments/comments-service-emails.js',
+];
 
 // Explicit code-library and contract allowances, not application instances.
 // Keep each package or file named individually and explain additions here.
@@ -45,7 +59,6 @@ const serviceDependencyAllowlist = [
   '^(node:)?path$', // Path string parsing and joining.
   '^(node:)?vm$', // Bounded script execution for caller-owned regex matching with a timeout.
   '^(node:)?(assert/strict|stream|stream/promises|buffer|timers/promises)$', // Node's in-memory primitives: assertions, streams, buffers and timers; no I/O of their own.
-  '^ghost/core/support/clock\\.ts$', // Shared clock helpers and legacy date compatibility.
   '^ghost/core/server/lib/db-types/date\\.ts$', // Database date codec.
   '^ghost/core/server/lib/db-types/boolean\\.ts$', // Database boolean codec.
   '^ghost/core/server/lib/db-types/json\\.ts$', // Database JSON codec.
@@ -77,15 +90,14 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
-  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: runs caller-supplied tasks with a concurrency limit.
-  '^ghost/core/server/lib/soonest-timer\\.ts$', // Timer class the caller builds and owns.
-  '^ghost/core/server/lib/auto-filling-map\\.ts$', // Map that fills missing keys from a caller-supplied factory.
+  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: a concurrency-limited pool, a wrapper so a caller's calls do not overlap and a timer class the caller builds and owns.
+  '^#support/collections$|^framework/support/(src|build)/collections/index\\.(ts|js)$', // Support's collections: a Map that fills missing keys from a caller-supplied factory.
+  '^#support/time$|^framework/support/(src|build)/time/index\\.(ts|js)$', // Support's time helpers: the current Unix time and calendar dates in IANA timezones.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.
   '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
   '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
-  '^ghost/core/shared/one-at-a-time\\.ts$', // Wraps a caller's function so calls do not overlap.
   '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
@@ -116,6 +128,27 @@ const core = (file) =>
     ? `^ghost/core/${escape(file)}`
     : `^ghost/core/${escape(file.replace(/\.(js|ts)$/, ''))}\\.(js|ts)$`;
 const service = (file) => core(`server/services/${file}`);
+
+// Ghost's application packages by name: `ghost` and the apps in clients/. A
+// framework package that declared one would resolve it to ghost/ or clients/;
+// one that does not sees the bare name. Both are application code.
+const applicationPackages = [
+  'ghost',
+  ...(existsSync(path.join(__dirname, 'clients'))
+    ? readdirSync(path.join(__dirname, 'clients'))
+        .map((app) => path.join(__dirname, 'clients', app, 'package.json'))
+        .filter((manifest) => existsSync(manifest))
+        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
+    : []),
+];
+
+// Foundation by alias, by package name or by the source or build file either
+// resolves to.
+const foundation = '^#foundation(/|$)|^@tryghost/foundation($|/)|^framework/foundation/';
+// Foundation constructs runtime dependencies; application composition imports
+// it to build them. Bootstrap is Ghost's composition, and the adapter
+// validation CLI shares its adapter loader. Ghost's own tests are not scanned.
+const foundationComposition = ['^ghost/bootstrap/', '^ghost/bin/validate-adapters\\.ts$'];
 
 // Packages that publish type declarations and no JavaScript. The scan resolves
 // an import the way Node would, so it cannot resolve these, and an unresolved
@@ -404,11 +437,24 @@ const serviceDependencyDecisions = {
   // owners is counted here too, without a pattern.
   importForm: [
     '^lodash$', // Import individual functions, such as lodash/isEmpty.
-    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through the Support clock, which exports moment for existing date logic.
+    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through #support/time; only the files in serviceMomentImporters may still import moment-timezone.
     '^(node:)?url$', // Use the global URL; url.parse is deprecated.
     '^(node:)?(fs(/promises)?|os|net)$|^fs-extra$', // No file system, operating system or networking modules: the root passes a loader limited to what is needed.
   ],
 };
+
+// What the service rule lets a service implementation import. $1 is the
+// service name captured by the rule's from.path. Specialist dependencies are
+// checked by specialist-dependencies instead.
+const serviceDependencyExemptions = [
+  ...serviceDependencyAllowlist,
+  ...specialistDependencies.map(({ dependency }) => dependency),
+  ...typesOnlyPackages.map(npm),
+  `^${servicesRoot}/$1/`,
+];
+const serviceMomentImporterFiles = `^(?:${serviceMomentImporters
+  .map((file) => escape(`${servicesRoot}/${file}`))
+  .join('|')})$`;
 
 /*
  * Architectural boundary rules for the monorepo, enforced on the resolved
@@ -438,16 +484,27 @@ module.exports = {
       comment:
         'Wire application dependencies in the root index.ts and inject them into the implementation.',
       severity: 'error',
-      from: serviceImplementations,
+      from: {
+        path: serviceImplementations.path,
+        // One pattern, not a list: gx services verify reads it as a single RegExp.
+        pathNot: `(?:${serviceImplementations.pathNot})|${serviceMomentImporterFiles}`,
+      },
       to: {
-        // $1 is the service name captured by from.path.
-        // Specialist dependencies are checked by specialist-dependencies instead.
-        pathNot: [
-          ...serviceDependencyAllowlist,
-          ...specialistDependencies.map(({ dependency }) => dependency),
-          ...typesOnlyPackages.map(npm),
-          `^${servicesRoot}/$1/`,
-        ],
+        pathNot: serviceDependencyExemptions,
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // The same rule for the files in serviceMomentImporters, which may also
+    // import moment-timezone. The lookahead picks the files; $1 is still the
+    // service name.
+    {
+      name: 'service-dependencies',
+      comment:
+        'Wire application dependencies in the root index.ts and inject them into the implementation.',
+      severity: 'error',
+      from: { path: `(?=${serviceMomentImporterFiles})^${servicesRoot}/([^/]+)/` },
+      to: {
+        pathNot: [...serviceDependencyExemptions, npm('moment-timezone')],
         dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
@@ -483,28 +540,16 @@ module.exports = {
     {
       name: 'service-roots-in-services',
       comment:
-        'A defineService root belongs in server/services/<name>/index.ts, where the service checks apply. A root elsewhere needs a reviewed entry in serviceRootsElsewhere.',
+        'A defineService root belongs in server/services/<name>/index.ts, where the service checks apply.',
       severity: 'error',
       from: {
-        path: '^ghost/core/',
-        pathNot: [
-          `^${servicesRoot}/[^/]+/index\\.ts$`,
-          '^ghost/core/support/',
-          ...serviceRootsElsewhere,
-        ],
+        path: '^ghost/',
+        pathNot: `^${servicesRoot}/[^/]+/index\\.ts$`,
       },
       to: {
-        path: '^ghost/core/support/define-service\\.ts$',
+        path: '^#support/service$|^@tryghost/support/service$|^framework/support/(src|build)/service/',
         dependencyTypesNot: ['type-only', 'type-import'],
       },
-    },
-    // Support primitives must be independent of the application they serve.
-    {
-      name: 'support-not-application',
-      comment: 'Support code must not import application code, including shared.',
-      severity: 'error',
-      from: { path: '^ghost/core/support/' },
-      to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
     },
     // Bootstrap composes Core and never the reverse: ghost/index.js starts Ghost
     // through bootstrap, which hands Core what it builds.
@@ -513,31 +558,134 @@ module.exports = {
       comment:
         'Core must not import bootstrap. Bootstrap composes Core and passes what it builds to the code that needs it; Core never reaches back into it.',
       severity: 'error',
-      from: {
-        path: '^ghost/core/',
-        // The one exception: Core's adapter-manager service root re-exports the
-        // manager bootstrap composes, so the Core code that still looks adapters
-        // up there keeps the same instance and cache. Remove this when those
-        // consumers receive their adapters from bootstrap instead (PLA-666).
-        pathNot: '^ghost/core/server/services/adapter-manager/index\\.ts$',
-      },
+      from: { path: '^ghost/core/' },
       to: { path: '^ghost/bootstrap/' },
     },
-    // Foundation's adapter manager is composed in one place: bootstrap's adapter
-    // composition builds Ghost's configured instance, and the validation CLI,
-    // ghost/bin/validate-adapters.ts, shares its loader. Everything else uses
-    // the configured instance.
+    // Core code that cannot take arguments yet reads what boot registered
+    // through an accessor in ghost/core/composition/, one file per instance.
+    // Every file that does is recorded against each accessor it imports in
+    // .dependency-cruiser-known-violations.json. A file that starts reading an
+    // instance, or another one, is a new pair and fails unless an entry is
+    // added; CODEOWNERS makes that addition an explicit review. The list
+    // should only shrink.
+    {
+      name: 'composition-accessors',
+      comment:
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+      severity: 'error',
+      from: {
+        path: '^ghost/core/',
+        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/composition/'],
+      },
+      to: { path: '^ghost/core/composition/' },
+    },
+    // Foundation constructs runtime dependencies and application composition
+    // imports it to build them. Everything else receives what composition
+    // builds. A type builds nothing, so type-only imports are allowed anywhere;
+    // an import used only for types must be marked type-only to pass. It still
+    // needs Foundation built to type-check, which pnpm lint:framework's Nx
+    // check enforces.
+    {
+      name: 'foundation-composition-only',
+      comment:
+        "Only Ghost's composition in ghost/bootstrap/ and the adapter validation CLI import Foundation at runtime. Receive what bootstrap builds instead. Importing a Foundation type is allowed: mark the import type-only.",
+      severity: 'error',
+      from: { pathNot: ['^framework/', ...foundationComposition] },
+      to: { path: foundation, dependencyTypesNot: ['type-only', 'type-import'] },
+    },
+    // Within bootstrap, Foundation's adapter manager is composed in one place:
+    // bootstrap's adapter composition builds Ghost's configured instance.
+    // Everything else uses the configured instance.
     {
       name: 'foundation-adapter-manager-composition-only',
       comment:
         "Only Ghost's adapter manager composition in ghost/bootstrap/adapters imports #foundation/adapter-manager. Use the configured instance it provides instead.",
       severity: 'error',
+      from: { path: '^ghost/bootstrap/', pathNot: '^ghost/bootstrap/adapters/' },
+      to: {
+        path: '^#foundation/adapter-manager$|^@tryghost/foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+      },
+    },
+    // An alias import is labelled aliased-subpath-import; the same file reached
+    // by package name or by a relative path is not.
+    {
+      name: 'framework-through-import-aliases',
+      comment:
+        'Ghost imports framework packages only through #support/* and #foundation/*: not @tryghost/support or @tryghost/foundation by name, and not framework/ by path. See framework/README.md.',
+      severity: 'error',
+      from: { path: '^ghost/' },
+      to: {
+        path: '^framework/|^@tryghost/(support|foundation)($|/)',
+        dependencyTypesNot: ['aliased-subpath-import'],
+      },
+    },
+    // ============================================================
+    // ghost/shared/ — shared modules, which bootstrap starts
+    // ============================================================
+    // A shared module receives Ghost's runtime instances from bootstrap. It may
+    // import Support, Foundation, libraries and another shared module's
+    // index.ts, but nothing that builds or composes Ghost: Core, which also
+    // holds the domains, and bootstrap.
+    {
+      name: 'shared-modules-receive-dependencies',
+      comment:
+        "A shared module receives config, the database, the logger and the like from bootstrap, which starts it. It must not import ghost/core/ (including its services and domains) or ghost/bootstrap/, and reaches another shared module only through that module's index.ts.",
+      severity: 'error',
+      from: { path: '^ghost/shared/([^/]+)/' },
+      to: {
+        path: '^ghost/',
+        pathNot: ['^ghost/shared/$1/', '^ghost/shared/[^/]+/index\\.ts$'],
+      },
+    },
+    // Only bootstrap, and other shared modules, import a shared module at
+    // runtime. Everything else receives its public interface from boot, and
+    // may import its types.
+    {
+      name: 'shared-modules-started-by-bootstrap',
+      comment:
+        "Only ghost/bootstrap/ and other shared modules import a shared module at runtime. Receive the module's public interface from boot instead, or import its types with `import type`.",
+      severity: 'error',
+      from: { path: '^ghost/', pathNot: '^ghost/(bootstrap|shared)/' },
+      to: {
+        path: [
+          '^ghost/shared/',
+          // Better Auth's module root, a shared module still in Core. PLA-704
+          // moves it to ghost/shared/better-auth/, which the line above covers.
+          '^ghost/core/server/auth/better-auth/index\\.ts$',
+        ],
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // A shared module's index.ts is its public interface; the rest of the
+    // folder is private, to runtime and type imports alike.
+    {
+      name: 'shared-modules-through-index',
+      comment:
+        "Code outside a shared module reaches it only through its index.ts, its public interface. The module's other files are private; export what you need from index.ts instead.",
+      severity: 'error',
+      from: { pathNot: '^ghost/shared/' },
+      to: {
+        path: '^ghost/shared/[^/]+/',
+        pathNot: '^ghost/shared/[^/]+/index\\.ts$',
+      },
+    },
+    {
+      name: 'define-module-in-shared-roots',
+      comment:
+        "Only a shared module's root, ghost/shared/<name>/index.ts, calls defineModule. Ghost's services use defineService. Importing its types is allowed: mark the import type-only.",
+      severity: 'error',
       from: {
         path: '^ghost/',
-        pathNot: ['^ghost/bootstrap/adapters/', '^ghost/bin/validate-adapters\\.ts$'],
+        pathNot: [
+          '^ghost/shared/[^/]+/index\\.ts$',
+          // Better Auth is a shared module still in Core. PLA-704 removes this
+          // exception when it moves the directory to ghost/shared/better-auth/.
+          '^ghost/core/server/auth/better-auth/index\\.ts$',
+        ],
       },
       to: {
-        path: '^#foundation/adapter-manager$|^framework/foundation/(src|build)/adapter-manager/',
+        path: '^#support/module$|^@tryghost/support/module$|^framework/support/(src|build)/module/',
+        dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
     // ============================================================
@@ -545,13 +693,20 @@ module.exports = {
     // ============================================================
     // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
     // Framework code cannot resolve them, so they appear as unresolved specifiers.
+    // These rules cover framework source and tests, type-only imports included.
     {
       name: 'framework-not-application',
       comment:
-        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, and none of Ghost's # import aliases.",
+        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, by path or by package name, and none of Ghost's # import aliases.",
       severity: 'error',
       from: { path: '^framework/' },
-      to: { path: '^(ghost|clients)/|^#' },
+      to: {
+        path: [
+          '^(ghost|clients)/',
+          '^#',
+          ...applicationPackages.map((name) => `^${escape(name)}($|/)`),
+        ],
+      },
     },
     {
       name: 'support-not-foundation',
@@ -559,7 +714,35 @@ module.exports = {
         'Support must not depend on Foundation. Code that constructs runtime dependencies for injection belongs in Foundation; application composition passes what it builds to the code that needs it.',
       severity: 'error',
       from: { path: '^framework/support/' },
-      to: { path: '^framework/foundation/|^@tryghost/foundation($|/)' },
+      to: { path: foundation },
+    },
+    // Support is imported and used directly, so it must hold no application
+    // state and do no I/O of its own. This names the known instances and I/O
+    // modules of docs/practices/dependencies.md; review covers the rest, such
+    // as state a module keeps. Time and randomness are not application state.
+    {
+      name: 'support-no-instances',
+      comment:
+        'Support source must not import what holds application state or does I/O: logging, metrics, outbound HTTP, translations, files, the operating system, processes or the network. The caller passes it in instead. See docs/practices/dependencies.md.',
+      severity: 'error',
+      from: { path: '^framework/support/src/' },
+      to: {
+        path: [
+          '^(node:)?(fs|fs/promises|os|net|dns|dns/promises|http|https|http2|tls|dgram|child_process|cluster|worker_threads)$',
+          ...[
+            'fs-extra',
+            '@tryghost/logging',
+            '@tryghost/metrics',
+            '@tryghost/request',
+            'got',
+            '@tryghost/i18n',
+            'glob',
+            '@tryghost/zip',
+            'gscan',
+          ].map(npm),
+        ],
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
     },
     // ============================================================
     // contracts/ — formats, types and validation only
@@ -878,10 +1061,12 @@ module.exports = {
       ],
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
-    // a nested directory name must not hide a production dependency.
+    // a nested directory name must not hide a production dependency. Framework
+    // tests stay visible too: they must not depend on the application either.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts|framework)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
+        '^framework/[^/]+/coverage/',
         ...sourceExclusions(__dirname),
       ],
     },

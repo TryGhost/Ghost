@@ -17,6 +17,6 @@ const loadOneTheme = async function loadOneTheme(themeName) {
 };
 
 module.exports = {
-  loadAllThemes: loadAllThemes,
-  loadOneTheme: loadOneTheme,
+  loadAllThemes,
+  loadOneTheme,
 };

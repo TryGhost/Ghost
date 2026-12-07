@@ -3,7 +3,7 @@ import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
-import { AutoFillingMap } from '../../lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,

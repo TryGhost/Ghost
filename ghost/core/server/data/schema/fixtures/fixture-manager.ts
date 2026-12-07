@@ -329,8 +329,8 @@ export class FixtureManager {
 
     return Promise.all([fromRelations, toRelations]).then(([from, to]): { from: any; to: any } => {
       return {
-        from: from,
-        to: to,
+        from,
+        to,
       };
     });
   }

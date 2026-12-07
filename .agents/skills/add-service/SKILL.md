@@ -16,13 +16,17 @@ Apply the guide's
 test first. A service root wires an instance that boot owns and callers share.
 Name that instance, its callers and what must be ready before they use it. A
 reusable constructor, an ordinary library or a helper used by one service is not
-a service: put it where the guide says and stop here.
+a service: put it where the guide says and stop here. A Ghost-specific
+capability that several product areas need and none owns may be a shared module
+in `ghost/shared/`, not a service: decide with the
+[application layers guide](../../../docs/codebase/application-layers.md#shared-modules),
+and stop here if it is.
 
 For an existing service, use [migrate-service](../migrate-service/SKILL.md).
 
 Then read [creating a service](../../../ghost/core/server/services/README.md#creating-a-service),
 [initialization](../../../ghost/core/server/services/README.md#initialization)
-and the [Support contract](../../../ghost/core/support/README.md#service-initialization).
+and the [Support contract](../../../framework/support/README.md#service).
 [IndexNow](../../../ghost/core/server/services/indexnow-ping/index.ts) and its
 [root test](../../../ghost/test/unit/server/services/indexnow-ping/index.test.ts)
 are the worked example.
@@ -59,6 +63,17 @@ say what the root injects, what the implementation imports directly, and how to
 handle live settings, deferred lookups and logging types. Apply them to every
 implementation file, including nested helpers.
 
+Take what bootstrap built, such as the logger or the adapter manager, from the
+argument boot passes `create`: name what the root uses as a destructured
+`Pick<SiteDependencies, ...>`, as the generated root does for `logging`, and pass
+the implementation single values. See
+[what boot hands a root](../../../ghost/core/server/services/README.md#what-boot-hands-a-root).
+Never import an accessor from `ghost/core/composition/`. Keep `create` in the root, in a
+shape the lint rule can prove runs: a function written in the call, a local
+function declaration or `const` function, or a lifecycle object written in the
+call with plain keys and no spread. Wrap an imported factory in a local
+`create` with a checked `Pick`; the services guide lists the shapes.
+
 Delete the generated example comments once the real dependencies are wired.
 Consumers read the instance through the root's `.service`. If a check rejects an
 import, fix the wiring; do not widen the allowlist to make lint pass.
@@ -70,16 +85,17 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
 - **Phase.** Most roots belong in `initServices`. `initCore` and
   `initServicesForFrontend` run earlier, for roots that the frontend or later
   phases read. Do not initialize on the first request.
-- **Order.** Initialize after everything `create` reads and before anything
-  reads `.service`. In `initServices`, a root that others read during their own
-  `create` is awaited on its own line before the `Promise.all`; independent
+- **Order.** Initialize after everything `create` and `start` read and before
+  anything reads `.service`. In `initServices`, a root that others read during
+  their own `create` is awaited on its own line before the `Promise.all`; independent
   roots go inside it; a root that reads one of those goes after it.
 - **Form.** Bind the root, then call `init()` on the binding, as the lines
-  around it do. Await it even when `create` is synchronous:
+  around it do. Pass it `site` when its `create` takes an argument, and nothing
+  when it takes none. Await it even when the root has no `start` hook:
 
   ```js
   const deliveryReceipts = require('./server/services/delivery-receipts').default;
-  await deliveryReceipts.init();
+  await deliveryReceipts.init(site);
   ```
 
   `pnpm lint:oxlint` and `gx services verify` find the call through that
@@ -87,16 +103,17 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   `await require(...).default.init()`.
 
 - **Comments.** Replace the generated comment above `defineService` with what
-  `create` needs ready. Where the order matters, say why beside the call in
-  boot, as the existing comments there do.
+  `create` and `start` need ready. Where the order matters, say why beside the
+  call in boot, as the existing comments there do.
 - **Boot test.** `ghost/test/unit/boot/standard-services.test.ts` already
   checks that boot waits for the root's `init()` and that its failure fails
   boot; do not write that test again. Add a boot test only where order
   matters. The `initCore` and `initServicesForFrontend` tests fail on a root
   they do not list, so add a stub there for a root in those phases.
-- **Resources.** Finish startup work before returning the instance. Acquire
-  listeners, timers and work to drain in `start` and release them in `stop`,
-  following
+- **Resources.** `create` is synchronous and only builds the instance; the
+  types reject one that returns a promise. Do awaited startup work in `start`.
+  Acquire listeners, timers and work to drain in `start` and release them in
+  `stop`, following
   [starting and stopping](../../../ghost/core/server/services/README.md#starting-and-stopping).
   Register `root.stop()` with `ghostServer.registerCleanupTask` in boot.
 

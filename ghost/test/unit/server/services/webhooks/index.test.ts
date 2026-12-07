@@ -9,7 +9,7 @@ import ghostVersion from '@tryghost/version';
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
-const { limitService } = require('../../../../../core/server/services/limits');
+const { getLimitService } = require('../../../../../core/composition/limits');
 const urlService = require('../../../../../core/server/services/url');
 const membersService = require('../../../../../core/server/services/members');
 const tiersService = require('../../../../../core/server/services/tiers').default;
@@ -145,7 +145,7 @@ describe('Webhooks service root', function () {
     };
     models.Webhook = Webhook;
 
-    sandbox.stub(limitService, 'isLimited').returns(false);
+    sandbox.stub(getLimitService(), 'isLimited').returns(false);
     sandbox.stub(urlService, 'getRequiredRelations').returns([]);
     sandbox.stub(logging, 'info');
     sandbox.stub(logging, 'warn');

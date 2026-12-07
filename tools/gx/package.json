@@ -88,7 +88,9 @@
         "{workspaceRoot}/ghost/package.json",
         "{workspaceRoot}/ghost/tsconfig.json",
         "{workspaceRoot}/ghost/test/tsconfig.json",
-        "{workspaceRoot}/ghost/core/support/define-service.ts",
+        "{workspaceRoot}/ghost/core/site-dependencies.ts",
+        "{workspaceRoot}/ghost/shared/limits/**/*",
+        "{workspaceRoot}/framework/support/src/**/*",
         "{workspaceRoot}/framework/foundation/src/**/*",
         "{workspaceRoot}/ghost/core/server/services/README.md",
         "{workspaceRoot}/ghost/test/unit/server/services/legacy-service-inventory.test.ts"
@@ -99,7 +101,17 @@
         "dependsOn": [
           {
             "projects": [
-              "@tryghost/foundation"
+              "@tryghost/adapter-base-cache",
+              "@tryghost/adapter-base-jobs",
+              "@tryghost/adapter-base-redirects",
+              "@tryghost/adapter-base-route-settings",
+              "@tryghost/adapter-base-scheduling",
+              "@tryghost/adapter-base-sso",
+              "@tryghost/adapter-base-upgrade",
+              "@tryghost/foundation",
+              "@tryghost/limit-service",
+              "@tryghost/support",
+              "ghost-storage-base"
             ],
             "target": "build"
           }

@@ -122,7 +122,10 @@ test('creates source and a root test without registering the service anywhere', 
   ]);
   // Not being listed as legacy is what applies every check to the new service.
   assert.deepEqual(metadata(root), before);
-  assert.match(read(root, files[0]!), /default defineService\('DeliveryReceiptsService'/);
+  assert.match(
+    read(root, files[0]!),
+    /default defineService\(\s*'DeliveryReceiptsService',\s*\(\{ logging \}: Pick<SiteDependencies, 'logging'>\)/,
+  );
   assert.match(read(root, files[1]!), /import type \{ GhostLogger \}/);
 });
 
@@ -261,7 +264,6 @@ test('the boot call the generator prints and the guides show is the one services
   );
   for (const [guide, service] of [
     ['ghost/core/server/services/README.md', name],
-    ['ghost/core/support/README.md', 'example'],
     ['.agents/skills/add-service/SKILL.md', name],
   ] as const) {
     const source = readFileSync(path.join(repo, guide), 'utf8');
@@ -279,7 +281,10 @@ test('generated output passes real lint, boundary and inventory checks with no r
   for (const file of [
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
-    'ghost/core/support/define-service.ts',
+    'ghost/core/site-dependencies.ts',
+    // SiteDependencies names the limits module's type.
+    'ghost/shared/limits/index.ts',
+    'ghost/shared/limits/load-host-limits.ts',
     'ghost/eslint.config.mjs',
     'ghost/package.json',
     'ghost/tsconfig.json',

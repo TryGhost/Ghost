@@ -2,13 +2,7 @@ import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import { type Condition, Filter, alias, isCondition, only } from '../../lib/filters';
-import {
-  addDays,
-  daysBetween,
-  localDateOf,
-  resolveTimeZone,
-  startOfLocalDay,
-} from '../../../support/clock';
+import { addDays, daysBetween, localDateOf, resolveTimeZone, startOfLocalDay } from '#support/time';
 
 export type CommentsInterval = 'day' | 'week' | 'month';
 

@@ -128,7 +128,7 @@ describe('Email Service', function () {
       emailAnalyticsJobs: {
         scheduleRecurringNewslettersJob,
       },
-      domainWarmingService: domainWarmingService,
+      domainWarmingService,
     });
   });
 

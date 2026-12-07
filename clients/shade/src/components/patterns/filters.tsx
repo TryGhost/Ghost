@@ -3281,8 +3281,8 @@ function InlineFilters<T = unknown>({
                 {/* Field Label */}
                 <div
                   className={filterFieldLabelVariants({
-                    variant: variant,
-                    size: size,
+                    variant,
+                    size,
                     radius: filterRadius,
                   })}
                 >
@@ -3392,9 +3392,9 @@ function InlineFilters<T = unknown>({
             <button
               className={cn(
                 filterAddButtonVariants({
-                  variant: variant,
-                  size: size,
-                  cursorPointer: cursorPointer,
+                  variant,
+                  size,
+                  cursorPointer,
                   radius: controlRadius,
                 }),
                 'h-7 text-sm! [&_svg]:size-3',

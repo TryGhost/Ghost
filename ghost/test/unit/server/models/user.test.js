@@ -472,8 +472,8 @@ describe('Unit: models/user', function () {
       hasRole.withArgs(role).returns(true);
 
       return {
-        id: id,
-        hasRole: hasRole,
+        id,
+        hasRole,
         related: sinon.stub().returns([{ name: role, id: roleId }]),
         get: sinon.stub().returns(id),
       };
@@ -572,8 +572,8 @@ describe('Unit: models/user', function () {
         hasRole.withArgs(role).returns(true);
 
         return {
-          id: id,
-          hasRole: hasRole,
+          id,
+          hasRole,
           related: sinon.stub().returns([role]),
           get: sinon.stub().returns(id),
         };

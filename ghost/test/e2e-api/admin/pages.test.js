@@ -339,7 +339,7 @@ describe('Pages API', function () {
       const pageData = {
         title: 'Test Post',
         status: 'published',
-        mobiledoc: mobiledoc,
+        mobiledoc,
         lexical: null,
       };
 

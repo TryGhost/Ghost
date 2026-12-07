@@ -19,6 +19,26 @@
       "source": "./src/async/index.ts",
       "types": "./build/async/index.d.ts",
       "default": "./build/async/index.js"
+    },
+    "./collections": {
+      "source": "./src/collections/index.ts",
+      "types": "./build/collections/index.d.ts",
+      "default": "./build/collections/index.js"
+    },
+    "./module": {
+      "source": "./src/module/index.ts",
+      "types": "./build/module/index.d.ts",
+      "default": "./build/module/index.js"
+    },
+    "./service": {
+      "source": "./src/service/index.ts",
+      "types": "./build/service/index.d.ts",
+      "default": "./build/service/index.js"
+    },
+    "./time": {
+      "source": "./src/time/index.ts",
+      "types": "./build/time/index.d.ts",
+      "default": "./build/time/index.js"
     }
   },
   "scripts": {
@@ -31,16 +51,19 @@
     "lint": "pnpm run '/^lint:/'"
   },
   "dependencies": {
-    "@tryghost/errors": "catalog:"
+    "@tryghost/errors": "catalog:",
+    "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",
     "@internal/cfg-typescript": "workspace:*",
     "@internal/cfg-vitest": "workspace:*",
     "@types/node": "catalog:",
+    "@types/sinon": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
+    "sinon": "catalog:",
     "type-fest": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -19,7 +19,7 @@ const SignupOptionImage: React.FC<{ color: string; title: string; price: string 
       <div
         className="font-space-grotesk text-[1.5rem] font-bold"
         style={{
-          color: color,
+          color,
         }}
       >
         {title}

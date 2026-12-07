@@ -76,7 +76,9 @@ function start(service: string, init: () => Promise<void>) {
     config: anything(),
     bootLogger: anything(),
     jobsService: anything(),
-    adapterManager: anything(),
+    site: anything(),
+    startShared: async () => ({ limits: anything() }),
+    startBetterAuth: async () => anything(),
   });
 }
 

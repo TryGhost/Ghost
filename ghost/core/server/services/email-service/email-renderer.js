@@ -1576,7 +1576,7 @@ class EmailRenderer {
       // TODO: consider moving these to newsletter property
       showHeaderTitle: newsletter.get('show_header_title'),
       showHeaderName: newsletter.get('show_header_name'),
-      showFeatureImage: showFeatureImage,
+      showFeatureImage,
       footerContent: newsletter.get('footer_content'),
 
       // useful data

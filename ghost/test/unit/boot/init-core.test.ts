@@ -3,7 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import { loadBootFunction } from './harness';
 
-function createCoreHarness() {
+function createCoreHarness({ isBetterAuth = false } = {}) {
   const settings = {
     init: sinon.stub().resolves(),
     syncEmailSettings: sinon.stub().resolves(),
@@ -11,27 +11,37 @@ function createCoreHarness() {
   const signingKeys = { init: sinon.stub().resolves() };
   const i18n = { init: sinon.stub().resolves() };
   const giftLinks = { init: sinon.stub().resolves() };
+  const betterAuthInstance = { name: 'Better Auth instance' };
+  const startBetterAuth = sinon.stub().resolves(betterAuthInstance);
+  const registerBetterAuth = sinon.stub();
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
-  const logging = { name: 'boot logger' };
+  const site: Record<string, unknown> = {
+    logging: { name: 'boot logger' },
+    adapterManager: { init() {} },
+  };
+  const limits = { name: 'limit service' };
+  const startShared = sinon.stub().resolves({ limits });
+  const registerLimits = sinon.stub();
+  const invites = { init: sinon.stub().resolves() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './server/services/limits': { init: async () => {} },
+    './composition': { registerLimits, registerBetterAuth },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
     './server/lib/common/events': {},
     './shared/i18n': i18n,
-    './server/auth': { isBetterAuth: false },
+    './server/auth': { isBetterAuth },
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
     './server/services/app-installations': { default: { init() {} } },
     './server/services/export-requests': { default: exportRequests },
-    './server/services/invites': { default: { init() {} } },
+    './server/services/invites': { default: invites },
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
   });
@@ -39,19 +49,27 @@ function createCoreHarness() {
     init: (): Promise<void> =>
       initCore({
         config: { get: (key: string) => (key === 'uploads' ? uploads : {}) },
-        logging,
-        adapterManager: { init() {} },
+        site,
+        startShared,
+        startBetterAuth,
       }),
     applyImageUploadConfig,
     uploads,
     settings,
     signingKeys,
     i18n,
+    startBetterAuth,
+    registerBetterAuth,
+    betterAuthInstance,
     giftLinks,
     integrations,
     stripeCheckoutConfig,
     exportRequests,
-    logging,
+    site,
+    limits,
+    startShared,
+    registerLimits,
+    invites,
   };
 }
 
@@ -114,6 +132,53 @@ it('propagates the original signing-key initialization error without continuing 
 
   sinon.assert.calledOnce(boot.signingKeys.init);
   sinon.assert.notCalled(boot.i18n.init);
+});
+
+it('neither starts nor registers Better Auth under the legacy engine', async function () {
+  const boot = createCoreHarness();
+
+  await boot.init();
+
+  sinon.assert.notCalled(boot.startBetterAuth);
+  sinon.assert.notCalled(boot.registerBetterAuth);
+});
+
+it('waits for Better Auth to start under its engine, after settings and before continuing', async function () {
+  const boot = createCoreHarness({ isBetterAuth: true });
+  const ready = Promise.withResolvers<{ name: string }>();
+  boot.startBetterAuth.returns(ready.promise);
+  let completed = false;
+  const startup = boot.init().then(() => {
+    completed = true;
+  });
+
+  try {
+    await setImmediate();
+    sinon.assert.calledOnce(boot.startBetterAuth);
+    sinon.assert.callOrder(boot.settings.init, boot.i18n.init, boot.startBetterAuth);
+    sinon.assert.notCalled(boot.registerBetterAuth);
+    sinon.assert.notCalled(boot.giftLinks.init);
+    assert.equal(completed, false);
+  } finally {
+    ready.resolve(boot.betterAuthInstance);
+    await Promise.allSettled([startup]);
+  }
+  await startup;
+
+  sinon.assert.calledOnceWithExactly(boot.registerBetterAuth, boot.betterAuthInstance);
+  sinon.assert.callOrder(boot.registerBetterAuth, boot.giftLinks.init);
+  assert.equal(completed, true);
+});
+
+it('fails initCore with the error Better Auth failed to start with', async function () {
+  const boot = createCoreHarness({ isBetterAuth: true });
+  const failure = new Error('Better Auth setup failed');
+  boot.startBetterAuth.rejects(failure);
+
+  await assert.rejects(boot.init(), (error) => error === failure);
+
+  sinon.assert.notCalled(boot.registerBetterAuth);
+  sinon.assert.notCalled(boot.giftLinks.init);
 });
 
 it('waits for i18n initialization before continuing or resolving initCore', async function () {
@@ -194,9 +259,21 @@ it('applies the uploads config to image handling before anything initializes', a
   sinon.assert.callOrder(boot.applyImageUploadConfig, boot.settings.init);
 });
 
-it('hands the export requests service the logger boot provided', async function () {
+it('hands the export requests service the site dependencies boot built', async function () {
   const boot = createCoreHarness();
   await boot.init();
 
-  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, { logging: boot.logging });
+  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, sinon.match.same(boot.site));
+});
+
+it('starts the shared modules before settings and hands limits to Core', async function () {
+  const boot = createCoreHarness();
+  await boot.init();
+
+  sinon.assert.calledOnceWithExactly(boot.startShared);
+  sinon.assert.callOrder(boot.startShared, boot.registerLimits, boot.settings.init);
+  // The bridge and the site dependencies hold the one limit service.
+  sinon.assert.calledOnceWithExactly(boot.registerLimits, sinon.match.same(boot.limits));
+  assert.equal(boot.site.limits, boot.limits);
+  sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
 });

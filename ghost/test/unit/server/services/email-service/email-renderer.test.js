@@ -126,7 +126,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       newsletter = createModel({
         uuid: 'newsletteruuid',
@@ -511,7 +511,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       newsletter = createModel({
         uuid: 'newsletteruuid',
@@ -589,7 +589,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       const html = '%%{created_at}%%';
       const replacements = emailRenderer.buildReplacementDefinitions({
@@ -621,7 +621,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       const html = '%%{created_at}%%';
       const replacements = emailRenderer.buildReplacementDefinitions({
@@ -653,7 +653,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
 
       const html = '%%{created_at}%%';
@@ -686,7 +686,7 @@ describe('Email renderer', function () {
             }
           },
         },
-        t: t,
+        t,
       });
     });
 
@@ -790,7 +790,7 @@ describe('Email renderer', function () {
             }
           },
         },
-        t: t,
+        t,
       });
     });
 
@@ -3758,7 +3758,7 @@ describe('Email renderer', function () {
             ],
           }),
         },
-        t: t,
+        t,
         dir: i18n.dir.bind(i18n),
       });
     });

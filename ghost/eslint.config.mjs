@@ -92,12 +92,11 @@ export default tseslint.config(
     ...strictLinterOptions,
   },
   // ============================================================
-  // Base: server / support / shared / frontend / root JS files
+  // Base: server / shared / frontend / root JS files
   // ============================================================
   {
     files: [
       'core/server/**/*.js',
-      'core/support/**/*.js',
       'core/shared/**/*.js',
       'core/frontend/**/*.js',
       'core/*.js',
@@ -123,7 +122,7 @@ export default tseslint.config(
   // TypeScript files
   // ============================================================
   {
-    files: ['bootstrap/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     extends: [...tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -163,7 +162,7 @@ export default tseslint.config(
   // TypeScript override block: must come AFTER tseslint extends to win.
   // ============================================================
   {
-    files: ['bootstrap/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
+    files: ['bootstrap/**/*.ts', 'shared/**/*.ts', 'core/**/*.ts', '*.{ts,mts}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       ...tsLegacyRelaxations,

@@ -10,7 +10,8 @@ code. It is its own architectural area with its own rules.
 
 Framework code must not import from `ghost/`, `clients/` or Ghost's `#` import
 aliases. Support must not depend on Foundation; Foundation may use Support.
-`pnpm lint:boundaries` enforces these rules.
+Only application composition imports Foundation. See [Checks](#checks) for how
+these rules are enforced.
 
 ## Package rules
 
@@ -23,8 +24,21 @@ except where this section says otherwise. In summary, a framework package:
   `src/**/*.ts` and tests in `test/**/*.ts`;
 - compiles to `build/` with `tsc` and ships only `build/` (`"files": ["build"]`);
 - uses the shared `@internal/cfg-eslint`, `@internal/cfg-typescript` and
-  `@internal/cfg-vitest` configuration, and the template's scripts, Nx build
-  output and `tsconfig` layout;
+  `@internal/cfg-vitest` configuration, the template's Nx build output and
+  `tsconfig` layout, and these scripts:
+
+  ```json
+  {
+    "build": "tsc",
+    "test:unit": "NODE_ENV=testing vitest run --coverage",
+    "test:types": "tsc --noEmit -p test/tsconfig.json",
+    "test": "pnpm run '/^test:/'",
+    "lint:code": "eslint src/ --cache",
+    "lint:test": "eslint test/ --cache",
+    "lint": "pnpm run '/^lint:/'"
+  }
+  ```
+
 - declares every dependency it imports, using `catalog:` for external ones and
   `workspace:*` for workspace ones;
 - has no top-level `await` anywhere in its module graph, so CommonJS callers
@@ -50,13 +64,71 @@ Framework packages differ from `packages/` in these ways:
   ```
 
 - **No golden-path metadata.** Framework packages do not declare
-  `ghostPackage`, and `pnpm lint:packages` does not check them. The rules here
-  are not yet checked mechanically; that check belongs with PLA-551.
+  `ghostPackage`, and `pnpm lint:packages` does not check them;
+  `pnpm lint:framework` does. Their `eslint.config.mjs` is
+  `export default frameworkConfig();` from `@internal/cfg-eslint`, which bans
+  default exports in source.
 
 A package exists only because the mechanisms need one: Node's `imports` targets
 must stay inside Ghost's own package or name a package, and the release ships
 Ghost's production workspace dependencies as component tarballs. Do not add
 package surface beyond that.
+
+## Checks
+
+`pnpm lint:boundaries` checks framework source and tests, type-only imports
+included, along with Ghost code that imports framework packages. Each rule
+matches the resolved source or build file as well as the import specifier, so a
+relative path, a package name and an alias are all covered. The rules are in
+[`.dependency-cruiser.cjs`](../.dependency-cruiser.cjs):
+
+- `framework-not-application`: framework code imports nothing from `ghost/` or
+  `clients/`, by path or package name, and no `#` alias.
+- `support-not-foundation`: Support does not import Foundation.
+- `support-no-instances`: Support source does not import logging, metrics,
+  outbound HTTP, translations, or Node's file, operating system, process or
+  network modules. Types from them are allowed. Time and randomness are not
+  application state.
+- `framework-through-import-aliases`: Ghost imports framework packages only
+  through `#support/*` and `#foundation/*`.
+- `foundation-composition-only`: only `ghost/bootstrap/` and
+  `ghost/bin/validate-adapters.ts` import Foundation at runtime. Any Ghost
+  file may import a Foundation type, but an import used only for types must be
+  marked type-only (`import type { Logger }` or `import { type Logger }`) to
+  pass. It still needs Foundation built to type-check, which the Nx check in
+  `pnpm lint:framework` covers. Ghost's tests are not scanned, so they may
+  construct Foundation mechanisms to test composition.
+
+The service known-violations file cannot list framework findings, and a legacy
+service with `dependencyChecks: deferred` defers only the service rules, so
+none of these can be suppressed.
+
+`pnpm lint:framework` checks each package under `framework/` against the
+package rules above: its name, `private` version, ESM type, `files`, one export
+per category with `source`, `types` and `default` in that order, no root or
+wildcard export, the scripts listed above and the build output, `workspace:*`
+for each workspace package and `catalog:` for each external one in every
+dependency section, the `frameworkConfig()` ESLint config and the matching
+`#<name>/*` entry in `ghost/package.json`, with no other alias reaching the
+package. It also checks the Nx targets: a cached target whose own inputs
+include a file that imports `#<name>/*` or `@tryghost/<name>` must depend on
+that package's `build` and hash every file in its `src/`,
+because outside the `source` condition the import resolves to the build. A
+target that only resolves source, such as Ghost's ESLint and Vitest targets, is
+listed with its reason in `sourceOnlyTargets`; a stale entry fails the check.
+CI runs both checks, and the commit hook runs them when framework files change.
+
+Review still covers what a static check cannot see:
+
+- whether Support holds state or reaches site-specific facts in other ways,
+  such as module-level caches, globals, `process.env` or values captured when a
+  module loads;
+- whether Foundation constructs from the options it is given or decides
+  Ghost-specific policy, which belongs in bootstrap;
+- imports the scan cannot read, such as a `require` called through another
+  name or a computed specifier, JSDoc types in JavaScript and Ghost's tests;
+- uncached Nx targets and inputs reached only through a dependency project,
+  which the Nx check does not cover, and each `sourceOnlyTargets` reason.
 
 ## Verify
 

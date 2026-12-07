@@ -104,7 +104,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         prometheusClient: null,
         jobsService,
         ghostServer,
-        adapterManager: { getAdapter: () => scheduler },
+        site: { adapterManager: { getAdapter: () => scheduler } },
       }),
     stripe,
     emailAddress,

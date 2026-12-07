@@ -162,7 +162,7 @@ class SettingsBREADService {
       return Promise.reject(
         new NotFoundError({
           message: tpl(messages.problemFindingSetting, {
-            key: key,
+            key,
           }),
         }),
       );

@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { it, type TestContext } from 'node:test';
 import type { ICruiseResult } from 'dependency-cruiser';
+import picomatch from 'picomatch';
 import ts from 'typescript';
 import {
   committedBuildOutput,
@@ -255,12 +256,69 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root), /duplicate entry/);
   f.write(
     '.dependency-cruiser-known-violations.json',
-    JSON.stringify([{ ...known, rule: 'support-not-application' }]),
+    JSON.stringify([{ ...known, rule: 'core-not-bootstrap' }]),
   );
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('keeps the checked-in known violations limited to legacy services', () => {
+it('records each Core file against the composition accessor it reads, so the list only shrinks', (t) => {
+  const bridge = 'ghost/core/composition/index.ts';
+  const adapters = 'ghost/core/composition/adapter-manager.ts';
+  const limits = 'ghost/core/composition/limits.ts';
+  const model = 'ghost/core/server/models/user.js';
+  const busy = `${services}/busy/index.js`;
+  const read = (accessor: string) => `require('../../composition/${accessor}');`;
+  const f = fixture(t, {
+    [bridge]: 'export function read() {}',
+    [adapters]: "import { read } from './index'; export const getAdapterManager = () => read();",
+    [limits]: "import { read } from './index'; export const getLimits = () => read();",
+    'ghost/core/boot.js': "require('./composition');",
+    [model]: read('adapter-manager'),
+    [legacyInventoryFile]: JSON.stringify({
+      services: { busy: { dependencyChecks: 'deferred' } },
+    }),
+    '.dependency-cruiser-known-violations.json': JSON.stringify([
+      { rule: 'composition-accessors', from: model, to: adapters },
+    ]),
+  });
+  // Boot registers and the accessors read the bridge; the model's pair is recorded.
+  const known = f.lint();
+  assert.equal(known.status, 0, known.stderr);
+
+  // A file that reads one instance and starts reading another is a new pair.
+  f.write(model, `${read('adapter-manager')} ${read('limits')}`);
+  const another = f.lint();
+  assert.equal(another.status, 1, another.stderr);
+  assert.match(another.stderr, new RegExp(`error composition-accessors: ${model} → ${limits}`));
+  // Reading the bridge directly fails too.
+  f.write(model, `${read('adapter-manager')} require('../../composition');`);
+  const direct = f.lint();
+  assert.equal(direct.status, 1, direct.stderr);
+  assert.match(direct.stderr, new RegExp(`error composition-accessors: ${model} → ${bridge}`));
+  // So does a service whose service checks are deferred.
+  f.write(model, read('adapter-manager'));
+  f.write(busy, "require('../../../composition/adapter-manager');");
+  const deferred = f.lint();
+  assert.equal(deferred.status, 1, deferred.stderr);
+  assert.match(deferred.stderr, new RegExp(`error composition-accessors: ${busy} → ${adapters}`));
+  // A pair that is gone must be removed.
+  f.write(busy, '');
+  f.write(model, '');
+  const stale = f.lint();
+  assert.equal(stale.status, 1, stale.stderr);
+  assert.match(stale.stderr, /stale known violation: .*user\.js → .*adapter-manager\.ts/);
+
+  // An entry names a Core file and an accessor, never the bridge itself.
+  for (const entry of [
+    { rule: 'composition-accessors', from: model, to: bridge },
+    { rule: 'composition-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
+  ]) {
+    f.write('.dependency-cruiser-known-violations.json', JSON.stringify([entry]));
+    assert.throws(() => readKnownViolations(f.root));
+  }
+});
+
+it('accepts the checked-in known violations', () => {
   assert.doesNotThrow(() => readKnownViolations(repository));
 });
 
@@ -276,6 +334,20 @@ it('reports but does not gate legacy services that defer dependency checks', (t)
   assert.equal(added.status, 0, added.stderr);
   assert.match(added.stdout, /0 known violations, 1 in services with deferred enforcement/);
   assert.deepEqual(violations(f.graph()), [['service-dependencies', from, config]]);
+
+  // Deferral covers the service rules only: other rules still gate the service.
+  f.write(
+    `${services}/busy/composed.ts`,
+    "import '../../../../../framework/foundation/src/index.ts';",
+  );
+  f.write('framework/foundation/src/index.ts', 'export {};');
+  const foundation = f.lint();
+  assert.equal(foundation.status, 1, foundation.stderr);
+  assert.match(
+    foundation.stderr,
+    /error foundation-composition-only: .*busy\/composed\.ts → framework\/foundation\/src\/index\.ts/,
+  );
+  rmSync(path.join(f.root, services, 'busy/composed.ts'));
 
   // A sibling that is not listed is still gated from its first file.
   f.write(`${services}/busy-extra/implementation.js`, "require('../../../shared/config');");
@@ -347,26 +419,48 @@ it('matches external packages across stores without merging subpaths or workspac
 
 it('continues enforcing non-service boundaries in the same scan', (t) => {
   const f = fixture(t, {
-    'ghost/core/support/forbidden.ts': "import '../shared/config';",
+    'ghost/core/forbidden.ts': "import '../bootstrap/composition';",
+    'ghost/bootstrap/composition.ts': 'export {};',
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /support-not-application/);
+  assert.match(result.stderr, /core-not-bootstrap/);
 });
 
 it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
   const support = 'framework/support/src/async';
+  const supportTest = 'framework/support/test/async/forbidden.test.ts';
   const f = fixture(t, {
+    'clients/admin/package.json': '{"name":"@tryghost/admin"}',
+    'node_modules/@tryghost/logging/package.json': '{"name":"@tryghost/logging","main":"index.js"}',
+    'node_modules/@tryghost/logging/index.js': 'module.exports = {};',
+    'node_modules/@tryghost/logging/index.d.ts': 'export type Logger = {};',
     [`${support}/index.ts`]: "export * from './pool.ts';",
-    [`${support}/pool.ts`]: "import '@tryghost/errors'; export const pool = 1;",
+    // Time and randomness are not application state, and types are not instances.
+    [`${support}/pool.ts`]: `
+      import '@tryghost/errors';
+      import crypto from 'node:crypto';
+      import type { Logger } from '@tryghost/logging';
+      export const pool = (logger: Logger) => [crypto.randomUUID(), Date.now(), logger];
+    `,
     'framework/foundation/src/index.ts': "import '../../support/src/async/index.ts';",
     [`${support}/forbidden.ts`]: `
       import '../../../../ghost/core/shared/config.ts';
       import '../../../../clients/empty.ts';
       import '#support/async';
+      import 'ghost/core/shared/config';
+      import '@tryghost/admin/src/app';
       import '../../../foundation/src/index.ts';
       import '@tryghost/foundation';
+      import '#foundation/logging';
+      import { readFileSync } from 'node:fs';
+      import '@tryghost/logging';
+      export const read = readFileSync;
     `,
+    // Framework tests are scanned too, and a type is application code like any other import.
+    [supportTest]: "import type { Config } from '../../../../ghost/core/shared/config.ts';",
+    // Tests may use the file system; only Support source may not.
+    'framework/support/test/async/files.test.ts': "import 'node:fs';",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
@@ -374,17 +468,122 @@ it('keeps framework code independent of the application, and Support independent
     result.stderr.trim().split('\n').sort(),
     [
       `error framework-not-application: ${support}/forbidden.ts → #support/async`,
+      `error framework-not-application: ${support}/forbidden.ts → #foundation/logging`,
       `error framework-not-application: ${support}/forbidden.ts → clients/empty.ts`,
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/admin/src/app`,
+      `error framework-not-application: ${supportTest} → ghost/core/shared/config.ts`,
+      `error support-not-foundation: ${support}/forbidden.ts → #foundation/logging`,
       `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,
       `error support-not-foundation: ${support}/forbidden.ts → framework/foundation/src/index.ts`,
+      `error support-no-instances: ${support}/forbidden.ts → fs`,
+      `error support-no-instances: ${support}/forbidden.ts → @tryghost/logging`,
     ].sort(),
   );
-  // The commit hook checks staged framework files with the same rules.
+  // The commit hook checks staged framework source and test files with the same rules.
   assert.equal(f.lint([`${support}/forbidden.ts`]).status, 1);
+  assert.equal(f.lint([supportTest]).status, 1);
   rmSync(path.join(f.root, support, 'forbidden.ts'));
+  rmSync(path.join(f.root, supportTest));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('allows Foundation at runtime only in composition and its types anywhere, by alias, name or path, from source or build', (t) => {
+  const foundation = 'framework/foundation';
+  const support = 'framework/support';
+  const lib = 'ghost/core/server/lib';
+  const category = (name: string) => ({
+    source: `./src/${name}/index.ts`,
+    types: `./build/${name}/index.d.ts`,
+    default: `./build/${name}/index.js`,
+  });
+  const f = fixture(t, {
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*', '#foundation/*': '@tryghost/foundation/*' },
+    }),
+    [`${foundation}/package.json`]: JSON.stringify({
+      name: '@tryghost/foundation',
+      type: 'module',
+      exports: {
+        './logging': category('logging'),
+        './adapter-manager': category('adapter-manager'),
+      },
+    }),
+    [`${foundation}/src/logging/index.ts`]:
+      'export const createLogger = () => ({}); export type Logger = {};',
+    [`${foundation}/src/adapter-manager/index.ts`]: 'export class AdapterManager {}',
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: { './async': category('async') },
+    }),
+    [`${support}/src/async/index.ts`]: 'export const pool = 1;',
+    // Valid: composition builds Foundation's instances, the validation CLI
+    // shares the adapter loader, Core and shared modules import Foundation types
+    // in either type-only form, and application code imports Support through
+    // its alias.
+    'ghost/bootstrap/logging.ts':
+      "import { createLogger } from '#foundation/logging'; createLogger();",
+    'ghost/bootstrap/adapters/index.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    'ghost/bin/validate-adapters.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    [`${lib}/typed.ts`]:
+      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    [`${lib}/inline-typed.ts`]:
+      "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/typed.ts':
+      "import type { Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/inline-typed.ts':
+      "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    [`${lib}/approved.ts`]: "import { pool } from '#support/async'; export const p = pool;",
+    // Invalid.
+    [`${lib}/runtime.ts`]: "import { createLogger } from '#foundation/logging'; createLogger();",
+    'ghost/shared/limits/runtime.ts':
+      "import { createLogger } from '#foundation/logging'; createLogger();",
+    // Both: only the runtime import fails.
+    [`${lib}/mixed.ts`]:
+      "import type { Logger } from '#foundation/logging'; import { AdapterManager } from '#foundation/adapter-manager'; export type L = Logger; new AdapterManager();",
+    'ghost/bootstrap/other.ts':
+      "import { AdapterManager } from '#foundation/adapter-manager'; new AdapterManager();",
+    [`${lib}/by-name.ts`]: "import { pool } from '@tryghost/support/async'; export const p = pool;",
+    [`${lib}/by-path.ts`]:
+      "import { pool } from '../../../../framework/support/src/async/index.ts'; export const p = pool;",
+    'clients/empty.ts': "import '@tryghost/foundation/logging';",
+  });
+  f.link(foundation, 'ghost/node_modules/@tryghost/foundation');
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const expected = (build: boolean) => {
+    const file = (pkg: string, name: string) =>
+      build ? `${pkg}/build/${name}/index.js` : `${pkg}/src/${name}/index.ts`;
+    return [
+      `error foundation-composition-only: ${lib}/runtime.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: ghost/shared/limits/runtime.ts → ${file(foundation, 'logging')}`,
+      `error foundation-composition-only: ${lib}/mixed.ts → ${file(foundation, 'adapter-manager')}`,
+      `error foundation-composition-only: clients/empty.ts → @tryghost/foundation/logging`,
+      `error foundation-adapter-manager-composition-only: ghost/bootstrap/other.ts → ${file(foundation, 'adapter-manager')}`,
+      `error framework-through-import-aliases: ${lib}/by-name.ts → ${file(support, 'async')}`,
+      `error framework-through-import-aliases: ${lib}/by-path.ts → ${support}/src/async/index.ts`,
+    ].sort();
+  };
+  const source = f.lint();
+  assert.equal(source.status, 1, source.stderr);
+  assert.deepEqual(source.stderr.trim().split('\n').sort(), expected(false));
+  // Built resolution, the files Ghost loads at runtime, reaches the same verdicts.
+  for (const [pkg, name] of [
+    [foundation, 'logging'],
+    [foundation, 'adapter-manager'],
+    [support, 'async'],
+  ]) {
+    f.write(`${pkg}/build/${name}/index.js`, 'export {};');
+    f.write(`${pkg}/build/${name}/index.d.ts`, 'export {};');
+  }
+  const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
+  assert.equal(built.status, 1, built.stderr);
+  assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
@@ -481,54 +680,118 @@ it('names the file the installed Better Auth root entry point resolves to', () =
   assert.doesNotMatch(core.resolve('better-auth/minimal'), new RegExp(rule.to.path));
 });
 
-it('rejects a defineService root outside the services directory unless it is a listed exception', (t) => {
-  const helper = 'ghost/core/support/define-service.ts';
-  const use = (depth: number) =>
-    `import { defineService } from '${'../'.repeat(depth)}support/define-service'; export default defineService;`;
+it('rejects a defineService root outside the services directory, from source or build', (t) => {
+  const support = 'framework/support';
+  const use = "import { defineService } from '#support/service'; export default defineService;";
   const outside = 'ghost/core/server/lib/capability/index.ts';
   const nested = `${alpha}/nested/index.ts`;
+  const bootstrap = 'ghost/bootstrap/capability.ts';
   const f = fixture(t, {
-    [helper]: 'export const defineService = () => ({});',
-    [`${alpha}/index.ts`]: use(3),
-    'ghost/core/server/auth/better-auth/index.ts': use(3),
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './service': {
+          source: './src/service/index.ts',
+          types: './build/service/index.d.ts',
+          default: './build/service/index.js',
+        },
+      },
+    }),
+    [`${support}/src/service/index.ts`]: 'export const defineService = () => ({});',
+    [`${support}/build/service/index.js`]: 'export const defineService = () => ({});',
+    [`${alpha}/index.ts`]: use,
     // Types say nothing about where an instance is built.
     'ghost/core/server/web/consumer.ts':
-      "import type { defineService } from '../../support/define-service'; export type Root = typeof defineService;",
+      "import type { defineService } from '#support/service'; export type Root = typeof defineService;",
   });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
   const allowed = f.lint();
   assert.equal(allowed.status, 0, allowed.stderr);
-  f.write(outside, use(3));
-  f.write(nested, use(4));
-  const rejected = f.lint();
-  assert.equal(rejected.status, 1, rejected.stderr);
-  for (const file of [outside, nested]) {
-    assert.ok(
-      rejected.stderr.includes(`error service-roots-in-services: ${file} → ${helper}`),
-      rejected.stderr,
-    );
+  f.write(outside, use);
+  f.write(nested, use);
+  f.write(bootstrap, use);
+  for (const [resolution, helper] of [
+    ['source', `${support}/src/service/index.ts`],
+    ['built', `${support}/build/service/index.js`],
+  ]) {
+    const rejected = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: resolution });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    for (const file of [outside, nested, bootstrap]) {
+      assert.ok(
+        rejected.stderr.includes(`error service-roots-in-services: ${file} → ${helper}`),
+        rejected.stderr,
+      );
+    }
+    assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 3, rejected.stderr);
   }
-  assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 2, rejected.stderr);
   // Known violations are for legacy service dependencies, so this cannot be recorded as one.
   f.write(
     '.dependency-cruiser-known-violations.json',
-    JSON.stringify([{ rule: 'service-roots-in-services', from: outside, to: helper }]),
+    JSON.stringify([
+      { rule: 'service-roots-in-services', from: outside, to: `${support}/src/service/index.ts` },
+    ]),
   );
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('lists only roots outside the services directory that exist and use defineService', () => {
-  const { forbidden } = createRequire(import.meta.url)(
-    path.join(repository, '.dependency-cruiser.cjs'),
-  ) as { forbidden: { name: string; from: { pathNot?: string[] } }[] };
-  const rule = forbidden.find(({ name }) => name === 'service-roots-in-services');
-  const listed = (rule?.from.pathNot ?? []).slice(2).map((pattern) => {
-    assert.match(pattern, /^\^[\w./\\-]+\$$/, 'List each root as one exact path');
-    return pattern.slice(1, -1).replaceAll('\\', '');
+it('allows moment-timezone only in the named service files', (t) => {
+  const stats = `${services}/stats`;
+  const moment = "require('moment-timezone');";
+  const f = fixture(t, {
+    'node_modules/moment-timezone/package.json': '{"name":"moment-timezone","main":"index.js"}',
+    'node_modules/moment-timezone/index.js': 'module.exports = {};',
+    'node_modules/moment/package.json': '{"name":"moment","main":"moment.js"}',
+    'node_modules/moment/moment.js': 'module.exports = {};',
+    [`${stats}/index.ts`]: 'export {};',
+    [`${stats}/helper.js`]: 'module.exports = {};',
+    [`${services}/staff/index.ts`]: 'export {};',
+    // Named files may import Moment Timezone and their own service, as before.
+    [`${stats}/posts-stats-service.js`]: `${moment} require('./helper');`,
+    [`${stats}/utils/date-utils.js`]: `${moment} require('../helper');`,
+    [`${services}/staff/staff-service-emails.js`]: moment,
+    // Every other file, and every other dependency of a named file, is still refused.
+    [`${stats}/members-stats-service.js`]: "require('../../../shared/config');",
+    [`${stats}/mrr-stats-service.js`]: "require('moment');",
+    [`${stats}/referrers-stats-service.js`]: "require('../staff/staff-service-emails');",
+    [`${stats}/content-stats-service.js`]: moment,
+    [`${stats}/nested/posts-stats-service.js`]: moment,
+    [`${stats}/posts-stats-service.ts`]: moment,
+    [`${services}/staff/posts-stats-service.js`]: moment,
   });
-  assert.deepEqual(listed, ['ghost/core/server/auth/better-auth/index.ts']);
-  for (const file of listed) {
-    assert.match(readFileSync(path.join(repository, file), 'utf8'), /support\/define-service'/);
-  }
+  assert.deepEqual(violations(f.graph()), [
+    [
+      'service-dependencies',
+      `${services}/staff/posts-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/content-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    ['service-dependencies', `${stats}/members-stats-service.js`, config],
+    ['service-dependencies', `${stats}/mrr-stats-service.js`, 'node_modules/moment/moment.js'],
+    [
+      'service-dependencies',
+      `${stats}/nested/posts-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/posts-stats-service.ts`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/referrers-stats-service.js`,
+      `${services}/staff/staff-service-emails.js`,
+    ],
+  ]);
 });
 
 it('keeps native ignore-known behavior documented: moves fail but stale entries are accepted', (t) => {
@@ -549,7 +812,6 @@ it('allows same-service code, explicit types, approved libraries and root wiring
     'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
     'ghost/core/server/lib/db-types/boolean.ts': 'export const boolean = true;',
     'ghost/core/server/lib/db-types/json.ts': 'export const json = true;',
-    'ghost/core/support/clock.ts': 'export const getUnixTime = () => 0; export const moment = {};',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -559,7 +821,6 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       import 'node:crypto'; import 'util'; import 'bson-objectid';
       import '../../lib/db-types/date'; import '../../lib/db-types/boolean'; import '../../lib/db-types/json';
       import '../../lib/public-jwk'; import '../jobs-service/job';
-      import {getUnixTime, moment} from '../../../support/clock';
     `,
   });
   for (const name of [
@@ -625,22 +886,23 @@ it('sees type-only imports and leaves them out of the runtime dependency rules',
 });
 
 it('applies a rule that does not exclude types to type-only imports', (t) => {
-  const support = 'ghost/core/support/primitive.ts';
   const f = fixture(t, {
-    [support]: "import type { Config } from '../shared/config'; export type A = Config;",
     'ghost/core/shared/typed.ts':
       "import type { Model } from '../server/models/model'; export type B = Model;",
     'ghost/core/server/models/model.ts': 'export interface Model {}',
   });
   const graph = f.graph('ghost/core');
-  assert.ok(labels(graph, support, config)?.includes('type-only'));
+  assert.ok(
+    labels(graph, 'ghost/core/shared/typed.ts', 'ghost/core/server/models/model.ts')?.includes(
+      'type-only',
+    ),
+  );
   assert.deepEqual(violations(graph), [
     [
       'shared-not-server-or-frontend',
       'ghost/core/shared/typed.ts',
       'ghost/core/server/models/model.ts',
     ],
-    ['support-not-application', support, config],
   ]);
 });
 
@@ -1052,12 +1314,13 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
     'framework/support/src/async/index.ts',
     'framework/support/build/async/index.js',
-    'ghost/core/server/lib/soonest-timer.ts',
-    'ghost/core/server/lib/auto-filling-map.ts',
+    'framework/support/src/collections/index.ts',
+    'framework/support/build/collections/index.js',
+    'framework/support/src/time/index.ts',
+    'framework/support/build/time/index.js',
     'ghost/core/server/lib/member-signup-contexts.ts',
     'ghost/core/shared/errify.ts',
     'ghost/core/shared/timing-safe-string-equal.ts',
-    'ghost/core/shared/one-at-a-time.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
     'packages/parse-email-address/src/mailbox.ts',
@@ -1070,6 +1333,8 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/shared/errify-extra.ts',
     'packages/parse-email-address/src/internal.ts',
     'framework/support/src/async/promise-pool.ts',
+    'framework/support/src/collections/auto-filling-map.ts',
+    'framework/support/src/time/clock.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');
@@ -1083,8 +1348,10 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     edges(graph).filter(([from]) => from === `${alpha}/approved.js`).length,
     approved.length,
   );
+  // Support is reached by path here to test the allowlist's patterns, which
+  // framework-through-import-aliases rejects on its own.
   assert.deepEqual(
-    violations(graph),
+    violations(graph).filter(([rule]) => rule === 'service-dependencies'),
     rejected.map((to) => ['service-dependencies', `${alpha}/rejected.js`, to]).sort(),
   );
 });
@@ -1595,7 +1862,6 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     'package.ts': "import '@tryghost/errors-extra';",
     'security-package.ts': "import '@tryghost/security-extra';",
     'shared.ts': "import '../../lib/db-types/other';",
-    'support.ts': "import '../../../support/clock-extra';",
   };
   const f = fixture(t, {
     ...Object.fromEntries(
@@ -1607,7 +1873,6 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     [`${alpha}/implementation.ts`]: "import './test/helper';",
     [`${services}/alpha-extra/helper.ts`]: 'export {};',
     'ghost/core/server/lib/db-types/other.ts': 'export {};',
-    'ghost/core/support/clock-extra.ts': 'export {};',
     'node_modules/@tryghost/errors-extra/package.json': '{"main":"index.js"}',
     'node_modules/@tryghost/errors-extra/index.js': 'module.exports = {};',
     'node_modules/@tryghost/security-extra/package.json': '{"main":"index.js"}',
@@ -1728,11 +1993,142 @@ it('rejects committed JavaScript beside TypeScript of the same name, which the s
   ]);
 });
 
-it('rejects committed build output in the bootstrap, which Node loads like Core', (t) => {
+it('keeps shared modules from importing Core, bootstrap or another module’s internals, and only bootstrap and other shared modules start them', (t) => {
   const f = fixture(t, {
-    'ghost/bootstrap/index.ts': 'export {};',
-    'ghost/bootstrap/index.js': '',
+    'ghost/shared/limits/index.ts': "import '../flags/index.ts'; export const limits = {};",
+    // Bootstrap passes in what Foundation builds; a module may import only its types.
+    'ghost/shared/limits/policy.ts': "import '../../../framework/foundation/src/index.ts';",
+    'ghost/shared/limits/config.ts': "import '../../core/shared/config.ts';",
+    'ghost/shared/limits/compose.ts': "import type { Options } from '../../bootstrap/index.ts';",
+    'ghost/shared/limits/peek.ts': "import '../flags/internal.ts';",
+    'ghost/shared/flags/index.ts': 'export {};',
+    'ghost/shared/flags/internal.ts': 'export {};',
+    'framework/foundation/src/index.ts': 'export {};',
+    'ghost/bootstrap/index.ts': "import '../shared/limits/index.ts'; export type Options = {};",
+    'ghost/core/server/lib/typed.ts': "import type {} from '../../../shared/limits/index.ts';",
+    'ghost/core/server/lib/runtime.js': "require('../../../shared/limits/index.ts');",
   });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error foundation-composition-only: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
+      'error framework-through-import-aliases: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/compose.ts → ghost/bootstrap/index.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/config.ts → ghost/core/shared/config.ts',
+      'error shared-modules-receive-dependencies: ghost/shared/limits/peek.ts → ghost/shared/flags/internal.ts',
+      'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/shared/limits/index.ts',
+    ].sort(),
+  );
+  for (const file of [
+    'ghost/shared/limits/policy.ts',
+    'ghost/shared/limits/config.ts',
+    'ghost/shared/limits/compose.ts',
+    'ghost/shared/limits/peek.ts',
+    'ghost/core/server/lib/runtime.js',
+  ]) {
+    rmSync(path.join(f.root, file));
+  }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets only bootstrap import Better Auth’s module root at runtime while it is in Core', (t) => {
+  const f = fixture(t, {
+    'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
+    'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
+    'ghost/core/composition/index.ts': "import type {} from '../server/auth/better-auth/index.ts';",
+    'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.stderr.trim().split('\n'), [
+    'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
+  ]);
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets code outside a shared module reach it only through its index.ts, types included', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': 'export type Policy = {};',
+    'ghost/bootstrap/index.ts': "import '../shared/limits/index.ts';",
+    'ghost/bootstrap/peek.ts': "import '../shared/limits/policy.ts';",
+    'ghost/core/server/lib/typed.ts': "import type {} from '../../../shared/limits/index.ts';",
+    'ghost/core/server/lib/peek.ts':
+      "import type { Policy } from '../../../shared/limits/policy.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error shared-modules-through-index: ghost/bootstrap/peek.ts → ghost/shared/limits/policy.ts',
+      'error shared-modules-through-index: ghost/core/server/lib/peek.ts → ghost/shared/limits/policy.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/bootstrap/peek.ts'));
+  rmSync(path.join(f.root, 'ghost/core/server/lib/peek.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets only a shared module root call defineModule, and any file import its types', (t) => {
+  const support = 'framework/support';
+  const f = fixture(t, {
+    // Resolve the alias as Ghost does: an unresolved import loses its type-only label.
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './module': {
+          source: './src/module/index.ts',
+          types: './build/module/index.d.ts',
+          default: './build/module/index.js',
+        },
+      },
+    }),
+    [`${support}/src/module/index.ts`]:
+      'export const defineModule = () => ({}); export type Module = {};',
+    'ghost/shared/limits/index.ts': "import '#support/module'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': "import '#support/module';",
+    'ghost/core/server/lib/module.ts': "import '#support/module';",
+    // Types are not a defineModule call, so any file may import them.
+    'ghost/shared/limits/types.ts': "import type { Module } from '#support/module';",
+    'ghost/core/server/lib/types.ts': "import type { Module } from '#support/module';",
+  });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'error define-module-in-shared-roots: ghost/core/server/lib/module.ts → framework/support/src/module/index.ts',
+      'error define-module-in-shared-roots: ghost/shared/limits/policy.ts → framework/support/src/module/index.ts',
+    ].sort(),
+  );
+  rmSync(path.join(f.root, 'ghost/shared/limits/policy.ts'));
+  rmSync(path.join(f.root, 'ghost/core/server/lib/module.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('rejects committed build output in shared modules, which Node loads like Core', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export {};',
+    // Emitted beside index.ts, as tsc does; the scan skips it like Core's.
+    'ghost/shared/limits/index.js': "require('../../core/shared/config.ts');",
+    'ghost/core/shared/config.ts': 'export {};',
+  });
+  const built = f.lint();
+  assert.equal(built.status, 0, built.stderr);
   for (const args of [
     ['init', '-q'],
     ['add', 'ghost'],
@@ -1744,9 +2140,34 @@ it('rejects committed build output in the bootstrap, which Node loads like Core'
   assert.equal(committed.status, 1, committed.stderr);
   assert.match(
     committed.stderr,
-    /committed build output: ghost\/bootstrap\/index\.js sits beside ghost\/bootstrap\/index\.ts/,
+    /committed build output: ghost\/shared\/limits\/index\.js sits beside ghost\/shared\/limits\/index\.ts/,
   );
 });
+
+for (const stem of ['ghost/bootstrap/index', 'ghost/bin/validate-adapters']) {
+  it(`skips uncommitted build output in ${path.dirname(stem)} and rejects it once committed`, (t) => {
+    const f = fixture(t, {
+      [`${stem}.ts`]: 'export {};',
+      // Emitted beside the TypeScript, as tsc does when Ghost compiles in place.
+      [`${stem}.js`]: "require('#support/module');",
+    });
+    const built = f.lint();
+    assert.equal(built.status, 0, built.stderr);
+    for (const args of [
+      ['init', '-q'],
+      ['add', 'ghost'],
+    ]) {
+      const result = spawnSync('git', args, { cwd: f.root, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    const committed = f.lint();
+    assert.equal(committed.status, 1, committed.stderr);
+    assert.match(
+      committed.stderr,
+      new RegExp(`committed build output: ${stem}\\.js sits beside ${stem}\\.ts`),
+    );
+  });
+}
 
 it('fails instead of passing when Git cannot list the tracked files', (t) => {
   const f = fixture(t, { [`${alpha}/index.ts`]: 'export {};' });
@@ -1923,6 +2344,9 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
   assert.ok(root.nx.targets['lint:boundaries'].inputs.includes(`{workspaceRoot}/${resolver}`));
   for (const input of [
     'ghost/core/**/*',
+    'ghost/bootstrap/**/*',
+    'ghost/bin/**/*',
+    'ghost/shared/**/*',
     'ghost/package.json',
     'packages/**/*',
     'contracts/**/*',
@@ -1934,6 +2358,35 @@ it('invalidates cached boundary checks and fixture tests when their configuratio
     'tools/scripts/ci/check-boundaries.ts',
   ]) {
     assert.ok(root.nx.targets['lint:boundaries'].inputs.includes(`{workspaceRoot}/${input}`));
+  }
+  // The commit hook routes a staged file in each scanned Ghost root to the
+  // boundary check. lint-staged loads its config from the repository root.
+  const files = [
+    'ghost/bootstrap/x.ts',
+    'ghost/bin/x.ts',
+    'ghost/shared/x/x.ts',
+    'framework/x/test/x.ts',
+  ];
+  const hook = JSON.parse(
+    spawnSync(
+      process.execPath,
+      [
+        '-e',
+        `const hook = require('./.lintstagedrc.cjs');
+        console.log(JSON.stringify(Object.entries(hook).map(([glob, command]) =>
+          [glob, String(command(${JSON.stringify(files)}.map((file) => require('path').resolve(file))))])));`,
+      ],
+      { cwd: repository, encoding: 'utf8' },
+    ).stdout,
+  ) as [string, string][];
+  for (const file of files) {
+    assert.ok(
+      hook.some(
+        ([glob, command]) =>
+          picomatch.isMatch(file, glob, { dot: true }) && command.includes('pnpm lint:boundaries'),
+      ),
+      `${file} is not routed to the boundary check`,
+    );
   }
   assert.equal(root.scripts['lint:boundaries'], 'node tools/scripts/ci/check-boundaries.ts');
   assert.equal(root.nx.targets['lint:boundaries'].options.command, root.scripts['lint:boundaries']);

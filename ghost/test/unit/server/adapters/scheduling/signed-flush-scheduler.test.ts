@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import logging from '@tryghost/logging';
 import sinon from 'sinon';
 import { SignedFlushScheduler } from '../../../../../core/server/adapters/scheduling/signed-flush-scheduler';
-import { AutoFillingMap } from '../../../../../core/server/lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 import type {
   InternalApiKey,
   InternalIntegrationSlug,
