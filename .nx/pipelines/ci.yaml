@@ -103,6 +103,14 @@ launch-templates:
       # Without --with-deps: the image has the system libraries, and apt has
       # hung GitHub runners (see .github/actions/setup-playwright). WebKit is
       # left out because the suites only run it with ALL_BROWSERS set.
+      # Keyed on the lockfile, falling back to main's entry: install then
+      # downloads only a browser version the restored cache lacks.
+      - name: Restore Playwright browsers
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/cache/main.yaml' # v6.1.1
+        inputs:
+          key: '"ms-playwright" | pnpm-lock.yaml'
+          paths: '~/.cache/ms-playwright'
+          base-branch: 'main'
       - name: Install Playwright browsers
         script: pnpm exec playwright install chromium firefox
       # koenig-lexical's editor specs measure text in the Microsoft core fonts.

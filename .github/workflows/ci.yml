@@ -1600,16 +1600,25 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm
         with:
           node-version: ${{ env.NODE_VERSION }}
-          trust-lockfile: 'true'
+          install: 'false'
 
+      # Workers take about two minutes to boot, so they start before this
+      # job's own install, from the lockfile's Nx version.
       - name: Start Nx Cloud workers
         timeout-minutes: 2
         run: |
+          NX_VERSION=$(sed -n 's/^  nx@\([0-9.]*\):$/\1/p' pnpm-lock.yaml)
           if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
-            pnpm exec nx-cloud start-workers --workers acceptance
+            WORKERS=acceptance
           else
-            pnpm exec nx-cloud start-workers --workers acceptance-apps
+            WORKERS=acceptance-apps
           fi
+          pnpm --package="nx@${NX_VERSION}" dlx nx-cloud start-workers --workers "$WORKERS"
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
 
       # The suites run once, as on GitHub runners: a retry would hide a flaky
       # spec. Admin's runs as its four shard targets, so each gets a worker.
