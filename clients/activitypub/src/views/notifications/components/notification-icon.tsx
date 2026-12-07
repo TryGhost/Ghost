@@ -1,7 +1,7 @@
 import React from 'react';
 import { LucideIcon } from '@tryghost/shade/utils';
 
-export type NotificationType = 'like' | 'follow' | 'reply' | 'repost' | 'mention';
+export type NotificationType = 'like' | 'follow' | 'reply' | 'repost' | 'mention' | 'quote';
 export type NotificationIconSize = 'sm' | 'lg';
 
 interface NotificationIconProps {
@@ -68,6 +68,17 @@ const NotificationIcon: React.FC<NotificationIconProps> = ({
         />
       );
       badgeColor = 'bg-orange-500';
+      break;
+    case 'quote':
+      icon = (
+        <LucideIcon.Quote
+          className={`${size === 'sm' ? 'size-[11px]' : 'size-5'}`}
+          color={iconColor}
+          size={iconSize}
+          strokeWidth={strokeWidth}
+        />
+      );
+      badgeColor = 'bg-yellow-600';
       break;
   }
 

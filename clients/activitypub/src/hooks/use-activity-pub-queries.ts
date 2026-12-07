@@ -13,6 +13,7 @@ import {
   type Notification,
   type Post,
   type Preferences,
+  type Quote,
   type ReplyChainFormat,
   type ReplyChainResponse,
   type SearchResults,
@@ -1808,6 +1809,109 @@ export function useNoteMutationForUser(handle: string, actorProps?: ActorPropert
       }
 
       toast.error('An error occurred while posting your note.');
+    },
+  });
+}
+
+export function useQuoteMutationForUser(handle: string, actorProps?: ActorProperties) {
+  const queryClient = useQueryClient();
+  const queryKeyFeed = QUERY_KEYS.feed;
+  const queryKeyOutbox = QUERY_KEYS.outbox(handle);
+  const queryKeyPostsByAccount = QUERY_KEYS.profilePosts('index');
+
+  return useMutation({
+    async mutationFn({
+      id,
+      content,
+      imageUrl,
+      altText,
+    }: {
+      /** ActivityPub id of the post being quoted */
+      id: string;
+      content: string;
+      imageUrl?: string;
+      altText?: string;
+      /** The quoted post, shown on the pending item until the API responds */
+      preview?: Quote;
+    }) {
+      const siteUrl = await getSiteUrl();
+      const api = createActivityPubAPI(handle, siteUrl);
+
+      const image = imageUrl ? { url: imageUrl, altText } : undefined;
+      return api.quote(id, content, image);
+    },
+    onMutate: ({ content, imageUrl, preview }) => {
+      if (!actorProps) {
+        throw new Error('Cannot create quote without actor props');
+      }
+
+      const formattedContent = formatPendingActivityContent(content);
+
+      const id = generatePendingActivityId();
+      const activity = generatePendingActivity(actorProps, id, formattedContent, imageUrl, preview);
+
+      prependActivityToPaginatedCollection(queryClient, queryKeyFeed, 'posts', activity);
+      prependActivityToPaginatedCollection(queryClient, queryKeyOutbox, 'data', activity);
+      prependActivityToPaginatedCollection(queryClient, queryKeyPostsByAccount, 'posts', activity);
+
+      return { id };
+    },
+    onSuccess: (post: Post, _variables, context) => {
+      if (post.id === undefined) {
+        throw new Error('Post returned from API has no id');
+      }
+      const activity = mapPostToActivity(post);
+
+      updateActivityInPaginatedCollection(
+        queryClient,
+        queryKeyFeed,
+        'posts',
+        context?.id ?? '',
+        () => activity,
+      );
+      updateActivityInPaginatedCollection(
+        queryClient,
+        queryKeyOutbox,
+        'data',
+        context?.id ?? '',
+        () => activity,
+      );
+      updateActivityInPaginatedCollection(
+        queryClient,
+        queryKeyPostsByAccount,
+        'posts',
+        context?.id ?? '',
+        () => activity,
+      );
+    },
+    onError(error: { message: string; statusCode: number }, _variables, context) {
+      // eslint-disable-next-line no-console
+      console.error(error);
+
+      removeActivityFromPaginatedCollection(queryClient, queryKeyFeed, 'posts', context?.id ?? '');
+      removeActivityFromPaginatedCollection(queryClient, queryKeyOutbox, 'data', context?.id ?? '');
+      removeActivityFromPaginatedCollection(
+        queryClient,
+        queryKeyPostsByAccount,
+        'posts',
+        context?.id ?? '',
+      );
+
+      if (error.statusCode === 403) {
+        toast.error("This post can't be quoted");
+        return;
+      }
+
+      if (error.statusCode === 404) {
+        toast.error('This post is no longer available');
+        return;
+      }
+
+      if (error.statusCode === 429) {
+        renderRateLimitError();
+      }
+
+      toast.error('An error occurred while posting your quote.');
     },
   });
 }

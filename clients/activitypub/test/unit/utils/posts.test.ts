@@ -254,6 +254,45 @@ describe('mapPostToActivity', function () {
     ).toBeNull();
   });
 
+  test('it keeps an omitted quote undefined so backends without quote support can be detected', function () {
+    expect(mapPostToActivity(post).object.quote).toBeUndefined();
+    expect(mapPostToActivity({ ...post, quote: null }).object.quote).toBeNull();
+  });
+
+  test('it maps a quoted post', function () {
+    const quote = {
+      id: 'https://example.com/notes/quoted',
+      type: 0 as const,
+      title: '',
+      excerpt: '',
+      content: '<p>Quoted</p>',
+      url: 'https://example.com/@bob/1',
+      sensitive: false,
+      contentWarning: null,
+      featureImageUrl: null,
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      attachments: [],
+      author: {
+        name: 'Bob',
+        handle: '@bob@example.com',
+        url: 'https://example.com/@bob',
+        avatarUrl: null,
+      },
+    };
+
+    expect(mapPostToActivity({ ...post, quote }).object.quote).toEqual(quote);
+  });
+
+  test('it drops a quote it cannot render', function () {
+    expect(
+      mapPostToActivity({
+        ...post,
+        // @ts-expect-error — malformed API payload
+        quote: { id: 'https://example.com/notes/quoted', type: 0 },
+      }).object.quote,
+    ).toBeNull();
+  });
+
   test('it maps object engagement properties', function () {
     const object = mapPostToActivity({
       ...post,

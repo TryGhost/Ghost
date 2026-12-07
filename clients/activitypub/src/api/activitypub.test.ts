@@ -484,6 +484,94 @@ describe('ActivityPubAPI', function () {
     });
   });
 
+  describe('quote', function () {
+    const quotedId = 'https://example.com/note/quoted';
+    const quoteUrl = `https://activitypub.api/.ghost/activitypub/v1/actions/quote/${encodeURIComponent(quotedId)}`;
+
+    test('It posts to the quote endpoint with the encoded id and returns the post', async function () {
+      const fakeFetch = Fetch({
+        [quoteUrl]: {
+          async assert(_resource, init) {
+            expect(init?.method).toEqual('POST');
+            expect(init?.body).toEqual('{"content":"Look at this"}');
+          },
+          response: JSONResponse({
+            post: {
+              id: 'https://example.com/note/abc123',
+              content: 'Look at this',
+              quote: { id: quotedId },
+            },
+          }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      const result = await api.quote(quotedId, 'Look at this');
+
+      expect(result).toEqual({
+        id: 'https://example.com/note/abc123',
+        content: 'Look at this',
+        quote: { id: quotedId },
+      });
+    });
+
+    test('It sends the image with the quote', async function () {
+      const fakeFetch = Fetch({
+        [quoteUrl]: {
+          async assert(_resource, init) {
+            expect(init?.body).toEqual(
+              '{"content":"Look at this","image":{"url":"https://example.com/image.jpg","altText":"Alt"}}',
+            );
+          },
+          response: JSONResponse({ post: { id: 'https://example.com/note/abc123' } }),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      await api.quote(quotedId, 'Look at this', {
+        url: 'https://example.com/image.jpg',
+        altText: 'Alt',
+      });
+    });
+
+    test('It rejects with the status code when quoting is not allowed', async function () {
+      const fakeFetch = Fetch({
+        [quoteUrl]: {
+          response: JSONResponse(
+            { message: 'Quoting not allowed', code: 'quote-not-allowed' },
+            'application/json',
+            403,
+          ),
+        },
+      });
+
+      const api = new ActivityPubAPI(
+        new URL('https://activitypub.api'),
+        new URL('https://auth.api'),
+        'index',
+        fakeFetch,
+      );
+
+      await expect(api.quote(quotedId, 'Look at this')).rejects.toMatchObject({
+        statusCode: 403,
+        message: 'Quoting not allowed',
+        code: 'quote-not-allowed',
+      });
+    });
+  });
+
   describe('reply', function () {
     test('It creates a reply and returns it', async function () {
       const fakeFetch = Fetch({
