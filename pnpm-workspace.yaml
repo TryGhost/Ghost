@@ -191,7 +191,7 @@ catalog:
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
-  knex-migrator: 6.4.2
+  knex-migrator: 6.4.3
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
