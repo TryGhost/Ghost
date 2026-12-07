@@ -7,6 +7,7 @@ export { type FilterRelations } from './sql';
 export { type FilterRejection, type Rejection, filterError } from './rejections';
 export {
   type FilterContext,
+  type KeyRewrites,
   type Step,
   type Transform,
   WITHHELD_FIELDS,
