@@ -55,11 +55,13 @@ registered instances, and there is one accessor file per instance, such as
     fixtures, and some models capture adapters when they load.
 
   Boot registers every instance, Better Auth's only under
-  `auth:engine: better-auth`. The test setup and `gx repl` register the adapter
-  manager and the limit service, not Better Auth. `MigratorConfig.mts`
-  registers only the adapter manager: the limit service is read only when a
-  model checks a limit, and nothing `knex-migrator` runs checks one. See the
-  [limits README](../shared/limits/README.md#construction).
+  `auth:engine: better-auth`. The test setup registers the adapter manager,
+  the limit service and the mail module, not Better Auth. `gx repl` registers
+  the adapter manager and the limit service: no model reads the sender policy.
+  `MigratorConfig.mts` registers only the adapter manager: the limit service
+  is read only when a model checks a limit, and nothing `knex-migrator` runs
+  checks one. See the [limits README](../shared/limits/README.md#construction)
+  and the [mail README](../shared/mail/README.md#construction).
 
   Registering the same instance again does nothing, because tests boot Ghost
   more than once per process and a boot can follow a migration in one process;
@@ -85,9 +87,9 @@ registered instances, and there is one accessor file per instance, such as
 Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because
 `core/app.js` loads every model before the database is ready and some Core code
-captures adapters when it loads. The limit service is registered in the
-shared phase of `initCore`, before settings, once `startShared()` has started
-it.
+captures adapters when it loads. The limit service and the mail module are
+registered in the shared phase of `initCore`, before settings, once
+`startShared()` has started them.
 
 ## Logging
 
@@ -144,16 +146,18 @@ their adapters from boot (PLA-666). Do not add imports of it.
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
-modules under [`ghost/shared/`](../shared/), such as
-[limits](../shared/limits/README.md). `startShared()` starts each one with the
-config, database and logger it needs and resolves with their public
-interfaces, `{ limits }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
+modules under [`ghost/shared/`](../shared/):
+[limits](../shared/limits/README.md) and [mail](../shared/mail/README.md).
+`startShared()` starts each one with the config, database, logger and getters
+it needs and resolves with their public interfaces, `{ limits, mail }`, a
+`Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, adds the result to
 `site` and registers each instance in the
 [bridge](#the-composition-bridge).
 
-Each call stops and starts the modules again, so they read config again, as
-each boot did before, and every call returns the same instances. The modules
+Each call stops and starts limits again, so it reads config again, as each
+boot did before, and every call returns the same instances. Mail reads config
+and settings through its getters whenever it is used, so it starts once. The modules
 live on `globalThis` under a `Symbol.for` key, so a source and a compiled copy
 of `shared.ts` in one thread start the same ones.
 

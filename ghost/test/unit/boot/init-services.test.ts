@@ -5,7 +5,6 @@ import { loadBootFunction } from './harness';
 
 function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const stripe = sinon.stub().resolves();
-  const emailAddress = sinon.stub();
   // These initializers are synchronous in production.
   const gifts = sinon.stub();
   const analytics = sinon.stub();
@@ -45,6 +44,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
+  const site = { adapterManager: { getAdapter: () => scheduler }, mail: { senderPolicy: {} } };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
@@ -55,7 +55,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './shared/url-utils': { default: { urlFor: () => 'https://example.com/ghost/api/admin' } },
       './shared/settings-cache': { get: () => 'site-id' },
       './server/services/stripe': { init: stripe },
-      './server/services/email-address': { init: emailAddress },
       './server/services/gifts': {
         init: gifts,
         deliveryService: {},
@@ -104,10 +103,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         prometheusClient: null,
         jobsService,
         ghostServer,
-        site: { adapterManager: { getAdapter: () => scheduler } },
+        site,
       }),
+    site,
     stripe,
-    emailAddress,
     gifts,
     oembed,
     mentions,
@@ -134,26 +133,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     reschedule,
   };
 }
-
-it('initializes email address policy before constructing its dependent services', async function () {
-  const boot = createServicesHarness();
-  await boot.initServices();
-
-  sinon.assert.calledOnce(boot.emailAddress);
-  sinon.assert.callOrder(boot.emailAddress, boot.stripe, boot.gifts, boot.email);
-});
-
-it('propagates email address construction failure before initializing dependent services', async function () {
-  const boot = createServicesHarness();
-  const failure = new Error('email address construction failed');
-  boot.emailAddress.throws(failure);
-
-  await assert.rejects(boot.initServices(), (error) => error === failure);
-
-  for (const dependency of [boot.stripe, boot.gifts, boot.email, boot.register, boot.start]) {
-    sinon.assert.notCalled(dependency);
-  }
-});
 
 it('initializes dependencies and starts jobs before calling automations init', async function () {
   const boot = createServicesHarness();
@@ -316,9 +295,9 @@ it('waits for link tracking before initializing member welcome emails, then init
     await startup;
   }
 
-  sinon.assert.calledOnce(boot.memberWelcomeEmails);
+  // It takes the sender policy from the site dependencies boot hands it.
+  sinon.assert.calledOnceWithExactly(boot.memberWelcomeEmails, sinon.match.same(boot.site));
   sinon.assert.callOrder(
-    boot.emailAddress,
     boot.linkTracking,
     boot.memberWelcomeEmails,
     boot.register,

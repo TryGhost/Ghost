@@ -1,5 +1,5 @@
 const utils = require('../../../index');
-const emailAddressService = require('../../../../../../services/email-address');
+const { getSenderPolicy } = require('../../../../../../../composition/mail');
 
 module.exports = (model, frame) => {
   const jsonModel = model.toJSON(frame.options);
@@ -25,7 +25,7 @@ module.exports = (model, frame) => {
       // If sender_email is not allowed, we'll return it as the sender_reply_to instead, so we display the current situation correctly in the frontend
       // If one of the properties was changed, we need to reset sender_email in case it was not changed but is invalid in the database
       // which can happen after a config change (= auto correcting behaviour)
-      const validated = emailAddressService.service.validate(jsonModel.sender_email, 'from');
+      const validated = getSenderPolicy().validate(jsonModel.sender_email, 'from');
       if (!validated.allowed) {
         jsonModel.sender_reply_to = jsonModel.sender_email;
         jsonModel.sender_email = null;
