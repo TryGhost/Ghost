@@ -1,6 +1,6 @@
 import type { CreateRule } from '@oxlint/plugins';
 
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,7 +28,11 @@ export const sharedModuleEntry: CreateRule = {
   create(context) {
     const filename = path.relative(root, context.filename).split(path.sep).join('/');
     const module = moduleFile.exec(filename)?.[1];
-    if (!module || existsSync(path.join(root, module, 'index.ts'))) {
+    // A directory named index.ts is not an entry file.
+    if (
+      !module ||
+      statSync(path.join(root, module, 'index.ts'), { throwIfNoEntry: false })?.isFile()
+    ) {
       return {};
     }
     return {

@@ -313,6 +313,11 @@ test('requires an index.ts in every shared module folder', () => {
     'ghost/shared/brand-new/index.ts': prefix + module,
   });
   assert.equal(present.status, 0, JSON.stringify(present.diagnostics));
+  // A directory named index.ts is not an entry file.
+  const folder = lint('export const policy = true;', file, {
+    'ghost/shared/brand-new/index.ts/helper.ts': 'export {};',
+  });
+  assert.equal(folder.status, 1, JSON.stringify(folder.diagnostics));
   // Files outside a module folder are not part of a module.
   assert.equal(lint('export {};', 'ghost/shared/helper.ts').status, 0);
 });
