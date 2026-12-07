@@ -6,6 +6,13 @@ export { type Statement, statementsIn, statementsOf } from './read';
 export { type FilterRelations } from './sql';
 export { type FilterRejection, type Rejection, filterError } from './rejections';
 export {
+  type AcceptedKeys,
+  type FilterDescription,
+  type PathOf,
+  type ReadsOf,
+  describeFilter,
+} from './describe';
+export {
   type FilterContext,
   type KeyRewrites,
   type Step,

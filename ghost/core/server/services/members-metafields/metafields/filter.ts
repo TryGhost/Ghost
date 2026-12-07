@@ -20,7 +20,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import { IdentityTextSchema, type Key, type Namespace } from '@tryghost/metafield-types/identity';
-import { filterError } from '../../../lib/filters';
+import { type ParsedFilter, type Transform, filterError } from '../../../lib/filters';
 import type { MetafieldResource } from './resource';
 import { ROOT_PATH, pathOf, pathsHolding, valueColumnFor } from './storage';
 
@@ -107,7 +107,9 @@ function listed(value: unknown, operator: '$in' | '$all' | '$nin'): string[] | n
 const oneOf = (values: readonly string[]): unknown =>
   values.length === 1 ? values[0] : { $in: values };
 
-export function createMetafieldsFilterTransformer() {
+export function createMetafieldsFilterTransformer(): Transform<
+  Readonly<Record<typeof IDENTITY_ATTRIBUTE | typeof VALUE_ATTRIBUTE, typeof RELATION>>
+> {
   function rowsOf(target: Target): QueryNode {
     const match: QueryNode = { metafield_namespace: target.namespace, metafield_key: target.key };
     if (target.path !== ANY_PATH) {
@@ -222,6 +224,8 @@ export function createMetafieldsFilterTransformer() {
 
   // An array is transformed element by element, a plain object has its metafield clauses
   // translated, and any other object is a leaf value that passes through by reference.
+  function transformObject(node: ParsedFilter): ParsedFilter;
+  function transformObject(node: object): object;
   function transformObject(node: object): object {
     if (Array.isArray(node)) {
       return node.map(transform);

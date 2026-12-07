@@ -218,7 +218,10 @@ export function readSegmentsWith(source: FilterSegments): void {
  * the errors a filter that names them can fail with. Whether a caller may name a segment is the
  * Admin API's decision, not this step's.
  */
-export const segmentStep: Transform = async (filter, { transacting }) => {
+export const segmentStep: Transform<Readonly<Record<typeof SEGMENT_KEY, string>>> = async (
+  filter,
+  { transacting },
+) => {
   const source = segments;
   if (!source) {
     if (namesSegment(filter)) {
