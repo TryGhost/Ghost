@@ -467,6 +467,19 @@ function declarations() {
         shared.middleware.rateLimiting.userLogin,
       ],
     });
+    // Under Better Auth, a sign-out by cookie alone skips authentication, which runs a repeated
+    // session cookie anonymous; the session gate revokes every copy instead. Any other sign-out
+    // goes on to the route below
+    route('DELETE /session', {
+      handler: api.session.delete,
+      access: 'anonymous',
+      middleware: isBetterAuth
+        ? [
+            (req, res, next) => next(req.headers.authorization ? 'route' : undefined),
+            betterAuthAdminOrigin(),
+          ]
+        : [(req, res, next) => next('route')],
+    });
     route('DELETE /session', { handler: api.session.delete, permission: 'session:destroy' });
     route('POST /session/verify', {
       handler: api.session.sendVerification,

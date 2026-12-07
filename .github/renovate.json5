@@ -313,6 +313,13 @@
       matchUpdateTypes: ['major'],
       enabled: false,
     },
+    // nock 15.0.0 was published by accident; its release notes say to stay
+    // on v14 until v15 leaves beta. Lift this when a real v15 ships.
+    {
+      description: 'Stay on nock 14: 15.0.0 was an accidental release',
+      matchPackageNames: ['nock'],
+      allowedVersions: '<15',
+    },
     {
       description: 'jest runtime + its type defs bump together',
       groupName: 'jest',

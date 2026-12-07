@@ -227,6 +227,7 @@ access token, an integration's Admin API key and an app come with in
 | GET | `/tinybird/token` | `member:browse` | `member:read_tinybird_token` | standard check | yes | | | |
 | GET | `/featurebase/token` | `featurebase:read_token` | | controller | yes | | | |
 | POST | `/session` | `anonymous` | | | any | any | | |
+| DELETE | `/session` | `anonymous` | | | any | any | | |
 | DELETE | `/session` | `session:destroy` | | controller | yes | | | |
 | POST | `/session/verify` | `anonymous` | | | any | any | | |
 | PUT | `/session/verify` | `anonymous` | | | any | any | | |

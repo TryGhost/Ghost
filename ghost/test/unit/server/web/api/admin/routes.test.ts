@@ -25,8 +25,10 @@ import apiRoutes from '../../../../../../core/server/web/api/endpoints/admin/rou
 
 describe('the Admin API’s routes', function () {
   const declarations: Declaration[] = apiRoutes.declarations();
+  // The last route declared for a spec: sign-out has two, and a request carrying a credential
+  // reaches the second
   const declared = (spec: string) => {
-    const found = declarations.find(({ method, path }) => `${method} ${path}` === spec);
+    const found = declarations.findLast(({ method, path }) => `${method} ${path}` === spec);
     assert.ok(found, `${spec} is not a route`);
     return found;
   };
@@ -120,8 +122,8 @@ describe('the Admin API’s routes', function () {
     }
   });
 
-  // Sign-in, setup, invitations and password reset, where an app's request would otherwise count
-  // against the publisher's rate limits
+  // Sign-in, sign-out by cookie alone, setup, invitations and password reset, where an app's
+  // request would otherwise count against the publisher's rate limits
   it('refuse an app every route for someone who hasn’t signed in', function () {
     const anonymous = declarations.filter(({ access }) => access === 'anonymous');
 
@@ -129,6 +131,7 @@ describe('the Admin API’s routes', function () {
       anonymous.map(({ method, path }) => `${method} ${path}`),
       [
         'POST /session',
+        'DELETE /session',
         'POST /session/verify',
         'PUT /session/verify',
         'POST /authentication/password_reset',

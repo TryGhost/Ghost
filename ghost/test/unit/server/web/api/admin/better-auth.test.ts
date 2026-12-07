@@ -18,6 +18,8 @@ function buildAuth() {
     secret: 'a'.repeat(64),
     sessionMaxAgeMs: 15552000000,
     urlUtils: {
+      getSiteUrl: () => 'http://localhost/',
+      getAdminUrl: () => undefined,
       getAdminOrigin: () => 'http://localhost',
       getSubdir: () => '',
       isSSL: () => false,
