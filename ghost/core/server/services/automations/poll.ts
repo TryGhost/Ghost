@@ -6,6 +6,7 @@ import type { AutomationStepToRun, AutomationsRepository } from './automations-r
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
+import { AutoFillingMap } from '#support/collections';
 import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
 import { dateMin } from './util/date-min';
 // @ts-expect-error Models currently lack type definitions.
@@ -200,29 +201,30 @@ const handleStepExecutionFailure = async ({
 };
 
 /**
- * Splits sends into batches that each go out in one Mailgun call. A batch holds at most
- * `batchSize` sends of one action revision, so all its recipients get the same email, and no
- * address twice, because Mailgun keys recipient variables by address. Each send joins the first
- * batch it fits.
+ * Chunk email sends into batches. Each batch corresponds to one Mailgun call.
  */
 const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailSend[][] => {
-  const batchesByRevision = new Map<string, { sends: EmailSend[]; addresses: Set<string> }[]>();
+  const batchesByRevision = new AutoFillingMap<
+    string,
+    { sends: EmailSend[]; addresses: Set<string> }[]
+  >(() => []);
+
   for (const send of sends) {
-    const revisionId = send.step.automation_action_revision_id;
     const address = send.member.email.toLowerCase();
-    let batches = batchesByRevision.get(revisionId);
-    if (!batches) {
-      batches = [];
-      batchesByRevision.set(revisionId, batches);
-    }
+
+    const revisionId = send.step.automation_action_revision_id;
+    const batches = batchesByRevision.get(revisionId);
+
     let batch = batches.find((b) => b.sends.length < batchSize && !b.addresses.has(address));
     if (!batch) {
       batch = { sends: [], addresses: new Set() };
       batches.push(batch);
     }
+
     batch.sends.push(send);
     batch.addresses.add(address);
   }
+
   return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
 };
 
