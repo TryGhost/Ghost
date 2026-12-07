@@ -554,11 +554,12 @@ const sendEmailBatch = async ({
   trackClicks: boolean;
   trackOpens: boolean;
 }>): Promise<EmailSendResult[]> => {
+  const [firstSend] = batch;
+  assert(firstSend, 'Email batch should not be empty');
+  const { step: firstStep } = firstSend;
+
   let sendResults: Map<string, { mailgunMessageId?: string }>;
   try {
-    const [firstSend] = batch;
-    assert(firstSend, 'Empty email batch');
-    const { step: firstStep } = firstSend;
     sendResults = await memberWelcomeEmailService.sendAutomationEmailBatch({
       email: {
         designSettingId: firstStep.email_design_setting_id,
@@ -571,7 +572,6 @@ const sendEmailBatch = async ({
       recipients: batch.map(({ step, member }) => ({ stepId: step.id, member })),
     });
   } catch (err) {
-    // One call sends the whole batch, so every send in it failed, and no send outside it did.
     return batch.map((emailSend) => ({ emailSend, sent: false, err }));
   }
 
@@ -583,14 +583,18 @@ const sendEmailBatch = async ({
       });
       return { emailSend, sent: false, err };
     }
+
     const { mailgunMessageId } = sendResult;
-    const toRecord = {
-      ...(mailgunMessageId ? { mailgunMessageId } : {}),
-      trackClicks,
-      // Only Mailgun sends can produce open events for automation emails
-      trackOpens: trackOpens && Boolean(mailgunMessageId),
+    return {
+      emailSend,
+      sent: true,
+      toRecord: {
+        ...(mailgunMessageId ? { mailgunMessageId } : {}),
+        trackClicks,
+        // Only Mailgun sends can produce open events for automation emails.
+        trackOpens: trackOpens && Boolean(mailgunMessageId),
+      },
     };
-    return { emailSend, sent: true, toRecord };
   });
 };
 
