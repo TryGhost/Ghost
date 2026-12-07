@@ -307,10 +307,14 @@ export async function generateEmailTestKit({
   }
 
   const complete = themes.length === THEMES.length;
-  if (complete) {
-    await fs.rm(outputDir, { recursive: true, force: true });
-  }
   await fs.mkdir(outputDir, { recursive: true });
+  if (complete) {
+    // Empty the folder instead of removing it: a terminal or Finder window open
+    // in it would otherwise be left pointing at a folder that no longer exists.
+    for (const entry of await fs.readdir(outputDir)) {
+      await fs.rm(path.join(outputDir, entry), { recursive: true, force: true });
+    }
+  }
   const files = [];
   for (const { theme, html } of rendered) {
     await fs.writeFile(path.join(outputDir, theme.file), html, 'utf8');
