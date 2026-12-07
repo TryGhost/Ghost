@@ -233,8 +233,9 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
 
-  for (const lastStep of ['without', 'with'] as const) {
-    it(`keeps the earliest next poll when the step ${lastStep} a next step finishes last`, async function () {
+  it.each(['without', 'with'] as const)(
+    'keeps the earliest next poll when the step %s a next step finishes last',
+    async function (lastStep) {
       const nextReadyAt = new Date(Date.now() + 60 * 1000);
       const withNext = buildWaitStep({ id: 'with-next' });
       const withoutNext = buildWaitStep({ id: 'without-next' });
@@ -260,8 +261,8 @@ describe('automations poll', function () {
       await poll(options);
 
       sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
-    });
-  }
+    },
+  );
 
   it('enqueues another immediate poll when the poll claims the most steps it can', async function () {
     const beforePoll = new Date();
