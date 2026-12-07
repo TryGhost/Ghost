@@ -5,7 +5,7 @@ import type { AutomationStepToRun, AutomationsRepository } from './automations-r
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
-import { MAX_ATTEMPTS, MAX_STEPS_PER_BATCH, RETRY_DELAY_MS } from './constants';
+import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
 
@@ -410,27 +410,27 @@ export const poll = async ({
   scheduleAutomationEmailAnalyticsJob,
   memberWelcomeEmailService,
 }: Readonly<PollOptions>): Promise<void> => {
-  const { steps, nextStepReadyAt } = await automationsApi.fetchAndLockSteps(MAX_STEPS_PER_BATCH);
+  const { steps, nextStepReadyAt } = await automationsApi.fetchAndLockSteps(MAX_STEPS_PER_POLL);
 
   let nextPollAt = nextStepReadyAt;
 
   // tl;dr: this may enqueue 1 unnecessary poll. That's worth it.
   //
-  // If the batch is full, that means one of two things:
+  // If the poll claimed the most steps it can, that means one of two things:
   //
-  // 1. The number of remaining steps after this batch is positive. In other
-  //    words, this batch doesn't cover everything.
-  // 2. The number of remaining steps after this batch is 0. In other words,
-  //    this is the last batch (for now).
+  // 1. The number of remaining steps after this poll is positive. In other
+  //    words, this poll doesn't cover everything.
+  // 2. The number of remaining steps after this poll is 0. In other words,
+  //    this is the last poll (for now).
   //
   // With the current design, we can't tell the difference! That is suboptimal.
   //
   // We *could* fix this by doing another query. But we don't because:
   //
-  // - for most batches, we'd be doing an unnecessary query
+  // - for most polls, we'd be doing an unnecessary query
   // - unnecessary polls do not impact correctness. At worst, they are a waste
   // - it would add complexity
-  if (steps.length >= MAX_STEPS_PER_BATCH) {
+  if (steps.length >= MAX_STEPS_PER_POLL) {
     nextPollAt = dateMin(nextPollAt, new Date());
   }
 

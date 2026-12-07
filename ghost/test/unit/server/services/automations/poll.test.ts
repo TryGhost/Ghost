@@ -9,7 +9,7 @@ import { Member } from '../../../../../core/server/models';
 
 const settingsCache = require('../../../../../core/shared/settings-cache');
 
-const MAX_STEPS_PER_BATCH = 100;
+const MAX_STEPS_PER_POLL = 100;
 const RETRY_DELAY_MS = 10 * 60 * 1000;
 
 type WaitStep = Extract<AutomationStepToRun, { type: 'wait' }>;
@@ -197,7 +197,7 @@ describe('automations poll', function () {
   it('does nothing when no steps are ready', async function () {
     await poll(options);
 
-    sinon.assert.calledOnceWithExactly(automationsApi.fetchAndLockSteps, MAX_STEPS_PER_BATCH);
+    sinon.assert.calledOnceWithExactly(automationsApi.fetchAndLockSteps, MAX_STEPS_PER_POLL);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
   });
 
@@ -228,10 +228,10 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
 
-  it('enqueues another immediate poll when the batch is full', async function () {
+  it('enqueues another immediate poll when the poll claims the most steps it can', async function () {
     const beforePoll = new Date();
     automationsApi.fetchAndLockSteps.resolves({
-      steps: Array.from({ length: MAX_STEPS_PER_BATCH }, () => buildWaitStep()),
+      steps: Array.from({ length: MAX_STEPS_PER_POLL }, () => buildWaitStep()),
       nextStepReadyAt: null,
     });
 
