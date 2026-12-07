@@ -215,6 +215,84 @@
           }
         ]
       },
+      "test:acceptance:shard-1": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "parallelism": false,
+        "inputs": [
+          "reactTests",
+          "^default"
+        ],
+        "outputs": [
+          "{projectRoot}/test-results/acceptance-1.json",
+          "{projectRoot}/src/**/__screenshots__/**"
+        ],
+        "dependsOn": [
+          {
+            "projects": [
+              "@tryghost/kg-unsplash-selector",
+              "@tryghost/koenig-lexical"
+            ],
+            "target": "build"
+          }
+        ],
+        "options": {
+          "cwd": "clients/admin",
+          "command": "pnpm test:acceptance --shard=1/3 --outputFile.json=./test-results/acceptance-1.json"
+        }
+      },
+      "test:acceptance:shard-2": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "parallelism": false,
+        "inputs": [
+          "reactTests",
+          "^default"
+        ],
+        "outputs": [
+          "{projectRoot}/test-results/acceptance-2.json",
+          "{projectRoot}/src/**/__screenshots__/**"
+        ],
+        "dependsOn": [
+          {
+            "projects": [
+              "@tryghost/kg-unsplash-selector",
+              "@tryghost/koenig-lexical"
+            ],
+            "target": "build"
+          }
+        ],
+        "options": {
+          "cwd": "clients/admin",
+          "command": "pnpm test:acceptance --shard=2/3 --outputFile.json=./test-results/acceptance-2.json"
+        }
+      },
+      "test:acceptance:shard-3": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "parallelism": false,
+        "inputs": [
+          "reactTests",
+          "^default"
+        ],
+        "outputs": [
+          "{projectRoot}/test-results/acceptance-3.json",
+          "{projectRoot}/src/**/__screenshots__/**"
+        ],
+        "dependsOn": [
+          {
+            "projects": [
+              "@tryghost/kg-unsplash-selector",
+              "@tryghost/koenig-lexical"
+            ],
+            "target": "build"
+          }
+        ],
+        "options": {
+          "cwd": "clients/admin",
+          "command": "pnpm test:acceptance --shard=3/3 --outputFile.json=./test-results/acceptance-3.json"
+        }
+      },
       "test:types": {
         "inputs": [
           "default",

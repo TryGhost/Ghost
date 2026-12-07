@@ -48,6 +48,15 @@
       "cache": true,
       "inputs": ["default", "^default"]
     },
+    "test:acceptance": {
+      "cache": true,
+      "parallelism": false,
+      "outputs": [
+        "{projectRoot}/playwright-report",
+        "{projectRoot}/test-results",
+        "{projectRoot}/test/**/__screenshots__/**"
+      ]
+    },
     "dev": {
       "dependsOn": ["^dev"],
       "continuous": true
