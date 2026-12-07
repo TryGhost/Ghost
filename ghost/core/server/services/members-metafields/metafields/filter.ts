@@ -254,7 +254,10 @@ export function createMetafieldsFilterTransformer(): Transform<
     return out;
   }
 
-  return transformObject;
+  const rewrites: Readonly<
+    Record<typeof IDENTITY_ATTRIBUTE | typeof VALUE_ATTRIBUTE, typeof RELATION>
+  > = { [IDENTITY_ATTRIBUTE]: RELATION, [VALUE_ATTRIBUTE]: RELATION };
+  return Object.assign(transformObject, { rewrites });
 }
 
 /**
