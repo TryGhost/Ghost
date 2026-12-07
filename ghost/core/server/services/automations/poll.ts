@@ -200,8 +200,11 @@ const handleStepExecutionFailure = async ({
 };
 
 /**
- * Runs the checks every claimed step must pass. A step that fails one is marked terminal and this
- * returns `null`; otherwise it returns the member it loaded.
+ * Runs the checks every step must pass, such as "is this automation still active?".
+ *
+ * If checks fail, updates the step and returns null.
+ *
+ * If checks succeed, updates the step and returns the associated member model.
  */
 const checkStep = async (
   automationsApi: PollOptions['automationsApi'],
