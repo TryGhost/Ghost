@@ -117,7 +117,7 @@ class CommentsService {
     urlService,
     urlUtils,
     contentGating,
-    DomainEvents,
+    eventBus,
     MemberCommentEvent,
     byNQL,
     t,
@@ -137,7 +137,7 @@ class CommentsService {
     this.urlService = urlService;
 
     /** @private */
-    this.DomainEvents = DomainEvents;
+    this.eventBus = eventBus;
 
     /** @private */
     this.MemberCommentEvent = MemberCommentEvent;
@@ -833,13 +833,12 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.DomainEvents.dispatch(
-      this.MemberCommentEvent.create({
-        memberId: member,
-        postId: post,
-        commentId: model.id,
-      }),
-    );
+    this.eventBus.emit(this.MemberCommentEvent, {
+      memberId: member,
+      postId: post,
+      commentId: model.id,
+      timestamp: new Date(),
+    });
 
     // Instead of returning the model, fetch it again, so we have all the relations properly fetched
     return await this.models.Comment.findOne({ id: model.id }, { ...options, require: true });
@@ -913,13 +912,12 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.DomainEvents.dispatch(
-      this.MemberCommentEvent.create({
-        memberId: member,
-        postId: parentComment.get('post_id'),
-        commentId: model.id,
-      }),
-    );
+    this.eventBus.emit(this.MemberCommentEvent, {
+      memberId: member,
+      postId: parentComment.get('post_id'),
+      commentId: model.id,
+      timestamp: new Date(),
+    });
 
     // Instead of returning the model, fetch it again, so we have all the relations properly fetched
     return await this.models.Comment.findOne({ id: model.id }, { ...options, require: true });

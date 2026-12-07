@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const mingo = require('mingo');
 const errors = require('@tryghost/errors');
+const { EventBus } = require('#support/events');
 const { MemberCommentEvent } = require('../../../../../core/shared/events');
 const { mockSystemTime } = require('../../../../utils/clock-utils');
 const CommentsService = require('../../../../../core/server/services/comments/comments-service');
@@ -164,7 +165,10 @@ describe('Comments Service: CommentsService', function () {
       },
     };
 
-    const domainEvents = { dispatch: sinon.stub() };
+    // A real bus, so a payload that fails the event's schema reaches `eventBusLogger.warn`.
+    const eventBusLogger = { error: sinon.stub(), warn: sinon.stub() };
+    const eventBus = new EventBus({ logger: eventBusLogger, afterCommit: (_tx, fn) => fn() });
+    sinon.spy(eventBus, 'emit');
     const byNQL = sinon.stub().returns('where-by-nql');
 
     const instance = new CommentsService({
@@ -182,7 +186,7 @@ describe('Comments Service: CommentsService', function () {
         BLOCK_ACCESS: 'block',
         checkPostAccess: sinon.stub().returns('allow'),
       },
-      DomainEvents: domainEvents,
+      eventBus,
       MemberCommentEvent,
       byNQL,
       t: (key) => key,
@@ -199,7 +203,8 @@ describe('Comments Service: CommentsService', function () {
       commentFetchModels,
       commentLikeQuery,
       commentLikeCollection,
-      domainEvents,
+      eventBus,
+      eventBusLogger,
       byNQL,
     };
   }
@@ -668,6 +673,27 @@ describe('Comments Service: CommentsService', function () {
         }),
       );
     });
+
+    it('emits MemberCommentEvent without a transaction after saving a reply', async function () {
+      const { instance, models, eventBus, eventBusLogger } = createClassInstance();
+      instance.emails.notifyPostAuthors = sinon.stub().resolves();
+      instance.emails.notifyParentCommentAuthor = sinon.stub().resolves();
+
+      await instance.replyToComment('comment-id', undefined, 'member-id', '<p>Reply</p>', {
+        context: { internal: true, member: { id: 'member-id' } },
+      });
+
+      sinon.assert.calledOnce(models.Comment.add);
+      sinon.assert.calledOnce(eventBus.emit);
+      assert.equal(eventBus.emit.firstCall.args.length, 2);
+      assert.equal(eventBus.emit.firstCall.args[0], MemberCommentEvent);
+      const emittedPayload = eventBus.emit.firstCall.args[1];
+      assert.equal(emittedPayload.memberId, 'member-id');
+      assert.equal(emittedPayload.postId, 'post-id');
+      assert.equal(emittedPayload.commentId, 'comment-id');
+      assert.ok(emittedPayload.timestamp instanceof Date);
+      sinon.assert.notCalled(eventBusLogger.warn);
+    });
   });
 
   describe('sendNewCommentNotifications', function () {
@@ -890,8 +916,8 @@ describe('Comments Service: CommentsService', function () {
   describe('commentOnPost', function () {
     const options = { context: { member: { id: 'member-id' } } };
 
-    it('rejects after saving the comment when author notification fails, without dispatching the member comment event', async function () {
-      const { instance, models, domainEvents } = createClassInstance();
+    it('rejects after saving the comment when author notification fails, without emitting the member comment event', async function () {
+      const { instance, models, eventBus } = createClassInstance();
       const failure = new Error('Mail unavailable');
       instance.emails.notifyPostAuthors = sinon.stub().rejects(failure);
 
@@ -901,13 +927,13 @@ describe('Comments Service: CommentsService', function () {
       );
 
       sinon.assert.calledOnce(models.Comment.add);
-      sinon.assert.notCalled(domainEvents.dispatch);
+      sinon.assert.notCalled(eventBus.emit);
       sinon.assert.notCalled(models.Comment.findOne);
     });
 
-    it('notifies the post authors and dispatches the member comment event for a member comment', async function () {
-      const { instance, models, domainEvents } = createClassInstance();
-      const { dispatch } = domainEvents;
+    it('notifies the post authors and emits the member comment event for a member comment', async function () {
+      const { instance, models, eventBus, eventBusLogger } = createClassInstance();
+      const { emit } = eventBus;
       const savedComment = { id: 'comment-id' };
       models.Comment.findOne.resolves(savedComment);
       instance.emails.notifyPostAuthors = sinon.stub().resolves();
@@ -922,13 +948,15 @@ describe('Comments Service: CommentsService', function () {
       assert.equal(comment, savedComment);
       sinon.assert.calledOnce(instance.emails.notifyPostAuthors);
       assert.equal(instance.emails.notifyPostAuthors.firstCall.args[0].id, 'comment-id');
-      sinon.assert.calledOnce(dispatch);
-      assert.ok(dispatch.firstCall.args[0] instanceof MemberCommentEvent);
-      assert.deepEqual(dispatch.firstCall.args[0].data, {
-        memberId: 'member-id',
-        postId: 'post-id',
-        commentId: 'comment-id',
-      });
+      sinon.assert.calledOnce(emit);
+      assert.equal(emit.firstCall.args.length, 2);
+      assert.equal(emit.firstCall.args[0], MemberCommentEvent);
+      const emittedPayload = emit.firstCall.args[1];
+      assert.equal(emittedPayload.memberId, 'member-id');
+      assert.equal(emittedPayload.postId, 'post-id');
+      assert.equal(emittedPayload.commentId, 'comment-id');
+      assert.ok(emittedPayload.timestamp instanceof Date);
+      sinon.assert.notCalled(eventBusLogger.warn);
       sinon.assert.calledOnceWithExactly(
         models.Comment.findOne,
         { id: 'comment-id' },
@@ -936,9 +964,9 @@ describe('Comments Service: CommentsService', function () {
       );
     });
 
-    it('skips notifications for an internal context and still dispatches the member comment event', async function () {
-      const { instance, models, domainEvents } = createClassInstance();
-      const { dispatch } = domainEvents;
+    it('skips notifications for an internal context and still emits the member comment event', async function () {
+      const { instance, models, eventBus, eventBusLogger } = createClassInstance();
+      const { emit } = eventBus;
       instance.emails.notifyPostAuthors = sinon.stub().resolves();
 
       await instance.commentOnPost('post-id', 'member-id', '<p>Comment</p>', {
@@ -946,13 +974,15 @@ describe('Comments Service: CommentsService', function () {
       });
 
       sinon.assert.notCalled(instance.emails.notifyPostAuthors);
-      sinon.assert.calledOnce(dispatch);
-      assert.ok(dispatch.firstCall.args[0] instanceof MemberCommentEvent);
-      assert.deepEqual(dispatch.firstCall.args[0].data, {
-        memberId: 'member-id',
-        postId: 'post-id',
-        commentId: 'comment-id',
-      });
+      sinon.assert.calledOnce(emit);
+      assert.equal(emit.firstCall.args.length, 2);
+      assert.equal(emit.firstCall.args[0], MemberCommentEvent);
+      const emittedPayload = emit.firstCall.args[1];
+      assert.equal(emittedPayload.memberId, 'member-id');
+      assert.equal(emittedPayload.postId, 'post-id');
+      assert.equal(emittedPayload.commentId, 'comment-id');
+      assert.ok(emittedPayload.timestamp instanceof Date);
+      sinon.assert.notCalled(eventBusLogger.warn);
       sinon.assert.calledOnceWithExactly(
         models.Comment.findOne,
         { id: 'comment-id' },

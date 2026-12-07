@@ -29,6 +29,8 @@ describe('register-event-subscribers (completeness)', function () {
   it('accounts for every defined typed event in registration or the explicit no-subscriber list', function () {
     assertUniqueStaticEventNames(definedEvents);
     const definedNames = definedEvents.map((def) => def.name!);
+    assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
+    assert.ok(definedNames.includes('member.commented'));
 
     const { eventBus } = createRegistrationEventBus();
     const registerSpy = sinon.spy(eventBus, 'register');

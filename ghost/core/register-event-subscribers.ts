@@ -1,4 +1,6 @@
+import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
 import type { GhostEventBus } from './shared/event-bus';
+import { MemberCommentEvent } from './shared/events/member-comment-event';
 
 export interface RegisterInInitCoreDependencies {
   eventBus: GhostEventBus;
@@ -6,6 +8,7 @@ export interface RegisterInInitCoreDependencies {
 
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
+  lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
 }
 
 /**
@@ -25,6 +28,11 @@ export function registerInInitCore(_deps: RegisterInInitCoreDependencies): void 
  * here misses any event emitted earlier in `initServices`, so check whether the event is
  * emitted during boot before registering its subscriber here.
  */
-export function registerInInitServices(_deps: RegisterInInitServicesDependencies): void {
-  // No subscribers yet.
+export function registerInInitServices({
+  eventBus,
+  lastSeenAtUpdater,
+}: RegisterInInitServicesDependencies): void {
+  eventBus.register(MemberCommentEvent, {
+    afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
+  });
 }

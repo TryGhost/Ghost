@@ -6,22 +6,36 @@ import type commentsRoot from '../../../../../core/server/services/comments';
 const fs = require('node:fs/promises') as typeof import('node:fs/promises');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const emailService = require('../../../../../core/server/services/email-service');
+const { MemberCommentEvent } = require('../../../../../core/shared/events');
 const ROOT_PATH = require.resolve('../../../../../core/server/services/comments');
+const EVENT_BUS_PATH = require.resolve('../../../../../core/shared/event-bus');
 
 describe('Comments service root', function () {
   const sandbox = sinon.createSandbox();
   let previousModule: NodeJS.Module | undefined;
+  let previousEventBusModule: NodeJS.Module | undefined;
   let previousRenderer: PropertyDescriptor | undefined;
   let root: typeof commentsRoot;
+  let initializedEventBus: unknown;
+  let busWarn: sinon.SinonStub;
 
   beforeEach(function () {
     previousModule = require.cache[ROOT_PATH];
+    previousEventBusModule = require.cache[EVENT_BUS_PATH];
     previousRenderer = Object.getOwnPropertyDescriptor(emailService, 'renderer');
     delete require.cache[ROOT_PATH];
+    delete require.cache[EVENT_BUS_PATH];
+    busWarn = sandbox.stub();
+    initializedEventBus = require(EVENT_BUS_PATH).init({
+      logger: { error: sandbox.stub(), warn: busWarn },
+      afterCommit: (_tx: unknown, fn: () => unknown) => fn(),
+    });
     root = require(ROOT_PATH).default;
   });
 
   afterEach(function () {
+    // The bus warns about a payload that fails its schema.
+    sinon.assert.notCalled(busWarn);
     sandbox.restore();
     if (previousRenderer) {
       Object.defineProperty(emailService, 'renderer', previousRenderer);
@@ -32,6 +46,31 @@ describe('Comments service root', function () {
     if (previousModule) {
       require.cache[ROOT_PATH] = previousModule;
     }
+    delete require.cache[EVENT_BUS_PATH];
+    if (previousEventBusModule) {
+      require.cache[EVENT_BUS_PATH] = previousEventBusModule;
+    }
+  });
+
+  it('rejects init when shared/event-bus has not been initialized yet', async function () {
+    delete require.cache[ROOT_PATH];
+    delete require.cache[EVENT_BUS_PATH];
+    const uninitializedRoot: typeof commentsRoot = require(ROOT_PATH).default;
+
+    await assert.rejects(
+      uninitializedRoot.init(),
+      (err: unknown) =>
+        err instanceof IncorrectUsageError &&
+        err instanceof Error &&
+        /Event bus used before init\(\)/.test(err.message),
+    );
+  });
+
+  it('injects the initialized eventBus and MemberCommentEvent into the service api', async function () {
+    await root.init();
+
+    assert.equal(root.service.api.eventBus, initializedEventBus);
+    assert.equal(root.service.api.MemberCommentEvent, MemberCommentEvent);
   });
 
   for (const name of ['new-comment', 'new-comment-reply', 'report']) {
