@@ -88,7 +88,7 @@ their names and lets Docker pick its gateway ports, so worktrees and the main
 checkout can run E2E at the same time. Run one suite at a time per checkout.
 
 CI sets `GHOST_E2E_MYSQL_TMPFS=true` to put build-mode MySQL on tmpfs, which
-keeps snapshot restores fast (`GHOST_E2E_MYSQL_TMPFS_SIZE=4g` adjusts the size).
+keeps migrations and snapshot restores fast (`GHOST_E2E_MYSQL_TMPFS_SIZE=4g` adjusts the size).
 Don't set it locally while any checkout uses that MySQL: it recreates the
 container without their databases.
 
@@ -173,7 +173,7 @@ The fixtures a test usually reaches for:
 - `page` - browser page against this test's Ghost instance
 - `pageWithAuthenticatedUser` - the same, already signed in to Ghost Admin
 - `ghostAccountOwner` - the owner account's credentials
-- `ghostInstance` - the running instance: `baseUrl`, `database`, `port`, `siteUuid`, `containerId`, `instanceId`
+- `ghostInstance` - the running instance: `baseUrl`, `database` (the worker's, reused by every environment it runs), `port`, `siteUuid`, `containerId`, `instanceId`
 - `resolvedIsolation` - `'per-file' | 'per-test'` for the current test
 - `resetEnvironment()` - force an environment recycle (see the escape hatch below)
 - `fixtureApp` - a small app on a local server for the Apps tests, with a manifest the test can change and an Admin page that connects with the app SDK as built from the checkout, which `pnpm test` builds (`helpers/services/apps`)
@@ -194,17 +194,23 @@ Global setup (`tests/global.setup.ts`) does:
 
 - Cleans up e2e containers and test databases
 - Creates a base database, starts Ghost, waits for health, snapshots the DB
+- Restores the snapshot into a template database that no Ghost uses
+
+Each worker has one database. A new environment removes the worker's Ghost,
+resets that database to the template, gives it a new site UUID and owner email,
+then starts Ghost against it and waits for readiness. The reset replaces every
+table's rows in one transaction. The worker's first reset, and any reset that
+finds the tables, columns or indexes differ from the template, restores the
+snapshot instead.
 
 Per-file mode (`helpers/playwright/fixture.ts`) does:
 
-- Clones a new database from snapshot at file boundary
-- Restarts Ghost with the new database and waits for readiness
+- Creates a new environment at file boundary
 - Reuses that environment for tests in the file
 
 Per-test mode (`helpers/playwright/fixture.ts`) does:
 
-- Clones a new database from snapshot for each test
-- Restarts Ghost with the new database and waits for readiness
+- Creates a new environment for each test
 
 Environment identity for per-file reuse:
 
@@ -237,6 +243,7 @@ Opting into per-test isolation:
 Global teardown (`tests/global.teardown.ts`) does:
 
 - Cleans up e2e containers and test databases (infra services stay running)
+- With `PRESERVE_ENV=true`, leaves them in place, so each worker's last Ghost and database can be inspected
 
 Modes:
 
