@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { Field, FieldLabel, Input, Link } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
 import { AuthHeader, FlowMessage, SubmitButton, type SubmitState } from '@/auth/auth-layout';
-import { getDemoState } from '@/auth-prototype/demo-store';
+import { getDemoState, isSsoInUse } from '@/auth-prototype/demo-store';
 import { fakeDelay } from '@/auth-prototype/fake';
 import { useSiteTitle } from '@/auth-prototype/people';
 import { DemoShell, EmailChip } from './demo-shell';
@@ -30,20 +30,22 @@ export default function DemoPassword() {
     setState('running');
     await fakeDelay();
     // Anything works as the password. What comes next follows Settings > Security.
-    const { twoFactor, policy, signinScenario } = getDemoState();
-    const owner = Boolean(location.state?.owner);
-    if (twoFactor.method === 'app') {
-      navigate('/auth-demo/code', { state: location.state });
-    } else if (policy.requireTwoStep) {
-      // The site requires two-step and this person hasn't set it up: they do it now.
+    const demo = getDemoState();
+    const { twoFactor, policy, signinScenario } = demo;
+    // The owner's way round SSO always needs a code.
+    const ssoOwner = Boolean(location.state?.owner) && isSsoInUse(demo);
+    if (policy.method === 'app-only' && twoFactor.method !== 'app') {
+      // The site needs an app and this person hasn't set one up: they do it now.
       navigate('/auth-demo/setup-two-step', { state: location.state });
-    } else if (owner || policy.emailCodeEverySignin || signinScenario.newDevice) {
-      // The owner's way round SSO always needs a code; otherwise only a new
-      // device does, unless the site asks for one every time.
-      const reason = owner ? 'owner' : policy.emailCodeEverySignin ? 'every-time' : 'new-device';
-      navigate('/auth-demo/email-code', { state: { ...location.state, reason } });
-    } else {
+    } else if (!ssoOwner && !policy.askEverySignin && !signinScenario.newDevice) {
+      // A device Ghost knows, and the site doesn't ask every time: straight in.
       navigate('/auth-demo/done', { state: { via: 'password' } });
+    } else if (twoFactor.method === 'app') {
+      // Anyone with an app uses it. No falling back to the weaker email code.
+      navigate('/auth-demo/code', { state: location.state });
+    } else {
+      const reason = ssoOwner ? 'owner' : policy.askEverySignin ? 'every-time' : 'new-device';
+      navigate('/auth-demo/email-code', { state: { ...location.state, reason } });
     }
   };
 

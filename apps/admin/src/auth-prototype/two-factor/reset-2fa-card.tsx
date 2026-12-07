@@ -88,7 +88,7 @@ export function Reset2faCard({ user, currentUserId }: { user: User; currentUserI
     return (
       <TwoStepBox
         badge={<Badge variant="outline">Off</Badge>}
-        description={`${firstName} hasn’t turned on two-step verification, so there’s nothing to reset.`}
+        description={`${firstName} hasn’t turned on two-step verification.`}
       />
     );
   }

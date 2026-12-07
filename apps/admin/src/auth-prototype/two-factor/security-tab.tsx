@@ -6,17 +6,24 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Separator,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
 } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { LucideIcon } from '@tryghost/shade/utils';
 import { type User, hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
 import { toast } from 'sonner';
 import { useGlobalData } from '@/settings/providers/global-data-context';
-import { isSsoConfigured, updateTwoFactor, useDemoState } from '@/auth-prototype/demo-store';
+import { isSsoInUse, updateTwoFactor, useDemoState } from '@/auth-prototype/demo-store';
 import { BACKUP_CODES, emailDomain, makeBackupCodes } from '@/auth-prototype/fake';
 import { getProvider } from '@/auth-prototype/sso/providers';
 import { AuthenticatorSetupDialog } from './authenticator-setup';
 import { RegenerateDialog } from './regenerate-dialog';
 import { NewCodesDialog } from './new-codes-dialog';
+import { SignedInDevices } from '@/auth-prototype/sessions/signed-in-devices';
 import { Reset2faCard } from './reset-2fa-card';
 import { TurnOffDialog } from './turn-off-dialog';
 
@@ -27,7 +34,7 @@ function formatDate(iso: string | null) {
 
 function TwoStepOff({ required, onSetUp }: { required: boolean; onSetUp: () => void }) {
   return (
-    <Stack align="start" className="rounded-lg bg-muted p-4" gap="md">
+    <Inline align="start" gap="md" justify="between">
       <Stack gap="xs">
         <Inline gap="sm">
           <Text as="h3" size="md" weight="semibold">
@@ -38,16 +45,15 @@ function TwoStepOff({ required, onSetUp }: { required: boolean; onSetUp: () => v
         </Inline>
         {/* 13px: Shade's text-base step, which the Text size scale skips. */}
         <Text className="text-base" tone="secondary">
-          Each time you sign in, enter a code from an authenticator app like 1Password or Authy, so
-          a stolen password isn’t enough to get in.
+          Enter a code from an authenticator app like 1Password or Authy each time you sign in.
           {required &&
             ' This site requires it, so you’ll be asked to set it up next time you sign in.'}
         </Text>
       </Stack>
-      <Button className="bg-surface-elevated" variant="outline" onClick={onSetUp}>
+      <Button className="shrink-0" variant="outline" onClick={onSetUp}>
         Turn on
       </Button>
-    </Stack>
+    </Inline>
   );
 }
 
@@ -65,7 +71,7 @@ function AuthenticatorOn({
   onTurnOff: () => void;
 }) {
   return (
-    <Stack align="start" className="rounded-lg bg-muted p-4" gap="md">
+    <Inline align="start" gap="md" justify="between">
       <Stack gap="xs">
         <Inline gap="sm">
           <Text as="h3" size="md" weight="semibold">
@@ -82,17 +88,36 @@ function AuthenticatorOn({
           {required && ' This site requires two-step verification, so it can’t be turned off.'}
         </Text>
       </Stack>
-      <Inline gap="sm">
-        <Button className="bg-surface-elevated" variant="outline" onClick={onNewCodes}>
-          Get new codes
-        </Button>
-        {!required && (
-          <Button variant="destructive-ghost" onClick={onTurnOff}>
-            Turn off
+      {/* Not modal: its items open dialogs, and a modal menu can leave the page unclickable. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label="More two-step actions"
+            className="shrink-0 rounded-full"
+            size="icon"
+            variant="outline"
+          >
+            <LucideIcon.Ellipsis />
           </Button>
-        )}
-      </Inline>
-    </Stack>
+        </DropdownMenuTrigger>
+        {/* Above the staff modal, like the modal's own actions menu. */}
+        <DropdownMenuContent align="end" className="z-[9999]">
+          <DropdownMenuItem onSelect={onNewCodes}>
+            <LucideIcon.RefreshCw />
+            Get new codes
+          </DropdownMenuItem>
+          {!required && (
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={onTurnOff}
+            >
+              <LucideIcon.ShieldOff />
+              Turn off
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </Inline>
   );
 }
 
@@ -104,9 +129,7 @@ function OwnSecurity({ user, siteTitle }: { user: User; siteTitle: string }) {
   );
 
   const ssoCovers =
-    isSsoConfigured(demo.sso) &&
-    demo.sso.required &&
-    demo.sso.domains.includes(emailDomain(user.email));
+    isSsoInUse(demo) && demo.sso.required && demo.sso.domains.includes(emailDomain(user.email));
 
   if (ssoCovers) {
     const provider = getProvider(demo.sso.provider);
@@ -128,13 +151,13 @@ function OwnSecurity({ user, siteTitle }: { user: User; siteTitle: string }) {
         <AuthenticatorOn
           addedAt={demo.twoFactor.addedAt}
           codesLeft={demo.twoFactor.backupCodes.length}
-          required={demo.policy.requireTwoStep}
+          required={demo.policy.method === 'app-only'}
           onNewCodes={() => setDialog('regenerate')}
           onTurnOff={() => setDialog('turn-off')}
         />
       ) : (
         <TwoStepOff
-          required={demo.policy.requireTwoStep}
+          required={demo.policy.method === 'app-only'}
           onSetUp={() => {
             setPendingCodes(BACKUP_CODES);
             setDialog('setup');
@@ -200,7 +223,13 @@ export function SecurityTab({ user }: { user: User }) {
   const siteTitle = siteData?.title || 'your site';
 
   if (user.id === currentUser.id) {
-    return <OwnSecurity siteTitle={siteTitle} user={user} />;
+    return (
+      <Stack gap="lg">
+        <OwnSecurity siteTitle={siteTitle} user={user} />
+        <Separator />
+        <SignedInDevices />
+      </Stack>
+    );
   }
   if (hasAdminAccess(currentUser)) {
     return <Reset2faCard currentUserId={currentUser.id} user={user} />;

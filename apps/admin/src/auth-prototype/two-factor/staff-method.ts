@@ -1,4 +1,4 @@
-import { type DemoState, isSsoConfigured } from '@/auth-prototype/demo-store';
+import { type DemoState, isSsoInUse } from '@/auth-prototype/demo-store';
 import { emailDomain, stableHash } from '@/auth-prototype/fake';
 
 export type StaffSignInMethod = 'sso' | 'app' | 'email';
@@ -12,7 +12,7 @@ export function staffSignInMethod(
   currentUserId: string,
   demo: DemoState,
 ): StaffSignInMethod {
-  if (isSsoConfigured(demo.sso) && demo.sso.domains.includes(emailDomain(user.email))) {
+  if (isSsoInUse(demo) && demo.sso.domains.includes(emailDomain(user.email))) {
     return 'sso';
   }
   if (user.id === currentUserId) {

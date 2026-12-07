@@ -12,7 +12,7 @@ import {
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
 
-/** Switching "Require two-step verification" on. Counts come from the staff Admin already loaded. */
+/** Choosing "Authenticator app only". Counts come from the staff Admin already loaded. */
 export function RequireTwoStepDialog({
   open,
   withoutTwoStep,
@@ -34,10 +34,10 @@ export function RequireTwoStepDialog({
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Require two-step verification?</AlertDialogTitle>
+          <AlertDialogTitle>Require an authenticator app?</AlertDialogTitle>
           <AlertDialogDescription>
-            Every staff member will need an authenticator app to sign in. Anyone who hasn’t set one
-            up will be asked to before they can continue.
+            Every staff member will need an authenticator app to sign in. Emailed codes will stop
+            working. Anyone who hasn’t set up an app will be asked to before they can continue.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <Stack gap="md">
@@ -46,7 +46,7 @@ export function RequireTwoStepDialog({
               <Stack gap="xs">
                 <Text size="md" weight="medium">
                   {formatNumber(count)} staff {count === 1 ? 'member hasn’t' : 'members haven’t'}{' '}
-                  turned it on yet:
+                  set up an app yet:
                 </Text>
                 <ul className="list-disc pl-5 text-md">
                   {withoutTwoStep.slice(0, 3).map((email) => (
@@ -61,7 +61,7 @@ export function RequireTwoStepDialog({
             </Banner>
           ) : (
             <Banner variant="info">
-              <Text size="md">Everyone has already turned it on.</Text>
+              <Text size="md">Everyone has already set up an app.</Text>
             </Banner>
           )}
           {ssoProviderName && (
@@ -73,7 +73,7 @@ export function RequireTwoStepDialog({
         </Stack>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Require two-step</AlertDialogAction>
+          <AlertDialogAction onClick={onConfirm}>Require an app</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

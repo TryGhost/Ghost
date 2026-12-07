@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import { Field, FieldLabel, Input, Link } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
 import { AuthHeader, FlowMessage, SubmitButton, type SubmitState } from '@/auth/auth-layout';
-import { getDemoState, isSsoConfigured } from '@/auth-prototype/demo-store';
+import { getDemoState, isSsoInUse } from '@/auth-prototype/demo-store';
 import { emailDomain, fakeDelay } from '@/auth-prototype/fake';
 import { useSiteTitle } from '@/auth-prototype/people';
 import { DemoShell } from './demo-shell';
@@ -32,8 +32,8 @@ export default function DemoSignin() {
     await fakeDelay(500);
     setDemoEmail(trimmed);
 
-    const { sso } = getDemoState();
-    const usesSso = isSsoConfigured(sso) && sso.domains.includes(emailDomain(trimmed));
+    const demo = getDemoState();
+    const usesSso = isSsoInUse(demo) && demo.sso.domains.includes(emailDomain(trimmed));
     // The owner of an SSO domain still sees the SSO screen, with the owner's way out.
     if (usesSso) {
       navigate('/auth-demo/sso');

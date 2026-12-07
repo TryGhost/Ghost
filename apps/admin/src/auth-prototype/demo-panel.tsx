@@ -24,6 +24,7 @@ import {
   applyPreset,
   resetDemo,
   setDemoState,
+  updateSessions,
   updateSignin,
   updatePolicy,
   updateSso,
@@ -33,6 +34,7 @@ import {
 } from './demo-store';
 import { BACKUP_CODES, emailDomain } from './fake';
 import { DEMO_EMAILS, DEMO_OWNER_FALLBACK, useOwnerEmail } from './people';
+import { OTHER_SESSIONS } from './sessions/fake-sessions';
 import { PROVIDERS, type ProviderId } from './sso/providers';
 
 function ControlSelect<Value extends string>({
@@ -125,11 +127,15 @@ function PanelBody({ onJump }: { onJump: () => void }) {
   const navigate = useNavigate();
   const { data: currentUser } = useCurrentUser();
   const realOwnerEmail = useOwnerEmail();
-  // The owner demo is about SSO, so use the stand-in owner when the real
-  // owner's email isn't on an SSO domain.
-  const ownerEmail = state.sso.domains.includes(emailDomain(realOwnerEmail))
-    ? realOwnerEmail
-    : DEMO_OWNER_FALLBACK;
+  const showSso = state.ui.showSso;
+  // With SSO shown, the owner demo is about SSO, so use the stand-in owner
+  // when the real owner's email isn't on an SSO domain.
+  const ownerEmail =
+    !showSso || state.sso.domains.includes(emailDomain(realOwnerEmail))
+      ? realOwnerEmail
+      : DEMO_OWNER_FALLBACK;
+  // SSO presets and controls only make sense while SSO is shown.
+  const presets = showSso ? PRESETS : PRESETS.filter((preset) => !preset.sso);
 
   const jump = (route: string) => {
     onJump();
@@ -142,10 +148,14 @@ function PanelBody({ onJump }: { onJump: () => void }) {
       label: 'Your Security tab',
       run: () => jump(`/settings/staff/${currentUser?.slug ?? ''}/security`),
     },
-    {
-      label: 'Sign-in demo: SSO user',
-      run: () => jump(`/auth-demo?as=${encodeURIComponent(DEMO_EMAILS.ssoUser)}`),
-    },
+    ...(showSso
+      ? [
+          {
+            label: 'Sign-in demo: SSO user',
+            run: () => jump(`/auth-demo?as=${encodeURIComponent(DEMO_EMAILS.ssoUser)}`),
+          },
+        ]
+      : []),
     {
       label: 'Sign-in demo: authenticator user',
       run: () => {
@@ -174,7 +184,7 @@ function PanelBody({ onJump }: { onJump: () => void }) {
 
       <PanelSection title="Presets">
         <Inline gap="xs" wrap>
-          {PRESETS.map((preset) => (
+          {presets.map((preset) => (
             <Button
               key={preset.id}
               size="sm"
@@ -216,106 +226,123 @@ function PanelBody({ onJump }: { onJump: () => void }) {
           value={state.viewerRole}
           onChange={(viewerRole) => setDemoState((current) => ({ ...current, viewerRole }))}
         />
-        <ControlSelect
-          label="Plan"
-          options={[
-            { value: 'includes-sso', label: 'Includes SSO' },
-            { value: 'no-sso', label: 'No SSO' },
-          ]}
-          value={state.plan}
-          onChange={(plan) => setDemoState((current) => ({ ...current, plan }))}
-        />
+        {showSso && (
+          <ControlSelect
+            label="Plan"
+            options={[
+              { value: 'includes-sso', label: 'Includes SSO' },
+              { value: 'no-sso', label: 'No SSO' },
+            ]}
+            value={state.plan}
+            onChange={(plan) => setDemoState((current) => ({ ...current, plan }))}
+          />
+        )}
       </PanelSection>
 
       <PanelSection title="Single sign-on">
-        <ControlSelect
-          label="Status"
-          options={[
-            { value: 'off', label: 'Off' },
-            { value: 'connected', label: 'Connected' },
-            { value: 'failing', label: 'Sign-ins failing' },
-          ]}
-          value={state.sso.status}
-          onChange={(status) => updateSso({ status })}
-        />
-        <ControlSelect<ProviderId>
-          label="Provider"
-          options={PROVIDERS.map((provider) => ({ value: provider.id, label: provider.name }))}
-          value={state.sso.provider}
-          onChange={(provider) => updateSso({ provider })}
-        />
-        <ControlSwitch
-          checked={state.sso.required}
-          id="auth-prototype-required"
-          label="Required for all staff"
-          onChange={(required) => updateSso({ required })}
-        />
-        <ControlSelect
-          label="Next test"
-          options={[
-            { value: 'pass', label: 'Passes' },
-            { value: 'bad-secret', label: 'Bad secret' },
-            { value: 'unreachable', label: 'Unreachable' },
-          ]}
-          value={state.sso.nextTestResult}
-          onChange={(nextTestResult) => updateSso({ nextTestResult })}
-        />
-        <ControlSelect
-          label="Next domain check"
-          options={[
-            { value: 'found', label: 'Finds the record' },
-            { value: 'missing', label: 'Record not found yet' },
-          ]}
-          value={state.sso.nextDomainCheck}
-          onChange={(nextDomainCheck) => updateSso({ nextDomainCheck })}
-        />
-        <ControlSwitch
-          checked={state.sso.domains.every((domain) => state.sso.verifiedDomains.includes(domain))}
-          id="auth-prototype-domains-verified"
-          label="Domains verified"
-          onChange={(verified) =>
-            updateSso({ verifiedDomains: verified ? [...state.sso.domains] : [] })
-          }
-        />
         <ControlCheckbox
-          checked={state.ui.showJoinOption}
-          id="auth-prototype-show-join-option"
-          label="Show “New people” option in Settings"
-          onChange={(showJoinOption) => updateUi({ showJoinOption })}
+          checked={showSso}
+          id="auth-prototype-show-sso"
+          label="Show single sign-on"
+          onChange={(next) => updateUi({ showSso: next })}
         />
-        <ControlSelect
-          label="New people"
-          options={[
-            { value: 'invite-only', label: 'Invite first' },
-            { value: 'auto-join', label: 'Can join' },
-          ]}
-          value={state.sso.provisioning}
-          onChange={(provisioning) => updateSso({ provisioning })}
-        />
-        <ControlSelect
-          label="Join as"
-          options={[
-            { value: 'Contributor', label: 'Contributor' },
-            { value: 'Author', label: 'Author' },
-            { value: 'Editor', label: 'Editor' },
-          ]}
-          value={state.sso.autoJoinRole}
-          onChange={(autoJoinRole) => updateSso({ autoJoinRole })}
-        />
+        {showSso && (
+          <>
+            <ControlSelect
+              label="Status"
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'connected', label: 'Connected' },
+                { value: 'failing', label: 'Sign-ins failing' },
+              ]}
+              value={state.sso.status}
+              onChange={(status) => updateSso({ status })}
+            />
+            <ControlSelect<ProviderId>
+              label="Provider"
+              options={PROVIDERS.map((provider) => ({ value: provider.id, label: provider.name }))}
+              value={state.sso.provider}
+              onChange={(provider) => updateSso({ provider })}
+            />
+            <ControlSwitch
+              checked={state.sso.required}
+              id="auth-prototype-required"
+              label="Required for all staff"
+              onChange={(required) => updateSso({ required })}
+            />
+            <ControlSelect
+              label="Next test"
+              options={[
+                { value: 'pass', label: 'Passes' },
+                { value: 'bad-secret', label: 'Bad secret' },
+                { value: 'unreachable', label: 'Unreachable' },
+              ]}
+              value={state.sso.nextTestResult}
+              onChange={(nextTestResult) => updateSso({ nextTestResult })}
+            />
+            <ControlSelect
+              label="Next domain check"
+              options={[
+                { value: 'found', label: 'Finds the record' },
+                { value: 'missing', label: 'Record not found yet' },
+              ]}
+              value={state.sso.nextDomainCheck}
+              onChange={(nextDomainCheck) => updateSso({ nextDomainCheck })}
+            />
+            <ControlSwitch
+              checked={state.sso.domains.every((domain) =>
+                state.sso.verifiedDomains.includes(domain),
+              )}
+              id="auth-prototype-domains-verified"
+              label="Domains verified"
+              onChange={(verified) =>
+                updateSso({ verifiedDomains: verified ? [...state.sso.domains] : [] })
+              }
+            />
+            <ControlCheckbox
+              checked={state.ui.showJoinOption}
+              id="auth-prototype-show-join-option"
+              label="Show “New people” option in Settings"
+              onChange={(showJoinOption) => updateUi({ showJoinOption })}
+            />
+            <ControlSelect
+              label="New people"
+              options={[
+                { value: 'invite-only', label: 'Invite first' },
+                { value: 'auto-join', label: 'Can join' },
+              ]}
+              value={state.sso.provisioning}
+              onChange={(provisioning) => updateSso({ provisioning })}
+            />
+            <ControlSelect
+              label="Join as"
+              options={[
+                { value: 'Contributor', label: 'Contributor' },
+                { value: 'Author', label: 'Author' },
+                { value: 'Editor', label: 'Editor' },
+              ]}
+              value={state.sso.autoJoinRole}
+              onChange={(autoJoinRole) => updateSso({ autoJoinRole })}
+            />
+          </>
+        )}
       </PanelSection>
 
-      <PanelSection title="Site rules (Security)">
-        <ControlSwitch
-          checked={state.policy.requireTwoStep}
-          id="auth-prototype-require-two-step-panel"
-          label="Require two-step"
-          onChange={(requireTwoStep) => updatePolicy({ requireTwoStep })}
+      <PanelSection title="Sign-in verification (Security)">
+        <ControlSelect
+          label="Codes"
+          options={[
+            { value: 'email-or-app', label: 'Email or app' },
+            { value: 'app-only', label: 'App only' },
+          ]}
+          value={state.policy.method}
+          onChange={(method) => updatePolicy({ method })}
         />
         <ControlSwitch
-          checked={state.policy.emailCodeEverySignin}
-          id="auth-prototype-email-every-signin-panel"
-          label="Email a code every sign-in"
-          onChange={(emailCodeEverySignin) => updatePolicy({ emailCodeEverySignin })}
+          checked={state.policy.askEverySignin}
+          id="auth-prototype-ask-every-signin-panel"
+          label="Ask on every sign-in"
+          onChange={(askEverySignin) => updatePolicy({ askEverySignin })}
         />
       </PanelSection>
 
@@ -346,25 +373,42 @@ function PanelBody({ onJump }: { onJump: () => void }) {
             updateTwoFactor({ backupCodes: BACKUP_CODES.slice(10 - Number(count)) })
           }
         />
+        <ControlSelect
+          label="Other devices"
+          options={Array.from({ length: OTHER_SESSIONS.length + 1 }, (_, count) => ({
+            value: String(count),
+            label: String(count),
+          }))}
+          value={String(state.sessions.otherIds.length)}
+          onChange={(count) =>
+            updateSessions({
+              otherIds: OTHER_SESSIONS.slice(0, Number(count)).map((session) => session.id),
+            })
+          }
+        />
       </PanelSection>
 
       <PanelSection title="Sign-in demo">
-        <ControlSelect
-          label="Provider answers"
-          options={[
-            { value: 'success', label: 'Signs you in' },
-            { value: 'rejected', label: 'Rejects you' },
-            { value: 'unreachable', label: 'Times out' },
-          ]}
-          value={state.signinScenario.providerOutcome}
-          onChange={(providerOutcome) => updateSignin({ providerOutcome })}
-        />
-        <ControlSwitch
-          checked={state.signinScenario.hasStaffAccount}
-          id="auth-prototype-staff-account"
-          label="Has a staff account"
-          onChange={(hasStaffAccount) => updateSignin({ hasStaffAccount })}
-        />
+        {showSso && (
+          <>
+            <ControlSelect
+              label="Provider answers"
+              options={[
+                { value: 'success', label: 'Signs you in' },
+                { value: 'rejected', label: 'Rejects you' },
+                { value: 'unreachable', label: 'Times out' },
+              ]}
+              value={state.signinScenario.providerOutcome}
+              onChange={(providerOutcome) => updateSignin({ providerOutcome })}
+            />
+            <ControlSwitch
+              checked={state.signinScenario.hasStaffAccount}
+              id="auth-prototype-staff-account"
+              label="Has a staff account"
+              onChange={(hasStaffAccount) => updateSignin({ hasStaffAccount })}
+            />
+          </>
+        )}
         <ControlSwitch
           checked={state.signinScenario.newDevice}
           id="auth-prototype-new-device"

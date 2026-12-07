@@ -43,7 +43,7 @@ import { useGlobalData } from '@/settings/providers/global-data-context';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useSettingsNavigation } from '@/settings/hooks/use-settings-navigation';
 import { withErrorBoundary } from '@/settings/components/with-error-boundary';
-import { StaffMethodBadges, useAuthPrototypeEnabled } from '@/auth-prototype/api'; // auth-prototype
+import { useAuthPrototypeEnabled } from '@/auth-prototype/api'; // auth-prototype
 
 interface OwnerProps {
   user: User;
@@ -84,8 +84,7 @@ const Owner: React.FC<OwnerProps> = ({ user }) => {
       <Avatar className="size-12" {...memberAvatarProps(user)} src={user.profile_image} />
       <div className="flex flex-col">
         <span>
-          {user.name} &mdash; <strong>Owner</strong>
-          <StaffMethodBadges user={user} /> {/* auth-prototype */}{' '}
+          {user.name} &mdash; <strong>Owner</strong>{' '}
           {hasAdminAccess(currentUser) && (
             <Button
               className="ml-2 group-hover:visible md:invisible"
@@ -155,10 +154,7 @@ const UsersList: React.FC<UsersListProps> = ({ users, groupname }) => {
                     src={user.profile_image}
                   />
                   <span className="min-w-0 grow">
-                    <span className="block">
-                      {title}
-                      <StaffMethodBadges user={user} /> {/* auth-prototype */}
-                    </span>
+                    <span className="block">{title}</span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {user.email}
                     </span>
@@ -172,10 +168,7 @@ const UsersList: React.FC<UsersListProps> = ({ users, groupname }) => {
                     src={user.profile_image}
                   />
                   <span className="min-w-0 grow">
-                    <span className="block">
-                      {title}
-                      <StaffMethodBadges user={user} /> {/* auth-prototype */}
-                    </span>
+                    <span className="block">{title}</span>
                     <span className="block truncate text-sm text-muted-foreground">
                       {user.email}
                     </span>

@@ -20,7 +20,7 @@ export function SecuritySubsection({
       <Inline align="start" gap="md" justify="between">
         <Stack gap="xs">
           <Inline gap="sm">
-            <Text as="h3" size="lg" weight="semibold">
+            <Text as="h3" className="tracking-normal" size="md" weight="medium">
               {title}
             </Text>
             {badge}

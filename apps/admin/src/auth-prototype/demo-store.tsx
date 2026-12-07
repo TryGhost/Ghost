@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BACKUP_CODES } from './fake';
+import { OTHER_SESSIONS } from './sessions/fake-sessions';
 import { type ProviderId } from './sso/providers';
 
 /**
@@ -28,15 +29,25 @@ export interface DemoState {
   };
   /** What the prototype shows. Presets keep these as they are. */
   ui: {
+    /** Single sign-on is parked for now: off hides it everywhere and nothing uses it. */
+    showSso: boolean;
     /** The dashed "Prototype option" box under Single sign-on. */
     showJoinOption: boolean;
   };
-  /** Site-wide rules in Settings > Security. */
+  /** Site-wide sign-in verification in Settings > Security. */
   policy: {
-    /** Everyone not on SSO must use an authenticator app. */
-    requireTwoStep: boolean;
-    /** Stands in for Ghost's existing "require email 2FA codes" setting. */
-    emailCodeEverySignin: boolean;
+    /**
+     * Which code counts after the password. `email-or-app`: staff with an
+     * authenticator app use it, everyone else gets an emailed code (no email
+     * fallback once an app is set up). `app-only`: everyone not on SSO needs
+     * an app.
+     */
+    method: 'email-or-app' | 'app-only';
+    /**
+     * Ask for a code on every sign-in, not only on a new device. Ghost's
+     * existing `require_email_mfa` setting, now applying to app codes too.
+     */
+    askEverySignin: boolean;
   };
   twoFactor: {
     /** For the demo user (yourself). */
@@ -47,6 +58,11 @@ export interface DemoState {
     addedAt: string | null;
     /** Other staff whose two-step verification an Administrator reset. */
     resetUserIds: string[];
+  };
+  /** Where you're signed in, on your own Security tab. */
+  sessions: {
+    /** Your other sessions still signed in, from `OTHER_SESSIONS`. This one is always there. */
+    otherIds: string[];
   };
   signinScenario: {
     providerOutcome: 'success' | 'rejected' | 'unreachable';
@@ -70,7 +86,7 @@ export type PresetId =
   | 'okta-failing'
   | 'authenticator-on'
   | 'codes-low'
-  | 'two-step-required'
+  | 'app-required'
   | 'no-sso-plan';
 
 const FRESH: DemoState = {
@@ -88,17 +104,21 @@ const FRESH: DemoState = {
     autoJoinRole: 'Contributor',
   },
   ui: {
+    showSso: false,
     showJoinOption: false,
   },
   policy: {
-    requireTwoStep: false,
-    emailCodeEverySignin: false,
+    method: 'email-or-app',
+    askEverySignin: false,
   },
   twoFactor: {
     method: 'email',
     backupCodes: [...BACKUP_CODES],
     addedAt: null,
     resetUserIds: [],
+  },
+  sessions: {
+    otherIds: OTHER_SESSIONS.map((session) => session.id),
   },
   signinScenario: {
     providerOutcome: 'success',
@@ -120,21 +140,24 @@ const connected = (patch: Partial<DemoState['sso']> = {}): DemoState['sso'] => (
   ...patch,
 });
 
-export const PRESETS: { id: PresetId; label: string; build: () => DemoState }[] = [
+export const PRESETS: { id: PresetId; label: string; sso?: true; build: () => DemoState }[] = [
   { id: 'fresh', label: 'Fresh site', build: () => FRESH },
   {
     id: 'sso-connected',
     label: 'SSO connected',
+    sso: true,
     build: () => ({ ...FRESH, sso: connected() }),
   },
   {
     id: 'sso-required',
     label: 'SSO required',
+    sso: true,
     build: () => ({ ...FRESH, sso: connected({ required: true }) }),
   },
   {
     id: 'okta-failing',
     label: 'Okta failing',
+    sso: true,
     build: () => ({ ...FRESH, sso: connected({ status: 'failing', required: true }) }),
   },
   {
@@ -159,11 +182,16 @@ export const PRESETS: { id: PresetId; label: string; build: () => DemoState }[] 
     }),
   },
   {
-    id: 'two-step-required',
-    label: 'Two-step required',
-    build: () => ({ ...FRESH, policy: { ...FRESH.policy, requireTwoStep: true } }),
+    id: 'app-required',
+    label: 'App required',
+    build: () => ({ ...FRESH, policy: { ...FRESH.policy, method: 'app-only' } }),
   },
-  { id: 'no-sso-plan', label: 'No SSO on plan', build: () => ({ ...FRESH, plan: 'no-sso' }) },
+  {
+    id: 'no-sso-plan',
+    label: 'No SSO on plan',
+    sso: true,
+    build: () => ({ ...FRESH, plan: 'no-sso' }),
+  },
 ];
 
 const STORAGE_KEY = 'ghost-auth-prototype-state';
@@ -184,6 +212,7 @@ function load(): DemoState {
       ui: { ...FRESH.ui, ...saved.ui },
       policy: { ...FRESH.policy, ...saved.policy },
       twoFactor: { ...FRESH.twoFactor, ...saved.twoFactor },
+      sessions: { ...FRESH.sessions, ...saved.sessions },
       signinScenario: { ...FRESH.signinScenario, ...saved.signinScenario },
     };
   } catch {
@@ -227,6 +256,10 @@ export function updateTwoFactor(patch: Partial<DemoState['twoFactor']>) {
   setDemoState((current) => ({ ...current, twoFactor: { ...current.twoFactor, ...patch } }));
 }
 
+export function updateSessions(patch: Partial<DemoState['sessions']>) {
+  setDemoState((current) => ({ ...current, sessions: { ...current.sessions, ...patch } }));
+}
+
 export function updateSignin(patch: Partial<DemoState['signinScenario']>) {
   setDemoState((current) => ({
     ...current,
@@ -257,4 +290,9 @@ export function useDemoState(): DemoState {
 /** True when SSO is set up, whether or not sign-ins are currently working. */
 export function isSsoConfigured(sso: DemoState['sso']): boolean {
   return sso.status === 'connected' || sso.status === 'failing';
+}
+
+/** True when SSO is shown in the prototype and set up, so sign-in and staff follow it. */
+export function isSsoInUse(demo: DemoState): boolean {
+  return demo.ui.showSso && isSsoConfigured(demo.sso);
 }
