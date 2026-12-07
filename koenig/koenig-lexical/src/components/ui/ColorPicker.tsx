@@ -114,29 +114,52 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
     );
 }
 
-interface ColorSwatchProps {
-    hex?: string;
-    accent?: boolean;
-    transparent?: boolean;
+interface HexSwatch {
     title: string;
+    hex: string;
+}
+
+interface AccentSwatch {
+    title: string;
+    accent: true;
+}
+
+interface TransparentSwatch {
+    title: string;
+    transparent: true;
+}
+
+interface CustomSwatch {
+    title: string;
+    customContent: React.ReactNode;
+    image?: boolean;
+}
+
+type ColorSwatchData = HexSwatch | AccentSwatch | TransparentSwatch;
+
+type Swatch = ColorSwatchData | CustomSwatch;
+
+interface ColorSwatchProps {
+    swatch: ColorSwatchData;
     isSelected?: boolean;
     onSelect: (value: string) => void;
 }
 
-function ColorSwatch({hex, accent, transparent, title, isSelected, onSelect}: ColorSwatchProps) {
-    const backgroundColor = accent ? getAccentColor() : hex;
+function ColorSwatch({swatch, isSelected, onSelect}: ColorSwatchProps) {
+    const backgroundColor = 'hex' in swatch ? swatch.hex : ('accent' in swatch ? getAccentColor() : undefined);
+    const transparent = 'transparent' in swatch;
 
     const ref = useRef<HTMLButtonElement>(null);
 
     const onSelectHandler = (e: React.MouseEvent) => {
         e.preventDefault();
 
-        if (accent) {
+        if ('accent' in swatch) {
             onSelect('accent');
-        } else if (transparent) {
+        } else if ('transparent' in swatch) {
             onSelect('transparent');
         } else {
-            onSelect(hex || '');
+            onSelect(swatch.hex);
         }
     };
 
@@ -148,23 +171,14 @@ function ColorSwatch({hex, accent, transparent, title, isSelected, onSelect}: Co
                 isSelected && 'outline outline-2 outline-green'
             )}
             style={{backgroundColor}}
-            title={title}
+            title={swatch.title}
             type="button"
             onClick={onSelectHandler}
         >
             {transparent && <div className="absolute left-0 top-0 z-10 w-[136%] origin-left rotate-45 border-b border-b-red" />}
-            <Tooltip label={title} />
+            <Tooltip label={swatch.title} />
         </button>
     );
-}
-
-interface Swatch {
-    hex?: string;
-    accent?: boolean;
-    transparent?: boolean;
-    image?: boolean;
-    title: string;
-    customContent?: React.ReactNode;
 }
 
 interface ColorIndicatorProps {
@@ -192,17 +206,17 @@ export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker,
     }, []);
 
     let backgroundColor = value;
-    let selectedSwatch = swatches.find(swatch => swatch.hex === value)?.title;
+    let selectedSwatch = swatches.find(swatch => 'hex' in swatch && swatch.hex === value)?.title;
 
     if (value === 'accent') {
         backgroundColor = getAccentColor();
-        selectedSwatch = swatches.find(swatch => swatch.accent)?.title;
+        selectedSwatch = swatches.find(swatch => 'accent' in swatch)?.title;
     } else if (value === 'image') {
         backgroundColor = 'transparent';
-        selectedSwatch = swatches.find(swatch => swatch.image)?.title;
+        selectedSwatch = swatches.find(swatch => 'image' in swatch && swatch.image)?.title;
     } else if (value === 'transparent') {
         backgroundColor = 'white';
-        selectedSwatch = swatches.find(swatch => swatch.transparent)?.title;
+        selectedSwatch = swatches.find(swatch => 'transparent' in swatch)?.title;
     }
 
     if (isExpanded) {
@@ -272,17 +286,17 @@ export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker,
                     {showChildren && children}
                     <div className="flex justify-end gap-1">
                         <div className={`flex items-center gap-1`}>
-                            {swatches.map(({customContent, ...swatch}) => (
-                                customContent ?
-                                    <Fragment key={swatch.title}>{customContent}</Fragment> :
+                            {swatches.map(swatch => (
+                                'customContent' in swatch ?
+                                    <Fragment key={swatch.title}>{swatch.customContent}</Fragment> :
                                     <ColorSwatch
                                         key={swatch.title}
                                         isSelected={selectedSwatch === swatch.title}
+                                        swatch={swatch}
                                         onSelect={(val) => {
                                             onSwatchChange(val);
                                             // setShowColorPicker(false);
                                         }}
-                                        {...swatch}
                                     />
                             ))}
                         </div>
