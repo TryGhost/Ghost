@@ -395,45 +395,46 @@ const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Pro
 
 type WaitStep = Extract<AutomationStepToRun, { type: 'wait' }>;
 
-/** An email step that passed `checkStep`, with the member it loaded. */
-type EligibleEmailStep = { step: SendEmailStep; member: MemberModel };
-
-/** Splits eligible steps by type, so each type is processed its own way. */
 const groupByStepType = (
-  eligibleSteps: readonly { step: AutomationStepToRun; member: MemberModel }[],
-): { waits: WaitStep[]; emails: EligibleEmailStep[] } => {
+  steps: readonly AutomationStepToRun[],
+): { waits: WaitStep[]; emails: SendEmailStep[] } => {
   const waits: WaitStep[] = [];
-  const emails: EligibleEmailStep[] = [];
-  for (const { step, member } of eligibleSteps) {
-    const { id, type } = step;
+  const emails: SendEmailStep[] = [];
+  for (const step of steps) {
     switch (step.type) {
       case 'wait':
         waits.push(step);
         break;
       case 'send_email':
-        emails.push({ step, member });
+        emails.push(step);
         break;
       default: {
-        // Leave the step locked until its lock goes stale, as for any step that can't be processed.
         const _exhaustive: never = step;
-        void _exhaustive;
-        logging.error(
-          { system: { event: 'automations.poll.step_failed', step_id: id } },
-          `[AUTOMATIONS] Unexpected automation step type ${type}`,
-        );
+        throw new errors.InternalServerError({
+          message: `Unexpected automation step ${_exhaustive}`,
+        });
       }
     }
   }
   return { waits, emails };
 };
 
-/** Finishes each wait step. Resolves to the earliest time a step next needs a poll. */
+/**
+ * Runs wait steps.
+ *
+ * Resolves with the earliest time we should poll.
+ */
 const processWaitSteps = async (
   automationsApi: PollOptions['automationsApi'],
   steps: readonly WaitStep[],
 ): Promise<Date | null> => {
   const nextReadyAts = await Promise.all(
-    steps.map((step) => runStep(step, () => finishStep(automationsApi, step))),
+    steps.map((step) =>
+      runStep(step, async () => {
+        const member = await checkStep(automationsApi, step);
+        return member ? finishStep(automationsApi, step) : null;
+      }),
+    ),
   );
   return dateMin(...nextReadyAts);
 };
@@ -444,7 +445,8 @@ const processWaitSteps = async (
  */
 const prepareEmailSend = async (
   automationsApi: PollOptions['automationsApi'],
-  { step, member }: EligibleEmailStep,
+  step: SendEmailStep,
+  member: MemberModel,
 ): Promise<{ emailSend: EmailSend | null; retryAt: Date | null }> => {
   assert(step.member_id, `Checked step ${step.id} has no member`);
   // Unlike `checkStep`, a failure here retries the step, as a failed send does.
@@ -598,8 +600,9 @@ const sendEmails = async ({
 };
 
 /**
- * Sends each email step's email in batches, unless its member opted out, and records and finishes
- * each sent step. Resolves to the earliest time a step next needs a poll.
+ * Runs email steps.
+ *
+ * Resolves with the earliest time we should poll.
  */
 const processEmailSteps = async ({
   automationsApi,
@@ -610,11 +613,14 @@ const processEmailSteps = async ({
   Pick<
     PollOptions,
     'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
-  > & { steps: readonly EligibleEmailStep[] }
+  > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
   const prepared = await Promise.all(
-    steps.map((eligible) =>
-      runStep(eligible.step, () => prepareEmailSend(automationsApi, eligible)),
+    steps.map((step) =>
+      runStep(step, async () => {
+        const member = await checkStep(automationsApi, step);
+        return member ? prepareEmailSend(automationsApi, step, member) : null;
+      }),
     ),
   );
   const retryAts = prepared.map((result) => result?.retryAt ?? null);
@@ -674,16 +680,7 @@ export const poll = async ({
   // - it would add complexity
   const fullClaimPollAt = steps.length >= MAX_STEPS_PER_POLL ? new Date() : null;
 
-  // A step that fails a check is ended here, whatever its type.
-  const checked = await Promise.all(
-    steps.map((step) =>
-      runStep(step, async () => {
-        const member = await checkStep(automationsApi, step);
-        return member ? { step, member } : null;
-      }),
-    ),
-  );
-  const { waits, emails } = groupByStepType(checked.filter((result) => result !== null));
+  const { waits, emails } = groupByStepType(steps);
 
   // Each handles its own step and send failures, so one type's failure doesn't lose the other's next poll.
   const [waitReadyAt, emailReadyAt] = await Promise.all([
