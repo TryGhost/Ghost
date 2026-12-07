@@ -787,6 +787,10 @@ class EmailRenderer {
       });
     }
 
+    if (templateData.hasCardLayout) {
+      this.#fitImagesInOutlookCard($, templateData.contentGutter);
+    }
+
     // Convert DOM back to HTML
     html = $.html(); // () Fix for vscode syntax highlighter
 
@@ -1250,6 +1254,37 @@ class EmailRenderer {
       },
       this.#getEmailDesignOptions(newsletter),
     );
+  }
+
+  /**
+   * Outlook on Windows sizes images by their width and height attributes and
+   * ignores max-width. In the card layout it pads the text to its side margins,
+   * so images wider than the space between them would stretch the card. Every
+   * other client sizes images with CSS and ignores the attributes. The header
+   * image sits outside the margins and keeps its full width.
+   * @param {ReturnType<typeof cheerioLoad>} $
+   * @param {number} contentGutter
+   */
+  #fitImagesInOutlookCard($, contentGutter) {
+    const maxWidth = 600 - contentGutter * 2;
+
+    $('img').each((i, elem) => {
+      const img = $(elem);
+      if (img.closest('.card-header-image').length) {
+        return;
+      }
+
+      const width = Number(img.attr('width'));
+      if (!Number.isFinite(width) || width <= maxWidth) {
+        return;
+      }
+
+      img.attr('width', String(maxWidth));
+      const height = Number(img.attr('height'));
+      if (Number.isFinite(height) && height > 0) {
+        img.attr('height', String(Math.round(height * (maxWidth / width))));
+      }
+    });
   }
 
   /**

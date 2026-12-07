@@ -3549,6 +3549,48 @@ describe('Email renderer', function () {
           assert.match($('table.card table.main').attr('style'), /border-spacing: 72px 0;/);
           assert.match($('table.card table.header-main').attr('style'), /border-spacing: 72px 0;/);
         });
+
+        // Outlook on Windows ignores border spacing and sizes images by their attributes
+        it('gives Outlook the side margins as padding and fits wide images between them', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost =
+            '<img class="kg-image" src="https://example.com/wide.jpg" width="600" height="400">' +
+            '<img class="kg-image" src="https://example.com/small.jpg" width="64" height="64">';
+          const $ = await render({
+            ...cardLayout,
+            content_width: 'medium',
+            header_image: 'https://example.com/header.png',
+          });
+
+          assert.match(
+            $('td.card-content').html(),
+            /^\s*<!--\[if mso\]>\s*<table[^>]*>\s*<tr>\s*<td style="padding: 0 44px;">/,
+          );
+
+          // 600px less 44px on each side
+          const wide = $('img[src="https://example.com/wide.jpg"]');
+          assert.equal(wide.attr('width'), '512');
+          assert.equal(wide.attr('height'), '341');
+          // Other clients size it with CSS
+          assert.match(wide.attr('style'), /max-width: 100%;/);
+
+          const small = $('img[src="https://example.com/small.jpg"]');
+          assert.equal(small.attr('width'), '64');
+          assert.equal(small.attr('height'), '64');
+
+          // The header image sits outside the margins
+          assert.equal($('.card-header-image img').attr('width'), '600');
+        });
+
+        it('leaves image sizes alone in the flat layout', async function () {
+          labsEnabled = { newsletterDesignOptions: true };
+          renderedPost =
+            '<img class="kg-image" src="https://example.com/wide.jpg" width="600" height="400">';
+          const $ = await render({ ...cardLayout, layout: 'flat', content_width: 'medium' });
+
+          assert.equal($('img[src="https://example.com/wide.jpg"]').attr('width'), '600');
+          assert.doesNotMatch($.html(), /padding: 0 44px;/);
+        });
       });
     });
 
