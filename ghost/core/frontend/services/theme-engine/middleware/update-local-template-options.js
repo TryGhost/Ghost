@@ -49,7 +49,7 @@ function updateLocalTemplateOptions(req, res, next) {
     res.locals,
     _.merge({}, localTemplateOptions, {
       data: {
-        member: member,
+        member,
         site: siteData,
         custom: customData,
         ...(enableDeduplication && { _queryCache: new Map() }),

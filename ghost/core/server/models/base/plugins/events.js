@@ -93,7 +93,7 @@ module.exports = function (Bookshelf) {
         }
 
         model.ghostEvents.push({
-          event: event,
+          event,
           options: {
             importing: options.importing,
             context: options.context,

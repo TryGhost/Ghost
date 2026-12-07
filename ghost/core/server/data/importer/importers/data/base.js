@@ -125,7 +125,7 @@ class Base {
               message: 'Entry was not imported and ignored. Detected duplicated entry.',
               help: this.modelName,
               context: JSON.stringify(obj),
-              err: err,
+              err,
             });
           }
         } else {
@@ -134,7 +134,7 @@ class Base {
               message: 'Detected duplicated entry.',
               help: this.modelName,
               context: JSON.stringify(obj),
-              err: err,
+              err,
             }),
           );
         }
@@ -144,7 +144,7 @@ class Base {
             message: 'Entry was not imported and ignored. Could not find entry.',
             help: this.modelName,
             context: JSON.stringify(obj),
-            err: err,
+            err,
           });
         }
       } else {
@@ -154,7 +154,7 @@ class Base {
             context: JSON.stringify(obj),
             help: this.modelName,
             errorType: err.errorType,
-            err: err,
+            err,
           });
         } else {
           err.context = JSON.stringify(obj);

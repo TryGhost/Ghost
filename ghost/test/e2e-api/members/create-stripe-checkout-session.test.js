@@ -146,7 +146,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -155,7 +155,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -228,7 +228,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -237,7 +237,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -311,7 +311,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
               },
             ];
@@ -320,7 +320,7 @@ describe('Create Stripe Checkout Session', function () {
             return [
               200,
               {
-                id: id,
+                id,
                 active: true,
                 currency: 'usd',
                 unit_amount: 500,
@@ -394,7 +394,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -403,7 +403,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -490,7 +490,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -499,7 +499,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 50,
@@ -583,7 +583,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -592,7 +592,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -673,7 +673,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                 },
               ];
@@ -682,7 +682,7 @@ describe('Create Stripe Checkout Session', function () {
               return [
                 200,
                 {
-                  id: id,
+                  id,
                   active: true,
                   currency: 'usd',
                   unit_amount: 500,
@@ -800,6 +800,12 @@ describe('Create Stripe Checkout Session', function () {
       await startCheckout({ customerEmail: 'paid@tést.com' }).expectStatus(403);
 
       mockManager.assert.sentEmailCount(1);
+      mockManager.assert.sentEmail({ to: 'paid@test.com' });
+    });
+
+    it('refuses a paid member who isn’t signed in when their address is typed with spaces around it', async function () {
+      await startCheckout({ customerEmail: '\u2003paid@test.com' }).expectStatus(403);
+
       mockManager.assert.sentEmail({ to: 'paid@test.com' });
     });
 

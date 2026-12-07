@@ -105,7 +105,7 @@ module.exports = class InMemoryMentionRepository {
       meta: {
         pagination: {
           page: options.page,
-          pages: pages,
+          pages,
           limit: options.limit,
           total: results.length,
           prev: options.page === 1 ? null : options.page - 1,

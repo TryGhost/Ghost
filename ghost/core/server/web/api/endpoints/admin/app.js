@@ -29,7 +29,8 @@ module.exports = function setupApiApp() {
   // Before body parsing: Better Auth's routes read the body with their own limit
   if (auth.isBetterAuth) {
     const { betterAuthRouter } = require('./better-auth');
-    apiApp.use(betterAuthRouter(auth.betterAuth.service));
+    const { getBetterAuth } = require('../../../../../composition/better-auth');
+    apiApp.use(betterAuthRouter(getBetterAuth()));
   }
 
   // Bodies are parsed per route, after authentication (see declared-routes.ts)

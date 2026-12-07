@@ -392,7 +392,7 @@ class PostsImporter extends BaseImporter {
           message: 'Entry was not imported and ignored. Detected duplicated entry.',
           help: this.modelName,
           context: JSON.stringify({
-            post: post,
+            post,
           }),
         });
 

@@ -75,6 +75,10 @@ service.
 - **Public apps:** read the app's README and the
   [shipping guide](docs/contributing/shipping.md). Their release and CSS lanes
   differ from Admin.
+- **Framework and bootstrap:** before changing `framework/` or
+  `ghost/bootstrap/`, read [`framework/README.md`](framework/README.md),
+  [`ghost/bootstrap/README.md`](ghost/bootstrap/README.md) and the
+  [application layers guide](docs/codebase/application-layers.md).
 - **Ghost Core:** use the [server map](docs/codebase/monorepo-structure.md#ghost-core)
   and read the [services guide](ghost/core/server/services/README.md) before
   adding or relocating a service root; apply its placement rules rather than
@@ -84,6 +88,9 @@ service.
   in an existing service. New standalone services use TypeScript; keep CommonJS
   only at existing `require()` boundaries. Boot owns service initialization;
   do not initialize on the first request.
+  A Ghost-specific capability that several product areas need and none owns
+  may be a shared module, not a service: decide with the
+  [application layers guide](docs/codebase/application-layers.md).
   Before writing a record's relations or link tables outside `Model.edit`,
   read [row locking](docs/codebase/database.md#row-locking).
   Before adding an import, check the

@@ -37,7 +37,26 @@ require('../../core/server/overrides');
 // @tryghost/logging: test files and helpers still load it directly, and they
 // must share boot's logger. provideLogger() throws if they got there first;
 // each later boot in this process gets the same logger back.
-require('../../bootstrap/logging').provideLogger();
+const { composition } = require('../../bootstrap');
+composition.provideLogger();
+
+// Register the adapter manager in Core's bridge, as boot does, so tests that
+// load Core files directly get the manager boot would register. Each later boot
+// in this process registers the same manager again, which the bridge allows.
+require('../../core/composition').registerAdapterManager(composition.provideAdapterManager());
+
+// Start the shared modules and register their interfaces in Core's bridge, as
+// boot's shared phase does, before each test file's own hooks, so code that
+// checks a limit or sends an email gets the instances boot would register.
+// Starting is asynchronous, so it runs in a hook; Core reads the bridge when it
+// uses an instance, not when it loads. Each later start, and each boot, loads
+// the host's limits again into the same limit service and returns the same
+// sender policy.
+beforeAll(async () => {
+  const { limits, mail } = await composition.startShared();
+  require('../../core/composition').registerLimits(limits);
+  require('../../core/composition').registerMail(mail);
+});
 
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();

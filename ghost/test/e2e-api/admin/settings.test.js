@@ -15,7 +15,7 @@ const {
 const { stringMatching, anyEtag, anyUuid, anyContentLength, anyContentVersion } = matchers;
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
-const { limitService: limits } = require('../../../core/server/services/limits');
+const { getLimitService } = require('../../../core/composition/limits');
 const { anyErrorId } = matchers;
 
 // Updated to reflect current total based on test output
@@ -1060,7 +1060,7 @@ describe('Settings API', function () {
       // service initialization. The hostSettings.limits config is registered once at boot from the
       // `@tryghost/limit-service` allowlist; bumps of that package are owned by Renovate
       // so this PR cannot rely on `publicSiteAccess` being a recognised name yet.
-      sinon.stub(limits, 'isDisabled').withArgs('publicSiteAccess').returns(disabled);
+      sinon.stub(getLimitService(), 'isDisabled').withArgs('publicSiteAccess').returns(disabled);
     }
 
     it('marks is_private and password as is_read_only when the limit is disabled', async function () {

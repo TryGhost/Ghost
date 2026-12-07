@@ -140,23 +140,35 @@ export class SignedFlushScheduler {
       if (time <= Date.now()) {
         continue;
       }
-      const job = this.#buildJob(time, currentKey);
-      // Reuse the boot job so correctness doesn't depend on token
-      // signing being deterministic.
-      const staleJob = previousKey ? this.#buildJob(time, previousKey) : job;
-      if (!skipUnschedule) {
-        fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
-      }
-
-      if (previousKey) {
-        for (const delayMs of this.#legacyDelaysMs) {
-          const legacyJob = this.#buildJob(time, previousKey, delayMs);
-          fireAndForget(() => this.#adapter.unschedule(legacyJob, { bootstrap }));
+      // One bad time must not abort the rebuild (or boot).
+      try {
+        const job = this.#buildJob(time, currentKey);
+        // Reuse the boot job so correctness doesn't depend on token
+        // signing being deterministic.
+        const staleJob = previousKey ? this.#buildJob(time, previousKey) : job;
+        if (!skipUnschedule) {
+          fireAndForget(() => this.#adapter.unschedule(staleJob, { bootstrap }));
         }
-      }
 
-      fireAndForget(() => this.#adapter.schedule(job));
-      this.#scheduledTimes.add(time);
+        if (previousKey) {
+          for (const delayMs of this.#legacyDelaysMs) {
+            const legacyJob = this.#buildJob(time, previousKey, delayMs);
+            fireAndForget(() => this.#adapter.unschedule(legacyJob, { bootstrap }));
+          }
+        }
+
+        fireAndForget(() => this.#adapter.schedule(job));
+        this.#scheduledTimes.add(time);
+      } catch (err) {
+        logging.error(
+          {
+            event: { name: `${this.#name}_scheduler.reschedule.failed` },
+            err,
+            time,
+          },
+          `Failed to reschedule ${this.#name.replaceAll('_', ' ')}`,
+        );
+      }
     }
   }
 

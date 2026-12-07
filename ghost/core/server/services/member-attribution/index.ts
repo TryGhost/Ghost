@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 
 const urlService = require('../url');
 const urlUtils = require('../../../shared/url-utils').default;

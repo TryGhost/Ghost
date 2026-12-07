@@ -172,8 +172,12 @@ violations without an error.
 With pnpm's shared store, Dependency Cruiser finds the `typescript` package only
 through the environment pnpm sets for what it runs, so run the scan through pnpm,
 as `pnpm lint:boundaries`, the commit hook and CI do.
-It also rejects a tracked JavaScript file beside a TypeScript file of the same
-name in Core: the scan skips that file as build output, but Node would load it.
+In `ghost/core`, `ghost/bootstrap`, `ghost/shared` and `ghost/bin`, where Ghost
+compiles in place, the scan skips a JavaScript file beside a TypeScript file of
+the same name as build output. It rejects such a pair when the JavaScript is
+tracked, in those four roots and in `framework`: an import of the `.js` resolves
+to the TypeScript, so the scan follows the import to the TypeScript while Node
+loads the JavaScript.
 The resolver adapter in `ci/` keeps authored source resolution consistent. The
 [services guide](../../ghost/core/server/services/README.md#dependency-boundaries)
 defines the policy.

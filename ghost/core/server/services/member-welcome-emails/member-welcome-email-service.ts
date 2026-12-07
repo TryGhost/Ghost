@@ -8,7 +8,7 @@ import {
   replaceTokensWithRecipientVariables,
 } from '../../lib/mailgun/mailgun-recipient-variables';
 import { buildRecipientMessageId } from '../../lib/mailgun/mailgun-recipient-message-id';
-import type { EmailAddressService, EmailAddressType } from '../email-address/email-address-service';
+import type { EmailAddressType, SenderPolicy } from '../../../../shared/mail';
 import type { MemberWelcomeEmailRenderer } from './member-welcome-email-renderer';
 import {
   AUTOMATION_EMAIL_TAG,
@@ -101,9 +101,9 @@ type Dependencies = {
     urlFor(context: 'image', data: { image: string }, absolute: true): string;
   };
   models: Models;
-  /** The ready email address policy instance */
-  emailAddressService: Pick<
-    EmailAddressService,
+  /** Ghost's sender policy */
+  senderPolicy: Pick<
+    SenderPolicy,
     'getAddress' | 'validate' | 'managedEmailEnabled' | 'defaultFromEmail'
   >;
   settingsHelpers: {
@@ -192,7 +192,7 @@ export class MemberWelcomeEmailService {
   #settingsCache: Dependencies['settingsCache'];
   #urlUtils: Dependencies['urlUtils'];
   #models: Models;
-  #emailAddressService: Dependencies['emailAddressService'];
+  #senderPolicy: Dependencies['senderPolicy'];
   #settingsHelpers: Dependencies['settingsHelpers'];
   #transactionalMailer: Dependencies['transactionalMailer'];
   #bulkMailer: Dependencies['bulkMailer'];
@@ -209,7 +209,7 @@ export class MemberWelcomeEmailService {
     settingsCache,
     urlUtils,
     models,
-    emailAddressService,
+    senderPolicy,
     settingsHelpers,
     transactionalMailer,
     bulkMailer,
@@ -223,7 +223,7 @@ export class MemberWelcomeEmailService {
     this.#settingsCache = settingsCache;
     this.#urlUtils = urlUtils;
     this.#models = models;
-    this.#emailAddressService = emailAddressService;
+    this.#senderPolicy = senderPolicy;
     this.#settingsHelpers = settingsHelpers;
     this.#transactionalMailer = transactionalMailer;
     this.#bulkMailer = bulkMailer;
@@ -308,7 +308,7 @@ export class MemberWelcomeEmailService {
       fromAddress = newsletterSenderEmail;
     }
 
-    const fromAddresses = this.#emailAddressService.getAddress({
+    const fromAddresses = this.#senderPolicy.getAddress({
       from: {
         address: fromAddress,
         name: senderName || undefined,
@@ -321,10 +321,10 @@ export class MemberWelcomeEmailService {
 
     if (replyToSetting === 'support') {
       replyTo = this.#settingsHelpers.getMembersSupportAddress();
-    } else if (replyToSetting === 'newsletter' && !this.#emailAddressService.managedEmailEnabled) {
+    } else if (replyToSetting === 'newsletter' && !this.#senderPolicy.managedEmailEnabled) {
       replyTo = from;
     } else {
-      const addresses = this.#emailAddressService.getAddress({
+      const addresses = this.#senderPolicy.getAddress({
         from: {
           address: fromAddress,
           name: senderName || undefined,
@@ -359,7 +359,7 @@ export class MemberWelcomeEmailService {
   async #getEffectiveSenderOptions(automatedSender: SenderDetails = {}) {
     const defaultOptions = await this.#getSenderOptions();
     const defaultFrom =
-      parseMailbox(defaultOptions.from || '') || this.#emailAddressService.defaultFromEmail;
+      parseMailbox(defaultOptions.from || '') || this.#senderPolicy.defaultFromEmail;
     const defaultReplyTo = defaultOptions.replyTo
       ? (parseMailbox(defaultOptions.replyTo) ?? undefined)
       : undefined;
@@ -368,7 +368,7 @@ export class MemberWelcomeEmailService {
     const senderEmail = trimValue(automatedSender.senderEmail) || defaultFrom.address;
     const senderReplyTo = trimValue(automatedSender.senderReplyTo);
 
-    const addresses = this.#emailAddressService.getAddress({
+    const addresses = this.#senderPolicy.getAddress({
       from: {
         address: senderEmail,
         ...(senderName ? { name: senderName } : {}),
@@ -439,7 +439,7 @@ export class MemberWelcomeEmailService {
       };
     }
 
-    const validated = this.#emailAddressService.validate(value, validationType);
+    const validated = this.#senderPolicy.validate(value, validationType);
     if (!validated.allowed) {
       throw new errors.ValidationError({
         message: `You cannot set ${field} to ${value}`,

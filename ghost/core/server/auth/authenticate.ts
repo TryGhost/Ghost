@@ -10,6 +10,7 @@ import { appTokenAuthentication, refuseAppToken, unlessAppToken } from './app-to
 import { findActiveStaffUser } from './staff-users';
 import apiKeyAuth from './api-key';
 import * as members from './members';
+import { getBetterAuth } from '../../composition/better-auth';
 
 export interface Authenticate {
   /**
@@ -48,13 +49,12 @@ const legacy: Authenticate = {
 function createBetterAuth(): Authenticate {
   // Better Auth loads only under its engine
   const { fromNodeHeaders } = require('better-auth/node');
-  const betterAuth = require('./better-auth').default;
   const urlUtils = require('../../shared/url-utils').default;
 
   const resolver = createPrincipalResolver({
     getSession(headers) {
-      // Read per call: this module can load before boot builds the instance
-      return betterAuth.service.api.getSession({ headers: fromNodeHeaders(headers) });
+      // Read per call: this module can load before boot registers the instance
+      return getBetterAuth().api.getSession({ headers: fromNodeHeaders(headers) });
     },
     getOriginOfRequest: session.getOriginOfRequest,
     getAdminOrigin: () => urlUtils.getAdminOrigin(),

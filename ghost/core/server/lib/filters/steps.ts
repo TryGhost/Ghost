@@ -24,10 +24,11 @@ export function listOf<T extends Transform>(oneOrMany: T | readonly T[]): readon
 
 export function refine(
   condition: Condition | undefined,
-  ...steps: readonly Step[]
+  steps: Step | readonly Step[],
+  context: FilterContext = {},
 ): Condition | undefined {
   const start: ParsedFilter = condition ? structuredClone(condition.node) : {};
-  const refined = steps.reduce((filter, step) => step(filter, {}), start);
+  const refined = listOf(steps).reduce((filter, step) => step(filter, context), start);
   return statementsIn(refined).length > 0 ? new Condition(refined) : undefined;
 }
 
@@ -58,6 +59,7 @@ function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): Pa
   const rejected = statementsIn(filter).find(({ key }) => rejects(key))?.key;
   if (rejected !== undefined) {
     throw unreadableFilter(
+      'FILTER_KEY_REFUSED',
       new errors.BadRequestError({ context: `Filtering by ${rejected} is not allowed.` }),
     );
   }

@@ -175,7 +175,7 @@ export class RecommendationService {
       this.logging.error('[Recommendations] Failed to fetch metadata for url ' + url, e);
 
       return {
-        url: url,
+        url,
         title: undefined,
         excerpt: undefined,
         featuredImage: undefined,
@@ -185,7 +185,7 @@ export class RecommendationService {
     }
 
     return {
-      url: url,
+      url,
       title: metadata.title ?? undefined,
       excerpt: metadata.excerpt ?? undefined,
       featuredImage: metadata.featuredImage ?? undefined,

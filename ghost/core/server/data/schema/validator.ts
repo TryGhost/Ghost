@@ -67,12 +67,12 @@ export function validateSchema(tableName: string, model: Model, options?: Option
     ) {
       if (validator.isEmpty(strVal)) {
         message = tpl(messages.valueCannotBeBlank, {
-          tableName: tableName,
-          columnKey: columnKey,
+          tableName,
+          columnKey,
         });
         validationErrors.push(
           new errors.ValidationError({
-            message: message,
+            message,
             context: tableName + '.' + columnKey,
           }),
         );
@@ -83,12 +83,12 @@ export function validateSchema(tableName: string, model: Model, options?: Option
     if (column.type === 'boolean') {
       if (!(validator.isBoolean(strVal) || validator.isEmpty(strVal))) {
         message = tpl(messages.valueMustBeBoolean, {
-          tableName: tableName,
-          columnKey: columnKey,
+          tableName,
+          columnKey,
         });
         validationErrors.push(
           new errors.ValidationError({
-            message: message,
+            message,
             context: tableName + '.' + columnKey,
           }),
         );
@@ -106,13 +106,13 @@ export function validateSchema(tableName: string, model: Model, options?: Option
       if ('maxlength' in column && column.maxlength !== undefined) {
         if (!validator.isLength(strVal, 0, column.maxlength)) {
           message = tpl(messages.valueExceedsMaxLength, {
-            tableName: tableName,
-            columnKey: columnKey,
+            tableName,
+            columnKey,
             maxlength: column.maxlength,
           });
           validationErrors.push(
             new errors.ValidationError({
-              message: message,
+              message,
               context: tableName + '.' + columnKey,
             }),
           );
@@ -126,13 +126,13 @@ export function validateSchema(tableName: string, model: Model, options?: Option
         !RegExp(column.pattern).test(strVal)
       ) {
         message = tpl(messages.valueDoesNotMatchPattern, {
-          tableName: tableName,
-          columnKey: columnKey,
+          tableName,
+          columnKey,
           pattern: column.pattern,
         });
         validationErrors.push(
           new errors.ValidationError({
-            message: message,
+            message,
             context: tableName + '.' + columnKey,
           }),
         );
@@ -148,12 +148,12 @@ export function validateSchema(tableName: string, model: Model, options?: Option
       // check type
       if (column.type === 'integer' && !validator.isInt(strVal)) {
         message = tpl(messages.valueIsNotInteger, {
-          tableName: tableName,
-          columnKey: columnKey,
+          tableName,
+          columnKey,
         });
         validationErrors.push(
           new errors.ValidationError({
-            message: message,
+            message,
             context: tableName + '.' + columnKey,
           }),
         );

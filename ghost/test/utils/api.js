@@ -141,13 +141,13 @@ const login = (request, API_URL) => {
 
 module.exports = (options = {}) => {
   return {
-    getSigninURL: getSigninURL,
-    getAdminURL: getAdminURL,
+    getSigninURL,
+    getAdminURL,
     doAuth: doAuth(options),
-    login: login,
-    getURL: getURL,
-    checkResponse: checkResponse,
-    checkResponseValue: checkResponseValue,
-    isISO8601: isISO8601,
+    login,
+    getURL,
+    checkResponse,
+    checkResponseValue,
+    isISO8601,
   };
 };

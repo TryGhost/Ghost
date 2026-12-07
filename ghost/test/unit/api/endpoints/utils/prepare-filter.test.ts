@@ -36,8 +36,8 @@ function browseWith(transforms?: Step | readonly Step[]) {
     },
     { prepareFilter: localUtils.prepareFilter, serializers: { input: {}, output: {} } },
   );
-  return async (filter: unknown) => {
-    await api.browse({ filter });
+  return async (filter: unknown, context: Record<string, unknown> = {}) => {
+    await api.browse({ filter, context });
     return received;
   };
 }
@@ -50,8 +50,14 @@ function nodeOf(value: unknown) {
 const draftsAndPublished = f.in('status', ['draft', 'published']);
 
 describe('API filter stage', function () {
-  const applied: Array<[string, Step | readonly Step[], string | undefined, string]> = [
+  const applied: Array<[string, Step | readonly Step[], unknown, string]> = [
     ['parses filter text when the method has no transforms', [], 'tag:news', 'tag:news'],
+    [
+      'reads a list of filter texts as the OR of them',
+      [],
+      ['tag:news+status:draft', 'tag:sport'],
+      '(tag:news+status:draft),tag:sport',
+    ],
     [
       'applies a list of transforms in order',
       [
@@ -81,6 +87,7 @@ describe('API filter stage', function () {
       'status:published',
     ],
     ['defaults empty filter text', defaultTo(f.eq('status', 'published')), '', 'status:published'],
+    ['defaults an empty list', defaultTo(f.eq('status', 'published')), [], 'status:published'],
     [
       'keeps the caller statement over a default on the same key',
       defaultTo(f.eq('status', 'published')),
@@ -122,7 +129,14 @@ describe('API filter stage', function () {
 
   const refused: Array<[string, Step | readonly Step[], unknown]> = [
     ['refuses text that does not parse', [], 'status:'],
-    ['refuses a filter that is neither text nor parsed', [], { status: 'draft' }],
+    ['refuses a list with an empty part', [], ['tag:news', '']],
+    [
+      'refuses a list with a part that does not read as filter text',
+      [],
+      ['tag:news', { tag: 'sport' }],
+    ],
+    ['refuses a value that does not read as filter text', [], { status: 'draft' }],
+    ['refuses a parsed filter from an in-process caller', [], parseCondition('status:draft')],
     ['refuses a key the method never accepts', never(['password']), 'password:secret'],
     ['refuses a key outside the ones the method accepts', only(['tag']), 'status:draft'],
   ];
@@ -137,13 +151,11 @@ describe('API filter stage', function () {
     });
   }
 
-  it('passes a parsed filter from an in-process caller through when the method has no transforms', async function () {
-    const condition = parseCondition('status:draft');
-    assert.equal(await browseWith()(condition), condition);
-  });
+  it('hands each transform the request context', async function () {
+    const publishedForPublic: Step = (filter, { context }) =>
+      context?.public ? narrow(f.eq('status', 'published'))(filter, {}) : filter;
 
-  it('applies the method transforms to a parsed filter from an in-process caller', async function () {
-    const received = await browseWith(narrow(f.eq('type', 'post')))(parseCondition('status:draft'));
-    assert.deepEqual(nodeOf(received), parseFilter('(status:draft)+type:post'));
+    const received = await browseWith(publishedForPublic)('tag:news', { public: true });
+    assert.deepEqual(nodeOf(received), parseFilter('(tag:news)+status:published'));
   });
 });

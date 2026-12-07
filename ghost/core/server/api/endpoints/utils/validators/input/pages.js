@@ -2,7 +2,7 @@ const jsonSchema = require('../utils/json-schema');
 const models = require('../../../../../models');
 const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
-const { parseCondition } = require('../../../../../lib/filters');
+const { filterError, parseCondition } = require('../../../../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid filter in visibility_filter property',
@@ -31,7 +31,8 @@ const validateVisibility = async function (frame) {
         return Promise.resolve();
       } catch (err) {
         return Promise.reject(
-          new ValidationError({
+          filterError(ValidationError, {
+            code: 'FILTER_VISIBILITY_INVALID',
             message: tpl(messages.invalidVisibilityFilter),
             property: 'visibility_filter',
           }),

@@ -170,8 +170,8 @@ const FeedItemStats: React.FC<FeedItemStatsProps> = ({
         <NewNoteModal
           open={showReplyModal}
           replyTo={{
-            object: object,
-            actor: actor,
+            object,
+            actor,
           }}
           onOpenChange={(open) => {
             setShowReplyModal(open);

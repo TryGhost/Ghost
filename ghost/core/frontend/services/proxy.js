@@ -96,7 +96,7 @@ module.exports = {
   },
 
   // TODO: Only expose "get"
-  settingsCache: settingsCache,
+  settingsCache,
 
   // Settings helpers for calculated settings
   settingsHelpers: {

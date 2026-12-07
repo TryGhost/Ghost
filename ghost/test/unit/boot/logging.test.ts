@@ -1,28 +1,33 @@
 import assert from 'node:assert/strict';
-import errors from '@tryghost/errors';
 import sinon from 'sinon';
 import { loadBootFunction } from './harness';
 
 // Step 0 ends the process on failure; this stops the boot at that point.
 class Exited extends Error {}
 
-function createBoot(steps: string[]) {
+function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
   const config = { name: 'config' };
   const exit = sinon.stub().throws(new Exited());
   const consoleError = sinon.stub();
   const bootGhost = loadBootFunction(
     'bootGhost',
-    { '@tryghost/version': {}, '@tryghost/errors': errors },
+    // As boot.js requires it: with `utils`, which its failure handling reads.
+    { '@tryghost/version': {}, '@tryghost/errors': require('@tryghost/errors'), ...modules },
     {
       fallback(name) {
         if (name === './shared/config') {
           steps.push('config');
           return config;
         }
-        if (name === '@tryghost/metrics' || name === './shared/flush') {
+        if (name === '@tryghost/metrics') {
           return {};
         }
-        throw new Error(`Step 0 should not load ${name} after logging failed`);
+        if (name === './shared/flush') {
+          return { flushLogsAndMetrics: async () => {} };
+        }
+        // Anything else ends the boot, so a test sees what step 0 did before it.
+        steps.push(name);
+        throw new Error(`Step 0 should not load ${name}`);
       },
       globals: { process: { exit, on() {} }, console: { error: consoleError }, Date },
     },
@@ -30,7 +35,7 @@ function createBoot(steps: string[]) {
   return { bootGhost, exit, consoleError };
 }
 
-describe('Boot step 0 logging', function () {
+describe('Boot step 0: logging and site dependencies', function () {
   it('composes logging after config, and on failure reports it on the console and exits', async function () {
     const failure = new Error('Something loaded @tryghost/logging before boot provided the logger');
     const steps: string[] = [];
@@ -38,9 +43,11 @@ describe('Boot step 0 logging', function () {
 
     await assert.rejects(
       bootGhost({
-        provideLogger() {
-          steps.push('logging');
-          throw failure;
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            throw failure;
+          },
         },
       }),
       Exited,
@@ -51,31 +58,42 @@ describe('Boot step 0 logging', function () {
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('exits when the caller passes no logging composition', async function () {
+  it('exits when the caller passes no composition', async function () {
     const { bootGhost, exit, consoleError } = createBoot([]);
 
     await assert.rejects(bootGhost({}), Exited);
 
-    assert.match(String(consoleError.firstCall.args[0]), /needs a provideLogger option/);
+    assert.match(String(consoleError.firstCall.args[0]), /needs a composition option/);
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('exits when the caller passes no adapter composition', async function () {
+  it('builds the adapter manager after logging and registers it in the bridge before anything else loads', async function () {
     const steps: string[] = [];
-    const { bootGhost, exit, consoleError } = createBoot(steps);
+    const adapterManager = { name: 'adapter manager' };
+    const registerAdapterManager = sinon.spy((_manager: unknown) => {
+      steps.push('register');
+    });
+    const { bootGhost, exit } = createBoot(steps, { './composition': { registerAdapterManager } });
 
     await assert.rejects(
       bootGhost({
-        provideLogger() {
-          steps.push('logging');
-          return {};
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            return { error() {} };
+          },
+          provideAdapterManager() {
+            steps.push('adapters');
+            return adapterManager;
+          },
         },
       }),
       Exited,
     );
 
-    assert.deepEqual(steps, ['config', 'logging']);
-    assert.match(String(consoleError.firstCall.args[0]), /needs a provideAdapterManager option/);
-    sinon.assert.calledOnceWithExactly(exit, 1);
+    // Step 1 loads Sentry first; the boot stops there.
+    assert.deepEqual(steps, ['config', 'logging', 'adapters', 'register', './shared/sentry']);
+    sinon.assert.calledOnceWithExactly(registerAdapterManager, adapterManager);
+    sinon.assert.calledOnceWithExactly(exit, 2);
   });
 });

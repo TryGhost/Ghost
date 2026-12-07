@@ -100,10 +100,10 @@ const UnsplashImage: FC<UnsplashImageProps> = ({
               insertImage({
                 src: urls.regular.replace(/&w=1080/, '&w=2000'),
                 caption: `<span>Photo by <a href="${withReferral(user.links.html)}">${user.name}</a> / <a href="${withReferral('https://unsplash.com/')}">Unsplash</a></span>`,
-                height: height,
-                width: width,
-                alt: alt,
-                links: links,
+                height,
+                width,
+                alt,
+                links,
               });
             }}
           />

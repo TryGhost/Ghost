@@ -1,6 +1,6 @@
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
-const { moment } = require('../../../support/clock');
+const moment = require('moment-timezone');
 const { builder: f, narrow, refine } = require('../../lib/filters');
 
 const messages = {
@@ -101,7 +101,7 @@ function getSafeWriteOptions(options = {}) {
   };
 }
 
-// Timestamps written by this service come from the shared clock.
+// Timestamps written by this service all come from this one function.
 function now() {
   return moment().toDate();
 }

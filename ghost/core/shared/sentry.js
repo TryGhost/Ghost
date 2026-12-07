@@ -40,9 +40,9 @@ const beforeSend = function (event, hint) {
           event.exception.values[0].value = sqlMessage;
           event.contexts = event.contexts || {};
           event.contexts.mysql = {
-            errno: errno,
+            errno,
             code: sqlErrorCode,
-            sql: sql,
+            sql,
             message: sqlMessage,
             state: sqlState,
           };
@@ -139,7 +139,7 @@ if (sentryConfig && !sentryConfig.disabled) {
   const sentryInitConfig = {
     dsn: sentryConfig.dsn,
     release: 'ghost@' + version,
-    environment: environment,
+    environment,
     maxValueLength: 1000,
     integrations: [Sentry.extraErrorDataIntegration()],
     beforeSend,
@@ -160,8 +160,8 @@ if (sentryConfig && !sentryConfig.disabled) {
     tracingHandler: Sentry.Handlers.tracingHandler(),
     captureException: Sentry.captureException,
     captureMessage: Sentry.captureMessage,
-    beforeSend: beforeSend,
-    beforeSendTransaction: beforeSendTransaction,
+    beforeSend,
+    beforeSendTransaction,
     initQueryTracing: (knex) => {
       if (sentryConfig.tracing?.enabled === true) {
         const integration = new SentryKnexTracingIntegration(knex);

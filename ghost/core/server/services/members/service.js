@@ -39,8 +39,8 @@ const membersConfig = new MembersConfigProvider({
 });
 
 const membersStats = new MembersStats({
-  db: db,
-  settingsCache: settingsCache,
+  db,
+  settingsCache,
   isSQLite: DatabaseInfo.isSQLite(db.knex),
 });
 

@@ -1011,7 +1011,7 @@ describe('Posts API', function () {
             .send({
               posts: [
                 {
-                  slug: slug,
+                  slug,
                   updated_at: res.body.posts[0].updated_at,
                 },
               ],

@@ -7,10 +7,15 @@ const mail = require('../../../../../core/server/lib/mail');
 const sentry = require('../../../../../core/shared/sentry');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const newsletters = require('../../../../../core/server/services/newsletters').default;
+const { getLimitService } = require('../../../../../core/composition/limits');
+const { getSenderPolicy } = require('../../../../../core/composition/mail');
 
 describe('Newsletters Service', function () {
   beforeAll(async function () {
-    await newsletters.init();
+    await newsletters.init({
+      limits: getLimitService(),
+      mail: { senderPolicy: getSenderPolicy() },
+    });
   });
 
   describe('Newsletter Service', function () {
@@ -18,6 +23,9 @@ describe('Newsletters Service', function () {
       assert.ok(newsletters.service.browse);
       assert.ok(newsletters.service.edit);
       assert.ok(newsletters.service.add);
+      // The root hands its components the limit service and sender policy boot passed it.
+      assert.equal(newsletters.service.limitService, getLimitService());
+      assert.equal(newsletters.service.senderPolicy, getSenderPolicy());
       assert.ok(newsletters.service.verifyPropertyUpdate);
     });
   });

@@ -212,7 +212,7 @@
     "remark-gfm": "4.0.1",
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
-    "tsc-alias": "1.9.10",
+    "tsc-alias": "1.9.12",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plugin-svgr": "catalog:",

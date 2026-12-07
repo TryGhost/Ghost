@@ -193,7 +193,7 @@ module.exports = function (Bookshelf) {
         });
 
         return {
-          data: data,
+          data,
           meta: buildPaginationMeta(skipPagination, response.pagination),
         };
       },
@@ -251,7 +251,7 @@ module.exports = function (Bookshelf) {
       edit: async function edit(data, unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'edit');
         const id = options.id;
-        const model = this.forge({ id: id });
+        const model = this.forge({ id });
 
         data = this.filterData(data);
         // The row to update is the one identified by `options.id`

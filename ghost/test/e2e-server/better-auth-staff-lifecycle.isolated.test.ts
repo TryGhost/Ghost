@@ -8,7 +8,7 @@ const {
   mockManager,
   resetRateLimits,
 } = require('../utils/e2e-framework');
-const auth = require('../../core/server/auth');
+const { getBetterAuth } = require('../../core/composition/better-auth');
 const db = require('../../core/server/data/db');
 const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');
@@ -43,7 +43,7 @@ describe.skipIf(isSQLite)('ghostStaffLifecycle under auth:engine better-auth', f
     const [{ count }] = await query.count({ count: '*' });
     return Number(count);
   };
-  const api = () => auth.betterAuth.service.api;
+  const api = () => getBetterAuth().api;
 
   beforeAll(async function () {
     configUtils.set('sentry:disabled', true);

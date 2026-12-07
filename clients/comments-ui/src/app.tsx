@@ -230,7 +230,7 @@ const App: React.FC<AppProps> = ({ scriptTag, initialCommentId }) => {
     return {
       comments: data.comments,
       pagination: data.meta.pagination,
-      count: count,
+      count,
     };
   };
 
@@ -358,7 +358,7 @@ const App: React.FC<AppProps> = ({ scriptTag, initialCommentId }) => {
         pagination,
         commentCount: count,
         order: defaultOrder,
-        labs: labs,
+        labs,
         commentsIsLoading: false,
         commentIdToHighlight: null,
         commentIdToScrollTo: scrollTargetFound ? initialCommentId : null,

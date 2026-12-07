@@ -10,7 +10,14 @@ for the design.
 `auth:engine` is `legacy` (default) or `better-auth`. Under `legacy` boot never
 loads Better Auth, but its tables are there and the legacy engine keeps
 passwords in `user_accounts` (see [Passwords](#passwords)). Under
-`better-auth` boot builds the instance after settings.
+`better-auth` boot starts it after settings: `index.ts` exports `betterAuth`, a
+`defineModule` whose synchronous `create` is `createAuth()` and whose `start`
+waits for Better Auth's own setup, so that a bad setup fails boot. Bootstrap
+gathers its dependencies and starts it
+([`bootstrap/better-auth.ts`](../../../../bootstrap/better-auth.ts)), and boot
+registers the instance with Core's bridge. Readers call `getBetterAuth()` from
+[`composition/better-auth.ts`](../../../composition/better-auth.ts), which throws
+when nothing is registered, as under legacy. It is not a `defineService` root.
 
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
@@ -50,11 +57,8 @@ authenticated ahead of the key check.
   (plan §3.1) from injected dependencies.
 - `rate-limit.ts`: the `customStorage` that maps native credential routes to
   Ghost's limiters.
-- `index.ts`: the boot-owned service root, exposed as `auth.betterAuth`. Boot
-  calls `init()`; consumers read `.service`. It is the one `defineService` root
-  outside `server/services`, so the
-  [service checks](../../services/README.md#roots-outside-this-directory) do
-  not apply to it.
+- `index.ts`: the `betterAuth` shared module, which bootstrap starts under the
+  engine (see [Engine](#engine)). It exports nothing else at runtime.
 - `plugins/staff-lifecycle.ts`: `ghostStaffLifecycle`, Ghost's staff status
   rules (plan §3.3). `/sign-in/email` keeps Better Auth's
   `INVALID_EMAIL_OR_PASSWORD` for an unknown email, a wrong password and a

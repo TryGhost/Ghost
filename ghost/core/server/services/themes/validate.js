@@ -116,7 +116,7 @@ const getThemeErrors = async function getThemeErrors(themeName) {
 
   if (!loadedTheme) {
     throw new errors.ValidationError({
-      message: tpl(messages.themeNotLoaded, { themeName: themeName }),
+      message: tpl(messages.themeNotLoaded, { themeName }),
       errorDetails: themeName,
     });
   }

@@ -86,7 +86,7 @@ describe('Importing 5.x export', function () {
   });
   it('imports a trial publication with more than ten authors, preserving posts and attribution', async function () {
     const config = require('../../../core/shared/config');
-    const limitsService = require('../../../core/server/services/limits');
+    const { reloadHostLimits } = require('../../utils/host-limits-utils');
     const originalPolicy = config.get('hostSettings:limits');
     config.set('hostSettings:limits', {
       allStaff: {
@@ -95,7 +95,7 @@ describe('Importing 5.x export', function () {
           'Your trial supports up to {{max}} staff, including pending invitations and Contributors.',
       },
     });
-    limitsService.init();
+    await reloadHostLimits();
     try {
       const exportData = exportedBodyV5().db[0];
       const role = testUtils.DataGenerator.forKnex.createRole({ name: 'Contributor' });
@@ -134,7 +134,7 @@ describe('Importing 5.x export', function () {
       }
     } finally {
       config.set('hostSettings:limits', originalPolicy);
-      limitsService.init();
+      await reloadHostLimits();
     }
   });
 });

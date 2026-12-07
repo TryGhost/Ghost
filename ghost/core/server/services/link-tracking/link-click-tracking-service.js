@@ -3,7 +3,7 @@ const LinkClick = require('./click-event');
 const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
-const { builder: f } = require('../../lib/filters');
+const { builder: f, filterError } = require('../../lib/filters');
 const _ = require('lodash');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
@@ -116,7 +116,8 @@ class LinkClickTrackingService {
       const postId = filterJson?.$and?.[0]?.post_id;
       const redirectUrl = new URL(filterJson?.$and?.[1]?.to);
       if (!postId || !redirectUrl) {
-        throw new errors.BadRequestError({
+        throw filterError(errors.BadRequestError, {
+          code: 'FILTER_LINK_INVALID',
           message: tpl(messages.invalidFilter),
         });
       }
@@ -125,7 +126,8 @@ class LinkClickTrackingService {
         redirectUrl,
       };
     } catch (e) {
-      throw new errors.BadRequestError({
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_LINK_INVALID',
         message: tpl(messages.invalidFilter),
         context: e.message,
       });

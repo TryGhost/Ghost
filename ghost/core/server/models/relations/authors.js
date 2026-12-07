@@ -337,7 +337,7 @@ module.exports.extendModel = function extendModel(Post, Posts, ghostBookshelf) {
             if (err.code === 'LINKED_RECORDS_CHANGED') {
               throw err;
             }
-            throw new errors.InternalServerError({ err: err });
+            throw new errors.InternalServerError({ err });
           }
         };
 

@@ -468,7 +468,7 @@ describe('Authentication API', function () {
 
       const token = tokens.resetToken.generateHash({
         expires: Date.now() + 1000 * 60,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
         passwordHash: await passwordHashOf(ownerUser),
       });
@@ -479,7 +479,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -533,7 +533,7 @@ describe('Authentication API', function () {
       const dateInThePast = Date.now() - 1000 * 60;
       const token = tokens.resetToken.generateHash({
         expires: dateInThePast,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
         passwordHash: await passwordHashOf(ownerUser),
       });
@@ -544,7 +544,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -567,7 +567,7 @@ describe('Authentication API', function () {
     it('reset password: unmatched token', async function () {
       const token = tokens.resetToken.generateHash({
         expires: Date.now() + 1000 * 60,
-        email: email,
+        email,
         dbHash: settingsCache.get('db_hash'),
         passwordHash: 'invalid_password',
       });
@@ -578,7 +578,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              token: token,
+              token,
               newPassword: 'thisissupersafe',
               ne2Password: 'thisissupersafe',
             },
@@ -605,7 +605,7 @@ describe('Authentication API', function () {
         .body({
           password_reset: [
             {
-              email: email,
+              email,
             },
           ],
         })

@@ -185,7 +185,7 @@ async function setupNewAuthenticatedPage(
 
   // Create browser context with correct baseURL and extra HTTP headers
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },
@@ -230,7 +230,7 @@ async function setupAuthenticatedPageFromStorageState(
   debug('Reusing authenticated storage state for Ghost instance:', baseURL);
 
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },

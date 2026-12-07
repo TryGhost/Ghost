@@ -77,7 +77,7 @@ const onTimezoneEdited = function (settingModel, options) {
     } catch (err) {
       logging.error(
         new errors.InternalServerError({
-          err: err,
+          err,
           level: 'critical',
         }),
       );

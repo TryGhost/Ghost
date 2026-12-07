@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 
 const CustomThemeSettingsService = require('./custom-theme-settings-service');
 

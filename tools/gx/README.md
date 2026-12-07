@@ -21,6 +21,13 @@ by the workspace globs.
 `contracts/<name>` from `contracts/_template`, using the same template helpers.
 See [creating a contract](../../contracts/README.md#create-a-contract).
 
+`pnpm gx contract promote <name>` makes the repository changes that promote a
+pre-public contract to public: it removes `private`, sets the first version
+(`--version`, default `0.1.0`), adds `publishConfig.exports`, marks the
+contract public in the package table and records the first changeset. It then
+prints the steps that need a person. See
+[promoting a pre-public contract](../../contracts/README.md#promote-a-pre-public-contract).
+
 ## Development stacks
 
 Run `pnpm gx dev up`, `pnpm gx dev down`, `pnpm gx dev status` and
@@ -162,14 +169,14 @@ preparing a label segment. See [performance testing](../../docs/contributing/per
 These temporary commands combine the legacy service inventory with the current
 Dependency Cruiser audit. Run them from the repository root:
 
-| Command                                 | Output                                                                |
-| --------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm gx services report`               | Legacy and standard totals, ownership and remaining work              |
-| `pnpm gx services list`                 | Services, ownership, migration status and dependency counts           |
-| `pnpm gx services report email-address` | One legacy entry's notes, assessments, blockers and offending imports |
-| `pnpm gx services dependencies`         | Disallowed dependencies and their kind, ranked by importing files     |
-| `pnpm gx services audit`                | Dependency Cruiser's full native report                               |
-| `pnpm gx services verify email-address` | Pass or fail checks on a committed service change                     |
+| Command                                   | Output                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm gx services report`                 | Legacy and standard totals, ownership and remaining work              |
+| `pnpm gx services list`                   | Services, ownership, migration status and dependency counts           |
+| `pnpm gx services report email-analytics` | One legacy entry's notes, assessments, blockers and offending imports |
+| `pnpm gx services dependencies`           | Disallowed dependencies and their kind, ranked by importing files     |
+| `pnpm gx services audit`                  | Dependency Cruiser's full native report                               |
+| `pnpm gx services verify email-analytics` | Pass or fail checks on a committed service change                     |
 
 List a group with `list --group <group>`. Report tables show group IDs;
 `list --help` lists all groups. For example:

@@ -51,7 +51,8 @@ const features: Feature[] = [
   },
   {
     title: 'Admin 7 · Mobile hardening',
-    description: 'Preview responsive Admin improvements, independently of Admin 7 · Design.',
+    description:
+      'Preview upcoming responsive Admin improvements, independently of Admin 7 · Design.',
     flag: 'admin7Mobile',
   },
   {

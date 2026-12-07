@@ -41,6 +41,7 @@ Ghost/
 │   └── shade/          # Admin design system
 ├── ghost/             # Ghost server and frontend rendering
 │   ├── bootstrap/      # Puts Ghost together and starts it
+│   ├── shared/         # Shared application modules bootstrap starts, such as limits
 │   ├── core/server/    # APIs, models, and services
 │   ├── core/frontend/  # Theme rendering and helpers
 │   ├── content/        # Default themes, adapters, and local content
@@ -81,8 +82,9 @@ Codebase guides explain how the main systems fit together:
 
 - [Codebase direction](codebase/direction.md)
 - [Runtime architecture](codebase/runtime-architecture.md)
+- [Application layers](codebase/application-layers.md)
 - [Ghost Core services](../ghost/core/server/services/README.md)
-- [Support](../ghost/core/support/README.md)
+- [Support](../framework/support/README.md)
 - [Authentication](codebase/authentication.md)
 - [Configuration](codebase/configuration.md)
 - [Database structure](codebase/database.md)

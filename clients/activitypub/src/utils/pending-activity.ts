@@ -49,7 +49,7 @@ export function generatePendingActivity(
     object: {
       type: 'Note',
       name: '',
-      content: content,
+      content,
       summary: null,
       url: '',
       attributedTo: actor,
@@ -58,7 +58,7 @@ export function generatePendingActivity(
       attachment: [],
       preview: {
         type: 'Note',
-        content: content,
+        content,
       },
       // These are used in the app, but are not part of the ObjectProperties type
       id,

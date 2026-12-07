@@ -2317,6 +2317,13 @@ describe('MemberRepository', function () {
       assert.equal(memberAdd.firstCall.args[0].status, 'gift');
     });
 
+    // The em space passes the email check, but sending trims it.
+    it('trims the email it saves', async function () {
+      await buildRepo().create({ email: '\u2003test@example.com' }, {});
+
+      assert.equal(memberAdd.firstCall.args[0].email, 'test@example.com');
+    });
+
     it('rejects invalid status in create', async function () {
       const repo = buildRepo();
 
@@ -2440,6 +2447,19 @@ describe('MemberRepository', function () {
       await new Promise(setImmediate);
 
       sinon.assert.calledOnceWithExactly(updateCustomerEmail, 'cus_1', 'new@example.com');
+    });
+
+    // The em space passes the email check, but sending trims it.
+    it('trims the address it saves', async function () {
+      await buildRepo().update({ email: '\u2003new@example.com' }, { id: 'member_1' });
+
+      assert.equal(Member.edit.firstCall.args[0].email, 'new@example.com');
+    });
+
+    it('leaves an edit without an address alone', async function () {
+      await buildRepo().update({ name: 'New Name' }, { id: 'member_1' });
+
+      assert.equal('email' in Member.edit.firstCall.args[0], false);
     });
 
     it('sends nothing when the edit rolls back, and logs that it did not', async function () {

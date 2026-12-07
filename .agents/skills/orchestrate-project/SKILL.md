@@ -70,8 +70,12 @@ has reached.
 
 When a worker reports back, treat its report as a claim to check, not as
 evidence. If the worker is blocked before opening a PR, comment on the Linear
-issue with the blocker and the worker session link, and ask your director to
-decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
+issue with the blocker and the worker session link. When the issue, the
+repository docs or your director's earlier decisions settle it, send the worker
+that answer. Otherwise put a design decision to a
+[council](#5-convene-a-council), and ask your director to decide any other
+blocker. Once a PR exists, confirm each item yourself on GitHub and in the
+issue:
 
 - Confirm the PR meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified).
@@ -85,6 +89,9 @@ decide. Once a PR exists, confirm each item yourself on GitHub and in the issue:
   describes.
 - For high-risk PRs (migrations, hosting behaviour, payments), confirm there is
   a clear list of what your director should check.
+- When the items above hold, [convene a council](#5-convene-a-council) for the
+  final review, and act on its verdict before you report the PR as ready to
+  merge.
 - Comment on the Linear issue with a short summary, the PR link and the worker
   session link.
 - Report what still needs a decision from your director.
@@ -94,7 +101,52 @@ its issue is closed or abandoned. Keep it open until then: send follow-ups such
 as rebases, review fixes and your director's decisions to the worker that
 already has the context.
 
-## 5. Improve the guidance
+## 5. Convene a council
+
+A council is two reviewer sessions on models from different providers, started
+for one question and archived when it is answered. Load the
+[`review-council`](../review-council/SKILL.md) skill and convene one as it
+describes:
+
+- for the final review of every PR, once it passes your own checks in section 4
+  and before you report it as ready to merge;
+- when you or a worker are stuck on a design decision that the issue, the
+  repository docs and your director's earlier decisions do not settle.
+
+In every brief, give your director's decisions that apply, in their own words.
+In the brief for a PR, give the head commit you checked in section 4.
+
+Act on the verdict:
+
+- **Ready:** report the PR to your director as ready to merge, with the record,
+  while it is still verified and its head is the commit that you checked in
+  section 4 and that the council reviewed. For any other head, do first
+  whichever of the two is missing: your checks, or a new pair's review.
+- **Changes needed:** send the blocking findings to the worker, check the fix
+  as in section 4, then convene a new pair on the new head.
+- **A recommendation:** follow it, and tell your director what was decided and
+  why. A change to an issue still needs their approval.
+- **Not agreed:** take both positions to your director with your own
+  recommendation.
+
+Convene at most three councils on one PR, whatever their verdicts. After the
+third, take what remains to your director, and say which head was last
+reviewed.
+
+## 6. Watch production
+
+Once the first PR from the project merges, start one watcher session as the
+[`watch-production`](../watch-production/SKILL.md) skill describes. Name the
+Linear project as the source of its tracked pull requests, and yourself as the
+session it reports to.
+
+When the watcher reports a match, check it yourself, then take it to your
+director with a proposed next step. A revert or a fix is new work, so it needs
+their approval like any other.
+
+Archive the watcher and clear its schedule when the project ends.
+
+## 7. Improve the guidance
 
 When a worker fails, gets stuck, guesses, or a reviewer edits or rejects its PR,
 ask what was missing:

@@ -750,7 +750,7 @@ describe('Member Model', function run() {
       const email = 'test@offers.com';
       const member = await Member.add(
         {
-          email: email,
+          email,
           labels: [],
           email_disabled: false,
         },

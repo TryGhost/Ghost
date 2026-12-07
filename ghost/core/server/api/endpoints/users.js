@@ -231,7 +231,7 @@ const controller = {
         destroyed = usersService.service.destroyUser(frame.options);
       } catch (err) {
         throw new errors.NoPermissionError({
-          err: err,
+          err,
         });
       }
       await destroyed;

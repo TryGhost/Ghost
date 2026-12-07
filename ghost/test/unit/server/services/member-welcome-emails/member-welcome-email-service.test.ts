@@ -11,7 +11,7 @@ const mail = require('../../../../../core/server/lib/mail');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
 const labs = require('../../../../../core/shared/labs');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
-const emailAddressService = require('../../../../../core/server/services/email-address');
+const { getSenderPolicy } = require('../../../../../core/composition/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const {
   MemberWelcomeEmailRenderer,
@@ -95,15 +95,16 @@ const automationEmail = {
 // The root retains one instance for the process, so each test loads a fresh copy and boots it
 // itself, always through a stubbed emitter so the shared bus never gets a listener from this file.
 // The cached module is put back afterwards, so no ready instance outlives this file.
+// What boot hands the root: the sender policy the test setup registered, as boot does.
+function siteDependencies() {
+  return { mail: { senderPolicy: getSenderPolicy() } };
+}
+
 describe('MemberWelcomeEmailService', function () {
   const settings: Attributes = {};
   let sendTransactional: sinon.SinonStub;
   let cachedRoot: NodeJS.Module | undefined;
   let root: Root;
-
-  beforeAll(function () {
-    emailAddressService.init();
-  });
 
   beforeEach(function () {
     cachedRoot = require.cache[ROOT_PATH];
@@ -133,7 +134,7 @@ describe('MemberWelcomeEmailService', function () {
     const on = sinon.stub(events, 'on');
     sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
     try {
-      await root.init();
+      await root.init(siteDependencies());
     } finally {
       on.restore();
     }
@@ -493,7 +494,7 @@ describe('MemberWelcomeEmailService', function () {
       sinon.stub(models.SingleUseToken, 'findOne').resolves(tokenModel);
       addToken = sinon.stub(models.SingleUseToken, 'add').resolves(tokenModel);
       validate = sinon
-        .stub(emailAddressService.service, 'validate')
+        .stub(getSenderPolicy(), 'validate')
         .returns({ allowed: true, verificationEmailRequired: true });
     });
 

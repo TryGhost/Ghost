@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import resetAuthentication from '../../../../core/server/auth/reset-authentication';
-import { AutoFillingMap } from '../../../../core/server/lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 import type {
   InternalApiKey,
   InternalIntegrationSlug,

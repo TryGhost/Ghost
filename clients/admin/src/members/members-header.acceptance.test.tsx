@@ -47,15 +47,18 @@ it.each([375, 768])(
     await expect.element(mobileSearch()).toHaveValue('Review');
     await expectPrimaryInViewport();
     const saveView = page.getByRole('button', { name: 'Save view', exact: true });
-    await expect.element(saveView).toBeVisible();
+    const activeFilters = page.getByRole('button', { name: 'Edit active filters', exact: true });
+    await expect.element(activeFilters).toBeVisible();
     await expect
       .poll(() => {
         const search = mobileSearch().element().getBoundingClientRect();
-        const save = saveView.element().getBoundingClientRect();
-        return save.top >= search.bottom;
+        const filters = activeFilters.element().getBoundingClientRect();
+        return filters.top >= search.bottom;
       })
       .toBe(true);
     await mobileSearch().fill('Updated');
+    await activeFilters.click();
+    await expect.element(saveView).toBeVisible();
     await saveView.click();
     await expect.element(page.getByPlaceholder('View name')).toBeVisible();
   },

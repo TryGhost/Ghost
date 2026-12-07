@@ -180,7 +180,7 @@ describe('Recipient accounting through MySQL and Bookshelf', function () {
           getFromAddress: () => 'sender@example.com',
           getReplyToAddress: () => null,
         },
-        emailAddressService: {},
+        senderPolicy: {},
         sentry,
       }),
       BEFORE_RETRY_CONFIG: { maxRetries: 2, sleep: 0 },

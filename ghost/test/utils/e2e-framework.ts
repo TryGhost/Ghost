@@ -492,7 +492,7 @@ const insertWebhook = ({
 }) => {
   return fixtureUtils.fixtures.insertWebhook(
     {
-      event: event,
+      event,
       target_url: url,
     },
     {
@@ -587,7 +587,7 @@ export const agentProvider = {
 // DB state manipulation
 export const fixtureManager = {
   get: getFixture,
-  insertWebhook: insertWebhook,
+  insertWebhook,
   getCurrentOwnerUser: fixtureUtils.getCurrentOwnerUser,
   init: initFixtures,
   restore: resetData,

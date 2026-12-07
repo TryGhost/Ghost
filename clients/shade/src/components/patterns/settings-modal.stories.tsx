@@ -35,7 +35,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Deprecated. Consumer-controlled shell for Admin's legacy full-page settings dialogs. It doesn't trap focus or announce itself to screen readers, so new modals should use `Dialog` instead. With `admin7Mobile` enabled, padded headers, content and footers use 16px side padding below 640px.",
+          "Deprecated. Consumer-controlled shell for Admin's legacy full-page settings dialogs. It doesn't trap focus or announce itself to screen readers, so new modals should use `Dialog` instead. Padded headers, content and footers use 16px side padding below 640px.",
       },
     },
   },

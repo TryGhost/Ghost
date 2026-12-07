@@ -218,7 +218,7 @@ function SegmentLoadFailed({ name, onRetry }: { name: string | undefined; onRetr
     <Box className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
         <ListPage>
-          <ListPage.Header className="py-4 in-data-[admin7-mobile=true]:max-sm:pt-5! sidebar:py-6">
+          <ListPage.Header className="py-4 max-sm:pt-5! sidebar:py-6">
             <PageHeader blurredBackground={false} sticky={false}>
               <PageHeader.Left>
                 <SegmentTitle name={name} />

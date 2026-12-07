@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DbDate } from '../../lib/db-types/date';
 import { ObjectIdSchema } from '../../lib/db-types/object-id';
 
-const nonLabelTriggerRules = [
+const membershipTriggerRules = [
   z.object({
     trigger_type: z.literal('free_signup'),
     scope: z.null(),
@@ -55,13 +55,13 @@ const labelTriggerRuleInputSchema = z.object({
 
 /** Label-trigger input requires a label ID. */
 export const automationTriggerRuleInputSchema = z.discriminatedUnion('trigger_type', [
-  ...nonLabelTriggerRules,
+  ...membershipTriggerRules,
   labelTriggerRuleInputSchema,
 ]);
 
 /** Stored label triggers retain a null reference after their label was deleted. */
 export const automationTriggerRuleDefinitionSchema = z.discriminatedUnion('trigger_type', [
-  ...nonLabelTriggerRules,
+  ...membershipTriggerRules,
   labelTriggerRuleInputSchema.extend({ label_id: ObjectIdSchema.nullable() }),
 ]);
 

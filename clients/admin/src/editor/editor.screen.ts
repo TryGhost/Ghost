@@ -456,6 +456,12 @@ export const editorScreen = {
   /** An image card's caption in the body, by Koenig's own test id. */
   imageCardCaption: () =>
     page.getByTestId(editorBody).getByTestId('image-caption-editor').getByRole('textbox'),
+  /** A gallery card in the body and its caption, by Koenig's own test ids. */
+  galleryCard: () => page.getByTestId(editorBody).getByTestId('gallery-container'),
+  galleryCardCaption: () =>
+    page.getByTestId(editorBody).getByTestId('gallery-card-caption').getByRole('textbox'),
+  /** A block of the body whose whole text is the one given. */
+  bodyText: (text: string) => page.getByTestId(editorBody).getByText(text, { exact: true }),
   backLink: (postType: 'post' | 'page') =>
     page.getByRole('link', {
       name: postType === 'page' ? pagesBackLink : postsBackLink,

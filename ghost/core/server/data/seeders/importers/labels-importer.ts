@@ -39,7 +39,7 @@ class LabelsImporter extends TableImporter<Label> {
     const name = this.generateName();
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: `${slugify(name)}`,
       created_at: toDatabaseDate(blogStartDate),
       updated_at: toDatabaseDate(blogStartDate),

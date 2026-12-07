@@ -1,9 +1,14 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { type ParsedFilter, parseFilter, type Transform } from '../../lib/filters';
+import {
+  type ParsedFilter,
+  filterError,
+  parseFilter,
+  statementsIn,
+  type Transform,
+} from '../../lib/filters';
 import {
   decodeOrReject,
-  eachSegmentStatement,
   filterNamesSegment,
   isPlainObject,
   namesSegment,
@@ -53,7 +58,8 @@ const SegmentStatement = z.union([
 ]);
 
 const statementError = () =>
-  new errors.BadRequestError({
+  filterError(errors.BadRequestError, {
+    code: 'FILTER_SEGMENT_INVALID',
     message: 'Invalid segment filter.',
     context:
       'A filter names a segment by its slug, as in segment:<slug>, segment:[<slug>,<slug>] for any of several, or segment:[<slug>+<slug>] for all of them, and leaves segments out as in segment:-<slug> or segment:-[<slug>,<slug>].',
@@ -61,7 +67,8 @@ const statementError = () =>
   });
 
 const notFoundError = (slugs: readonly string[]) =>
-  new errors.ValidationError({
+  filterError(errors.ValidationError, {
+    code: 'FILTER_SEGMENT_NOT_FOUND',
     message: 'Segment not found.',
     context: `No segment has the slug ${slugs.join(', ')}.`,
     property: 'filter',
@@ -78,6 +85,12 @@ function statementOf(value: unknown) {
     throw statementError();
   }
   return { ...parsed.data, slugs: parsed.data.slugs.map((slug) => slug.toLowerCase()) };
+}
+
+function slugsNamedIn(filter: ParsedFilter): string[] {
+  return statementsIn(filter)
+    .filter(({ key }) => key === SEGMENT_KEY)
+    .flatMap(({ value }) => statementOf(value).slugs);
 }
 
 /** Replaces each `segment` statement in `node`, and in the filters it holds, with its segments' filters. */
@@ -150,8 +163,7 @@ export async function expandSegments(
   filter: ParsedFilter,
   source: SegmentSource,
 ): Promise<ParsedFilter> {
-  const named: string[] = [];
-  eachSegmentStatement(filter, (value) => named.push(...statementOf(value).slugs));
+  const named = slugsNamedIn(filter);
   if (named.length === 0) {
     return filter;
   }
@@ -179,9 +191,7 @@ export function segmentSlugsIn(filter: string): string[] {
   if (!filterNamesSegment(filter)) {
     return [];
   }
-  const named: string[] = [];
-  eachSegmentStatement(parseFilter(filter), (value) => named.push(...statementOf(value).slugs));
-  return [...new Set(named)];
+  return [...new Set(slugsNamedIn(parseFilter(filter)))];
 }
 
 // A members filter names a saved segment by its slug with the `segment` key. The members model's
@@ -212,7 +222,8 @@ export const segmentStep: Transform = async (filter, { transacting }) => {
   const source = segments;
   if (!source) {
     if (namesSegment(filter)) {
-      throw new errors.BadRequestError({
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_SEGMENTS_DISABLED',
         message: 'Segments cannot be used in this filter.',
         property: 'filter',
       });

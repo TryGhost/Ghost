@@ -35,8 +35,8 @@ const getPostServiceInstance = ({ metrics } = {}) => {
   });
 
   return new PostsService({
-    urlUtils: urlUtils,
-    models: models,
+    urlUtils,
+    models,
     isSet: (flag) => labs.isSet(flag), // don't use bind, that breaks test subbing of labs
     stats: postStats,
     emailService: emailService.service,

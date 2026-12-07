@@ -305,7 +305,7 @@ async function signup({ data, state, api }) {
         closeable: true,
         state,
         status: 'error',
-        message: message,
+        message,
       }),
     };
   }
@@ -511,7 +511,7 @@ async function updateSubscription({ data, state, api }) {
       cadence,
       subscriptionId,
       cancelAtPeriodEnd,
-      planId: planId,
+      planId,
       answers,
     });
     const member = await api.member.sessionData();
@@ -528,7 +528,7 @@ async function updateSubscription({ data, state, api }) {
         message: t('Subscription plan updated successfully'),
       }),
       page: 'accountHome',
-      member: member,
+      member,
     };
   } catch (e) {
     const refusal = refusalOf(
@@ -567,7 +567,7 @@ async function cancelSubscription({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       reloadOnPopupClose: true,
     };
   } catch (e) {
@@ -597,7 +597,7 @@ async function continueSubscription({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       reloadOnPopupClose: true,
     };
   } catch (e) {
@@ -627,7 +627,7 @@ async function applyOffer({ data, state, api }) {
     return {
       action,
       page: 'accountHome',
-      member: member,
+      member,
       offers: [],
       reloadOnPopupClose: true,
       popupNotification: createPopupNotification({
@@ -807,7 +807,7 @@ async function updateNewsletter({ data, state, api }) {
     const action = 'updateNewsletter:success';
     return {
       action,
-      member: member,
+      member,
       popupNotification: createPopupNotification({
         type: action,
         autoHide: true,
@@ -1110,7 +1110,7 @@ async function updateProfile({ data, state, api }) {
 
 async function oneClickSubscribe({ data: { siteUrl }, state }) {
   const externalSiteApi = setupGhostApi({
-    siteUrl: siteUrl,
+    siteUrl,
     apiUrl: 'not-defined',
     contentApiKey: 'not-defined',
   });

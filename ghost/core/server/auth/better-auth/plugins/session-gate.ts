@@ -17,7 +17,7 @@ export function withoutSessionCookie(ctx: Ctx): Headers {
   const cookie = (ctx.headers?.get('cookie') ?? '')
     .split(';')
     .map((pair) => pair.trim())
-    .filter((pair) => pair && pair.split('=')[0].trim() !== name)
+    .filter((pair) => pair && pair.split('=')[0]?.trim() !== name)
     .join('; ');
   return new Headers({ cookie });
 }

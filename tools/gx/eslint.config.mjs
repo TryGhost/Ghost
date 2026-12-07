@@ -17,7 +17,12 @@ export default [
     extraSrcRules: cliRules,
   }),
   ...nodeLibConfig({
-    srcGlobs: ['create-package.ts', 'create-service.ts'],
+    srcGlobs: [
+      'create-package.ts',
+      'create-service.ts',
+      'create-contract.ts',
+      'promote-contract.ts',
+    ],
     extraSrcRules: cliRules,
   }),
   ...nodeLibConfig({
