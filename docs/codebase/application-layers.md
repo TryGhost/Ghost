@@ -159,7 +159,7 @@ say how the scan treats type-only imports.
 | Framework code cannot depend on application code or contracts             | `framework-not-application`                                                                                                                                                                                                                                                                                                     |
 | Support cannot depend on Foundation                                       | `support-not-foundation`                                                                                                                                                                                                                                                                                                        |
 | Nothing depends on bootstrap                                              | `core-not-bootstrap` in Core, `shared-modules-receive-dependencies` in shared modules, `clients-not-shared-modules-or-bootstrap` in clients and `framework-not-application` in framework. Entry points that start Ghost or reuse its composition, such as `ghost/index.js` and `ghost/bin/validate-adapters.ts`, import it      |
-| Direct runtime dependencies do not form cycles                            | `shared-modules-no-runtime-cycles`, for runtime imports within `ghost/shared/`. Cycles in Core are not checked                                                                                                                                                                                                                  |
+| Direct runtime dependencies do not form cycles                            | `shared-modules-no-runtime-cycles`, for runtime imports within `ghost/shared/`, with one gap left to review (below). Cycles in Core are not checked                                                                                                                                                                             |
 
 Review decides the rest:
 
@@ -173,7 +173,10 @@ Review decides the rest:
   in place of what bootstrap gives it;
 - that code uses the instance a shared module provides, rather than building
   its own from the generic library;
-- that a change adds no runtime dependency cycle outside `ghost/shared/`.
+- that a change adds no runtime dependency cycle outside `ghost/shared/`, or
+  one inside it that `shared-modules-no-runtime-cycles` misses: the rule finds
+  one cycle for each import, so a runtime cycle passes when each of its
+  imports also lies on another cycle that goes through a type-only import.
 
 ## Deciding where code goes
 
