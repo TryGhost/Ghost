@@ -29,6 +29,11 @@ declare module '@tryghost/mongo-utils' {
     replacements: Readonly<Record<string, unknown>>,
   ): unknown;
 
+  export function mapKeyValues(mapping: {
+    key: { from: string; to: string };
+    values: readonly { from: unknown; to: unknown }[];
+  }): (filter: Query) => Query;
+
   /** `statements` without the statements whose key `reject` accepts. */
   export function rejectStatements(statements: unknown, reject: (key: string) => boolean): unknown;
 

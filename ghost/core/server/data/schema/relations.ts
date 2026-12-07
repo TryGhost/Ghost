@@ -3,7 +3,7 @@ import type { TableName } from './schema';
 
 type Schema = typeof schema;
 
-type Column<Table extends TableName> = Exclude<keyof Schema[Table], `@@${string}`> & string;
+export type Column<Table extends TableName> = Exclude<keyof Schema[Table], `@@${string}`> & string;
 
 type AnyColumn<Table extends TableName> = Table extends TableName ? Column<Table> : never;
 

@@ -1,7 +1,7 @@
 import type { SchemaRelation } from '../../data/schema/relations';
 import type { FilterRelations } from './sql';
 
-function joinOf(relation: SchemaRelation): object {
+export function joinOf(relation: SchemaRelation): object {
   const named = {
     tableName: relation.target,
     ...(relation.as === undefined ? {} : { tableNameAs: relation.as }),
