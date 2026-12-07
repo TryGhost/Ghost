@@ -102,8 +102,11 @@ Until they are, product behavior lives in the services described in the
 Contracts sit beside the layers, not in them. A
 [contract](../../contracts/README.md), in `contracts/`, defines data that
 crosses a boundary, such as between Ghost Core and Admin or an integration:
-formats, types and validation, with no instances, config or I/O. Any layer may
-import a contract, and a contract imports none of them.
+formats, types and validation, with no instances, config or I/O. Any layer
+except the framework may import a contract, and a contract imports none of
+them. The framework does not need a contract today, and
+`framework-not-application` rejects one; that rule can be lifted if a real use
+case is found.
 
 - A shared module is a configured Ghost capability that bootstrap starts and
   hands to the code that uses it. A contract builds and starts nothing, so it
@@ -113,7 +116,7 @@ import a contract, and a contract imports none of them.
 
 ## Dependency direction
 
-- Framework code cannot depend on application code.
+- Framework code cannot depend on application code or contracts.
 - Foundation may use Support. Support cannot depend on Foundation.
 - Shared modules may depend on other shared modules' public interfaces. They
   cannot depend on domains.
@@ -151,7 +154,7 @@ say how the scan treats type-only imports.
 | Shared modules cannot depend on domains                                   | `shared-modules-receive-dependencies`, since domains are services in `ghost/core/` today                                                                                                                                                                                                                                                   |
 | Domains use shared modules by receiving them                              | Partly. `shared-modules-started-by-bootstrap` rejects a runtime import of the module; whether a domain uses the instance it receives, rather than building its own from the library, is for review                                                                                                                                         |
 | Domains use only other domains' public interfaces                         | Not checked. Domains do not exist yet                                                                                                                                                                                                                                                                                                      |
-| Framework code cannot depend on application code                          | `framework-not-application`                                                                                                                                                                                                                                                                                                                |
+| Framework code cannot depend on application code or contracts             | `framework-not-application`                                                                                                                                                                                                                                                                                                                |
 | Support cannot depend on Foundation                                       | `support-not-foundation`                                                                                                                                                                                                                                                                                                                   |
 | Nothing depends on bootstrap                                              | `core-not-bootstrap` in Core, `shared-modules-receive-dependencies` in shared modules and `framework-not-application` in framework. No rule rejects an import of bootstrap from `clients/`. Entry points that start Ghost or reuse its composition, such as `ghost/index.js` and `ghost/bin/validate-adapters.ts`, import it               |
 | Direct runtime dependencies do not form cycles                            | Not checked. No rule checks runtime cycles                                                                                                                                                                                                                                                                                                 |

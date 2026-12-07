@@ -75,6 +75,10 @@ service.
 - **Public apps:** read the app's README and the
   [shipping guide](docs/contributing/shipping.md). Their release and CSS lanes
   differ from Admin.
+- **Framework and bootstrap:** before changing `framework/` or
+  `ghost/bootstrap/`, read [`framework/README.md`](framework/README.md),
+  [`ghost/bootstrap/README.md`](ghost/bootstrap/README.md) and the
+  [application layers guide](docs/codebase/application-layers.md).
 - **Ghost Core:** use the [server map](docs/codebase/monorepo-structure.md#ghost-core)
   and read the [services guide](ghost/core/server/services/README.md) before
   adding or relocating a service root; apply its placement rules rather than
