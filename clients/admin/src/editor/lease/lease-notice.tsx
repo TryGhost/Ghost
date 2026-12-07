@@ -303,11 +303,12 @@ export function LeaseAvatar({ className, ...props }: LeaseAvatarProps) {
 
   // A touch has no hover, and iOS Safari drops the click of a tap whose hover changes the page.
   const enter = (event: PointerEvent) => {
+    // A touch keeps a card the mouse just left open, but never opens one.
+    clearTimeout(closing.current);
     if (event.pointerType === 'touch') {
       return;
     }
     focusOnOpen.current = false;
-    clearTimeout(closing.current);
     hovered.current = true;
     setOpen(true);
   };

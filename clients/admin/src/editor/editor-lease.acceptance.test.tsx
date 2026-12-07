@@ -442,6 +442,33 @@ describe('Post editor lease', () => {
       await expect.element(takeoverDialog()).toBeVisible();
     });
 
+    it('keeps the avatar card the mouse just left open when a touch lands on it', async () => {
+      fakePublishedPost();
+      alex();
+      fakeLease().state.other = OTHER_USER;
+      await open();
+      await expect.element(avatar()).toBeVisible();
+      const pointer = (target: Element, type: string, pointerType: string) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerType,
+            isPrimary: true,
+            relatedTarget: type === 'pointerout' ? document.body : null,
+          }),
+        );
+
+      pointer(avatar().element(), 'pointerover', 'mouse');
+      await expect.element(card()).toBeVisible();
+      pointer(avatar().element(), 'pointerout', 'mouse');
+      pointer(card().element(), 'pointerover', 'touch');
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+
+      await expect.element(card()).toBeVisible();
+    });
+
     it('says why when the writer types', async () => {
       fakePublishedPost();
       alex();
