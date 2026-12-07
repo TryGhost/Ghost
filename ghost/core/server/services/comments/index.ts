@@ -38,7 +38,6 @@ export default defineService('Comments', ({ eventBus }: Pick<SiteDependencies, '
   const urlUtils = require('../../../shared/url-utils').default;
   const membersService = require('../members');
   const db = require('../../data/db');
-  const { MemberCommentEvent } = require('../../../shared/events');
   const { byNQL } = require('../../models/base/plugins/bulk-filters');
   const { t } = require('../../../shared/i18n');
   const emailService = require('../email-service');
@@ -54,7 +53,6 @@ export default defineService('Comments', ({ eventBus }: Pick<SiteDependencies, '
     urlUtils,
     contentGating: membersService.contentGating,
     eventBus,
-    MemberCommentEvent,
     byNQL,
     t,
     // Email's renderer exists only once that service has initialized, which

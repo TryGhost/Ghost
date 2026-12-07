@@ -9,7 +9,6 @@ import type { GhostEventBus } from '../../../../../core/site-dependencies';
 const fs = require('node:fs/promises') as typeof import('node:fs/promises');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const emailService = require('../../../../../core/server/services/email-service');
-const { MemberCommentEvent } = require('../../../../../core/shared/events');
 const ROOT_PATH = require.resolve('../../../../../core/server/services/comments');
 const { EventBus } = require('#foundation/events') as typeof import('#foundation/events');
 
@@ -48,11 +47,10 @@ describe('Comments service root', function () {
     }
   });
 
-  it('injects the event bus boot hands it and MemberCommentEvent into the service api', async function () {
+  it('injects the event bus boot hands it into the service api', async function () {
     await root.init({ eventBus });
 
     assert.equal(root.service.api.eventBus, eventBus);
-    assert.equal(root.service.api.MemberCommentEvent, MemberCommentEvent);
   });
 
   for (const name of ['new-comment', 'new-comment-reply', 'report']) {

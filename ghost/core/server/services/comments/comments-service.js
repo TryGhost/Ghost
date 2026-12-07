@@ -2,6 +2,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const moment = require('moment-timezone');
 const { builder: f, narrow, refine } = require('../../lib/filters');
+const { MemberCommentEvent } = require('../../../shared/events/member-comment-event');
 
 const messages = {
   commentNotFound: 'Comment could not be found',
@@ -118,7 +119,6 @@ class CommentsService {
     urlUtils,
     contentGating,
     eventBus,
-    MemberCommentEvent,
     byNQL,
     t,
     createUnsubscribeUrl,
@@ -138,9 +138,6 @@ class CommentsService {
 
     /** @private */
     this.eventBus = eventBus;
-
-    /** @private */
-    this.MemberCommentEvent = MemberCommentEvent;
 
     /** @private */
     this.byNQL = byNQL;
@@ -833,7 +830,7 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.eventBus.emit(this.MemberCommentEvent, {
+    this.eventBus.emit(MemberCommentEvent, {
       memberId: member,
       postId: post,
       commentId: model.id,
@@ -912,7 +909,7 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.eventBus.emit(this.MemberCommentEvent, {
+    this.eventBus.emit(MemberCommentEvent, {
       memberId: member,
       postId: parentComment.get('post_id'),
       commentId: model.id,
