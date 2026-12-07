@@ -181,9 +181,12 @@ export function sharedModulesWithoutEntry(repository: string) {
   if (!existsSync(shared)) {
     return [];
   }
-  return readdirSync(shared, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => `ghost/shared/${entry.name}`)
+  // statSync follows a symlinked folder, which is a module like any other.
+  return readdirSync(shared)
+    .map((name) => `ghost/shared/${name}`)
+    .filter((folder) =>
+      statSync(path.join(repository, folder), { throwIfNoEntry: false })?.isDirectory(),
+    )
     .filter(
       (folder) =>
         !statSync(path.join(repository, folder, 'index.ts'), { throwIfNoEntry: false })?.isFile(),
@@ -191,12 +194,14 @@ export function sharedModulesWithoutEntry(repository: string) {
     .sort();
 }
 
-// Runtime imports in ghost/shared/ must not form a cycle; a type-only import
-// runs nothing. Each group of files that reach each other through runtime
-// imports is one cycle, found as a strongly connected component (Tarjan).
+// Runtime imports in ghost/shared/ must not form a cycle; a type-only import,
+// and any import in a declaration file, runs nothing. Each group of files that
+// reach each other through runtime imports is one cycle, found as a strongly
+// connected component (Tarjan).
 const typeOnly = new Set(['type-only', 'type-import']);
 export function sharedRuntimeCycles(graph: ICruiseResult) {
-  const inShared = (file: string) => file.startsWith('ghost/shared/');
+  const inShared = (file: string) =>
+    file.startsWith('ghost/shared/') && !/\.d\.[cm]?ts$/.test(file);
   const imports = new Map(
     graph.modules
       .filter(({ source }) => inShared(source))

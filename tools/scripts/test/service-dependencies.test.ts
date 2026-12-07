@@ -2093,6 +2093,9 @@ it('keeps clients, their tests and declaration files included, from importing sh
   const f = fixture(t, {
     'ghost/shared/limits/index.ts': 'export const limits = {}; export type Limit = {};',
     'ghost/shared/limits/types.d.ts': 'export type Policy = {};',
+    // Shared modules and bootstrap are scanned whole, test/ folders included.
+    'ghost/shared/limits/test/fixture.d.ts': 'export type Fixture = {};',
+    'ghost/bootstrap/test/helper.ts': 'export const helper = {};',
     'ghost/bootstrap/index.ts': 'export type Options = {};',
     'contracts/limits/src/index.ts': 'export type Limit = {};',
     'clients/admin/src/runtime.ts': "import '../../../ghost/shared/limits/index.ts';",
@@ -2106,6 +2109,9 @@ it('keeps clients, their tests and declaration files included, from importing sh
       "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
     'clients/admin/src/policy.ts':
       "import type { Policy } from '../../../ghost/shared/limits/types.d.ts';",
+    'clients/admin/src/fixture.ts':
+      "export type { Fixture } from '../../../ghost/shared/limits/test/fixture.d.ts';",
+    'clients/admin/src/helper.ts': "import '../../../ghost/bootstrap/test/helper.ts';",
     'clients/admin/src/contract.ts':
       "import type { Limit } from '../../../contracts/limits/src/index.ts';",
     'clients/admin/test/unit/contract.test.ts':
@@ -2115,7 +2121,9 @@ it('keeps clients, their tests and declaration files included, from importing sh
   assert.equal(result.status, 1, result.stderr);
   const rejected = [
     'clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
+    'clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
     'clients/admin/src/globals.d.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/helper.ts → ghost/bootstrap/test/helper.ts',
     'clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
     'clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
     'clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
@@ -2125,7 +2133,8 @@ it('keeps clients, their tests and declaration files included, from importing sh
     result.stderr.trim().split('\n').sort(),
     [
       ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
-      // types.d.ts is private to the module as well.
+      // These files are private to the module as well.
+      'error shared-modules-through-index: clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
       'error shared-modules-through-index: clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
     ].sort(),
   );
@@ -2142,6 +2151,7 @@ it('lets public app tests, which are not bundled, load the custom field value ru
     [metafields]: 'export const rules = {};',
     'clients/portal/src/fields.ts': `import '../../../${metafields}';`,
     'clients/portal/test/unit/fields.test.ts': `import '../../../../${metafields}';`,
+    'clients/portal/src/fields.test.ts': `import '../../../${metafields}';`,
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
@@ -2160,9 +2170,15 @@ it('rejects runtime import cycles in shared modules, including one dependency-cr
       "import '../c/index.ts'; import type {} from '../a/index.ts'; export const b = {};",
     'ghost/shared/c/index.ts':
       "import '../a/index.ts'; import type {} from '../b/index.ts'; export const c = {};",
-    // Files of one module count too.
+    // Files of one module count too, test/ folders included.
     'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
     'ghost/shared/limits/policy.ts': "import './index.ts';",
+    'ghost/shared/k/index.ts': "import '../l/index.ts'; export const k = {};",
+    'ghost/shared/l/index.ts': "import './test/helper.ts'; export const l = {};",
+    'ghost/shared/l/test/helper.ts': "import '../../k/index.ts';",
+    // Declarations run nothing, even when they import each other.
+    'ghost/shared/labs/a.d.ts': "import { B } from './b'; export interface A { b: B }",
+    'ghost/shared/labs/b.d.ts': "import { A } from './a'; export interface B { a: A }",
     // Closed by a type-only import, so nothing runs in a cycle.
     'ghost/shared/flags/index.ts':
       "import '../labs/index.ts'; export const flags = {}; export type Flag = {};",
@@ -2177,11 +2193,13 @@ it('rejects runtime import cycles in shared modules, including one dependency-cr
       .map((line) => line.replace(/ import each other.*/, '')),
     [
       'error shared-modules-no-runtime-cycles: ghost/shared/a/index.ts, ghost/shared/b/index.ts, ghost/shared/c/index.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/k/index.ts, ghost/shared/l/index.ts, ghost/shared/l/test/helper.ts',
       'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts, ghost/shared/limits/policy.ts',
     ],
   );
   f.write('ghost/shared/c/index.ts', "import type {} from '../a/index.ts'; export const c = {};");
   f.write('ghost/shared/limits/policy.ts', "import type {} from './index.ts';");
+  f.write('ghost/shared/l/test/helper.ts', "import type {} from '../../k/index.ts';");
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });
@@ -2195,7 +2213,10 @@ it('requires an index.ts file in every shared module folder', (t) => {
     // A directory named index.ts is not an entry file.
     'ghost/shared/mail/index.ts/sender.ts': 'export {};',
     'ghost/shared/README.md': '# Shared modules',
+    'ghost/elsewhere/README.md': '# Linked',
   });
+  // A symlinked folder is a module too.
+  f.link('ghost/elsewhere', 'ghost/shared/linked');
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
@@ -2205,11 +2226,12 @@ it('requires an index.ts file in every shared module folder', (t) => {
       .map((line) => line.replace(/ has no index\.ts file.*/, '')),
     [
       'error shared-module-entry: ghost/shared/data/',
+      'error shared-module-entry: ghost/shared/linked/',
       'error shared-module-entry: ghost/shared/mail/',
       'error shared-module-entry: ghost/shared/notes/',
     ],
   );
-  for (const folder of ['data', 'mail', 'notes']) {
+  for (const folder of ['data', 'linked', 'mail', 'notes']) {
     rmSync(path.join(f.root, 'ghost/shared', folder), { recursive: true, force: true });
   }
   const clean = f.lint();

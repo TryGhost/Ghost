@@ -953,7 +953,7 @@ module.exports = {
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
         // Tests are not bundled, so they may load the value rules.
-        pathNot: '^clients/[^/]+/test/',
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[^/]+$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1087,7 +1087,10 @@ module.exports = {
     // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
         '^clients/.*/(coverage|coverage-next)/',
         // Contract tests stay visible, so framework-not-application sees an
         // import of one. The contract rules check only contract source.

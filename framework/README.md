@@ -135,10 +135,12 @@ Review still covers what a static check cannot see:
 - imports the scan cannot read, such as a `require` called through another
   name or a computed specifier, JSDoc types in JavaScript and Ghost's tests;
 - imports of files the scan excludes, which `framework-not-application`
-  does not report: files in a `test/`, `coverage/` or `coverage-next/`
-  directory below the top level of `ghost/`, outside
-  `ghost/core/server/services/`, such as a `test/` directory nested inside
-  `ghost/test/` (files directly in `ghost/test/` are scanned); files in a
+  does not report: files in a `coverage/` or `coverage-next/` directory below
+  the top level of `ghost/`, outside `ghost/core/server/services/`; files in a
+  `test/` directory below the top level of `ghost/`, outside
+  `ghost/core/server/services/`, `ghost/shared/` and `ghost/bootstrap/`, such
+  as a `test/` directory nested inside `ghost/test/` (files directly in
+  `ghost/test/` are scanned); files in a
   `coverage/` or `coverage-next/` directory in `clients/`; files in `coverage/`
   in a contract; `.d.ts`, `.d.mts` and `.d.cts` files outside `clients/`,
   `ghost/shared/` and `ghost/bootstrap/`; and an unresolved `ghost/...` specifier naming the JavaScript
