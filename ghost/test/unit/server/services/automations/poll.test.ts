@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
 
@@ -233,37 +234,6 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
 
-  it.each(['without', 'with'] as const)(
-    'keeps the earliest next poll when the step %s a next step finishes last',
-    async function (lastStep) {
-      const nextReadyAt = new Date(Date.now() + 60 * 1000);
-      const withNext = buildWaitStep({ id: 'with-next' });
-      const withoutNext = buildWaitStep({ id: 'without-next' });
-      automationsApi.fetchAndLockSteps.resolves({
-        steps: [withNext, withoutNext],
-        nextStepReadyAt: null,
-      });
-      const finishLast = async <T>(value: T): Promise<T> => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
-        return value;
-      };
-      automationsApi.finishStepAndEnqueueNext
-        .withArgs(withNext)
-        .callsFake(() =>
-          lastStep === 'with' ? finishLast(nextReadyAt) : Promise.resolve(nextReadyAt),
-        );
-      automationsApi.finishStepAndEnqueueNext
-        .withArgs(withoutNext)
-        .callsFake(() => (lastStep === 'without' ? finishLast(null) : Promise.resolve(null)));
-
-      await poll(options);
-
-      sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
-    },
-  );
-
   it('enqueues another immediate poll when the poll claims the most steps it can', async function () {
     const beforePoll = new Date();
     automationsApi.fetchAndLockSteps.resolves({
@@ -280,6 +250,35 @@ describe('automations poll', function () {
       sinon.match((date) => date instanceof Date && date >= beforePoll && date <= afterPoll),
     );
   });
+
+  it.each(['without', 'with'] as const)(
+    "wait step completion order doesn't affect when the next poll gets scheduled (wait %s a next step finishes last)",
+    async function (lastStep) {
+      const nextReadyAt = new Date(Date.now() + 60 * 1000);
+      const withNext = buildWaitStep({ id: 'with-next' });
+      const withoutNext = buildWaitStep({ id: 'without-next' });
+      automationsApi.fetchAndLockSteps.resolves({
+        steps: [withNext, withoutNext],
+        nextStepReadyAt: null,
+      });
+      const finishLast = async <T>(value: T): Promise<T> => {
+        await sleep(10);
+        return value;
+      };
+      automationsApi.finishStepAndEnqueueNext
+        .withArgs(withNext)
+        .callsFake(() =>
+          lastStep === 'with' ? finishLast(nextReadyAt) : Promise.resolve(nextReadyAt),
+        );
+      automationsApi.finishStepAndEnqueueNext
+        .withArgs(withoutNext)
+        .callsFake(() => (lastStep === 'without' ? finishLast(null) : Promise.resolve(null)));
+
+      await poll(options);
+
+      sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
+    },
+  );
 
   it('marks the step failed without sending when max attempts are exceeded', async function () {
     const nextStepReadyAt = new Date(Date.now() + 60 * 1000);
