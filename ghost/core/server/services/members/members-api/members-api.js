@@ -300,7 +300,7 @@ module.exports = function MembersAPI({
 
   async function getMemberDataFromMagicLinkToken(token, otcVerification) {
     const {
-      email,
+      email: tokenEmail,
       labels = [],
       name = '',
       oldEmail,
@@ -310,15 +310,19 @@ module.exports = function MembersAPI({
       type,
       giftToken,
     } = await getTokenDataFromMagicLinkToken(token, otcVerification);
+    // Members are saved with trimmed emails, which a token made before trimming can lack.
+    const email = typeof tokenEmail === 'string' ? tokenEmail.trim() : tokenEmail;
     if (!email) {
       return null;
     }
 
+    // A member saved with a padded email before trimming is found by the token's email first.
+    let member = !oldEmail && email !== tokenEmail ? await getMemberIdentityData(tokenEmail) : null;
     // The lookup also matches addresses that differ in accents or `ß`; only the member stored
     // under this address (ignoring case) is its member. The row is kept to check signups below.
     const lookupEmail = oldEmail || email;
     const found = await memberBREADService.read({ email: lookupEmail }, { metafieldsFor: null });
-    const member = found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
+    member ??= found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
 
     if (member) {
       if (oldEmail && (!type || type === 'updateEmail')) {

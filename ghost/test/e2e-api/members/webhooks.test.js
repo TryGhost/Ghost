@@ -1416,6 +1416,52 @@ describe('Members API', function () {
       );
     });
 
+    it('Links the subscription to the member whose email the customer’s has with spaces around it', async function () {
+      const owner = await models.Member.add({
+        email: 'checkout-padded@email.com',
+        email_disabled: false,
+      });
+
+      const paddedSubscription = { ...subscription, id: 'sub_padded', customer: 'cus_padded' };
+      subscriptionOverrides.sub_padded = paddedSubscription;
+      set(customer, {
+        id: 'cus_padded',
+        name: 'Test Member',
+        email: '\u2003checkout-padded@email.com',
+        subscriptions: { type: 'list', data: [paddedSubscription] },
+      });
+
+      const webhookPayload = stripeEventPayload({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
+            mode: 'subscription',
+            customer: customer.id,
+            subscription: paddedSubscription.id,
+            metadata: {},
+          },
+        },
+      });
+
+      await membersAgent
+        .post('/webhooks/stripe/')
+        .body(webhookPayload)
+        .header('content-type', 'application/json')
+        .header(
+          'stripe-signature',
+          stripe.webhooks.generateTestHeaderString({
+            payload: webhookPayload,
+            secret: process.env.WEBHOOK_SECRET,
+          }),
+        )
+        .expectStatus(200);
+
+      const member = await models.Member.findOne({ id: owner.id }, { require: true });
+      assert.equal(member.get('status'), 'paid');
+    });
+
     it('Will create a member with default newsletter subscriptions', async function () {
       set(customer, {
         id: 'cus_123',
