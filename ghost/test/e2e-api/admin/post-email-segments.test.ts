@@ -132,7 +132,7 @@ describe('Emailing a post to segments', function () {
   });
 
   beforeEach(function () {
-    configUtils.set('labs', { memberSegments: true });
+    configUtils.set('labs:memberSegments', true);
     mockManager.mockMailgun();
   });
 
@@ -317,7 +317,7 @@ describe('Emailing a post to segments', function () {
     });
 
     function turnFlagOff() {
-      configUtils.set('labs', { memberSegments: false });
+      configUtils.set('labs:memberSegments', false);
     }
 
     it('publishes a scheduled post at its time and sends its email to the segment', async function () {

@@ -1,6 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const lazyJsdom = new URL('./src/lazy-jsdom.ts', import.meta.url).pathname;
+const lazyJsdom = fileURLToPath(new URL('./src/lazy-jsdom.ts', import.meta.url));
 
 // One file, Lexical 0.13.1 and the published Koenig packages inlined, so nothing
 // in it resolves a Koenig package name at runtime. The release archive points

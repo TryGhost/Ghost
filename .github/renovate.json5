@@ -148,6 +148,14 @@
     // semantics and breaks route matching, so this override must never
     // leave the 0.1 line.
     'path-to-regexp',
+
+    // Koenig on Lexical 0.13, the `lexicalUpgrade` rollback target. Moving
+    // them to a release on the current Lexical would leave nothing to roll
+    // back to.
+    '@tryghost/kg-default-nodes-legacy',
+    '@tryghost/kg-html-to-lexical-legacy',
+    '@tryghost/kg-lexical-html-renderer-legacy',
+    '@tryghost/koenig-lexical-legacy',
   ],
   ignorePaths: ['test'],
   packageRules: [

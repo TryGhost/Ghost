@@ -63,14 +63,10 @@ describe('lib/lexical Lexical versions', function () {
   });
 
   it('converts HTML with the selected copy', function () {
-    assert.equal(
-      lexicalLib.htmlToLexicalConverter,
-      require('@tryghost/kg-lexical-legacy').htmlToLexical,
-    );
+    // Lexical 0.54 stamps textFormat on paragraphs, so this also catches the legacy copy drifting onto it
+    const firstBlock = () => lexicalLib.htmlToLexicalConverter('<p>Hi</p>').root.children[0];
+    assert.equal('textFormat' in firstBlock(), false);
     upgraded = true;
-    assert.equal(
-      lexicalLib.htmlToLexicalConverter,
-      require('@tryghost/kg-html-to-lexical').htmlToLexical,
-    );
+    assert.equal('textFormat' in firstBlock(), true);
   });
 });

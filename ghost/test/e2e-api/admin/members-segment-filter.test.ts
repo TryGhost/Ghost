@@ -115,7 +115,7 @@ describe('Members filtered by segment', function () {
   });
 
   beforeEach(function () {
-    configUtils.set('labs', { memberSegments: true });
+    configUtils.set('labs:memberSegments', true);
   });
 
   afterEach(function () {
@@ -515,7 +515,7 @@ describe('Members filtered by segment', function () {
 
   describe('With the memberSegments flag off', function () {
     beforeEach(function () {
-      configUtils.set('labs', { memberSegments: false });
+      configUtils.set('labs:memberSegments', false);
     });
 
     it('rejects a segment in the export', async function () {
