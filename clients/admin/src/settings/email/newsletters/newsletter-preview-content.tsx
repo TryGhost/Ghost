@@ -464,7 +464,7 @@ const NewsletterPreviewContent: React.FC<{
       </div>
       <DividerLine color={dividerColor} dividerStyle="thin" />
 
-      {/* Feedback */}
+      {/* Feedback. On phones the email shows only the icons. */}
       {(showFeedback || showCommentCta || showShareButton) && (
         <>
           <div className="grid gap-5 px-6 py-5">
@@ -479,7 +479,10 @@ const NewsletterPreviewContent: React.FC<{
                       <LucideIcon.ThumbsUp className="size-5" />
                     </span>
                     <span
-                      className="font-sans text-[1.3rem] leading-[1.4] font-medium"
+                      className={clsx(
+                        'font-sans text-[1.3rem] leading-[1.4] font-medium',
+                        isPhone && 'hidden',
+                      )}
                       style={{ color: textColor }}
                     >
                       More like this
@@ -493,7 +496,10 @@ const NewsletterPreviewContent: React.FC<{
                       <LucideIcon.ThumbsDown className="size-5" />
                     </span>
                     <span
-                      className="font-sans text-[1.3rem] leading-[1.4] font-medium"
+                      className={clsx(
+                        'font-sans text-[1.3rem] leading-[1.4] font-medium',
+                        isPhone && 'hidden',
+                      )}
                       style={{ color: textColor }}
                     >
                       Less like this
@@ -510,7 +516,10 @@ const NewsletterPreviewContent: React.FC<{
                     <LucideIcon.MessageCircle className="size-5" />
                   </span>
                   <span
-                    className="font-sans text-[1.3rem] leading-[1.4] font-medium"
+                    className={clsx(
+                      'font-sans text-[1.3rem] leading-[1.4] font-medium',
+                      isPhone && 'hidden',
+                    )}
                     style={{ color: textColor }}
                   >
                     Comment
@@ -526,7 +535,10 @@ const NewsletterPreviewContent: React.FC<{
                     <LucideIcon.Share2 className="size-5" />
                   </span>
                   <span
-                    className="font-sans text-[1.3rem] leading-[1.4] font-medium"
+                    className={clsx(
+                      'font-sans text-[1.3rem] leading-[1.4] font-medium',
+                      isPhone && 'hidden',
+                    )}
                     style={{ color: textColor }}
                   >
                     Share
@@ -661,7 +673,8 @@ const NewsletterPreviewContent: React.FC<{
               You are receiving this because you are a paid subscriber to {siteTitle}. Your
               subscription will renew on 17 Jul 2024.
             </p>
-            <div className="flex">
+            {/* On phones the email stacks these and left-aligns "Manage subscription". */}
+            <div className={clsx('flex', isPhone && 'flex-col gap-3')}>
               <div className="shrink-0 text-base">
                 <p style={{ color: textColor }}>Name: Jamie Larson</p>
                 <p style={{ color: textColor }}>Email: jamie@example.com</p>
@@ -669,7 +682,8 @@ const NewsletterPreviewContent: React.FC<{
               </div>
               <span
                 className={clsx(
-                  'w-full self-end text-right text-base whitespace-nowrap',
+                  'w-full text-base whitespace-nowrap',
+                  isPhone ? 'text-left' : 'self-end text-right',
                   linkStyle === 'underline' && 'underline',
                   linkStyle === 'bold' && 'font-bold',
                 )}
