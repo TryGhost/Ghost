@@ -12,12 +12,16 @@ worker-templates:
   # job_nx_cloud_acceptance: the apps' browser acceptance suites, each on a
   # worker to itself (parallelism: false in nx.json). A fixed count, because
   # Admin's three shards need three workers at once however small the rest of
-  # the run is; the fourth takes the other apps.
+  # the run is; the fourth takes the other apps. fail-after: 0 lets every
+  # suite finish after one fails, as the GitHub-runner matrix does: by
+  # default the first failure stops the workers.
   acceptance:
     workers: 4 ghost-linux-browsers
+    fail-after: 0
   # The same, for runs that don't affect Admin.
   acceptance-apps:
     workers: 2 ghost-linux-browsers
+    fail-after: 0
 
 launch-templates:
   ghost-linux-large:

@@ -1588,10 +1588,6 @@ jobs:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Its own CI Pipeline Execution, apart from job_setup's and job_nx_cloud's.
       NX_CI_EXECUTION_ENV: nx-workers-acceptance
-      # By default one failed task stops every worker, so a failure in one
-      # app would cancel the others' suites; the GitHub-runner matrix lets
-      # every suite finish.
-      NX_CLOUD_DISTRIBUTED_EXECUTION_STOP_AGENTS_ON_FAILURE: 'false'
       NX_CLOUD_ULTRACACHE_MODE: 'on'
       PLAYWRIGHT_PROJECTS: ${{ needs.job_setup.outputs.affected_playwright_projects_str }}
       FORCE_COLOR: 0
