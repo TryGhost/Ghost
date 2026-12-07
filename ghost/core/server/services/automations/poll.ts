@@ -632,7 +632,10 @@ const processEmailSteps = async ({
     steps.map((step) =>
       runStep(step, async () => {
         const member = await checkStep(automationsApi, step);
-        return member ? prepareEmailSend(automationsApi, step, member) : null;
+        if (!member) {
+          return null;
+        }
+        return await prepareEmailSend(automationsApi, step, member);
       }),
     ),
   );
