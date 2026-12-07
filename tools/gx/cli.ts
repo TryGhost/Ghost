@@ -35,7 +35,7 @@ function runFile(path: string) {
 
 registerCommand({
   flags: 'generate',
-  desc: 'Generate a package, contract, service, golden-email or migration.',
+  desc: 'Generate a package, contract, service, golden-email, email-test-kit or migration.',
   setup(group) {
     group.command({
       flags: 'package',
@@ -45,6 +45,15 @@ registerCommand({
         // Keep the existing generator's argument parser and exit behavior.
         process.argv = [...process.argv.slice(0, 2), ...args.slice(2)];
         await import('./create-package.ts');
+      },
+    });
+    group.command({
+      flags: 'email-test-kit',
+      desc: 'Render the newsletter email test kit for email client testing.',
+      run() {
+        commandRun = true;
+        // Runs with the development environment, which locates the local Ghost.
+        runGhostCommand('./generate-email-test-kit.ts', args.slice(2));
       },
     });
     for (const command of [

@@ -106,6 +106,14 @@ For provider-backed development and the test doubles used by browser tests, see
 [Testing Ghost updates](testing-ghost-updates.md).
 For repeatable local datasets, see [Working with test data](test-data.md).
 
+To check how newsletters look in different email clients, run
+`pnpm email:test-kit` with Ghost running. It renders the newsletter in each
+design theme into the git-ignored `email-test-kit/` folder, with a `GUIDE.md`
+saying what to check in each file and a zip to upload to an email testing
+service. `pnpm email:test-kit <theme-id>` re-renders one file. Agents can walk
+you through the check with the
+[`email-test-kit` skill](../../.agents/skills/email-test-kit/SKILL.md).
+
 ## Run Focused Tests
 
 Nx can run a target for one workspace from the repository root:

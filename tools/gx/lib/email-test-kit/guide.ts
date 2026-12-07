@@ -1,0 +1,89 @@
+import {
+  CLIENTS,
+  DEFAULT_SETTINGS,
+  KNOWN_QUIRKS,
+  SETTING_LABELS,
+  THEMES,
+  type SettingValue,
+  type Theme,
+} from './themes.ts';
+
+function describeValue(value: SettingValue): string {
+  if (value === true) {
+    return 'on';
+  }
+  if (value === false) {
+    return 'off';
+  }
+  if (value === null) {
+    return 'automatic';
+  }
+  if (/^https?:\/\//.test(value)) {
+    return 'set';
+  }
+  if (value.startsWith('<')) {
+    return 'set';
+  }
+  return value.replaceAll('_', '-');
+}
+
+// The settings a theme changes, in plain words, such as "card layout: card".
+export function describeSettings(theme: Theme): string[] {
+  return Object.entries(theme.settings)
+    .filter(([key, value]) => DEFAULT_SETTINGS[key] !== value)
+    .map(([key, value]) => `${SETTING_LABELS[key] ?? key}: ${describeValue(value)}`);
+}
+
+export function buildGuide(themes: Theme[] = THEMES): string {
+  const lines = [
+    '# Email test kit',
+    '',
+    `${themes.length} versions of the same newsletter email, each with different design settings.`,
+    'Together they use every newsletter design option, so a problem in any email',
+    'client shows up in at least one of them.',
+    '',
+    '## How to use it',
+    '',
+    '1. Upload the HTML files to Parcel (or another email testing service).',
+    '2. For each file, look at it in the clients below.',
+    '3. Compare each file with 01-default, and check the points listed for it.',
+    '4. Ignore the known quirks at the end of this guide.',
+    '',
+    '## Clients to check',
+    '',
+    ...CLIENTS.map((client) => `- ${client}`),
+    '',
+    '## The files',
+    '',
+  ];
+
+  for (const theme of themes) {
+    const changes = describeSettings(theme);
+    lines.push(`### ${theme.file}: ${theme.title}`, '', theme.summary, '');
+    lines.push(
+      theme.memberStatus === 'free'
+        ? 'Shown to a **free** member.'
+        : 'Shown to a **paid** member, so the whole post is visible.',
+      '',
+    );
+    if (changes.length > 0) {
+      lines.push('Settings changed from a new newsletter:', '');
+      lines.push(...changes.map((change) => `- ${change}`), '');
+    } else {
+      lines.push('No settings changed.', '');
+    }
+    lines.push('What to look at:', '');
+    lines.push(...theme.lookFor.map((point) => `- ${point}`), '');
+  }
+
+  lines.push(
+    '## Known quirks to ignore',
+    '',
+    ...KNOWN_QUIRKS.map((quirk) => `- ${quirk}`),
+    '- The comment button only appears when comments are switched on for the site.',
+    '- The publication icon only appears when the site has one.',
+    '- Images are fixed sample pictures, not the ones on your site.',
+    '',
+  );
+  return lines.join('\n');
+}

@@ -147,7 +147,7 @@
     "@tryghost/url-utils": "catalog:",
     "@tryghost/validator": "catalog:",
     "@tryghost/version": "2.4.0",
-    "@tryghost/zip": "4.1.0",
+    "@tryghost/zip": "catalog:",
     "@x402/core": "catalog:",
     "@x402/evm": "catalog:",
     "@x402/hono": "catalog:",

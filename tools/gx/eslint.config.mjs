@@ -26,8 +26,8 @@ export default [
     extraSrcRules: cliRules,
   }),
   ...nodeLibConfig({
-    srcGlobs: ['generate-golden-email.ts'],
-    // Preserve the migrated command's terminal output.
+    srcGlobs: ['generate-golden-email.ts', 'generate-email-test-kit.ts'],
+    // Preserve the migrated command's terminal output; the email test kit prints the same way.
     extraSrcRules: { ...cliRules, 'no-console': 'off' },
   }),
   ...nodeLibConfig({

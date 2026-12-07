@@ -395,6 +395,9 @@ catalogs:
     '@tryghost/validator':
       specifier: 3.3.0
       version: 3.3.0
+    '@tryghost/zip':
+      specifier: 4.1.0
+      version: 4.1.0
     '@types/csso':
       specifier: 5.0.5
       version: 5.0.5
@@ -2504,7 +2507,7 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@tryghost/zip':
-        specifier: 4.1.0
+        specifier: 'catalog:'
         version: 4.1.0
       '@x402/core':
         specifier: 'catalog:'
@@ -4722,6 +4725,9 @@ importers:
       '@tryghost/pretty-cli':
         specifier: 'catalog:'
         version: 3.4.4
+      '@tryghost/zip':
+        specifier: 'catalog:'
+        version: 4.1.0
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4

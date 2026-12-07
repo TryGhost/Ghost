@@ -52,6 +52,46 @@ and removes its temporary draft post. Output paths resolve from your current
 directory.
 
 The command lives in `tools/gx`; its golden-post fixture remains under Ghost tests.
+To test the email in every design option across email clients, use the
+[email test kit](#email-test-kit) instead.
+
+## Email test kit
+
+Run `pnpm email:test-kit` (or `pnpm gx generate email-test-kit`) with the local
+Ghost running (`pnpm dev:up`). It needs no arguments and no API key. It renders
+the golden post as nine newsletter emails, one per design theme, and replaces
+the git-ignored `email-test-kit/` folder at the repository root with:
+
+- `01-default.html` to `09-card-dark-free.html`, one file per theme;
+- `GUIDE.md`, which says what each file changes, what to look at, which clients
+  to check and which quirks to ignore;
+- `email-test-kit.zip`, holding the HTML files and the guide, for uploading to
+  Parcel.
+
+Pass a theme ID, such as `pnpm gx generate email-test-kit card-light`, to
+rewrite only that file; the guide and zip are left as they were. An unknown ID
+lists the valid ones. On macOS the folder opens in Finder afterwards unless the
+output is not a terminal or `--no-open` is passed.
+
+The command runs with the checkout's development environment, finds the local
+Ghost from it and reads an Admin API key Ghost already has from its database.
+It renders with its own archived newsletter, `email-test-kit`, which it creates
+on first use and reapplies each theme to; it changes no other newsletter and no
+site setting. After applying a theme it reads the newsletter back and stops,
+naming the option, if Ghost didn't keep a setting. Eight themes render for a paid
+member and `card-dark-free` for a free one: the temporary post is paid-only, so
+the free version stops at the golden post's paywall card. The temporary post is
+always deleted.
+
+Email testing services can't reach a local Ghost, so the kit uses fixed public
+images for the header and feature images and swaps any other image pointing at
+the local site, such as the site icon or latest-post thumbnails, for a public
+one.
+
+The themes live in `lib/email-test-kit/themes.ts`, apart from the command's
+argument handling, and between them use every allowed value of every newsletter
+design setting. `test/email-test-kit.test.ts` fails when a setting or value in
+Ghost's schema is not covered, so add new design settings to a theme.
 
 ## Database migration generator
 

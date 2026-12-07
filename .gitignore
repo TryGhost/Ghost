@@ -232,3 +232,6 @@ yalc.lock
 .github/instructions/nx.instructions.md
 
 .nx/migrate-runs
+
+# Email test kit output (pnpm email:test-kit)
+/email-test-kit
