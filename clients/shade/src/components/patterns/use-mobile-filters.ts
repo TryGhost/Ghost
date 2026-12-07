@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { useShade } from '@/providers/shade-context';
 
 const query = '(width < 1024px)';
 const subscribe = (onChange: () => void) => {
@@ -9,14 +8,8 @@ const subscribe = (onChange: () => void) => {
 };
 const getSnapshot = () => window.matchMedia(query).matches;
 
-const subscribeDisabled = () => () => {};
-const getDisabledSnapshot = () => false;
+const getServerSnapshot = () => false;
 
 export function useMobileFilters() {
-  const { admin7Mobile: enabled } = useShade();
-  return useSyncExternalStore(
-    enabled ? subscribe : subscribeDisabled,
-    enabled ? getSnapshot : getDisabledSnapshot,
-    getDisabledSnapshot,
-  );
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

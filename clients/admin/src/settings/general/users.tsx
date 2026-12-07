@@ -76,7 +76,10 @@ const Owner: React.FC<OwnerProps> = ({ user }) => {
 
   return (
     <div
-      className={clsx('group flex gap-3', hasAdminAccess(currentUser) && 'cursor-pointer')}
+      className={clsx(
+        'group flex gap-3 max-lg:has-[:focus-visible]:ring-1 max-lg:has-[:focus-visible]:ring-focus-ring',
+        hasAdminAccess(currentUser) && 'cursor-pointer',
+      )}
       data-testid="owner-user"
       onClick={showDetailModal}
     >
@@ -86,7 +89,7 @@ const Owner: React.FC<OwnerProps> = ({ user }) => {
           {user.name} &mdash; <strong>Owner</strong>{' '}
           {hasAdminAccess(currentUser) && (
             <Button
-              className="ml-2 group-hover:visible in-data-[admin7-mobile=true]:max-lg:hidden md:invisible"
+              className="ml-2 group-hover:visible max-lg:sr-only lg:invisible"
               size="sm"
               type="button"
               variant="ghost"
