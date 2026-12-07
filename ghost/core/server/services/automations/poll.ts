@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { Promisable } from 'type-fest';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { RecordEmailSentOptions } from './automations-repository-2';
@@ -174,7 +175,10 @@ const doesMemberMatchTriggerRuleScope = (
 /**
  * Run a function for a step. If that function fails, log an error and return null.
  */
-const runStepFn = async <T>(step: AutomationStepToRun, fn: () => Promise<T>): Promise<T | null> => {
+const runStepFn = async <T>(
+  step: Pick<AutomationStepToRun, 'id'>,
+  fn: () => Promisable<T>,
+): Promise<T | null> => {
   try {
     return await fn();
   } catch (err) {
