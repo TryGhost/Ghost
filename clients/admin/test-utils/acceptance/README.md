@@ -3,13 +3,21 @@
 Full-app tests: the **real admin app** (the same provider stack as `src/main.tsx`) booted in a **real Chromium** instance via Vitest Browser Mode, against a **fake Ghost Admin API** — a simplified working implementation served in-browser through MSW, the same test-double family as e2e's fake-stripe-server and fake-mailgun-server. The shell's boot chrome (settings/config/site/me, sidebar members count, active theme, the ghost.org changelog feed) is handled by default — specs never mention it.
 
 CI uploads `admin-acceptance-results-<shard>` artifacts containing Vitest's JSON
-report at `clients/admin/test-results/acceptance.json`, for both passing and failing
+report at `clients/admin/test-results/acceptance-<shard>.json`, for both passing and failing
 runs. Each shard's GitHub Actions summary shows test counts, elapsed suite time,
 failed tests, and the slowest files and tests. Use the JSON report's suite
 start/end times and assertion durations to compare shard work, identify slow
 journeys, and investigate timeouts. A failure alone does not prove flakiness;
 compare repeated runs of the same commit. Console output stays minimal;
 failure screenshots remain separate artifacts.
+
+`--shard` splits files by their duration in `timings.json`, so the slowest files
+spread across shards; a file missing from it counts as the median. Refresh it
+when shard times drift apart, from the JSON reports of every shard of one run:
+
+```bash
+jq -s '[.[].testResults[] | {key: (.name | sub(".*/clients/admin/"; "")), value: (((.endTime - .startTime) / 1000) | round)}] | sort_by(.key) | from_entries' acceptance-*.json > test-utils/acceptance/timings.json
+```
 
 Local runs also write the JSON report. A successful Nx cache hit restores
 `test-results/acceptance.json` for the requested shard, so CI summaries and
