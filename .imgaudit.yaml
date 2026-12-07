@@ -1,0 +1,6 @@
+# Advisory only: report findings without failing the build.
+fail-on: none
+
+ignore-images:
+  # Images published by this project.
+  - ghcr.io/tryghost/ghost*
