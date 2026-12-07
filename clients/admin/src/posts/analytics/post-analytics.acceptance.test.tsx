@@ -763,6 +763,36 @@ describe('Post analytics overview', () => {
       .toHaveTextContent('No sources data available');
   });
 
+  it.each([
+    { visits: 0, badge: 'No visitors yet' },
+    { visits: 1, badge: '1 visitor' },
+  ])(
+    'shows $visits gift link visitors on the card and in the gift link dialog',
+    async ({ visits, badge }) => {
+      seedPostAnalyticsWorld({ visibility: 'paid' });
+      const giftLinks = {
+        gift_links: [{ token: 'gift-token', created_at: `${daysAgo(1)}T10:00:00.000Z` }],
+      };
+      fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/gift_links/`), giftLinks);
+      fakeAdminEndpoint('PUT', new RegExp(`^/posts/${POST_ID}/gift_links/`), giftLinks);
+      const visitsApi = fakeTinybirdPipe(
+        'api_gift_link_visits',
+        visits ? [{ gift_link: 'gift-token', visits, views: visits }] : [],
+      );
+      await renderAdminApp(`/posts/analytics/${POST_ID}`, { boot: webAnalyticsBootOverrides() });
+
+      await expect
+        .element(postAnalyticsScreen.giftLinkCardVisitors())
+        .toHaveTextContent(new RegExp(`^${visits}$`));
+      expect(visitsApi.lastRequest?.params.get('gift_link')).toBe('gift-token');
+      expect(visitsApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
+
+      await postAnalyticsScreen.giftLinkShareButton().click();
+
+      await expect.element(postAnalyticsScreen.giftLinkVisitorsBadge()).toHaveTextContent(badge);
+    },
+  );
+
   it('hides the growth tab and section when member source tracking is off', async () => {
     seedEmptyPostAnalyticsWorld();
     const boot = webAnalyticsBootOverrides();
@@ -874,6 +904,33 @@ describe('Post analytics web', () => {
     await expect.poll(() => sentLocation(kpisApi)).toBe(true);
     await expect.poll(() => sentLocation(topLocationsApi)).toBe(true);
     await expect.poll(() => sentLocation(topSourcesApi)).toBe(true);
+  });
+
+  it('filters by a clicked source and stops offering the applied field', async () => {
+    const { kpisApi } = seedPostAnalyticsWorld();
+    await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
+
+    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toHaveTextContent('170');
+    await postAnalyticsScreen.sourceRow('google.com').click();
+
+    await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/web?source=google.com`);
+    await expect.element(postAnalyticsScreen.filterContainer()).toHaveTextContent('Source');
+    await expect
+      .poll(() =>
+        kpisApi.requests.some(
+          ({ params }) =>
+            params.get('source') === 'google.com' && params.get('post_uuid') === POST_UUID,
+        ),
+      )
+      .toBe(true);
+
+    await postAnalyticsScreen.filterButton().click();
+    for (const field of ['Audience', 'Device', 'Location', 'UTM Source', 'UTM Medium']) {
+      await expect.element(postAnalyticsScreen.filterOption(field)).toBeVisible();
+    }
+    await expect(postAnalyticsScreen.filterOption('Source')).toHaveCount(0);
+    // The view is already scoped to one post.
+    await expect(postAnalyticsScreen.filterOption('Post or page')).toHaveCount(0);
   });
 });
 

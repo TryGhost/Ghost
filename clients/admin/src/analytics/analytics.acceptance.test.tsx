@@ -344,6 +344,114 @@ describe('Analytics web traffic', () => {
     await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('No visitors');
     await expect.element(analyticsScreen.topSourcesCard()).toHaveTextContent('No visitors');
     await expect.element(analyticsScreen.locationsCard()).toHaveTextContent('No visitors');
+    await expect(analyticsScreen.locationRows()).toHaveCount(0);
+    await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
+  });
+
+  it('draws the world map beside the seeded locations, unknown ones last', async () => {
+    seedEmptyAnalyticsWorld();
+    fakeAdminStats.topContent([]);
+    fakeTinybirdPipe('api_top_sources', []);
+    fakeTinybirdPipe('api_top_locations', [
+      { location: '', visits: 30 },
+      { location: 'US', visits: 200 },
+      { location: 'GB', visits: 50 },
+    ]);
+    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+
+    await expect.element(analyticsScreen.locationRow('US')).toHaveTextContent('United States');
+    await expect.element(analyticsScreen.locationRow('US')).toHaveTextContent('200');
+    await expect.element(analyticsScreen.locationRow('GB')).toHaveTextContent('United Kingdom');
+    expect(
+      analyticsScreen
+        .locationRows()
+        .elements()
+        .map((row) => row.getAttribute('data-testid')),
+    ).toEqual(['location-row-US', 'location-row-GB', 'location-row-Unknown']);
+
+    // The map's countries come from a bundled data package, not from the API.
+    await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
+    await expect.element(analyticsScreen.worldMapCountry('United Kingdom')).toBeInTheDocument();
+  });
+
+  it('filters by a clicked source until the filter is removed', async () => {
+    const { kpisApi } = seedAnalyticsWorld();
+    fakeAdminStats.topContent([]);
+    const sourcesApi = fakeTinybirdPipe('api_top_sources', [
+      { source: 'google.com', visits: 170 },
+      { source: '', visits: 80 },
+    ]);
+    const locationsApi = fakeTinybirdPipe('api_top_locations', [{ location: 'US', visits: 200 }]);
+    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+
+    await expect.element(analyticsScreen.sourceRow('direct')).toHaveTextContent('Direct');
+    await analyticsScreen.sourceRow('google.com').click();
+
+    await expect.poll(currentRoute).toBe('/analytics/web?source=google.com');
+    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Source');
+    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('google.com');
+    await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('google.com');
+    await expect.poll(() => locationsApi.lastRequest?.params.get('source')).toBe('google.com');
+    // The applied filter reads its own options from the same pipe, unfiltered.
+    await expect
+      .poll(() => sourcesApi.requests.some(({ params }) => params.get('source') === 'google.com'))
+      .toBe(true);
+
+    await analyticsScreen.removeFilterButton().click();
+
+    await expect.poll(currentRoute).toBe('/analytics/web');
+    await expect(analyticsScreen.removeFilterButton()).toHaveCount(0);
+    await expect.element(analyticsScreen.sourceRow('direct')).toHaveTextContent('Direct');
+  });
+
+  it('offers the filter fields and lists each source with its visits', async () => {
+    const { kpisApi } = seedAnalyticsWorld();
+    fakeAdminStats.topContent([]);
+    fakeTinybirdPipe('api_top_sources', [
+      { source: 'google.com', visits: 170 },
+      { source: '', visits: 80 },
+    ]);
+    fakeTinybirdPipe('api_top_locations', [{ location: 'US', visits: 200 }]);
+    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+
+    await analyticsScreen.filterButton().click();
+    for (const field of [
+      'Audience',
+      'Post or page',
+      'Source',
+      'Device',
+      'Location',
+      'Gift link',
+      'UTM Source',
+      'UTM Medium',
+      'UTM Campaign',
+    ]) {
+      await expect.element(analyticsScreen.filterOption(field)).toBeVisible();
+    }
+
+    await analyticsScreen.filterOption('Source').click();
+    await expect.element(analyticsScreen.filterOption(/google\.com/)).toHaveTextContent('170');
+    await expect.element(analyticsScreen.filterOption(/Direct/)).toHaveTextContent('80');
+    await analyticsScreen.filterOption(/Direct/).click();
+
+    // Direct traffic is the empty source, which the URL carries as a marker.
+    await expect.poll(currentRoute).toBe('/analytics/web?source=__empty__');
+    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Direct');
+    await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('');
+  });
+
+  it('scopes the web pipes to gift link traffic from the Gift link filter', async () => {
+    const { kpisApi } = seedAnalyticsWorld();
+    seedEmptyWebTraffic();
+    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+
+    await analyticsScreen.filterButton().click();
+    await analyticsScreen.filterOption('Gift link').click();
+    await analyticsScreen.filterOption('used').click();
+
+    await expect.poll(currentRoute).toBe('/analytics/web?gift_link=true');
+    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Gift link');
+    await expect.poll(() => kpisApi.lastRequest?.params.get('gift_link')).toBe('true');
   });
 
   it('keeps the empty state across the top content tabs', async () => {
@@ -503,6 +611,25 @@ describe('Analytics newsletters', () => {
     await expect.element(row).toHaveTextContent('50%');
     expect(clickRequests.requests.length).toBeGreaterThan(clickCount);
     expect(basicRequests.requests.length).toBe(basicCount);
+  });
+
+  it('shows the subscriber change between the first and last day of the period', async () => {
+    seedAnalyticsWorld();
+    fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+    fakeAdminStats.newsletterSubscribers({
+      total: 3,
+      values: [
+        { date: daysAgo(20), value: 1 },
+        { date: daysAgo(10), value: 2 },
+        { date: daysAgo(1), value: 3 },
+      ],
+    });
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
+
+    await expect.element(analyticsScreen.totalSubscribersValue()).toHaveTextContent('3');
+    await expect.element(analyticsScreen.totalSubscribersDiff()).toHaveTextContent('+200%');
   });
 
   it('uses every send for averages and charts while limiting top newsletters', async () => {
