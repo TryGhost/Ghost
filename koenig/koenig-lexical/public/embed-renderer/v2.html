@@ -24,14 +24,19 @@
 //   Relative URLs then resolve against this page, so the html needs a `<base>`
 //
 // Render messages may come from any ancestor, such as Ghost Admin above a host
-// document of its own that hears the ready message for it. Card sizing reports
-// still go to the parent, so a card is rendered by its parent.
+// document of its own that hears the ready message for it. A card reports its
+// height to the window that rendered it.
 (function () {
     var VERSION = 2;
     var TOKEN = Array.prototype.join.call(window.crypto.getRandomValues(new Uint32Array(4)), '-');
 
     // runs inside the rendered embed and reports the height it needs
-    function reportHeight(parentOrigin, version) {
+    function reportHeight(targetOrigin, version, depth) {
+        var target = window;
+        for (var i = 0; i < depth; i++) {
+            target = target.parent;
+        }
+
         var body = document.body;
         body.style.display = 'flex';
         body.style.margin = '0';
@@ -72,7 +77,7 @@
         }
 
         function report() {
-            window.parent.postMessage({type: 'kg-embed-resize', version: version, height: getHeight()}, parentOrigin);
+            target.postMessage({type: 'kg-embed-resize', version: version, height: getHeight()}, targetOrigin);
         }
 
         // embeds such as Twitter load richer content after the first render
@@ -84,21 +89,23 @@
 
     // Admin may frame the renderer inside a host document of its own, so it talks to an
     // ancestor rather than only the parent. Any ancestor could frame the renderer directly anyway.
-    function isAncestor(source) {
-        for (var ancestor = window.parent; ; ancestor = ancestor.parent) {
+    // Returns how many windows up the source is, or 0 when it isn't an ancestor.
+    function ancestorDepth(source) {
+        var ancestor = window;
+        for (var depth = 1; ancestor !== ancestor.parent; depth++) {
+            ancestor = ancestor.parent;
             if (source === ancestor) {
-                return true;
-            }
-            if (ancestor === ancestor.parent) {
-                return false;
+                return depth;
             }
         }
+        return 0;
     }
 
     window.addEventListener('message', function onRender(event) {
         var data = event.data;
+        var depth = ancestorDepth(event.source);
 
-        if (!isAncestor(event.source) || !data || data.type !== 'kg-embed-render' || data.version !== VERSION || data.token !== TOKEN || typeof data.html !== 'string') {
+        if (!depth || !data || data.type !== 'kg-embed-render' || data.version !== VERSION || data.token !== TOKEN || typeof data.html !== 'string') {
             return;
         }
 
@@ -113,7 +120,7 @@
         var html = data.html;
 
         if (data.sizing !== false) {
-            html = html + '<script>(' + reportHeight.toString() + ')(' + JSON.stringify(event.origin) + ', ' + VERSION + ');<\/script>';
+            html = html + '<script>(' + reportHeight.toString() + ')(' + JSON.stringify(event.origin) + ', ' + VERSION + ', ' + depth + ');<\/script>';
         }
 
         document.open();

@@ -12,13 +12,17 @@ const rendererFile = path.resolve(__dirname, '../../public/embed-renderer/v2.htm
 const RENDERER = 'http://embeds.test/embed-renderer/v2.html';
 const ADMIN = 'http://admin.test/';
 
-// Admin's page: an empty host document on Admin's origin, which frames the renderer once Admin
-// is listening for its messages there
+// Admin's page: a host document on Admin's origin, which frames the renderer once Admin is
+// listening for its messages there. The host can render too, as the renderer's parent.
 const adminPage = `<!doctype html>
 <body>
-<iframe id="host" srcdoc="<!doctype html><body>"></iframe>
+<iframe id="host" srcdoc="<!doctype html><body><script>window.render = message => frames[0].postMessage(message, 'http://embeds.test')</script>"></iframe>
 <script>
     window.messages = [];
+    window.ownMessages = [];
+    window.addEventListener('message', (event) => {
+        window.ownMessages.push(event.data);
+    });
     const host = document.getElementById('host');
     host.addEventListener('load', () => {
         host.contentWindow.addEventListener('message', (event) => {
@@ -32,6 +36,7 @@ const adminPage = `<!doctype html>
     window.render = (message) => {
         host.contentDocument.querySelector('iframe').contentWindow.postMessage(message, 'http://embeds.test');
     };
+    window.renderFromHost = message => host.contentWindow.render(message);
 </script>`;
 
 test.describe('Embed renderer, version 2', () => {
@@ -68,19 +73,25 @@ test.describe('Embed renderer, version 2', () => {
         expect(await page.evaluate(() => window.messages.some(message => message.type === 'kg-embed-resize'))).toBe(false);
     });
 
-    test('sizes a card for its parent', async ({page}) => {
-        const {token} = await ready(page);
+    for (const [renderer, render, heard, unheard] of [
+        ['its parent', 'renderFromHost', 'messages', 'ownMessages'],
+        ['a window above its parent', 'render', 'ownMessages', 'messages']
+    ]) {
+        test(`reports a card's height to the window that rendered it: ${renderer}`, async ({page}) => {
+            const {token} = await ready(page);
 
-        await page.evaluate(token => window.render({
-            type: 'kg-embed-render',
-            version: 2,
-            token,
-            html: '<div id="card" style="height: 240px">A card</div>'
-        }), token);
+            await page.evaluate(([render, token]) => window[render]({
+                type: 'kg-embed-render',
+                version: 2,
+                token,
+                html: '<div id="card" style="height: 240px">A card</div>'
+            }), [render, token]);
 
-        await expect(rendered(page).locator('#card')).toHaveText('A card');
-        await expect.poll(() => page.evaluate(() => window.messages.find(message => message.type === 'kg-embed-resize')?.height)).toBe(240);
-    });
+            await expect(rendered(page).locator('#card')).toHaveText('A card');
+            await expect.poll(() => page.evaluate(heard => window[heard].find(message => message.type === 'kg-embed-resize')?.height, heard)).toBe(240);
+            expect(await page.evaluate(unheard => window[unheard].some(message => message.type === 'kg-embed-resize'), unheard)).toBe(false);
+        });
+    }
 
     test('renders once, and only for a render with its token and version', async ({page}) => {
         const {token} = await ready(page);
