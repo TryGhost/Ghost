@@ -77,7 +77,7 @@ describe('Admin API filter query shapes', function () {
         [
           'a filter given as an object',
           () => `filter[slug]=${encodeURIComponent(slugs[0])}`,
-          'FILTER_NOT_TEXT',
+          'FILTER_SYNTAX',
         ],
       ];
 
@@ -88,6 +88,11 @@ describe('Admin API filter query shapes', function () {
           assert.equal(body.errors[0].code, code);
         });
       }
+
+      it('refuses a filter that cannot be turned into text as invalid', async function () {
+        const { body } = await agent.get(`${resource}/?filter[toString]=x`).expectStatus(422);
+        assert.equal(body.errors[0].type, 'ValidationError');
+      });
     });
   }
 });

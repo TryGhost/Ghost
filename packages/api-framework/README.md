@@ -107,8 +107,16 @@ edit: {
 `filterTransforms` is one transform, or a list of them applied in order, that shapes the method's
 `filter` option before the query runs. The framework does not know what a transform is: the filter
 stage passes the method's transforms, or an empty list, to the `prepareFilter` function in the API
-utilities with the frame. A method with transforms fails with an `IncorrectUsageError` when the
-utilities have no `prepareFilter` function.
+utilities with the frame and the filter texts. A method with transforms fails with an
+`IncorrectUsageError` when the utilities have no `prepareFilter` function.
+
+Before any stage runs and before the cache key is built, the framework reads the `filter` option
+as text: a value that can be turned into text becomes that text, and a list becomes a list of
+texts. A value that cannot, such as the object `?filter[toString]=x` produces, is refused with a
+`ValidationError` (HTTP 422). The filter stage reads the option the same way when it runs, after
+validation, and hands `prepareFilter` its texts as a non-empty list (`FilterTexts`), or `null`
+when the option is absent, empty text or an empty list. The stage runs either way, so transforms
+can add conditions when there is no filter.
 
 #### Examples
 
