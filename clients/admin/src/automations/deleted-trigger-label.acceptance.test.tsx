@@ -41,7 +41,7 @@ describe('Deleted automation trigger label', () => {
       return { automations: [saved] };
     });
     await renderAdminApp('/automations/first', {
-      labs: { automations: true, automationsLeadMagnets: true },
+      labs: { automations: true },
     });
     await expect.element(picker()).toHaveTextContent('(label deleted)');
     await expect.element(picker()).toHaveAttribute('aria-invalid', 'true');

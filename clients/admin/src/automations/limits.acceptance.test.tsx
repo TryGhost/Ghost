@@ -35,6 +35,7 @@ describe('Automation plan limits', () => {
         automations: [detail('created')],
       });
       await renderAdminApp('/automations/new', boot(1, upgradeUrl));
+      await page.getByRole('button', { name: /^Free member signed up/ }).click();
       await page.getByRole('button', { name: 'Add step', exact: true }).click();
       await page.getByTestId('step-picker').getByRole('button', { name: /^Wait/ }).click();
       await publish();
@@ -60,6 +61,7 @@ describe('Automation plan limits', () => {
     setup();
     counts(['active']);
     await renderAdminApp('/automations/new', boot(1, '#/automations/first'));
+    await page.getByRole('button', { name: /^Free member signed up/ }).click();
     await page.getByRole('button', { name: 'Add step', exact: true }).click();
     await page.getByTestId('step-picker').getByRole('button', { name: /^Wait/ }).click();
     await publish();
@@ -155,6 +157,7 @@ describe('Automation plan limits', () => {
       };
     });
     await renderAdminApp('/automations/new', boot(max));
+    await page.getByRole('button', { name: /^Free member signed up/ }).click();
     await page.getByRole('button', { name: 'Add step', exact: true }).click();
     await page.getByTestId('step-picker').getByRole('button', { name: /^Wait/ }).click();
     // Creation reads the list for naming and the existing total-automation cap.

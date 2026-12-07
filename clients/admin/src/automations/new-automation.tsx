@@ -72,12 +72,11 @@ const SEGMENT_ENTERED_OPTION = [
 
 const TriggerPicker: React.FC<{
   automation: AutomationDetail;
-  labelTriggerEnabled: boolean;
   segmentTriggerEnabled: boolean;
   stripeEnabled: boolean;
   // `cardTop`: where the card sits, so the editor can open with the trigger in the same place.
   onPick: (trigger: PickedTrigger, cardTop: number) => void;
-}> = ({ automation, labelTriggerEnabled, segmentTriggerEnabled, stripeEnabled, onPick }) => {
+}> = ({ automation, segmentTriggerEnabled, stripeEnabled, onPick }) => {
   const { dialogProps } = useUnsavedChangesGuard({ when: true });
   const options: Array<
     | (typeof TRIGGER_OPTIONS)[number]
@@ -89,9 +88,7 @@ const TriggerPicker: React.FC<{
     options.push(TRIGGER_OPTIONS[1]);
     options.push(SUBSCRIPTION_CHANGED_OPTION);
   }
-  if (labelTriggerEnabled) {
-    options.push(LABEL_ADDED_OPTION);
-  }
+  options.push(LABEL_ADDED_OPTION);
   if (segmentTriggerEnabled) {
     options.push(SEGMENT_ENTERED_OPTION);
   }
@@ -180,9 +177,7 @@ const NewAutomationSession: React.FC<
     isStripeReady: boolean;
   }
 > = ({ children, automations, stripeEnabled, isStripeReady }) => {
-  const isLeadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
   const isSegmentsEnabled = useFeatureFlag('automationsSegments');
-  const shouldShowChooser = stripeEnabled || isLeadMagnetsEnabled || isSegmentsEnabled;
   const [initialAutomation, setInitialAutomation] = React.useState<AutomationDetail | null>(null);
   // Where the trigger was picked, once it has been.
   const [triggerTop, setTriggerTop] = React.useState<number | null>(null);
@@ -198,7 +193,7 @@ const NewAutomationSession: React.FC<
         updated_at: '',
         actions: [],
         edges: [],
-        trigger_rules: shouldShowChooser ? [] : buildTriggerRules({ triggerType: 'free_signup' }),
+        trigger_rules: [],
       });
     }
     return <NewAutomationLoading />;
@@ -207,7 +202,6 @@ const NewAutomationSession: React.FC<
     return (
       <TriggerPicker
         automation={initialAutomation}
-        labelTriggerEnabled={isLeadMagnetsEnabled}
         segmentTriggerEnabled={isSegmentsEnabled}
         stripeEnabled={stripeEnabled}
         onPick={(trigger, cardTop) => {

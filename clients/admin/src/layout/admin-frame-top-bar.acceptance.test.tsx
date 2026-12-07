@@ -155,7 +155,7 @@ describe('Admin 7 frame top bar', () => {
         automations: true,
       },
     });
-    await expect.element(page.getByRole('button', { name: 'Add step', exact: true })).toBeVisible();
+    await expect.element(page.getByText('Select a trigger', { exact: true })).toBeVisible();
 
     await userEvent.keyboard('{Alt>}2{/Alt}');
 
