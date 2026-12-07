@@ -4,7 +4,7 @@ import {Tooltip} from './Tooltip';
 import {usePreviousFocus} from '../../hooks/usePreviousFocus';
 
 interface ButtonGroupButton {
-    label?: string;
+    label: string;
     name: string;
     Icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
     dataTestId?: string;
@@ -43,7 +43,7 @@ export function ButtonGroup({buttons = [], selectedName, onClick, hasTooltip = t
 interface ButtonGroupIconButtonProps {
     dataTestId?: string;
     onClick: (name: string) => void;
-    label?: string;
+    label: string;
     ariaLabel?: string;
     name: string;
     selectedName: string;
@@ -69,7 +69,7 @@ export function ButtonGroupIconButton({dataTestId, onClick, label, ariaLabel, na
                 onMouseDown={handleMousedown}
             >
                 {Icon ? <Icon className="size-4 stroke-2" /> : label}
-                {(Icon && label && hasTooltip) && <Tooltip label={label} />}
+                {(Icon && hasTooltip) && <Tooltip label={label} />}
             </button>
         </li>
     );
