@@ -7,8 +7,7 @@ import { poll } from '../../../../../core/server/services/automations/poll';
 import type { AutomationStepToRun } from '../../../../../core/server/services/automations/automations-repository';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../../../../core/server/models';
-
-const settingsCache = require('../../../../../core/shared/settings-cache');
+import settingsCache from '../../../../../core/shared/settings-cache';
 
 const MAX_STEPS_PER_POLL = 100;
 const RETRY_DELAY_MS = 10 * 60 * 1000;
