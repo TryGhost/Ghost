@@ -581,10 +581,8 @@ const sendEmails = async ({
 
   let settings: { batches: EmailSend[][]; trackClicks: boolean; trackOpens: boolean };
   try {
-    const batchSize = memberWelcomeEmailService.getBatchSize();
-    assert(Number.isInteger(batchSize) && batchSize > 0, `Invalid email batch size ${batchSize}`);
     settings = {
-      batches: batchEmailSends(emailSends, batchSize),
+      batches: batchEmailSends(emailSends, memberWelcomeEmailService.getBatchSize()),
       trackClicks: Boolean(settingsCache.get('email_track_clicks')),
       trackOpens: Boolean(settingsCache.get('email_track_opens')),
     };

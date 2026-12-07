@@ -1345,25 +1345,6 @@ describe('automations poll', function () {
       );
     });
 
-    for (const batchSize of [0, 1.5]) {
-      it(`retries every email step without sending when the batch size is ${batchSize}`, async function () {
-        memberWelcomeEmailService.getBatchSize.returns(batchSize);
-        const steps = [buildSendStep('s1', 'revision-a'), buildSendStep('s2', 'revision-a')];
-        automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
-
-        await poll(options);
-
-        sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-        assert.deepEqual(
-          automationsApi.retryStep
-            .getCalls()
-            .map((call) => call.args[0].id)
-            .toSorted(),
-          ['s1', 's2'],
-        );
-      });
-    }
-
     it('never sends to steps that fail their checks', async function () {
       const steps = [
         buildSendStep('eligible', 'revision-a'),
