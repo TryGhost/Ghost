@@ -7,10 +7,6 @@ name: Browser E2E tests
 on:
   workflow_call:
     inputs:
-      ref:
-        description: 'Commit to check out and test (default: the commit that triggered the caller)'
-        type: string
-        default: ''
       node-version:
         description: 'Node version to install'
         type: string
@@ -149,8 +145,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
 
       - name: Setup Docker Registry Mirrors
         uses: ./.github/actions/setup-docker-registry-mirrors
@@ -330,8 +324,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -428,7 +420,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: tools/scripts/ci/e2e-shards.ts
           sparse-checkout-cone-mode: false

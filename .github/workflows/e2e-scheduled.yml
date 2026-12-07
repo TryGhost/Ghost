@@ -5,6 +5,8 @@ name: Scheduled E2E
 # ghost-e2e image CI published for that commit, or builds one if CI published
 # none. A failed run posts the failing specs to Slack; Playwright retries each
 # failing test first, so one flaky attempt does not alert.
+#
+# A manual run tests the head of the branch it is started from.
 
 on:
   schedule:
@@ -12,10 +14,6 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
-      ref:
-        description: 'Commit on main to test (default: newest main commit)'
-        required: false
-        type: string
       alert:
         description: 'Post to Slack if the run fails'
         type: boolean
@@ -25,54 +23,41 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-scheduled
+  group: e2e-scheduled-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   E2E_IMAGE: ghcr.io/tryghost/ghost-e2e
 
 jobs:
-  resolve:
-    name: Resolve commit
+  setup:
+    name: Setup
     if: github.repository == 'TryGhost/Ghost'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      sha: ${{ steps.resolve.outputs.sha }}
-      node-version: ${{ steps.resolve.outputs.node-version }}
+      node-version: ${{ steps.node.outputs.version }}
       image: ${{ steps.image.outputs.image }}
       has-image: ${{ steps.image.outputs.has-image }}
       timings: ${{ steps.timings.outputs.json }}
     steps:
-      - name: Resolve commit to test
-        id: resolve
+      - name: Read the pinned Node version
+        id: node
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${INPUT_REF:-main}" --jq .sha)
-          # The jobs below run code from this commit with the default branch's
-          # cache scope, so an unmerged ref must not reach them.
-          STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${SHA}" --jq .status)
-          if [ "$STATUS" != "identical" ] && [ "$STATUS" != "behind" ]; then
-            echo "::error::${SHA} is not on main (compare status: ${STATUS})"
-            exit 1
-          fi
-          NODE_VERSION=$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${SHA}" \
+          VERSION=$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${GITHUB_SHA}" \
             --jq '.content | @base64d | fromjson | .devEngines.runtime.version')
-          echo "Testing ${SHA} on Node ${NODE_VERSION}"
-          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
-          echo "node-version=${NODE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Testing ${GITHUB_SHA} on Node ${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      # CI on main pushes ghost-e2e:sha-<short> unless the run was cancelled by a
-      # newer push or the commit skipped the build lane.
+      # CI pushes ghost-e2e:sha-<short> for a commit unless its run was cancelled
+      # by a newer push or the commit skipped the build lane.
       - name: Look for the image CI published
         id: image
-        env:
-          SHA: ${{ steps.resolve.outputs.sha }}
         run: |
-          IMAGE="${E2E_IMAGE}:sha-${SHA:0:7}"
+          IMAGE="${E2E_IMAGE}:sha-${GITHUB_SHA:0:7}"
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
           if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
             echo "Found ${IMAGE}"
@@ -96,8 +81,8 @@ jobs:
 
   build:
     name: Build E2E image
-    needs: [resolve]
-    if: needs.resolve.outputs.has-image == 'false'
+    needs: [setup]
+    if: needs.setup.outputs.has-image == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -106,17 +91,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.sha }}
           persist-credentials: false
           # The deploy stage packs content/themes/casper|source (submodules).
           submodules: true
 
       - name: Determine build version
-        env:
-          SHA: ${{ needs.resolve.outputs.sha }}
         run: |
           PKG_VERSION=$(jq -r .version ghost/package.json)
-          echo "GHOST_BUILD_VERSION=${PKG_VERSION}+${SHA:0:7}" >> "$GITHUB_ENV"
+          echo "GHOST_BUILD_VERSION=${PKG_VERSION}+${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
 
       - name: Setup Docker Registry Mirrors
         uses: ./.github/actions/setup-docker-registry-mirrors
@@ -129,8 +111,8 @@ jobs:
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
 
-      # Same build args as CI's build of main, so this is the image CI would
-      # have published. Loaded locally and never pushed.
+      # Same build args as CI's build of a pushed commit, so this is the image CI
+      # would have published. Loaded locally and never pushed.
       - name: Build E2E image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -140,18 +122,18 @@ jobs:
           file: Dockerfile.production
           target: e2e
           build-args: |
-            NODE_VERSION=${{ needs.resolve.outputs.node-version }}
+            NODE_VERSION=${{ needs.setup.outputs.node-version }}
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
-            NX_BRANCH=main
+            NX_BRANCH=${{ github.ref_name }}
             NX_NO_CLOUD=true
-            IS_SHIPPING=true
+            IS_SHIPPING=${{ github.ref == 'refs/heads/main' && 'true' || '' }}
           load: true
-          tags: ${{ needs.resolve.outputs.image }}
+          tags: ${{ needs.setup.outputs.image }}
           cache-from: type=registry,ref=ghcr.io/tryghost/ghost:cache-main
 
       - name: Save E2E image as artifact
         env:
-          IMAGE: ${{ needs.resolve.outputs.image }}
+          IMAGE: ${{ needs.setup.outputs.image }}
         run: |
           docker save "$IMAGE" | gzip > "${RUNNER_TEMP}/docker-image-e2e.tar.gz"
           ls -lh "${RUNNER_TEMP}/docker-image-e2e.tar.gz"
@@ -166,8 +148,8 @@ jobs:
 
   e2e:
     name: E2E
-    needs: [resolve, build]
-    if: always() && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    needs: [setup, build]
+    if: always() && needs.setup.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     # e2e-tests.yml's report job declares pull-requests: write for its pull
     # request comment, so the caller has to grant it. Nothing here uses it.
     permissions:
@@ -175,18 +157,17 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/e2e-tests.yml
     with:
-      ref: ${{ needs.resolve.outputs.sha }}
-      node-version: ${{ needs.resolve.outputs.node-version }}
-      image-tags: ${{ needs.resolve.outputs.image }}
-      use-artifact: ${{ needs.resolve.outputs.has-image == 'false' }}
-      timings: ${{ needs.resolve.outputs.timings }}
+      node-version: ${{ needs.setup.outputs.node-version }}
+      image-tags: ${{ needs.setup.outputs.image }}
+      use-artifact: ${{ needs.setup.outputs.has-image == 'false' }}
+      timings: ${{ needs.setup.outputs.timings }}
       # Every shard finishes, so the alert names every failing spec.
       fail-fast: false
-      record-timings: true
+      record-timings: ${{ github.ref == 'refs/heads/main' }}
 
   notify:
     name: Notify Slack
-    needs: [resolve, build, e2e]
+    needs: [setup, build, e2e]
     if: failure() && (github.event_name == 'schedule' || inputs.alert)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -203,7 +184,6 @@ jobs:
       - name: Notify Slack
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.resolve.outputs.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
@@ -214,8 +194,9 @@ jobs:
             --jq '.jobs[] | select(.conclusion == "failure") | .name')
           PAYLOAD=$(jq -n \
             --arg run "$RUN_URL" \
-            --arg commit "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${SHA}" \
-            --arg sha "${SHA:0:7}" \
+            --arg commit "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}" \
+            --arg sha "${GITHUB_SHA:0:7}" \
+            --arg branch "$GITHUB_REF_NAME" \
             --arg specs "$SPECS" \
             --arg jobs "$JOBS" '
             def list($max): split("\n") | map(select(length > 0)) as $all
@@ -228,8 +209,8 @@ jobs:
                 color: "danger",
                 fields: (
                   [{
-                    title: "🚨 Scheduled E2E failed on main",
-                    value: ("<\($run)|View run>" + (if $sha != "" then " for <\($commit)|\($sha)>" else "" end))
+                    title: "🚨 Scheduled E2E failed on \($branch)",
+                    value: "<\($run)|View run> for <\($commit)|\($sha)>"
                   }]
                   + (if $specs != "" then [{title: "Failed specs", value: ($specs | list(20))}] else [] end)
                   + (if $jobs != "" then [{title: "Failed jobs", value: ($jobs | list(15))}] else [] end)

@@ -115,14 +115,15 @@ fails on every attempt. A failed scheduled run posts the run link, the failing
 specs and the failed jobs to Slack through `SLACK_WEBHOOK_URL`, and every run
 records shard timings.
 
-Run it by hand, optionally for an older commit on `main`:
+Run it by hand for `main`, or for the head of another branch:
 
 ```sh
 gh workflow run e2e-scheduled.yml
-gh workflow run e2e-scheduled.yml -f ref=<sha> -f alert=true
+gh workflow run e2e-scheduled.yml --ref <branch>
 ```
 
-A manual run posts to Slack only with `alert=true`.
+A manual run posts to Slack only with `-f alert=true`, and only a run on `main`
+records shard timings.
 
 ## Documentation changes
 
