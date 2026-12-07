@@ -1,6 +1,6 @@
 import { createRef } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { page as browserPage } from 'vitest/browser';
+import { page as browserPage, userEvent } from 'vitest/browser';
 import { toast } from 'sonner';
 import {
   InAppProviders,
@@ -556,6 +556,64 @@ describe('IframeBuffering', () => {
     const error = browserPage.getByRole('alert');
     await expect.element(error, { timeout: 15_000 }).toHaveTextContent(/didn't load/);
     expect(error.element().getAttribute('data-visible')).toBe('true');
+  });
+
+  it('keeps the page out of sight out of reach, and off the screen when it loads again', async () => {
+    const shown: string[] = [];
+    const onShow = (document: { pageUrl: string }) => {
+      shown.push(document.pageUrl);
+    };
+    const firstUrl = `${SITE_URL}first/`;
+    const secondUrl = `${SITE_URL}second/`;
+    const slot = (url: string) => document.querySelector<HTMLElement>(`[data-page-url="${url}"]`);
+    // The first page can't load the site's stylesheet, so it shows its error, with a retry
+    await failFrameOrigin(new URL(SITE_URL).origin);
+    const first = {
+      html: page().replace(
+        '</head>',
+        '<link rel="stylesheet" href="/assets/built/screen.css"></head>',
+      ),
+      pageUrl: firstUrl,
+    };
+    const buffering = (content: { html: string; pageUrl: string }) => (
+      <IframeBuffering content={content} siteUrl={SITE_URL} onShow={onShow} />
+    );
+    const screen = await renderInApp(buffering(first));
+    await expect.poll(() => shown, { timeout: 8000 }).toEqual([firstUrl]);
+
+    await screen.rerender(
+      <InAppProviders>{buffering({ html: page(), pageUrl: secondUrl })}</InAppProviders>,
+    );
+    await expect.poll(() => shown).toEqual([firstUrl, secondUrl]);
+
+    const retry = slot(firstUrl)!.querySelector('button')!;
+    retry.focus();
+    expect(document.activeElement).not.toBe(retry);
+    await userEvent.tab();
+    expect(slot(firstUrl)!.contains(document.activeElement)).toBe(false);
+
+    // Rendering it again, it fails again, out of sight
+    retry.click();
+    await expect.poll(() => slot(firstUrl)?.tagName).toBe('IFRAME');
+    expect(document.activeElement).not.toBe(slot(firstUrl));
+    await expect.poll(() => slot(firstUrl)?.tagName, { timeout: 8000 }).toBe('DIV');
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+    expect(shown).toEqual([firstUrl, secondUrl]);
+    expect(slot(firstUrl)!.dataset.visible).toBe('false');
+    expect(slot(secondUrl)!.dataset.visible).toBe('true');
+
+    // A page that has loaded is out of reach too, once out of sight
+    const thirdUrl = `${SITE_URL}third/`;
+    await screen.rerender(
+      <InAppProviders>{buffering({ html: page(), pageUrl: thirdUrl })}</InAppProviders>,
+    );
+    await expect.poll(() => slot(secondUrl)?.dataset.visible).toBe('false');
+    // Focus moves to the page on screen, and can't go back to the one before
+    slot(thirdUrl)!.focus();
+    slot(secondUrl)!.focus();
+    expect(document.activeElement).toBe(slot(thirdUrl));
   });
 
   it('shows the next page once it has loaded, where the last one was scrolled to', async () => {

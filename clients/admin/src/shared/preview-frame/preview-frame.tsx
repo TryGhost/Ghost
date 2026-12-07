@@ -94,6 +94,7 @@ type PreviewFrameProps = {
   onFail?: () => void;
   className?: string;
   title?: string;
+  /** False when out of sight: nothing in it can then be focused, used or read out. */
   visible?: boolean;
 };
 
@@ -140,6 +141,8 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   const loadedRef = useRef(false);
   // The retry button goes when the frame comes, so focus moves to the frame
   const focusFrameRef = useRef(false);
+  // What shows in the frame's place, before the config has loaded or when the page can't render
+  const standInRef = useRef<HTMLElement | null>(null);
 
   // Callbacks change every render, but mustn't restart the handshake. Synced before the effects
   // below run.
@@ -179,7 +182,10 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     }
     if (focusFrameRef.current) {
       focusFrameRef.current = false;
-      iframe.focus();
+      // A frame out of sight can't be focused, though it isn't inert yet
+      if (visible !== false) {
+        iframe.focus();
+      }
     }
     const rendererOrigin = renderer.origin;
     let rendered = false;
@@ -279,6 +285,14 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     // The document and renderer are fixed for the frame's life; a new document gets a new key
   }, [renderer, attempt, failed]);
 
+  // Through the DOM, as React 18 has no inert prop
+  useLayoutEffect(() => {
+    const element = standInRef.current ?? iframeRef.current;
+    if (element) {
+      element.inert = visible === false;
+    }
+  });
+
   useImperativeHandle(
     ref,
     () => ({
@@ -294,7 +308,17 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   );
 
   if (!configSettled) {
-    return <iframe className={className} data-visible={visible} title={title} />;
+    return (
+      <iframe
+        ref={(element) => {
+          standInRef.current = element;
+        }}
+        aria-hidden={visible === false || undefined}
+        className={className}
+        data-visible={visible}
+        title={title}
+      />
+    );
   }
 
   let onRetry: (() => void) | undefined;
@@ -316,6 +340,10 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   if (!renderer || failed) {
     return (
       <div
+        ref={(element) => {
+          standInRef.current = element;
+        }}
+        aria-hidden={visible === false || undefined}
         className={className}
         data-page-url={previewDocument.pageUrl}
         data-visible={visible}
@@ -330,6 +358,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     <iframe
       key={attempt}
       ref={iframeRef}
+      aria-hidden={visible === false || undefined}
       className={className}
       data-page-url={previewDocument.pageUrl}
       data-renderer={renderer.origin}

@@ -138,8 +138,10 @@ const IframeBuffering: React.FC<IframeBufferingProps> = ({
       if (awaitingShow.current === slot.id) {
         awaitingShow.current = null;
       }
-      // A newer page may have taken the slot while this one waited
-      if (slotsRef.current[index]?.id !== slot.id) {
+      // A newer page may have taken the slot while this one waited. A page out of sight that loads
+      // again, eg, after a retry, stays there unless it's newer than the one on screen.
+      const onScreen = slotsRef.current[visibleIndexRef.current];
+      if (slotsRef.current[index]?.id !== slot.id || (onScreen && onScreen.id >= slot.id)) {
         return;
       }
       if (slot.resetsScroll) {
