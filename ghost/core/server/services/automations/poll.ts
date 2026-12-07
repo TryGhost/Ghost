@@ -568,6 +568,10 @@ const sendEmails = async ({
     emailSends: readonly EmailSend[];
   }
 >): Promise<{ nextReadyAts: (Date | null)[]; sentWithMailgun: boolean }> => {
+  if (emailSends.length === 0) {
+    return { nextReadyAts: [], sentWithMailgun: false };
+  }
+
   const settle = (deliveries: readonly Delivery[]) =>
     Promise.all(
       deliveries.map((delivery) =>
@@ -642,10 +646,6 @@ const processEmailSteps = async ({
 
   const retryAts = prepared.map((result) => result?.retryAt ?? null);
   const emailSends = prepared.flatMap((result) => (result?.emailSend ? [result.emailSend] : []));
-  if (emailSends.length === 0) {
-    return dateMin(...retryAts);
-  }
-
   const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
 
   if (sent.sentWithMailgun) {
