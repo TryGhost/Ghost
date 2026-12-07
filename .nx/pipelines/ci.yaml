@@ -71,6 +71,9 @@ launch-templates:
     env:
       CI: 'true'
       FORCE_COLOR: '0'
+      # Admin's suite sizes itself from the cores it sees, which here are the
+      # host's: 3 is what it picks on a 4-core GitHub runner.
+      TEST_WORKERS_COUNT: '3'
       pnpm_config_enable_global_virtual_store: 'false'
     init-steps:
       - name: Checkout
