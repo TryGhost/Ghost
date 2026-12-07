@@ -558,7 +558,7 @@ const settleEmailStep = async (
   return await finishStep(automationsApi, step);
 };
 
-/** Sends the emails in batches, then records and finishes each sent step. */
+/** Send emails and record that their steps are finished. */
 const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
